@@ -35,7 +35,9 @@ export const load: PageServerLoad = async (event) => {
     const booking = await fetchBookingConfig(client, slug);
     const first = booking.dates.find((d) => d.open)?.date ?? null;
     const party = Math.min(Math.max(2, booking.party.min), booking.party.max);
-    const slots = first ? await fetchBookingSlots(client, slug, first, party).catch(() => null) : null;
+    const slots = first
+      ? await fetchBookingSlots(client, slug, first, party).catch(() => null)
+      : null;
     return { booking, slots, bookingState: 'ok' } satisfies Out;
   } catch (err) {
     redirectOnMaintenance(err, event);

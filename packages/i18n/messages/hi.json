@@ -12596,6 +12596,7 @@
   "tables_note_placeholder": "खिड़की के पास",
   "tables_online_badge": "ऑनलाइन",
   "tables_online_hint": "पक्का करें या मना करें। मेहमान को दोनों में बताया जाता है।",
+  "tables_online_load_failed": "ऑनलाइन बुकिंग रिक्वेस्ट लोड नहीं हो सकीं।",
   "tables_online_new": "नई बुकिंग रिक्वेस्ट: {name}, {time} बजे",
   "tables_online_new_many": "{count} नई बुकिंग रिक्वेस्ट",
   "tables_online_reason": "कारण (वैकल्पिक)",

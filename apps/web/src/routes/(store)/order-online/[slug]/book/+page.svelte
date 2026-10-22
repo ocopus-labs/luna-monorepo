@@ -1,7 +1,18 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { Alert, Button, EmptyState, Field, Icon, Input, QuantityStepper, Skeleton, Textarea, cn } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    EmptyState,
+    Field,
+    Icon,
+    Input,
+    QuantityStepper,
+    Skeleton,
+    Textarea,
+    cn,
+  } from '@ocopus/ui';
   import {
     ApiError,
     createBooking,
@@ -15,11 +26,21 @@
     toPresentedError,
     type BookingSlots,
   } from '@ocopus/client-core';
-  import { GUEST_LANGUAGES, ONLINE_BOOKING_LIMITS, type GuestLanguage } from '@ocopus/domain/browser';
+  import {
+    GUEST_LANGUAGES,
+    ONLINE_BOOKING_LIMITS,
+    type GuestLanguage,
+  } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { storePath } from '$lib/guest-host';
   import { i18n } from '$lib/i18n/locale.svelte';
-  import { bookingDay, bookingWhen, dayPartLabel, minutesWords, slotClock } from '$lib/bookings/words';
+  import {
+    bookingDay,
+    bookingWhen,
+    dayPartLabel,
+    minutesWords,
+    slotClock,
+  } from '$lib/bookings/words';
   import { ownerText } from '$lib/store/announcement';
   import { businessPaths, guestBusiness } from '$lib/store/business.svelte';
   import { storeStatus } from '$lib/store/context.svelte';
@@ -54,7 +75,9 @@
   const status = $derived(storeStatus(home.store, home.business.timezone));
   const share = $derived(businessShare(home));
   const name = $derived(home.business.name);
-  const phone = $derived(home.storefront.configured ? (home.storefront.contact?.phone ?? null) : null);
+  const phone = $derived(
+    home.storefront.configured ? (home.storefront.contact?.phone ?? null) : null,
+  );
   const telHref = (p: string) => `tel:${p.replace(/[^+\d]/g, '')}`;
 
   // svelte-ignore state_referenced_locally
@@ -73,7 +96,9 @@
   // svelte-ignore state_referenced_locally
   let bigParty = $state(party > CHIP_MAX);
   // svelte-ignore state_referenced_locally
-  let date = $state<string | null>(data.slots?.date ?? config?.dates.find((d) => d.open)?.date ?? null);
+  let date = $state<string | null>(
+    data.slots?.date ?? config?.dates.find((d) => d.open)?.date ?? null,
+  );
   let time = $state<string | null>(null);
   let guestName = $state('');
   let note = $state('');
@@ -131,10 +156,14 @@
 
   const grid = $derived(slots && slots.date === date && slots.partySize === party ? slots : null);
   const problem = $derived(grid ? slotsProblem(grid.slots) : null);
-  const groups = $derived(grid ? groupSlotsByDayPart(grid.slots.filter((s) => s.available || s.reason === 'full')) : []);
+  const groups = $derived(
+    grid ? groupSlotsByDayPart(grid.slots.filter((s) => s.available || s.reason === 'full')) : [],
+  );
   const nextDate = $derived(config && date ? nextOpenDate(config.dates, date) : null);
   const anyOpen = $derived(!!config?.dates.some((d) => d.open));
-  const ownerNote = $derived(config?.note ? ownerText(config.note, config.noteTranslations, i18n.locale) : null);
+  const ownerNote = $derived(
+    config?.note ? ownerText(config.note, config.noteTranslations, i18n.locale) : null,
+  );
 
   // The account's name, once known, unless the guest typed one.
   let nameTouched = false;
@@ -183,8 +212,23 @@
             : m.store_book_confirm_request(),
   );
 
+  // The draft is for the sign-in round trip only: a sheet closed without
+  // signing in forgets it (a shared phone keeps no name or note).
+  let signInWasOpen = false;
+  $effect(() => {
+    const open = customer.signInOpen;
+    if (signInWasOpen && !open && !customer.user) takeBookingDraft(sessionStorage, business.slug);
+    signInWasOpen = open;
+  });
+
   function keepDraft() {
-    saveBookingDraft(sessionStorage, business.slug, { party, date, time, note, name: nameTouched ? guestName : '' });
+    saveBookingDraft(sessionStorage, business.slug, {
+      party,
+      date,
+      time,
+      note,
+      name: nameTouched ? guestName : '',
+    });
   }
 
   async function send() {
@@ -287,7 +331,11 @@
 {/snippet}
 
 {#if data.bookingState === 'unreachable' || (data.bookingState === 'ok' && !config)}
-  <StoreUnavailable reason="unreachable" mode="online" home={{ href: paths.landing, label: m.store_back_to({ name }) }} />
+  <StoreUnavailable
+    reason="unreachable"
+    mode="online"
+    home={{ href: paths.landing, label: m.store_back_to({ name }) }}
+  />
 {:else if data.bookingState === 'off' || !config}
   <div class="min-h-dvh bg-background">
     {@render header()}
@@ -300,7 +348,9 @@
       >
         {#snippet actions()}
           {@render callButton()}
-          <Button variant="outline" class="rounded-full" href={paths.landing}>{m.store_back_to({ name })}</Button>
+          <Button variant="outline" class="rounded-full" href={paths.landing}
+            >{m.store_back_to({ name })}</Button
+          >
         {/snippet}
       </EmptyState>
     </main>
@@ -309,10 +359,17 @@
   <div class="min-h-dvh bg-background" data-testid="booking-page">
     {@render header()}
 
-    <div class="mx-auto grid w-full max-w-[64rem] gap-x-14 px-5 pt-6 pb-44 lg:grid-cols-[minmax(0,1fr)_21rem] lg:pb-24">
+    <div
+      class="mx-auto grid w-full max-w-[64rem] gap-x-14 px-5 pt-6 pb-44 lg:grid-cols-[minmax(0,1fr)_21rem] lg:pb-24"
+    >
       <main class="min-w-0">
-        <h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">{m.store_book_heading()}</h1>
-        <p class="mt-2 max-w-[34rem] text-[0.9375rem] leading-6 text-muted-foreground" data-testid="booking-mode">
+        <h1 class="font-heading text-3xl leading-tight font-semibold tracking-[-0.02em]">
+          {m.store_book_heading()}
+        </h1>
+        <p
+          class="mt-2 max-w-[34rem] text-[0.9375rem] leading-6 text-muted-foreground"
+          data-testid="booking-mode"
+        >
           {instant ? m.store_book_mode_instant({ name }) : m.store_book_mode_request({ name })}
         </p>
 
@@ -330,14 +387,21 @@
             <p class="text-[0.9375rem]">{m.store_book_no_days({ name })}</p>
             <div class="mt-4 flex flex-wrap gap-2">
               {@render callButton()}
-              <Button variant="outline" class="rounded-full" href={paths.landing}>{m.store_back_to({ name })}</Button>
+              <Button variant="outline" class="rounded-full" href={paths.landing}
+                >{m.store_back_to({ name })}</Button
+              >
             </div>
           </div>
         {:else}
           <!-- 1. Party size -->
           <section class="mt-8" aria-labelledby="party-title">
             <h2 id="party-title" class={sectionTitle}>{m.store_book_party_title()}</h2>
-            <div class="mt-3 flex flex-wrap gap-2" role="group" aria-labelledby="party-title" data-testid="booking-party">
+            <div
+              class="mt-3 flex flex-wrap gap-2"
+              role="group"
+              aria-labelledby="party-title"
+              data-testid="booking-party"
+            >
               {#each chips as n (n)}
                 {@const on = !bigParty && party === n}
                 <Button
@@ -374,13 +438,18 @@
                   size="touch"
                   onValueChange={(v) => pickParty(v)}
                 />
-                <span class="text-sm text-muted-foreground">{m.store_book_people({ count: party })}</span>
+                <span class="text-sm text-muted-foreground"
+                  >{m.store_book_people({ count: party })}</span
+                >
               </div>
             {/if}
             <p class="mt-3 text-sm text-muted-foreground">
               {#if phone}
                 {m.store_book_bigger_call({ max: partyMax })}
-                <a class="font-medium text-foreground underline underline-offset-2" href={telHref(phone)}>{m.store_book_call_short()}</a>
+                <a
+                  class="font-medium text-foreground underline underline-offset-2"
+                  href={telHref(phone)}>{m.store_book_call_short()}</a
+                >
               {:else}
                 {m.store_book_bigger({ max: partyMax, name })}
               {/if}
@@ -403,11 +472,10 @@
                     variant={on ? 'primary' : 'outline'}
                     aria-pressed={on}
                     disabled={!d.open}
-                    class={cn(
-                      'h-auto min-h-[4.75rem] w-[4.25rem] flex-col gap-0.5 rounded-2xl px-1 py-2 whitespace-normal',
-                      !d.open && 'opacity-60',
-                    )}
-                    aria-label={d.open ? bookingDay(d.date, today) : m.store_book_day_closed_label({ day: bookingDay(d.date, today) })}
+                    class="h-auto min-h-[4.75rem] w-[4.25rem] flex-col gap-0.5 rounded-2xl px-1 py-2 whitespace-normal"
+                    aria-label={d.open
+                      ? bookingDay(d.date, today)
+                      : m.store_book_day_closed_label({ day: bookingDay(d.date, today) })}
                     onclick={() => pickDate(d.date)}
                     data-date={d.date}
                   >
@@ -415,7 +483,9 @@
                       {d.date === today ? m.store_book_today() : p.weekday}
                     </span>
                     <span class="text-xl leading-7 font-semibold tabular-nums">{p.day}</span>
-                    <span class={cn('text-[0.6875rem] leading-4', on ? '' : 'text-muted-foreground')}>
+                    <span
+                      class={cn('text-[0.6875rem] leading-4', on ? '' : 'text-muted-foreground')}
+                    >
                       {d.open ? p.month : m.store_book_closed()}
                     </span>
                   </Button>
@@ -435,18 +505,29 @@
 
             {#if slotsLoading && !grid}
               <div class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4" aria-hidden="true">
-                {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}<Skeleton class="h-12 rounded-full" />{/each}
+                {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}<Skeleton
+                    class="h-12 rounded-full"
+                  />{/each}
               </div>
               <span class="sr-only">{m.store_book_loading_times()}</span>
             {:else if slotsFailed}
-              <div class="mt-4 flex items-center justify-between gap-3 border-t border-border py-4 text-sm" role="alert">
+              <div
+                class="mt-4 flex items-center justify-between gap-3 border-t border-border py-4 text-sm"
+                role="alert"
+              >
                 <p class="text-muted-foreground">{m.store_book_times_failed()}</p>
-                <Button variant="outline" size="sm" onclick={() => loadSlots(true)}>{m.common_retry()}</Button>
+                <Button variant="outline" size="sm" onclick={() => loadSlots(true)}
+                  >{m.common_retry()}</Button
+                >
               </div>
             {:else if !date}
               <p class="mt-4 text-sm text-muted-foreground">{m.store_book_pick_day()}</p>
             {:else if grid && problem}
-              <div class="mt-4 border-t border-border pt-5" data-testid="booking-problem" data-problem={problem}>
+              <div
+                class="mt-4 border-t border-border pt-5"
+                data-testid="booking-problem"
+                data-problem={problem}
+              >
                 <p class="text-[0.9375rem] font-medium">
                   {problem === 'closed'
                     ? m.store_book_problem_closed({ day: bookingDay(date, today) })
@@ -455,11 +536,17 @@
                       : m.store_book_problem_too_soon({ day: bookingDay(date, today) })}
                 </p>
                 <p class="mt-1 text-sm text-muted-foreground">
-                  {problem === 'full' ? m.store_book_problem_full_hint() : m.store_book_problem_other_hint()}
+                  {problem === 'full'
+                    ? m.store_book_problem_full_hint()
+                    : m.store_book_problem_other_hint()}
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
                   {#if nextDate}
-                    <Button variant="outline" class="rounded-full" onclick={() => pickDate(nextDate!)}>
+                    <Button
+                      variant="outline"
+                      class="rounded-full"
+                      onclick={() => pickDate(nextDate!)}
+                    >
                       {m.store_book_try_day({ day: bookingDay(nextDate, today) })}
                       <Icon name="arrow-right" size={16} />
                     </Button>
@@ -468,23 +555,32 @@
                 </div>
               </div>
             {:else if grid}
-              <div class={cn('mt-2 flex flex-col', slotsLoading && 'opacity-60')} data-testid="booking-slots">
+              <div
+                class={cn('mt-2 flex flex-col', slotsLoading && 'opacity-60')}
+                data-testid="booking-slots"
+              >
                 {#each groups as g (g.part)}
                   <div class="mt-3" role="group" aria-label={dayPartLabel(g.part)}>
-                    <h3 class="text-sm font-medium text-muted-foreground">{dayPartLabel(g.part)}</h3>
-                    <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-4">
+                    <h3 class="text-sm font-medium text-muted-foreground">
+                      {dayPartLabel(g.part)}
+                    </h3>
+                    <div
+                      class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-4"
+                    >
                       {#each g.slots as s (s.time)}
                         {@const on = s.time === time}
                         <Button
                           variant={on ? 'primary' : 'outline'}
                           aria-pressed={on}
                           disabled={!s.available || slotsLoading}
-                          class={cn('h-12 rounded-full px-2 text-[0.9375rem] tabular-nums', !s.available && 'line-through')}
+                          class="h-12 flex-col gap-0 rounded-full px-2 text-[0.9375rem] leading-5 tabular-nums"
                           onclick={() => pickTime(s.time)}
                           data-time={s.time}
                         >
                           {slotClock(s.time)}
-                          {#if !s.available}<span class="sr-only">{m.store_book_slot_full()}</span>{/if}
+                          {#if !s.available}<span class="text-[0.6875rem] leading-3 font-normal"
+                              >{m.store_book_slot_full()}</span
+                            >{/if}
                         </Button>
                       {/each}
                     </div>
@@ -521,8 +617,15 @@
                 <Field.Description>{m.store_book_note_hint({ name })}</Field.Description>
               </Field.Root>
               {#if customer.resolved}
-                <p class="flex items-start gap-2.5 text-sm leading-6 text-muted-foreground" data-testid="booking-account-line">
-                  <Icon name={verified ? 'check-circle' : 'phone'} size={20} class={cn('mt-0.5 shrink-0', verified && 'text-success')} />
+                <p
+                  class="flex items-start gap-2.5 text-sm leading-6 text-muted-foreground"
+                  data-testid="booking-account-line"
+                >
+                  <Icon
+                    name={verified ? 'check-circle' : 'phone'}
+                    size={20}
+                    class={cn('mt-0.5 shrink-0', verified && 'text-success')}
+                  />
                   <span>
                     {!signedIn
                       ? m.store_book_needs_account()
@@ -543,8 +646,15 @@
         <!-- The summary and the one button: a column on wide screens, a bar on phones. -->
         <aside class="hidden lg:block" aria-labelledby="summary-title-wide">
           <div class="sticky top-24 flex flex-col gap-4 border-t border-border pt-5">
-            <h2 id="summary-title-wide" class="text-sm font-medium text-muted-foreground">{m.store_book_your_booking()}</h2>
-            <p class="font-heading text-xl leading-7 font-semibold text-pretty tabular-nums" data-testid="booking-summary-wide">{summary}</p>
+            <h2 id="summary-title-wide" class="text-sm font-medium text-muted-foreground">
+              {m.store_book_your_booking()}
+            </h2>
+            <p
+              class="font-heading text-xl leading-7 font-semibold text-pretty tabular-nums"
+              data-testid="booking-summary-wide"
+            >
+              {summary}
+            </p>
             {#if error}<Alert tone="destructive" role="alert">{error}</Alert>{/if}
             <Button
               size="touch"
@@ -553,7 +663,11 @@
               onclick={send}
               data-testid="booking-send-wide"
             >
-              {sending ? m.store_book_sending() : ready ? (action ?? m.store_book_pick_time()) : m.store_book_pick_time()}
+              {sending
+                ? m.store_book_sending()
+                : ready
+                  ? (action ?? m.store_book_pick_time())
+                  : m.store_book_pick_time()}
             </Button>
             <p class="text-xs leading-5 text-muted-foreground">
               {instant ? m.store_book_after_instant() : m.store_book_after_request({ name })}
@@ -570,7 +684,13 @@
       >
         <div class="mx-auto flex max-w-[40rem] flex-col gap-2">
           {#if error}<Alert tone="destructive" role="alert">{error}</Alert>{/if}
-          <p class="truncate text-sm font-medium tabular-nums" aria-live="polite" data-testid="booking-summary">{summary}</p>
+          <p
+            class="truncate text-sm font-medium tabular-nums"
+            aria-live="polite"
+            data-testid="booking-summary"
+          >
+            {summary}
+          </p>
           <Button
             size="touch"
             class="h-14 w-full rounded-full text-base font-semibold"
@@ -578,7 +698,11 @@
             onclick={send}
             data-testid="booking-send"
           >
-            {sending ? m.store_book_sending() : ready ? (action ?? m.store_book_pick_time()) : m.store_book_pick_time()}
+            {sending
+              ? m.store_book_sending()
+              : ready
+                ? (action ?? m.store_book_pick_time())
+                : m.store_book_pick_time()}
           </Button>
         </div>
       </div>

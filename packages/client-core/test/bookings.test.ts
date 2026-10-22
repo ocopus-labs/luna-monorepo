@@ -39,7 +39,7 @@ function memory(): Storage {
     setItem: (k, v) => void m.set(k, v),
     removeItem: (k) => void m.delete(k),
     clear: () => m.clear(),
-    key: () => null,
+    key: (i) => [...m.keys()][i] ?? null,
     get length() {
       return m.size;
     },
@@ -55,10 +55,27 @@ describe('booking requests', () => {
       body = await req.json();
       return json(200, { token: 'tok', status: 'pending' });
     });
-    await createBooking(c, 'apla-adda', { date: '2026-10-24', time: '20:00', partySize: 4, name: '  ', note: ' high chair ', locale: 'hi' });
+    await createBooking(c, 'apla-adda', {
+      date: '2026-10-24',
+      time: '20:00',
+      partySize: 4,
+      name: '  ',
+      note: ' high chair ',
+      locale: 'hi',
+    });
     expect(url).toBe('https://guest.test/api/v1/public/business/apla-adda/booking');
-    expect(body).toEqual({ date: '2026-10-24', time: '20:00', partySize: 4, note: 'high chair', locale: 'hi' });
-    expect(createBookingBody({ date: 'd', time: 't', partySize: 2 })).toEqual({ date: 'd', time: 't', partySize: 2 });
+    expect(body).toEqual({
+      date: '2026-10-24',
+      time: '20:00',
+      partySize: 4,
+      note: 'high chair',
+      locale: 'hi',
+    });
+    expect(createBookingBody({ date: 'd', time: 't', partySize: 2 })).toEqual({
+      date: 'd',
+      time: 't',
+      partySize: 2,
+    });
   });
 
   it('slots ask for one date and party size', async () => {
@@ -68,7 +85,9 @@ describe('booking requests', () => {
       return json(200, { date: '2026-10-24', timezone: 'Asia/Kolkata', partySize: 3, slots: [] });
     });
     await fetchBookingSlots(c, 'apla-adda', '2026-10-24', 3);
-    expect(url).toBe('https://guest.test/api/v1/public/business/apla-adda/booking/slots?date=2026-10-24&party=3');
+    expect(url).toBe(
+      'https://guest.test/api/v1/public/business/apla-adda/booking/slots?date=2026-10-24&party=3',
+    );
   });
 
   it('cancel posts to the tracker link; the .ics is a plain link', async () => {
@@ -82,16 +101,27 @@ describe('booking requests', () => {
     await cancelBooking(c, 'abc');
     expect(method).toBe('POST');
     expect(url).toBe('https://guest.test/api/v1/public/booking/abc/cancel');
-    expect(bookingIcsUrl('https://guest.test/', 'a/b')).toBe('https://guest.test/api/v1/public/booking/a%2Fb/ics');
+    expect(bookingIcsUrl('https://guest.test/', 'a/b')).toBe(
+      'https://guest.test/api/v1/public/booking/a%2Fb/ics',
+    );
     expect(bookingIcsUrl('', 'abc')).toBe('/api/v1/public/booking/abc/ics');
   });
 
   it('a booking review sends the name only with a public review', () => {
-    expect(bookingReviewBody({ rating: 5, text: '  ', visibility: 'private', displayName: 'Meera' })).toEqual({
+    expect(
+      bookingReviewBody({ rating: 5, text: '  ', visibility: 'private', displayName: 'Meera' }),
+    ).toEqual({
       rating: 5,
       visibility: 'private',
     });
-    expect(bookingReviewBody({ rating: 4, text: ' Lovely ', visibility: 'public', displayName: ' Meera ' })).toEqual({
+    expect(
+      bookingReviewBody({
+        rating: 4,
+        text: ' Lovely ',
+        visibility: 'public',
+        displayName: ' Meera ',
+      }),
+    ).toEqual({
       rating: 4,
       visibility: 'public',
       text: 'Lovely',
@@ -111,7 +141,14 @@ describe('booking requests', () => {
   });
 
   it('the reservation list can ask for one source (the online queue)', () => {
-    const base = { preset: 'upcoming' as const, date: '2026-10-22', status: 'pending', search: null, limit: 50, offset: 0 };
+    const base = {
+      preset: 'upcoming' as const,
+      date: '2026-10-22',
+      status: 'pending',
+      search: null,
+      limit: 50,
+      offset: 0,
+    };
     expect(reservationQuery({ ...base, source: 'online' }, '2026-10-22')).toMatchObject({
       source: 'online',
       status: 'pending',
@@ -134,7 +171,9 @@ describe('booking page helpers', () => {
   it('says why a date has nothing to book', () => {
     expect(slotsProblem([])).toBe('closed');
     expect(slotsProblem([{ time: '19:00', available: true }])).toBeNull();
-    expect(slotsProblem([{ time: '19:00', available: false, reason: 'too_soon' }])).toBe('too_soon');
+    expect(slotsProblem([{ time: '19:00', available: false, reason: 'too_soon' }])).toBe(
+      'too_soon',
+    );
     expect(
       slotsProblem([
         { time: '19:00', available: false, reason: 'too_soon' },
@@ -155,8 +194,20 @@ describe('booking page helpers', () => {
 
   it('keeps the draft for one read, and only while fresh and well-formed', () => {
     const s = memory();
-    saveBookingDraft(s, 'apla', { party: 4, date: '2026-10-24', time: '20:00', note: 'window', name: 'Meera' });
-    expect(takeBookingDraft(s, 'apla')).toEqual({ party: 4, date: '2026-10-24', time: '20:00', note: 'window', name: 'Meera' });
+    saveBookingDraft(s, 'apla', {
+      party: 4,
+      date: '2026-10-24',
+      time: '20:00',
+      note: 'window',
+      name: 'Meera',
+    });
+    expect(takeBookingDraft(s, 'apla')).toEqual({
+      party: 4,
+      date: '2026-10-24',
+      time: '20:00',
+      note: 'window',
+      name: 'Meera',
+    });
     expect(takeBookingDraft(s, 'apla')).toBeNull();
 
     saveBookingDraft(s, 'apla', { party: 2, date: null, time: '20:00', note: '', name: '' });
@@ -170,6 +221,20 @@ describe('booking page helpers', () => {
     expect(takeBookingDraft(null, 'apla')).toBeNull();
   });
 
+  it('sign-out forgets every kept draft, and nothing else', async () => {
+    const { forgetBookingDrafts } = await import('../src');
+    const store = memory();
+    const s = store;
+    saveBookingDraft(store, 'a', { party: 2, date: null, time: null, note: 'n', name: 'Meera' });
+    saveBookingDraft(store, 'b', { party: 3, date: null, time: null, note: '', name: '' });
+    store.setItem('ocopus:other', 'keep');
+    forgetBookingDrafts(store);
+    expect(s.getItem('ocopus:booking-draft:a')).toBeNull();
+    expect(s.getItem('ocopus:booking-draft:b')).toBeNull();
+    expect(s.getItem('ocopus:other')).toBe('keep');
+    expect(() => forgetBookingDrafts(null)).not.toThrow();
+  });
+
   it('splits the account list into upcoming and past', () => {
     const row = (id: string, upcoming: boolean) => ({ id, upcoming }) as MyBookingRow;
     const { upcoming, past } = splitMyBookings([row('a', true), row('b', false), row('c', true)]);
@@ -181,7 +246,11 @@ describe('booking page helpers', () => {
 describe('dayKeyParts', () => {
   it('splits a date key for the date strip', async () => {
     const { dayKeyParts } = await import('../src');
-    expect(dayKeyParts('2026-10-24', { locale: 'en' })).toEqual({ weekday: 'Sat', day: '24', month: 'Oct' });
+    expect(dayKeyParts('2026-10-24', { locale: 'en' })).toEqual({
+      weekday: 'Sat',
+      day: '24',
+      month: 'Oct',
+    });
     expect(dayKeyParts('2026-11-01', { locale: 'hi' }).day).toBe('1');
     expect(() => dayKeyParts('24-10-2026')).toThrow(RangeError);
   });

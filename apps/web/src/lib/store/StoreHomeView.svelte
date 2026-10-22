@@ -92,10 +92,10 @@
   /** Identity data shows once the owner set Guest pages up (GC2 rule). */
   const sf = $derived(storefront.configured ? storefront : null);
   const contact = $derived(sf?.contact ?? {});
-  const about = $derived(
-    sf?.about ? ownerText(sf.about, sf.aboutTranslations, i18n.locale) : null,
+  const about = $derived(sf?.about ? ownerText(sf.about, sf.aboutTranslations, i18n.locale) : null);
+  const shownHours = $derived(
+    hours && (!storefront.configured || storefront.showHours) ? hours : null,
   );
-  const shownHours = $derived(hours && (!storefront.configured || storefront.showHours) ? hours : null);
   const can = $derived(new Set(actions));
   const directions = $derived(
     contact.map
@@ -148,22 +148,42 @@
     return () => io.disconnect();
   });
 
+  /** The first action's ink: the dark hero button (the accent in dark mode). */
+  const heroInk =
+    'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90';
   const row =
     'flex min-h-14 w-full items-center gap-3.5 py-2 text-left text-[0.9375rem] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm';
 </script>
 
 <div class="min-h-dvh bg-background" data-testid="store-home">
-  <StoreHeader {name} {logo} status={status.text} tone={status.tone} {account} {cartCount} onCart={cartCount > 0 ? onCart : undefined} />
+  <StoreHeader
+    {name}
+    {logo}
+    status={status.text}
+    tone={status.tone}
+    {account}
+    {cartCount}
+    onCart={cartCount > 0 ? onCart : undefined}
+  />
 
   <div class="mx-auto w-full max-w-[75rem] px-5 pt-5 pb-16">
     {#if storefront.cover}
-      <StoreCover url={storefront.cover.url} alt={storefront.cover.alt} priority={coverPriority} class="mb-6" />
+      <StoreCover
+        url={storefront.cover.url}
+        alt={storefront.cover.alt}
+        priority={coverPriority}
+        class="mb-6"
+      />
     {/if}
 
     <div class="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
       <main class="min-w-0">
         {#if storefront.announcement}
-          <StoreAnnouncement announcement={storefront.announcement} {slug} dismissed={dismissedAnnouncement} />
+          <StoreAnnouncement
+            announcement={storefront.announcement}
+            {slug}
+            dismissed={dismissedAnnouncement}
+          />
         {/if}
 
         {#if ratingLine}
@@ -181,7 +201,7 @@
 
         {#if about}
           <p
-            class="max-w-[38rem] text-[1.0625rem] leading-7 whitespace-pre-line text-pretty text-foreground"
+            class="max-w-[38rem] text-[1.0625rem] leading-7 text-pretty whitespace-pre-line text-foreground"
             data-testid="home-about"
           >
             {about}
@@ -211,8 +231,7 @@
               variant={can.has('order') ? 'outline' : 'primary'}
               class={cn(
                 'h-auto min-h-14 w-full justify-between gap-4 rounded-full px-6 py-3',
-                !can.has('order') &&
-                  'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90',
+                !can.has('order') && heroInk,
               )}
               data-testid="home-menu"
             >
@@ -228,16 +247,11 @@
               variant={can.has('order') || can.has('menu') ? 'outline' : 'primary'}
               class={cn(
                 'h-auto min-h-14 w-full justify-between gap-4 rounded-full px-6 py-3',
-                !can.has('order') &&
-                  !can.has('menu') &&
-                  'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90',
+                !can.has('order') && !can.has('menu') && heroInk,
               )}
               data-testid="home-book"
             >
-              <span class="flex items-center gap-3 text-base font-semibold">
-                <Icon name="reservations" size={20} />
-                {m.store_home_book()}
-              </span>
+              <span class="text-base font-semibold">{m.store_home_book()}</span>
               <Icon name="arrow-right" size={20} />
             </Button>
           {/if}
@@ -247,16 +261,23 @@
         </div>
 
         {#if showCall || showDirections || showReviews}
-          <ul class="mt-8 max-w-[38rem] divide-y divide-border border-y border-border" aria-label={showReviews ? m.store_home_quick_links() : m.store_home_reach()}>
+          <ul
+            class="mt-8 max-w-[38rem] divide-y divide-border border-y border-border"
+            aria-label={showReviews ? m.store_home_quick_links() : m.store_home_reach()}
+          >
             {#if showCall && contact.phone}
               <li>
                 <a class={row} href={telHref(contact.phone)} data-testid="home-call">
-                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted"
+                  >
                     <Icon name="phone" size={20} />
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{m.store_home_call()}</span>
-                    <span class="block text-sm text-muted-foreground tabular-nums">{contact.phone}</span>
+                    <span class="block text-sm text-muted-foreground tabular-nums"
+                      >{contact.phone}</span
+                    >
                   </span>
                   <Icon name="chevron-right" size={16} class="text-muted-foreground" />
                 </a>
@@ -265,12 +286,16 @@
             {#if showReviews}
               <li>
                 <a class={row} href={reviewsHref} data-testid="home-reviews">
-                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted"
+                  >
                     <Icon name="reviews" size={20} />
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{m.store_home_reviews()}</span>
-                    <span class="block text-sm text-muted-foreground tabular-nums">{ratingLine ?? m.store_home_reviews_hint()}</span>
+                    <span class="block text-sm text-muted-foreground tabular-nums"
+                      >{ratingLine ?? m.store_home_reviews_hint()}</span
+                    >
                   </span>
                   <Icon name="chevron-right" size={16} class="text-muted-foreground" />
                 </a>
@@ -278,14 +303,24 @@
             {/if}
             {#if showDirections && directions}
               <li>
-                <a class={row} href={directions} target="_blank" rel={EXTERNAL_REL} data-testid="home-directions">
-                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+                <a
+                  class={row}
+                  href={directions}
+                  target="_blank"
+                  rel={EXTERNAL_REL}
+                  data-testid="home-directions"
+                >
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted"
+                  >
                     <Icon name="map-point" size={20} />
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{m.store_info_directions()}</span>
                     {#if contact.address}
-                      <span class="block truncate text-sm text-muted-foreground">{contact.address}</span>
+                      <span class="block truncate text-sm text-muted-foreground"
+                        >{contact.address}</span
+                      >
                     {/if}
                   </span>
                   <Icon name="arrow-up-right" size={16} class="text-muted-foreground" />
@@ -302,8 +337,14 @@
               <h2 id="home-featured" class="font-heading text-lg font-semibold">
                 {featuredTitle ?? m.store_featured_title()}
               </h2>
-              <Button variant="link" size="sm" href={menuHref} class="h-11 gap-1 px-0 text-muted-foreground">
-                {m.store_view_all()} <Icon name="arrow-right" size={16} />
+              <Button
+                variant="link"
+                size="sm"
+                href={menuHref}
+                class="h-11 gap-1 px-0 text-muted-foreground"
+              >
+                {m.store_view_all()}
+                <Icon name="arrow-right" size={16} />
               </Button>
             </div>
             <ul
@@ -331,7 +372,9 @@
                     </Img>
                     <span class="mt-2.5 flex items-start gap-1.5">
                       <VegMark veg={item.veg} class="mt-1" />
-                      <span class="line-clamp-2 text-sm leading-5 font-medium group-hover:underline">
+                      <span
+                        class="line-clamp-2 text-sm leading-5 font-medium group-hover:underline"
+                      >
                         {itemName(item, i18n.locale)}
                       </span>
                     </span>
@@ -347,14 +390,18 @@
 
         {#if sf && sf.links.length > 0}
           <section aria-labelledby="home-links" class="mt-10 max-w-[38rem]">
-            <h2 id="home-links" class="font-heading text-lg font-semibold">{m.store_info_links({ name })}</h2>
+            <h2 id="home-links" class="font-heading text-lg font-semibold">
+              {m.store_info_links({ name })}
+            </h2>
             <ul class="mt-2 divide-y divide-border border-y border-border">
               {#each sf.links as l (l.url)}
                 <li>
                   <a class={row} href={l.url} target="_blank" rel={EXTERNAL_REL}>
                     <Icon name={linkIcon[l.kind]} size={20} class="text-muted-foreground" />
                     <span class="min-w-0 flex-1 truncate font-medium">{l.label}</span>
-                    <span class="hidden truncate text-sm text-muted-foreground sm:inline">{host(l.url)}</span>
+                    <span class="hidden truncate text-sm text-muted-foreground sm:inline"
+                      >{host(l.url)}</span
+                    >
                     <Icon name="arrow-up-right" size={16} class="text-muted-foreground" />
                     <span class="sr-only">{m.store_link_new_tab()}</span>
                   </a>
@@ -369,14 +416,18 @@
         <aside class="flex min-w-0 flex-col gap-8" aria-label={m.store_info_about()}>
           {#if shownHours}
             <section aria-labelledby="home-hours">
-              <h2 id="home-hours" class="font-heading text-lg font-semibold">{m.store_info_hours()}</h2>
+              <h2 id="home-hours" class="font-heading text-lg font-semibold">
+                {m.store_info_hours()}
+              </h2>
               <StoreHours hours={shownHours} {timeZone} class="mt-2" />
             </section>
           {/if}
 
           {#if contact.map || (contact.address && !showDirections)}
             <section aria-labelledby="home-address">
-              <h2 id="home-address" class="font-heading text-lg font-semibold">{m.store_info_address()}</h2>
+              <h2 id="home-address" class="font-heading text-lg font-semibold">
+                {m.store_info_address()}
+              </h2>
               {#if contact.address}
                 <p class="mt-2 text-[0.9375rem] leading-6 text-pretty">{contact.address}</p>
               {/if}
@@ -386,7 +437,13 @@
                   class="mt-3 h-44 overflow-hidden rounded-2xl border border-border bg-muted"
                 >
                   {#if Picker}
-                    <Picker value={contact.map} onChange={() => {}} readonly class="h-44" label={m.store_info_map({ name })} />
+                    <Picker
+                      value={contact.map}
+                      onChange={() => {}}
+                      readonly
+                      class="h-44"
+                      label={m.store_info_map({ name })}
+                    />
                   {:else}
                     <Skeleton class="h-full w-full rounded-none" />
                   {/if}
@@ -397,7 +454,9 @@
 
           {#if contact.phone || contact.email || contact.website}
             <section aria-labelledby="home-contact">
-              <h2 id="home-contact" class="font-heading text-lg font-semibold">{m.store_info_contact()}</h2>
+              <h2 id="home-contact" class="font-heading text-lg font-semibold">
+                {m.store_info_contact()}
+              </h2>
               <ul class="mt-1">
                 {#if contact.phone}
                   <li>

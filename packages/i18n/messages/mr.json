@@ -12596,6 +12596,7 @@
   "tables_note_placeholder": "खिडकीजवळ",
   "tables_online_badge": "ऑनलाइन",
   "tables_online_hint": "निश्चित करा किंवा नकार द्या. पाहुण्याला दोन्ही वेळी कळवले जाते.",
+  "tables_online_load_failed": "ऑनलाइन बुकिंग रिक्वेस्ट लोड करता आल्या नाहीत.",
   "tables_online_new": "नवी बुकिंग रिक्वेस्ट: {name}, {time} वाजता",
   "tables_online_new_many": "{count} नव्या बुकिंग रिक्वेस्ट",
   "tables_online_reason": "कारण (ऐच्छिक)",

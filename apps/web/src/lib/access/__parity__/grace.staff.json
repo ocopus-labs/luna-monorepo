@@ -446,7 +446,9 @@
       "read": true,
       "reason": null,
       "write": false,
-      "remove": false
+      "remove": false,
+      "reject": false,
+      "rejectSpam": false
     },
     "waitlist": {
       "read": true,
@@ -699,6 +701,11 @@
         "write": false
       },
       "delivery": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "online-bookings": {
         "read": false,
         "reason": "role",
         "write": false

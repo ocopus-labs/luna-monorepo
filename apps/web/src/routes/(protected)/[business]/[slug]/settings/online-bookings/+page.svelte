@@ -7,7 +7,11 @@
     type OnlineBookingSettingsResponse,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { ONLINE_BOOKING_LIMITS, ONLINE_BOOKING_SLOT_STEPS, type OnlineBookingMode } from '@ocopus/domain/browser';
+  import {
+    ONLINE_BOOKING_LIMITS,
+    ONLINE_BOOKING_SLOT_STEPS,
+    type OnlineBookingMode,
+  } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import {
     Alert,
@@ -123,7 +127,8 @@
         const max = whole(d.maxPartySize, 1, L.partySizeMax);
         if (min === null) e.minPartySize = m.settings_booking_err_party({ max: L.partySizeMax });
         if (max === null) e.maxPartySize = m.settings_booking_err_party({ max: L.partySizeMax });
-        if (min !== null && max !== null && min > max) e.maxPartySize = m.settings_booking_err_party_order();
+        if (min !== null && max !== null && min > max)
+          e.maxPartySize = m.settings_booking_err_party_order();
         if (whole(d.maxBookingsPerSlot, 1, L.perSlotMax) === null)
           e.maxBookingsPerSlot = m.settings_booking_err_number({ min: 1, max: L.perSlotMax });
         if (d.maxCoversPerSlot.trim() && whole(d.maxCoversPerSlot, 1, L.coversPerSlotMax) === null)
@@ -162,37 +167,61 @@
   /** A preset list, with the saved value kept when it isn't one of them. */
   function choices(values: readonly number[], current: string, label: (n: number) => string) {
     const n = Number(current);
-    const all = values.includes(n) || !Number.isFinite(n) ? [...values] : [...values, n].sort((a, b) => a - b);
+    const all =
+      values.includes(n) || !Number.isFinite(n)
+        ? [...values]
+        : [...values, n].sort((a, b) => a - b);
     return all.map((v) => ({ value: String(v), label: label(v) }));
   }
   const d0 = $derived(form.draft);
   const stepOptions = $derived(
-    ONLINE_BOOKING_SLOT_STEPS.map((v) => ({ value: String(v), label: m.settings_booking_every({ duration: minutesWords(v) }) })),
+    ONLINE_BOOKING_SLOT_STEPS.map((v) => ({
+      value: String(v),
+      label: m.settings_booking_every({ duration: minutesWords(v) }),
+    })),
   );
   const durationOptions = $derived(
-    choices([45, 60, 75, 90, 105, 120, 150, 180, 240], d0?.durationMinutes ?? '90', (v) => minutesWords(v)),
+    choices([45, 60, 75, 90, 105, 120, 150, 180, 240], d0?.durationMinutes ?? '90', (v) =>
+      minutesWords(v),
+    ),
   );
   const leadOptions = $derived(
     choices([0, 30, 60, 120, 180, 360, 720, 1440, 2880], d0?.leadMinutes ?? '60', (v) =>
-      v === 0 ? m.settings_booking_lead_none() : m.settings_booking_ahead({ duration: minutesWords(v) }),
+      v === 0
+        ? m.settings_booking_lead_none()
+        : m.settings_booking_ahead({ duration: minutesWords(v) }),
     ),
   );
   const daysOptions = $derived(
-    choices([7, 14, 30, 60, 90], d0?.maxDaysAhead ?? '30', (v) => m.settings_booking_days_ahead({ count: v })),
+    choices([7, 14, 30, 60, 90], d0?.maxDaysAhead ?? '30', (v) =>
+      m.settings_booking_days_ahead({ count: v }),
+    ),
   );
   const lastSeatingOptions = $derived(
     choices([0, 30, 45, 60, 90, 120], d0?.lastSeatingMinutes ?? '60', (v) =>
-      v === 0 ? m.settings_booking_last_until_close() : m.settings_booking_before_close({ duration: minutesWords(v) }),
+      v === 0
+        ? m.settings_booking_last_until_close()
+        : m.settings_booking_before_close({ duration: minutesWords(v) }),
     ),
   );
   const cutoffOptions = $derived(
     choices([0, 30, 60, 120, 180, 360, 720, 1440, 2880], d0?.cancelCutoffMinutes ?? '120', (v) =>
-      v === 0 ? m.settings_booking_cancel_any_time() : m.settings_booking_before_time({ duration: minutesWords(v) }),
+      v === 0
+        ? m.settings_booking_cancel_any_time()
+        : m.settings_booking_before_time({ duration: minutesWords(v) }),
     ),
   );
   const modeOptions = $derived([
-    { value: 'request', label: m.settings_booking_mode_request(), description: m.settings_booking_mode_request_desc() },
-    { value: 'instant', label: m.settings_booking_mode_instant(), description: m.settings_booking_mode_instant_desc() },
+    {
+      value: 'request',
+      label: m.settings_booking_mode_request(),
+      description: m.settings_booking_mode_request_desc(),
+    },
+    {
+      value: 'instant',
+      label: m.settings_booking_mode_instant(),
+      description: m.settings_booking_mode_instant_desc(),
+    },
   ]);
 
   // On the guest domain when one is set (PR D1), else this origin.
@@ -213,7 +242,12 @@
 </script>
 
 <svelte:head
-  ><title>{m.settings_head({ section: m.settings_rail_online_bookings(), app: env.PUBLIC_APP_NAME })}</title></svelte:head
+  ><title
+    >{m.settings_head({
+      section: m.settings_rail_online_bookings(),
+      app: env.PUBLIC_APP_NAME,
+    })}</title
+  ></svelte:head
 >
 
 <PageHeader title={m.settings_rail_online_bookings()} lead={m.settings_booking_lead()} />
@@ -223,7 +257,8 @@
     <Alert tone="warning" title={m.settings_booking_no_hours_title()} role="alert">
       {m.settings_booking_no_hours_body()}
       {#snippet actions()}
-        <Button variant="outline" size="sm" href="{ws.base}/hours">{m.settings_rail_hours()}</Button>
+        <Button variant="outline" size="sm" href="{ws.base}/hours">{m.settings_rail_hours()}</Button
+        >
       {/snippet}
     </Alert>
   </div>
@@ -241,16 +276,33 @@
 {:else}
   {@const d = form.draft}
   {@const ro = !form.editable}
-  <SettingsBlock id="bookings" title={m.settings_booking_take()} description={m.settings_booking_take_desc()}>
+  <SettingsBlock
+    id="bookings"
+    title={m.settings_booking_take()}
+    description={m.settings_booking_take_desc()}
+  >
     <ConflictAlert {form} />
     <ul class="flex flex-col divide-y border-y">
       <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
+        <Field.Root
+          orientation="horizontal"
+          disabled={ro}
+          class="flex-nowrap items-start justify-between gap-6"
+        >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <Field.Label>{m.settings_booking_enabled()}</Field.Label>
-            <Field.Description>{d.enabled ? m.settings_booking_enabled_on() : m.settings_booking_enabled_off()}</Field.Description>
+            <Field.Description
+              >{d.enabled
+                ? m.settings_booking_enabled_on()
+                : m.settings_booking_enabled_off()}</Field.Description
+            >
           </div>
-          <Switch bind:checked={d.enabled} disabled={ro} class="mt-0.5" data-testid="booking-enabled" />
+          <Switch
+            bind:checked={d.enabled}
+            disabled={ro}
+            class="mt-0.5"
+            data-testid="booking-enabled"
+          />
         </Field.Root>
       </li>
     </ul>
@@ -265,7 +317,11 @@
     {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
   </SettingsBlock>
 
-  <SettingsBlock id="times" title={m.settings_booking_times()} description={m.settings_booking_times_desc()}>
+  <SettingsBlock
+    id="times"
+    title={m.settings_booking_times()}
+    description={m.settings_booking_times_desc()}
+  >
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root disabled={ro}>
         <Field.Label>{m.settings_booking_step()}</Field.Label>
@@ -293,11 +349,17 @@
     </div>
     <p class="text-sm text-muted-foreground">
       {m.settings_booking_hours_note()}
-      <a href="{ws.base}/hours" class="text-primary underline underline-offset-4">{m.settings_rail_hours()}</a>
+      <a href="{ws.base}/hours" class="text-primary underline underline-offset-4"
+        >{m.settings_rail_hours()}</a
+      >
     </p>
   </SettingsBlock>
 
-  <SettingsBlock id="limits" title={m.settings_booking_limits()} description={m.settings_booking_limits_desc()}>
+  <SettingsBlock
+    id="limits"
+    title={m.settings_booking_limits()}
+    description={m.settings_booking_limits_desc()}
+  >
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root invalid={!!fe.minPartySize} disabled={ro}>
         <Field.Label>{m.settings_booking_min_party()}</Field.Label>
@@ -318,7 +380,13 @@
       </Field.Root>
       <Field.Root invalid={!!fe.maxCoversPerSlot} disabled={ro}>
         <Field.Label>{m.settings_booking_covers()}</Field.Label>
-        <Input bind:value={d.maxCoversPerSlot} inputmode="numeric" maxlength={4} placeholder={m.settings_booking_no_limit()} disabled={ro} />
+        <Input
+          bind:value={d.maxCoversPerSlot}
+          inputmode="numeric"
+          maxlength={4}
+          placeholder={m.settings_booking_no_limit()}
+          disabled={ro}
+        />
         <Field.Description>{m.settings_booking_covers_hint()}</Field.Description>
         <Field.Error message={fe.maxCoversPerSlot} />
       </Field.Root>
@@ -331,7 +399,11 @@
     </div>
   </SettingsBlock>
 
-  <SettingsBlock id="cancel" title={m.settings_booking_cancelling()} description={m.settings_booking_cancelling_desc()}>
+  <SettingsBlock
+    id="cancel"
+    title={m.settings_booking_cancelling()}
+    description={m.settings_booking_cancelling_desc()}
+  >
     <Field.Root disabled={ro} class="max-w-sm">
       <Field.Label>{m.settings_booking_cutoff()}</Field.Label>
       <Select options={cutoffOptions} bind:value={d.cancelCutoffMinutes} disabled={ro} />
@@ -339,19 +411,48 @@
     </Field.Root>
   </SettingsBlock>
 
-  <SettingsBlock id="note" title={m.settings_booking_note()} description={m.settings_booking_note_desc()}>
+  <SettingsBlock
+    id="note"
+    title={m.settings_booking_note()}
+    description={m.settings_booking_note_desc()}
+  >
     <Field.Root disabled={ro}>
       <Field.Label>{m.settings_booking_note_label()}</Field.Label>
-      <Textarea bind:value={d.note} maxlength={L.noteMax} rows={3} placeholder={m.settings_booking_note_placeholder()} disabled={ro} />
+      <Textarea
+        bind:value={d.note}
+        maxlength={L.noteMax}
+        rows={3}
+        placeholder={m.settings_booking_note_placeholder()}
+        disabled={ro}
+      />
     </Field.Root>
     {#if d.note.trim()}
       {#each ['hi', 'mr'] as const as locale (locale)}
         <Field.Root disabled={ro}>
-          <Field.Label><LanguageName text={m.settings_booking_note_in({ language: slot('language') })} {locale} /></Field.Label>
+          <Field.Label
+            ><LanguageName
+              text={m.settings_booking_note_in({ language: slot('language') })}
+              {locale}
+            /></Field.Label
+          >
           {#if locale === 'hi'}
-            <Textarea lang="hi" bind:value={d.noteHi} maxlength={L.noteMax} rows={2} placeholder={d.note} disabled={ro} />
+            <Textarea
+              lang="hi"
+              bind:value={d.noteHi}
+              maxlength={L.noteMax}
+              rows={2}
+              placeholder={d.note}
+              disabled={ro}
+            />
           {:else}
-            <Textarea lang="mr" bind:value={d.noteMr} maxlength={L.noteMax} rows={2} placeholder={d.note} disabled={ro} />
+            <Textarea
+              lang="mr"
+              bind:value={d.noteMr}
+              maxlength={L.noteMax}
+              rows={2}
+              placeholder={d.note}
+              disabled={ro}
+            />
           {/if}
           <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
         </Field.Root>
@@ -359,30 +460,48 @@
     {/if}
   </SettingsBlock>
 
-  <SettingsBlock id="share" title={m.settings_booking_share()} description={m.settings_booking_share_desc()}>
+  <SettingsBlock
+    id="share"
+    title={m.settings_booking_share()}
+    description={m.settings_booking_share_desc()}
+  >
     {#if !savedOn}
-      <p class="text-sm text-muted-foreground" data-testid="booking-link-off">{m.settings_booking_share_off()}</p>
+      <p class="text-sm text-muted-foreground" data-testid="booking-link-off">
+        {m.settings_booking_share_off()}
+      </p>
     {/if}
     <code
       class="block w-full rounded-lg border bg-muted px-3 py-2.5 font-mono text-xs break-all text-foreground"
       data-testid="booking-url">{bookingUrl}</code
     >
     <div class="flex flex-wrap items-center gap-2">
-      <CopyButton value={bookingUrl} label={m.settings_booking_copy_link()} size="sm" variant="outline" />
+      <CopyButton
+        value={bookingUrl}
+        label={m.settings_booking_copy_link()}
+        size="sm"
+        variant="outline"
+      />
       <Button variant="outline" size="sm" href={bookingUrl} target="_blank" rel="noopener">
         <Icon name="arrow-up-right" size={16} />
         {m.settings_booking_open_page()} <span class="sr-only">{m.settings_new_tab()}</span>
       </Button>
     </div>
     <div class="flex flex-wrap items-end gap-4" bind:this={qrWrap}>
-      <QrCode value={bookingUrl} label={m.settings_booking_qr_label({ name: ws.name })} size={152} />
+      <QrCode
+        value={bookingUrl}
+        label={m.settings_booking_qr_label({ name: ws.name })}
+        size={152}
+      />
       <Button variant="outline" size="sm" onclick={downloadQr} data-testid="booking-qr-download">
         <Icon name="download" size={16} />
         {m.settings_booking_download_qr()}
       </Button>
     </div>
-    <p class="text-sm text-muted-foreground">{m.settings_booking_where_requests()}
-      <a href="{ws.tenant}/tables/reservations" class="text-primary underline underline-offset-4">{m.settings_booking_open_reservations()}</a>
+    <p class="text-sm text-muted-foreground">
+      {m.settings_booking_where_requests()}
+      <a href="{ws.tenant}/tables/reservations" class="text-primary underline underline-offset-4"
+        >{m.settings_booking_open_reservations()}</a
+      >
     </p>
   </SettingsBlock>
 

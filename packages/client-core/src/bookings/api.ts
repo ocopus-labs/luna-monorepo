@@ -32,13 +32,19 @@ export type BookingReviewResult = Schema<'BookingReviewResultDto'>;
 
 export const bookingKeys = {
   config: (slug: string) => ['store', slug, 'booking'] as const,
-  slots: (slug: string, date: string, party: number) => ['store', slug, 'booking', 'slots', date, party] as const,
+  slots: (slug: string, date: string, party: number) =>
+    ['store', slug, 'booking', 'slots', date, party] as const,
   tracker: (token: string) => ['booking', token] as const,
   mine: () => ['customer', 'bookings'] as const,
 } as const;
 
-export async function fetchBookingConfig(client: PolicyClient, slug: string): Promise<PublicBookingConfig> {
-  return unwrap(client.api.GET('/api/v1/public/business/{slug}/booking', { params: { path: { slug } } }));
+export async function fetchBookingConfig(
+  client: PolicyClient,
+  slug: string,
+): Promise<PublicBookingConfig> {
+  return unwrap(
+    client.api.GET('/api/v1/public/business/{slug}/booking', { params: { path: { slug } } }),
+  );
 }
 
 export async function fetchBookingSlots(
@@ -90,12 +96,17 @@ export async function createBooking(
   );
 }
 
-export async function fetchBookingTracker(client: PolicyClient, token: string): Promise<BookingTracker> {
+export async function fetchBookingTracker(
+  client: PolicyClient,
+  token: string,
+): Promise<BookingTracker> {
   return unwrap(client.api.GET('/api/v1/public/booking/{token}', { params: { path: { token } } }));
 }
 
 export async function cancelBooking(client: PolicyClient, token: string): Promise<BookingTracker> {
-  return unwrap(client.api.POST('/api/v1/public/booking/{token}/cancel', { params: { path: { token } } }));
+  return unwrap(
+    client.api.POST('/api/v1/public/booking/{token}/cancel', { params: { path: { token } } }),
+  );
 }
 
 /** "Add to calendar": the `.ics` download (a plain link; the API sends it as an attachment). */
@@ -119,8 +130,13 @@ export function splitMyBookings(rows: readonly MyBookingRow[]): {
   };
 }
 
-export async function fetchBookingReview(client: PolicyClient, token: string): Promise<BookingReviewSheet> {
-  return unwrap(client.api.GET('/api/v1/public/booking/{token}/review', { params: { path: { token } } }));
+export async function fetchBookingReview(
+  client: PolicyClient,
+  token: string,
+): Promise<BookingReviewSheet> {
+  return unwrap(
+    client.api.GET('/api/v1/public/booking/{token}/review', { params: { path: { token } } }),
+  );
 }
 
 export interface BookingReviewInput {
@@ -156,7 +172,9 @@ export async function submitBookingReview(
 }
 
 export async function deleteBookingReview(client: PolicyClient, token: string): Promise<boolean> {
-  const r = await unwrap(client.api.DELETE('/api/v1/public/booking/{token}/review', { params: { path: { token } } }));
+  const r = await unwrap(
+    client.api.DELETE('/api/v1/public/booking/{token}/review', { params: { path: { token } } }),
+  );
   return r.deleted;
 }
 
@@ -175,7 +193,11 @@ const DRAFT_KEY = (slug: string) => `ocopus:booking-draft:${slug}`;
 const DRAFT_TTL_MS = 30 * 60 * 1000;
 
 /** Keep the draft (session storage: this tab only, forgotten when it closes). */
-export function saveBookingDraft(storage: Pick<Storage, 'setItem'> | null, slug: string, draft: BookingDraft): void {
+export function saveBookingDraft(
+  storage: Pick<Storage, 'setItem'> | null,
+  slug: string,
+  draft: BookingDraft,
+): void {
   try {
     storage?.setItem(DRAFT_KEY(slug), JSON.stringify({ ...draft, at: Date.now() }));
   } catch {
@@ -208,6 +230,23 @@ export function takeBookingDraft(
     };
   } catch {
     return null;
+  }
+}
+
+/** Sign-out on a shared phone: forget every kept booking draft (they hold a name and a note). */
+export function forgetBookingDrafts(
+  storage: Pick<Storage, 'key' | 'length' | 'removeItem'> | null,
+): void {
+  if (!storage) return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith('ocopus:booking-draft:')) keys.push(k);
+    }
+    for (const k of keys) storage.removeItem(k);
+  } catch {
+    // Storage blocked: nothing was kept.
   }
 }
 
@@ -259,7 +298,9 @@ export async function fetchOnlineBookingSettings(
   client: PolicyClient,
   businessId: string,
 ): Promise<OnlineBookingSettingsResponse> {
-  return unwrap(client.api.GET('/api/v1/business/{businessId}/online-booking/settings', biz(businessId)));
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/online-booking/settings', biz(businessId)),
+  );
 }
 
 export async function saveOnlineBookingSettings(
@@ -268,7 +309,10 @@ export async function saveOnlineBookingSettings(
   patch: OnlineBookingSettingsPatch,
 ): Promise<OnlineBookingSettingsResponse> {
   return unwrap(
-    client.api.PUT('/api/v1/business/{businessId}/online-booking/settings', { ...biz(businessId), body: patch }),
+    client.api.PUT('/api/v1/business/{businessId}/online-booking/settings', {
+      ...biz(businessId),
+      body: patch,
+    }),
   );
 }
 

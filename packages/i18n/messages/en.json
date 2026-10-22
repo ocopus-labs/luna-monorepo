@@ -12666,6 +12666,7 @@
   "tables_note_placeholder": "By the window",
   "tables_online_badge": "Online",
   "tables_online_hint": "Confirm or turn down. The guest is told either way.",
+  "tables_online_load_failed": "Couldn’t load online booking requests.",
   "tables_online_new": "New booking request: {name} at {time}",
   "tables_online_new_many": "{count} new booking requests",
   "tables_online_reason": "Reason (optional)",

@@ -9,7 +9,17 @@
     type ReservationView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Badge, Button, Checkbox, ConfirmDialog, Field, Icon, Textarea, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Badge,
+    Button,
+    Checkbox,
+    ConfirmDialog,
+    Field,
+    Icon,
+    Textarea,
+    toast,
+  } from '@ocopus/ui';
   import { TABLE_LIMITS } from '@ocopus/domain/browser';
   import { writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
@@ -43,7 +53,15 @@
       fetchReservations(
         w.client,
         w.page.businessId,
-        { preset: 'upcoming', date: today, status: 'pending', source: 'online', search: null, limit: 50, offset: 0 },
+        {
+          preset: 'upcoming',
+          date: today,
+          status: 'pending',
+          source: 'online',
+          search: null,
+          limit: 50,
+          offset: 0,
+        },
         today,
       ),
     refetchInterval: 30_000,
@@ -108,7 +126,11 @@
     try {
       await rejectReservation(w.client, w.page.businessId, r.id, { reason, spam: canSpam && spam });
       rejectOpen = false;
-      toast.success(spam ? m.tables_online_spam_done({ name: r.name }) : m.tables_online_rejected({ name: r.name }));
+      toast.success(
+        spam
+          ? m.tables_online_spam_done({ name: r.name })
+          : m.tables_online_rejected({ name: r.name }),
+      );
       void queue.refetch();
       onChanged();
     } catch (failure) {
@@ -121,8 +143,22 @@
 
 <p class="sr-only" aria-live="polite">{announce}</p>
 
-{#if rows.length > 0}
-  <section aria-labelledby="online-requests-title" class="flex flex-col" data-testid="online-requests">
+{#if queue.isError && !queue.data}
+  <!-- A failed read never looks like "nothing waiting". -->
+  <div
+    class="flex items-center justify-between gap-3 border-y py-3 text-sm"
+    role="alert"
+    data-testid="online-requests-error"
+  >
+    <p class="text-muted-foreground">{m.tables_online_load_failed()}</p>
+    <Button variant="outline" size="sm" onclick={() => queue.refetch()}>{m.common_retry()}</Button>
+  </div>
+{:else if rows.length > 0}
+  <section
+    aria-labelledby="online-requests-title"
+    class="flex flex-col"
+    data-testid="online-requests"
+  >
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2">
       <h2 id="online-requests-title" class="flex items-center gap-2 text-[1rem] font-semibold">
         {m.tables_online_title()}
@@ -140,21 +176,29 @@
           <div class="flex min-w-0 flex-1 flex-col">
             <span class="truncate text-[0.9375rem] font-medium">{r.name}</span>
             <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
-              {m.tables_guests_count({ count: String(r.partySize) })}{#if r.phone} · {r.phone}{/if}
+              {m.tables_guests_count({ count: String(r.partySize) })}{#if r.phone}
+                · {r.phone}{/if}
             </span>
             {#if r.specialRequests}
-              <span class="mt-0.5 line-clamp-2 text-[0.8125rem] text-foreground">“{r.specialRequests}”</span>
+              <span class="mt-0.5 line-clamp-2 text-[0.8125rem] text-foreground"
+                >“{r.specialRequests}”</span
+              >
             {/if}
           </div>
           {#if !readOnly && (canConfirm || canReject)}
             <div class="flex shrink-0 items-center gap-2">
               {#if canReject}
-                <Button variant="outline" size="sm" class="h-10" disabled={busy === r.id} onclick={() => openReject(r)}>
+                <Button variant="outline" disabled={busy === r.id} onclick={() => openReject(r)}>
                   {m.tables_online_reject()}
                 </Button>
               {/if}
               {#if canConfirm}
-                <Button size="sm" class="h-10 min-w-24" disabled={busy === r.id} aria-busy={busy === r.id} onclick={() => confirm(r)}>
+                <Button
+                  class="min-w-24"
+                  disabled={busy === r.id}
+                  aria-busy={busy === r.id}
+                  onclick={() => confirm(r)}
+                >
                   <Icon name="check" size={16} />
                   {m.common_confirm()}
                 </Button>
@@ -169,7 +213,9 @@
 
 <ConfirmDialog
   bind:open={rejectOpen}
-  title={rejectFor ? m.tables_online_reject_title({ name: rejectFor.name }) : m.tables_online_reject()}
+  title={rejectFor
+    ? m.tables_online_reject_title({ name: rejectFor.name })
+    : m.tables_online_reject()}
   description={spam ? m.tables_online_spam_body() : m.tables_online_reject_body()}
   confirmLabel={spam ? m.tables_online_spam_confirm() : m.tables_online_reject_confirm()}
   tone="destructive"
@@ -180,7 +226,12 @@
     {#if !spam}
       <Field.Root>
         <Field.Label>{m.tables_online_reason()}</Field.Label>
-        <Textarea bind:value={reason} rows={2} maxlength={TABLE_LIMITS.notesMax} placeholder={m.tables_online_reason_placeholder()} />
+        <Textarea
+          bind:value={reason}
+          rows={2}
+          maxlength={TABLE_LIMITS.notesMax}
+          placeholder={m.tables_online_reason_placeholder()}
+        />
         <Field.Description>{m.tables_online_reason_hint()}</Field.Description>
       </Field.Root>
     {/if}
@@ -193,6 +244,6 @@
         </div>
       </Field.Root>
     {/if}
-    {#if rejectError}<p class="text-sm font-medium text-destructive" role="alert">{rejectError}</p>{/if}
+    {#if rejectError}<Alert tone="destructive">{rejectError}</Alert>{/if}
   </div>
 </ConfirmDialog>
