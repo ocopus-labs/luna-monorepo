@@ -49,6 +49,7 @@ const KNOWN_KEYS = [
   'pointsPerUnit',
   'redemption',
   'redemptionRate',
+  'showOnGuestPages',
 ];
 
 describe('LoyaltyService.updateSettings', () => {

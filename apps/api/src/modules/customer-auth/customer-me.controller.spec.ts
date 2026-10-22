@@ -90,8 +90,22 @@ describe('CustomerMeController', () => {
     it('wraps service result in { loyalty }', async () => {
       service.getLoyalty.mockResolvedValue([{ customerId: 'c-1' }]);
       const result = await controller.loyalty({ id: 'ec-1' });
-      expect(service.getLoyalty).toHaveBeenCalledWith('ec-1');
+      expect(service.getLoyalty).toHaveBeenCalledWith('ec-1', {});
       expect(result).toEqual({ loyalty: [{ customerId: 'c-1' }] });
+    });
+
+    it('passes one business slug through (the guest page points line)', async () => {
+      service.getLoyalty.mockResolvedValue([]);
+      await controller.loyalty({ id: 'ec-1' }, 'apla-adda');
+      expect(service.getLoyalty).toHaveBeenCalledWith('ec-1', {
+        slug: 'apla-adda',
+      });
+    });
+
+    it('ignores a repeated business key (array)', async () => {
+      service.getLoyalty.mockResolvedValue([]);
+      await controller.loyalty({ id: 'ec-1' }, ['a', 'b'] as unknown as string);
+      expect(service.getLoyalty).toHaveBeenCalledWith('ec-1', {});
     });
   });
 

@@ -30,8 +30,21 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+// From their files: specs that load this module stub 'src/lib/common'.
+import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
+import {
+  presentReservationContact,
+  presentReservationsContact,
+  seesFullGuestContact,
+} from 'src/lib/tables/reservation-contact';
 
 /**
+ * Guest contact (CX13): every reservation in a response passes
+ * `presentReservationContact`, so STAFF and ACCOUNTANT see the guest's
+ * phone as its last four digits (`customerPhoneMasked`) and no email;
+ * MANAGER+ keep the full contact (the customer-list rule, D8).
+ *
  * Reads are not `@HttpCacheTTL`-cached: every mutation is followed by a
  * refetch that must see it (BE-46, TBL-FR-28).
  */
@@ -50,6 +63,7 @@ export class ReservationController {
   )
   async create(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Body() dto: CreateReservationDto,
     @Session() session: UserSession,
   ) {
@@ -61,7 +75,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation created successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -72,6 +86,7 @@ export class ReservationController {
   @Get()
   async findAll(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Query() query: ListReservationsQueryDto,
   ) {
     const pagination = clampPagination(query.limit, query.offset);
@@ -89,7 +104,7 @@ export class ReservationController {
     });
 
     return {
-      reservations: result.reservations,
+      reservations: presentReservationsContact(result.reservations, bu?.role),
       total: result.total,
       limit: result.limit,
       offset: result.offset,
@@ -105,10 +120,11 @@ export class ReservationController {
   @Get(':id')
   async findById(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
   ) {
     const reservation = await this.reservationService.findById(businessId, id);
-    return { reservation };
+    return { reservation: presentReservationContact(reservation, bu?.role) };
   }
 
   /**
@@ -125,10 +141,20 @@ export class ReservationController {
   )
   async update(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: UpdateReservationDto,
     @Session() session: UserSession,
   ) {
+    // STAFF never see the full number, so an edit form can't send it back:
+    // an empty phone/email from them keeps what is stored instead of
+    // wiping it. A new number still replaces it.
+    if (!seesFullGuestContact(bu?.role)) {
+      if (dto.customerPhone === '' || dto.customerPhone === null)
+        delete dto.customerPhone;
+      if (dto.customerEmail === '' || dto.customerEmail === null)
+        delete dto.customerEmail;
+    }
     const reservation = await this.reservationService.update(
       businessId,
       id,
@@ -139,7 +165,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation updated successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -153,6 +179,7 @@ export class ReservationController {
   )
   async confirm(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
@@ -164,7 +191,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation confirmed successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -178,6 +205,7 @@ export class ReservationController {
   )
   async cancel(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Body() body: CancelReservationDto,
     @Session() session: UserSession,
@@ -191,7 +219,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation cancelled successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -226,12 +254,13 @@ export class ReservationController {
         role: req.businessUser?.role ?? null,
       },
     );
+    const bu = { role: req.businessUser?.role ?? null };
 
     return {
       message: body?.spam
         ? 'Booking request rejected as spam'
         : 'Booking request rejected',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -250,6 +279,7 @@ export class ReservationController {
   )
   async seat(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Body() body: SeatReservationDto,
     @Session() session: UserSession,
@@ -264,7 +294,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation seated successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -278,6 +308,7 @@ export class ReservationController {
   )
   async complete(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
@@ -289,7 +320,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation completed successfully',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 
@@ -303,6 +334,7 @@ export class ReservationController {
   )
   async noShow(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
@@ -314,7 +346,7 @@ export class ReservationController {
 
     return {
       message: 'Reservation marked as no-show',
-      reservation,
+      reservation: presentReservationContact(reservation, bu?.role),
     };
   }
 

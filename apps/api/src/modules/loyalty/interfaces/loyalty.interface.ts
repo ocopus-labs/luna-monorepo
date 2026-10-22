@@ -27,6 +27,12 @@ export interface LoyaltySettings {
    */
   pointsExpiryDays?: number | null;
   redemption: LoyaltyRedemptionSettings;
+  /**
+   * "Show points on guest pages" (CX13): a signed-in guest sees their balance
+   * on the business home and the ordering page. Display only; earning and
+   * redemption are unchanged. Defaults on.
+   */
+  showOnGuestPages: boolean;
 }
 
 export const DEFAULT_REDEMPTION_SETTINGS: LoyaltyRedemptionSettings = {
@@ -42,6 +48,7 @@ export const DEFAULT_LOYALTY_SETTINGS: LoyaltySettings = {
   minimumRedemption: 100,
   pointsExpiryDays: null,
   redemption: DEFAULT_REDEMPTION_SETTINGS,
+  showOnGuestPages: true,
 };
 
 /** Seeded for a new programme (Q6, CRM-FR-38): lifetime-point thresholds. */

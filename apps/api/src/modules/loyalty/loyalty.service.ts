@@ -68,6 +68,45 @@ export interface LoyaltyProgram {
   active: boolean;
 }
 
+/** Ledger rows shown to the guest (CX13, plan §9: at most ten). */
+const GUEST_RECENT_LIMIT = 10;
+
+/** What a guest reads for a ledger row (no staff wording, no internals). */
+export type GuestLedgerKind =
+  | 'earned'
+  | 'bonus'
+  | 'used'
+  | 'returned'
+  | 'reversed'
+  | 'expired'
+  | 'adjusted'
+  | 'moved';
+
+export function guestLedgerKind(
+  type: string,
+  sourceType: string | null,
+): GuestLedgerKind {
+  switch (type) {
+    case 'earn':
+      return sourceType === 'referral' || sourceType === 'promotion'
+        ? 'bonus'
+        : 'earned';
+    case 'redeem':
+      return 'used';
+    case 'redeem_release':
+      return 'returned';
+    case 'reverse':
+      return 'reversed';
+    case 'expire':
+      return 'expired';
+    case 'merge_in':
+    case 'merge_out':
+      return 'moved';
+    default:
+      return 'adjusted';
+  }
+}
+
 /** Upper bound for scanning one account's credits (expiry, summary). */
 const FIFO_SCAN_LIMIT = 5000;
 
@@ -127,6 +166,7 @@ export class LoyaltyService {
       'redemptionRate',
       'minimumRedemption',
       'pointsExpiryDays',
+      'showOnGuestPages',
     ] as const) {
       if (input[key] !== undefined) {
         (updates as Record<string, unknown>)[key] = input[key];
@@ -157,6 +197,8 @@ export class LoyaltyService {
             oncePerDay:
               input.redemption?.oncePerDay ?? current.redemption.oncePerDay,
           },
+          showOnGuestPages:
+            updates.showOnGuestPages ?? current.showOnGuestPages,
         };
 
         const nextSettings = bumpSettingsVersions(
@@ -229,9 +271,13 @@ export class LoyaltyService {
    * The profile's loyalty summary: balance, tier, the next tier, and the
    * soonest-expiring points. Never creates an account (a GET doesn't write).
    */
-  async getSummary(businessId: string, customerId: string) {
+  async getSummary(
+    businessId: string,
+    customerId: string,
+    loaded?: LoyaltyProgram,
+  ) {
     await this.assertCustomer(this.prisma, businessId, customerId);
-    const program = await this.getProgram(businessId);
+    const program = loaded ?? (await this.getProgram(businessId));
     const [account, tiers] = await Promise.all([
       this.prisma.loyaltyAccount.findFirst({
         where: { restaurantId: businessId, customerId },
@@ -281,6 +327,7 @@ export class LoyaltyService {
         ? {
             id: current.id,
             name: current.name,
+            minPoints: current.minPoints,
             multiplier: Number(current.multiplier),
           }
         : null,
@@ -370,6 +417,124 @@ export class LoyaltyService {
       currentTier: s.tier,
       nextTier: s.nextTier,
       pointsToNextTier: s.nextTier?.pointsToGo ?? 0,
+    };
+  }
+
+  /**
+   * One business's programme as its own guest sees it (CX13, consumer-pages-
+   * plan v2 §9): balance and its value, tier and progress, the soonest
+   * expiry, the last ten ledger moves and the rules for earning and using
+   * points, every figure from the server. `customerId` must be the guest's
+   * own row at `businessId` (the caller resolves it from the session); the
+   * reads are scoped by both. Null when the `loyalty` feature is off or the
+   * guest has no account here. Read only: never creates an account.
+   *
+   * Ledger text (`description`, staff names) never leaves: a manual
+   * adjustment's note is staff free text. Erasure rows are skipped.
+   */
+  async getGuestView(businessId: string, customerId: string) {
+    const program = await this.getProgram(businessId);
+    if (!program.featureOn) return null;
+    const summary = await this.getSummary(businessId, customerId, program);
+    if (!summary.hasAccount) return null;
+    const s = program.settings;
+
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true },
+    });
+    const rows = account
+      ? await this.prisma.loyaltyTransaction.findMany({
+          where: {
+            loyaltyAccountId: account.id,
+            restaurantId: businessId,
+            type: { not: 'erase' },
+            points: { not: 0 },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: GUEST_RECENT_LIMIT,
+          select: {
+            id: true,
+            type: true,
+            sourceType: true,
+            points: true,
+            orderId: true,
+            createdAt: true,
+          },
+        })
+      : [];
+    const orderIds = [
+      ...new Set(rows.map((r) => r.orderId).filter(Boolean)),
+    ] as string[];
+    const orders: Array<{ id: string; orderNumber: string }> = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { id: { in: orderIds }, restaurantId: businessId },
+          select: { id: true, orderNumber: true },
+        })
+      : [];
+    const numberOf = new Map(orders.map((o) => [o.id, o.orderNumber]));
+
+    const tier = summary.tier;
+    const next = summary.nextTier;
+    // Share of the way from this tier's threshold to the next (lifetime points).
+    let progress: number | null = null;
+    if (next) {
+      const from = tier?.minPoints ?? 0;
+      const span = next.minPoints - from;
+      progress =
+        span > 0
+          ? Math.min(1, Math.max(0, (summary.lifetimePoints - from) / span))
+          : 1;
+    }
+    const canRedeem =
+      program.active &&
+      s.redemption.enabled &&
+      summary.balance >= s.minimumRedemption;
+
+    return {
+      active: program.active,
+      showOnGuestPages: program.active && s.showOnGuestPages,
+      points: summary.balance,
+      pointsValue: summary.value,
+      lifetimePoints: summary.lifetimePoints,
+      tier: tier
+        ? {
+            name: tier.name,
+            minPoints: tier.minPoints,
+            multiplier: tier.multiplier,
+          }
+        : null,
+      nextTier: next
+        ? {
+            name: next.name,
+            minPoints: next.minPoints,
+            pointsToGo: next.pointsToGo,
+          }
+        : null,
+      progress,
+      expiring: summary.expiring,
+      earn: {
+        pointsPerUnit: s.pointsPerUnit,
+        multiplier: tier?.multiplier ?? 1,
+      },
+      redeem: {
+        enabled: program.active && s.redemption.enabled,
+        rate: s.redemptionRate,
+        minimumPoints: s.minimumRedemption,
+        maxPctOfBill: s.redemption.maxPctOfBill,
+        oncePerDay: s.redemption.oncePerDay,
+        canRedeemNow: canRedeem,
+        pointsToMinimum: canRedeem
+          ? 0
+          : Math.max(0, s.minimumRedemption - summary.balance),
+      },
+      recent: rows.map((r) => ({
+        id: r.id,
+        at: r.createdAt.toISOString(),
+        kind: guestLedgerKind(r.type, r.sourceType),
+        points: r.points,
+        orderNumber: r.orderId ? (numberOf.get(r.orderId) ?? null) : null,
+      })),
     };
   }
 
@@ -2183,6 +2348,10 @@ export function readLoyaltySettings(
       oncePerDay:
         raw.redemption?.oncePerDay ?? DEFAULT_REDEMPTION_SETTINGS.oncePerDay,
     },
+    showOnGuestPages:
+      typeof raw.showOnGuestPages === 'boolean'
+        ? raw.showOnGuestPages
+        : DEFAULT_LOYALTY_SETTINGS.showOnGuestPages,
     version: settingsVersionOf(settings as Record<string, unknown>, 'loyalty'),
   };
 }

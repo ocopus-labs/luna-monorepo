@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
+import { LoyaltyModule } from '../loyalty';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsModule } from '../../lib/sms';
 import { SmsSender } from '../../lib/sms';
@@ -23,7 +24,7 @@ export { CUSTOMER_AUTH_INSTANCE };
 // TODO(observability): add metric counters (customer_auth_otp_sent_total, signin_total, phone_collision_total, walkin_autolink_total) when a prom-client / OpenTelemetry registry is wired for the backend.
 
 @Module({
-  imports: [PrismaModule, SmsModule],
+  imports: [PrismaModule, SmsModule, LoyaltyModule],
   controllers: [CustomerMeController],
   providers: [
     CustomerOtpRateLimiter,

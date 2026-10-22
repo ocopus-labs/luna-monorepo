@@ -71,6 +71,11 @@ export class UpdateLoyaltySettingsDto {
   @Type(() => LoyaltyRedemptionSettingsDto)
   redemption?: LoyaltyRedemptionSettingsDto;
 
+  /** "Show points on guest pages" (CX13). Display only. */
+  @IsOptional()
+  @IsBoolean()
+  showOnGuestPages?: boolean;
+
   /**
    * The section version the form loaded (BE-SET-02); a stale one is 409
    * SETTINGS_CONFLICT. Omit to save unconditionally.

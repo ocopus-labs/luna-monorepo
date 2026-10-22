@@ -8,6 +8,7 @@ import {
 import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { LoyaltyService } from '../loyalty';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import {
   resolveLineModifiers,
@@ -93,6 +94,8 @@ const DEFAULT_ORDER_LIMIT = 20;
 const MAX_PLACES = 50;
 /** `live` orders: placed in the last 24 hours and not closed. */
 const LIVE_ORDER_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Loyalty accounts read for one guest (one per business they used). */
+const MAX_LOYALTY_ACCOUNTS = 50;
 /** A business a guest can no longer open (`assertBusinessPubliclyUsable`). */
 const HIDDEN_BUSINESS_STATUSES = ['deleted', 'suspended'];
 
@@ -100,7 +103,10 @@ const HIDDEN_BUSINESS_STATUSES = ['deleted', 'suspended'];
 export class CustomerMeService {
   private readonly logger = new Logger(CustomerMeService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly loyalty: LoyaltyService,
+  ) {}
 
   async getProfile(endCustomerId: string) {
     const ec = await this.prisma.endCustomer.findUnique({
@@ -201,28 +207,73 @@ export class CustomerMeService {
     });
   }
 
-  async getLoyalty(endCustomerId: string) {
+  /**
+   * The guest's own loyalty accounts (CX13, consumer-pages-plan v2 §9), one
+   * per business, largest balance first: points and their value, tier and
+   * progress, the last ten moves and how to earn and use points. Scoped by
+   * the guest's own per-business `Customer` rows (`end_customer_id`), so
+   * another guest's accounts can never appear; each business is then read
+   * with that row's `(restaurant_id, customer_id)` pair. A business with the
+   * `loyalty` feature off, or one a guest can no longer open, drops out.
+   *
+   * `slug` keeps one business (the points line on its guest pages).
+   */
+  async getLoyalty(endCustomerId: string, opts: { slug?: string } = {}) {
     const customers = await this.prisma.customer.findMany({
-      where: { endCustomerId },
+      where: {
+        endCustomerId,
+        loyaltyAccount: { isNot: null },
+        restaurant: {
+          status: { notIn: HIDDEN_BUSINESS_STATUSES },
+          ...(opts.slug ? { slug: opts.slug } : {}),
+        },
+      },
       select: {
         id: true,
         restaurantId: true,
-        restaurant: { select: { name: true, slug: true } },
-        loyaltyAccount: {
-          select: { points: true, loyaltyTier: { select: { name: true } } },
+        restaurant: {
+          select: { name: true, slug: true, logo: true, currency: true },
         },
+        loyaltyAccount: { select: { points: true } },
       },
+      take: MAX_LOYALTY_ACCOUNTS,
     });
-    return customers
-      .filter((c) => c.loyaltyAccount !== null)
-      .map((c) => ({
-        customerId: c.id,
-        restaurantId: c.restaurantId,
-        restaurantName: c.restaurant.name,
-        restaurantSlug: c.restaurant.slug,
-        points: c.loyaltyAccount.points,
-        tier: c.loyaltyAccount.loyaltyTier?.name ?? null,
-      }));
+
+    // A guest can hold two rows at one business (a verified phone and an
+    // older typed one), each with its own account; points don't pool, so
+    // the one with more points is shown.
+    const pick = new Map<string, (typeof customers)[number]>();
+    for (const c of customers) {
+      const seen = pick.get(c.restaurantId);
+      if (
+        !seen ||
+        (c.loyaltyAccount?.points ?? 0) > (seen.loyaltyAccount?.points ?? 0)
+      ) {
+        pick.set(c.restaurantId, c);
+      }
+    }
+
+    const views = await Promise.all(
+      [...pick.values()].map(async (c) => {
+        const view = await this.loyalty.getGuestView(c.restaurantId, c.id);
+        if (!view) return null;
+        return {
+          businessId: c.restaurantId,
+          name: c.restaurant.name,
+          slug: c.restaurant.slug,
+          logo: c.restaurant.logo ?? null,
+          currency: c.restaurant.currency,
+          ...view,
+          // Kept for older clients (CX3 rows).
+          restaurantName: c.restaurant.name,
+          restaurantSlug: c.restaurant.slug,
+          tierName: view.tier?.name ?? null,
+        };
+      }),
+    );
+    return views
+      .filter((v): v is NonNullable<typeof v> => v !== null)
+      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
   }
 
   /**
