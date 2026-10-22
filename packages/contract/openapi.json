@@ -68787,6 +68787,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -68794,7 +68802,7 @@
             "description": ""
           }
         },
-        "summary": "The account's orders, newest first. `business` (or the older `slug`)\nkeeps one business; `live=1` keeps the orders still moving that this\naccount placed (CX3: the hub and the live-order pill).",
+        "summary": "The account's orders, newest first. `business` (or the older `slug`)\nkeeps one business; `live=1` keeps the orders still moving that this\naccount placed (CX3: the hub and the live-order pill); `status`\n(`active` | `completed` | `cancelled`, CX4) is the history filter. An\nunknown status is ignored (the whole list).",
         "tags": [
           "CustomerMe"
         ]
@@ -70759,6 +70767,30 @@
           }
         },
         "summary": "\"I've paid\" on an online order: a pending payment staff confirm. 409\n`SELF_REPORT_NOT_AVAILABLE` for a table-QR order, which is paid to staff\nat the end (BE-QR-03).",
+        "tags": [
+          "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/order/track/{trackingToken}/receipt": {
+      "get": {
+        "operationId": "CustomerOrderController_getOrderReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trackingToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The printable receipt / tax invoice for the print page (CX4,\n`/track/<token>/receipt`): stored server figures only, no guest\ncontact details. The token is the only credential, as for the tracker.",
         "tags": [
           "CustomerOrder"
         ]
