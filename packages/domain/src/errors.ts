@@ -1290,6 +1290,61 @@ export const ERROR_CODES = {
     description:
       'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11; `details.business` = {name}), or the order ended over 30 days ago (BE-PUB-08, D10; every order token route; `details.business` = {name, slug} for "Order again"). Nothing about the guest or the order.',
   },
+  // ── Online table bookings (CX11, consumer-pages-plan v2 §8) ──────────
+  BOOKING_NOT_AVAILABLE: {
+    httpStatus: 404,
+    area: "tables",
+    description:
+      "The business takes no online table bookings: `settings.onlineBooking.enabled` is off, or the `reservations` feature is off. Hide the booking entry.",
+  },
+  BOOKING_DATE_INVALID: {
+    httpStatus: 400,
+    area: "tables",
+    description:
+      "The booking date is not a real `YYYY-MM-DD`, is before today in the outlet's time zone, or is past the business's `maxDaysAhead`. `details.reason` = `invalid_date` | `past` | `too_far`.",
+  },
+  BOOKING_PARTY_SIZE: {
+    httpStatus: 400,
+    area: "tables",
+    description:
+      "The party size is outside the business's online range. `details` = {min, max}; a bigger party should call the business.",
+  },
+  BOOKING_SLOT_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "tables",
+    description:
+      "The chosen time can't be booked: not on the slot grid (closed, past the last seating), inside the lead time, or full (per-slot booking or cover cap, checked under the date's lock). `details.reason` = `not_offered` | `too_soon` | `full`; reload the slots.",
+  },
+  BOOKING_PHONE_LIMIT: {
+    httpStatus: 429,
+    area: "tables",
+    description:
+      "This phone already holds the business's maximum of live online bookings for that date (`maxPerPhonePerDay`). `details.max`.",
+  },
+  BOOKING_BLOCKED: {
+    httpStatus: 403,
+    area: "tables",
+    description:
+      "The business can't take an online booking from this phone or device right now (an earlier request was marked as spam). Say so calmly and suggest calling.",
+  },
+  BOOKING_NOT_FOUND: {
+    httpStatus: 404,
+    area: "tables",
+    description:
+      "No booking for this tracker link (wrong token, expired and cleared, or the business is gone). Always the same 404.",
+  },
+  BOOKING_CANCEL_CLOSED: {
+    httpStatus: 409,
+    area: "tables",
+    description:
+      "The guest can no longer cancel online: past the cut-off before the slot, or the booking is already seated, finished or cancelled. `details.reason` = `cutoff` | `status`; `details.cancelBy` (ISO) for `cutoff`. Suggest calling.",
+  },
+  RESERVATION_NOT_ONLINE: {
+    httpStatus: 400,
+    area: "tables",
+    description:
+      "Reject as spam is for online booking requests only (it blocks the requesting phone and device). Cancel the reservation instead.",
+  },
   TABLE_NUMBER_RESERVED: {
     httpStatus: 400,
     area: "tables",

@@ -50,6 +50,8 @@ export const SETTINGS_SECTIONS = [
   "privacy",
   /** `settings.storefront`: guest page look, links and announcement (`PUT …/storefront/settings`, GC1). */
   "storefront",
+  /** `settings.onlineBooking`: online table bookings (`PUT …/online-booking/settings`, CX11). */
+  "onlineBooking",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
