@@ -99,9 +99,9 @@ test('guest host: the dish page is shareable (SSR, canonical, share tags) and ad
   await page.getByTestId('dish-add').click();
   await expect(page.getByTestId('dish-view-cart')).toBeVisible();
   await page.getByTestId('dish-view-cart').click();
-  // The ordering page opens with the cart sheet up.
-  await expect(page.getByRole('dialog', { name: 'Your order' })).toBeVisible();
-  await expect(page.getByRole('dialog').getByText('Masala chai')).toBeVisible();
+  // On a phone the full-page cart (CX4; a wide screen opens the ordering page's cart).
+  await expect(page).toHaveURL(`${GUEST}/${seed.slug}/cart`);
+  await expect(page.getByRole('main').getByText('Masala chai')).toBeVisible();
   await page.context().close();
 });
 
