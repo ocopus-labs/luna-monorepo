@@ -483,19 +483,21 @@ export class OnlineOrderService {
           onlineConfig.requirePhoneVerification === true,
       },
       deliveryZones,
-      deliveryBands,
-      // CX5: what the storefront explains (free-above hint, COD messages).
-      delivery: onlineConfig.acceptsDelivery
-        ? {
-            freeAbove: deliveryRules.freeAbove,
-            codCap: deliveryRules.codCap,
-            codNeedsVerifiedPhone: deliveryRules.codNeedsVerifiedPhone,
-            firstOrderPrepaid: deliveryRules.firstOrderPrepaid,
-            codFor: deliveryRules.codFor,
-            liveLocation: deliveryRules.liveLocation,
-            hoursConfigured: deliveryRules.windows !== null,
-          }
-        : null,
+      // CX5: distance bands and what the storefront explains (free-above
+      // hint, COD messages); only when delivery is on, so a pickup-only
+      // store's payload stays as it was.
+      ...(onlineConfig.acceptsDelivery && {
+        deliveryBands,
+        delivery: {
+          freeAbove: deliveryRules.freeAbove,
+          codCap: deliveryRules.codCap,
+          codNeedsVerifiedPhone: deliveryRules.codNeedsVerifiedPhone,
+          firstOrderPrepaid: deliveryRules.firstOrderPrepaid,
+          codFor: deliveryRules.codFor,
+          liveLocation: deliveryRules.liveLocation,
+          hoursConfigured: deliveryRules.windows !== null,
+        },
+      }),
       businessHours,
       paymentMethods: {
         dodo: this.dodoService.isOrderPaymentConfigured(),

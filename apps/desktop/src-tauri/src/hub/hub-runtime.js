@@ -393,6 +393,7 @@
   function operatorPaysTax(context) {
     return context?.orderTaxRegime === "ecom_9_5";
   }
+  var DELIVERY_FEE_TAX_LINE_ID = "delivery-fee";
   var round2 = (n) => Math.round(n * 100) / 100;
   var SERVICE_CHARGE_ORDER_TYPES = ["dine_in"];
   function serviceChargeApplies(orderType) {
@@ -409,6 +410,24 @@
       shares[last] = round2(shares[last] + drift);
     }
     return shares;
+  }
+  function principalSupplyRate(lines, taxable) {
+    if (lines.length === 0) return null;
+    const weights = taxable.some((v) => v > 0) ? taxable : lines.map((l) => Math.max(0, l.amount));
+    const groups = /* @__PURE__ */ new Map();
+    lines.forEach((l, i) => {
+      const rate = Number(l.taxRate) || 0;
+      const g = groups.get(rate);
+      if (g) g.value += weights[i] ?? 0;
+      else groups.set(rate, { value: weights[i] ?? 0, taxCode: l.taxCode });
+    });
+    let best = null;
+    for (const [rate, g] of groups) {
+      if (!best || g.value > best.value + 1e-9 || Math.abs(g.value - best.value) <= 1e-9 && rate > best.rate) {
+        best = { rate, value: g.value, taxCode: g.taxCode };
+      }
+    }
+    return best ? { taxRate: best.rate, ...best.taxCode && { taxCode: best.taxCode } } : null;
   }
   function priceOrder(input) {
     const lines = input.lines;
@@ -439,6 +458,10 @@
       (a, i) => round2(a - discountShares[i] + chargeShares[i])
     );
     const taxableTotal = round2(discounted + serviceCharge);
+    const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
+    const feeRate = input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax) ? principalSupplyRate(lines, taxable) : null;
+    const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
+    let deliveryFeeTax = 0;
     let taxAmount;
     let taxBreakdown;
     if (operatorPaysTax(input.tax)) {
@@ -451,25 +474,43 @@
         regionCode: input.tax.regionCode ?? ""
       };
       taxBreakdown = calculateTaxForOrder(
-        lines.map((l, i) => ({
-          id: l.id,
-          name: l.name,
-          taxCode: l.taxCode,
-          customTaxRate: l.taxRate,
-          taxableValue: taxable[i]
-        })),
+        [
+          ...lines.map((l, i) => ({
+            id: l.id,
+            name: l.name,
+            taxCode: l.taxCode,
+            customTaxRate: l.taxRate,
+            taxableValue: taxable[i]
+          })),
+          ...taxFee ? [
+            {
+              id: DELIVERY_FEE_TAX_LINE_ID,
+              name: "Delivery charge",
+              taxCode: feeRate.taxCode,
+              customTaxRate: feeRate.taxRate,
+              taxableValue: deliveryFee
+            }
+          ] : []
+        ],
         settings,
         input.tax.placeOfSupply
       );
       taxAmount = round2(taxBreakdown.totalTax);
+      if (taxFee) {
+        const line = taxBreakdown.items.find(
+          (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID
+        );
+        deliveryFeeTax = round2(line?.totalTax ?? 0);
+      }
     } else {
+      if (taxFee) deliveryFeeTax = round2(deliveryFee * feeRate.taxRate / 100);
       taxAmount = round2(
-        lines.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0)
+        lines.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0) + deliveryFeeTax
       );
     }
-    const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
     const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
-    const taxRate = taxableTotal > 0 ? Math.round(taxAmount / taxableTotal * 1e4) / 100 : 0;
+    const taxedBase = taxableTotal + (taxFee ? deliveryFee : 0);
+    const taxRate = taxedBase > 0 ? Math.round(taxAmount / taxedBase * 1e4) / 100 : 0;
     return {
       subtotal,
       ...input.discount && {
@@ -485,7 +526,12 @@
       ...deliveryFee > 0 && { deliveryFee },
       total,
       ...taxBreakdown && { taxBreakdown },
-      taxContext: input.tax
+      taxContext: input.tax,
+      ...input.deliveryFeeTaxed === true && {
+        deliveryFeeTaxed: true,
+        deliveryFeeTax,
+        deliveryFeeTaxRate: taxFee ? feeRate.taxRate : 0
+      }
     };
   }
   function lineTaxInfo(context, menuItem, defaults) {

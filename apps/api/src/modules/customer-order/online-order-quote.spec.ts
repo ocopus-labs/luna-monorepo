@@ -177,6 +177,8 @@ function business(extra: Record<string, unknown> = {}, online = {}) {
           acceptsTakeaway: true,
           minOrderAmount: 0,
           acceptedPaymentMethods: ['cash', 'razorpay'],
+          // CX5: these guests pay cash on delivery without signing in.
+          delivery: { codNeedsVerifiedPhone: false },
           ...online,
         },
       },
@@ -229,6 +231,7 @@ function harness(
     restaurant: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: menu }) },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
+    deliveryBand: { findMany: jest.fn().mockResolvedValue([]) },
     // Seated (BE-OO-25).
     table: {
       findUnique: jest

@@ -95,7 +95,7 @@ import {
   settingsVersionOf,
 } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
-import { guestRiderLocation, trackingExpiresAt } from 'src/modules/delivery';
+import { guestRiderLocation, trackingExpiresAt } from 'src/modules/delivery/delivery-tracking-rules';
 import {
   applyCartTax,
   cartServiceCharge,
@@ -1332,8 +1332,11 @@ export class CustomerOrderService {
         // CX5: when the delivery ended (delivered, failed or cancelled).
         deliveryEndedAt:
           delivery && isTerminalDeliveryStatus(delivery.status)
-            ? (delivery.endedAt ?? delivery.deliveredAt ?? delivery.updatedAt)
-                .toISOString()
+            ? ((
+                delivery.endedAt ??
+                delivery.deliveredAt ??
+                delivery.updatedAt
+              )?.toISOString() ?? null)
             : null,
         // CX5 (plan §4.10): the rider's shared point, only while on the way
         // and under 2 minutes old; cleared when the delivery ends.

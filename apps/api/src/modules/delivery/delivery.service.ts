@@ -16,7 +16,6 @@ import {
   REASSIGNABLE_DELIVERY_STATUSES,
   RIDER_LINK_GRACE_MINUTES,
   RIDER_LINK_MAX_HOURS,
-  RIDER_LOCATION_FRESH_MS,
   TERMINAL_DELIVERY_STATUSES,
   VEHICLE_TYPES,
   canMoveDelivery,
@@ -40,6 +39,13 @@ import {
   initialEtaWindow,
 } from './delivery-record';
 import { openContact, openText } from 'src/lib/crypto';
+import {
+  guestRiderLocation,
+  hashRiderToken,
+  trackingExpiresAt,
+} from './delivery-tracking-rules';
+
+export { guestRiderLocation, hashRiderToken, trackingExpiresAt };
 
 const TERMINAL_STATUSES: string[] = [...TERMINAL_DELIVERY_STATUSES];
 
@@ -53,58 +59,6 @@ const RIDER_CONTACT_STATUSES = ['assigned', 'picked_up', 'in_transit'];
 /** How many finished deliveries the board's "Done" column carries. */
 const RECENT_LIMIT = 30;
 
-const DAY_MS = 86_400_000;
-
-/** SHA-256 hex of a rider link token: only the hash is stored. */
-export function hashRiderToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
-
-/**
- * When a delivery's public tracking link stops answering (BE-DLV-08): the
- * TTL after it ended. Older rows without `endedAt` fall back to the delivery
- * time, then the last change. Null while it is under way.
- */
-export function trackingExpiresAt(d: {
-  status: string;
-  endedAt?: Date | null;
-  deliveredAt?: Date | null;
-  updatedAt?: Date | null;
-}): Date | null {
-  if (!isTerminalDeliveryStatus(d.status)) return null;
-  const ended = d.endedAt ?? d.deliveredAt ?? d.updatedAt ?? null;
-  return ended
-    ? new Date(ended.getTime() + DELIVERY_TRACKING_TTL_DAYS * DAY_MS)
-    : null;
-}
-
-/**
- * The rider's shared point, for a guest: only while the delivery is on the
- * way and the point is fresh (plan §12.2). Never after the end (the columns
- * are cleared then anyway).
- */
-export function guestRiderLocation(
-  d: {
-    status: string;
-    riderLat?: number | null;
-    riderLng?: number | null;
-    riderLocatedAt?: Date | null;
-  },
-  now: Date,
-): { lat: number; lng: number; at: string } | null {
-  if (d.status !== 'in_transit') return null;
-  if (d.riderLat == null || d.riderLng == null || !d.riderLocatedAt) {
-    return null;
-  }
-  if (now.getTime() - d.riderLocatedAt.getTime() > RIDER_LOCATION_FRESH_MS) {
-    return null;
-  }
-  return {
-    lat: d.riderLat,
-    lng: d.riderLng,
-    at: d.riderLocatedAt.toISOString(),
-  };
-}
 
 /** The columns a delivery's end writes (BE-DLV-08, plan §14.2). */
 function endColumns(

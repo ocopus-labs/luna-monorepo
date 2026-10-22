@@ -185,6 +185,14 @@ export function deliveryClosedBlocker(
   };
 }
 
+/** The 400 codes, spelled out (the error-code registry spec reads them). */
+const COD_ERROR_BODIES = {
+  cod_off: { code: 'COD_NOT_AVAILABLE' },
+  above_cap: { code: 'COD_ABOVE_CAP' },
+  needs_verified_phone: { code: 'COD_NEEDS_VERIFIED_PHONE' },
+  first_order_prepaid: { code: 'COD_FIRST_ORDER_PREPAID' },
+} as const satisfies Record<keyof typeof COD_REFUSAL_CODES, { code: string }>;
+
 /**
  * The COD refusal for an order as a coded 400 (plan §4.12), or null. Only
  * for "pay on delivery / pickup" (`cash`); the business's own gateway is
@@ -199,7 +207,7 @@ export function codRefusalError(
   const refusal = codRefusal(settings, input);
   if (!refusal) return null;
   return new BadRequestException({
-    code: COD_REFUSAL_CODES[refusal],
+    code: COD_ERROR_BODIES[refusal].code,
     message: COD_REFUSAL_MESSAGES[refusal],
     ...(refusal === 'above_cap' && { details: { codCap: settings.codCap } }),
   });

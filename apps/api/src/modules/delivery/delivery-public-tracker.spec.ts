@@ -73,16 +73,28 @@ describe('DeliveryService.trackDeliveryPublic', () => {
       phone: true,
       vehicleType: true,
     });
+    expect(select).not.toHaveProperty('riderToken');
     expect(res).toEqual({
       delivery: {
+        state: 'active',
         status: 'in_transit',
+        orderNumber: null,
         deliveryFee: 40,
+        feeTax: 0,
         estimatedMinutes: 25,
+        etaFrom: null,
+        etaTo: null,
         assignedAt: row().assignedAt,
         pickedUpAt: row().pickedUpAt,
         deliveredAt: null,
+        endedAt: null,
         createdAt: row().createdAt,
-        driver: { name: 'Ravi', vehicleType: 'bike', phone: '+919811111111' },
+        driver: {
+          name: 'Ravi',
+          vehicleType: 'bike',
+          phone: '+919811111111',
+          location: null,
+        },
       },
       business: { name: 'Apla Adda', slug: 'apla-adda' },
     });

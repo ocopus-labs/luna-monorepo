@@ -115,6 +115,8 @@ function world(
               acceptsDelivery: true,
               acceptedPaymentMethods: opts.accepted ?? ['cash'],
               estimatedPrepTime: 25,
+              // CX5: these guests pay cash on delivery without signing in.
+              delivery: { codNeedsVerifiedPhone: false },
             },
           },
         },
@@ -510,16 +512,24 @@ describe('online delivery fee from the zone (BE-24)', () => {
 
     const res = await online.checkout('shop', body({ lat: 18.5, lng: 73.85 }));
 
+    // CX5 (plan §4.13): 100 + 5% on the food + 40 delivery + 5% on the fee.
     expect(res.order.pricing).toMatchObject({
       subtotal: 100,
-      taxAmount: 5,
+      taxAmount: 7,
       deliveryFee: 40,
-      total: 145,
+      deliveryFeeTax: 2,
+      deliveryFeeTaxRate: 5,
+      total: 147,
     });
-    expect(Number(store.orders[0].balanceDue)).toBe(145);
+    expect(Number(store.orders[0].balanceDue)).toBe(147);
     expect(
       store.sideEffects.find((e) => e.table === 'delivery')!.data,
-    ).toMatchObject({ deliveryFee: 40, zoneId: 'z-1', latitude: 18.5 });
+    ).toMatchObject({
+      deliveryFee: 40,
+      feeTax: 2,
+      zoneId: 'z-1',
+      latitude: 18.5,
+    });
   });
 
   it('refuses an out-of-zone pin before writing anything', async () => {
