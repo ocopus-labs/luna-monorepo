@@ -268,6 +268,30 @@ describe('OnlineBookingService.create', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('a slot inside the lead time is too_soon, refused before any write', async () => {
+    const { prisma } = makePrisma();
+    // 11:30 IST now, 60 min lead: 12:00 is too soon, 12:30 is fine.
+    const now = new Date('2026-10-22T06:00:00Z');
+    await expect(
+      service(prisma).create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        { ...DTO, date: '2026-10-22', time: '12:00' },
+        { deviceId: null },
+        now,
+      ),
+    ).rejects.toMatchObject({ response: { details: { reason: 'too_soon' } } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await service(prisma).create(
+      'cafe-luna',
+      { endCustomerId: 'ec-1' },
+      { ...DTO, date: '2026-10-22', time: '12:30' },
+      { deviceId: null },
+      now,
+    );
+    expect(prisma.reservation.create).toHaveBeenCalledTimes(1);
+  });
+
   it('a blocked phone or device gets 403 BOOKING_BLOCKED, checked under the lock', async () => {
     const { prisma, calls } = makePrisma({ blocked: true });
     await expect(
