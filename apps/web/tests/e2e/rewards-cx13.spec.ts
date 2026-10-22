@@ -406,7 +406,7 @@ test('Settings › Loyalty: "Show points on guest pages" off hides the line', as
 
   const page = await openGuest(browser, meera, GUEST, { width: 390 });
   const view = (await loyaltyOf(page, GUEST, apla.slug))[0];
-  expect(view.showOnGuestPages).toBe(false);
+  expect(view?.showOnGuestPages).toBe(false);
   await page.goto(`${GUEST}/${apla.slug}/home`);
   await expect(page.getByTestId('store-home')).toBeVisible();
   await pause(1500);
