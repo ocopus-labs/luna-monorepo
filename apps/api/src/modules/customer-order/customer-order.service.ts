@@ -4,7 +4,11 @@ import {
   stampDate,
   type TrackingRetentionOrder,
 } from 'src/lib/common/utils/order-tracking-retention.util';
-import { publicStorefront, trackerStorefront } from 'src/lib/storefront';
+import {
+  publicOutletPin,
+  publicStorefront,
+  trackerStorefront,
+} from 'src/lib/storefront';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
@@ -1331,6 +1335,9 @@ export class CustomerOrderService {
               }
             : null,
         deliveryStatus: delivery?.status ?? null,
+        // CX7 (plan §6.1): the outlet pin for the tracker map, only when the
+        // owner shows their map publicly; delivery orders only.
+        outlet: delivery ? publicOutletPin(business) : null,
         deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
         // CX5: when the delivery ended (delivered, failed or cancelled).
         deliveryEndedAt:

@@ -1,11 +1,16 @@
 import {
+  Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
+  Post,
   UsePipes,
   ValidationPipe,
   Query,
 } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
@@ -14,7 +19,13 @@ import {
 } from 'src/lib/common';
 import { DeliveryService } from './delivery.service';
 import { DeliveryZoneService } from './delivery-zone.service';
-import { DeliveryFeeQueryDto } from './dto';
+import {
+  DeliveryFeeQueryDto,
+  RiderJobDto,
+  RiderLocationDto,
+  RiderLocationResultDto,
+  RiderStatusDto,
+} from './dto';
 
 @Controller('delivery')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -88,5 +99,73 @@ export class DeliveryPublicController {
   })
   trackDelivery(@Param('token') token: string) {
     return this.deliveryService.trackDeliveryPublic(token.slice(0, 128));
+  }
+}
+
+/** The rider page's reads and moves: per IP + link, with a per-IP ceiling. */
+const RIDER_THROTTLE = {
+  short: { ttl: 2_000, limit: 10, getTracker: ipAndParamTracker('token') },
+  medium: { ttl: 60_000, limit: 120 },
+};
+
+/**
+ * The rider link (consumer-pages-plan v2 §4.9–§4.10, §12.2, CX7): the page
+ * at `/r/<token>` on the guest host reads its job, moves the delivery along
+ * and, while the rider has it switched on, posts their location. The token
+ * is the only credential (128 random bits, only its SHA-256 stored); see
+ * `DeliveryService.riderJob` for what it shows and when.
+ */
+@Controller('public/rider')
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+export class DeliveryRiderController {
+  constructor(private readonly deliveryService: DeliveryService) {}
+
+  @Get(':token')
+  @AllowAnonymous()
+  @Throttle(RIDER_THROTTLE)
+  @ApiOkResponse({ type: RiderJobDto })
+  job(@Param('token') token: string): Promise<RiderJobDto> {
+    return this.deliveryService.riderJob(token.slice(0, 128));
+  }
+
+  @Post(':token/status')
+  @AllowAnonymous()
+  @HttpCode(200)
+  @Throttle(RIDER_THROTTLE)
+  @ApiOkResponse({ type: RiderJobDto })
+  move(
+    @Param('token') token: string,
+    @Body() dto: RiderStatusDto,
+  ): Promise<RiderJobDto> {
+    return this.deliveryService.riderMove(token.slice(0, 128), dto.status, {
+      code: dto.reason,
+      text: dto.note,
+    });
+  }
+
+  /** At most one point per 10 s per link (the page sends every 15 s). */
+  @Post(':token/location')
+  @AllowAnonymous()
+  @HttpCode(200)
+  @Throttle({
+    short: { ttl: 10_000, limit: 1, getTracker: ipAndParamTracker('token') },
+    medium: { ttl: 60_000, limit: 120 },
+  })
+  @ApiOkResponse({ type: RiderLocationResultDto })
+  location(
+    @Param('token') token: string,
+    @Body() dto: RiderLocationDto,
+  ): Promise<RiderLocationResultDto> {
+    return this.deliveryService.riderLocation(token.slice(0, 128), dto);
+  }
+
+  @Delete(':token/location')
+  @AllowAnonymous()
+  @Throttle(RIDER_THROTTLE)
+  @ApiOkResponse({ type: RiderLocationResultDto })
+  stopSharing(
+    @Param('token') token: string,
+  ): Promise<RiderLocationResultDto> {
+    return this.deliveryService.riderStopSharing(token.slice(0, 128));
   }
 }

@@ -1193,6 +1193,18 @@ export const ERROR_CODES = {
     description:
       "A rider link is only issued for a delivery with a driver that hasn't ended.",
   },
+  RIDER_LINK_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "No delivery has this rider link (a new share rotated it, the driver was changed, or it never existed). Ask the restaurant for a new link (CX7).",
+  },
+  RIDER_LINK_EXPIRED: {
+    httpStatus: 410,
+    area: "orders",
+    description:
+      "The rider link has expired: 2 h after the delivery ended, or 24 h after it was shared (plan §4.9). `details.business` = {name}.",
+  },
   COD_NOT_AVAILABLE: {
     httpStatus: 400,
     area: "orders",

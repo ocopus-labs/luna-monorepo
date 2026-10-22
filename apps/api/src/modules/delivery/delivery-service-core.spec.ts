@@ -13,6 +13,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -42,8 +43,34 @@ function matches(row: Row, where: Row): boolean {
   });
 }
 
-function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
+function world(seed: {
+  deliveries?: Row[];
+  drivers?: Row[];
+  orders?: Row[];
+  restaurants?: Row[];
+}) {
   const db = {
+    restaurants: seed.restaurants ?? [
+      {
+        id: 'r-1',
+        name: 'Apla Adda',
+        logo: null,
+        status: 'active',
+        enabledFeatures: ['delivery'],
+        timezone: 'Asia/Kolkata',
+        address: {
+          street: '1 FC Road',
+          city: 'Pune',
+          state: 'MH',
+          postalCode: '411004',
+          lat: 18.52,
+          lng: 73.84,
+        },
+        contact: { phone: '+912012345678', email: 'owner@apla.test' },
+        settings: {},
+        currency: 'INR',
+      },
+    ],
     deliveries: seed.deliveries ?? [],
     drivers: seed.drivers ?? [
       {
@@ -98,6 +125,11 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
   };
   let seq = 0;
   const client: any = {
+    restaurant: {
+      findUnique: jest.fn(({ where }: { where: Row }) =>
+        Promise.resolve(db.restaurants.find((r) => r.id === where.id) ?? null),
+      ),
+    },
     order: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(db.orders.find((o) => matches(o, where)) ?? null),
@@ -1270,5 +1302,328 @@ describe('drivers (BE-DLV-11)', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(client.deliveryDriver.update).not.toHaveBeenCalled();
     expect(db.drivers[1].name).toBe('Sunil');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('rider link page (CX7, plan §4.9–§4.10)', () => {
+  const TOKEN = 'Rider_Token-abcdefghij'; // 22 chars, base64url like the issued ones
+  // The wall clock: a delivery's end stamps its grace from `new Date()`.
+  const now = new Date();
+  const riding = (overrides: Row = {}) =>
+    delivery({
+      riderToken: hashRiderToken(TOKEN),
+      riderTokenExpiresAt: new Date(now.getTime() + 6 * HOUR),
+      customerPhone: sealText('+919800000001', { untrusted: true }),
+      customerAddress: sealText('12 MG Road, Pune · near the temple', {
+        untrusted: true,
+      }),
+      latitude: 18.531234,
+      longitude: 73.851234,
+      ...overrides,
+    });
+
+  describe('riderJob', () => {
+    it('finds the delivery by the token hash and shows the drop-off while under way', async () => {
+      const { client, service } = world({ deliveries: [riding()] });
+      const job = await service.riderJob(TOKEN, now);
+      expect(client.delivery.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { riderToken: hashRiderToken(TOKEN) },
+        }),
+      );
+      expect(job).toMatchObject({
+        state: 'active',
+        status: 'assigned',
+        moves: ['picked_up', 'failed'],
+        next: 'picked_up',
+        order: {
+          callNumber: '7',
+          collect: { amount: '540.00', currency: 'INR' },
+        },
+        pickup: {
+          name: 'Apla Adda',
+          address: '1 FC Road, Pune, MH 411004',
+          location: { lat: 18.52, lng: 73.84 },
+          phone: '+912012345678',
+        },
+        dropoff: {
+          name: 'Asha',
+          phone: '+919800000001',
+          address: '12 MG Road, Pune · near the temple',
+          location: { lat: 18.531234, lng: 73.851234 },
+        },
+        liveLocation: { allowed: true, accepting: false, sharing: false },
+      });
+      // Tenant: the order is read by the delivery's own id + restaurant.
+      expect(client.order.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'o-1', restaurantId: 'r-1' } }),
+      );
+      // Never the owner's email or the bill.
+      const json = JSON.stringify(job);
+      expect(json).not.toContain('owner@apla.test');
+      expect(json).not.toContain('price');
+    });
+
+    it('drops the guest’s details once the delivery ended (the link answers its grace period)', async () => {
+      const { service } = world({
+        deliveries: [riding({ status: 'delivered', endedAt: now })],
+      });
+      const job = await service.riderJob(TOKEN, now);
+      expect(job.state).toBe('ended');
+      expect(job.dropoff).toBeNull();
+      expect(job.order.collect).toBeNull();
+      expect(job.moves).toEqual([]);
+      expectNoPii(job);
+    });
+
+    it('no cash to collect on a paid order', async () => {
+      const { db, service } = world({ deliveries: [riding()] });
+      db.orders[0].paymentStatus = 'paid';
+      db.orders[0].balanceDue = 0;
+      expect((await service.riderJob(TOKEN, now)).order.collect).toBeNull();
+    });
+
+    it.each([
+      ['an unknown token', 'Unknown_Token-abcdefgh'],
+      ['a malformed token', 'x'],
+      ['a token with odd characters', 'abc/def?ghi=jklmnopqr'],
+    ])('404 RIDER_LINK_NOT_FOUND for %s', async (_, token) => {
+      const { service } = world({ deliveries: [riding()] });
+      const err = await service.riderJob(token, now).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect(responseOf(err).code).toBe('RIDER_LINK_NOT_FOUND');
+    });
+
+    it('404 when the business switched delivery off, or the driver was taken off', async () => {
+      const off = world({ deliveries: [riding()] });
+      off.db.restaurants[0].enabledFeatures = [];
+      expect(
+        responseOf(await off.service.riderJob(TOKEN, now).catch((e) => e))
+          .code,
+      ).toBe('RIDER_LINK_NOT_FOUND');
+      const noDriver = world({ deliveries: [riding({ driverId: null })] });
+      expect(
+        responseOf(
+          await noDriver.service.riderJob(TOKEN, now).catch((e) => e),
+        ).code,
+      ).toBe('RIDER_LINK_NOT_FOUND');
+    });
+
+    it('410 RIDER_LINK_EXPIRED past the expiry, with only the business name', async () => {
+      const { service } = world({
+        deliveries: [
+          riding({ riderTokenExpiresAt: new Date(now.getTime() - 1) }),
+        ],
+      });
+      const err = await service.riderJob(TOKEN, now).catch((e: unknown) => e);
+      expect((err as GoneException).getStatus()).toBe(410);
+      expect(responseOf(err)).toMatchObject({
+        code: 'RIDER_LINK_EXPIRED',
+        details: { business: { name: 'Apla Adda' } },
+      });
+      expectNoPii(responseOf(err));
+    });
+
+    it('a suspended business answers its blocked code', async () => {
+      const { db, service } = world({ deliveries: [riding()] });
+      db.restaurants[0].status = 'suspended';
+      await expect(service.riderJob(TOKEN, now)).rejects.toBeDefined();
+    });
+  });
+
+  describe('riderMove', () => {
+    it('walks Picked up → On the way → Delivered, freeing the driver and clearing the location at the end', async () => {
+      const { db, service } = world({ deliveries: [riding()] });
+      await service.riderMove(TOKEN, 'picked_up', undefined, now);
+      expect(db.deliveries[0].status).toBe('picked_up');
+      await service.riderMove(TOKEN, 'in_transit', undefined, now);
+      db.deliveries[0].riderLat = 18.53;
+      db.deliveries[0].riderLng = 73.85;
+      db.deliveries[0].riderLocatedAt = now;
+      const done = await service.riderMove(TOKEN, 'delivered', undefined, now);
+      const row = db.deliveries[0];
+      expect(row.status).toBe('delivered');
+      // Plan §14.2: the rider's point is gone the moment it ends.
+      expect(row.riderLat).toBeNull();
+      expect(row.riderLng).toBeNull();
+      expect(row.riderLocatedAt).toBeNull();
+      expect(row.endedAt).toEqual(expect.any(Date));
+      // The link keeps working 2 h after the end, never longer.
+      expect(row.riderTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+        Date.now() + RIDER_LINK_GRACE_MINUTES * MIN + 1000,
+      );
+      expect(db.drivers.find((d) => d.id === 'd-1')!.status).toBe('available');
+      expect(done.dropoff).toBeNull();
+      // Every move is audited as the rider link's, with no contact details.
+      expect(db.audits.map((a) => a.details.via)).toEqual([
+        'rider_link',
+        'rider_link',
+        'rider_link',
+      ]);
+      expectNoPii(db.audits);
+    });
+
+    it('a retried move that is already done succeeds without writing again', async () => {
+      const { db, service } = world({
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      const job = await service.riderMove(TOKEN, 'picked_up', undefined, now);
+      expect(job.status).toBe('in_transit');
+      expect(db.audits).toHaveLength(0);
+    });
+
+    it.each([
+      ['assigned', 'delivered'],
+      ['assigned', 'in_transit'],
+      ['failed', 'delivered'],
+    ])('refuses %s → %s with 409', async (from, to) => {
+      const { db, service } = world({
+        deliveries: [riding({ status: from })],
+      });
+      const err = await service
+        .riderMove(TOKEN, to, undefined, now)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(responseOf(err).code).toBe('DELIVERY_INVALID_TRANSITION');
+      expect(db.deliveries[0].status).toBe(from);
+    });
+
+    it('Couldn’t deliver stores the reason words, scrubbed', async () => {
+      const { db, service } = world({
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      await service.riderMove(
+        TOKEN,
+        'failed',
+        { code: 'unreachable', text: 'called 9800000001 twice' },
+        now,
+      );
+      expect(db.deliveries[0].status).toBe('failed');
+      expect(db.deliveries[0].failedReason).toMatch(
+        /^Customer not reachable: /,
+      );
+      expect(db.deliveries[0].failedReason).not.toContain('9800000001');
+    });
+
+    it('a link rotated between the read and the write moves nothing', async () => {
+      const { db, client, service } = world({ deliveries: [riding()] });
+      const realFind = client.delivery.findFirst.getMockImplementation();
+      let calls = 0;
+      client.delivery.findFirst.mockImplementation((args: any) => {
+        calls += 1;
+        // The second read (inside updateDeliveryStatus) sees a new hash.
+        if (calls === 2) db.deliveries[0].riderToken = 'rotated';
+        return realFind(args);
+      });
+      await expect(
+        service.riderMove(TOKEN, 'picked_up', undefined, now),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(db.deliveries[0].status).toBe('assigned');
+    });
+  });
+
+  describe('riderLocation', () => {
+    it('keeps only the latest point while on the way, rounded to ~1 m', async () => {
+      const { db, events, service } = world({
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      const res = await service.riderLocation(
+        TOKEN,
+        { lat: 18.5312345678, lng: 73.8512345678, accuracy: 12 },
+        now,
+      );
+      expect(res).toEqual({ accepted: true, reason: null });
+      expect(db.deliveries[0]).toMatchObject({
+        riderLat: 18.53123,
+        riderLng: 73.85123,
+        riderLocatedAt: now,
+      });
+      expect(events.emit).toHaveBeenCalledTimes(1);
+      // A second point 15 s later replaces it, and doesn't ping the board again.
+      db.deliveries[0].riderLocatedAt = now;
+      const later = new Date(now.getTime() + 15_000);
+      await service.riderLocation(TOKEN, { lat: 18.54, lng: 73.86 }, later);
+      expect(db.deliveries[0].riderLat).toBe(18.54);
+      expect(events.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['assigned', 'delivered', 'failed'])(
+      'is ignored while %s',
+      async (status) => {
+        const { db, service } = world({ deliveries: [riding({ status })] });
+        const res = await service.riderLocation(
+          TOKEN,
+          { lat: 18.53, lng: 73.85 },
+          now,
+        );
+        expect(res).toEqual({ accepted: false, reason: 'not_on_the_way' });
+        expect(db.deliveries[0].riderLat).toBeNull();
+      },
+    );
+
+    it('is ignored when the business doesn’t allow live location', async () => {
+      const { db, service } = world({
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      db.restaurants[0].settings = {
+        ordering: { onlineOrdering: { delivery: { liveLocation: false } } },
+      };
+      const res = await service.riderLocation(
+        TOKEN,
+        { lat: 18.53, lng: 73.85 },
+        now,
+      );
+      expect(res).toEqual({ accepted: false, reason: 'not_allowed' });
+      expect(db.deliveries[0].riderLat).toBeNull();
+    });
+
+    it('drops an imprecise fix', async () => {
+      const { db, service } = world({
+        deliveries: [riding({ status: 'picked_up' })],
+      });
+      const res = await service.riderLocation(
+        TOKEN,
+        { lat: 18.53, lng: 73.85, accuracy: 1500 },
+        now,
+      );
+      expect(res.reason).toBe('imprecise');
+      expect(db.deliveries[0].riderLat).toBeNull();
+    });
+
+    it('stop sharing clears the point at once', async () => {
+      const { db, service } = world({
+        deliveries: [
+          riding({
+            status: 'in_transit',
+            riderLat: 18.53,
+            riderLng: 73.85,
+            riderLocatedAt: now,
+          }),
+        ],
+      });
+      await service.riderStopSharing(TOKEN, now);
+      expect(db.deliveries[0]).toMatchObject({
+        riderLat: null,
+        riderLng: null,
+        riderLocatedAt: null,
+      });
+    });
+
+    it('an expired link can’t post a point', async () => {
+      const { db, service } = world({
+        deliveries: [
+          riding({
+            status: 'in_transit',
+            riderTokenExpiresAt: new Date(now.getTime() - 1),
+          }),
+        ],
+      });
+      await expect(
+        service.riderLocation(TOKEN, { lat: 18.53, lng: 73.85 }, now),
+      ).rejects.toBeInstanceOf(GoneException);
+      expect(db.deliveries[0].riderLat).toBeNull();
+    });
   });
 });

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DeliveryController } from './delivery.controller';
 import {
   DeliveryPublicController,
+  DeliveryRiderController,
   DeliveryTrackingController,
 } from './delivery-tracking.controller';
 import { DeliveryService } from './delivery.service';
@@ -15,6 +16,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     DeliveryController,
     DeliveryTrackingController,
     DeliveryPublicController,
+    DeliveryRiderController,
   ],
   providers: [DeliveryService, DeliveryZoneService, DeliveryOrderListener],
   exports: [DeliveryService, DeliveryZoneService],
