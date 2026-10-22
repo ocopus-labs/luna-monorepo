@@ -596,6 +596,32 @@
       "write": true
     }
   },
+  "delivery": {
+    "read": true,
+    "reason": null,
+    "role": "restaurant_owner",
+    "graceReadOnly": false,
+    "assign": true,
+    "reassign": true,
+    "advance": true,
+    "riderLink": true,
+    "drivers": {
+      "read": true,
+      "create": true,
+      "edit": true
+    },
+    "zones": {
+      "read": true,
+      "create": true,
+      "edit": true
+    },
+    "bands": {
+      "read": true,
+      "save": true
+    },
+    "money": true,
+    "settings": true
+  },
   "payments": {
     "full": true,
     "ownShift": false,
@@ -810,6 +836,11 @@
         "write": true
       },
       "online-ordering": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
+      "delivery": {
         "read": true,
         "reason": null,
         "write": true

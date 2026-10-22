@@ -18,6 +18,7 @@ export type SettingsSectionId =
   | 'payments'
   | 'tax'
   | 'online-ordering'
+  | 'delivery'
   | 'guest-pages'
   | 'online-apps'
   | 'kitchen-stations'
@@ -217,6 +218,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'takeaway',
         get description() {
           return m.settings_rail_online_ordering_desc();
+        },
+      },
+      {
+        id: 'delivery',
+        get label() {
+          return m.settings_rail_delivery();
+        },
+        path: '/delivery',
+        icon: 'delivery',
+        get description() {
+          return m.settings_rail_delivery_desc();
         },
       },
       {

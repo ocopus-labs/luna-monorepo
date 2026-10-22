@@ -386,6 +386,32 @@
       "write": false
     }
   },
+  "delivery": {
+    "read": false,
+    "reason": "feature_disabled",
+    "role": "manager",
+    "graceReadOnly": false,
+    "assign": false,
+    "reassign": false,
+    "advance": false,
+    "riderLink": false,
+    "drivers": {
+      "read": false,
+      "create": false,
+      "edit": false
+    },
+    "zones": {
+      "read": false,
+      "create": false,
+      "edit": false
+    },
+    "bands": {
+      "read": false,
+      "save": false
+    },
+    "money": false,
+    "settings": false
+  },
   "payments": {
     "full": true,
     "ownShift": false,
@@ -603,6 +629,11 @@
         "read": true,
         "reason": null,
         "write": true
+      },
+      "delivery": {
+        "read": false,
+        "reason": "feature_disabled",
+        "write": false
       },
       "guest-pages": {
         "read": true,

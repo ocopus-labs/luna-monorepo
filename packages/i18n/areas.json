@@ -148,6 +148,10 @@
     "section": {
       "shipped": true,
       "description": "Shared section views (SectionView nouns, plan-locked sections)."
+    },
+    "dlv": {
+      "shipped": true,
+      "description": "Delivery: the dispatch board, drivers, zones and distance bands (CX6)."
     }
   },
   "dynamic": []
