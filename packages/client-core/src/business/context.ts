@@ -10,6 +10,7 @@ import {
   planFeaturesForTier,
   planSlugToTier,
   resolveBusinessPalette,
+  storefrontMapPoint,
   productFlagsFrom,
   type BusinessPalette,
   type ProductFlagValues,
@@ -78,6 +79,12 @@ export interface BusinessView extends BusinessSummary {
    * takeaway). Optional: older stored contexts lack it.
    */
   readonly defaultOrderType?: PosDefaultOrderType;
+  /**
+   * CX6: the outlet's map pin (`address.coordinates`), which distance bands
+   * are measured from and the delivery maps centre on. Null = not set.
+   * Optional: older stored contexts lack it.
+   */
+  readonly outlet?: { readonly lat: number; readonly lng: number } | null;
 }
 
 /** This business's plan as the shell needs it (pa24 banners, gates). */
@@ -155,6 +162,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     staffLanguage: staffLanguageOf(b.settings),
     defaultOrderType: defaultOrderTypeFor(b.settings, b.type),
     palette: resolveBusinessPalette(b.settings?.palette),
+    outlet: storefrontMapPoint(b.address),
   };
 }
 

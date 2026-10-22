@@ -2,6 +2,9 @@ import type { Schema } from '@ocopus/contract';
 import {
   staffLanguageOf,
   storedDefaultOrderTypeOf,
+  storefrontMapPoint,
+  deliverySettingsOf,
+  type DeliverySettings,
   type PosDefaultOrderType,
   type StaffLanguage,
   DEFAULT_BUSINESS_PALETTE,
@@ -70,6 +73,13 @@ export interface SettingsBusiness {
     readonly state: string;
     readonly postalCode: string;
     readonly country: string;
+    /**
+     * CX6: the outlet's map pin (`address.coordinates`). The API rewrites the
+     * whole address on save, so the identity form sends it back unchanged
+     * (a save without it would drop the pin distance bands need).
+     */
+    readonly lat: number | null;
+    readonly lng: number | null;
   };
   readonly phone: string;
   readonly email: string;
@@ -118,6 +128,8 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
       state: str(address.state),
       postalCode: str(address.postalCode),
       country: str(address.country, 'IN'),
+      lat: storefrontMapPoint(address)?.lat ?? null,
+      lng: storefrontMapPoint(address)?.lng ?? null,
     },
     phone: str(contact.phone),
     email: str(contact.email),
@@ -245,8 +257,10 @@ export function parseQrOrderingSettings(raw: unknown): QrOrderingSettings {
 export interface OnlineStoreSettings {
   readonly enabled: boolean;
   readonly acceptsTakeaway: boolean;
-  /** Delivery is deferred at launch: kept as stored, never shown (D5). */
+  /** Delivery on the online store (Settings › Online store › Delivery, CX6). */
   readonly acceptsDelivery: boolean;
+  /** CX5 delivery rules with their defaults filled in (`deliverySettingsOf`). */
+  readonly delivery: DeliverySettings;
   readonly minOrderAmount: number;
   readonly acceptedPaymentMethods: readonly OnlinePaymentMethod[];
   readonly estimatedPrepTime: number;
@@ -266,6 +280,7 @@ export function parseOnlineStoreSettings(raw: unknown): OnlineStoreSettings {
     ),
     estimatedPrepTime: num(s.estimatedPrepTime, 30) || 30,
     authEnabled: bool(s.authEnabled),
+    delivery: deliverySettingsOf(s.delivery),
     version: version(s.version),
   };
 }
