@@ -188,6 +188,8 @@ export * from './print';
 export * from './files/download-name';
 export * from './tables/model';
 export * from './tables/api';
+export * from './delivery/model';
+export * from './delivery/api';
 export * from './tables/seating';
 export * from './tables/prefs';
 export * from './tables/floor-layout';

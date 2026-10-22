@@ -76,6 +76,7 @@ const MENU = ['menu'];
 const KDS = ['kds'];
 const TEAM = ['team'];
 const QR = ['qr-ordering'];
+const DLV = ['delivery'];
 
 export const UI_CAPABILITIES = {
   // ── Shared ───────────────────────────────────────────────────────────
@@ -185,6 +186,24 @@ export const UI_CAPABILITIES = {
   'reservations.remove': op('reservations/:id', 'DELETE', RES),
   'waitlist.list': op('waitlist/active', 'GET', RES),
   'waitlist.create': op('waitlist', 'POST', RES),
+
+  // ── Delivery (delivery-brief §2, CX6) ───────────────────────────────
+  // Board, drivers, zones and bands read for STAFF+; writes (assign,
+  // reassign, drivers, zones, bands) are MANAGER+; status moves and the
+  // rider link are STAFF+. ACCOUNTANT has none of them (forbidden).
+  'delivery.board': op('delivery/active', 'GET', DLV),
+  'delivery.assign': op('delivery/assign', 'POST', DLV),
+  'delivery.reassign': op('delivery/:id/reassign', 'POST', DLV),
+  'delivery.status': op('delivery/:id/status', 'PATCH', DLV),
+  'delivery.riderLink': op('delivery/:id/rider-link', 'POST', DLV),
+  'delivery.drivers.list': op('delivery/drivers', 'GET', DLV),
+  'delivery.drivers.create': op('delivery/drivers', 'POST', DLV),
+  'delivery.drivers.edit': op('delivery/drivers/:id', 'PATCH', DLV),
+  'delivery.zones.list': op('delivery/zones', 'GET', DLV),
+  'delivery.zones.create': op('delivery/zones', 'POST', DLV),
+  'delivery.zones.edit': op('delivery/zones/:id', 'PATCH', DLV),
+  'delivery.bands.list': op('delivery/bands', 'GET', DLV),
+  'delivery.bands.save': op('delivery/bands', 'PUT', DLV),
 
   // ── Guest calls from the table QR ────────────────────────────────────
   'serviceCalls.read': gate('service-requests', 'GET', QR),
@@ -333,6 +352,9 @@ export const UI_CAPABILITIES = {
   'settings.tax.write': op('tax/settings', 'PUT'),
   'settings.onlineOrdering.read': op('online-ordering/settings'),
   'settings.onlineOrdering.write': op('online-ordering/settings', 'PUT'),
+  // Settings › Online store › Delivery (CX6): the same route, with `delivery` on.
+  'settings.delivery.read': op('online-ordering/settings', 'GET', DLV),
+  'settings.delivery.write': op('online-ordering/settings', 'PUT', DLV),
   // Settings › Guest pages (GC1): owners and managers (STOREFRONT_EDITOR_ROLES).
   'settings.storefront.read': op('storefront/settings'),
   'settings.storefront.write': op('storefront/settings', 'PUT'),

@@ -8,6 +8,7 @@ import { campaignsAccess } from './campaigns-access';
 import { catalogAccess } from './catalog-access';
 import { couponsAccess } from './coupons-access';
 import { customersAccess } from './customers-access';
+import { deliveryAccess } from './delivery-access';
 import {
   drawerAccess,
   expensesAccess,
@@ -149,6 +150,7 @@ async function surfaces(context: BusinessContext) {
     orders: ordersAccess(context, set),
     kds: kdsAccess(set),
     tables: tablesAccess(context, set),
+    delivery: deliveryAccess(context, set),
     payments: paymentsAccess(set),
     drawer: drawerAccess(set),
     expenses: expensesAccess(set),

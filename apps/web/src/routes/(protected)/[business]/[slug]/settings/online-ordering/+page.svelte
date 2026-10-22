@@ -47,7 +47,8 @@
   /**
    * Settings › Online store (PRD 16 §5.10, settings-brief §4.8): the takeaway
    * storefront. A failed load shows the error and no form, never defaults
-   * (SET-FR-39). Delivery is deferred (D5): never shown, never sent. Phone
+   * (SET-FR-39). Delivery has its own page (Settings › Delivery, CX6) and
+   * is never sent from here. Phone
    * verification is not rendered (SMS deferred). `online` needs a ready
    * gateway (SET-FR-41, BE-SET-04).
    */

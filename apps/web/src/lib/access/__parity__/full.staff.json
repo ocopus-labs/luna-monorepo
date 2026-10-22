@@ -455,6 +455,32 @@
       "write": true
     }
   },
+  "delivery": {
+    "read": true,
+    "reason": null,
+    "role": "staff",
+    "graceReadOnly": false,
+    "assign": false,
+    "reassign": false,
+    "advance": true,
+    "riderLink": true,
+    "drivers": {
+      "read": true,
+      "create": false,
+      "edit": false
+    },
+    "zones": {
+      "read": true,
+      "create": false,
+      "edit": false
+    },
+    "bands": {
+      "read": true,
+      "save": false
+    },
+    "money": false,
+    "settings": false
+  },
   "payments": {
     "full": false,
     "ownShift": true,
@@ -669,6 +695,11 @@
         "write": false
       },
       "online-ordering": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "delivery": {
         "read": false,
         "reason": "role",
         "write": false

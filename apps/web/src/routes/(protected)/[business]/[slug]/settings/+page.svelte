@@ -18,6 +18,7 @@
     type PosDefaultOrderType,
   } from '@ocopus/domain/browser';
   import { orderTypeLabel } from '$lib/i18n/labels';
+  import LocationPicker from '$lib/store/LocationPicker.svelte';
   import {
     Button,
     Combobox,
@@ -64,6 +65,8 @@
     city: string;
     state: string;
     postalCode: string;
+    /** CX6: the outlet's map pin (distance bands are measured from it). */
+    pin: { lat: number; lng: number } | null;
     phone: string;
     email: string;
     website: string;
@@ -91,6 +94,7 @@
     city: b.address.city,
     state: b.address.state,
     postalCode: b.address.postalCode,
+    pin: b.address.lat !== null && b.address.lng !== null ? { lat: b.address.lat, lng: b.address.lng } : null,
     phone: b.phone,
     email: b.email,
     website: b.website,
@@ -180,6 +184,8 @@
             state: d.state,
             postalCode: d.postalCode.trim(),
             country: 'IN',
+            // The API rewrites the whole address: send the pin back or it is dropped.
+            ...(d.pin ? { lat: d.pin.lat, lng: d.pin.lng } : {}),
           },
           contact: {
             ...(d.email.trim() ? { email: d.email.trim() } : {}),
@@ -385,6 +391,16 @@
             />
             <Field.Error message={ie.postalCode} />
           </Field.Root>
+        </div>
+        <div class="flex flex-col gap-2">
+          <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
+          <p class="text-sm text-muted-foreground">{m.settings_general_pin_hint()}</p>
+          <LocationPicker
+            value={identity.draft.pin}
+            onChange={(at) => identity.draft && (identity.draft.pin = at)}
+            label={m.settings_general_pin()}
+            class="h-56"
+          />
         </div>
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root invalid={!!ie.phone}>
