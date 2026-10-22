@@ -25,7 +25,6 @@ import { API_PUBLIC_PATH, apiPublicUrl } from './guest-notify-urls';
 import { guestEmailCopy, guestPushBody } from './guest-copy';
 import {
   GUEST_NOTIFY_QUEUE,
-  guestNotifyJobId,
   type GuestNotifyEventJob,
   type GuestOrderEvent,
   type GuestPushSendJob,
@@ -40,7 +39,11 @@ export class RetryableGuestPushError extends Error {
 }
 
 /** Order moments that get an email (plan §10). */
-const EMAIL_EVENTS = new Set<GuestOrderEvent>(['order_placed', 'order_cancelled', 'refund_started']);
+const EMAIL_EVENTS = new Set<GuestOrderEvent>([
+  'order_placed',
+  'order_cancelled',
+  'refund_started',
+]);
 /** Order moments that get a push. */
 const PUSH_EVENTS = new Set<GuestOrderEvent>([
   'order_accepted',
@@ -62,7 +65,10 @@ export interface GuestNotifyResult {
   pushReason?: string;
 }
 
-function orderLabel(o: { dailyNumber: number | null; orderNumber: string }): string {
+function orderLabel(o: {
+  dailyNumber: number | null;
+  orderNumber: string;
+}): string {
   if (o.dailyNumber) return String(o.dailyNumber);
   const parts = o.orderNumber.split('-');
   return parts[parts.length - 1] || o.orderNumber;
@@ -70,7 +76,11 @@ function orderLabel(o: { dailyNumber: number | null; orderNumber: string }): str
 
 function money(amount: number, currency: string): string {
   try {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
   } catch {
     return `${currency} ${amount.toFixed(2)}`;
   }
@@ -101,7 +111,9 @@ export class GuestNotifyService {
   ) {}
 
   /** The account's switches, or null for a guest without one (everything on). */
-  private async prefsOf(endCustomerId: string | null): Promise<GuestNotifyPrefs | null> {
+  private async prefsOf(
+    endCustomerId: string | null,
+  ): Promise<GuestNotifyPrefs | null> {
     if (!endCustomerId) return null;
     const row = await this.prisma.endCustomer.findUnique({
       where: { id: endCustomerId },
@@ -111,7 +123,9 @@ export class GuestNotifyService {
   }
 
   /** The verified account email, or null (never the address typed at checkout). */
-  private async verifiedEmail(endCustomerId: string | null): Promise<string | null> {
+  private async verifiedEmail(
+    endCustomerId: string | null,
+  ): Promise<string | null> {
     if (!endCustomerId) return null;
     const ec = await this.prisma.endCustomer.findUnique({
       where: { id: endCustomerId },
@@ -121,8 +135,13 @@ export class GuestNotifyService {
     return ec.email;
   }
 
-  async handle(job: GuestNotifyEventJob, jobId: string): Promise<GuestNotifyResult> {
-    return job.kind === 'order' ? this.orderEvent(job, jobId) : this.reviewReply(job, jobId);
+  async handle(
+    job: GuestNotifyEventJob,
+    jobId: string,
+  ): Promise<GuestNotifyResult> {
+    return job.kind === 'order'
+      ? this.orderEvent(job, jobId)
+      : this.reviewReply(job, jobId);
   }
 
   // ─────────────────────────────── Orders ───────────────────────────────
@@ -146,7 +165,8 @@ export class GuestNotifyService {
       },
     });
     const none: GuestNotifyResult = { email: 'skipped', push: 0 };
-    if (!order?.trackingToken) return { ...none, emailReason: 'no-order', pushReason: 'no-order' };
+    if (!order?.trackingToken)
+      return { ...none, emailReason: 'no-order', pushReason: 'no-order' };
     // The guest cancelled it themselves: nothing to tell them.
     const stamps = (order.timestamps ?? {}) as { cancelledBy?: unknown };
     if (job.event === 'order_cancelled' && stamps.cancelledBy === 'customer') {
@@ -161,8 +181,12 @@ export class GuestNotifyService {
     }
 
     // Opened only here, to send; never logged.
-    const info = openContact(order.customerInfo) as { locale?: unknown; endCustomerId?: unknown };
-    const endCustomerId = typeof info.endCustomerId === 'string' ? info.endCustomerId : null;
+    const info = openContact(order.customerInfo) as {
+      locale?: unknown;
+      endCustomerId?: unknown;
+    };
+    const endCustomerId =
+      typeof info.endCustomerId === 'string' ? info.endCustomerId : null;
     const locale = guestLocale(info.locale, business.settings);
     const prefs = await this.prefsOf(endCustomerId);
     const label = orderLabel(order);
@@ -187,9 +211,17 @@ export class GuestNotifyService {
           tag: `guest-order:${order.id}`,
           topicSeed: `guest-order:${order.id}`,
           orderId: order.id,
-          urgent: job.event === 'order_ready' || job.event === 'order_out_for_delivery',
+          urgent:
+            job.event === 'order_ready' ||
+            job.event === 'order_out_for_delivery',
         });
-        result.push = await this.fanOut(job.businessId, { orderId: order.id, endCustomerId }, job.event as GuestPushEvent, content, jobId);
+        result.push = await this.fanOut(
+          job.businessId,
+          { orderId: order.id, endCustomerId },
+          job.event as GuestPushEvent,
+          content,
+          jobId,
+        );
         if (!result.push) result.pushReason = 'no-browser';
       }
     }
@@ -218,12 +250,19 @@ export class GuestNotifyService {
           } else if (job.event === 'order_cancelled') {
             copy = t.orderCancelled({ ...base, reason: null });
           } else {
-            const amount = await this.refundAmount(order.restaurantId, order.id, job.refundId);
+            const amount = await this.refundAmount(
+              order.restaurantId,
+              order.id,
+              job.refundId,
+            );
             if (amount === null) {
               result.emailReason = 'no-refund';
               return result;
             }
-            copy = t.refundStarted({ ...base, amount: money(amount, business.currency || 'INR') });
+            copy = t.refundStarted({
+              ...base,
+              amount: money(amount, business.currency || 'INR'),
+            });
           }
           const sent = await this.mail.sendGuestNotice(to, copy, locale, {
             fromName: business.name,
@@ -238,7 +277,11 @@ export class GuestNotifyService {
   }
 
   /** The refund's amount (pending or completed only), tenant-scoped. */
-  private async refundAmount(restaurantId: string, orderId: string, refundId?: string): Promise<number | null> {
+  private async refundAmount(
+    restaurantId: string,
+    orderId: string,
+    refundId?: string,
+  ): Promise<number | null> {
     const row = await this.prisma.refund.findFirst({
       where: {
         restaurantId,
@@ -260,7 +303,12 @@ export class GuestNotifyService {
     jobId: string,
   ): Promise<GuestNotifyResult> {
     const review = await this.prisma.businessReview.findFirst({
-      where: { id: job.reviewId, restaurantId: job.businessId, reply: { not: null }, hiddenAt: null },
+      where: {
+        id: job.reviewId,
+        restaurantId: job.businessId,
+        reply: { not: null },
+        hiddenAt: null,
+      },
       select: {
         id: true,
         reply: true,
@@ -271,10 +319,14 @@ export class GuestNotifyService {
     });
     const none: GuestNotifyResult = { email: 'skipped', push: 0 };
     // Only a signed-in author hears back: a review with no account has no address.
-    if (!review?.reply || !review.endCustomerId) return { ...none, emailReason: 'no-account', pushReason: 'no-account' };
-    if (BLOCKED_BUSINESS.has(review.restaurant.status)) return { ...none, emailReason: 'business', pushReason: 'business' };
+    if (!review?.reply || !review.endCustomerId)
+      return { ...none, emailReason: 'no-account', pushReason: 'no-account' };
+    if (BLOCKED_BUSINESS.has(review.restaurant.status))
+      return { ...none, emailReason: 'business', pushReason: 'business' };
 
-    const info = openContact(review.order?.customerInfo) as { locale?: unknown };
+    const info = openContact(review.order?.customerInfo) as {
+      locale?: unknown;
+    };
     const locale = guestLocale(info.locale, review.restaurant.settings);
     const prefs = await this.prefsOf(review.endCustomerId);
     const business = review.restaurant.name;
@@ -292,7 +344,13 @@ export class GuestNotifyService {
         topicSeed: `guest-review:${review.id}`,
         ttlSeconds: 86_400,
       });
-      result.push = await this.fanOut(job.businessId, { orderId: null, endCustomerId: review.endCustomerId }, 'review_reply', content, jobId);
+      result.push = await this.fanOut(
+        job.businessId,
+        { orderId: null, endCustomerId: review.endCustomerId },
+        'review_reply',
+        content,
+        jobId,
+      );
       if (!result.push) result.pushReason = 'no-browser';
     }
 
@@ -305,12 +363,20 @@ export class GuestNotifyService {
       result.emailReason = 'no-verified-email';
       return result;
     }
-    const token = signGuestUnsubscribeToken({ endCustomerId: review.endCustomerId, type: 'reviewReplies' });
+    const token = signGuestUnsubscribeToken({
+      endCustomerId: review.endCustomerId,
+      type: 'reviewReplies',
+    });
     const oneClick = apiPublicUrl(`${API_PUBLIC_PATH.unsubscribe}/${token}`);
     const t = guestEmailCopy(locale);
     const sent = await this.mail.sendGuestNotice(
       to,
-      t.reviewReply({ business, reply: review.reply, reviewsUrl, manageUrl: guestAccountUrl('notifications') }),
+      t.reviewReply({
+        business,
+        reply: review.reply,
+        reviewsUrl,
+        manageUrl: guestAccountUrl('notifications'),
+      }),
       locale,
       {
         fromName: business,
@@ -389,14 +455,20 @@ export class GuestNotifyService {
         })
       : null;
     const or = [
-      ...(who.orderId ? [{ orderId: who.orderId, restaurantId: businessId }] : []),
-      ...(account && !account.deletionRequestedAt ? [{ endCustomerId: who.endCustomerId }] : []),
+      ...(who.orderId
+        ? [{ orderId: who.orderId, restaurantId: businessId }]
+        : []),
+      ...(account && !account.deletionRequestedAt
+        ? [{ endCustomerId: who.endCustomerId }]
+        : []),
     ];
     if (!or.length) return 0;
     // The tracker link holds the order's token (a credential): the job keeps
     // the order id only and `deliver` rebuilds the link, so Redis never
     // stores it.
-    const stored: PushContent = who.orderId ? { ...content, url: '', path: '' } : content;
+    const stored: PushContent = who.orderId
+      ? { ...content, url: '', path: '' }
+      : content;
     const subs = await this.prisma.guestPushSubscription.findMany({
       where: { OR: or },
       select: { id: true, addressHash: true },
@@ -405,7 +477,9 @@ export class GuestNotifyService {
     });
     const seen = new Set<string>();
     const jobs = subs
-      .filter((s) => (seen.has(s.addressHash) ? false : (seen.add(s.addressHash), true)))
+      .filter((s) =>
+        seen.has(s.addressHash) ? false : (seen.add(s.addressHash), true),
+      )
       .map((s) => ({
         name: 'push',
         data: {
@@ -429,7 +503,15 @@ export class GuestNotifyService {
   ): Promise<'sent' | 'prune' | 'retry' | 'failed' | 'drop' | 'skipped'> {
     const sub = await this.prisma.guestPushSubscription.findUnique({
       where: { id: job.subscriptionId },
-      select: { id: true, endpoint: true, p256dh: true, auth: true, failureCount: true, restaurantId: true, orderId: true },
+      select: {
+        id: true,
+        endpoint: true,
+        p256dh: true,
+        auth: true,
+        failureCount: true,
+        restaurantId: true,
+        orderId: true,
+      },
     });
     if (!sub) return 'skipped';
     // An order-scoped row answers only to the business it was fanned out for.
@@ -439,7 +521,11 @@ export class GuestNotifyService {
     let content = job.content;
     if (job.orderId) {
       const order = await this.prisma.order.findFirst({
-        where: { id: job.orderId, restaurantId: job.businessId, deletedAt: null },
+        where: {
+          id: job.orderId,
+          restaurantId: job.businessId,
+          deletedAt: null,
+        },
         select: { trackingToken: true },
       });
       if (!order?.trackingToken) return 'skipped';
@@ -448,7 +534,9 @@ export class GuestNotifyService {
     }
     const target = GuestNotifyService.targetOf(sub);
     if (!target) {
-      await this.prisma.guestPushSubscription.deleteMany({ where: { id: sub.id } });
+      await this.prisma.guestPushSubscription.deleteMany({
+        where: { id: sub.id },
+      });
       return 'prune';
     }
     const outcome = await sender.send(target, content);
@@ -461,14 +549,17 @@ export class GuestNotifyService {
         return 'sent';
       case 'prune':
         // The browser unsubscribed or the address expired: forget it.
-        await this.prisma.guestPushSubscription.deleteMany({ where: { id: sub.id } });
+        await this.prisma.guestPushSubscription.deleteMany({
+          where: { id: sub.id },
+        });
         this.logger.log(`Guest push ${sub.id} pruned (${outcome.reason})`);
         return 'prune';
       case 'drop':
         this.logger.error(`Guest push to ${sub.id} dropped: ${outcome.reason}`);
         return 'drop';
       case 'retry':
-        if (attempt.made + 1 < attempt.max) throw new RetryableGuestPushError(outcome.reason);
+        if (attempt.made + 1 < attempt.max)
+          throw new RetryableGuestPushError(outcome.reason);
         await this.countFailure(sub.id, sub.failureCount, outcome.reason);
         return 'retry';
       case 'failed':
@@ -477,23 +568,37 @@ export class GuestNotifyService {
     }
   }
 
-  private async countFailure(id: string, previous: number, reason: string): Promise<void> {
+  private async countFailure(
+    id: string,
+    previous: number,
+    reason: string,
+  ): Promise<void> {
     const failures = previous + 1;
     if (failures >= GUEST_PUSH_LIMITS.dropAfterFailures) {
       await this.prisma.guestPushSubscription.deleteMany({ where: { id } });
-      this.logger.warn(`Guest push ${id} dropped after ${failures} failures (${reason})`);
+      this.logger.warn(
+        `Guest push ${id} dropped after ${failures} failures (${reason})`,
+      );
       return;
     }
     this.logger.warn(`Guest push to ${id} failed (${reason})`);
-    await this.prisma.guestPushSubscription.updateMany({ where: { id }, data: { failureCount: failures } });
+    await this.prisma.guestPushSubscription.updateMany({
+      where: { id },
+      data: { failureCount: failures },
+    });
   }
 
   /** Decrypt one row into a send target (memory only, one send); null if unusable. */
-  static targetOf(sub: { endpoint: string; p256dh: string; auth: string }): PushTarget | null {
+  static targetOf(sub: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }): PushTarget | null {
     const endpoint = decryptField(sub.endpoint);
     const p256dh = decryptField(sub.p256dh);
     const auth = decryptField(sub.auth);
-    if (!endpoint || !p256dh || !auth || !endpoint.startsWith('https://')) return null;
+    if (!endpoint || !p256dh || !auth || !endpoint.startsWith('https://'))
+      return null;
     return { channel: 'webpush', endpoint, p256dh, auth };
   }
 }

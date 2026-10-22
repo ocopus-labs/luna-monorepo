@@ -57,7 +57,10 @@ export class GuestNotifyPrefsService {
     const emailOk = !!ec.email && ec.emailVerified;
     return {
       prefs: prefsDto(resolveGuestNotifyPrefs(ec.notifyPrefs)),
-      email: { available: emailOk, address: emailOk ? maskEmail(ec.email) : null },
+      email: {
+        available: emailOk,
+        address: emailOk ? maskEmail(ec.email) : null,
+      },
       push: { available: this.push.config().enabled },
       devices: await this.push.devices(endCustomerId),
     };
@@ -97,7 +100,9 @@ export class GuestNotifyPrefsService {
     await this.prisma.endCustomer.update({
       where: { id: payload.endCustomerId },
       data: {
-        notifyPrefs: compactGuestNotifyPrefs(prefs as GuestNotifyPrefs) as object,
+        notifyPrefs: compactGuestNotifyPrefs(
+          prefs as GuestNotifyPrefs,
+        ) as object,
       },
       select: { id: true },
     });

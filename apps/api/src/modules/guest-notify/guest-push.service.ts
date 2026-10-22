@@ -28,12 +28,15 @@ import type {
 
 /** Hex SHA-256 of an endpoint: the only readable copy (de-duplication). */
 export function guestPushAddressHash(endpoint: string): string {
-  return createHash('sha256').update(`webpush:${endpoint}`, 'utf8').digest('hex');
+  return createHash('sha256')
+    .update(`webpush:${endpoint}`, 'utf8')
+    .digest('hex');
 }
 
 /** "Chrome on Android"; trimmed, one line, never a person's words. */
 function cleanLabel(raw: unknown): string {
-  const s = typeof raw === 'string' ? raw.replace(/[\r\n\t]+/g, ' ').trim() : '';
+  const s =
+    typeof raw === 'string' ? raw.replace(/[\r\n\t]+/g, ' ').trim() : '';
   return s.slice(0, 60) || 'Browser';
 }
 
@@ -83,7 +86,8 @@ export class GuestPushService {
 
   /** The live order behind a tracking link (404 unknown, 409 ended). */
   private async trackedOrder(token: string, now: Date): Promise<TrackedOrder> {
-    if (typeof token !== 'string' || !token || token.length > 200) throw notFound();
+    if (typeof token !== 'string' || !token || token.length > 200)
+      throw notFound();
     const order = await this.prisma.order.findUnique({
       where: { trackingToken: token },
       select: {
@@ -109,7 +113,8 @@ export class GuestPushService {
       id: order.id,
       restaurantId: order.restaurantId,
       status: order.status,
-      endCustomerId: typeof info?.endCustomerId === 'string' ? info.endCustomerId : null,
+      endCustomerId:
+        typeof info?.endCustomerId === 'string' ? info.endCustomerId : null,
     };
   }
 
@@ -152,10 +157,22 @@ export class GuestPushService {
       }
       scope =
         viewer.endCustomerId && order.endCustomerId === viewer.endCustomerId
-          ? { endCustomerId: viewer.endCustomerId, orderId: null, restaurantId: null }
-          : { endCustomerId: null, orderId: order.id, restaurantId: order.restaurantId };
+          ? {
+              endCustomerId: viewer.endCustomerId,
+              orderId: null,
+              restaurantId: null,
+            }
+          : {
+              endCustomerId: null,
+              orderId: order.id,
+              restaurantId: order.restaurantId,
+            };
     } else if (viewer.endCustomerId) {
-      scope = { endCustomerId: viewer.endCustomerId, orderId: null, restaurantId: null };
+      scope = {
+        endCustomerId: viewer.endCustomerId,
+        orderId: null,
+        restaurantId: null,
+      };
     } else {
       throw new BadRequestException({
         code: 'GUEST_PUSH_SCOPE_REQUIRED',
@@ -196,20 +213,29 @@ export class GuestPushService {
       // A browser that follows an order by its link and also the account
       // gets one push, not two: the sender de-duplicates by address hash.
       // The caps: the least recently used goes first.
-      const cap = account ? GUEST_PUSH_LIMITS.maxPerAccount : GUEST_PUSH_LIMITS.maxPerOrder;
+      const cap = account
+        ? GUEST_PUSH_LIMITS.maxPerAccount
+        : GUEST_PUSH_LIMITS.maxPerOrder;
       const all = await tx.guestPushSubscription.findMany({
         where: owner,
         select: { id: true },
         orderBy: [{ lastUsedAt: 'desc' }, { createdAt: 'desc' }],
       });
-      const evict = all.filter((r) => r.id !== saved.id).slice(cap - 1).map((r) => r.id);
+      const evict = all
+        .filter((r) => r.id !== saved.id)
+        .slice(cap - 1)
+        .map((r) => r.id);
       if (evict.length) {
-        await tx.guestPushSubscription.deleteMany({ where: { ...owner, id: { in: evict } } });
+        await tx.guestPushSubscription.deleteMany({
+          where: { ...owner, id: { in: evict } },
+        });
       }
       return saved;
     });
     // Never the endpoint: the id and the scope kind only.
-    this.logger.log(`Guest push ${row.id} on (${account ? 'account' : 'order'})`);
+    this.logger.log(
+      `Guest push ${row.id} on (${account ? 'account' : 'order'})`,
+    );
     return { id: row.id, scope: account ? 'account' : 'order' };
   }
 
@@ -225,8 +251,14 @@ export class GuestPushService {
     const or: Prisma.GuestPushSubscriptionWhereInput[] = [];
     if (proof.endCustomerId) or.push({ endCustomerId: proof.endCustomerId });
     if (proof.trackingToken) {
-      const order = await this.trackedOrder(proof.trackingToken, now).catch(() => null);
-      if (order) or.push({ orderId: order.id, restaurantId: order.restaurantId });
+      let order: TrackedOrder | null = null;
+      try {
+        order = await this.trackedOrder(proof.trackingToken, now);
+      } catch {
+        order = null;
+      }
+      if (order)
+        or.push({ orderId: order.id, restaurantId: order.restaurantId });
     }
     if (!or.length) throw notFound();
     const { count } = await this.prisma.guestPushSubscription.deleteMany({
@@ -241,7 +273,12 @@ export class GuestPushService {
   async devices(endCustomerId: string): Promise<GuestPushDeviceDto[]> {
     const rows = await this.prisma.guestPushSubscription.findMany({
       where: { endCustomerId },
-      select: { id: true, deviceLabel: true, createdAt: true, lastUsedAt: true },
+      select: {
+        id: true,
+        deviceLabel: true,
+        createdAt: true,
+        lastUsedAt: true,
+      },
       orderBy: { lastUsedAt: 'desc' },
     });
     return rows.map((r) => ({
@@ -253,7 +290,10 @@ export class GuestPushService {
   }
 
   /** Remove one of the account's browsers (account page). */
-  async removeDevice(endCustomerId: string, id: string): Promise<{ removed: true }> {
+  async removeDevice(
+    endCustomerId: string,
+    id: string,
+  ): Promise<{ removed: true }> {
     const { count } = await this.prisma.guestPushSubscription.deleteMany({
       where: { id, endCustomerId },
     });

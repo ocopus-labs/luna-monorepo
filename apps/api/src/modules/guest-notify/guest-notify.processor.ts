@@ -24,7 +24,9 @@ export class GuestNotifyProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<GuestNotifyEventJob | GuestPushSendJob>): Promise<string> {
+  async process(
+    job: Job<GuestNotifyEventJob | GuestPushSendJob>,
+  ): Promise<string> {
     if (job.name === 'push') {
       try {
         return await this.notify.deliver(job.data as GuestPushSendJob, {
@@ -39,7 +41,10 @@ export class GuestNotifyProcessor extends WorkerHost {
       }
     }
     const data = job.data as GuestNotifyEventJob;
-    const r = await this.notify.handle(data, job.id ?? `${data.kind}-${Date.now()}`);
+    const r = await this.notify.handle(
+      data,
+      job.id ?? `${data.kind}-${Date.now()}`,
+    );
     const what = data.kind === 'order' ? data.event : data.kind;
     this.logger.log(
       `guest ${what}: email ${r.email}${r.emailReason ? ` (${r.emailReason})` : ''}, push ${r.push}${r.pushReason ? ` (${r.pushReason})` : ''}`,

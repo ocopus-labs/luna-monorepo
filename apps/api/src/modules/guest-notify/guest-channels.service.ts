@@ -70,7 +70,11 @@ export class GuestChannelsService {
    * sendable driver phone. The history row keeps "[rider link]", never the
    * URL (only its hash is stored anywhere).
    */
-  async sendRiderLink(businessId: string, deliveryId: string, url: string): Promise<FlaggedSendResult> {
+  async sendRiderLink(
+    businessId: string,
+    deliveryId: string,
+    url: string,
+  ): Promise<FlaggedSendResult> {
     const templateId = guestSmsTemplateId('rider_link', this.env);
     if (!templateId) return 'off';
     const delivery = await this.prisma.delivery.findFirst({
@@ -80,11 +84,18 @@ export class GuestChannelsService {
         restaurant: { select: { name: true, settings: true, status: true } },
       },
     });
-    if (!delivery?.restaurant || ['deleted', 'suspended'].includes(delivery.restaurant.status)) return 'not-found';
+    if (
+      !delivery?.restaurant ||
+      ['deleted', 'suspended'].includes(delivery.restaurant.status)
+    )
+      return 'not-found';
     const settings = delivery.restaurant.settings as {
       ordering?: { onlineOrdering?: { delivery?: unknown } };
     } | null;
-    if (!deliverySettingsOf(settings?.ordering?.onlineOrdering?.delivery).riderSms) return 'setting-off';
+    if (
+      !deliverySettingsOf(settings?.ordering?.onlineOrdering?.delivery).riderSms
+    )
+      return 'setting-off';
     const phone = normalizePhone(delivery.driver?.phone);
     if (!phone) return 'no-phone';
     // The rider page follows the device language; a text goes in the business's staff language.
@@ -159,9 +170,14 @@ export class GuestChannelsService {
       to,
       template,
       language: p.locale,
-      bodyParams: GUEST_WHATSAPP_TEMPLATES[key].params.map((name) => cleanTemplateParam(p.params[name] ?? '')),
+      bodyParams: GUEST_WHATSAPP_TEMPLATES[key].params.map((name: string) =>
+        cleanTemplateParam(p.params[name] ?? ''),
+      ),
     });
-    if (!res.ok) this.logger.warn(`Guest WhatsApp ${key} not sent (${res.reason ?? 'error'})`);
+    if (!res.ok)
+      this.logger.warn(
+        `Guest WhatsApp ${key} not sent (${res.reason ?? 'error'})`,
+      );
     return res.ok ? 'sent' : 'failed';
   }
 }

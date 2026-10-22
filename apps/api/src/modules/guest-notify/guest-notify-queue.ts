@@ -48,7 +48,9 @@ export interface GuestPushSendJob {
 }
 
 /** BullMQ rejects `:` in a custom id; one id per moment keeps a repeat a no-op. */
-export function guestNotifyJobId(...parts: (string | number | undefined)[]): string {
+export function guestNotifyJobId(
+  ...parts: (string | number | undefined)[]
+): string {
   return ['gn', ...parts.filter((p) => p !== undefined && p !== '')]
     .join('-')
     .replace(/:/g, '_');

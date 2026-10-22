@@ -30,21 +30,32 @@ import {
 export function orderMomentOf(
   previous: string,
   next: string,
-  order: { orderType?: string | null; orderChannel?: string | null } | undefined,
+  order:
+    { orderType?: string | null; orderChannel?: string | null } | undefined,
 ): GuestOrderEvent | null {
   if (next === 'cancelled') return 'order_cancelled';
-  if (next === 'active' && (previous === 'pending_approval' || previous === 'pending')) {
+  if (
+    next === 'active' &&
+    (previous === 'pending_approval' || previous === 'pending')
+  ) {
     return 'order_accepted';
   }
-  if (next === 'ready' && order?.orderChannel === 'online' && order.orderType !== 'delivery') {
+  if (
+    next === 'ready' &&
+    order?.orderChannel === 'online' &&
+    order.orderType !== 'delivery'
+  ) {
     return 'order_ready';
   }
   return null;
 }
 
 /** A delivery's status → the guest moment (picked up and in transit are one). */
-export function deliveryMomentOf(status: string | null): GuestOrderEvent | null {
-  if (status === 'picked_up' || status === 'in_transit') return 'order_out_for_delivery';
+export function deliveryMomentOf(
+  status: string | null,
+): GuestOrderEvent | null {
+  if (status === 'picked_up' || status === 'in_transit')
+    return 'order_out_for_delivery';
   if (status === 'delivered') return 'order_delivered';
   return null;
 }
@@ -66,30 +77,51 @@ export class GuestNotifyListener {
     private readonly queue?: Queue,
   ) {}
 
-  private async enqueue(job: GuestNotifyEventJob, jobId: string): Promise<void> {
+  private async enqueue(
+    job: GuestNotifyEventJob,
+    jobId: string,
+  ): Promise<void> {
     if (!this.queue) return;
     try {
       await this.queue.add('event', job, { jobId });
     } catch (err) {
-      this.logger.warn(`Guest notification not queued (${job.kind}): ${(err as Error).message}`);
+      this.logger.warn(
+        `Guest notification not queued (${job.kind}): ${(err as Error).message}`,
+      );
     }
   }
 
   @OnEvent(GUEST_ORDER_PLACED_EVENT, { async: true })
   async onPlaced(e: GuestOrderPlacedEvent): Promise<void> {
     await this.enqueue(
-      { kind: 'order', event: 'order_placed', businessId: e.businessId, orderId: e.orderId },
+      {
+        kind: 'order',
+        event: 'order_placed',
+        businessId: e.businessId,
+        orderId: e.orderId,
+      },
       guestNotifyJobId('order_placed', e.orderId),
     );
   }
 
   @OnEvent('order.status_changed', { async: true })
   async onStatus(e: OrderStatusChangedEvent): Promise<void> {
-    const order = e.order as { orderType?: string | null; orderChannel?: string | null; trackingToken?: string | null } | undefined;
+    const order = e.order as
+      | {
+          orderType?: string | null;
+          orderChannel?: string | null;
+          trackingToken?: string | null;
+        }
+      | undefined;
     const moment = orderMomentOf(e.previousStatus, e.newStatus, order);
     if (!moment) return;
     await this.enqueue(
-      { kind: 'order', event: moment, businessId: e.businessId, orderId: e.orderId },
+      {
+        kind: 'order',
+        event: moment,
+        businessId: e.businessId,
+        orderId: e.orderId,
+      },
       guestNotifyJobId(moment, e.orderId),
     );
   }
@@ -100,7 +132,12 @@ export class GuestNotifyListener {
     const moment = deliveryMomentOf(e.status);
     if (!moment) return;
     await this.enqueue(
-      { kind: 'order', event: moment, businessId: e.businessId, orderId: e.orderId },
+      {
+        kind: 'order',
+        event: moment,
+        businessId: e.businessId,
+        orderId: e.orderId,
+      },
       guestNotifyJobId(moment, e.orderId),
     );
   }
@@ -117,7 +154,11 @@ export class GuestNotifyListener {
           payment: {
             restaurantId: e.businessId,
             deletedAt: null,
-            ...(e.orderId ? { orderId: e.orderId } : e.paymentId ? { id: e.paymentId } : {}),
+            ...(e.orderId
+              ? { orderId: e.orderId }
+              : e.paymentId
+                ? { id: e.paymentId }
+                : {}),
           },
         },
         select: { id: true, payment: { select: { orderId: true } } },
@@ -126,11 +167,19 @@ export class GuestNotifyListener {
       const orderId = refund?.payment?.orderId;
       if (!refund || !orderId) return;
       await this.enqueue(
-        { kind: 'order', event: 'refund_started', businessId: e.businessId, orderId, refundId: refund.id },
+        {
+          kind: 'order',
+          event: 'refund_started',
+          businessId: e.businessId,
+          orderId,
+          refundId: refund.id,
+        },
         guestNotifyJobId('refund_started', orderId, refund.id),
       );
     } catch (err) {
-      this.logger.warn(`Refund notification skipped: ${(err as Error).message}`);
+      this.logger.warn(
+        `Refund notification skipped: ${(err as Error).message}`,
+      );
     }
   }
 

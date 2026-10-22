@@ -56,7 +56,10 @@ export class GuestPushController {
   /** Whether guest push works here, and the VAPID key to subscribe with. */
   @Get('push/config')
   @AllowAnonymous()
-  @Throttle({ short: { ttl: 2000, limit: 10 }, medium: { ttl: 60000, limit: 300 } })
+  @Throttle({
+    short: { ttl: 2000, limit: 10 },
+    medium: { ttl: 60000, limit: 300 },
+  })
   @ApiOkResponse({ type: GuestPushConfigDto })
   config(): GuestPushConfigDto {
     return this.push.config();
@@ -75,7 +78,9 @@ export class GuestPushController {
     @Body() dto: GuestPushSubscribeDto,
     @Req() req: { endCustomer?: { id?: string } },
   ): Promise<GuestPushSubscriptionDto> {
-    return this.push.subscribe(dto, { endCustomerId: req.endCustomer?.id ?? null });
+    return this.push.subscribe(dto, {
+      endCustomerId: req.endCustomer?.id ?? null,
+    });
   }
 
   @Delete('push/:id')
@@ -106,7 +111,9 @@ export class GuestPushController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ short: { ttl: 60000, limit: 10 } })
   @ApiOkResponse({ type: GuestNotifyUnsubscribedDto })
-  unsubscribe(@Param('token') token: string): Promise<GuestNotifyUnsubscribedDto> {
+  unsubscribe(
+    @Param('token') token: string,
+  ): Promise<GuestNotifyUnsubscribedDto> {
     return this.prefs.unsubscribe(token);
   }
 }
@@ -134,7 +141,10 @@ export class GuestNotifyPrefsController {
   }
 
   @Put()
-  @Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 } })
+  @Throttle({
+    short: { ttl: 2000, limit: 5 },
+    medium: { ttl: 60000, limit: 30 },
+  })
   @ApiOkResponse({ type: GuestNotifySettingsDto })
   update(
     @EndCustomer() ec: { id: string },

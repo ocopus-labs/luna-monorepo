@@ -39,7 +39,12 @@ export interface GuestEmailCopy {
   orderPlaced: (c: OrderEmailCtx) => NoticeCopy;
   orderCancelled: (c: OrderEmailCtx & { reason: string | null }) => NoticeCopy;
   refundStarted: (c: OrderEmailCtx & { amount: string }) => NoticeCopy;
-  reviewReply: (c: { business: string; reply: string; reviewsUrl: string; manageUrl: string }) => NoticeCopy;
+  reviewReply: (c: {
+    business: string;
+    reply: string;
+    reviewsUrl: string;
+    manageUrl: string;
+  }) => NoticeCopy;
   bookingRequested: (c: BookingCtx) => NoticeCopy;
   bookingConfirmed: (c: BookingCtx) => NoticeCopy;
   bookingCancelled: (c: BookingCtx & { reason: string | null }) => NoticeCopy;
@@ -131,7 +136,9 @@ const enEmail: GuestEmailCopy = {
     subject: `Your table at ${c.business} is confirmed`,
     preheader: `${c.when}, ${c.partySize} ${c.partySize === 1 ? 'guest' : 'guests'}`,
     heading: 'Your table is confirmed',
-    paragraphs: [`See you at ${c.business} on ${c.when}, ${c.partySize} ${c.partySize === 1 ? 'guest' : 'guests'}.`],
+    paragraphs: [
+      `See you at ${c.business} on ${c.when}, ${c.partySize} ${c.partySize === 1 ? 'guest' : 'guests'}.`,
+    ],
     actions: [{ label: 'See your booking', url: c.bookingUrl }],
   }),
   bookingCancelled: (c) => ({
@@ -144,12 +151,15 @@ const enEmail: GuestEmailCopy = {
     ],
     actions: [{ label: 'See your booking', url: c.bookingUrl }],
   }),
-  because: (business) => `You’re getting this because you ordered from or booked with ${business}.`,
+  because: (business) =>
+    `You’re getting this because you ordered from or booked with ${business}.`,
 };
 
 const enPush: GuestPushCopy = {
   orderAccepted: (o, d) =>
-    d ? `Order #${o} accepted. We’ll tell you when it’s on its way.` : `Order #${o} accepted. We’ll tell you when it’s ready.`,
+    d
+      ? `Order #${o} accepted. We’ll tell you when it’s on its way.`
+      : `Order #${o} accepted. We’ll tell you when it’s ready.`,
   orderReady: (o) => `Order #${o} is ready to collect.`,
   outForDelivery: (o) => `Order #${o} is on its way.`,
   delivered: (o) => `Order #${o} was delivered. Enjoy!`,
@@ -229,7 +239,9 @@ const hiEmail: GuestEmailCopy = {
     subject: `${c.business} में आपकी टेबल पक्की है`,
     preheader: `${c.when}, ${c.partySize} लोग`,
     heading: 'आपकी टेबल पक्की है',
-    paragraphs: [`${c.when} को ${c.business} में मिलते हैं, ${c.partySize} लोग।`],
+    paragraphs: [
+      `${c.when} को ${c.business} में मिलते हैं, ${c.partySize} लोग।`,
+    ],
     actions: [{ label: 'अपनी बुकिंग देखें', url: c.bookingUrl }],
   }),
   bookingCancelled: (c) => ({
@@ -242,7 +254,8 @@ const hiEmail: GuestEmailCopy = {
     ],
     actions: [{ label: 'अपनी बुकिंग देखें', url: c.bookingUrl }],
   }),
-  because: (business) => `आपको यह इसलिए मिला क्योंकि आपने ${business} से ऑर्डर या बुकिंग की थी।`,
+  because: (business) =>
+    `आपको यह इसलिए मिला क्योंकि आपने ${business} से ऑर्डर या बुकिंग की थी।`,
 };
 
 const hiPush: GuestPushCopy = {
@@ -342,7 +355,8 @@ const mrEmail: GuestEmailCopy = {
     ],
     actions: [{ label: 'तुमचे बुकिंग पहा', url: c.bookingUrl }],
   }),
-  because: (business) => `तुम्ही ${business} कडे ऑर्डर किंवा बुकिंग केल्यामुळे तुम्हाला हे मिळाले.`,
+  because: (business) =>
+    `तुम्ही ${business} कडे ऑर्डर किंवा बुकिंग केल्यामुळे तुम्हाला हे मिळाले.`,
 };
 
 const mrPush: GuestPushCopy = {
@@ -368,11 +382,12 @@ const mrSms: GuestSmsCopy = {
   bookingCancelled: (b, w) => `${b}: ${w} चे बुकिंग रद्द झाले.`,
 };
 
-export const GUEST_EMAIL_COPY: Readonly<Record<ServerLocale, GuestEmailCopy>> = {
-  en: enEmail,
-  hi: hiEmail,
-  mr: mrEmail,
-};
+export const GUEST_EMAIL_COPY: Readonly<Record<ServerLocale, GuestEmailCopy>> =
+  {
+    en: enEmail,
+    hi: hiEmail,
+    mr: mrEmail,
+  };
 export const GUEST_PUSH_COPY: Readonly<Record<ServerLocale, GuestPushCopy>> = {
   en: enPush,
   hi: hiPush,
@@ -421,7 +436,9 @@ export function guestPushBody(
 }
 
 /** Every email message has copy in every language (the spec walks this). */
-export const GUEST_EMAIL_KEYS: Readonly<Record<GuestEmailMessage, keyof GuestEmailCopy>> = {
+export const GUEST_EMAIL_KEYS: Readonly<
+  Record<GuestEmailMessage, keyof GuestEmailCopy>
+> = {
   order_placed: 'orderPlaced',
   order_cancelled: 'orderCancelled',
   refund_started: 'refundStarted',

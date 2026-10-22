@@ -9,7 +9,11 @@ interface Emitter {
   emit(event: string, payload: unknown): unknown;
 }
 
-function emitSafely(emitter: Emitter | undefined, name: string, payload: unknown): void {
+function emitSafely(
+  emitter: Emitter | undefined,
+  name: string,
+  payload: unknown,
+): void {
   try {
     emitter?.emit(name, payload);
   } catch {
@@ -32,7 +36,11 @@ export function emitGuestOrderPlaced(
   businessId: string,
   orderId: string,
 ): void {
-  emitSafely(emitter, GUEST_ORDER_PLACED_EVENT, new GuestOrderPlacedEvent(businessId, orderId));
+  emitSafely(
+    emitter,
+    GUEST_ORDER_PLACED_EVENT,
+    new GuestOrderPlacedEvent(businessId, orderId),
+  );
 }
 
 /** Staff replied to a guest's visit review (CX8 reply → the author hears it). */
@@ -50,5 +58,9 @@ export function emitGuestReviewReplied(
   businessId: string,
   reviewId: string,
 ): void {
-  emitSafely(emitter, GUEST_REVIEW_REPLIED_EVENT, new GuestReviewRepliedEvent(businessId, reviewId));
+  emitSafely(
+    emitter,
+    GUEST_REVIEW_REPLIED_EVENT,
+    new GuestReviewRepliedEvent(businessId, reviewId),
+  );
 }
