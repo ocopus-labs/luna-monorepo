@@ -1,3 +1,9 @@
+import {
+  TERMINAL_ORDER_STATUSES,
+  orderTrackingExpired,
+  stampDate,
+  type TrackingRetentionOrder,
+} from 'src/lib/common/utils/order-tracking-retention.util';
 import { publicStorefront, trackerStorefront } from 'src/lib/storefront';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -78,6 +84,8 @@ import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
 import { currentSessionScope } from 'src/lib/tables/table-release.util';
 import {
   ACCEPTED_OPEN_ORDER_STATUSES,
+  deliveryEta,
+  menuNameTranslations,
   orderCallNumber,
   resolveBusinessPalette,
   resolveDisplaySettings,
@@ -97,7 +105,11 @@ import {
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
-import { selfOrderDisabled } from './online-order-rules';
+import {
+  onlineOrderingConfigOf,
+  selfOrderDisabled,
+} from './online-order-rules';
+import { buildOrderReceipt } from 'src/modules/order/order-receipt';
 import { unpaidOrderExpiresAt } from './online-order-expiry.service';
 import {
   PhoneBurstLimiter,
@@ -154,64 +166,13 @@ const SELF_REPORT_ALIASES: Readonly<Record<string, string>> = {
   bank_transfer: 'net_banking',
 };
 
-/** Order statuses the tracker stops polling at. */
-const TERMINAL_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
-
-/**
- * BE-PUB-08 (D10): a tracker link shows the order for this many days after
- * the order ends; after that every token route answers 410
- * `TRACKING_EXPIRED` with the business name and slug only.
- */
-export const ORDER_TRACKING_TTL_DAYS = 30;
-
-/** An ISO string or Date from the `timestamps` JSON, else null. */
-function stampDate(value: unknown): Date | null {
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value;
-  }
-  if (typeof value !== 'string' || value === '') return null;
-  const t = Date.parse(value);
-  return Number.isNaN(t) ? null : new Date(t);
-}
-
-/** What retention needs to know about an order. */
-export interface TrackingRetentionOrder {
-  status: string;
-  actualCompletionTime?: Date | null;
-  timestamps?: unknown;
-  updatedAt: Date;
-}
-
-/**
- * When an order ended, for tracker retention (BE-PUB-08): the completion
- * time, else the cancel or refund stamp, else its last update. Null while the
- * order is still open.
- */
-export function orderTrackingEndedAt(
-  order: TrackingRetentionOrder,
-): Date | null {
-  if (!TERMINAL_ORDER_STATUSES.includes(order.status)) return null;
-  const stamps = (order.timestamps ?? {}) as Record<string, unknown>;
-  return (
-    order.actualCompletionTime ??
-    stampDate(stamps.cancelledAt) ??
-    stampDate(stamps.refundedAt) ??
-    stampDate(stamps.completedAt) ??
-    order.updatedAt
-  );
-}
-
-/** Whether a tracker link for this order has passed its retention (D10). */
-export function orderTrackingExpired(
-  order: TrackingRetentionOrder,
-  now: Date = new Date(),
-): boolean {
-  const endedAt = orderTrackingEndedAt(order);
-  return (
-    !!endedAt &&
-    now.getTime() - endedAt.getTime() > ORDER_TRACKING_TTL_DAYS * 86_400_000
-  );
-}
+// Tracker retention lives in src/lib (CX4: the account list uses it too).
+export {
+  ORDER_TRACKING_TTL_DAYS,
+  orderTrackingEndedAt,
+  orderTrackingExpired,
+  type TrackingRetentionOrder,
+} from 'src/lib/common/utils/order-tracking-retention.util';
 
 /**
  * Self-order needs the business toggle and the `qr-ordering` feature (CUS-34).
@@ -1204,10 +1165,14 @@ export class CustomerOrderService {
               latitude: true,
               longitude: true,
               estimatedMinutes: true,
+              pickedUpAt: true,
               driver: { select: { name: true, phone: true } },
             },
           })
         : null;
+
+    // CX4: a refund staff recorded on a paid order ("Refund of ₹X started").
+    const refund = await this.refundStarted(order);
 
     const timestamps = (order.timestamps ?? {}) as Record<string, unknown>;
     const info = (order.customerInfo ?? {}) as { paymentMethod?: string };
@@ -1348,6 +1313,27 @@ export class CustomerOrderService {
             : null,
         deliveryStatus: delivery?.status ?? null,
         deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
+        // CX4 (plan §4.11): when it should arrive, as a window ("8:10–8:25
+        // pm"): ready time (the accept ETA, else placed + usual prep) plus
+        // the zone's minutes; from pick-up once the rider has it.
+        deliveryEta:
+          order.orderType === 'delivery' && delivery
+            ? deliveryEta(
+                {
+                  status: order.status,
+                  createdAt: order.createdAt,
+                  readyBy: order.estimatedCompletionTime ?? null,
+                  prepMinutes: onlineOrderingConfigOf(settings).estimatedPrepTime,
+                  travelMinutes: delivery.estimatedMinutes ?? null,
+                  deliveryStatus: delivery.status ?? null,
+                  pickedUpAt: delivery.pickedUpAt ?? null,
+                },
+                now,
+              )
+            : null,
+        // CX4: money going back to the guest, once staff recorded a refund
+        // (the guest never starts one, plan §4.14). Null otherwise.
+        refund,
         // QA P2-6: { balanceDue, orders } over the table's open bills (QR dine-in).
         tableBill,
         // Once a rider is assigned: their name and number, as the delivery
@@ -1402,6 +1388,28 @@ export class CustomerOrderService {
       order.taxRegime === 'ecom_9_5'
     )
       return null;
+    return {
+      number: order.invoiceNumber,
+      invoicedAt: order.invoicedAt.toISOString(),
+      suppliedAt: order.suppliedAt?.toISOString() ?? null,
+      ...CustomerOrderService.publicSeller(business),
+    };
+  }
+
+  /**
+   * The seller details a printed bill shows (legal name, GSTIN, address),
+   * safe for a public page: the GSTIN only when it is one (a sole
+   * proprietor's `taxId` may be a personal PAN).
+   */
+  static publicSeller(business: {
+    address?: unknown;
+    businessInfo?: unknown;
+    settings?: unknown;
+  }): {
+    legalName: string | null;
+    gstin: string | null;
+    address: string | null;
+  } {
     const str = (v: unknown) =>
       typeof v === 'string' && v.trim() ? v.trim() : null;
     // The registration the invoice was issued under (Settings › Tax), else
@@ -1428,13 +1436,157 @@ export class CustomerOrderService {
           .filter((v): v is string => typeof v === 'string' && !!v.trim())
           .join(', ') || null
       : null;
+    return { legalName: str(tax?.legalName), gstin, address };
+  }
+
+  /**
+   * A refund staff recorded against the order's payments (CX4, plan
+   * §4.14): the amount going back (pending gateway refunds included, failed
+   * ones not) and when it started; null when there is none. Read only for
+   * an order that can carry one (ended, or marked refunded), so a live
+   * order's poll costs no extra query.
+   */
+  private async refundStarted(order: {
+    id: string;
+    restaurantId: string;
+    status: string;
+    paymentStatus: string;
+  }): Promise<{
+    amount: number;
+    startedAt: string;
+    completed: boolean;
+  } | null> {
+    const mayHave =
+      ['completed', 'cancelled', 'refunded'].includes(order.status) ||
+      ['refunded', 'partially_refunded'].includes(order.paymentStatus);
+    if (!mayHave) return null;
+    const rows = await this.prisma.refund.findMany({
+      where: {
+        restaurantId: order.restaurantId,
+        status: { in: ['pending', 'completed'] },
+        payment: { orderId: order.id, restaurantId: order.restaurantId },
+      },
+      select: { amount: true, status: true, refundedAt: true },
+      orderBy: { refundedAt: 'asc' },
+    });
+    if (rows.length === 0) return null;
+    const amount =
+      Math.round(rows.reduce((t, r) => t + Number(r.amount), 0) * 100) / 100;
+    if (!(amount > 0)) return null;
     return {
-      number: order.invoiceNumber,
-      invoicedAt: order.invoicedAt.toISOString(),
-      suppliedAt: order.suppliedAt?.toISOString() ?? null,
-      legalName: str(tax?.legalName),
-      gstin,
-      address,
+      amount,
+      startedAt: rows[0].refundedAt.toISOString(),
+      completed: rows.every((r) => r.status === 'completed'),
+    };
+  }
+
+  /**
+   * The printable receipt / tax invoice behind a tracking token (CX4,
+   * `GET public/order/track/:token/receipt`, plan §4.15): the order's
+   * stored server figures through the staff receipt builder
+   * (`buildOrderReceipt`), cut down to what a printed bill carries. No
+   * guest name, phone, email, address or note; no staff name, payment ids,
+   * gateway references or discount reasons. The token is the only
+   * credential, as for the tracker (same retention and business checks).
+   */
+  async getReceiptByToken(trackingToken: string, now: Date = new Date()) {
+    const order = await this.findOrderForToken(trackingToken);
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: {
+        name: true,
+        slug: true,
+        logo: true,
+        settings: true,
+        status: true,
+        timezone: true,
+        address: true,
+        contact: true,
+        businessInfo: true,
+      },
+    });
+    assertBusinessPubliclyUsable(business?.status);
+    await this.assertTrackingLive(order, now);
+
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        orderId: order.id,
+        restaurantId: order.restaurantId,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const receipt = buildOrderReceipt(order, payments, {
+      name: business.name,
+      logo: business.logo,
+      address: business.address,
+      contact: business.contact,
+      // The seller's GSTIN comes from publicSeller (validated) instead.
+      businessInfo: null,
+    });
+    const seller = CustomerOrderService.publicSeller(business);
+    const settings = (business.settings ?? {}) as Record<string, unknown>;
+    const contact = (business.contact ?? null) as { phone?: unknown } | null;
+    const invoice = CustomerOrderService.publicInvoice(order, business);
+
+    return {
+      business: {
+        name: business.name,
+        slug: business.slug,
+        logo: business.logo,
+        legalName: seller.legalName,
+        gstin: seller.gstin,
+        address: seller.address,
+        phone:
+          typeof contact?.phone === 'string' && contact.phone.trim()
+            ? contact.phone.trim()
+            : null,
+        palette: resolveBusinessPalette(settings.palette),
+        timezone: publicTimeZone(business.timezone),
+      },
+      order: {
+        orderNumber: order.orderNumber,
+        callNumber: orderCallNumber(order.orderNumber, order.dailyNumber),
+        orderType: order.orderType,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        tableNumber: order.orderType === 'dine_in' ? receipt.order.tableNumber : null,
+        currency: receipt.order.currency || 'INR',
+        createdAt: order.createdAt.toISOString(),
+        // A tax invoice once one is issued (OFF-05a); a bill until then.
+        invoice: invoice
+          ? {
+              number: invoice.number,
+              invoicedAt: invoice.invoicedAt,
+              suppliedAt: invoice.suppliedAt,
+            }
+          : null,
+        taxRegime: receipt.order.taxRegime,
+      },
+      lines: receipt.lines.map((l) => ({
+        name: l.name,
+        // i18n PR 4: the Hindi / Marathi names (the bill's local line).
+        ...(menuNameTranslations(l.translations) && {
+          translations: menuNameTranslations(l.translations),
+        }),
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        totalPrice: l.totalPrice,
+        modifiers: l.modifiers,
+        removals: l.removals,
+      })),
+      pricing: receipt.pricing,
+      payments: receipt.payments.map((p) => ({
+        method: p.method,
+        amount: p.amount,
+        refundedAmount: p.refundedAmount,
+        ...(p.tipAmount !== undefined && { tipAmount: p.tipAmount }),
+        paidAt: new Date(p.createdAt).toISOString(),
+      })),
+      totals: receipt.totals,
+      refund: await this.refundStarted(order),
+      // The guest page theme and languages (GC1, i18n PR 4), as the tracker.
+      storefront: trackerStorefront(business),
     };
   }
 

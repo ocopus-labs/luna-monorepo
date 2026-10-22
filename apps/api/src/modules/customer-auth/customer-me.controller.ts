@@ -19,7 +19,11 @@ import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous } from '../../lib/common/decorators';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { EndCustomer } from '../../lib/common/decorators/end-customer.decorator';
-import { CustomerMeService } from './customer-me.service';
+import {
+  ACCOUNT_ORDER_STATUS_FILTERS,
+  CustomerMeService,
+  type AccountOrderStatusFilter,
+} from './customer-me.service';
 import { EndCustomerDataExportService } from './end-customer-data-export.service';
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
@@ -113,7 +117,9 @@ export class CustomerMeController {
   /**
    * The account's orders, newest first. `business` (or the older `slug`)
    * keeps one business; `live=1` keeps the orders still moving that this
-   * account placed (CX3: the hub and the live-order pill).
+   * account placed (CX3: the hub and the live-order pill); `status`
+   * (`active` | `completed` | `cancelled`, CX4) is the history filter. An
+   * unknown status is ignored (the whole list).
    */
   @Get('orders')
   async orders(
@@ -123,17 +129,25 @@ export class CustomerMeController {
     @Query('limit') limitStr?: string,
     @Query('live') liveStr?: string,
     @Query('business') business?: string,
+    @Query('status') statusStr?: string,
   ) {
     // A repeated query key arrives as an array: only a single value counts.
     const one = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
     const limitOne = one(limitStr);
     const limit = limitOne ? Number.parseInt(limitOne, 10) : undefined;
     const live = liveStr === '1' || liveStr === 'true';
+    const statusOne = one(statusStr);
+    const status = (ACCOUNT_ORDER_STATUS_FILTERS as readonly string[]).includes(
+      statusOne ?? '',
+    )
+      ? (statusOne as AccountOrderStatusFilter)
+      : undefined;
     return this.service.getOrders(ec.id, {
       slug: one(business) ?? one(slug),
       cursor: one(cursor),
       limit,
       ...(live && { live }),
+      ...(status && { status }),
     });
   }
 

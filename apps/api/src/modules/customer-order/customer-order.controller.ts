@@ -198,6 +198,25 @@ export class CustomerOrderController {
   }
 
   /**
+   * The printable receipt / tax invoice for the print page (CX4,
+   * `/track/<token>/receipt`): stored server figures only, no guest
+   * contact details. The token is the only credential, as for the tracker.
+   */
+  @Get('public/order/track/:trackingToken/receipt')
+  @AllowAnonymous()
+  @Throttle({
+    short: {
+      ttl: GUEST_THROTTLE.trackBurst.ttl,
+      limit: GUEST_THROTTLE.trackBurst.limit,
+      getTracker: perTracker,
+    },
+    long: { ttl: 60000, limit: 10, getTracker: perTracker },
+  })
+  async getOrderReceipt(@Param('trackingToken') trackingToken: string) {
+    return this.customerOrderService.getReceiptByToken(trackingToken);
+  }
+
+  /**
    * The customer cancels their own order while it is unpaid and the
    * restaurant hasn't accepted it (Q3, CUS-13c). 409 `ORDER_NOT_CANCELLABLE`
    * otherwise. Returns the updated tracking view.
