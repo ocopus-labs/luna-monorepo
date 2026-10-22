@@ -38,6 +38,7 @@ function matches(row: Row, where: Row): boolean {
       if ('notIn' in v) return !(v.notIn as unknown[]).includes(row[k]);
       if ('in' in v) return (v.in as unknown[]).includes(row[k]);
       if ('gte' in v) return row[k] != null && row[k] >= v.gte;
+      if ('gt' in v) return row[k] != null && row[k] > v.gt;
     }
     return (row[k] ?? null) === v;
   });
@@ -1400,14 +1401,12 @@ describe('rider link page (CX7, plan §4.9–§4.10)', () => {
       const off = world({ deliveries: [riding()] });
       off.db.restaurants[0].enabledFeatures = [];
       expect(
-        responseOf(await off.service.riderJob(TOKEN, now).catch((e) => e))
-          .code,
+        responseOf(await off.service.riderJob(TOKEN, now).catch((e) => e)).code,
       ).toBe('RIDER_LINK_NOT_FOUND');
       const noDriver = world({ deliveries: [riding({ driverId: null })] });
       expect(
-        responseOf(
-          await noDriver.service.riderJob(TOKEN, now).catch((e) => e),
-        ).code,
+        responseOf(await noDriver.service.riderJob(TOKEN, now).catch((e) => e))
+          .code,
       ).toBe('RIDER_LINK_NOT_FOUND');
     });
 
@@ -1544,7 +1543,11 @@ describe('rider link page (CX7, plan §4.9–§4.10)', () => {
       // A second point 15 s later replaces it, and doesn't ping the board again.
       db.deliveries[0].riderLocatedAt = now;
       const later = new Date(now.getTime() + 15_000);
-      await service.riderLocation(TOKEN, { lat: 18.54, lng: 73.86 }, later);
+      await service.riderLocation(
+        TOKEN,
+        { lat: 18.54, lng: 73.86, accuracy: 20 },
+        later,
+      );
       expect(db.deliveries[0].riderLat).toBe(18.54);
       expect(events.emit).toHaveBeenCalledTimes(1);
     });
@@ -1572,11 +1575,34 @@ describe('rider link page (CX7, plan §4.9–§4.10)', () => {
       };
       const res = await service.riderLocation(
         TOKEN,
-        { lat: 18.53, lng: 73.85 },
+        { lat: 18.53, lng: 73.85, accuracy: 20 },
         now,
       );
       expect(res).toEqual({ accepted: false, reason: 'not_allowed' });
       expect(db.deliveries[0].riderLat).toBeNull();
+    });
+
+    it('drops a fix with no accuracy', async () => {
+      const { db, service } = world({
+        deliveries: [riding({ status: 'in_transit' })],
+      });
+      const res = await service.riderLocation(
+        TOKEN,
+        { lat: 18.53, lng: 73.85 },
+        now,
+      );
+      expect(res.reason).toBe('imprecise');
+      expect(db.deliveries[0].riderLat).toBeNull();
+    });
+
+    it('an erased guest reads as nothing to the rider, never the sentinel', async () => {
+      const { service } = world({
+        deliveries: [
+          riding({ customerPhone: 'REDACTED', customerAddress: 'REDACTED' }),
+        ],
+      });
+      const job = await service.riderJob(TOKEN, now);
+      expect(job.dropoff).toMatchObject({ phone: null, address: '' });
     });
 
     it('drops an imprecise fix', async () => {

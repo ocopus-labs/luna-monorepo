@@ -85,7 +85,9 @@
    * option stays listed, disabled, with the reason, so the guest sees what
    * to do instead.
    */
-  const codRefusal = $derived(cart.quote?.cod && !cart.quote.cod.available ? cart.quote.cod.reason : null);
+  const codRefusal = $derived(
+    cart.quote?.cod && !cart.quote.cod.available ? cart.quote.cod.reason : null,
+  );
   const codWords = $derived.by(() => {
     switch (codRefusal) {
       case 'COD_ABOVE_CAP':
@@ -107,7 +109,9 @@
       checkoutPaymentOptions(config, isDelivery),
       isDelivery,
       !!config.gateways.razorpay.test,
-    ).map((o) => (o.value === 'cash' && codWords ? { ...o, disabled: true, description: codWords } : o)),
+    ).map((o) =>
+      o.value === 'cash' && codWords ? { ...o, disabled: true, description: codWords } : o,
+    ),
   );
   const payable = $derived(paymentOptions.filter((o) => !o.disabled));
   let paymentMethod = $state('');
@@ -147,7 +151,9 @@
           : m.store_dlv_closed_now();
       }
       case 'BELOW_MINIMUM_ORDER':
-        return m.store_checkout_min_short({ amount: money(Number(b.details.shortBy ?? 0), currency) });
+        return m.store_checkout_min_short({
+          amount: money(Number(b.details.shortBy ?? 0), currency),
+        });
       case 'DELIVERY_BELOW_MINIMUM':
         return m.store_checkout_delivery_min({
           amount: money(Number(b.details.minOrderAmount ?? 0), currency),
@@ -194,7 +200,10 @@
     if (!a?.trackingToken) return;
     try {
       const order = await fetchTrackedOrder(storeClient(), a.trackingToken);
-      if (order.isTerminal || ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus)) {
+      if (
+        order.isTerminal ||
+        ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus)
+      ) {
         attempts.clear();
         return;
       }
@@ -210,20 +219,31 @@
     }
   }
 
-  function validate(): { contact: ReturnType<typeof checkoutContactSchema.parse>; address?: string } | null {
+  function validate(): {
+    contact: ReturnType<typeof checkoutContactSchema.parse>;
+    address?: string;
+  } | null {
     const next: Record<string, string> = {};
     const c = checkoutContactSchema.safeParse({ name, phone, email });
     if (!c.success) {
-      for (const issue of c.error.issues) next[String(issue.path[0])] ??= guestFieldError(issue.message);
+      for (const issue of c.error.issues)
+        next[String(issue.path[0])] ??= guestFieldError(issue.message);
     }
     let address: string | undefined;
     if (isDelivery) {
       if (!spot || !deliverySpotComplete(spot)) next.address = m.store_dlv_add_address_first();
-      else address = addressText({ ...spot, line2: spot.line2 || null, landmark: spot.landmark || null });
+      else
+        address = addressText({
+          ...spot,
+          line2: spot.line2 || null,
+          landmark: spot.landmark || null,
+        });
     }
     errors = next;
     if (Object.keys(next).length > 0 || !c.success) {
-      document.querySelector('[aria-invalid="true"], [role="alert"]')?.scrollIntoView({ block: 'center' });
+      document
+        .querySelector('[aria-invalid="true"], [role="alert"]')
+        ?.scrollIntoView({ block: 'center' });
       return null;
     }
     return { contact: c.data, address };
@@ -256,7 +276,11 @@
       const placed = await afterRateLimit(() =>
         // The checkout language goes on the order (i18n PR 4), not into the
         // retry key: a retry after a language switch is the same checkout.
-        checkoutOnline(storeClient(), slug, { ...body, idempotencyKey: attempt.key, locale: i18n.locale }),
+        checkoutOnline(storeClient(), slug, {
+          ...body,
+          idempotencyKey: attempt.key,
+          locale: i18n.locale,
+        }),
       );
       const bound: CheckoutAttempt = {
         ...attempt,
@@ -318,7 +342,10 @@
         placing = false;
         placeError =
           outcome.kind === 'dismissed'
-            ? { title: m.store_checkout_payment_not_finished(), body: m.store_checkout_payment_not_finished_body() }
+            ? {
+                title: m.store_checkout_payment_not_finished(),
+                body: m.store_checkout_payment_not_finished_body(),
+              }
             : { title: m.store_checkout_payment_failed(), body: outcome.message };
         return;
       }
@@ -361,7 +388,13 @@
       // Delayed (ONL-FR-34/35): never offer to pay again; the tracker confirms.
       confirming = false;
       placing = false;
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
+      if (
+        err instanceof ApiError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 408 &&
+        err.status !== 429
+      ) {
         attempts.write({ ...a, razorpay: undefined });
         handlePlaceError(err);
         return;
@@ -372,7 +405,10 @@
 
   function handlePlaceError(err: unknown) {
     if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
-      placeError = { title: m.store_checkout_unreachable(), body: m.store_checkout_unreachable_charge_once() };
+      placeError = {
+        title: m.store_checkout_unreachable(),
+        body: m.store_checkout_unreachable_charge_once(),
+      };
       return;
     }
     if (err.status === 401) return; // the sign-in sheet is open; Place retries with the same key
@@ -406,18 +442,30 @@
         placeError = { title: m.store_dlv_closed(), body: toPresentedError(err).message };
         return;
       case 'PHONE_VERIFICATION_REQUIRED':
-        placeError = { title: m.store_checkout_online_off(), body: m.store_checkout_contact_restaurant() };
+        placeError = {
+          title: m.store_checkout_online_off(),
+          body: m.store_checkout_contact_restaurant(),
+        };
         return;
       case 'PAYMENT_NOT_APPLIED':
       case 'PAYMENTS_UNAVAILABLE':
-        placeError = { title: m.store_checkout_contact_title(), body: toPresentedError(err).message };
+        placeError = {
+          title: m.store_checkout_contact_title(),
+          body: toPresentedError(err).message,
+        };
         return;
       case 'IDEMPOTENCY_KEY_REUSED':
         attempts.clear();
-        placeError = { title: m.store_checkout_order_changed(), body: m.store_checkout_order_changed_body() };
+        placeError = {
+          title: m.store_checkout_order_changed(),
+          body: m.store_checkout_order_changed_body(),
+        };
         return;
       default:
-        placeError = { title: m.store_checkout_place_failed(), body: toPresentedError(err).message };
+        placeError = {
+          title: m.store_checkout_place_failed(),
+          body: toPresentedError(err).message,
+        };
     }
   }
 
@@ -431,7 +479,6 @@
       handlePlaceError(err);
     }
   }
-
 
   function applyCoupon() {
     cart.setCoupon(couponInput);
@@ -477,11 +524,19 @@
       <main class="flex min-w-0 flex-col divide-y divide-border">
         {#if pending?.trackingToken}
           <section class="pb-6">
-            <Alert tone="warning" title={m.store_checkout_waiting_payment({ number: pending.orderNumber ?? '' })}>
+            <Alert
+              tone="warning"
+              title={m.store_checkout_waiting_payment({ number: pending.orderNumber ?? '' })}
+            >
               <p>{m.store_checkout_waiting_payment_body()}</p>
               {#snippet actions()}
                 <Button size="sm" onclick={resumePayment}>{m.store_checkout_pay_now()}</Button>
-                <Button size="sm" variant="outline" href={storePath(trackerPath(pending!.trackingToken!))}>{m.store_checkout_view_order()}</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  href={storePath(trackerPath(pending!.trackingToken!))}
+                  >{m.store_checkout_view_order()}</Button
+                >
               {/snippet}
             </Alert>
           </section>
@@ -498,7 +553,9 @@
             {#if customer.user && (config.authEnabled || customer.user.phoneVerified)}
               <!-- CX4: who this order is saved to (sign-in at checkout on or off). -->
               <p class="mt-1 text-sm text-muted-foreground" data-testid="checkout-signed-in-as">
-                {m.store_checkout_signed_in_as({ name: customer.user.name || customer.user.email || '' })}
+                {m.store_checkout_signed_in_as({
+                  name: customer.user.name || customer.user.email || '',
+                })}
               </p>
             {/if}
             <div class="mt-4 flex flex-col gap-4">
@@ -511,17 +568,33 @@
                 <Field.Label>{m.store_checkout_mobile()}</Field.Label>
                 <Field.Description>{m.store_checkout_mobile_why()}</Field.Description>
                 <div class="flex items-center gap-2">
-                  <span class="flex h-12 items-center rounded-xl border border-input bg-muted px-3 text-base text-muted-foreground">+91</span>
-                  <Input bind:value={phone} type="tel" inputmode="tel" autocomplete="tel-national" class="h-12 flex-1 text-base" />
+                  <span
+                    class="flex h-12 items-center rounded-xl border border-input bg-muted px-3 text-base text-muted-foreground"
+                    >+91</span
+                  >
+                  <Input
+                    bind:value={phone}
+                    type="tel"
+                    inputmode="tel"
+                    autocomplete="tel-national"
+                    class="h-12 flex-1 text-base"
+                  />
                 </div>
                 {#if errors.phone}<Field.Error message={errors.phone} />{/if}
               </Field.Root>
               <Field.Root invalid={!!errors.email}>
                 <Field.Label
                   >{m.store_checkout_email()}
-                  <span class="font-normal text-muted-foreground">{m.store_checkout_email_hint()}</span></Field.Label
+                  <span class="font-normal text-muted-foreground"
+                    >{m.store_checkout_email_hint()}</span
+                  ></Field.Label
                 >
-                <Input bind:value={email} type="email" autocomplete="email" class="h-12 text-base" />
+                <Input
+                  bind:value={email}
+                  type="email"
+                  autocomplete="email"
+                  class="h-12 text-base"
+                />
                 {#if errors.email}<Field.Error message={errors.email} />{/if}
               </Field.Root>
               <GuestNotice restaurantName={config.business.name} {slug} surface="online" />
@@ -530,33 +603,50 @@
 
           {#if isDelivery}
             <section aria-labelledby="address-title" class="py-6" data-testid="checkout-delivery">
-              <h2 id="address-title" class="text-lg font-semibold">{m.store_checkout_deliver_to()}</h2>
+              <h2 id="address-title" class="text-lg font-semibold">
+                {m.store_checkout_deliver_to()}
+              </h2>
               {#if spot}
                 <div class="mt-4 flex items-start gap-3">
-                  <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                  <span
+                    class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
                     ><Icon name="map-point" variant="duotone" size={20} /></span
                   >
                   <div class="min-w-0 flex-1">
                     <p class="font-semibold">{deliverySpotTitle(spot)}</p>
                     <p class="text-sm text-pretty text-muted-foreground">
-                      {addressText({ ...spot, line2: spot.line2 || null, landmark: spot.landmark || null })}
+                      {addressText({
+                        ...spot,
+                        line2: spot.line2 || null,
+                        landmark: spot.landmark || null,
+                      })}
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" class="shrink-0 rounded-full" onclick={() => (delivery.sheetOpen = true)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0 rounded-full"
+                    onclick={() => (delivery.sheetOpen = true)}
+                  >
                     {m.store_dlv_change()}
                   </Button>
                 </div>
                 <DeliveryCheckLine
                   class="mt-4"
                   check={delivery.check}
+                  quote={cart.quote}
                   status={delivery.checkStatus}
                   {currency}
                   timeZone={config.business.timezone}
-                  onPickup={config.orderTypes.includes('takeaway') ? () => cart.setOrderType('takeaway') : undefined}
+                  onPickup={config.orderTypes.includes('takeaway')
+                    ? () => cart.setOrderType('takeaway')
+                    : undefined}
                   onRetry={() => delivery.refresh()}
                 />
                 {#if !deliverySpotComplete(spot)}
-                  <p class="mt-3 text-sm text-destructive" role="alert">{m.store_dlv_finish_address()}</p>
+                  <p class="mt-3 text-sm text-destructive" role="alert">
+                    {m.store_dlv_finish_address()}
+                  </p>
                 {/if}
               {:else}
                 <Button
@@ -565,25 +655,34 @@
                   onclick={() => (delivery.sheetOpen = true)}
                   aria-invalid={!!errors.address}
                 >
-                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
                     ><Icon name="map-point" variant="duotone" size={20} /></span
                   >
                   <span class="flex flex-col">
                     <span class="font-semibold">{m.store_dlv_chip_add()}</span>
-                    <span class="text-sm font-normal text-muted-foreground">{m.store_dlv_chip_add_help()}</span>
+                    <span class="text-sm font-normal text-muted-foreground"
+                      >{m.store_dlv_chip_add_help()}</span
+                    >
                   </span>
                 </Button>
               {/if}
-              {#if errors.address}<p class="mt-2 text-sm text-destructive" role="alert">{errors.address}</p>{/if}
+              {#if errors.address}<p class="mt-2 text-sm text-destructive" role="alert">
+                  {errors.address}
+                </p>{/if}
             </section>
           {/if}
 
           <section aria-labelledby="offers-title" class="py-6">
             <h2 id="offers-title" class="text-lg font-semibold">{m.store_checkout_offers()}</h2>
             {#if cart.quote?.coupon?.applied}
-              <div class="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-success-soft px-4 py-3 text-success-soft-foreground">
+              <div
+                class="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-success-soft px-4 py-3 text-success-soft-foreground"
+              >
                 <div>
-                  <p class="font-semibold">{m.store_checkout_coupon_applied({ code: cart.quote.coupon.code })}</p>
+                  <p class="font-semibold">
+                    {m.store_checkout_coupon_applied({ code: cart.quote.coupon.code })}
+                  </p>
                   <p class="text-sm">
                     {cart.quote.coupon.freeDelivery
                       ? m.store_checkout_free_delivery()
@@ -594,14 +693,31 @@
                       : ''}
                   </p>
                 </div>
-                <Button variant="link" size="sm" onclick={() => { couponInput = ''; cart.setCoupon(undefined); }}>{m.common_remove()}</Button>
+                <Button
+                  variant="link"
+                  size="sm"
+                  onclick={() => {
+                    couponInput = '';
+                    cart.setCoupon(undefined);
+                  }}>{m.common_remove()}</Button
+                >
               </div>
             {:else}
               <Field.Root class="mt-3" invalid={cart.quote?.coupon?.applied === false}>
                 <Field.Label class="sr-only">{m.store_checkout_coupon_label()}</Field.Label>
                 <div class="flex gap-2">
-                  <Input bind:value={couponInput} placeholder={m.store_checkout_coupon_placeholder()} autocapitalize="characters" class="h-12 flex-1 text-base uppercase placeholder:normal-case" />
-                  <Button variant="outline" size="touch" onclick={applyCoupon} disabled={!couponInput.trim()}>{m.common_apply()}</Button>
+                  <Input
+                    bind:value={couponInput}
+                    placeholder={m.store_checkout_coupon_placeholder()}
+                    autocapitalize="characters"
+                    class="h-12 flex-1 text-base uppercase placeholder:normal-case"
+                  />
+                  <Button
+                    variant="outline"
+                    size="touch"
+                    onclick={applyCoupon}
+                    disabled={!couponInput.trim()}>{m.common_apply()}</Button
+                  >
                 </div>
                 {#if cart.quote?.coupon && !cart.quote.coupon.applied}
                   <Field.Error message={cart.quote.coupon.reason} />
@@ -613,42 +729,70 @@
           <section aria-labelledby="pay-title" class="py-6">
             <h2 id="pay-title" class="text-lg font-semibold">{m.store_checkout_payment()}</h2>
             {#if paymentOptions.length > 0}
-              <RadioGroup class="mt-4" variant="card" aria-labelledby="pay-title" bind:value={paymentMethod} options={paymentOptions} />
+              <RadioGroup
+                class="mt-4"
+                variant="card"
+                aria-labelledby="pay-title"
+                bind:value={paymentMethod}
+                options={paymentOptions}
+              />
             {/if}
             {#if codRefusal === 'COD_NEEDS_VERIFIED_PHONE' && isDelivery}
               <!-- CX7: the way to pay on delivery, in place. -->
-              <div class="mt-4 flex flex-col gap-3 rounded-2xl bg-muted px-4 py-3" data-testid="cod-verify">
-                <p class="text-sm">
+              <div class="mt-4" data-testid="cod-verify">
+                <Alert tone="info">
                   {!customer.user
                     ? m.store_cod_sign_in_first()
                     : config.phoneSignIn
                       ? m.store_cod_verify_body()
                       : m.store_cod_verify_unavailable()}
-                </p>
-                {#if !customer.user}
-                  <Button variant="outline" size="sm" class="self-start rounded-full" onclick={() => (customer.signInOpen = true)}>
-                    {m.store_cod_sign_in()}
-                  </Button>
-                {:else if config.phoneSignIn}
-                  <Button variant="outline" size="sm" class="self-start rounded-full" onclick={() => (phoneSheetOpen = true)}>
-                    <Icon name="phone" size={16} />
-                    {m.store_cod_verify_phone()}
-                  </Button>
-                {/if}
+                  {#snippet actions()}
+                    {#if !customer.user}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onclick={() => (customer.signInOpen = true)}
+                      >
+                        {m.store_cod_sign_in()}
+                      </Button>
+                    {:else if config.phoneSignIn}
+                      <Button variant="outline" size="sm" onclick={() => (phoneSheetOpen = true)}>
+                        <Icon name="phone" size={16} />
+                        {m.store_cod_verify_phone()}
+                      </Button>
+                    {/if}
+                  {/snippet}
+                </Alert>
               </div>
             {/if}
           </section>
 
           <section class="py-6 lg:hidden">
-            <BillRows quote={cart.quote} status={cart.quoteStatus} error={cart.quoteError} {currency} showDelivery={isDelivery} onRetry={() => cart.requestQuote(0)} />
+            <BillRows
+              quote={cart.quote}
+              status={cart.quoteStatus}
+              error={cart.quoteError}
+              {currency}
+              showDelivery={isDelivery}
+              onRetry={() => cart.requestQuote(0)}
+            />
           </section>
         {/if}
       </main>
 
       {#if cart.count > 0}
         <aside class="hidden lg:block">
-          <div class="sticky top-6 flex flex-col gap-5 rounded-[1.75rem] border border-border bg-card p-5">
-            <BillRows quote={cart.quote} status={cart.quoteStatus} error={cart.quoteError} {currency} showDelivery={isDelivery} onRetry={() => cart.requestQuote(0)} />
+          <div
+            class="sticky top-6 flex flex-col gap-5 rounded-[1.75rem] border border-border bg-card p-5"
+          >
+            <BillRows
+              quote={cart.quote}
+              status={cart.quoteStatus}
+              error={cart.quoteError}
+              {currency}
+              showDelivery={isDelivery}
+              onRetry={() => cart.requestQuote(0)}
+            />
             {#if placeError}
               <Alert tone="destructive" title={placeError.title}>{placeError.body}</Alert>
             {:else if blocker}
@@ -661,7 +805,9 @@
               onclick={place}
             >
               <span class="font-semibold">{placing ? m.store_checkout_placing() : placeLabel}</span>
-              {#if cart.quote}<span class="tabular-nums">{money(cart.quote.pricing.total, currency)}</span>{/if}
+              {#if cart.quote}<span class="tabular-nums"
+                  >{money(cart.quote.pricing.total, currency)}</span
+                >{/if}
             </Button>
           </div>
         </aside>
@@ -672,7 +818,8 @@
           class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
         >
           {#if placeError}
-            <Alert tone="destructive" title={placeError.title} class="mb-3">{placeError.body}</Alert>
+            <Alert tone="destructive" title={placeError.title} class="mb-3">{placeError.body}</Alert
+            >
           {:else if blocker}
             <Alert tone="warning" class="mb-3">{blocker}</Alert>
           {/if}

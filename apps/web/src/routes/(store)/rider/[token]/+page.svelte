@@ -202,7 +202,7 @@
             <div class="mt-3 flex flex-wrap gap-2">
               {#if job.dropoff.location}
                 <Button
-                  class={cn('rounded-full', !atPickup && 'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground')}
+                  class={cn('rounded-full', !atPickup && 'bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90')}
                   variant={atPickup ? 'outline' : 'primary'}
                   href={riderDirectionsUrl(job.dropoff.location)}
                   target="_blank"
@@ -235,10 +235,10 @@
                       ? m.rider_share_waiting()
                       : m.rider_share_consent()}
                 </Field.Description>
+                {#if rider.shareError}<Field.Error message={rider.shareError} />{/if}
               </div>
               <Switch bind:checked={shareOn} onCheckedChange={(v) => rider.setSharing(v)} />
             </Field.Root>
-            {#if rider.shareError}<p class="mt-2 text-sm text-destructive" role="alert">{rider.shareError}</p>{/if}
             {#if rider.sharing && rider.lastSentAt}
               <p class="mt-2 text-xs text-muted-foreground tabular-nums">
                 {m.rider_share_last({ time: trackerClock(new Date(rider.lastSentAt).toISOString(), zone) })}
@@ -279,7 +279,7 @@
           {#if next}
             <Button
               size="touch"
-              class="h-16 w-full rounded-full bg-foreground text-lg font-semibold text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"
+              class="h-16 w-full rounded-full bg-foreground text-lg font-semibold text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
               onclick={tapNext}
               data-testid="rider-next"
             >

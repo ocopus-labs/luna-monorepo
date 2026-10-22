@@ -264,7 +264,6 @@
   <Sheet.Content
     side="bottom"
     data-address-sheet
-    aria-describedby="address-sheet-help"
     class="flex h-[94dvh] max-h-[94dvh] flex-col gap-0 rounded-t-[1.75rem] p-0 md:inset-x-auto md:bottom-6 md:left-1/2 md:h-[min(52rem,calc(100dvh-3rem))] md:max-h-[calc(100dvh-3rem)] md:w-[min(40rem,calc(100%-3rem))] md:-translate-x-1/2 md:rounded-2xl md:border"
   >
     <div class="absolute inset-x-0 top-2 z-10 flex justify-center" aria-hidden="true">
@@ -274,23 +273,24 @@
       <Sheet.Title class="pr-10 font-heading text-[1.375rem] leading-7 font-semibold tracking-[-0.01em]">
         {m.store_dlv_sheet_title()}
       </Sheet.Title>
-      <p id="address-sheet-help" class="mt-1 text-sm text-muted-foreground">{m.store_dlv_sheet_help()}</p>
+      <Sheet.Description class="mt-1 text-sm text-muted-foreground">{m.store_dlv_sheet_help()}</Sheet.Description>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {#if savedWithPin.length > 0}
         <div class="px-5 pb-4">
           <h3 class="sr-only">{m.store_dlv_saved_title()}</h3>
-          <ul class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1" role="list">
+          <ul class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1" role="radiogroup" aria-label={m.store_dlv_saved_title()}>
             {#each savedWithPin as a (a.id)}
-              <li class="shrink-0">
+              <li class="shrink-0" role="none">
                 <Button
                   variant="outline"
                   class={cn(
                     'h-auto max-w-[15rem] flex-col items-start gap-0.5 rounded-2xl px-4 py-2.5 text-left',
                     addressId === a.id && 'border-primary bg-primary/5 ring-1 ring-primary',
                   )}
-                  aria-pressed={addressId === a.id}
+                  role="radio"
+                  aria-checked={addressId === a.id}
                   onclick={() => {
                     fill(a);
                     if (draft.pin) runCheck(draft.pin, 0);
@@ -329,6 +329,7 @@
       <div class="border-b border-border px-5 py-4">
         <DeliveryCheckLine
           {check}
+          quote={delivery.spot && draft.pin && delivery.spot.pin.lat === draft.pin.lat && delivery.spot.pin.lng === draft.pin.lng ? cart.quote : null}
           status={checkStatus}
           {currency}
           timeZone={zone}
@@ -352,7 +353,7 @@
       {#if saveError}<p class="mb-2 text-sm text-destructive" role="alert">{saveError}</p>{/if}
       <Button
         size="touch"
-        class="h-14 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"
+        class="h-14 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
         disabled={!canSave}
         onclick={save}
         data-testid="deliver-here"

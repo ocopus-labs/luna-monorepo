@@ -305,15 +305,15 @@ test('the delivery journey: pin → quote → pay on delivery → staff → ride
   await rider.getByRole('button', { name: 'Yes, delivered' }).click();
   await expect(rider.getByTestId('rider-unsent')).toContainText('Not sent yet — retrying', { timeout: 15_000 });
   await shot(rider, 'rider-unsent-390');
-  let row2 = await db((c) => c.query<{ status: string }>('select status from deliveries where id = $1', [deliveryId]));
-  expect(row2.rows[0]!.status).toBe('in_transit');
+  const inTransit = await db((c) => c.query<{ status: string }>('select status from deliveries where id = $1', [deliveryId]));
+  expect(inTransit.rows[0]!.status).toBe('in_transit');
   await riderCtx.setOffline(false);
   await expect(rider.getByTestId('rider-ended')).toBeVisible({ timeout: 40_000 });
   await expect(rider.getByTestId('rider-unsent')).toBeHidden();
   await expect(rider.getByTestId('rider-dropoff')).toBeHidden();
 
   // Delivered: the rider's point is gone, the link has its grace period only.
-  row2 = await db((c) =>
+  const row2 = await db((c) =>
     c.query<{ status: string; rider_lat: number | null; rider_lng: number | null; rider_located_at: Date | null; ended_at: Date | null }>(
       'select status, rider_lat, rider_lng, rider_located_at, ended_at from deliveries where id = $1',
       [deliveryId],

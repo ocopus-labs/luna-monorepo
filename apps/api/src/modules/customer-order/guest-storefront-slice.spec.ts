@@ -174,6 +174,7 @@ describe('GET order-online/:slug/config: storefront slice', () => {
           estimatedPrepTime: legacy.onlineOrdering.estimatedPrepTime,
           authEnabled: false,
           requirePhoneVerification: false,
+          phoneSignIn: true,
         },
         deliveryZones: [],
         businessHours: null,

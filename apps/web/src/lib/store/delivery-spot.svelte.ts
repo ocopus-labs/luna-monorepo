@@ -15,8 +15,8 @@ import { storeClient } from './customer.svelte';
  * kept on this device per business (no account needed); a signed-in guest's
  * saved address fills it. The cart quotes with its pin. `check` is the
  * server's answer for it (serviceable, fee, ETA, pickup distance), refreshed
- * when the spot or the cart total changes; the quote stays the price of
- * record.
+ * when the spot changes and (from the business layout) when the cart's items
+ * total does; the quote stays the price of record.
  */
 export class DeliverySpotState {
   spot = $state<DeliverySpot | null>(null);

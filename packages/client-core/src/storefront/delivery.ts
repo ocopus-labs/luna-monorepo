@@ -158,6 +158,24 @@ export function forgetDeliverySpots(areas: StorageAreas): void {
   }
 }
 
+/**
+ * The delivery fee to show beside "We deliver here": the quote's when the
+ * cart has one (it is the price of record, after the coupon and the
+ * free-above rule), else the check's. `free` true = "Free delivery".
+ */
+export function deliveryFeeShown(
+  check: Pick<DeliveryCheck, 'fee' | 'freeDelivery'> | null,
+  quoteDelivery: { fee: number; feeWaived: boolean; freeAboveApplied: boolean } | null | undefined,
+): { free: boolean; fee: number | null } {
+  if (quoteDelivery) {
+    const free = quoteDelivery.feeWaived || quoteDelivery.freeAboveApplied || !(quoteDelivery.fee > 0);
+    return { free, fee: free ? 0 : quoteDelivery.fee };
+  }
+  if (!check) return { free: false, fee: null };
+  const free = check.freeDelivery || check.fee === 0;
+  return { free, fee: free ? 0 : check.fee };
+}
+
 /** The chip's words: the label, else the first line, else the pin's area. */
 export function deliverySpotTitle(spot: DeliverySpot): string {
   return spot.label || spot.line1 || [spot.city, spot.pincode].filter(Boolean).join(' ');

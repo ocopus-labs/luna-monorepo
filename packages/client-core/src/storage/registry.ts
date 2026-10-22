@@ -123,7 +123,8 @@ export const STORAGE_KEYS = {
     name: 'rider-queue',
     storage: 'local',
     scope: 'device',
-    pii: false,
+    // A fail note may name the customer or their flat until it is sent.
+    pii: true,
     clearOn: 'never',
     maxAgeMs: 24 * 60 * 60 * 1000,
   },

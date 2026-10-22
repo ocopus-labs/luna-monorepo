@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -122,6 +123,7 @@ export class DeliveryRiderController {
 
   @Get(':token')
   @AllowAnonymous()
+  @Header('Cache-Control', 'no-store')
   @Throttle(RIDER_THROTTLE)
   @ApiOkResponse({ type: RiderJobDto })
   job(@Param('token') token: string): Promise<RiderJobDto> {
@@ -130,6 +132,7 @@ export class DeliveryRiderController {
 
   @Post(':token/status')
   @AllowAnonymous()
+  @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Throttle(RIDER_THROTTLE)
   @ApiOkResponse({ type: RiderJobDto })
@@ -146,6 +149,7 @@ export class DeliveryRiderController {
   /** At most one point per 10 s per link (the page sends every 15 s). */
   @Post(':token/location')
   @AllowAnonymous()
+  @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Throttle({
     short: { ttl: 10_000, limit: 1, getTracker: ipAndParamTracker('token') },
@@ -161,11 +165,10 @@ export class DeliveryRiderController {
 
   @Delete(':token/location')
   @AllowAnonymous()
+  @Header('Cache-Control', 'no-store')
   @Throttle(RIDER_THROTTLE)
   @ApiOkResponse({ type: RiderLocationResultDto })
-  stopSharing(
-    @Param('token') token: string,
-  ): Promise<RiderLocationResultDto> {
+  stopSharing(@Param('token') token: string): Promise<RiderLocationResultDto> {
     return this.deliveryService.riderStopSharing(token.slice(0, 128));
   }
 }

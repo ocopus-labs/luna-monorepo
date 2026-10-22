@@ -110,8 +110,9 @@
               class="h-12 flex-1 text-base tabular-nums"
             />
           </div>
+          {#if error && !valid}<Field.Error message={error} />{/if}
         </Field.Root>
-        {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+        {#if error && valid}<Alert tone="destructive">{error}</Alert>{/if}
         <Button size="touch" class="h-14 rounded-full" disabled={busy} onclick={send}>
           {busy ? m.store_phone_sending() : m.store_phone_send_code()}
         </Button>

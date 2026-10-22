@@ -121,7 +121,7 @@
 </script>
 
 <div class={cn('relative isolate overflow-hidden bg-muted', className)}>
-  <div bind:this={el} class="size-full" role="img" aria-label={m.store_track_map_label()}></div>
+  <div bind:this={el} class="size-full" role="region" aria-label={m.store_track_map_label()}></div>
   {#if loading}
     <div class="absolute inset-0 z-[500]">
       <Skeleton class="size-full rounded-none" />

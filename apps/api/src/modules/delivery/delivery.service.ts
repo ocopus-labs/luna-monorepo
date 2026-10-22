@@ -577,13 +577,16 @@ export class DeliveryService {
      * link's hash (a rotated link or a reassign meanwhile makes it a 409)
      * and the audit row says it came from the rider link.
      */
-    rider?: { tokenHash: string },
+    rider?: { tokenHash: string; now: Date },
   ) {
     const delivery = await this.prisma.delivery.findFirst({
       where: {
         id: deliveryId,
         restaurantId: businessId,
-        ...(rider && { riderToken: rider.tokenHash }),
+        ...(rider && {
+          riderToken: rider.tokenHash,
+          riderTokenExpiresAt: { gt: rider.now },
+        }),
       },
       select: {
         id: true,
@@ -596,7 +599,14 @@ export class DeliveryService {
     });
 
     if (!delivery) {
-      throw new NotFoundException('Delivery not found');
+      // A rider link rotated or reassigned meanwhile says so in its own words.
+      throw rider
+        ? new NotFoundException({
+            code: 'RIDER_LINK_NOT_FOUND',
+            message:
+              'This rider link isn’t valid any more. Ask the restaurant for a new one.',
+          })
+        : new NotFoundException('Delivery not found');
     }
 
     if (!canMoveDelivery(delivery.status, status)) {
@@ -631,7 +641,10 @@ export class DeliveryService {
           id: deliveryId,
           restaurantId: businessId,
           status: delivery.status,
-          ...(rider && { riderToken: rider.tokenHash }),
+          ...(rider && {
+            riderToken: rider.tokenHash,
+            riderTokenExpiresAt: { gt: rider.now },
+          }),
         },
         data,
       });
@@ -800,6 +813,12 @@ export class DeliveryService {
     return { row, business, tokenHash };
   }
 
+  /** Guest text for the rider: the erasure sentinel (`REDACTED`) becomes empty. */
+  private static riderText(value: string | null | undefined): string {
+    const v = (value ?? '').trim();
+    return v === 'REDACTED' ? '' : v;
+  }
+
   /** The business's delivery rules (`settings.ordering.onlineOrdering.delivery`). */
   private static deliveryRules(settings: unknown) {
     const s = (settings ?? {}) as {
@@ -883,8 +902,10 @@ export class DeliveryService {
         ? null
         : {
             name: row.customerName ?? null,
-            phone: openText(row.customerPhone) || null,
-            address: openText(row.customerAddress) || '',
+            // A guest erased mid-delivery reads as the erasure sentinel: nothing to show.
+            phone:
+              DeliveryService.riderText(openText(row.customerPhone)) || null,
+            address: DeliveryService.riderText(openText(row.customerAddress)),
             location:
               row.latitude != null && row.longitude != null
                 ? { lat: row.latitude, lng: row.longitude }
@@ -936,9 +957,17 @@ export class DeliveryService {
             .filter(Boolean)
             .join(': ') || RIDER_FAIL_REASON_TEXT.other
         : undefined;
-    await this.updateDeliveryStatus(row.restaurantId, row.id, status, why, null, {
-      tokenHash,
-    });
+    await this.updateDeliveryStatus(
+      row.restaurantId,
+      row.id,
+      status,
+      why,
+      null,
+      {
+        tokenHash,
+        now,
+      },
+    );
     return this.riderJob(token, now);
   }
 
@@ -961,7 +990,8 @@ export class DeliveryService {
     if (!riderLocationAccepted(row.status)) {
       return { accepted: false, reason: 'not_on_the_way' };
     }
-    if (at.accuracy != null && at.accuracy > RIDER_LOCATION_MAX_ACCURACY_M) {
+    // A fix without its accuracy can't be trusted near a guest's door.
+    if (at.accuracy == null || at.accuracy > RIDER_LOCATION_MAX_ACCURACY_M) {
       return { accepted: false, reason: 'imprecise' };
     }
     const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
@@ -970,6 +1000,7 @@ export class DeliveryService {
         id: row.id,
         restaurantId: row.restaurantId,
         riderToken: tokenHash,
+        riderTokenExpiresAt: { gt: now },
         status: { in: ['picked_up', 'in_transit'] },
       },
       data: {

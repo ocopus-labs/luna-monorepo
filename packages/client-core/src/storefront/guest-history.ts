@@ -6,6 +6,7 @@
  * details; nothing here is sent anywhere. Pure functions over the storage
  * registry so the web and tests share them.
  */
+import { forgetDeliverySpots } from './delivery';
 import {
   STORAGE_KEYS,
   readStored,
@@ -193,6 +194,8 @@ export function forgetFollowedOrders(areas: StorageAreas): void {
 export function clearGuestHistory(areas: StorageAreas): void {
   removeStored(areas, STORAGE_KEYS.guestPlaces);
   removeStored(areas, STORAGE_KEYS.guestOrders);
+  // CX7: the "Deliver to" addresses and pins this device kept.
+  forgetDeliverySpots(areas);
 }
 
 // ── Live orders (device + account) ──

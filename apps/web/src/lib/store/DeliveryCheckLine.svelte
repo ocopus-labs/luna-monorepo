@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { trackerClock, trackerWindow, type DeliveryCheck } from '@ocopus/client-core';
+  import { deliveryFeeShown, trackerClock, trackerWindow, type DeliveryCheck, type StoreQuote } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, Skeleton, cn } from '@ocopus/ui';
   import { money } from './customer.svelte';
@@ -21,15 +21,18 @@
     onRetry?: () => void;
     /** Nothing chosen yet: a hint instead of an answer. */
     idleText?: string;
+    /** The cart's quote: its fee wins (coupon, free-above), the check only explains. */
+    quote?: StoreQuote | null;
     class?: string;
   }
 
-  let { check, status, currency, timeZone, onPickup, onRetry, idleText, class: className = '' }: Props = $props();
+  let { check, status, currency, timeZone, onPickup, onRetry, idleText, quote = null, class: className = '' }: Props = $props();
 
   const fee = $derived.by(() => {
     if (!check?.serviceable) return '';
-    if (check.freeDelivery || check.fee === 0) return m.store_dlv_free_delivery();
-    return check.fee !== null ? m.store_dlv_fee({ amount: money(check.fee, currency) }) : '';
+    const shown = deliveryFeeShown(check, quote?.delivery);
+    if (shown.free) return m.store_dlv_free_delivery();
+    return shown.fee !== null ? m.store_dlv_fee({ amount: money(shown.fee, currency) }) : '';
   });
   const eta = $derived(check?.eta ? trackerWindow(check.eta, timeZone) : null);
   const pickupKm = $derived(

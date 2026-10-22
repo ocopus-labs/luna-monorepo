@@ -900,10 +900,18 @@ describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
     ...overrides,
   });
   const deliveryOrder = () =>
-    orderRow({ orderType: 'delivery', status: 'ready', paymentStatus: 'pending', balanceDue: 540 });
+    orderRow({
+      orderType: 'delivery',
+      status: 'ready',
+      paymentStatus: 'pending',
+      balanceDue: 540,
+    });
 
   it('never carries the exact guest pin: only the ~110 m drop area', async () => {
-    const { service, prisma } = setup(deliveryOrder(), business({ address: outlet }));
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
     prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
     const { order } = await service.getOrderByToken('tok', NOW);
     expect(order.deliveryArea).toEqual({ lat: 18.531, lng: 73.851 });
@@ -916,7 +924,10 @@ describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
   });
 
   it('carries the outlet pin and the fresh rider point while on the way', async () => {
-    const { service, prisma } = setup(deliveryOrder(), business({ address: outlet }));
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
     prisma.delivery.findFirst.mockResolvedValue(deliveryRow());
     const { order } = await service.getOrderByToken('tok', NOW);
     expect(order.outlet).toEqual({ lat: 18.52, lng: 73.84 });
@@ -951,7 +962,10 @@ describe('CX7: the delivery tracker map (plan §6.1, §12.2)', () => {
       { status: 'delivered', deliveredAt: NOW, endedAt: NOW },
     ],
   ])('no rider point when %s', async (_, overrides) => {
-    const { service, prisma } = setup(deliveryOrder(), business({ address: outlet }));
+    const { service, prisma } = setup(
+      deliveryOrder(),
+      business({ address: outlet }),
+    );
     prisma.delivery.findFirst.mockResolvedValue(deliveryRow(overrides));
     const { order } = await service.getOrderByToken('tok', NOW);
     expect(order.riderLocation).toBeNull();

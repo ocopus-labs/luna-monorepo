@@ -51,6 +51,19 @@
 
   let online = $state(true);
 
+  // CX7: the "Deliver to" answer follows the cart's items total (minimum, free delivery).
+  let lastSubtotal: number | null = null;
+  let subtotalTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const sub = store?.cart.quote?.pricing.subtotal ?? null;
+    if (!store || sub === null || sub === lastSubtotal) return;
+    const first = lastSubtotal === null;
+    lastSubtotal = sub;
+    if (first) return;
+    clearTimeout(subtotalTimer);
+    subtotalTimer = setTimeout(() => void store.delivery.refresh(), 600);
+  });
+
   onMount(() => {
     if (store && data.menu) {
       store.cart.init(data.menu);

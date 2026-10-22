@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@ocopus/contract';
 import {
+  clearGuestHistory,
   createRiderQueue,
+  deliverySpotStore,
+  deliveryFeeShown,
   deliverySpotComplete,
   deliverySpotTitle,
   freeDeliveryShortBy,
@@ -306,5 +309,58 @@ describe('the rider’s offline retry queue (plan §6.2)', () => {
     expect(isFinalRefusal(new ApiError({ status: 408, message: 'timeout' }))).toBe(false);
     expect(isFinalRefusal(offline())).toBe(false);
     expect(isFinalRefusal(new Error('x'))).toBe(false);
+  });
+});
+
+describe('the fee beside "We deliver here" (money review: the quote wins)', () => {
+  const check = { fee: 40, freeDelivery: true };
+  it('a coupon that takes the items below free-above: the quote charges the fee, so no "Free"', () => {
+    expect(deliveryFeeShown(check, { fee: 40, feeWaived: false, freeAboveApplied: false })).toEqual({ free: false, fee: 40 });
+  });
+  it('free when the quote waived it or applied free-above', () => {
+    expect(deliveryFeeShown({ fee: 40, freeDelivery: false }, { fee: 40, feeWaived: true, freeAboveApplied: false }).free).toBe(true);
+    expect(deliveryFeeShown({ fee: 40, freeDelivery: false }, { fee: 40, feeWaived: false, freeAboveApplied: true }).free).toBe(true);
+  });
+  it('the check alone before there is a quote', () => {
+    expect(deliveryFeeShown({ fee: 30, freeDelivery: false }, null)).toEqual({ free: false, fee: 30 });
+    expect(deliveryFeeShown(check, undefined)).toEqual({ free: true, fee: 0 });
+    expect(deliveryFeeShown(null, null)).toEqual({ free: false, fee: null });
+  });
+});
+
+describe('a shared phone forgets the delivery spots', () => {
+  function areas() {
+    const map = new Map<string, string>();
+    const local = {
+      get length() {
+        return map.size;
+      },
+      key: (i: number) => [...map.keys()][i] ?? null,
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k),
+      clear: () => map.clear(),
+    } as unknown as Storage;
+    return { areas: { local, session: null }, map };
+  }
+  const spot: DeliverySpot = {
+    pin: { lat: 12.93, lng: 77.62 },
+    line1: 'Flat 4B',
+    line2: '',
+    landmark: '',
+    city: 'Bengaluru',
+    state: 'KA',
+    pincode: '560034',
+    label: null,
+    addressId: null,
+  };
+  it('Clear this device history removes every business spot', () => {
+    const { areas: a, map } = areas();
+    deliverySpotStore(a, 'one').write(spot);
+    deliverySpotStore(a, 'two').write(spot);
+    expect(deliverySpotStore(a, 'one').read()).toEqual(spot);
+    clearGuestHistory(a);
+    expect([...map.keys()].filter((k) => k.includes('store-delivery-spot'))).toEqual([]);
+    expect(deliverySpotStore(a, 'two').read()).toBeNull();
   });
 });
