@@ -89,6 +89,8 @@
   {orderTypes}
   orderHref={paths.order}
   menuHref={paths.menu}
+  reviewsHref={paths.reviews}
+  rating={home.reviews.summary}
   featured={dishes.items}
   {featuredTitle}
   itemHref={(item) => paths.item(item.id)}

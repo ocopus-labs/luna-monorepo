@@ -471,15 +471,13 @@ test('Reviews: the staff page lists visit feedback; Appointments is not reachabl
   });
   await db.connect();
   try {
-    await db.query('update orders set feedback = $1 where id = $2 and restaurant_id = $3', [
-      JSON.stringify({
-        rating: 5,
-        comment: 'Best naan in town',
-        submittedAt: new Date().toISOString(),
-      }),
-      a.id,
-      rest.business.id,
-    ]);
+    // CX8 moved tracker feedback to business_reviews (the old JSON is backfilled there).
+    await db.query(
+      `insert into business_reviews (id, restaurant_id, order_id, rating, text, visibility, source, updated_at)
+       values (gen_random_uuid()::text, $1, $2, 5, 'Best naan in town', 'private', 'tracker', now())
+       on conflict (order_id) do nothing`,
+      [rest.business.id, a.id],
+    );
   } finally {
     await db.end();
   }
@@ -496,8 +494,9 @@ test('Reviews: the staff page lists visit feedback; Appointments is not reachabl
   await expect(page.locator('[data-review-row]').first()).toContainText('Best naan in town');
   await expect(page.locator('[data-reviews-average]')).toContainText('5.0');
   await shot(page, 'reviews-feedback-1280');
-  await page.getByRole('radio', { name: '1 ★' }).click();
-  await expect(page.getByText('Nothing with that many stars.')).toBeVisible();
+  // CX9: the star filter is one of the page's filters, kept in the URL.
+  await page.goto(`${rest.business.base}/reviews?stars=1`);
+  await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
   await page.getByRole('link', { name: 'Dishes' }).click();
   await expect(page.getByText('No dish reviews yet')).toBeVisible();
   // A typed Appointments URL is the tenant's not-found page, not a crash.

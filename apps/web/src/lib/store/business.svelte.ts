@@ -50,6 +50,8 @@ export function businessPaths(slug: string) {
     /** The full-page cart (CX4): phones open it from the cart pill. */
     cart: storePath(`${base}/cart`),
     account: storePath(`${base}/account`),
+    /** Public visit reviews (CX9); 404 unless the owner shows them. */
+    reviews: storePath(`${base}/reviews`),
     item: (id: string) => storePath(`${base}/i/${encodeURIComponent(id)}`),
   };
 }

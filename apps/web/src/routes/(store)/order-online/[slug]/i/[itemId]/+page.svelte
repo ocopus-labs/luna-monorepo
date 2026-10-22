@@ -11,6 +11,7 @@
     type Selection,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
+  import { showLikedPercent } from '@ocopus/domain/browser';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { hostConfig } from '$lib/host-config';
   import { guestLink } from '$lib/hosts';
@@ -51,6 +52,8 @@
       data.dish?.item ??
       null,
   );
+  // CX9: "92% liked", when the owner shows dish ratings and enough guests rated it.
+  const liked = $derived(!!item && home.reviews.dishRatings && showLikedPercent(item.likedPercent, item.reviewCount));
   const category = $derived(data.dish?.category ?? null);
   const name = $derived(item ? itemName(item, i18n.locale) : '');
   const description = $derived(item ? itemDescription(item, i18n.locale) : '');
@@ -238,7 +241,7 @@
           </Button>
         </div>
 
-        {#if item.veg !== null || tags.length > 0 || (home.reviews.dishRatings && item.avgRating !== null && item.reviewCount > 0)}
+        {#if item.veg !== null || tags.length > 0 || liked}
           <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
             {#if item.veg !== null}
               <span class="inline-flex items-center gap-1.5">
@@ -248,11 +251,12 @@
             {#each tags as tag (tag)}
               <span class="capitalize before:mr-3 before:text-border before:content-['·'] first:before:hidden">{tag}</span>
             {/each}
-            {#if home.reviews.dishRatings && item.avgRating !== null && item.reviewCount > 0}
-              <span class="inline-flex items-center gap-1">
-                <Icon name="favourite" variant="duotone" size={16} class="text-warning" />
-                <span class="tabular-nums">{item.avgRating.toFixed(1)}</span>
-                <span>({item.reviewCount})</span>
+            {#if liked}
+              <!-- CX9: "92% liked" (guests' dish ratings; only when the owner shows them). -->
+              <span class="inline-flex items-center gap-1 before:mr-2 before:text-border before:content-['·'] first:before:hidden" data-testid="item-liked-percent">
+                <Icon name="thumb-up" size={16} />
+                <span class="tabular-nums">{m.store_liked_percent({ percent: item.likedPercent ?? 0 })}</span>
+                <span class="tabular-nums">· {m.store_ratings_count({ count: item.reviewCount })}</span>
               </span>
             {/if}
           </p>

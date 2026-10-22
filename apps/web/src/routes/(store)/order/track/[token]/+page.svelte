@@ -14,9 +14,9 @@
     Img,
     Input,
     RadioGroup,
-    SegmentedControl,
     Sheet,
-    Textarea,
+    StarRating,
+    Stars,
     cn,
     type IconName,
   } from '@ocopus/ui';
@@ -40,7 +40,6 @@
     receiptInvoiceDates,
     rememberGuestPlace,
     reportPayment,
-    sendFeedback,
     startDodoCheckout,
     statusDetail,
     statusHeadline,
@@ -53,6 +52,12 @@
     trackerWindow,
     trackingExpiredOf,
     formatDate,
+    deleteTrackerReview,
+    markReviewAskedFor,
+    reviewAskedFor,
+    fetchTrackerReview,
+    submitTrackerReview,
+    type TrackerReviewState,
     toPresentedError,
     type ExpiredTracker,
     type QrStepId,
@@ -66,7 +71,8 @@
   import CallStrip from '$lib/store/CallStrip.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { deliverySteps, localizedMenuName, type DeliveryStepId } from '@ocopus/domain/browser';
+  import { deliverySteps, localizedMenuName, suggestedReviewName, type DeliveryStepId } from '@ocopus/domain/browser';
+  import ReviewSheet, { type ReviewSheetStart, type ReviewSheetValue } from '$lib/store/reviews/ReviewSheet.svelte';
   import { i18n } from '$lib/i18n/locale.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -357,9 +363,6 @@
   let reportOpen = $state(false);
   let reportMethod = $state('upi');
   let reportRef = $state('');
-  let rating = $state(0);
-  let comment = $state('');
-  let feedbackState = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   // Table QR: Pay by UPI (WEB-QR-02). The QR and the intent link are drawn
   // for the order's balance on the server; nothing changes here until staff
@@ -459,30 +462,116 @@
     }
   }
 
-  async function feedback() {
-    if (rating < 1) return;
-    feedbackState = 'sending';
+  // ── Review (CX9, consumer-pages-plan v2 §7.1) ──
+  // The post-order sheet behind the tracking token: stars → dishes → the
+  // delivery (delivery orders) → who sees it → thanks + the Google link.
+  // It opens by itself once per order on this device when the order is
+  // done; the stars on the page open it any time. No gating: nothing here
+  // depends on the rating.
+  let review = $state<TrackerReviewState | null>(null);
+  let reviewLoading = false;
+  let sheetOpen = $state(false);
+  let deleteOpen = $state(false);
+  let deleting = $state(false);
+  let reviewError = $state<string | null>(null);
+  let pickedStars = $state(0);
+  let sheetStart = $state<ReviewSheetStart>({ rating: 0, text: '', visibility: 'private', displayName: '' });
+  const wantsReview = page.url.searchParams.get('review') === '1';
+  /** The sheet opened by itself on this visit (never twice). */
+  let autoAsked = false;
+
+  async function loadReview() {
+    if (reviewLoading) return;
+    reviewLoading = true;
     try {
-      await sendFeedback(storeClient(), token, {
-        rating,
-        ...(comment.trim() && { comment: comment.trim() }),
+      review = await fetchTrackerReview(storeClient(), token);
+    } catch {
+      review = null;
+    } finally {
+      reviewLoading = false;
+    }
+  }
+  // Read once the order can be (or was) reviewed, and again when it becomes reviewable.
+  $effect(() => {
+    if (order && (order.canReview || order.feedbackSubmitted) && !review) void loadReview();
+  });
+  // The order is done: ask once (dismissible), or when the link says so (`?review=1`).
+  $effect(() => {
+    if (!review || review.review || !review.canReview || sheetOpen || autoAsked) return;
+    const done = order?.status === 'completed' || order?.deliveryStatus === 'delivered';
+    if (!order) return;
+    if (wantsReview || (done && !reviewAskedFor(browserStorage(), order.id))) {
+      markReviewAskedFor(browserStorage(), order.id);
+      autoAsked = true;
+      openSheet(0);
+    }
+  });
+
+  function openSheet(stars: number) {
+    const own = review?.review ?? null;
+    sheetStart = own
+      ? {
+          rating: stars || own.rating,
+          text: own.text ?? '',
+          visibility: own.visibility,
+          displayName: own.displayName ?? '',
+        }
+      : {
+          rating: stars,
+          text: '',
+          visibility: 'private',
+          displayName: suggestedReviewName(customer.user?.name ?? null),
+        };
+    sheetOpen = true;
+  }
+  // The sheet closed without sending: the page's stars go back to empty.
+  $effect(() => {
+    if (!sheetOpen) pickedStars = 0;
+  });
+
+  async function sendReview(v: ReviewSheetValue): Promise<{ googleReviewUrl: string | null }> {
+    try {
+      const r = await submitTrackerReview(storeClient(), token, {
+        rating: v.rating,
+        text: v.text,
+        visibility: v.visibility,
+        displayName: v.displayName,
+        dishes: v.dishes,
+        ...(v.delivery && { delivery: v.delivery }),
       });
-      feedbackState = 'sent';
+      if (order) markReviewAskedFor(browserStorage(), order.id);
+      review = review ? { ...review, review: r.review } : review;
+      void loadReview();
+      return { googleReviewUrl: r.googleReviewUrl };
     } catch (err) {
       const closed = trackingExpiredOf(err);
       if (closed) {
+        sheetOpen = false;
         expired = closed;
         order = null;
-        return;
       }
-      // A second send edits the review (CX8), so a failure is a real one.
-      feedbackState = 'error';
+      throw err;
     }
   }
 
-  const canFeedback = $derived(
-    !!order && ['ready', 'serving', 'completed'].includes(order.status) && !order.feedbackSubmitted,
-  );
+  async function removeReview() {
+    deleting = true;
+    reviewError = null;
+    try {
+      await deleteTrackerReview(storeClient(), token);
+      deleteOpen = false;
+      review = null;
+      await loadReview();
+    } catch (err) {
+      reviewError = err instanceof ApiError ? toPresentedError(err).message : m.store_review_delete_failed();
+    } finally {
+      deleting = false;
+    }
+  }
+  const reviewErrorOf = (err: unknown) =>
+    err instanceof ApiError && err.status > 0 && err.status < 500
+      ? toPresentedError(err).message
+      : m.store_review_send_failed();
 
   // The tracker is the order's detail page (CX4): "Order again" needs to
   // know whether the guest is signed in (their order comes back with a diff).
@@ -523,44 +612,60 @@
 <p class="sr-only" aria-live="polite">{announce}</p>
 
 {#snippet feedbackSection()}
-  {#if canFeedback}
-    <section class="py-5" aria-labelledby="fb-title">
-      <h2 id="fb-title" class="text-base font-semibold">{m.store_track_how_was_it()}</h2>
-      {#if feedbackState === 'sent'}
-        <p class="mt-2 text-sm text-success" role="status">{m.store_track_feedback_thanks()}</p>
-      {:else}
-        <SegmentedControl
-          class="mt-3"
-          aria-label={m.store_track_rating_label()}
-          value={rating ? String(rating) : ''}
-          options={[1, 2, 3, 4, 5].map((n) => ({
-            value: String(n),
-            label: String(n),
-            icon: 'favourite' as const,
-          }))}
-          onValueChange={(v) => (rating = Number(v))}
-        />
-        <Field.Root class="mt-3">
-          <Field.Label class="sr-only">{m.store_track_comment()}</Field.Label>
-          <Textarea
-            bind:value={comment}
-            rows={2}
-            maxlength={1000}
-            placeholder={m.store_track_comment_placeholder()}
-            class="text-base"
-          />
-        </Field.Root>
-        {#if feedbackState === 'error'}<p class="mt-2 text-sm text-destructive" role="alert">
-            {m.store_track_feedback_failed()}
-          </p>{/if}
-        <Button
-          class="mt-3 rounded-full"
-          disabled={rating < 1 || feedbackState === 'sending' || !online}
-          onclick={feedback}
-        >
-          {feedbackState === 'sending' ? m.store_checkout_sending() : m.store_track_send_feedback()}
-        </Button>
+  {#if review?.review}
+    {@const own = review.review}
+    {@const bizName = order?.business?.name ?? ''}
+    <section class="py-5" aria-labelledby="rv-title" data-testid="tracker-review">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id="rv-title" class="text-base font-semibold">{m.store_review_yours()}</h2>
+        <span class="text-xs text-muted-foreground" data-testid="tracker-review-visibility">
+          {own.visibility === 'public' ? m.store_review_is_public() : m.store_review_is_private({ business: bizName })}
+        </span>
+      </div>
+      <Stars rating={own.rating} class="mt-2" />
+      {#if own.text}<p class="mt-2 text-[0.9375rem] leading-6 break-words whitespace-pre-line">{own.text}</p>{/if}
+      {#if own.hidden}
+        <p class="mt-2 text-sm text-muted-foreground">{m.store_review_hidden_note({ business: bizName })}</p>
       {/if}
+      {#if own.reply}
+        <div class="mt-3 border-l-2 border-border pl-3">
+          <p class="text-xs font-medium text-muted-foreground">{m.store_reviews_reply_from({ business: bizName })}</p>
+          <p class="mt-1 text-sm leading-6 break-words whitespace-pre-line">{own.reply}</p>
+        </div>
+      {/if}
+      {#if review.canReview}
+        <div class="mt-3 flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            class="rounded-full"
+            disabled={!online}
+            onclick={() => openSheet(0)}
+            data-testid="tracker-review-edit">{m.store_review_edit()}</Button
+          >
+          <Button
+            variant="destructive-ghost"
+            class="rounded-full"
+            disabled={!online}
+            onclick={() => {
+              reviewError = null;
+              deleteOpen = true;
+            }}
+            data-testid="tracker-review-delete">{m.store_review_delete()}</Button
+          >
+        </div>
+      {/if}
+    </section>
+  {:else if review?.canReview}
+    <section class="py-5" aria-labelledby="fb-title" data-testid="tracker-rate">
+      <h2 id="fb-title" class="text-base font-semibold">{m.store_track_how_was_it()}</h2>
+      <p class="mt-1 text-sm text-muted-foreground">{m.store_review_tap_stars()}</p>
+      <StarRating
+        class="mt-2 -ml-1.5"
+        aria-labelledby="fb-title"
+        bind:value={pickedStars}
+        disabled={!online}
+        onCommit={(n) => openSheet(n)}
+      />
     </section>
   {/if}
 {/snippet}
@@ -1239,6 +1344,38 @@
     {busy}
     onConfirm={cancel}
   />
+
+  {#if review && order.business}
+    <ReviewSheet
+      bind:open={sheetOpen}
+      business={order.business.name}
+      start={sheetStart}
+      dishes={review.dishes.map((d) => ({
+        menuItemId: d.menuItemId,
+        name: localizedMenuName(d, i18n.locale),
+        thumbs: d.thumbs ?? null,
+      }))}
+      deliveryAsked={review.delivery.asked}
+      deliverySubmitted={review.delivery.submitted}
+      editing={!!review.review}
+      noticeHref={storePath(`/privacy/${order.business.slug}#reviews`)}
+      onSubmit={sendReview}
+      errorOf={reviewErrorOf}
+      {online}
+    />
+    <ConfirmDialog
+      bind:open={deleteOpen}
+      title={m.store_review_delete_title()}
+      description={m.store_review_delete_body()}
+      confirmLabel={m.store_review_delete()}
+      cancelLabel={m.store_review_keep()}
+      tone="destructive"
+      busy={deleting}
+      onConfirm={removeReview}
+    >
+      {#if reviewError}<Alert tone="destructive">{reviewError}</Alert>{/if}
+    </ConfirmDialog>
+  {/if}
 
   <Sheet.Root bind:open={reportOpen}>
     <Sheet.Content

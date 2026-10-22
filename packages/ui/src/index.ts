@@ -35,6 +35,9 @@ export { default as FileButton } from './file-button/FileButton.svelte';
 export { default as MoneyInput, type MoneyInputProps } from './money-input/MoneyInput.svelte';
 export { default as QuantityStepper } from './quantity-stepper/QuantityStepper.svelte';
 export { default as PointsStepper } from './points-stepper/PointsStepper.svelte';
+export { default as StarRating } from './rating/StarRating.svelte';
+export { default as Stars } from './rating/Stars.svelte';
+export { default as ThumbsToggle } from './rating/ThumbsToggle.svelte';
 export {
   default as SegmentedControl,
   type SegmentOption,

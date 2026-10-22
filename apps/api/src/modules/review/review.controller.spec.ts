@@ -129,3 +129,24 @@ describe('delivery ratings never reach a public payload', () => {
     expect(leaks).toEqual([]);
   });
 });
+
+describe('public dish reviews follow the owner (CX9)', () => {
+  it('answers nothing while reviews or dish ratings are private', async () => {
+    const reviews = {
+      getRestaurantIdBySlug: jest.fn().mockResolvedValue('r-1'),
+      dishReviewsPublic: jest.fn().mockResolvedValue(false),
+      listItemReviews: jest.fn(),
+    };
+    const ctrl = new ReviewController(reviews as never, {} as never);
+    await expect(ctrl.itemReviews('kesar', 'm-1')).resolves.toEqual({
+      avgRating: null,
+      reviewCount: 0,
+      reviews: [],
+    });
+    expect(reviews.listItemReviews).not.toHaveBeenCalled();
+    reviews.dishReviewsPublic.mockResolvedValue(true);
+    reviews.listItemReviews.mockResolvedValue({ reviews: [] });
+    await ctrl.itemReviews('kesar', 'm-1');
+    expect(reviews.listItemReviews).toHaveBeenCalledWith('r-1', 'm-1');
+  });
+});

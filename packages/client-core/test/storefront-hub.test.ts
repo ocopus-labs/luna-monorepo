@@ -9,6 +9,8 @@ import {
   forgetFollowedOrders,
   forgetGuestOrder,
   forgetGuestPlace,
+  markReviewAskedFor,
+  reviewAskedFor,
   mergeLiveOrders,
   parseAccountOrders,
   parseCustomerPlaces,
@@ -241,5 +243,37 @@ describe('account reads (CX3)', () => {
     expect(new URL((fetchFn.mock.calls[1][0] as Request).url).pathname).toBe(
       '/api/v1/customer-auth/me/places',
     );
+  });
+});
+
+describe('review sheet asked once per order (CX9)', () => {
+  it('keeps order ids only, the newest 50, and forgets them with the history and on sign-out', () => {
+    const a = areas();
+    expect(reviewAskedFor(a, 'o1')).toBe(false);
+    markReviewAskedFor(a, 'o1');
+    markReviewAskedFor(a, 'o1');
+    expect(reviewAskedFor(a, 'o1')).toBe(true);
+    expect(reviewAskedFor(a, 'o2')).toBe(false);
+    for (let i = 0; i < 60; i++) markReviewAskedFor(a, `x${i}`);
+    expect(reviewAskedFor(a, 'o1')).toBe(false);
+    expect(reviewAskedFor(a, 'x59')).toBe(true);
+    clearGuestHistory(a);
+    expect(reviewAskedFor(a, 'x59')).toBe(false);
+    markReviewAskedFor(a, 'o3');
+    forgetFollowedOrders(a);
+    expect(reviewAskedFor(a, 'o3')).toBe(false);
+  });
+
+  it('expires after the 30-day review window', () => {
+    const a = areas();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+      markReviewAskedFor(a, 'o1');
+      vi.setSystemTime(new Date('2026-11-01T10:00:00Z'));
+      expect(reviewAskedFor(a, 'o1')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

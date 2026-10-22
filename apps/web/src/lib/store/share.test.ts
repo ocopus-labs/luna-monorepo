@@ -8,7 +8,7 @@ const home = (storefront: Record<string, unknown>) =>
     store: { isOpen: true },
     ordering: { enabled: true },
     home: { landing: 'home', actions: ['menu'] },
-    reviews: { public: true, dishRatings: true },
+    reviews: { public: true, dishRatings: true, summary: null },
     businessHours: { Monday: { open: '11:00', close: '23:00' }, Tuesday: { isClosed: true } },
     storefront,
   });

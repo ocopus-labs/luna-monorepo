@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
-import type { ReviewHideReason } from '@ocopus/domain';
+import {
+  resolveStorefrontSettings,
+  type ReviewHideReason,
+} from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { SubmitReviewDto } from './dto/review.dto';
 
@@ -20,6 +23,21 @@ export class ReviewService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Resolve a public slug to a restaurant id (customer/public routes). */
+  /**
+   * CX9: written dish reviews are public only while the owner shows reviews
+   * and dish ratings (`storefront.reviews`), like the visit list and the
+   * menu's "liked %".
+   */
+  async dishReviewsPublic(restaurantId: string): Promise<boolean> {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { settings: true },
+    });
+    const settings = (r?.settings ?? {}) as { storefront?: unknown };
+    const reviews = resolveStorefrontSettings(settings.storefront).reviews;
+    return reviews.public && reviews.dishReviews;
+  }
+
   async getRestaurantIdBySlug(slug: string): Promise<string> {
     const r = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -115,7 +133,6 @@ export class ReviewService {
           rating: true,
           comment: true,
           createdAt: true,
-          endCustomer: { select: { name: true } },
         },
       }),
       this.getAggregate(restaurantId, menuItemId),
@@ -123,12 +140,16 @@ export class ReviewService {
 
     return {
       ...aggregate,
+      // CX9 (PII follow-up L4): a public dish rating carries no name. The
+      // account's name is never read for a public page (guest notice 1.2:
+      // "Dish ratings are counted on the menu without your name"); the web
+      // shows "Verified guest". `null` keeps the field for older clients.
       reviews: rows.map((r) => ({
         id: r.id,
         rating: r.rating,
         comment: r.comment,
         createdAt: r.createdAt,
-        authorName: displayName(r.endCustomer?.name),
+        authorName: null,
       })),
     };
   }
@@ -251,7 +272,10 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/** Show only the first name (+ last initial) to keep reviews semi-anonymous. */
+/**
+ * Staff lists only (MANAGER+, private): first name + last initial. Never
+ * used on a public page (CX9, L4).
+ */
 function displayName(name?: string | null): string {
   if (!name) return 'Customer';
   const parts = name.trim().split(/\s+/);

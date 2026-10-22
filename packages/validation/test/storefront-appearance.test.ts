@@ -97,4 +97,11 @@ describe('Settings › Guest pages form rules (GC1): same rules and codes as the
     const none = s.safeParse(form());
     expect(none.success && none.data.home).toBeUndefined();
   });
+
+  it('carries the reviews block (CX9)', () => {
+    const s = storefrontAppearanceSchema();
+    const r = s.safeParse(form({ reviews: { public: true, dishReviews: false } }));
+    expect(r.success && r.data.reviews).toEqual({ public: true, dishReviews: false });
+    expect(s.safeParse(form({ reviews: { public: 'yes', dishReviews: true } })).success).toBe(false);
+  });
 });

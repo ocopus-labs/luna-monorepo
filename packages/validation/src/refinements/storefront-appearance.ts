@@ -227,6 +227,8 @@ export const storefrontAppearanceSchema = (opts: { blockedHosts?: readonly strin
           .transform((h) => STOREFRONT_HOME_ACTIONS.filter((a) => h.includes(a))),
       })
       .optional(),
+    /** Guest pages › Reviews (CX1/CX9): public reviews (off by default) and dish ratings. */
+    reviews: z.object({ public: z.boolean(), dishReviews: z.boolean() }).optional(),
   });
 };
 export type StorefrontAppearanceInput = z.input<ReturnType<typeof storefrontAppearanceSchema>>;

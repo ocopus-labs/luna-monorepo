@@ -87,6 +87,8 @@ export interface MenuItem {
   readonly isAvailable: boolean;
   readonly avgRating: number | null;
   readonly reviewCount: number;
+  /** CX8: "92% liked" (stars 4+ and thumbs up), whole percent; null with no ratings. */
+  readonly likedPercent: number | null;
   readonly groups: readonly MenuOptionGroup[];
   /** Free-text removals the item offers ("onion"). */
   readonly removals: readonly string[];
@@ -204,6 +206,10 @@ export function parseStoreMenu(raw: unknown): StoreMenu {
           isAvailable: item.isAvailable !== false,
           avgRating: typeof item.avgRating === 'number' ? item.avgRating : null,
           reviewCount: num(item.reviewCount),
+          likedPercent: (() => {
+            const v = numOrNull(item.likedPercent);
+            return v !== null && v >= 0 && v <= 100 ? Math.round(v) : null;
+          })(),
           groups: parseGroups(item),
           removals: arr(own.removals).filter((t): t is string => typeof t === 'string'),
         };
@@ -244,7 +250,12 @@ export interface StoreHome {
   };
   /** `landing` is already resolved by the API: `order` only when ordering is on. */
   readonly home: { readonly landing: 'home' | 'order'; readonly actions: readonly StoreHomeAction[] };
-  readonly reviews: { readonly public: boolean; readonly dishRatings: boolean };
+  readonly reviews: {
+    readonly public: boolean;
+    readonly dishRatings: boolean;
+    /** CX8: the rating line ("4.6 · 132 verified visits"); null unless public. */
+    readonly summary: { readonly average: number | null; readonly count: number } | null;
+  };
   readonly storefront: PublicStorefront;
   /** Opening hours, Monday first; null when hidden or never saved. */
   readonly hours: readonly GuestDayHours[] | null;
@@ -289,7 +300,14 @@ export function parseStoreHome(raw: unknown): StoreHome {
       landing: h.landing === 'order' && enabled ? 'order' : 'home',
       actions: enabled ? actions : actions.filter((a) => a !== 'order'),
     },
-    reviews: { public: bool(rv.public), dishRatings: bool(rv.public) && bool(rv.dishRatings) },
+    reviews: {
+      public: bool(rv.public),
+      dishRatings: bool(rv.public) && bool(rv.dishRatings),
+      summary:
+        bool(rv.public) && rv.summary && typeof rv.summary === 'object'
+          ? { average: numOrNull(obj(rv.summary).average), count: Math.max(0, Math.round(num(obj(rv.summary).count))) }
+          : null,
+    },
     storefront: parsePublicStorefront(r.storefront, palette),
     hours: parseGuestWeekHours(r.businessHours),
   };
@@ -774,6 +792,8 @@ export interface TrackedOrder {
   readonly updatedAt: string;
   readonly cancelledBy: 'customer' | 'system' | 'restaurant' | null;
   readonly feedbackSubmitted: boolean;
+  /** CX8: the order can be reviewed now (done, within 30 days); the sheet reads the rest. */
+  readonly canReview: boolean;
   readonly canCancel: boolean;
   readonly canPayOnline: boolean;
   /** Table QR, once accepted, with the business's UPI set up (WEB-QR-02). */
@@ -871,6 +891,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     updatedAt: str(o.updatedAt),
     cancelledBy: by === 'customer' || by === 'system' || by === 'restaurant' ? by : null,
     feedbackSubmitted: bool(o.feedbackSubmitted),
+    canReview: bool(o.canReview),
     canCancel: bool(o.canCancel),
     canPayOnline: bool(o.canPayOnline),
     canPayUpi: bool(o.canPayUpi),

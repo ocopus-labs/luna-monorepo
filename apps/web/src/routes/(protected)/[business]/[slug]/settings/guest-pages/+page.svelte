@@ -330,18 +330,21 @@
             : m.settings_guest_home_landing_order_hint(),
     })),
   );
-  /** The actions the home shows today; book and reviews join with their pages. */
-  const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'call', 'directions'];
+  /** The actions the home shows today; book joins with online bookings (CX12). */
+  const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'reviews', 'call', 'directions'];
   const homeActionLabel = (a: StorefrontHomeAction) =>
     a === 'order'
       ? m.settings_guest_home_action_order()
       : a === 'menu'
         ? m.settings_guest_home_action_menu()
-        : a === 'call'
-          ? m.settings_guest_home_action_call()
-          : m.settings_guest_home_action_directions();
+        : a === 'reviews'
+          ? m.settings_guest_home_action_reviews()
+          : a === 'call'
+            ? m.settings_guest_home_action_call()
+            : m.settings_guest_home_action_directions();
   const homeActionHint = (a: StorefrontHomeAction): string | null => {
     if (a === 'order' && onlineStoreQuery.data && !onlineStoreQuery.data.enabled) return m.settings_guest_home_needs_ordering();
+    if (a === 'reviews' && !form.draft?.reviews.public) return m.settings_guest_home_needs_reviews();
     if (a === 'call' && !sources?.contact.phone) return m.settings_guest_home_needs_phone();
     if (a === 'directions' && !sources?.address && !sources?.hasMapPin) return m.settings_guest_home_needs_address();
     return null;
@@ -355,6 +358,15 @@
     d.home = { ...d.home, hidden: [...hidden] };
   }
   const homeUrl = $derived(absoluteGuestLink(`/order-online/${ws.slug}/home`));
+  const reviewsUrl = $derived(absoluteGuestLink(`/order-online/${ws.slug}/reviews`));
+  /** Social links minus the Google reviews link, which lives in the Reviews block (CX9). */
+  const SOCIAL_ROWS = SOCIAL_PLATFORMS.filter((p) => p !== 'googleReviews');
+  const REVIEW_RULES = [
+    () => m.settings_guest_reviews_rule_gating(),
+    () => m.settings_guest_reviews_rule_rewards(),
+    () => m.settings_guest_reviews_rule_hide(),
+    () => m.settings_guest_reviews_rule_restore(),
+  ];
 
   // ── Theme choices ────────────────────────────────────────────────────────
   const baseOptions = $derived([
@@ -494,6 +506,7 @@
             isAvailable: i.isAvailable,
             avgRating: null,
             reviewCount: 0,
+            likedPercent: null,
             groups: [],
             removals: [],
           })),
@@ -505,14 +518,14 @@
   const forcedMode = $derived(
     form.draft && form.draft.mode !== 'auto' ? form.draft.mode : null,
   );
-  /** The home's actions guests would get for this draft (CX2; bookings and reviews pages come later). */
+  /** The home's actions guests would get for this draft (CX2; reviews CX9; bookings come later). */
   function homeActionsOf(d: GuestDraft): StorefrontHomeAction[] {
     return resolveHomeActions(
       { landing: d.home.landing, hidden: d.home.hidden },
       {
         ordering: onlineStoreQuery.data?.enabled ?? true,
         onlineBookings: false,
-        publicReviews: false,
+        publicReviews: d.reviews.public,
         phone: d.contact.phone && !!sources?.contact.phone,
         location: (d.contact.address && !!sources?.address) || (d.contact.map && !!sources?.hasMapPin),
       },
@@ -627,6 +640,77 @@
           <Icon name="arrow-up-right" size={16} />
           <span class="sr-only">{m.store_link_new_tab()}</span>
         </Button>
+      </SettingsBlock>
+
+      <!-- Reviews (CX9): public reviews, dish ratings, the Google hand-off, the rules -->
+      <SettingsBlock id="reviews" title={m.settings_guest_reviews()} description={m.settings_guest_reviews_lead()} stacked>
+        {@const gv = socialView('googleReviews')}
+        <div class="flex flex-col gap-4 border-y py-4">
+          <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Field.Label>{m.settings_guest_reviews_public()}</Field.Label>
+              <Field.Description>{m.settings_guest_reviews_public_hint()}</Field.Description>
+            </div>
+            <Switch
+              checked={d.reviews.public}
+              onCheckedChange={(v) => (d.reviews = { ...d.reviews, public: v })}
+              disabled={ro}
+              class="mt-0.5"
+              data-testid="reviews-public"
+            />
+          </Field.Root>
+          <Field.Root
+            orientation="horizontal"
+            disabled={ro || !d.reviews.public}
+            class="flex-nowrap items-start justify-between gap-6"
+          >
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Field.Label>{m.settings_guest_reviews_dish()}</Field.Label>
+              <Field.Description>{m.settings_guest_reviews_dish_hint()}</Field.Description>
+            </div>
+            <Switch
+              checked={d.reviews.public && d.reviews.dishReviews}
+              onCheckedChange={(v) => (d.reviews = { ...d.reviews, dishReviews: v })}
+              disabled={ro || !d.reviews.public}
+              class="mt-0.5"
+              data-testid="reviews-dish"
+            />
+          </Field.Root>
+        </div>
+        <Field.Root invalid={!!err('social.googleReviews')} disabled={ro} class="max-w-xl">
+          <Field.Label class="flex items-center gap-2">
+            <BrandIcon name={SOCIAL_ICON.googleReviews} size={16} />
+            {m.settings_guest_reviews_google()}
+          </Field.Label>
+          <Input
+            bind:value={d.social.googleReviews}
+            placeholder={SOCIAL_HINT.googleReviews()}
+            maxlength={LIMITS.url}
+            autocomplete="off"
+            spellcheck={false}
+            onblur={() => tidySocial('googleReviews')}
+            disabled={ro}
+            data-testid="reviews-google"
+          />
+          {#if gv.state === 'ok' && !err('social.googleReviews')}
+            <Field.Description class="break-all">{m.settings_guest_link_goes({ url: gv.url })}</Field.Description>
+          {/if}
+          <Field.Description>{m.settings_guest_reviews_google_hint()}</Field.Description>
+          <Field.Error message={err('social.googleReviews')} />
+        </Field.Root>
+        <div class="flex flex-col gap-2" data-testid="reviews-rules">
+          <h3 class="text-sm font-medium">{m.settings_guest_reviews_rules()}</h3>
+          <ul class="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-6 text-muted-foreground">
+            {#each REVIEW_RULES as rule, i (i)}<li>{rule()}</li>{/each}
+          </ul>
+        </div>
+        {#if d.reviews.public}
+          <Button variant="link" class="h-11 self-start px-0" href={reviewsUrl} target="_blank" rel="noopener">
+            {m.settings_guest_reviews_open()}
+            <Icon name="arrow-up-right" size={16} />
+            <span class="sr-only">{m.store_link_new_tab()}</span>
+          </Button>
+        {/if}
       </SettingsBlock>
 
       <!-- 1. Theme -->
@@ -1040,7 +1124,7 @@
       <!-- 5. Social links -->
       <SettingsBlock id="social" title={m.settings_guest_social()} description={m.settings_guest_social_lead()} stacked>
         <div class="grid gap-5 sm:grid-cols-2">
-          {#each SOCIAL_PLATFORMS as p (p)}
+          {#each SOCIAL_ROWS as p (p)}
             {@const sv = socialView(p)}
             {@const key = `social.${p}`}
             <Field.Root invalid={!!err(key)} disabled={ro}>

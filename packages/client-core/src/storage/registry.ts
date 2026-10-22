@@ -76,6 +76,21 @@ export const STORAGE_KEYS = {
     maxAgeMs: 24 * 60 * 60 * 1000,
   },
   /**
+   * Orders whose review sheet already opened by itself on this device (CX9,
+   * consumer-pages-plan v2 §7.1: "opens once, dismissible"): order ids only,
+   * at most 50, never the tracking token (a credential). Not personal data.
+   * Cleared with the guest's history and on customer sign-out; 30 days (the
+   * review window).
+   */
+  reviewAsked: {
+    name: 'review-asked',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  },
+  /**
    * A random id for a public order board screen, sent as `x-board-device`
    * so two TVs behind one address don't share the board's rate limit.
    * Not personal data and not a credential; never cleared.

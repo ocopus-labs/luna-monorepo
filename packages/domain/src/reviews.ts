@@ -126,3 +126,45 @@ export function averageStars(sum: number, count: number): number | null {
   if (!Number.isFinite(count) || count <= 0) return null;
   return Math.round((sum / count) * 10) / 10;
 }
+
+// ── Public names (CX9; PII follow-up L4 from CX8) ─────────────────────
+
+/**
+ * The name a public review shows is only ever the one the guest typed in
+ * the sheet (`displayName`). Nothing is derived from their account on a
+ * public page: a review without a chosen name reads "Verified guest" (the
+ * web's words), and dish ratings carry no name at all (guest notice 1.2:
+ * "Dish ratings are counted on the menu without your name").
+ */
+export function publicReviewerName(displayName: string | null | undefined): string | null {
+  const t = typeof displayName === 'string' ? displayName.trim().slice(0, REVIEW_LIMITS.displayNameMax).trim() : '';
+  return t ? t : null;
+}
+
+/**
+ * What the sheet suggests as the public name when the guest is signed in:
+ * first name + last initial ("Asha Kulkarni" → "Asha K."), the initials
+ * rule. Only a suggestion in an editable field; the guest may clear it or
+ * type anything (it is sent only when they choose public).
+ */
+export function suggestedReviewName(accountName: string | null | undefined): string {
+  if (typeof accountName !== 'string') return '';
+  const parts = accountName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  const first = parts[0]!;
+  if (parts.length === 1) return first.slice(0, REVIEW_LIMITS.displayNameMax);
+  const last = Array.from(parts[parts.length - 1]!)[0] ?? '';
+  return `${first} ${last.toLocaleUpperCase()}.`.slice(0, REVIEW_LIMITS.displayNameMax);
+}
+
+/**
+ * "92% liked" shows on a dish once this many guests rated it, so one
+ * thumbs-down never brands a dish "0% liked" and one thumbs-up never
+ * claims "100%".
+ */
+export const LIKED_PERCENT_MIN_RATINGS = 3;
+
+/** Is a dish's liked share worth showing? */
+export function showLikedPercent(likedPercentValue: number | null | undefined, ratings: number): boolean {
+  return typeof likedPercentValue === 'number' && Number.isFinite(likedPercentValue) && ratings >= LIKED_PERCENT_MIN_RATINGS;
+}
