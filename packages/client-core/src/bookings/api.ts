@@ -289,7 +289,8 @@ export function nextOpenDate(
 
 export const onlineBookingKeys = {
   settings: (businessId: string) => ['biz', businessId, 'settings-online-booking'] as const,
-  queue: (businessId: string) => ['biz', businessId, 'reservations', 'online-queue'] as const,
+  /** Outside the `reservations` prefix: a reservation write doesn't refetch it at once (it polls). */
+  queue: (businessId: string) => ['biz', businessId, 'online-booking-queue'] as const,
 } as const;
 
 const biz = (businessId: string) => ({ params: { path: { businessId } } });
