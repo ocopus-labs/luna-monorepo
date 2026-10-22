@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 793,
+  "routeCount": 798,
   "routes": [
     {
       "method": "GET",
@@ -6382,6 +6382,63 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/delivery/:id/reassign",
+      "routePath": "/business/:businessId/delivery/:id/reassign",
+      "controller": "DeliveryController",
+      "handler": "reassignDelivery",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/delivery/:id/rider-link",
+      "routePath": "/business/:businessId/delivery/:id/rider-link",
+      "controller": "DeliveryController",
+      "handler": "issueRiderLink",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/business/:businessId/delivery/:id/status",
       "routePath": "/business/:businessId/delivery/:id/status",
@@ -6445,6 +6502,63 @@
       "routePath": "/business/:businessId/delivery/assign",
       "controller": "DeliveryController",
       "handler": "assignDelivery",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/delivery/bands",
+      "routePath": "/business/:businessId/delivery/bands",
+      "controller": "DeliveryController",
+      "handler": "getBands",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/delivery/bands",
+      "routePath": "/business/:businessId/delivery/bands",
+      "controller": "DeliveryController",
+      "handler": "replaceBands",
       "file": "src/modules/delivery/delivery.controller.ts",
       "mounted": true,
       "public": false,
@@ -18876,6 +18990,37 @@
         },
         "medium": {
           "ttl": 3600000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/business/:slug/delivery/check",
+      "routePath": "/public/business/:slug/delivery/check",
+      "controller": "OnlineOrderController",
+      "handler": "checkDelivery",
+      "file": "src/modules/customer-order/online-order.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
           "limit": 30
         }
       },

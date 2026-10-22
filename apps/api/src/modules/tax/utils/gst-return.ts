@@ -1,4 +1,5 @@
 import {
+  DELIVERY_FEE_TAX_LINE_ID,
   GST_B2CL_INVOICE_THRESHOLD,
   HSN_DESCRIPTIONS,
   aggregatorChannelLabel,
@@ -392,7 +393,12 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
         acc: new Acc(),
       };
       if (line.itemName) row.names.add(line.itemName);
-      row.qty += qty.get(line.itemId) ?? 1;
+      // CX5: the taxed delivery fee shares the principal supply's code but
+      // isn't a unit sold.
+      row.qty +=
+        line.itemId === DELIVERY_FEE_TAX_LINE_ID
+          ? 0
+          : (qty.get(line.itemId) ?? 1);
       row.acc.add(lineTaxable, map, lineTotal);
       hsn.set(hsnKey, row);
     }

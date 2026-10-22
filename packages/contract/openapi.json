@@ -10308,6 +10308,7 @@
             "type": "string"
           },
           "phone": {
+            "maxLength": 32,
             "type": "string"
           },
           "vehicleType": {
@@ -11189,6 +11190,14 @@
           },
           "customerInfo": {
             "$ref": "#/components/schemas/OrderCustomerInfoDto"
+          },
+          "deliveryFeeOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryFeeOverrideDto"
+              }
+            ],
+            "description": "BE-DLV-07: a manager's delivery fee (MANAGER+, else 403\nDELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an\nout-of-area, unpinned or below-minimum delivery through; audited."
           },
           "deliveryLocation": {
             "allOf": [
@@ -12409,16 +12418,14 @@
       "CreateZoneDto": {
         "properties": {
           "deliveryFee": {
-            "minimum": 0,
-            "type": "number"
+            "type": "string"
           },
           "estimatedMinutes": {
             "minimum": 1,
             "type": "number"
           },
           "minOrderAmount": {
-            "minimum": 0,
-            "type": "number"
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -13981,6 +13988,394 @@
           "message",
           "deletionRequestedAt",
           "deletionScheduledFor"
+        ],
+        "type": "object"
+      },
+      "DeliveryBandInputDto": {
+        "properties": {
+          "extraMinutes": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "fee": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Keep the id of a band being edited; omit for a new one.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxKm": {
+            "maximum": 50,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "minOrder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "maxKm",
+          "fee",
+          "minOrder",
+          "extraMinutes"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardBandDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "maxKm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "maxKm"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardDriverDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "vehicleType": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "vehicleType"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardItemDto": {
+        "properties": {
+          "assignedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "band": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryBoardBandDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "customerAddress": {
+            "type": "string"
+          },
+          "customerName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customerPhone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "deliveredAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "deliveryFee": {
+            "type": "string"
+          },
+          "driver": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryBoardDriverDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "endedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "estimatedMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "etaFrom": {
+            "nullable": true,
+            "type": "string"
+          },
+          "etaTo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "failedReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "feeTax": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryBoardPointDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/DeliveryBoardOrderDto"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "pickedUpAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "riderLinkActive": {
+            "type": "boolean"
+          },
+          "riderLinkExpiresAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "riderLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryBoardRiderPointDto"
+              }
+            ],
+            "description": "The rider's latest shared point (staff see it whenever it is set).",
+            "nullable": true,
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackingExpiresAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "trackingToken": {
+            "description": "Null once the public link expired (hide \"Copy tracking link\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "zone": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryBoardZoneDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "status",
+          "order",
+          "customerName",
+          "customerPhone",
+          "customerAddress",
+          "location",
+          "notes",
+          "deliveryFee",
+          "feeTax",
+          "zone",
+          "band",
+          "estimatedMinutes",
+          "etaFrom",
+          "etaTo",
+          "driver",
+          "assignedAt",
+          "pickedUpAt",
+          "deliveredAt",
+          "endedAt",
+          "failedReason",
+          "createdAt",
+          "trackingToken",
+          "trackingExpiresAt",
+          "riderLinkActive",
+          "riderLinkExpiresAt",
+          "riderLocation"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardOrderDto": {
+        "properties": {
+          "balanceDue": {
+            "description": "Still to collect (decimal string); the rider's cash on delivery.",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dailyNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "dailyNumber",
+          "status",
+          "orderType",
+          "paymentStatus",
+          "balanceDue",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardPointDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardResponseDto": {
+        "properties": {
+          "deliveries": {
+            "description": "Pending, assigned, picked up and on the way, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryBoardItemDto"
+            },
+            "type": "array"
+          },
+          "recent": {
+            "description": "Ended in the last 12 hours (≤ 30), newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryBoardItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deliveries",
+          "recent"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardRiderPointDto": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "at"
+        ],
+        "type": "object"
+      },
+      "DeliveryBoardZoneDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DeliveryCheckDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "subtotal": {
+            "description": "The cart's items subtotal, to say \"Add ₹60 for delivery\".",
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "DeliveryFeeOverrideDto": {
+        "properties": {
+          "amount": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "reason"
         ],
         "type": "object"
       },
@@ -22566,6 +22961,57 @@
         ],
         "type": "object"
       },
+      "OnlineDeliveryCodForDto": {
+        "properties": {
+          "delivery": {
+            "type": "boolean"
+          },
+          "takeaway": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OnlineDeliverySettingsDto": {
+        "properties": {
+          "codCap": {
+            "description": "Cash on delivery only up to this total; null = no cap (default ₹2,000).",
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "codFor": {
+            "$ref": "#/components/schemas/OnlineDeliveryCodForDto"
+          },
+          "codNeedsVerifiedPhone": {
+            "type": "boolean"
+          },
+          "firstOrderPrepaid": {
+            "type": "boolean"
+          },
+          "freeAbove": {
+            "description": "Free delivery when the items after coupon reach this; null = never.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "liveLocation": {
+            "type": "boolean"
+          },
+          "riderSms": {
+            "type": "boolean"
+          },
+          "windows": {
+            "additionalProperties": true,
+            "description": "Delivery hours in the business-hours shape (`{ Monday: { open, close,\nisClosed? }, … }`, outlet timezone); null = the business hours.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "OnlineOrderCheckoutDto": {
         "properties": {
           "couponCode": {
@@ -28002,6 +28448,14 @@
           "customerId": {
             "type": "string"
           },
+          "deliveryFeeOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryFeeOverrideDto"
+              }
+            ],
+            "description": "BE-DLV-07: a manager's delivery fee (MANAGER+, else 403\nDELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an\nout-of-area, unpinned or below-minimum delivery through; audited."
+          },
           "deliveryLocation": {
             "allOf": [
               {
@@ -28227,6 +28681,20 @@
         "required": [
           "name",
           "email"
+        ],
+        "type": "object"
+      },
+      "ReassignDeliveryDto": {
+        "properties": {
+          "driverId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "driverId"
         ],
         "type": "object"
       },
@@ -29334,6 +29802,21 @@
         ],
         "type": "object"
       },
+      "ReplaceDeliveryBandsDto": {
+        "properties": {
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryBandInputDto"
+            },
+            "maxItems": 6,
+            "type": "array"
+          }
+        },
+        "required": [
+          "bands"
+        ],
+        "type": "object"
+      },
       "ReportCategoryRowDto": {
         "properties": {
           "categoryId": {
@@ -30429,6 +30912,22 @@
           "date",
           "revenue",
           "orders"
+        ],
+        "type": "object"
+      },
+      "RiderLinkResponseDto": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Shown once: a new share rotates the token.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -37780,6 +38279,10 @@
       },
       "UpdateDeliveryStatusDto": {
         "properties": {
+          "reason": {
+            "description": "Optional with `failed` (D6): audited, never shown to the guest.",
+            "type": "string"
+          },
           "status": {
             "type": "string"
           }
@@ -37815,9 +38318,7 @@
             "type": "string"
           },
           "phone": {
-            "type": "string"
-          },
-          "status": {
+            "maxLength": 32,
             "type": "string"
           },
           "vehicleType": {
@@ -38813,6 +39314,14 @@
           },
           "authEnabled": {
             "type": "boolean"
+          },
+          "delivery": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnlineDeliverySettingsDto"
+              }
+            ],
+            "description": "CX5: the delivery rules (partial; merged over what is stored)."
           },
           "enabled": {
             "type": "boolean"
@@ -52087,9 +52596,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryBoardResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "BE-DLV-12: the dispatch board (open + the last 12 hours' finished).",
         "tags": [
           "Delivery"
         ]
@@ -52128,6 +52645,61 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/delivery/bands": {
+      "get": {
+        "operationId": "DeliveryController_getBands",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Delivery"
+        ]
+      },
+      "put": {
+        "operationId": "DeliveryController_replaceBands",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDeliveryBandsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The whole list, nearest first (≤ 6); MANAGER+.",
+        "tags": [
+          "Delivery"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/delivery/drivers": {
       "get": {
         "operationId": "DeliveryController_getDrivers",
@@ -52143,7 +52715,7 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -52321,6 +52893,87 @@
             "description": ""
           }
         },
+        "tags": [
+          "Delivery"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/delivery/{id}/reassign": {
+      "post": {
+        "operationId": "DeliveryController_reassignDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignDeliveryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "BE-DLV-03: another driver for an assigned or picked-up delivery.",
+        "tags": [
+          "Delivery"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/delivery/{id}/rider-link": {
+      "post": {
+        "operationId": "DeliveryController_issueRiderLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderLinkResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Plan §12.3: the rider link for this delivery (`/r/<token>` on the guest\nhost). Each call rotates the token; the URL is only in this response.",
         "tags": [
           "Delivery"
         ]
@@ -68899,6 +69552,7 @@
             "name": "businessId",
             "required": true,
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -68907,7 +69561,7 @@
             "name": "lat",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           },
           {
@@ -68915,7 +69569,7 @@
             "name": "lng",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           }
         ],
@@ -70478,6 +71132,47 @@
         "summary": "Confirm the emailed code; starts the clock and routes the request",
         "tags": [
           "PublicPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/delivery/check": {
+      "post": {
+        "operationId": "OnlineOrderController_checkDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryCheckDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CX5 (plan §12.2): can this pin get a delivery, for how much and when\n(the address sheet's live check). Writes nothing; never echoes the pin.\n5 / 2 s per guest device, 30 / min per IP.",
+        "tags": [
+          "OnlineOrder"
         ]
       }
     },

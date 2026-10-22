@@ -140,11 +140,12 @@ export async function resolveDeliveryCharge(
     });
   }
   const outlet = storefrontMapPoint(outletAddress);
-  const distanceKm = outlet
-    ? round2(
-        haversineKm([outlet.lat, outlet.lng], [location.lat, location.lng]),
-      )
+  // Matched on the exact distance (the web's band preview does the same);
+  // rounded only for display.
+  const exactKm = outlet
+    ? haversineKm([outlet.lat, outlet.lng], [location.lat, location.lng])
     : null;
+  const distanceKm = exactKm !== null ? round2(exactKm) : null;
 
   let charge: DeliveryCharge;
   const zone = findZoneForPoint(zones, location);
@@ -162,8 +163,7 @@ export async function resolveDeliveryCharge(
     };
   } else {
     const bands = bandRows.map((b) => ({ ...b, maxKm: Number(b.maxKm) }));
-    const band =
-      distanceKm !== null ? matchDeliveryBand(bands, distanceKm) : null;
+    const band = exactKm !== null ? matchDeliveryBand(bands, exactKm) : null;
     if (!band) throw outOfArea();
     charge = {
       fee: round2(Number(band.fee)),

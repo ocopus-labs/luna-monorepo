@@ -168,7 +168,8 @@ export async function sweepDeliveryContacts(
     AND ("customer_phone" <> ${REDACTED} OR "customer_address" <> ${REDACTED}
          OR "customer_name" IS NOT NULL OR "latitude" IS NOT NULL
          OR "longitude" IS NOT NULL OR "notes" IS NOT NULL
-         OR "rider_lat" IS NOT NULL OR "rider_token" IS NOT NULL)`;
+         OR "rider_lat" IS NOT NULL OR "rider_token" IS NOT NULL
+         OR "failed_reason" IS NOT NULL)`;
   const o = await runBatched(
     opts,
     () =>
@@ -181,9 +182,18 @@ export async function sweepDeliveryContacts(
         "customer_address" = ${REDACTED}, "customer_name" = NULL,
         "latitude" = NULL, "longitude" = NULL, "notes" = NULL,
         "rider_lat" = NULL, "rider_lng" = NULL, "rider_located_at" = NULL,
-        "rider_token" = NULL, "rider_token_expires_at" = NULL
+        "rider_token" = NULL, "rider_token_expires_at" = NULL, "failed_reason" = NULL
       WHERE "id" IN (SELECT "id" FROM "deliveries" WHERE ${due} LIMIT ${limit})`,
   );
+  // CX5: a delivery that never ended keeps no rider point or link past a
+  // day (the link expires after 24 h anyway; the guest view hides a point
+  // older than 2 minutes).
+  if (!opts.dryRun) {
+    await db.$executeRaw`
+      UPDATE "deliveries" SET "rider_lat" = NULL, "rider_lng" = NULL,
+        "rider_located_at" = NULL
+      WHERE "rider_located_at" < ${utcTimestamp(daysBefore(now, 1))}`;
+  }
   return result('delivery-contacts', opts, o);
 }
 

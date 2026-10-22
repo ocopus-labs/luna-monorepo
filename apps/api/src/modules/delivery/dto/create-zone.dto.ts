@@ -41,7 +41,9 @@ export class CreateZoneDto {
   polygon: [number, number][];
 
   @Transform(toMoneyString)
-  @Matches(DELIVERY_LIMITS.moneyPattern, { message: `deliveryFee ${MONEY_MESSAGE}` })
+  @Matches(DELIVERY_LIMITS.moneyPattern, {
+    message: `deliveryFee ${MONEY_MESSAGE}`,
+  })
   deliveryFee: string;
 
   @Transform(toMoneyString)
@@ -73,7 +75,9 @@ export class DeliveryBandInputDto {
   fee: string;
 
   @Transform(toMoneyString)
-  @Matches(DELIVERY_LIMITS.moneyPattern, { message: `minOrder ${MONEY_MESSAGE}` })
+  @Matches(DELIVERY_LIMITS.moneyPattern, {
+    message: `minOrder ${MONEY_MESSAGE}`,
+  })
   minOrder: string;
 
   @IsInt()

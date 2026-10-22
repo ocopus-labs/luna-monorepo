@@ -212,7 +212,14 @@ function fallback(
     const fresh = payloadLines(p).filter((i) => i.id && !known.has(i.id));
     const items = [...order.items, ...fresh];
     const live = items.filter((i) => i.status !== 'cancelled');
-    const pricing = priceOrder({ lines: toPricingLines(live), tax: order.pricing?.taxContext ?? tax });
+    const prior = order.pricing;
+    const pricing = priceOrder({
+      lines: toPricingLines(live),
+      // The delivery fee (and its GST, CX5) the order was priced with.
+      ...(typeof prior?.deliveryFee === 'number' && prior.deliveryFee > 0 && { deliveryFee: prior.deliveryFee }),
+      ...(prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
+      tax: prior?.taxContext ?? tax,
+    });
     const balanceDue = round2(Math.max(0, pricing.total - order.amountPaid));
     return {
       ...state,

@@ -1,9 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import { McpContext } from '../interfaces';
 
 export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('delivery')) return;
+  // CX5: the same floors as the HTTP routes. Drivers, zones and assigning
+  // are MANAGER+ (a STAFF member's in-app assistant can't do them); moving a
+  // delivery along stays STAFF+. A transport without a role is an API key,
+  // which is MANAGER+ already.
+  const managesDelivery =
+    !ctx.role || getRoleRank(ctx.role) >= getRoleRank(USER_ROLES.MANAGER);
 
   if (ctx.hasPermission('operations:read')) {
     server.tool(
@@ -102,7 +109,7 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('operations:create')) {
+  if (ctx.hasPermission('operations:create') && managesDelivery) {
     server.tool(
       'create-delivery-driver',
       'Register a new delivery driver',
@@ -200,43 +207,44 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
   }
 
   if (ctx.hasPermission('operations:update')) {
-    server.tool(
-      'update-delivery-driver',
-      'Update a delivery driver record (details, active flag). Availability is derived by the server.',
-      {
-        driverId: z.string().describe('The driver UUID'),
-        name: z.string().optional().describe('Driver full name'),
-        phone: z.string().optional().describe('Driver phone number'),
-        vehicleType: z
-          .string()
-          .optional()
-          .describe('Vehicle type, e.g. bike, scooter, car'),
-        isActive: z
-          .boolean()
-          .optional()
-          .describe('Whether the driver is active'),
-      },
-      async (params) => {
-        const result = await ctx.deliveryService.updateDriver(
-          ctx.businessId,
-          params.driverId,
-          {
-            name: params.name,
-            phone: params.phone,
-            vehicleType: params.vehicleType,
-            isActive: params.isActive,
-          },
-        );
-        await ctx.audit(
-          'delivery_driver.update',
-          'delivery_driver',
-          params.driverId,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    if (managesDelivery)
+      server.tool(
+        'update-delivery-driver',
+        'Update a delivery driver record (details, active flag). Availability is derived by the server.',
+        {
+          driverId: z.string().describe('The driver UUID'),
+          name: z.string().optional().describe('Driver full name'),
+          phone: z.string().optional().describe('Driver phone number'),
+          vehicleType: z
+            .string()
+            .optional()
+            .describe('Vehicle type, e.g. bike, scooter, car'),
+          isActive: z
+            .boolean()
+            .optional()
+            .describe('Whether the driver is active'),
+        },
+        async (params) => {
+          const result = await ctx.deliveryService.updateDriver(
+            ctx.businessId,
+            params.driverId,
+            {
+              name: params.name,
+              phone: params.phone,
+              vehicleType: params.vehicleType,
+              isActive: params.isActive,
+            },
+          );
+          await ctx.audit(
+            'delivery_driver.update',
+            'delivery_driver',
+            params.driverId,
+          );
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
 
     server.tool(
       'update-delivery-status',
@@ -264,53 +272,61 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'update-delivery-zone',
-      'Update a delivery zone (name, polygon, fees, ETA, or active flag)',
-      {
-        zoneId: z.string().describe('The delivery zone UUID'),
-        name: z.string().optional().describe('Zone name'),
-        polygon: z
-          .array(z.tuple([z.number(), z.number()]))
-          .optional()
-          .describe(
-            'Array of [lat, lng] coordinate pairs forming the zone boundary (3–200 points, not crossing itself)',
-          ),
-        deliveryFee: z
-          .number()
-          .min(0)
-          .optional()
-          .describe('Delivery fee for this zone'),
-        minOrderAmount: z
-          .number()
-          .min(0)
-          .optional()
-          .describe('Minimum order amount required for this zone'),
-        estimatedMinutes: z
-          .number()
-          .min(1)
-          .optional()
-          .describe('Estimated delivery time in minutes'),
-        isActive: z.boolean().optional().describe('Whether the zone is active'),
-      },
-      async (params) => {
-        const result = await ctx.deliveryZoneService.updateZone(
-          ctx.businessId,
-          params.zoneId,
-          {
-            name: params.name,
-            polygon: params.polygon as [number, number][] | undefined,
-            deliveryFee: params.deliveryFee,
-            minOrderAmount: params.minOrderAmount,
-            estimatedMinutes: params.estimatedMinutes,
-            isActive: params.isActive,
-          },
-        );
-        await ctx.audit('delivery_zone.update', 'delivery_zone', params.zoneId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    if (managesDelivery)
+      server.tool(
+        'update-delivery-zone',
+        'Update a delivery zone (name, polygon, fees, ETA, or active flag)',
+        {
+          zoneId: z.string().describe('The delivery zone UUID'),
+          name: z.string().optional().describe('Zone name'),
+          polygon: z
+            .array(z.tuple([z.number(), z.number()]))
+            .optional()
+            .describe(
+              'Array of [lat, lng] coordinate pairs forming the zone boundary (3–200 points, not crossing itself)',
+            ),
+          deliveryFee: z
+            .number()
+            .min(0)
+            .optional()
+            .describe('Delivery fee for this zone'),
+          minOrderAmount: z
+            .number()
+            .min(0)
+            .optional()
+            .describe('Minimum order amount required for this zone'),
+          estimatedMinutes: z
+            .number()
+            .min(1)
+            .optional()
+            .describe('Estimated delivery time in minutes'),
+          isActive: z
+            .boolean()
+            .optional()
+            .describe('Whether the zone is active'),
+        },
+        async (params) => {
+          const result = await ctx.deliveryZoneService.updateZone(
+            ctx.businessId,
+            params.zoneId,
+            {
+              name: params.name,
+              polygon: params.polygon as [number, number][] | undefined,
+              deliveryFee: params.deliveryFee,
+              minOrderAmount: params.minOrderAmount,
+              estimatedMinutes: params.estimatedMinutes,
+              isActive: params.isActive,
+            },
+          );
+          await ctx.audit(
+            'delivery_zone.update',
+            'delivery_zone',
+            params.zoneId,
+          );
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
   }
 }

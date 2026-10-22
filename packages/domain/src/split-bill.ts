@@ -18,6 +18,7 @@
  * left of each component, so the shares always add up to the order's
  * figures, and its total must equal the balance due.
  */
+import { DELIVERY_FEE_TAX_LINE_ID } from './pricing-order-pricing';
 
 export const SPLIT_MODES = ["equal", "items"] as const;
 export type SplitMode = (typeof SPLIT_MODES)[number];
@@ -447,6 +448,12 @@ function itemShare(
       tax.set(name, (amount * taxable) / taxableAll);
   }
   const fraction = subtotalAll > 0 ? subtotal / subtotalAll : 0;
+  // CX5: the delivery fee's GST travels with the fee (same fraction).
+  const feeComps = taxItems.get(DELIVERY_FEE_TAX_LINE_ID);
+  if (feeComps) {
+    for (const c of feeComps)
+      tax.set(c.name, (tax.get(c.name) ?? 0) + num(c.amount) * fraction);
+  }
   return {
     ok: true,
     share: build({

@@ -19,12 +19,12 @@ import {
   TERMINAL_DELIVERY_STATUSES,
   VEHICLE_TYPES,
   canMoveDelivery,
+  normalizeDriverPhone,
   isTerminalDeliveryStatus,
   type DeliveryUpdateReason,
 } from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { guestOrigin } from 'src/lib/common/utils/frontend-url.util';
-import { normalizePhone } from 'src/lib/common/utils/phone.util';
 import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -59,7 +59,6 @@ const RIDER_CONTACT_STATUSES = ['assigned', 'picked_up', 'in_transit'];
 /** How many finished deliveries the board's "Done" column carries. */
 const RECENT_LIMIT = 30;
 
-
 /** The columns a delivery's end writes (BE-DLV-08, plan §14.2). */
 function endColumns(
   now: Date,
@@ -74,7 +73,8 @@ function endColumns(
     riderLocatedAt: null,
     // A rider link keeps working a short while after the end, never longer.
     ...(riderTokenExpiresAt && {
-      riderTokenExpiresAt: riderTokenExpiresAt < grace ? riderTokenExpiresAt : grace,
+      riderTokenExpiresAt:
+        riderTokenExpiresAt < grace ? riderTokenExpiresAt : grace,
     }),
   };
 }
@@ -118,7 +118,9 @@ export class DeliveryService {
   }
 
   private static driverPhone(input: string): string {
-    const phone = normalizePhone(input);
+    // A rider's mobile (the web's form uses the same rule): Indian local
+    // input becomes +91…, an international number keeps its code.
+    const phone = normalizeDriverPhone(input);
     if (!phone) {
       throw new BadRequestException({
         code: 'DRIVER_PHONE_INVALID',
@@ -434,7 +436,9 @@ export class DeliveryService {
             orderId: delivery.orderId,
             fromDriverId: oldDriverId,
             toDriverId: driverId,
-            ...(reason?.trim() && { reason: scrubContactDetails(reason.trim()) }),
+            ...(reason?.trim() && {
+              reason: scrubContactDetails(reason.trim()),
+            }),
           } as object,
         },
       });
@@ -607,7 +611,9 @@ export class DeliveryService {
     now: Date = new Date(),
   ): Promise<{ url: string; expiresAt: string }> {
     const token = crypto.randomBytes(16).toString('base64url');
-    const expiresAt = new Date(now.getTime() + RIDER_LINK_MAX_HOURS * 3_600_000);
+    const expiresAt = new Date(
+      now.getTime() + RIDER_LINK_MAX_HOURS * 3_600_000,
+    );
     const row = await this.prisma.delivery.findFirst({
       where: { id: deliveryId, restaurantId: businessId },
       select: { id: true, orderId: true },
@@ -655,7 +661,11 @@ export class DeliveryService {
 
   // ==================== Board (BE-DLV-12) ====================
 
-  private boardRows(businessId: string, where: Record<string, unknown>, take?: number) {
+  private boardRows(
+    businessId: string,
+    where: Record<string, unknown>,
+    take?: number,
+  ) {
     return this.prisma.delivery.findMany({
       where: { restaurantId: businessId, ...where },
       select: {
@@ -870,7 +880,7 @@ export class DeliveryService {
     assertBusinessPubliclyUsable(business.status);
 
     const expiresAt = trackingExpiresAt(delivery);
-    if (expiresAt && now.getTime() > expiresAt.getTime()) {
+    if (expiresAt && now.getTime() >= expiresAt.getTime()) {
       throw new GoneException({
         code: 'TRACKING_EXPIRED',
         message: 'This delivery link has expired.',

@@ -72,6 +72,11 @@ describe('redactCustomerCopies', () => {
         customerName: 'Erased customer',
         customerPhone: 'REDACTED',
         customerAddress: 'REDACTED',
+        // CX5: the exact pin, notes and failed reason go with them.
+        latitude: null,
+        longitude: null,
+        notes: null,
+        failedReason: null,
       },
     });
     expect(argsOf(tx.receiptDelivery.updateMany)).toEqual({

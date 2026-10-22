@@ -789,6 +789,8 @@
       // what it was priced with.
       ...order.source !== "server" && { orderType: order.orderType },
       ...prior && "deliveryFee" in prior && typeof prior.deliveryFee === "number" ? { deliveryFee: prior.deliveryFee } : {},
+      // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
+      ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
       tax: prior?.taxContext ?? ctx.tax
     });
     return settle({ ...order, pricing });
@@ -1140,6 +1142,10 @@
       taxRate: num(p.taxRate),
       taxAmount: num(p.taxAmount),
       ...typeof p.deliveryFee === "number" && p.deliveryFee > 0 && { deliveryFee: p.deliveryFee },
+      // CX5: GST on the delivery fee (plan §4.13), so a re-price keeps it.
+      ...p.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+      ...typeof p.deliveryFeeTax === "number" && { deliveryFeeTax: p.deliveryFeeTax },
+      ...typeof p.deliveryFeeTaxRate === "number" && { deliveryFeeTaxRate: p.deliveryFeeTaxRate },
       total: num(p.total),
       taxContext
     };
@@ -1346,7 +1352,14 @@
       const fresh = payloadLines(p).filter((i) => i.id && !known.has(i.id));
       const items = [...order.items, ...fresh];
       const live = items.filter((i) => i.status !== "cancelled");
-      const pricing = priceOrder({ lines: toPricingLines(live), tax: order.pricing?.taxContext ?? tax });
+      const prior = order.pricing;
+      const pricing = priceOrder({
+        lines: toPricingLines(live),
+        // The delivery fee (and its GST, CX5) the order was priced with.
+        ...typeof prior?.deliveryFee === "number" && prior.deliveryFee > 0 && { deliveryFee: prior.deliveryFee },
+        ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+        tax: prior?.taxContext ?? tax
+      });
       const balanceDue = round23(Math.max(0, pricing.total - order.amountPaid));
       return {
         ...state,

@@ -254,6 +254,8 @@ function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
     ...(prior && 'deliveryFee' in prior && typeof prior.deliveryFee === 'number'
       ? { deliveryFee: prior.deliveryFee }
       : {}),
+    // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
+    ...(prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
     tax: prior?.taxContext ?? ctx.tax,
   });
   return settle({ ...order, pricing });
@@ -736,6 +738,10 @@ function pickPricing(v: unknown): PricedOrder | null {
     taxRate: num(p.taxRate),
     taxAmount: num(p.taxAmount),
     ...(typeof p.deliveryFee === 'number' && p.deliveryFee > 0 && { deliveryFee: p.deliveryFee }),
+    // CX5: GST on the delivery fee (plan §4.13), so a re-price keeps it.
+    ...(p.deliveryFeeTaxed === true && { deliveryFeeTaxed: true as const }),
+    ...(typeof p.deliveryFeeTax === 'number' && { deliveryFeeTax: p.deliveryFeeTax }),
+    ...(typeof p.deliveryFeeTaxRate === 'number' && { deliveryFeeTaxRate: p.deliveryFeeTaxRate }),
     total: num(p.total),
     taxContext,
   } as PricedOrder;

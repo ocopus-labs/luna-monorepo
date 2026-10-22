@@ -192,7 +192,9 @@ export class BusinessOffboardingService {
     await tx.$executeRaw`UPDATE "orders" SET "delivery_notes" = NULL, "feedback" = NULL
       WHERE "restaurant_id" = ${id} AND ("delivery_notes" IS NOT NULL OR "feedback" IS NOT NULL)`;
     await tx.$executeRaw`UPDATE "deliveries" SET "latitude" = NULL, "longitude" = NULL, "notes" = NULL,
-      "customer_name" = NULL, "customer_phone" = 'REDACTED', "customer_address" = 'REDACTED'
+      "customer_name" = NULL, "customer_phone" = 'REDACTED', "customer_address" = 'REDACTED',
+      "failed_reason" = NULL, "rider_lat" = NULL, "rider_lng" = NULL, "rider_located_at" = NULL,
+      "rider_token" = NULL, "rider_token_expires_at" = NULL
       WHERE "restaurant_id" = ${id}`;
     await tx.$executeRaw`UPDATE "receipt_deliveries" SET "recipient" = 'REDACTED'
       WHERE "restaurant_id" = ${id} AND "recipient" <> 'REDACTED'`;

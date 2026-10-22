@@ -74,6 +74,7 @@ import {
   resolveCartItems,
 } from './customer-cart-pricing';
 import {
+  PAY_AT_DOOR_METHODS,
   belowMinimumBlocker,
   codRefusalError,
   deliveryBlockerFrom,
@@ -150,7 +151,9 @@ export function hasVerifiedPhone(
 ): boolean {
   if (!endCustomer || endCustomer.phoneNumberVerified !== true) return false;
   const own = normalizePhone(
-    typeof endCustomer.phoneNumber === 'string' ? endCustomer.phoneNumber : null,
+    typeof endCustomer.phoneNumber === 'string'
+      ? endCustomer.phoneNumber
+      : null,
   );
   if (!own) return false;
   return checkoutPhone === null || normalizePhone(checkoutPhone) === own;
@@ -197,9 +200,7 @@ export function mergeDeliverySettings(
             },
           });
         }
-        next.windows = (
-          checked as { hours: Record<string, unknown> }
-        ).hours;
+        next.windows = (checked as { hours: Record<string, unknown> }).hours;
       }
     } else {
       next[key] = value;
@@ -1030,7 +1031,7 @@ export class OnlineOrderService {
     // CX5: cash on delivery / pickup rules (plan §4.12), on the server's
     // total. The first-order count runs only when that rule can refuse.
     const firstOrderMatters =
-      dto.paymentMethod === 'cash' &&
+      PAY_AT_DOOR_METHODS.includes(dto.paymentMethod) &&
       dto.orderType === 'delivery' &&
       deliveryRules.firstOrderPrepaid;
     const codError = codRefusalError(deliveryRules, dto.paymentMethod, {
@@ -1039,7 +1040,7 @@ export class OnlineOrderService {
       verifiedPhone: hasVerifiedPhone(endCustomer, dto.customerPhone),
       isFirstOrder: firstOrderMatters
         ? (await this.prisma.order.count({
-            where: OnlineOrderService.priorOrdersWhere(
+            where: OnlineOrderService.settledOrdersWhere(
               restaurant.id,
               customer.id,
             ),
@@ -1361,18 +1362,26 @@ export class OnlineOrderService {
         timezone: true,
         address: true,
         currency: true,
+        enabledFeatures: true,
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
     const onlineConfig = this.getOnlineOrderingConfig(
       restaurant.settings as Record<string, unknown>,
     );
+    // Delivery rides the `delivery` feature (plan §4.21), like the trackers.
+    if (!restaurant.enabledFeatures?.includes('delivery')) {
+      onlineConfig.acceptsDelivery = false;
+    }
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
     const rules = deliverySettingsFrom(onlineConfig);
     const outlet = storefrontMapPoint(restaurant.address);
+    // To 0.1 km: enough for "Pickup is 2.4 km away", too coarse to place
+    // the outlet's pin by triangulation when its address is hidden.
     const pickupDistanceKm = outlet
-      ? Math.round(haversineKm([outlet.lat, outlet.lng], [dto.lat, dto.lng]) * 100) /
-        100
+      ? Math.round(
+          haversineKm([outlet.lat, outlet.lng], [dto.lat, dto.lng]) * 10,
+        ) / 10
       : null;
     const base = {
       currency: restaurant.currency || 'INR',
@@ -1435,7 +1444,11 @@ export class OnlineOrderService {
       charge.source === 'zone'
         ? { kind: 'zone' as const, id: charge.zoneId, name: charge.zoneName }
         : charge.source === 'band'
-          ? { kind: 'band' as const, id: charge.bandId, maxKm: charge.bandMaxKm }
+          ? {
+              kind: 'band' as const,
+              id: charge.bandId,
+              maxKm: charge.bandMaxKm,
+            }
           : null;
     if (closed) {
       return refused(closed.code, closed.message, {
@@ -1634,7 +1647,7 @@ export class OnlineOrderService {
       verifiedPhone: hasVerifiedPhone(endCustomer, null),
       isFirstOrder:
         dto.orderType === 'delivery' && deliveryRules.firstOrderPrepaid
-          ? await this.isFirstOrderFor(restaurant.id, signedInId)
+          ? await this.isFirstSettledOrderFor(restaurant.id, signedInId)
           : undefined,
     });
     const eta =
@@ -1660,7 +1673,10 @@ export class OnlineOrderService {
             source: delivery.source,
             bandId: delivery.bandId,
             bandMaxKm: delivery.bandMaxKm,
-            distanceKm: delivery.distanceKm,
+            distanceKm:
+              delivery.distanceKm !== null
+                ? Math.round(delivery.distanceKm * 10) / 10
+                : null,
             // The matched fee before any waiver; the charged one (and its
             // GST) is `pricing.deliveryFee` / `pricing.deliveryFeeTax`.
             fee: delivery.fee,
@@ -1696,6 +1712,41 @@ export class OnlineOrderService {
    * keyed on the per-restaurant Customer linked to the end customer; unknown
    * (undefined) for guests, whose phone isn't known until checkout.
    */
+  /**
+   * CX5 (plan §4.12): "first order must be prepaid" counts only orders the
+   * guest actually paid or received, so an abandoned unpaid order doesn't
+   * unlock cash on delivery. (Coupons' first-order rule keeps
+   * `priorOrdersWhere`.)
+   */
+  static settledOrdersWhere(
+    restaurantId: string,
+    customerId: string,
+  ): Prisma.OrderWhereInput {
+    return {
+      restaurantId,
+      customerId,
+      deletedAt: null,
+      OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+    };
+  }
+
+  /** The quote's view of {@link settledOrdersWhere} for a signed-in guest. */
+  private async isFirstSettledOrderFor(
+    restaurantId: string,
+    endCustomerId: string | undefined,
+  ): Promise<boolean | undefined> {
+    if (!endCustomerId) return undefined;
+    const linked = await this.prisma.customer.findFirst({
+      where: { restaurantId, endCustomerId },
+      select: { id: true },
+    });
+    if (!linked) return true;
+    const settled = await this.prisma.order.count({
+      where: OnlineOrderService.settledOrdersWhere(restaurantId, linked.id),
+    });
+    return settled === 0;
+  }
+
   private async isFirstOrderFor(
     restaurantId: string,
     endCustomerId: string | undefined,
@@ -1829,7 +1880,10 @@ export class OnlineOrderService {
           ...dto,
           // CX5: delivery rules merge key by key over what is stored.
           ...(dto.delivery && {
-            delivery: mergeDeliverySettings(storedOnline.delivery, dto.delivery),
+            delivery: mergeDeliverySettings(
+              storedOnline.delivery,
+              dto.delivery,
+            ),
           }),
         };
         assertOnlineOrderingConfig(newOnlineConfig, readiness);

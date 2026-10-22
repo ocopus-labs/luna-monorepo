@@ -3741,6 +3741,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** BE-DLV-12: the dispatch board (open + the last 12 hours' finished). */
         get: operations["DeliveryController_getActiveDeliveries"];
         put?: never;
         post?: never;
@@ -3760,6 +3761,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DeliveryController_assignDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/delivery/bands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeliveryController_getBands"];
+        /** The whole list, nearest first (≤ 6); MANAGER+. */
+        put: operations["DeliveryController_replaceBands"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3828,6 +3846,43 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["DeliveryController_updateZone"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/delivery/{id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** BE-DLV-03: another driver for an assigned or picked-up delivery. */
+        post: operations["DeliveryController_reassignDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/delivery/{id}/rider-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan §12.3: the rider link for this delivery (`/r/<token>` on the guest
+         *     host). Each call rotates the token; the URL is only in this response.
+         */
+        post: operations["DeliveryController_issueRiderLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/delivery/{id}/status": {
@@ -10041,6 +10096,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/business/{slug}/delivery/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * CX5 (plan §12.2): can this pin get a delivery, for how much and when
+         *     (the address sheet's live check). Writes nothing; never echoes the pin.
+         *     5 / 2 s per guest device, 30 / min per IP.
+         */
+        post: operations["OnlineOrderController_checkDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/business/{slug}/home": {
         parameters: {
             query?: never;
@@ -14464,6 +14540,12 @@ export interface components {
             customerId?: string;
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
             /**
+             * @description BE-DLV-07: a manager's delivery fee (MANAGER+, else 403
+             *     DELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an
+             *     out-of-area, unpinned or below-minimum delivery through; audited.
+             */
+            deliveryFeeOverride?: components["schemas"]["DeliveryFeeOverrideDto"];
+            /**
              * @description Delivery orders: the customer's map pin. With delivery zones set up it is
              *     required, must fall in a zone, and the zone's fee is charged (BE-24).
              */
@@ -14913,9 +14995,9 @@ export interface components {
             tableNumber: string;
         };
         CreateZoneDto: {
-            deliveryFee: number;
+            deliveryFee: string;
             estimatedMinutes: number;
-            minOrderAmount: number;
+            minOrderAmount: string;
             name: string;
             polygon: string[];
         };
@@ -15360,6 +15442,99 @@ export interface components {
              */
             deletionScheduledFor: string | null;
             message: string;
+        };
+        DeliveryBandInputDto: {
+            extraMinutes: number;
+            fee: string;
+            /**
+             * Format: uuid
+             * @description Keep the id of a band being edited; omit for a new one.
+             */
+            id?: string;
+            maxKm: number;
+            minOrder: string;
+        };
+        DeliveryBoardBandDto: {
+            id: string;
+            maxKm: number;
+        };
+        DeliveryBoardDriverDto: {
+            id: string;
+            name: string;
+            phone: string;
+            vehicleType: string | null;
+        };
+        DeliveryBoardItemDto: {
+            assignedAt: string | null;
+            band: components["schemas"]["DeliveryBoardBandDto"] | null;
+            createdAt: string;
+            customerAddress: string;
+            customerName: string | null;
+            customerPhone: string | null;
+            deliveredAt: string | null;
+            deliveryFee: string;
+            driver: components["schemas"]["DeliveryBoardDriverDto"] | null;
+            endedAt: string | null;
+            estimatedMinutes: number | null;
+            etaFrom: string | null;
+            etaTo: string | null;
+            failedReason: string | null;
+            feeTax: string;
+            id: string;
+            location: components["schemas"]["DeliveryBoardPointDto"] | null;
+            notes: string | null;
+            order: components["schemas"]["DeliveryBoardOrderDto"];
+            orderId: string;
+            pickedUpAt: string | null;
+            riderLinkActive: boolean;
+            riderLinkExpiresAt: string | null;
+            /** @description The rider's latest shared point (staff see it whenever it is set). */
+            riderLocation: components["schemas"]["DeliveryBoardRiderPointDto"] | null;
+            status: string;
+            trackingExpiresAt: string | null;
+            /** @description Null once the public link expired (hide "Copy tracking link"). */
+            trackingToken: string | null;
+            zone: components["schemas"]["DeliveryBoardZoneDto"] | null;
+        };
+        DeliveryBoardOrderDto: {
+            /** @description Still to collect (decimal string); the rider's cash on delivery. */
+            balanceDue: string;
+            createdAt: string;
+            dailyNumber: number | null;
+            id: string;
+            orderNumber: string;
+            orderType: string;
+            paymentStatus: string;
+            status: string;
+        };
+        DeliveryBoardPointDto: {
+            lat: number;
+            lng: number;
+        };
+        DeliveryBoardResponseDto: {
+            /** @description Pending, assigned, picked up and on the way, newest first. */
+            deliveries: components["schemas"]["DeliveryBoardItemDto"][];
+            /** @description Ended in the last 12 hours (≤ 30), newest first. */
+            recent: components["schemas"]["DeliveryBoardItemDto"][];
+        };
+        DeliveryBoardRiderPointDto: {
+            at: string;
+            lat: number;
+            lng: number;
+        };
+        DeliveryBoardZoneDto: {
+            id: string;
+            name: string;
+        };
+        DeliveryCheckDto: {
+            lat: number;
+            lng: number;
+            /** @description The cart's items subtotal, to say "Add ₹60 for delivery". */
+            subtotal?: number;
+        };
+        DeliveryFeeOverrideDto: {
+            amount: number;
+            reason: string;
         };
         DeliveryLocationDto: {
             lat: number;
@@ -17844,6 +18019,28 @@ export interface components {
             isComplete: boolean;
             state: components["schemas"]["OnboardingStateDto"];
         };
+        OnlineDeliveryCodForDto: {
+            delivery?: boolean;
+            takeaway?: boolean;
+        };
+        OnlineDeliverySettingsDto: {
+            /** @description Cash on delivery only up to this total; null = no cap (default ₹2,000). */
+            codCap?: number | null;
+            codFor?: components["schemas"]["OnlineDeliveryCodForDto"];
+            codNeedsVerifiedPhone?: boolean;
+            firstOrderPrepaid?: boolean;
+            /** @description Free delivery when the items after coupon reach this; null = never. */
+            freeAbove?: number | null;
+            liveLocation?: boolean;
+            riderSms?: boolean;
+            /**
+             * @description Delivery hours in the business-hours shape (`{ Monday: { open, close,
+             *     isClosed? }, … }`, outlet timezone); null = the business hours.
+             */
+            windows?: {
+                [key: string]: unknown;
+            } | null;
+        };
         OnlineOrderCheckoutDto: {
             couponCode?: string;
             customerEmail?: string;
@@ -19510,6 +19707,12 @@ export interface components {
             couponCode?: string;
             customerId?: string;
             /**
+             * @description BE-DLV-07: a manager's delivery fee (MANAGER+, else 403
+             *     DELIVERY_FEE_OVERRIDE_FORBIDDEN). Replaces the zone/band fee and lets an
+             *     out-of-area, unpinned or below-minimum delivery through; audited.
+             */
+            deliveryFeeOverride?: components["schemas"]["DeliveryFeeOverrideDto"];
+            /**
              * @description Delivery orders: the customer's map pin. With delivery zones set up it is
              *     required, must fall in a zone, and the zone's fee is added (BE-24).
              */
@@ -19604,6 +19807,10 @@ export interface components {
         RazorpayPrefillDto: {
             email: string;
             name: string;
+        };
+        ReassignDeliveryDto: {
+            driverId: string;
+            reason?: string;
         };
         RecallOrderDto: {
             reason?: string;
@@ -19961,6 +20168,9 @@ export interface components {
         ReorderCategoriesDto: {
             categoryIds: string[];
         };
+        ReplaceDeliveryBandsDto: {
+            bands: components["schemas"]["DeliveryBandInputDto"][];
+        };
         ReportCategoryRowDto: {
             categoryId: string | null;
             name: string;
@@ -20237,6 +20447,11 @@ export interface components {
             date: string;
             orders: number;
             revenue: number;
+        };
+        RiderLinkResponseDto: {
+            expiresAt: string;
+            /** @description Shown once: a new share rotates the token. */
+            url: string;
         };
         RosterEntryDto: {
             businessUser: components["schemas"]["ScheduleMemberDto"];
@@ -22389,6 +22604,8 @@ export interface components {
             sendAt: string;
         };
         UpdateDeliveryStatusDto: {
+            /** @description Optional with `failed` (D6): audited, never shown to the guest. */
+            reason?: string;
             status: string;
         };
         UpdateDeviceDto: {
@@ -22400,7 +22617,6 @@ export interface components {
             isActive?: boolean;
             name?: string;
             phone?: string;
-            status?: string;
             vehicleType?: string;
         };
         UpdateExpenseCategoryDto: {
@@ -22729,6 +22945,8 @@ export interface components {
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
+            /** @description CX5: the delivery rules (partial; merged over what is stored). */
+            delivery?: components["schemas"]["OnlineDeliverySettingsDto"];
             enabled?: boolean;
             estimatedPrepTime?: number;
             /**
@@ -29576,7 +29794,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeliveryBoardResponseDto"];
+                };
             };
         };
     };
@@ -29603,10 +29823,52 @@ export interface operations {
             };
         };
     };
+    DeliveryController_getBands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeliveryController_replaceBands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceDeliveryBandsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DeliveryController_getDrivers: {
         parameters: {
-            query: {
-                status: string;
+            query?: {
+                status?: string;
             };
             header?: never;
             path: {
@@ -29734,6 +29996,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DeliveryController_reassignDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignDeliveryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeliveryController_issueRiderLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderLinkResponseDto"];
+                };
             };
         };
     };
@@ -39201,8 +39509,8 @@ export interface operations {
         parameters: {
             query: {
                 businessId: string;
-                lat: string;
-                lng: string;
+                lat: number;
+                lng: number;
             };
             header?: never;
             path?: never;
@@ -40327,6 +40635,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivacyRequestVerifiedDto"];
+                };
+            };
+        };
+    };
+    OnlineOrderController_checkDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

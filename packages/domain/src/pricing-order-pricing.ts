@@ -115,6 +115,8 @@ export interface PricedOrder {
   /** Effective rate on the taxable value (display only). */
   taxRate: number;
   taxAmount: number;
+  /** The delivery fee charged (absent when none). */
+  deliveryFee?: number;
   total: number;
   taxBreakdown?: TaxBreakdown;
   taxContext: TaxContext;

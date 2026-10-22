@@ -95,7 +95,10 @@ import {
   settingsVersionOf,
 } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
-import { guestRiderLocation, trackingExpiresAt } from 'src/modules/delivery/delivery-tracking-rules';
+import {
+  guestRiderLocation,
+  trackingExpiresAt,
+} from 'src/modules/delivery/delivery-tracking-rules';
 import {
   applyCartTax,
   cartServiceCharge,

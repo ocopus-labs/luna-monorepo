@@ -194,16 +194,22 @@ const COD_ERROR_BODIES = {
 } as const satisfies Record<keyof typeof COD_REFUSAL_CODES, { code: string }>;
 
 /**
+ * Methods paid at the door or counter, unpaid when the order is placed:
+ * cash and a card on delivery / pickup. The COD rules cover all of them.
+ */
+export const PAY_AT_DOOR_METHODS: readonly string[] = ['cash', 'card'];
+
+/**
  * The COD refusal for an order as a coded 400 (plan §4.12), or null. Only
- * for "pay on delivery / pickup" (`cash`); the business's own gateway is
- * never refused here.
+ * for "pay on delivery / pickup" ({@link PAY_AT_DOOR_METHODS}); the
+ * business's own gateway is never refused here.
  */
 export function codRefusalError(
   settings: DeliverySettings,
   paymentMethod: string,
   input: CodCheckInput,
 ): BadRequestException | null {
-  if (paymentMethod !== 'cash') return null;
+  if (!PAY_AT_DOOR_METHODS.includes(paymentMethod)) return null;
   const refusal = codRefusal(settings, input);
   if (!refusal) return null;
   return new BadRequestException({

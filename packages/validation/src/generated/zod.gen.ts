@@ -2356,7 +2356,7 @@ export const zCreateCouponDto = z.object({
 
 export const zCreateDriverDto = z.object({
     name: z.string(),
-    phone: z.string(),
+    phone: z.string().max(32),
     vehicleType: z.string().optional()
 });
 
@@ -2718,9 +2718,9 @@ export const zCreateSupplierDto = z.object({
 });
 
 export const zCreateZoneDto = z.object({
-    deliveryFee: z.number().gte(0),
+    deliveryFee: z.string(),
     estimatedMinutes: z.number().gte(1),
-    minOrderAmount: z.number().gte(0),
+    minOrderAmount: z.string(),
     name: z.string(),
     polygon: z.array(z.string())
 });
@@ -3090,6 +3090,100 @@ export const zDeletionStatusResponseDto = z.object({
     deletionRequestedAt: z.iso.datetime().nullable(),
     deletionScheduledFor: z.iso.datetime().nullable(),
     message: z.string()
+});
+
+export const zDeliveryBandInputDto = z.object({
+    extraMinutes: z.number().gte(0),
+    fee: z.string(),
+    id: z.uuid().optional(),
+    maxKm: z.number().gte(0.01).lte(50),
+    minOrder: z.string()
+});
+
+export const zDeliveryBoardBandDto = z.object({
+    id: z.string(),
+    maxKm: z.number()
+});
+
+export const zDeliveryBoardDriverDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    phone: z.string(),
+    vehicleType: z.string().nullable()
+});
+
+export const zDeliveryBoardOrderDto = z.object({
+    balanceDue: z.string(),
+    createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
+    id: z.string(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    paymentStatus: z.string(),
+    status: z.string()
+});
+
+export const zDeliveryBoardPointDto = z.object({
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zDeliveryBoardRiderPointDto = z.object({
+    at: z.string(),
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zDeliveryBoardZoneDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zDeliveryBoardItemDto = z.object({
+    assignedAt: z.string().nullable(),
+    band: zDeliveryBoardBandDto.nullable(),
+    createdAt: z.string(),
+    customerAddress: z.string(),
+    customerName: z.string().nullable(),
+    customerPhone: z.string().nullable(),
+    deliveredAt: z.string().nullable(),
+    deliveryFee: z.string(),
+    driver: zDeliveryBoardDriverDto.nullable(),
+    endedAt: z.string().nullable(),
+    estimatedMinutes: z.number().nullable(),
+    etaFrom: z.string().nullable(),
+    etaTo: z.string().nullable(),
+    failedReason: z.string().nullable(),
+    feeTax: z.string(),
+    id: z.string(),
+    location: zDeliveryBoardPointDto.nullable(),
+    notes: z.string().nullable(),
+    order: zDeliveryBoardOrderDto,
+    orderId: z.string(),
+    pickedUpAt: z.string().nullable(),
+    riderLinkActive: z.boolean(),
+    riderLinkExpiresAt: z.string().nullable(),
+    riderLocation: zDeliveryBoardRiderPointDto.nullable(),
+    status: z.string(),
+    trackingExpiresAt: z.string().nullable(),
+    trackingToken: z.string().nullable(),
+    zone: zDeliveryBoardZoneDto.nullable()
+});
+
+export const zDeliveryBoardResponseDto = z.object({
+    deliveries: z.array(zDeliveryBoardItemDto),
+    recent: z.array(zDeliveryBoardItemDto)
+});
+
+export const zDeliveryCheckDto = z.object({
+    lat: z.number(),
+    lng: z.number(),
+    subtotal: z.number().gte(0).lte(10000000).optional()
+});
+
+export const zDeliveryFeeOverrideDto = z.object({
+    amount: z.number().gte(0).lte(100000),
+    reason: z.string().min(1).max(200)
 });
 
 export const zDeliveryLocationDto = z.object({
@@ -5452,6 +5546,22 @@ export const zOnboardingStatusDto = z.object({
     state: zOnboardingStateDto
 });
 
+export const zOnlineDeliveryCodForDto = z.object({
+    delivery: z.boolean().optional(),
+    takeaway: z.boolean().optional()
+});
+
+export const zOnlineDeliverySettingsDto = z.object({
+    codCap: z.number().gte(0).lte(1000000).nullish(),
+    codFor: zOnlineDeliveryCodForDto.optional(),
+    codNeedsVerifiedPhone: z.boolean().optional(),
+    firstOrderPrepaid: z.boolean().optional(),
+    freeAbove: z.number().gte(0).lte(1000000).nullish(),
+    liveLocation: z.boolean().optional(),
+    riderSms: z.boolean().optional(),
+    windows: z.record(z.string(), z.unknown()).nullish()
+});
+
 export const zOnlineOrderItemDto = z.object({
     basePrice: z.number().gte(0).lte(100000),
     menuItemId: z.string(),
@@ -5661,6 +5771,7 @@ export const zCreateOrderDto = z.object({
     couponCode: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     customerId: z.string().optional(),
     customerInfo: zOrderCustomerInfoDto.optional(),
+    deliveryFeeOverride: zDeliveryFeeOverrideDto.optional(),
     deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().gte(0).lte(1440).optional(),
@@ -7196,6 +7307,7 @@ export const zQuoteOrderDto = z.object({
     ]).optional(),
     couponCode: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     customerId: z.string().optional(),
+    deliveryFeeOverride: zDeliveryFeeOverrideDto.optional(),
     deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
@@ -7325,6 +7437,11 @@ export const zBusinessCheckoutResponseDto = z.object({
         'fake'
     ]),
     razorpay: zRazorpayCheckoutSessionDto.nullable()
+});
+
+export const zReassignDeliveryDto = z.object({
+    driverId: z.string(),
+    reason: z.string().optional()
 });
 
 export const zRecallOrderDto = z.object({
@@ -7696,6 +7813,10 @@ export const zReorderCategoriesDto = z.object({
     categoryIds: z.array(z.string()).min(1).max(500)
 });
 
+export const zReplaceDeliveryBandsDto = z.object({
+    bands: z.array(zDeliveryBandInputDto).max(6)
+});
+
 export const zReportCategoryRowDto = z.object({
     categoryId: z.string().nullable(),
     name: z.string(),
@@ -8002,6 +8123,11 @@ export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
     revenue: z.number()
+});
+
+export const zRiderLinkResponseDto = z.object({
+    expiresAt: z.string(),
+    url: z.string()
 });
 
 export const zRouteCategoryDto = z.object({
@@ -10470,6 +10596,7 @@ export const zUpdateDailySummarySettingsDto = z.object({
 });
 
 export const zUpdateDeliveryStatusDto = z.object({
+    reason: z.string().optional(),
     status: z.string()
 });
 
@@ -10485,8 +10612,7 @@ export const zUpdateDeviceDto = z.object({
 export const zUpdateDriverDto = z.object({
     isActive: z.boolean().optional(),
     name: z.string().optional(),
-    phone: z.string().optional(),
-    status: z.string().optional(),
+    phone: z.string().max(32).optional(),
     vehicleType: z.string().optional()
 });
 
@@ -10794,6 +10920,7 @@ export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
     authEnabled: z.boolean().optional(),
+    delivery: zOnlineDeliverySettingsDto.optional(),
     enabled: z.boolean().optional(),
     estimatedPrepTime: z.number().gte(1).lte(300).optional(),
     expectedVersion: z.number().gte(0).optional(),
@@ -13608,9 +13735,21 @@ export const zDeliveryControllerGetActiveDeliveriesPath = z.object({
     businessId: z.string()
 });
 
+export const zDeliveryControllerGetActiveDeliveriesResponse = zDeliveryBoardResponseDto;
+
 export const zDeliveryControllerAssignDeliveryBody = zAssignDeliveryDto;
 
 export const zDeliveryControllerAssignDeliveryPath = z.object({
+    businessId: z.string()
+});
+
+export const zDeliveryControllerGetBandsPath = z.object({
+    businessId: z.string()
+});
+
+export const zDeliveryControllerReplaceBandsBody = zReplaceDeliveryBandsDto;
+
+export const zDeliveryControllerReplaceBandsPath = z.object({
     businessId: z.string()
 });
 
@@ -13619,7 +13758,7 @@ export const zDeliveryControllerGetDriversPath = z.object({
 });
 
 export const zDeliveryControllerGetDriversQuery = z.object({
-    status: z.string()
+    status: z.string().optional()
 });
 
 export const zDeliveryControllerCreateDriverBody = zCreateDriverDto;
@@ -13651,6 +13790,20 @@ export const zDeliveryControllerUpdateZonePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zDeliveryControllerReassignDeliveryBody = zReassignDeliveryDto;
+
+export const zDeliveryControllerReassignDeliveryPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zDeliveryControllerIssueRiderLinkPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zDeliveryControllerIssueRiderLinkResponse = zRiderLinkResponseDto;
 
 export const zDeliveryControllerUpdateDeliveryStatusBody = zUpdateDeliveryStatusDto;
 
@@ -16956,9 +17109,9 @@ export const zCustomerMeControllerRevokeSessionPath = z.object({
 });
 
 export const zDeliveryTrackingControllerCalculateFeeQuery = z.object({
-    businessId: z.string(),
-    lat: z.string(),
-    lng: z.string()
+    businessId: z.string().max(64),
+    lat: z.number(),
+    lng: z.number()
 });
 
 export const zDeliveryTrackingControllerCalculateFeeResponse = z.record(z.string(), z.unknown());
@@ -17233,6 +17386,14 @@ export const zPublicPrivacyRequestControllerVerifyPath = z.object({
 });
 
 export const zPublicPrivacyRequestControllerVerifyResponse = zPrivacyRequestVerifiedDto;
+
+export const zOnlineOrderControllerCheckDeliveryBody = zDeliveryCheckDto;
+
+export const zOnlineOrderControllerCheckDeliveryPath = z.object({
+    slug: z.string()
+});
+
+export const zOnlineOrderControllerCheckDeliveryResponse = z.record(z.string(), z.unknown());
 
 export const zGuestStorefrontControllerHomePath = z.object({
     slug: z.string()
