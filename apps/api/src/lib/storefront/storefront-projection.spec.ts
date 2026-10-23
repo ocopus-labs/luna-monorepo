@@ -1,4 +1,4 @@
-import { deriveAccentTokens } from '@ocopus/domain';
+import { deriveAccentTokens, STOREFRONT_PREVIEW_PLAN } from '@ocopus/domain';
 import {
   accentMemoForTests,
   memoAccentTokens,
@@ -33,7 +33,8 @@ describe('storefront projection (GC1)', () => {
         storefront: { theme: { accent: '#1e3a8a' }, social: { x: '@bistro' } },
       },
     };
-    expect(Object.keys(publicStorefront(business, 'online'))).toEqual([
+    const plan = STOREFRONT_PREVIEW_PLAN;
+    expect(Object.keys(publicStorefront(business, 'online', plan))).toEqual([
       'theme',
       'cover',
       'announcement',
@@ -49,15 +50,15 @@ describe('storefront projection (GC1)', () => {
       'configured',
       'languages',
     ]);
-    expect(Object.keys(trackerStorefront(business))).toEqual([
+    expect(Object.keys(trackerStorefront(business, plan))).toEqual([
       'theme',
       'social',
       'languages',
     ]);
-    expect(Object.keys(themeOnlyStorefront(business))).toEqual([
+    expect(Object.keys(themeOnlyStorefront(business, plan))).toEqual([
       'theme',
       'languages',
     ]);
-    expect(themeOnlyStorefront(business).theme.accent).not.toBeNull();
+    expect(themeOnlyStorefront(business, plan).theme.accent).not.toBeNull();
   });
 });

@@ -9,10 +9,21 @@ import {
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { PredictionService } from './prediction.service';
-import { BusinessRoles, HttpCacheTTL, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  HttpCacheTTL,
+  RequireBusinessFeature,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
+/**
+ * Forecasts, demand and reorder suggestions: `inventory-automation`
+ * (pricing v3 §3.11, PRO, plan-only). Every query is keyed on the route's
+ * `businessId`, which BusinessAccessGuard has checked against the caller.
+ */
 @Controller('business/:businessId/analytics/predictions')
+@RequireBusinessFeature('inventory-automation')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class PredictionController {
   private readonly logger = new Logger(PredictionController.name);

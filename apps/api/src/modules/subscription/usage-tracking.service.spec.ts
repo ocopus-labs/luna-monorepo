@@ -145,7 +145,8 @@ describe('UsageTrackingService devices (pricing v3 P2)', () => {
     });
     const res = await one.svc.checkDeviceLimit('biz-1');
     expect(res).toMatchObject({ allowed: false, current: 1, limit: 1 });
-    expect(res.message).toContain('1 device');
+    expect(res.message).toContain('1 paired device');
+    expect(res.message).toContain('includes 1');
   });
 
   it('Starter allows 3; Growth and up are unlimited', async () => {
@@ -168,7 +169,7 @@ describe('UsageTrackingService devices (pricing v3 P2)', () => {
     const { svc, prisma } = service({ rowPlan: plan('starter', -1), seats: 1 });
     await svc.checkDeviceLimit('biz-1');
     expect(prisma.device.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1', revokedAt: null },
+      where: { restaurantId: 'biz-1', kind: 'shared', revokedAt: null },
     });
     expect(prisma.businessFeatureGrant.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

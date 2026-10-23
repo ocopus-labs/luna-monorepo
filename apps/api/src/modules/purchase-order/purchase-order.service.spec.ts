@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // Purchasing on the money path (inventory-brief §5.7, §9.3 C, D14):
 // receiving tolerance (BE-INV-14), cost learning (BE-INV-15), receipts and
 // idempotency (BE-INV-01), cross-tenant ids (BE-INV-02), conditional
@@ -14,6 +15,22 @@ import { USER_ROLES } from '@ocopus/domain';
 import { PurchaseOrderService } from './purchase-order.service';
 import { SupplierService } from './supplier.service';
 import { createFakePoDb } from '../../../test/helpers/fake-po-db';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import { grantedGuestAccess } from 'src/lib/billing/guest-feature.testing';
 
 const MGR = { userId: 'u-mgr', name: 'Meera', role: USER_ROLES.MANAGER };
 const STAFF = { userId: 'u-staff', name: 'Asha', role: USER_ROLES.STAFF };
@@ -863,6 +880,49 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
         },
       }),
     );
+  });
+
+  it('pricing v3 §3.11: rules of a business without inventory-automation stay saved but never run', async () => {
+    jest
+      .mocked(loadGuestFeatureState)
+      .mockResolvedValueOnce(
+        grantedGuestAccess({ tier: 'GROWTH', enabledFeatures: ['inventory'] }),
+      );
+    const t = setup();
+    t.db.client.autoReorderRule.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        rule('r2', 'onion', '0', { id: 's-1', status: 'active' }),
+      ]);
+    const out = await t.service.checkAutoReorder();
+    expect(out).toEqual({ created: 0, skipped: 1 });
+    expect(t.db.pos.filter((p) => p.source === 'auto_reorder')).toHaveLength(0);
+    expect(jest.mocked(loadGuestFeatureState)).toHaveBeenCalledWith(
+      null,
+      expect.anything(),
+      'r-A',
+    );
+  });
+
+  it('pricing v3 §3.11: saving a rule (REST or assistant) needs inventory-automation', async () => {
+    jest
+      .mocked(loadGuestFeatureState)
+      .mockResolvedValueOnce(
+        grantedGuestAccess({ tier: 'GROWTH', enabledFeatures: ['inventory'] }),
+      );
+    const t = setup();
+    await expect(
+      t.service.upsertAutoReorderRule(
+        'r-A',
+        { inventoryItemId: 'onion', reorderPoint: 2, reorderQuantity: 5 },
+        { userId: 'u-1' } as never,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'FEATURE_NOT_IN_PLAN',
+        feature: 'inventory-automation',
+      },
+    });
   });
 
   it('drafts per supplier with source auto_reorder; skips items on an open PO; inactive supplier → none', async () => {

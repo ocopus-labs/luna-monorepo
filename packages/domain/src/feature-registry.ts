@@ -403,8 +403,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   // PRO tier (pricing v3): automate, own the brand, never stop.
   {
     // Removing the "Powered by Luna" mark from guest pages, guest emails and
-    // receipts (pricing v3 §1.2: moved down from ENTERPRISE). The mark stays
-    // until P4 points `STOREFRONT_PLAN_POLICY` at this slug.
+    // receipts (pricing v3 §1.2: moved down from ENTERPRISE). The guest
+    // projection reads it (`StorefrontPlan.poweredByRemovable`, P4).
     slug: 'white-label',
     labels: { default: 'Remove "Powered by Luna"' },
     description: 'No Luna mark on your guest pages, guest emails and receipts',

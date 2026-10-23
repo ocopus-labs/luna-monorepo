@@ -24,6 +24,10 @@ import {
   type UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
+  businessFeatureGranted,
+  type GuestFeatureState,
+} from 'src/lib/billing';
 import { DeviceService, type DeviceAuditContext } from './device.service';
 import {
   CreatePairingCodeDto,
@@ -84,8 +88,13 @@ export class DeviceController {
   @Header('Cache-Control', 'private, no-store')
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   @ApiOkResponse({ type: DeviceKeysResponseDto })
-  keys(@Param('businessId') businessId: string) {
-    return this.devices.keys(businessId);
+  keys(@Param('businessId') businessId: string, @Req() req: Request) {
+    const access = (
+      req as Request & { businessUser?: { restaurant?: unknown } }
+    ).businessUser?.restaurant as GuestFeatureState | undefined;
+    return this.devices.keys(businessId, new Date(), {
+      hubAllowed: businessFeatureGranted(access, 'lan-hub'),
+    });
   }
 
   /**
@@ -172,8 +181,10 @@ export class DeviceController {
    * runs in the Windows app); a wired PC is the manager's call. Audited.
    */
   @Post(':deviceId/hub')
-  // Only POS uses the hub (sync/commands and pos/changes are gated the same).
-  @RequireBusinessFeature('pos')
+  // Pricing v3 §3.8: designating a hub is `lan-hub` (PRO, plan-only; it
+  // depends on `pos`). Clearing one and the trust list stay on `pos`, so a
+  // business that lost the plan can still undo it and tills keep the keys.
+  @RequireBusinessFeature('lan-hub')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(...MANAGERS)
   @ApiOkResponse({ type: DeviceDto })

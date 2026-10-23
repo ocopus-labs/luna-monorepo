@@ -1,10 +1,25 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/unbound-method -- jest mocks, call args and decorator metadata are untyped */
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
 import { BusinessReviewService } from './business-review.service';
 import { ReviewController } from './review.controller';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 /**
  * CX10 review follow-ups:

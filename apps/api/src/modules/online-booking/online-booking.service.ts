@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -37,6 +38,14 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { ReservationService } from 'src/modules/reservation';
 import { isNoticeAccepted } from 'src/modules/customer-auth/customer-me.service';
 import { assertBusinessPubliclyUsable } from 'src/lib/common/utils/access-cache.util';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import {
+  assertBusinessFeatureGranted,
+  businessFeatureGranted,
+  loadGuestFeatureState,
+  type GuestFeatureState,
+} from 'src/lib/billing';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -179,11 +188,27 @@ export class OnlineBookingService {
     private readonly prisma: PrismaService,
     @Optional() private readonly reservations?: ReservationService,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
+
+  /** The business's cached access state for the guest plan gate (pricing v3 §3.3). */
+  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  }
 
   // ==================== Public: booking page ====================
 
-  private async publicBusiness(slug: string): Promise<{
+  /**
+   * The business behind a booking page. Pricing v3 §3.3: online bookings
+   * need `online-bookings` (plan or grant, toggle on); without it the guest
+   * gets `ONLINE_BOOKINGS_UNAVAILABLE` ("takes bookings by phone"), never
+   * plan language. `allowDuringGrace`: the page's reads keep working while
+   * the read-only grace window is open; a new booking does not.
+   */
+  private async publicBusiness(
+    slug: string,
+    opts: { allowDuringGrace?: boolean } = {},
+  ): Promise<{
     business: PublicBusiness;
     settings: OnlineBookingSettings;
     tz: string;
@@ -200,6 +225,11 @@ export class OnlineBookingService {
     const raw = (business.settings ?? {}) as { onlineBooking?: unknown };
     const stored = resolveOnlineBookingSettings(raw.onlineBooking);
     if (!stored.enabled) throw notAvailable();
+    assertBusinessFeatureGranted(
+      await this.featureAccess(business.id),
+      'online-bookings',
+      opts,
+    );
     // QA-8 P2-1: party and cover caps never pass what the floor can seat.
     const tables = await this.prisma.table.findMany({
       where: {
@@ -306,7 +336,9 @@ export class OnlineBookingService {
     slug: string,
     now: Date = new Date(),
   ): Promise<PublicBookingConfigDto> {
-    const { business, settings, tz } = await this.publicBusiness(slug);
+    const { business, settings, tz } = await this.publicBusiness(slug, {
+      allowDuringGrace: true,
+    });
     const today = formatDateOnlyInTz(now, tz);
     const hours = OnlineBookingService.hours(business);
     return {
@@ -339,7 +371,9 @@ export class OnlineBookingService {
     partySize: number,
     now: Date = new Date(),
   ): Promise<BookingSlotsResponseDto> {
-    const { business, settings, tz } = await this.publicBusiness(slug);
+    const { business, settings, tz } = await this.publicBusiness(slug, {
+      allowDuringGrace: true,
+    });
     this.assertParty(settings, partySize);
     this.assertDate(settings, date, formatDateOnlyInTz(now, tz));
     const load = await this.load(this.prisma, business.id, date);
@@ -598,6 +632,7 @@ export class OnlineBookingService {
     settings: OnlineBookingSettings,
     tz: string,
     now: Date,
+    reviewsOn: boolean,
   ): BookingTrackerDto {
     const startsAt = OnlineBookingService.startsAtOf(booking, tz);
     const status = booking.status as ReservationStatus;
@@ -638,7 +673,7 @@ export class OnlineBookingService {
       },
       calendar: live,
       review: {
-        canReview: eligibility === 'ok',
+        canReview: eligibility === 'ok' && reviewsOn,
         eligibility,
         reviewed: !!booking.review,
       },
@@ -657,7 +692,15 @@ export class OnlineBookingService {
     now: Date = new Date(),
   ): Promise<BookingTrackerDto> {
     const { booking, business, settings, tz } = await this.byToken(token);
-    return this.project(booking, business, settings, tz, now);
+    return this.project(
+      booking,
+      business,
+      settings,
+      tz,
+      now,
+      // Pricing v3 §3.4: no review sheet without `reviews`.
+      businessFeatureGranted(await this.featureAccess(business.id), 'reviews'),
+    );
   }
 
   /**

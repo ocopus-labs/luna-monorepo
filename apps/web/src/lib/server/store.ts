@@ -41,7 +41,12 @@ export type StoreUnavailable = 'not-found' | 'disabled' | 'suspended' | 'unreach
 export function classifyStoreError(err: unknown): StoreUnavailable {
   if (err instanceof ApiError) {
     if (err.status === 404) return 'not-found';
-    if (err.code === 'ONLINE_ORDERING_DISABLED' || err.code === 'SELF_ORDER_DISABLED')
+    if (
+      err.code === 'ONLINE_ORDERING_DISABLED' ||
+      // Pricing v3: the plan doesn't include online ordering (view-only page).
+      err.code === 'ONLINE_ORDERING_UNAVAILABLE' ||
+      err.code === 'SELF_ORDER_DISABLED'
+    )
       return 'disabled';
     if (err.code === 'BUSINESS_SUSPENDED' || err.status === 403) return 'suspended';
     if (err.status === 400) return 'disabled';

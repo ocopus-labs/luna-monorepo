@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 import {
   BadRequestException,
   ConflictException,
@@ -9,6 +10,25 @@ import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { OnlineBookingService, bookingLockKey } from './online-booking.service';
 import { GUEST_BOOKING_EVENT } from 'src/lib/events/guest.events';
 import { qrAbuseHash, qrPhoneHash } from 'src/lib/qr-abuse';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
 
 /*
  * CX11 online bookings (consumer-pages-plan v2 §8). Hand-built prisma mock;
@@ -811,5 +831,66 @@ describe('OnlineBookingService settings', () => {
 describe('BadRequest import guard', () => {
   it('keeps the exception types in use', () => {
     expect(new BadRequestException()).toBeInstanceOf(Error);
+  });
+});
+
+/** Pricing v3 §3.3: online bookings need `online-bookings`; guests hear "by phone". */
+describe('pricing v3 P4: the online-bookings plan gate', () => {
+  const mockedAccess = jest.mocked(loadGuestFeatureState);
+  const FREE = freeGuestAccess({
+    enabledFeatures: ['tables', 'reservations', 'online-bookings', 'reviews'],
+  });
+  const GRACE = new Date(NOW.getTime() + 3 * 86_400_000);
+  afterEach(() => {
+    mockedAccess.mockReset();
+    mockedAccess.mockImplementation(() =>
+      Promise.resolve(grantedGuestAccess()),
+    );
+  });
+
+  it('Free: the booking page answers 409 ONLINE_BOOKINGS_UNAVAILABLE (guest-safe), keyed on the business', async () => {
+    mockedAccess.mockResolvedValue(FREE);
+    const { prisma } = makePrisma();
+    const err = await service(prisma)
+      .config('cafe-luna', NOW)
+      .catch((e) => e);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ONLINE_BOOKINGS_UNAVAILABLE',
+      message: 'This outlet takes bookings by phone.',
+    });
+    expect(mockedAccess).toHaveBeenCalledWith(undefined, prisma, BIZ);
+  });
+
+  it('grace: the page and the grid still answer; a new booking is refused before any write', async () => {
+    mockedAccess.mockResolvedValue({ ...FREE, featureGraceExpiresAt: GRACE });
+    const { prisma } = makePrisma();
+    await expect(
+      service(prisma).config('cafe-luna', NOW),
+    ).resolves.toBeDefined();
+    await expect(
+      service(prisma).slots('cafe-luna', '2026-10-24', 2, NOW),
+    ).resolves.toBeDefined();
+    const err = await service(prisma)
+      .create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        DTO as never,
+        { deviceId: null },
+        NOW,
+      )
+      .catch((e) => e);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ONLINE_BOOKINGS_UNAVAILABLE',
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('a Starter business with the toggle on takes bookings', async () => {
+    mockedAccess.mockResolvedValue({ ...FREE, tier: 'STARTER' });
+    const { prisma } = makePrisma();
+    await expect(
+      service(prisma).config('cafe-luna', NOW),
+    ).resolves.toBeDefined();
   });
 });

@@ -455,6 +455,15 @@ export class UpdateStorefrontSettingsDto {
   @Type(() => StorefrontReviewsDto)
   reviews?: StorefrontReviewsDto;
 
+  /**
+   * Pricing v3 §3.6: show "Powered by Luna" in the guest footer. Off is
+   * honoured (and savable) only with `white-label` (PRO); else 403
+   * `FEATURE_NOT_IN_PLAN` with `details.fields`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  poweredBy?: boolean;
+
   /** The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
   @IsOptional()
   @IsInt()
@@ -482,6 +491,8 @@ export class StorefrontSettingsViewDto {
   languages: StorefrontLanguagesDto;
   home: StorefrontHomeDto;
   reviews: StorefrontReviewsDto;
+  /** Pricing v3 §3.6: the owner's "Powered by Luna" switch (default on). */
+  poweredBy: boolean;
 }
 
 /** An OKLCH colour as numbers (L 0–1, C, H degrees). */
@@ -547,8 +558,14 @@ export class StorefrontSourcesDto {
 export class StorefrontPolicyDto {
   /** "Powered by Luna" shows in the guest footer. */
   poweredBy: boolean;
-  /** Whether this business may turn it off (not sold yet: always false). */
+  /** Whether this business may turn it off (`white-label`, PRO). */
   poweredByRemovable: boolean;
+  /**
+   * Pricing v3 §3.5: the plan publishes the theme, announcement, featured
+   * row and links (`guest-page-themes`, STARTER). False: they are kept but
+   * guests see basic identity only, and changing them is 403.
+   */
+  themes: boolean;
 }
 
 /** `GET|PUT …/storefront/settings`. */

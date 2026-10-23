@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -73,11 +74,31 @@ jest.mock('src/lib/common', () => ({
 
 import {
   BadRequestException,
+  ConflictException,
   Logger,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 const none = {} as never;
 
@@ -699,6 +720,12 @@ describe('BE-02: the QR quote is what place charges', () => {
 
   it('CUS-34: a business without the qr-ordering feature refuses the QR menu and place', async () => {
     const { qr, transaction } = harness(business({ enabledFeatures: [] }));
+    // The plan gate reads the cached access state: no qr-ordering toggle.
+    const noQr = grantedGuestAccess({ enabledFeatures: [] });
+    jest
+      .mocked(loadGuestFeatureState)
+      .mockResolvedValueOnce(noQr)
+      .mockResolvedValueOnce(noQr);
     const quoteErr = await qr
       .quoteCustomerOrder('cafe', { items: [tea] } as never)
       .catch((e) => e);
@@ -817,5 +844,195 @@ describe('QA-6: the quote keys a coupon on the same identity checkout will', () 
       reason: 'Verify your phone number to use this coupon.',
     });
     expect(quote.pricing.discountAmount).toBe(0);
+  });
+});
+
+/**
+ * Pricing v3 §3.1–3.2 (money path): the guest plan gates. The access state
+ * (tier, grants, toggles, grace) is the cached `biz-features` entry, mocked
+ * per test; the business row in the fixture says nothing about the plan, so
+ * nothing the client sends can change the answer.
+ */
+describe('pricing v3 P4: online ordering and QR plan gates', () => {
+  const mockedAccess = jest.mocked(loadGuestFeatureState);
+  const FREE = freeGuestAccess({
+    enabledFeatures: [
+      'menu',
+      'tables',
+      'online-ordering',
+      'reviews',
+      'qr-ordering',
+      'delivery',
+    ],
+  });
+  const IN_GRACE = new Date(Date.now() + 3 * 86_400_000);
+  const checkoutDto = {
+    orderType: 'takeaway',
+    items: [tea],
+    customerName: 'Asha',
+    customerPhone: '+919876543210',
+    paymentMethod: 'cash',
+  };
+  const plan = (state: ReturnType<typeof grantedGuestAccess>) =>
+    mockedAccess.mockResolvedValue(state);
+  afterEach(() => {
+    mockedAccess.mockReset();
+    mockedAccess.mockImplementation(() =>
+      Promise.resolve(grantedGuestAccess()),
+    );
+  });
+
+  it('Free: checkout is refused with the guest-safe code before any pricing, stock or order work', async () => {
+    plan(FREE);
+    const { online, prisma, created, transaction } = harness();
+    const err = await online
+      .checkout('cafe', checkoutDto as never)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(codeOf(err)).toBe('ONLINE_ORDERING_UNAVAILABLE');
+    // Never plan language for a guest.
+    expect(JSON.stringify(err.getResponse())).not.toMatch(
+      /FEATURE_NOT_IN_PLAN|plan|tier|upgrade/i,
+    );
+    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+    // Keyed on the business resolved from the slug.
+    expect(mockedAccess).toHaveBeenCalledWith(undefined, prisma, 'r-1');
+  });
+
+  it('Free: quote and coupon preview refuse whatever the body says', async () => {
+    plan(FREE);
+    const { online, prisma, coupons } = harness();
+    for (const body of [
+      { orderType: 'takeaway', items: [tea] },
+      {
+        orderType: 'delivery',
+        items: [tea],
+        deliveryLocation: INSIDE,
+        couponCode: 'FREEDEL',
+      },
+    ]) {
+      const err = await online.quote('cafe', body as never).catch((e) => e);
+      expect(codeOf(err)).toBe('ONLINE_ORDERING_UNAVAILABLE');
+    }
+    const preview = await online
+      .previewCoupon('cafe', {
+        code: 'FREEDEL',
+        subtotal: 500,
+        orderType: 'takeaway',
+      })
+      .catch((e) => e);
+    expect(codeOf(preview)).toBe('ONLINE_ORDERING_UNAVAILABLE');
+    expect(coupons.validateAndCompute).not.toHaveBeenCalled();
+    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('Free: the config answers view-only (acceptsOrders false, no delivery) instead of failing', async () => {
+    plan(FREE);
+    const { online } = harness();
+    const config = await online.getOnlineConfig('cafe');
+    expect(config.onlineOrdering).toMatchObject({
+      enabled: true,
+      acceptsOrders: false,
+      acceptsDelivery: false,
+      acceptsTakeaway: false,
+    });
+  });
+
+  it('a grandfather grant for online-ordering keeps a Free business checking out', async () => {
+    plan({ ...FREE, grants: ['online-ordering'] });
+    const { online, created } = harness();
+    const quote = await online.quote('cafe', {
+      orderType: 'takeaway',
+      items: [tea],
+    } as never);
+    expect(quote.canPlace).toBe(true);
+    await online.checkout('cafe', checkoutDto as never);
+    expect(created).toHaveLength(1);
+    expect(created[0].pricing).toEqual(quote.pricing);
+  });
+
+  it('a tier:STARTER comp opens it too; the toggle must still be on', async () => {
+    plan({ ...FREE, grants: ['tier:STARTER'] });
+    const ok = harness();
+    await ok.online.checkout('cafe', checkoutDto as never);
+    expect(ok.created).toHaveLength(1);
+
+    plan({ ...FREE, grants: ['tier:STARTER'], enabledFeatures: ['menu'] });
+    const off = harness();
+    const err = await off.online
+      .checkout('cafe', checkoutDto as never)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ONLINE_ORDERING_UNAVAILABLE');
+    expect(off.created).toHaveLength(0);
+  });
+
+  it('grace (downgraded, window open): a new order is refused, the config still answers', async () => {
+    plan({ ...FREE, featureGraceExpiresAt: IN_GRACE });
+    const { online, created } = harness();
+    const err = await online
+      .checkout('cafe', checkoutDto as never)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ONLINE_ORDERING_UNAVAILABLE');
+    expect(created).toHaveLength(0);
+    await expect(online.getOnlineConfig('cafe')).resolves.toBeDefined();
+  });
+
+  it('Starter (granted): checkout charges the server price', async () => {
+    plan(
+      freeGuestAccess({
+        tier: 'STARTER',
+        enabledFeatures: ['menu', 'online-ordering'],
+      }),
+    );
+    const { online, created } = harness();
+    await online.checkout('cafe', checkoutDto as never);
+    expect(created).toHaveLength(1);
+    expect(created[0].balanceDue).toBeGreaterThan(0);
+  });
+
+  it('QR (qr-ordering is STARTER): Free refuses the menu, quote and place with SELF_ORDER_DISABLED', async () => {
+    plan(FREE);
+    const { qr, transaction } = harness();
+    for (const call of [
+      () => qr.getPublicMenu('cafe'),
+      () => qr.quoteCustomerOrder('cafe', { items: [tea] } as never),
+      () =>
+        qr.placeCustomerOrder('cafe', {
+          tableNumber: '4',
+          customerName: 'Asha',
+          customerPhone: '+919876543211',
+          items: [tea],
+        } as never),
+    ]) {
+      expect(codeOf(await call().catch((e) => e))).toBe('SELF_ORDER_DISABLED');
+    }
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('QR in grace: reads (menu, quote) still answer; placing an order is refused', async () => {
+    plan({ ...FREE, featureGraceExpiresAt: IN_GRACE });
+    const { qr, transaction } = harness();
+    await expect(
+      qr.quoteCustomerOrder('cafe', { items: [tea] } as never),
+    ).resolves.toBeDefined();
+    const err = await qr
+      .placeCustomerOrder('cafe', {
+        tableNumber: '4',
+        customerName: 'Asha',
+        customerPhone: '+919876543211',
+        items: [tea],
+      } as never)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('SELF_ORDER_DISABLED');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('delivery rides the plan check too: a Free business with the toggle on takes no delivery', async () => {
+    plan({ ...FREE, grants: ['online-ordering'] });
+    const { online } = harness();
+    const config = await online.getOnlineConfig('cafe');
+    expect(config.onlineOrdering.acceptsDelivery).toBe(false);
   });
 });

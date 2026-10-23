@@ -1,4 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import { loadGuestFeatureState, storefrontPlanOf } from 'src/lib/billing';
 import { GUEST_NOTICE_VERSION, privacySettingsOf } from '@ocopus/domain';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertBusinessPubliclyUsable } from 'src/lib/common/utils/access-cache.util';
@@ -15,12 +23,16 @@ const str = (v: unknown): string | null =>
  */
 @Injectable()
 export class BusinessPrivacyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
+  ) {}
 
   async guestNotice(slug: string): Promise<GuestPrivacyResponseDto> {
     const r = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
+        id: true,
         name: true,
         slug: true,
         status: true,
@@ -32,6 +44,10 @@ export class BusinessPrivacyService {
     assertBusinessPubliclyUsable(r?.status);
     if (!r) throw new NotFoundException('Business not found');
     const b = r;
+    // Pricing v3 §3.5: the theme only with `guest-page-themes`.
+    const plan = storefrontPlanOf(
+      await loadGuestFeatureState(this.cache, this.prisma, b.id),
+    );
     const address = (b.address ?? {}) as Record<string, unknown>;
     const locality =
       [str(address.city), str(address.state)].filter(Boolean).join(', ') ||
@@ -76,7 +92,7 @@ export class BusinessPrivacyService {
       // The guest page theme (GC1) and the guest languages (i18n PR 4),
       // from the row above: no extra query.
       storefront: (() => {
-        const sf = themeOnlyStorefront(b);
+        const sf = themeOnlyStorefront(b, plan);
         return {
           theme: sf.theme,
           languages: {

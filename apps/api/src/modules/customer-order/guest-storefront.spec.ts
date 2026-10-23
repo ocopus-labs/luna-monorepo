@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method -- jest mock calls and decorator metadata reads */
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -7,10 +8,30 @@ jest.mock('src/modules/inventory/stock-availability.service', () => ({
 }));
 
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { STOREFRONT_PREVIEW_PLAN } from '@ocopus/domain';
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
 import { publicStorefront } from 'src/lib/storefront';
 import { GuestStorefrontController } from './guest-storefront.controller';
 import { GuestStorefrontService } from './guest-storefront.service';
 import { projectPublicMenu } from './public-menu';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 /**
  * CX1 (consumer-pages-plan v2 §4): the business home, the browse menu and
@@ -380,6 +401,7 @@ describe('the online config stays byte-identical (CX1 acceptance)', () => {
     const plain = publicStorefront(
       business({ settings: { storefront: { about: 'Hi' } } }),
       'online',
+      STOREFRONT_PREVIEW_PLAN,
       NOW,
     );
     const withHome = publicStorefront(
@@ -393,6 +415,7 @@ describe('the online config stays byte-identical (CX1 acceptance)', () => {
         },
       }),
       'online',
+      STOREFRONT_PREVIEW_PLAN,
       NOW,
     );
     expect(withHome).toEqual(plain);
@@ -469,5 +492,63 @@ describe('GuestStorefrontService.home: "Book a table" (CX12)', () => {
     });
     const res = await service.home('apla-adda', NOW);
     expect(res.home.actions).not.toContain('book');
+  });
+});
+
+/**
+ * Pricing v3 §3.1/3.3/3.4 (PLANS §10: Free guest page is view-only): the home
+ * offers no order, booking or review on Free; the menu and contact stay.
+ */
+describe('GuestStorefrontService.home: pricing v3 view-only on Free', () => {
+  const mockedAccess = jest.mocked(loadGuestFeatureState);
+  const all = {
+    settings: {
+      ...orderingOn,
+      onlineBooking: { enabled: true },
+      storefront: { reviews: { public: true } },
+    },
+    features: ['online-ordering', 'reservations', 'online-bookings', 'reviews'],
+  };
+  afterEach(() => {
+    mockedAccess.mockReset();
+    mockedAccess.mockImplementation(() =>
+      Promise.resolve(grantedGuestAccess()),
+    );
+  });
+
+  it('Free: ordering off, no order/book/reviews actions, reviews private; menu and directions stay', async () => {
+    mockedAccess.mockResolvedValue(
+      freeGuestAccess({ enabledFeatures: all.features }),
+    );
+    const { service } = setup(all);
+    const res = await service.home('apla-adda', NOW);
+    expect(res.ordering).toEqual({
+      enabled: false,
+      acceptsDelivery: false,
+      acceptsTakeaway: false,
+    });
+    expect(res.home.actions).not.toContain('order');
+    expect(res.home.actions).not.toContain('book');
+    expect(res.home.actions).not.toContain('reviews');
+    expect(res.home.actions).toContain('menu');
+    expect(res.reviews).toMatchObject({
+      public: false,
+      dishRatings: false,
+      summary: null,
+    });
+  });
+
+  it('grandfather grants keep each channel the business was running', async () => {
+    mockedAccess.mockResolvedValue(
+      freeGuestAccess({
+        enabledFeatures: all.features,
+        grants: ['online-ordering', 'online-bookings'],
+      }),
+    );
+    const { service } = setup(all);
+    const res = await service.home('apla-adda', NOW);
+    expect(res.ordering.enabled).toBe(true);
+    expect(res.home.actions).toEqual(expect.arrayContaining(['order', 'book']));
+    expect(res.reviews.public).toBe(false);
   });
 });

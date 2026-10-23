@@ -8,6 +8,7 @@ import {
   type BusinessPalette,
   type PublicStorefront,
   type StorefrontBusinessSource,
+  type StorefrontPlan,
   type StorefrontSurface,
 } from '@ocopus/domain';
 
@@ -56,20 +57,32 @@ export const accentMemoForTests = {
   clear: () => accentMemo.clear(),
 };
 
-/** The full public slice for one guest surface. */
+/**
+ * The full public slice for one guest surface. `plan` is what the business's
+ * plan lets the page show (`storefrontPlanOf` its access state): without
+ * `guest-page-themes` the themed keys publish as defaults (pricing v3 §3.5).
+ */
 export function publicStorefront(
   business: StorefrontBusinessSource,
   surface: StorefrontSurface,
+  plan: StorefrontPlan,
   now: Date = new Date(),
 ): PublicStorefront {
-  return projectStorefront(business, surface, now, memoAccentTokens);
+  return projectStorefront(business, surface, now, memoAccentTokens, plan);
 }
 
 /** The order tracker: theme and social links only. */
 export function trackerStorefront(
   business: StorefrontBusinessSource,
+  plan: StorefrontPlan,
 ): Pick<PublicStorefront, 'theme' | 'social' | 'languages'> {
-  const p = projectStorefront(business, 'online', new Date(), memoAccentTokens);
+  const p = projectStorefront(
+    business,
+    'online',
+    new Date(),
+    memoAccentTokens,
+    plan,
+  );
   // i18n PR 4: the guest languages, so the tracker speaks the guest's.
   return { theme: p.theme, social: p.social, languages: p.languages };
 }
@@ -77,8 +90,9 @@ export function trackerStorefront(
 /** The guest privacy notice: the theme and the guest languages (i18n PR 4). */
 export function themeOnlyStorefront(
   business: StorefrontBusinessSource,
+  plan: StorefrontPlan,
 ): Pick<PublicStorefront, 'theme' | 'languages'> {
-  return projectStorefrontTheme(business, memoAccentTokens);
+  return projectStorefrontTheme(business, memoAccentTokens, plan);
 }
 
 /**

@@ -1,18 +1,23 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { storefrontPlanOf, type GuestFeatureState } from 'src/lib/billing';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  DEFAULT_STOREFRONT_SETTINGS,
   SOCIAL_PLATFORMS,
   STOREFRONT_LIMITS,
   STOREFRONT_PLAN_POLICY,
   STOREFRONT_SURFACES,
+  STOREFRONT_THEMED_KEYS,
+  getFeatureBySlug,
   accentWarnings,
   cleanGuestText,
   normaliseAccentHex,
@@ -31,6 +36,7 @@ import {
   storefrontDay,
   type SocialPlatform,
   type StorefrontLinkError,
+  type StorefrontPlan,
   type StorefrontSettings,
 } from '@ocopus/domain';
 import { CloudinaryService } from 'src/lib/common/upload';
@@ -92,7 +98,56 @@ const TOP_LEVEL_KEYS = [
   'languages',
   'home',
   'reviews',
+  'poweredBy',
 ] as const satisfies readonly (keyof StorefrontSettings)[];
+
+/**
+ * Pricing v3 §3.5–3.6: what a save may not change on this plan. A themed
+ * key (theme, announcement, featured row, links) may only change without
+ * `guest-page-themes` when it goes back to its default (clearing is always
+ * allowed); "Powered by Luna" may only be hidden with `white-label`.
+ * Unchanged keys never count, so an owner whose plan lapsed can still save
+ * the rest of the form with the old values in it.
+ */
+export function storefrontPlanBlockedFields(
+  current: StorefrontSettings,
+  next: StorefrontSettings,
+  plan: StorefrontPlan,
+): string[] {
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const blocked: string[] = [];
+  if (!plan.themes) {
+    for (const k of STOREFRONT_THEMED_KEYS) {
+      if (same(current[k], next[k])) continue;
+      if (same(next[k], DEFAULT_STOREFRONT_SETTINGS[k])) continue;
+      blocked.push(k);
+    }
+  }
+  if (
+    !plan.poweredByRemovable &&
+    next.poweredBy === false &&
+    current.poweredBy !== false
+  ) {
+    blocked.push('poweredBy');
+  }
+  return blocked;
+}
+
+function planRefusal(fields: string[]): ForbiddenException {
+  // One feature per refusal: themes (STARTER) before the mark (PRO).
+  const feature = fields.some((f) => f !== 'poweredBy')
+    ? STOREFRONT_PLAN_POLICY.themesFeature
+    : STOREFRONT_PLAN_POLICY.poweredByRemovalFeature;
+  const requiredTier = getFeatureBySlug(feature)?.minimumTier ?? 'ENTERPRISE';
+  return new ForbiddenException({
+    code: 'FEATURE_NOT_IN_PLAN',
+    feature,
+    requiredTier,
+    details: { feature, requiredTier, fields },
+    message: `"${feature}" isn't on this business's plan. The owner can upgrade to turn it on.`,
+  });
+}
 
 function linkError(
   code: StorefrontLinkError,
@@ -141,20 +196,29 @@ export class StorefrontService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  async get(restaurantId: string): Promise<StorefrontSettingsResponseDto> {
+  /**
+   * `access`: the business's access state (`req.businessUser.restaurant`),
+   * for what its plan lets the guest pages show (pricing v3 §3.5–3.6).
+   */
+  async get(
+    restaurantId: string,
+    access: GuestFeatureState | null | undefined,
+  ): Promise<StorefrontSettingsResponseDto> {
     const row = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       select: IDENTITY_SELECT,
     });
     if (!row) throw new NotFoundException('Business not found');
-    return this.view(row);
+    return this.view(row, storefrontPlanOf(access));
   }
 
   async update(
     restaurantId: string,
     dto: UpdateStorefrontSettingsDto,
     actor: StorefrontActor,
+    access: GuestFeatureState | null | undefined,
   ): Promise<StorefrontSettingsResponseDto> {
+    const plan = storefrontPlanOf(access);
     const patch = this.normalise(restaurantId, dto);
     // Featured ids are checked against this business's own menu, before the
     // transaction (a read the row lock doesn't need).
@@ -172,6 +236,10 @@ export class StorefrontService {
         const next: StorefrontSettings = merged.about
           ? merged
           : { ...merged, aboutTranslations: undefined };
+        // Pricing v3 §3.5–3.6: refuse what the plan doesn't include, with
+        // the fields named; saved values are kept, never deleted.
+        const blocked = storefrontPlanBlockedFields(current, next, plan);
+        if (blocked.length) throw planRefusal(blocked);
         const changedKeys = TOP_LEVEL_KEYS.filter(
           (k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]),
         );
@@ -215,7 +283,7 @@ export class StorefrontService {
       { versions: { storefront: version } },
       ['storefront'],
     );
-    return this.view(row);
+    return this.view(row, plan);
   }
 
   /**
@@ -538,6 +606,10 @@ export class StorefrontService {
       };
     }
 
+    // Pricing v3 §3.6: the owner's "Powered by Luna" switch (only honoured,
+    // and only savable as off, with `white-label`).
+    if (typeof dto.poweredBy === 'boolean') patch.poweredBy = dto.poweredBy;
+
     return patch;
   }
 
@@ -587,7 +659,10 @@ export class StorefrontService {
 
   // ── View ───────────────────────────────────────────────────────────────
 
-  private view(row: IdentityRow): StorefrontSettingsResponseDto {
+  private view(
+    row: IdentityRow,
+    plan: StorefrontPlan,
+  ): StorefrontSettingsResponseDto {
     const settings = (row.settings ?? {}) as Record<string, unknown>;
     const s = resolveStorefrontSettings(settings.storefront);
     const basePalette =
@@ -628,6 +703,7 @@ export class StorefrontService {
         },
         home: { landing: s.home.landing, hidden: [...s.home.hidden] },
         reviews: { ...s.reviews },
+        poweredBy: s.poweredBy,
       },
       version: settingsVersionOf(settings, 'storefront'),
       derived: {
@@ -651,8 +727,13 @@ export class StorefrontService {
         hoursConfigured: hasBusinessHours(settings.businessHours as never),
       },
       policy: {
-        poweredBy: !STOREFRONT_PLAN_POLICY.poweredByRemovable,
-        poweredByRemovable: STOREFRONT_PLAN_POLICY.poweredByRemovable,
+        // What guests see now: the mark unless the plan lets the owner's
+        // switch hide it.
+        poweredBy: !(plan.poweredByRemovable && s.poweredBy === false),
+        poweredByRemovable: plan.poweredByRemovable,
+        // Pricing v3 §3.5: theme, announcement, featured row and links
+        // publish (else saved but not shown).
+        themes: plan.themes,
       },
     };
   }

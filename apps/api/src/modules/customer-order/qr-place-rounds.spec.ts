@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -71,6 +72,20 @@ import { ORDER_AWAITING_APPROVAL_EVENT } from 'src/lib/events/push.events';
 import { CustomerOrderService } from './customer-order.service';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 import { tableHasAcceptedParty } from './qr-order-guard';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 type Row = Record<string, any>;
 

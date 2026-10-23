@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- jest mocks and their call args are untyped */
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -13,6 +14,25 @@ import {
 } from '@nestjs/common';
 import { REVIEW_HIDE_REASONS } from '@ocopus/domain';
 import { BusinessReviewService, orderDishes } from './business-review.service';
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 /**
  * CX8 reviews (consumer-pages-plan v2 §7): the tracker sheet's one write,
@@ -1360,5 +1380,83 @@ describe('platform restore', () => {
     });
     // Never joined across tenants.
     expect(res.items[1]).toMatchObject({ id: null, rating: null, text: null });
+  });
+});
+
+/** Pricing v3 §3.4: guests see no reviews without `reviews`; never plan language. */
+describe('pricing v3 P4: the reviews plan gate', () => {
+  const mockedAccess = jest.mocked(loadGuestFeatureState);
+  const FREE = freeGuestAccess();
+  afterEach(() => {
+    mockedAccess.mockReset();
+    mockedAccess.mockImplementation(() =>
+      Promise.resolve(grantedGuestAccess()),
+    );
+  });
+
+  it('Free: a tracker review is refused 404 REVIEWS_UNAVAILABLE, nothing written', async () => {
+    mockedAccess.mockResolvedValue(FREE);
+    const { prisma, service } = setup();
+    const err = await errorOf(
+      service.submitTrackerReview('tok', { rating: 5 }, {}, NOW),
+    );
+    expect(code(err)).toBe('REVIEWS_UNAVAILABLE');
+    expect(JSON.stringify(err.getResponse())).not.toMatch(/plan|tier|upgrade/i);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    // Keyed on the order's business.
+    expect(mockedAccess).toHaveBeenCalledWith(undefined, prisma, 'r-1');
+  });
+
+  it('Free: the tracker sheet says it can not be reviewed (no sheet)', async () => {
+    mockedAccess.mockResolvedValue(FREE);
+    const { service } = setup();
+    const res = await service.trackerState('tok', NOW);
+    expect(res.canReview).toBe(false);
+  });
+
+  it('Free: the public list answers as private; the rows are not read', async () => {
+    mockedAccess.mockResolvedValue(FREE);
+    const { prisma, service } = setup({
+      business: {
+        id: 'r-1',
+        settings: { storefront: { reviews: { public: true } } },
+      },
+    });
+    await expect(service.publicList('apla-adda', {})).resolves.toEqual({
+      public: false,
+      summary: null,
+      total: 0,
+      reviews: [],
+    });
+    expect(prisma.businessReview.findMany).not.toHaveBeenCalled();
+  });
+
+  it('Free: editing one’s review is refused; deleting it always works', async () => {
+    mockedAccess.mockResolvedValue(FREE);
+    const { service } = setup({
+      existing: {
+        ...reviewRow(),
+        id: 'rev-1',
+        restaurantId: 'r-1',
+        orderId: 'o-1',
+        order: { createdAt: new Date(NOW.getTime() - 2 * DAY) },
+        restaurant: { name: 'Apla Adda' },
+      },
+    });
+    const err = await errorOf(
+      service.updateMyReview('ec-1', 'rev-1', { rating: 4 }, NOW),
+    );
+    expect(code(err)).toBe('REVIEWS_UNAVAILABLE');
+    await expect(service.deleteTrackerReview('tok', NOW)).resolves.toEqual({
+      deleted: true,
+    });
+  });
+
+  it('a grandfather grant keeps reviews open on Free', async () => {
+    mockedAccess.mockResolvedValue({ ...FREE, grants: ['reviews'] });
+    const { service } = setup();
+    await expect(
+      service.submitTrackerReview('tok', { rating: 5 }, {}, NOW),
+    ).resolves.toBeDefined();
   });
 });

@@ -82,6 +82,10 @@ function world(opts: {
   dailyCap?: number;
   sentToday?: number;
   status?: string;
+  /** Pricing v3 §3.14: the plan's campaign emails a month (-1 unlimited). */
+  allowance?: number;
+  /** Campaign emails sent earlier this month, before today's counter. */
+  monthSentBefore?: number;
 }) {
   const campaign: Record<string, unknown> = {
     id: CAMPAIGN,
@@ -114,6 +118,34 @@ function world(opts: {
     updatedAt: new Date(),
   }));
   const counter = { sent: opts.sentToday ?? 0 };
+  const monthSentBefore = opts.monthSentBefore ?? 0;
+  // The business's live subscription row (a paid plan with the allowance).
+  const subscriptionRow = {
+    id: 'sub-1',
+    restaurantId: BIZ,
+    status: 'active',
+    source: 'razorpay',
+    trialEnd: null,
+    compUntil: null,
+    pastDueEndsAt: null,
+    cancelAtPeriodEnd: false,
+    currentPeriodStart: null,
+    currentPeriodEnd: null,
+    dodoSubscriptionId: null,
+    razorpaySubscriptionId: 'rzp_sub',
+    pendingPlan: null,
+    plan: {
+      id: 'plan-pro',
+      slug: 'pro',
+      displayName: 'Pro',
+      maxTeamMembers: -1,
+      maxOrdersPerMonth: -1,
+      aiMessagesPerPeriod: 1000,
+      aiTrialMessages: 0,
+      maxDevices: -1,
+      campaignEmailsPerPeriod: opts.allowance ?? -1,
+    },
+  };
   const settings = {
     campaigns: {
       dailyCap: opts.dailyCap ?? 2000,
@@ -186,6 +218,12 @@ function world(opts: {
           : null,
       ),
     },
+    subscription: { findMany: jest.fn(async () => [subscriptionRow]) },
+    subscriptionPlan: {
+      findUnique: jest.fn(async () => null),
+      findFirst: jest.fn(async () => null),
+    },
+    businessFeatureGrant: { findMany: jest.fn(async () => []) },
     $executeRaw: jest.fn(async (q: unknown) => {
       if (sqlText(q).includes('GREATEST(0, sent - 1)'))
         counter.sent = Math.max(0, counter.sent - 1);
@@ -193,6 +231,10 @@ function world(opts: {
     }),
     $queryRaw: jest.fn(async (q: unknown) => {
       const text = sqlText(q);
+      if (text.includes('SUM(sent)')) {
+        // This month's campaign emails: earlier days + today's counter.
+        return [{ sent: monthSentBefore + counter.sent }];
+      }
       if (text.includes('INSERT INTO marketing_send_counters')) {
         const cap = sqlValues(q).at(-1) as number;
         if (counter.sent >= cap) return [];
@@ -377,6 +419,7 @@ describe('CampaignDispatchService', () => {
         w.campaign as never,
         { id: 'r1', customerId: 'c1' },
         ctx,
+        -1,
       ),
     ).resolves.toBe('skipped');
     expect(w.mail.send).not.toHaveBeenCalled();
@@ -414,6 +457,86 @@ describe('CampaignDispatchService', () => {
       { campaignId: CAMPAIGN, businessId: BIZ },
       expect.objectContaining({ delay: expect.any(Number) }),
     );
+  });
+
+  describe('pricing v3 §3.14: the monthly campaign email allowance', () => {
+    const three = () => ({
+      customers: [
+        cust('c1', 'a@x.in'),
+        cust('c2', 'b@x.in'),
+        cust('c3', 'c@x.in'),
+      ],
+      consents: { c1: 'granted', c2: 'granted', c3: 'granted' },
+    });
+
+    it('allowance 2 with 3 eligible → 2 sent, paused until next month, the third waits', async () => {
+      const w = world({ ...three(), allowance: 2 });
+      await expect(w.service.run(CAMPAIGN, BIZ)).resolves.toBe(
+        'paused_allowance',
+      );
+      expect(w.mail.send).toHaveBeenCalledTimes(2);
+      expect(w.recipients.map((r) => r.status)).toEqual([
+        'sent',
+        'sent',
+        'pending',
+      ]);
+      expect(w.campaign).toMatchObject({
+        status: 'paused',
+        pausedReason: 'CAMPAIGN_ALLOWANCE_EXHAUSTED',
+      });
+      // 1 Nov 2026 10:00 IST: the next business-local month, in the window.
+      expect((w.campaign.resumeAt as Date).toISOString()).toBe(
+        '2026-11-01T04:30:00.000Z',
+      );
+      // The refused claim rolled back: today's counter holds the two sends.
+      expect(w.counter.sent).toBe(2);
+    });
+
+    it('counts what earlier days of the month already sent', async () => {
+      const w = world({ ...three(), allowance: 10, monthSentBefore: 10 });
+      await expect(w.service.run(CAMPAIGN, BIZ)).resolves.toBe(
+        'paused_allowance',
+      );
+      expect(w.mail.send).not.toHaveBeenCalled();
+      expect(w.recipients.every((r) => r.status === 'pending')).toBe(true);
+    });
+
+    it('a plan without campaign emails (0) sends nothing', async () => {
+      const w = world({ ...three(), allowance: 0 });
+      await expect(w.service.run(CAMPAIGN, BIZ)).resolves.toBe(
+        'paused_allowance',
+      );
+      expect(w.mail.send).not.toHaveBeenCalled();
+    });
+
+    it('unlimited (-1) never reads the month or takes the allowance lock', async () => {
+      const w = world({ ...three(), allowance: -1 });
+      await expect(w.service.run(CAMPAIGN, BIZ)).resolves.toBe('finished');
+      expect(w.mail.send).toHaveBeenCalledTimes(3);
+      const texts = w.prisma.$queryRaw.mock.calls.map((c: unknown[]) =>
+        sqlText(c[0]),
+      );
+      expect(texts.some((t: string) => t.includes('SUM(sent)'))).toBe(false);
+      const locks = w.prisma.$executeRaw.mock.calls
+        .map((c: unknown[]) => JSON.stringify(sqlValues(c[0])))
+        .filter((t: string) => t.includes('campaign-allowance'));
+      expect(locks).toEqual([]);
+    });
+
+    it('the month is read and locked per business, before the daily counter', async () => {
+      const w = world({ ...three(), allowance: 5 });
+      await w.service.run(CAMPAIGN, BIZ);
+      const sum = w.prisma.$queryRaw.mock.calls.find((c: unknown[]) =>
+        sqlText(c[0]).includes('SUM(sent)'),
+      );
+      expect(sqlValues(sum[0])).toContain(BIZ);
+      const lock = w.prisma.$executeRaw.mock.calls.find((c: unknown[]) =>
+        JSON.stringify(sqlValues(c[0])).includes('campaign-allowance'),
+      );
+      expect(JSON.stringify(sqlValues(lock[0]))).toContain(
+        `campaign-allowance:${BIZ}`,
+      );
+    });
   });
 
   it('the cap counts what was already sent today by other campaigns', async () => {

@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // CX4: the tracker as the order's detail page (refund started, the delivery
 // ETA window) and the printable receipt behind the tracking token, on the
 // real CustomerOrderService with plain mocks.
@@ -28,6 +29,20 @@ jest.mock('src/modules/inventory/stock-availability.service', () => ({
 
 import { HttpException } from '@nestjs/common';
 import { CustomerOrderService } from './customer-order.service';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 const NOW = new Date('2026-10-22T09:00:00.000Z');
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);

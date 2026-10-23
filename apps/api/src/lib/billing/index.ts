@@ -13,3 +13,5 @@ export * from './rzp-billing';
 export * from './feature-grants';
 export * from './grandfather-v3';
 export * from './grant-notices';
+export * from './guest-feature';
+export * from './device-limit';

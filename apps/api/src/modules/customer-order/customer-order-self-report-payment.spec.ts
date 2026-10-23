@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // Stub heavy barrels so the real CustomerOrderService loads in isolation.
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
@@ -35,6 +36,20 @@ import {
   createFakeMoneyDb,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 /**
  * Money-path tests for C3 (+ review items M1, M2, LOW): a customer's

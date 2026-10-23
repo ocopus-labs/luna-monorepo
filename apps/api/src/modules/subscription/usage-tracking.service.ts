@@ -7,6 +7,8 @@ import {
   businessMonthRange,
   carriedOrderCount,
   resolveEntitlement,
+  checkDeviceLimitIn,
+  deviceLimitRefusal,
 } from 'src/lib/billing';
 import { LimitCheckResult } from './interfaces';
 
@@ -49,31 +51,27 @@ export class UsageTrackingService {
     if (!restaurantId) {
       throw new Error('countDevices needs a business id');
     }
-    return db.device.count({ where: { restaurantId, revokedAt: null } });
+    return db.device.count({
+      where: { restaurantId, kind: 'shared', revokedAt: null },
+    });
   }
 
   /**
-   * Device check (pricing v3: Free 1, Starter 3, Growth+ unlimited). Read
-   * only for now: P4 calls it before issuing a pairing code and on claim,
-   * inside the transaction that holds the pairing advisory lock (pass `db`).
+   * Device check (pricing v3: Free 1, Starter 3, Growth+ unlimited), read
+   * only. Enforcement is `assertDeviceLimit` (src/lib/billing), which the
+   * device pairing calls under the business's device lock; both count the
+   * same rows (`checkDeviceLimitIn`).
    */
   async checkDeviceLimit(
     restaurantId: string,
     db?: Prisma.TransactionClient,
   ): Promise<LimitCheckResult> {
-    const client = db ?? this.prisma;
-    const entitlement = await resolveEntitlement(client, restaurantId);
-    const limit = entitlement.limits.devices;
-    const current = await this.countDevices(client, restaurantId);
-    if (limit === -1) return { allowed: true, current, limit: -1 };
-    const allowed = current < limit;
+    const check = await checkDeviceLimitIn(db ?? this.prisma, restaurantId);
     return {
-      allowed,
-      current,
-      limit,
-      message: allowed
-        ? undefined
-        : `This business has paired its ${limit} ${limit === 1 ? 'device' : 'devices'} on the ${entitlement.plan.displayName} plan. The owner can upgrade to add more.`,
+      allowed: check.allowed,
+      current: check.used,
+      limit: check.limit,
+      message: check.allowed ? undefined : deviceLimitRefusal(check).message,
     };
   }
 

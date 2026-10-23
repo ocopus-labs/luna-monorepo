@@ -10,6 +10,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import { Cron } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
+import {
+  assertStaffPlanFeature,
+  businessFeatureGranted,
+  loadGuestFeatureState,
+} from 'src/lib/billing';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   canCloseLineShort,
@@ -1364,6 +1369,12 @@ export class PurchaseOrderService {
     dto: CreateAutoReorderRuleDto,
     actor: Pick<PurchaseActor, 'userId' | 'context'>,
   ): Promise<AutoReorderRuleDto> {
+    // Pricing v3 §3.11: `inventory-automation` (PRO). The REST route's guard
+    // checks it too; this covers the assistant / MCP tool path.
+    assertStaffPlanFeature(
+      await loadGuestFeatureState(null, this.prisma, businessId),
+      'inventory-automation',
+    );
     const item = await this.prisma.inventoryItem.findFirst({
       where: { id: dto.inventoryItemId, restaurantId: businessId },
       select: { id: true },
@@ -1471,6 +1482,17 @@ export class PurchaseOrderService {
     }
 
     for (const [businessId, businessRules] of byBusiness) {
+      // Pricing v3 §3.11: rules only run while the plan (or a grant) has
+      // `inventory-automation`; they stay saved for an upgrade.
+      if (
+        !businessFeatureGranted(
+          await loadGuestFeatureState(null, this.prisma, businessId),
+          'inventory-automation',
+        )
+      ) {
+        skipped += businessRules.length;
+        continue;
+      }
       const open = await this.prisma.purchaseOrderItem.findMany({
         where: {
           restaurantId: businessId,

@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { settingsVersionOf } from '@ocopus/domain';
-import { StorefrontService } from './storefront.service';
+import { resolveStorefrontSettings, settingsVersionOf } from '@ocopus/domain';
+import {
+  StorefrontService,
+  storefrontPlanBlockedFields,
+} from './storefront.service';
 import type { UpdateStorefrontSettingsDto } from './dto/storefront-settings.dto';
 
 /**
@@ -85,6 +88,13 @@ function setup(opts: Setup = {}) {
 }
 
 const actor = { userId: 'u-1', ipAddress: '10.0.0.1', userAgent: 'jest' };
+/** A Pro business's access state: themes and the mark switch both granted. */
+const PRO = {
+  tier: 'PRO' as const,
+  enabledFeatures: [] as string[],
+  grants: [] as string[],
+  featureGraceExpiresAt: null,
+};
 const dto = (d: Partial<UpdateStorefrontSettingsDto>) =>
   d as UpdateStorefrontSettingsDto;
 
@@ -100,7 +110,7 @@ async function codeOf(p: Promise<unknown>): Promise<string | undefined> {
 describe('StorefrontService.get', () => {
   it('reads the defaults, version 0 and the identity sources for a business that never saved', async () => {
     const { service, prisma } = setup();
-    const res = await service.get('r-1');
+    const res = await service.get('r-1', PRO);
     expect(prisma.restaurant.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'r-1' } }),
     );
@@ -126,14 +136,19 @@ describe('StorefrontService.get', () => {
       contact: { phone: '+919800000000', email: 'hi@cafe.in', website: null },
       hoursConfigured: false,
     });
-    expect(res.policy).toEqual({ poweredBy: true, poweredByRemovable: false });
+    // A Pro business: themes publish and the mark may be switched off.
+    expect(res.policy).toEqual({
+      poweredBy: true,
+      poweredByRemovable: true,
+      themes: true,
+    });
   });
 
   it('derives AA tokens and the near-status warning for a saved accent', async () => {
     const { service } = setup({
       settings: { storefront: { theme: { accent: '#c62828' } } },
     });
-    const res = await service.get('r-1');
+    const res = await service.get('r-1', PRO);
     expect(res.derived.accent?.light.primaryInk).toBeDefined();
     expect(res.derived.warnings).toEqual(['accent_near_status']);
   });
@@ -177,6 +192,7 @@ describe('StorefrontService.update', () => {
         featured: { title: null, itemIds: ['i2', 'i1'] },
       }),
       actor,
+      PRO,
     );
     const s = stored();
     expect(settingsVersionOf(s, 'storefront')).toBe(3);
@@ -226,14 +242,19 @@ describe('StorefrontService.update', () => {
       settings: { versions: { storefront: 4 } },
     });
     await expect(
-      service.update('r-1', dto({ expectedVersion: 3, about: 'x' }), actor),
+      service.update(
+        'r-1',
+        dto({ expectedVersion: 3, about: 'x' }),
+        actor,
+        PRO,
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.restaurant.update).not.toHaveBeenCalled();
   });
 
   it('takes the row lock on this business before reading', async () => {
     const { service, tx } = setup();
-    await service.update('r-1', dto({ about: 'Hello' }), actor);
+    await service.update('r-1', dto({ about: 'Hello' }), actor, PRO);
     expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
       expect.stringContaining('FOR UPDATE'),
       'r-1',
@@ -249,6 +270,7 @@ describe('StorefrontService.update', () => {
       'r-1',
       dto({ about: 'Secret promo text', social: { instagram: '@cafe' } }),
       actor,
+      PRO,
     );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({
@@ -268,6 +290,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ featured: { title: 'Picks', itemIds: ['i1'] } }),
         actor,
+        PRO,
       );
       expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { restaurantId: 'r-1' } }),
@@ -280,6 +303,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ featured: { title: null, itemIds: ['i1', 'other-biz-item'] } }),
         actor,
+        PRO,
       );
       expect(await codeOf(p)).toBe('STOREFRONT_FEATURED_UNKNOWN_ITEM');
       expect(tx.restaurant.update).not.toHaveBeenCalled();
@@ -291,6 +315,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ featured: { title: null, itemIds: [] } }),
         actor,
+        PRO,
       );
       expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
     });
@@ -303,6 +328,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ cover: { url: cover('abc'), alt: 'Terrace‮' } }),
         actor,
+        PRO,
       );
       expect((stored().storefront as any).cover).toEqual({
         url: cover('abc'),
@@ -327,7 +353,7 @@ describe('StorefrontService.update', () => {
       const { service } = setup();
       expect(
         await codeOf(
-          service.update('r-1', dto({ cover: { url, alt: '' } }), actor),
+          service.update('r-1', dto({ cover: { url, alt: '' } }), actor, PRO),
         ),
       ).toBe('STOREFRONT_IMAGE_NOT_OURS');
     });
@@ -347,6 +373,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ cover: { url: null, alt: '' } }),
         actor,
+        PRO,
       );
       expect(cloudinary.deleteImage).not.toHaveBeenCalled();
     });
@@ -368,6 +395,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ cover: { url: cover('new'), alt: '' } }),
         actor,
+        PRO,
       );
       expect(cloudinary.deleteImage).toHaveBeenCalledWith(
         'storefront-covers/r-1/old',
@@ -382,6 +410,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ cover: { url: null, alt: '' } }),
         actor,
+        PRO,
       );
       expect(removed.cloudinary.deleteImage).toHaveBeenCalledWith(
         'storefront-covers/r-1/old',
@@ -394,6 +423,7 @@ describe('StorefrontService.update', () => {
         'r-1',
         dto({ cover: { url: cover('old'), alt: 'New alt' } }),
         actor,
+        PRO,
       );
       expect(same.cloudinary.deleteImage).not.toHaveBeenCalled();
 
@@ -406,6 +436,7 @@ describe('StorefrontService.update', () => {
           'r-1',
           dto({ cover: { url: null, alt: '' } }),
           actor,
+          PRO,
         ),
       ).rejects.toThrow();
       expect(failed.cloudinary.deleteImage).not.toHaveBeenCalled();
@@ -427,6 +458,7 @@ describe('StorefrontService.update', () => {
           ],
         }),
         actor,
+        PRO,
       );
       expect(await codeOf(p)).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
     });
@@ -447,6 +479,7 @@ describe('StorefrontService.update', () => {
           },
         }),
         actor,
+        PRO,
       );
       expect(await codeOf(p)).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
     });
@@ -461,6 +494,7 @@ describe('StorefrontService.update', () => {
               links: [{ label: 'x', url: 'http://cafe.in', kind: 'other' }],
             }),
             actor,
+            PRO,
           ),
         ),
       ).toBe('STOREFRONT_LINK_INVALID');
@@ -472,6 +506,7 @@ describe('StorefrontService.update', () => {
               social: { instagram: 'https://instagram.com.evil.io/cafe' },
             }),
             actor,
+            PRO,
           ),
         ),
       ).toBe('STOREFRONT_LINK_HOST_NOT_ALLOWED');
@@ -491,6 +526,7 @@ describe('StorefrontService.update', () => {
         },
       }),
       actor,
+      PRO,
     );
     expect(await codeOf(p)).toBe('STOREFRONT_ACCENT_INVALID');
   });
@@ -501,7 +537,7 @@ describe('StorefrontService.update', () => {
         storefront: { announcement: { text: 'Old', surfaces: ['online'] } },
       },
     });
-    await service.update('r-1', dto({ announcement: null }), actor);
+    await service.update('r-1', dto({ announcement: null }), actor, PRO);
     expect((stored().storefront as any).announcement).toBeNull();
     await service.update(
       'r-1',
@@ -515,6 +551,7 @@ describe('StorefrontService.update', () => {
         },
       }),
       actor,
+      PRO,
     );
     expect((stored().storefront as any).announcement).toBeNull();
   });
@@ -534,6 +571,7 @@ describe('StorefrontService.update', () => {
           },
         }),
         actor,
+        PRO,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -560,6 +598,7 @@ describe('StorefrontService: owner text is plain text (GC4, no @Sanitize)', () =
         cover: { url: null, alt: 'ignored without a url' },
       }),
       actor,
+      PRO,
     );
     const sf = stored().storefront as {
       announcement: { text: string };
@@ -719,7 +758,7 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
 describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)', () => {
   it('stores the offered languages and the default; English only until set', async () => {
     const { service, stored } = setup();
-    const before = await service.get('r-1');
+    const before = await service.get('r-1', PRO);
     expect(before.settings.languages).toEqual({
       offered: ['en'],
       default: 'en',
@@ -728,6 +767,7 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
       'r-1',
       dto({ languages: { offered: ['mr', 'en'], default: 'mr' } }),
       actor,
+      PRO,
     );
     expect((stored().storefront as any).languages).toEqual({
       offered: ['en', 'mr'],
@@ -746,6 +786,7 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
         'r-1',
         dto({ languages: { offered: ['en', 'hi'], default: 'mr' } }),
         actor,
+        PRO,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(tx.restaurant.update).not.toHaveBeenCalled();
@@ -773,6 +814,7 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
         },
       }),
       actor,
+      PRO,
     );
     const sf = stored().storefront as any;
     expect(sf.announcement.translations).toEqual({ hi: 'दिवाली थाली' });
@@ -787,7 +829,7 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
     const { service, stored } = setup({
       settings: { storefront: { about: 'x', aboutTranslations: { hi: 'य' } } },
     });
-    await service.update('r-1', dto({ about: null }), actor);
+    await service.update('r-1', dto({ about: null }), actor, PRO);
     expect((stored().storefront as any).aboutTranslations).toBeUndefined();
   });
 
@@ -828,6 +870,7 @@ describe('StorefrontService: about translations need an about text (i18n PR 4)',
       'r-1',
       dto({ aboutTranslations: { hi: 'परिचय' } }),
       actor,
+      PRO,
     );
     expect((stored().storefront as any).aboutTranslations).toBeUndefined();
   });
@@ -843,7 +886,7 @@ const savedSection = (s: Record<string, unknown>) =>
 describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', () => {
   it('reads the defaults for a business that never saved: landing auto, reviews private', async () => {
     const { service } = setup();
-    const res = await service.get('r-1');
+    const res = await service.get('r-1', PRO);
     expect(res.settings.home).toEqual({ landing: 'auto', hidden: [] });
     expect(res.settings.reviews).toEqual({ public: false, dishReviews: true });
   });
@@ -857,6 +900,7 @@ describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', ()
         reviews: { public: true, dishReviews: false },
       }),
       actor,
+      PRO,
     );
     expect(savedSection(stored()).home).toEqual({
       landing: 'home',
@@ -882,7 +926,7 @@ describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', ()
         },
       },
     });
-    await service.update('r-1', dto({ about: 'Small plates' }), actor);
+    await service.update('r-1', dto({ about: 'Small plates' }), actor, PRO);
     expect(savedSection(stored()).home).toEqual({
       landing: 'order',
       hidden: ['menu'],
@@ -904,5 +948,151 @@ describe('StorefrontService: home and reviews (consumer-pages-plan v2, CX1)', ()
     expect(res.clearedKeys).toEqual(['about']);
     expect(savedSection(stored()).home.landing).toBe('home');
     expect(savedSection(stored()).reviews.public).toBe(true);
+  });
+});
+
+describe('pricing v3 §3.5–3.6: guest page themes and "Powered by Luna"', () => {
+  const FREE = {
+    tier: 'FREE' as const,
+    enabledFeatures: [] as string[],
+    grants: [] as string[],
+    featureGraceExpiresAt: null,
+  };
+  const STARTER = { ...FREE, tier: 'STARTER' as const };
+  const DARK = {
+    basePalette: null,
+    accent: null,
+    mode: 'dark',
+    font: 'default',
+  };
+
+  it('Free: a theme, announcement, featured row or link is refused with the fields named', async () => {
+    const { service, tx } = setup();
+    const err = await service
+      .update(
+        'r-1',
+        dto({
+          theme: DARK,
+          announcement: { text: 'Diwali thali', surfaces: ['online', 'table'] },
+          links: [
+            {
+              label: 'Menu PDF',
+              url: 'https://cafe.in/menu.pdf',
+              kind: 'menu',
+            },
+          ],
+          about: 'Hello',
+        } as never),
+        actor,
+        FREE,
+      )
+      .catch((e) => e);
+    expect(err.getResponse()).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      feature: 'guest-page-themes',
+      requiredTier: 'STARTER',
+      details: { fields: ['theme', 'announcement', 'links'] },
+    });
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('Free: identity fields save; unchanged themed values from before a lapse ride along', async () => {
+    const { service, tx } = setup({
+      settings: {
+        storefront: { theme: { mode: 'dark' }, announcement: { text: 'Old' } },
+      },
+    });
+    await service.update(
+      'r-1',
+      dto({ about: 'Hello', theme: DARK } as never),
+      actor,
+      FREE,
+    );
+    expect(tx.restaurant.update).toHaveBeenCalled();
+  });
+
+  it('Free: clearing a themed value back to its default is always allowed', async () => {
+    const { service, tx } = setup({
+      settings: { storefront: { announcement: { text: 'Old' } } },
+    });
+    await service.update(
+      'r-1',
+      dto({ announcement: null } as never),
+      actor,
+      FREE,
+    );
+    expect(tx.restaurant.update).toHaveBeenCalled();
+  });
+
+  it('Starter: themes save; hiding the mark needs white-label (PRO)', async () => {
+    const { service, tx } = setup();
+    await service.update('r-1', dto({ theme: DARK } as never), actor, STARTER);
+    expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
+    const err = await service
+      .update('r-1', dto({ poweredBy: false } as never), actor, STARTER)
+      .catch((e) => e);
+    expect(err.getResponse()).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      feature: 'white-label',
+      requiredTier: 'PRO',
+      details: { fields: ['poweredBy'] },
+    });
+  });
+
+  it('Pro: the owner hides the mark; the policy says so', async () => {
+    const { service } = setup();
+    const res = await service.update(
+      'r-1',
+      dto({ poweredBy: false } as never),
+      actor,
+      PRO,
+    );
+    expect(res.settings.poweredBy).toBe(false);
+    expect(res.policy).toEqual({
+      poweredBy: false,
+      poweredByRemovable: true,
+      themes: true,
+    });
+  });
+
+  it('the policy on a lapsed plan: saved values kept, not published, the mark back', async () => {
+    const { service } = setup({
+      settings: { storefront: { theme: { mode: 'dark' }, poweredBy: false } },
+    });
+    const res = await service.get('r-1', FREE);
+    expect(res.settings.theme.mode).toBe('dark');
+    expect(res.settings.poweredBy).toBe(false);
+    expect(res.policy).toEqual({
+      poweredBy: true,
+      poweredByRemovable: false,
+      themes: false,
+    });
+  });
+});
+
+describe('storefrontPlanBlockedFields', () => {
+  const base = resolveStorefrontSettings(undefined);
+  it('only changed, non-default themed keys count; poweredBy needs the mark switch', () => {
+    const plan = { themes: false, poweredByRemovable: false };
+    expect(
+      storefrontPlanBlockedFields(base, { ...base, about: 'x' }, plan),
+    ).toEqual([]);
+    expect(
+      storefrontPlanBlockedFields(
+        base,
+        { ...base, featured: { title: 'Top', itemIds: ['i1'] } },
+        plan,
+      ),
+    ).toEqual(['featured']);
+    expect(
+      storefrontPlanBlockedFields(base, { ...base, poweredBy: false }, plan),
+    ).toEqual(['poweredBy']);
+    expect(
+      storefrontPlanBlockedFields(
+        base,
+        { ...base, poweredBy: false },
+        { themes: true, poweredByRemovable: true },
+      ),
+    ).toEqual([]);
   });
 });

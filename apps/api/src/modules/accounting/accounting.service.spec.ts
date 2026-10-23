@@ -1,8 +1,25 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
 import { AccountingService } from './accounting.service';
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import { grantedGuestAccess } from 'src/lib/billing/guest-feature.testing';
+
+// Pricing v3 §3.10: provider exports read the plan; granted unless a test
+// says otherwise (the fixture has no subscription tables).
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 import { priceOrder } from 'src/modules/tax/utils/order-pricing';
 
 /**
@@ -146,6 +163,30 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
       }
     },
   );
+
+  it('pricing v3 §3.10: a provider file needs accounting-integrations (assistant path too); CSV never asks', async () => {
+    jest
+      .mocked(loadGuestFeatureState)
+      .mockResolvedValueOnce(grantedGuestAccess({ tier: 'GROWTH' }));
+    const { service, prisma } = setup();
+    await expect(
+      service.createExport('r-1', 'tally', '2026-10-05', '2026-10-05', {
+        userId: 'u-1',
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'FEATURE_NOT_IN_PLAN',
+        feature: 'accounting-integrations',
+        details: { provider: 'tally' },
+      },
+    });
+    expect(prisma.accountingExport.create).not.toHaveBeenCalled();
+    jest.mocked(loadGuestFeatureState).mockClear();
+    await service.createExport('r-1', 'generic', '2026-10-05', '2026-10-05', {
+      userId: 'u-1',
+    });
+    expect(loadGuestFeatureState).not.toHaveBeenCalled();
+  });
 
   it('asks only for invoiced orders, money-taking payments, approved/paid expenses and completed refunds', async () => {
     const { service, prisma } = setup();

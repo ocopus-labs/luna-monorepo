@@ -9,7 +9,7 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { Prisma, Subscription } from '@prisma/client';
+import { Prisma, type Subscription } from '@prisma/client';
 import {
   featureGranted,
   getAvailableFeatures,
@@ -580,6 +580,21 @@ export class SubscriptionService implements OnModuleInit {
         where: { id: biz.id },
         data: { enabledFeatures: kept, featureGraceExpiresAt: null },
       });
+      // Pricing v3 §3.8: no plan for the outlet hub any more: the hub flag
+      // goes (tills already stopped following it: `devices/keys`), so they
+      // run on the cloud and their own offline outbox.
+      if (!featureGranted(tier, 'lan-hub', kept, grants)) {
+        await this.prisma.device.updateMany({
+          where: { restaurantId: biz.id, isHub: true },
+          data: {
+            isHub: false,
+            hubDesignatedAt: null,
+            hubDesignatedBy: null,
+            hubStatus: Prisma.DbNull,
+            hubStatusAt: null,
+          },
+        });
+      }
       // Without these the trimmed extras stayed enforceable for up to 5 min
       // (guard) and visible in the frontend context (M5 / IDT-28).
       await invalidateBusinessFeatureCache(this.cacheManager, biz.id);

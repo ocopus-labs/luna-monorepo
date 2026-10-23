@@ -13,9 +13,19 @@ import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
-import { consumeOrderQuota } from 'src/lib/billing';
+import {
+  businessFeatureGranted,
+  businessInFeatureGrace,
+  consumeOrderQuota,
+  loadGuestFeatureState,
+  storefrontPlanOf,
+  type GuestFeatureState,
+} from 'src/lib/billing';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -188,20 +198,28 @@ export {
 
 /**
  * Self-order needs the business toggle and the `qr-ordering` feature (CUS-34).
- * `enabledFeatures` is a non-null column; a select that didn't ask for it (old
- * fixtures) leaves the feature check to the toggle.
+ * Pricing v3 §3.2: "has the feature" is the plan check too (`featureGranted`
+ * over the cached access state, grants included; `qr-ordering` is STARTER),
+ * so a downgrade takes effect without waiting for the expiry trim. During
+ * the read-only grace window a business that still has it switched on keeps
+ * its reads (`allowDuringGrace`: table info, menu, quote); placing an order
+ * is a write and is refused.
  */
-function assertSelfOrderAvailable(
+export function assertSelfOrderAvailable(
   ordering: OrderingSettings,
-  enabledFeatures: unknown,
+  access: GuestFeatureState,
+  opts: { allowDuringGrace?: boolean; now?: Date } = {},
 ): void {
   if (!ordering.selfOrderEnabled) throw selfOrderDisabled();
+  if (businessFeatureGranted(access, 'qr-ordering')) return;
   if (
-    Array.isArray(enabledFeatures) &&
-    !enabledFeatures.includes('qr-ordering')
+    opts.allowDuringGrace &&
+    (access.enabledFeatures ?? []).includes('qr-ordering') &&
+    businessInFeatureGrace(access, opts.now)
   ) {
-    throw selfOrderDisabled();
+    return;
   }
+  throw selfOrderDisabled();
 }
 
 @Injectable()
@@ -218,7 +236,16 @@ export class CustomerOrderService {
     @Optional() private readonly orderService?: OrderService,
     @Optional() private readonly stockGate?: StockAvailabilityService,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
+
+  /**
+   * The business's cached access state (tier, grants, toggles, grace) for
+   * the guest plan gates (pricing v3 §3.2, §3.5).
+   */
+  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  }
 
   async getOrderingSettings(
     businessId: string,
@@ -351,7 +378,8 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+    const access = await this.featureAccess(restaurant.id);
+    assertSelfOrderAvailable(ordering, access, { allowDuringGrace: true });
 
     // The column is the source of truth (orders are created in it).
     const currency =
@@ -417,7 +445,12 @@ export class CustomerOrderService {
     }
 
     // Guest page look and links (GC1), from the row above: no extra query.
-    const storefront = publicStorefront(restaurant, 'table', now);
+    const storefront = publicStorefront(
+      restaurant,
+      'table',
+      storefrontPlanOf(access),
+      now,
+    );
     // The info sheet's hours (GC2), only once the owner has set up Guest
     // pages with hours shown: an untouched business's payload is unchanged.
     const hours = settings?.businessHours;
@@ -470,7 +503,13 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+    assertSelfOrderAvailable(
+      ordering,
+      await this.featureAccess(restaurant.id),
+      {
+        allowDuringGrace: true,
+      },
+    );
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
@@ -566,7 +605,13 @@ export class CustomerOrderService {
       ...DEFAULT_ORDERING_SETTINGS,
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
-    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+    assertSelfOrderAvailable(
+      ordering,
+      await this.featureAccess(restaurant.id),
+      {
+        allowDuringGrace: true,
+      },
+    );
 
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
     const { orderItems, menuItemMap } = resolveCartItems(
@@ -650,7 +695,8 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+    // The owner's toggle first; the plan check comes after the replay below.
+    if (!ordering.selfOrderEnabled) throw selfOrderDisabled();
 
     // Idempotent retry (BE-01), before the per-phone cooldown that the first
     // attempt armed.
@@ -673,6 +719,11 @@ export class CustomerOrderService {
       );
       if (replay) return replay;
     }
+
+    // A new order is a write: refused once the plan no longer grants
+    // `qr-ordering`, grace included (pricing v3 §3.2). After the replay, so
+    // a retry of an order already placed still returns it (as checkout).
+    assertSelfOrderAvailable(ordering, await this.featureAccess(restaurant.id));
 
     // Per-phone spam protection
     phoneHold.release = this.phoneBurst.reserve(
@@ -1225,6 +1276,9 @@ export class CustomerOrderService {
     const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
     const settings = (business.settings ?? {}) as Record<string, unknown>;
+    // Pricing v3 §3.4–3.5: the review sheet and the guest theme follow the
+    // business's plan (one cached read for both).
+    const access = await this.featureAccess(order.restaurantId);
     const isReady = order.status === 'ready' || order.status === 'serving';
     const isQr = order.orderSource === 'customer_qr';
     // OFF-05a: a till's order (a provisional bill taken offline prints this
@@ -1307,6 +1361,7 @@ export class CustomerOrderService {
         // CX8: the post-order sheet may open (served, inside 30 days).
         canReview:
           !!order.createdAt &&
+          businessFeatureGranted(access, 'reviews') &&
           reviewEligibility(
             { ...order, deliveryStatus: delivery?.status ?? null },
             now,
@@ -1456,8 +1511,9 @@ export class CustomerOrderService {
         // "It's on the screen by the counter too" (brief §5.1.2).
         hasPublicBoard: resolveDisplaySettings(settings).publicBoard,
       },
-      // The guest page theme and social links (GC1), from the row above.
-      storefront: trackerStorefront(business),
+      // The guest page theme and social links (GC1), from the row above;
+      // the theme only with `guest-page-themes` (pricing v3 §3.5).
+      storefront: trackerStorefront(business, storefrontPlanOf(access)),
     };
   }
 
@@ -1706,7 +1762,10 @@ export class CustomerOrderService {
       totals: receipt.totals,
       refund: await this.refundStarted(order),
       // The guest page theme and languages (GC1, i18n PR 4), as the tracker.
-      storefront: trackerStorefront(business),
+      storefront: trackerStorefront(
+        business,
+        storefrontPlanOf(await this.featureAccess(order.restaurantId)),
+      ),
     };
   }
 

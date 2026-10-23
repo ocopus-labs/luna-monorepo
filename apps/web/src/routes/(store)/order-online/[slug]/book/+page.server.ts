@@ -16,8 +16,10 @@ import type { PageServerLoad } from './$types';
  * another date or party reads the grid in the browser. No session is read
  * here: signing in and the phone check happen in place on the page.
  *
- * `off`: the business takes no online bookings (404 `BOOKING_NOT_AVAILABLE`):
- * the page says so and offers a call or the home, never a dead end.
+ * `off`: the business takes no online bookings (404 `BOOKING_NOT_AVAILABLE`,
+ * or 409 `ONLINE_BOOKINGS_UNAVAILABLE` when its plan doesn't include them,
+ * pricing v3): the page says so and offers a call or the home, never a dead
+ * end.
  */
 export const load: PageServerLoad = async (event) => {
   const parent = await event.parent();
@@ -41,7 +43,10 @@ export const load: PageServerLoad = async (event) => {
     return { booking, slots, bookingState: 'ok' } satisfies Out;
   } catch (err) {
     redirectOnMaintenance(err, event);
-    if (err instanceof ApiError && err.code === 'BOOKING_NOT_AVAILABLE') {
+    if (
+      err instanceof ApiError &&
+      (err.code === 'BOOKING_NOT_AVAILABLE' || err.code === 'ONLINE_BOOKINGS_UNAVAILABLE')
+    ) {
       return { booking: null, slots: null, bookingState: 'off' } satisfies Out;
     }
     return { booking: null, slots: null, bookingState: 'unreachable' } satisfies Out;
