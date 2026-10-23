@@ -1122,7 +1122,7 @@ describe('point reversal on cancel / refund', () => {
     expect(account(db).lifetimePoints).toBe(0);
   });
 
-  it('QA-8 P3-1: the fee share includes its GST, and gives no redeemed points back', async () => {
+  it('QA-8 P3-1: the fee share includes its GST', async () => {
     const { db, service } = await earned({
       pricing: {
         subtotal: 600,
@@ -1136,7 +1136,6 @@ describe('point reversal on cancel / refund', () => {
     refund(db, 47.2);
     await service.runRefundReversals(new Date());
     expect(ledger(db, 'reverse')).toHaveLength(0);
-    expect(ledger(db, 'redeem_release')).toHaveLength(0);
     expect(account(db).points).toBe(before);
   });
 

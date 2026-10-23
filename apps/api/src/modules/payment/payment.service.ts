@@ -268,7 +268,8 @@ export class PaymentService {
   /**
    * Loyalty and coupons on a settled refund, inside the refund's transaction
    * (BE-CUS-21): the earn is reversed and redeemed points given back pro
-   * rata (refunded ÷ tax-inclusive total), and a bill refunded in full gives
+   * rata to the food refunded (the delivery fee is settled first: QA-8
+   * P3-1, `loyaltyRefundFraction`), and a bill refunded in full gives
    * its coupon use back. Both are idempotent per refunded amount, and run
    * whether or not the features are on now (D17). The 10-minute cron stays
    * the backstop for gateway refunds that settle later.

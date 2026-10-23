@@ -486,8 +486,11 @@ describe('loyaltyRefundFraction (QA-8 P3-1)', () => {
   it('without a fee it is the plain share of the bill', () => {
     expect(loyaltyRefundFraction(40, 100, 0)).toBe(0.4);
     expect(loyaltyRefundFraction(40, 100, NaN)).toBe(0.4);
-    // A fee as big as the bill (nothing earned on) falls back too.
-    expect(loyaltyRefundFraction(40, 40, 40)).toBe(1);
+  });
+
+  it('money paid only the fee (points paid the food): a refund is the fee, share 0', () => {
+    expect(loyaltyRefundFraction(40, 40, 40)).toBe(0);
+    expect(loyaltyRefundFraction(40, 40.01, 40)).toBe(0);
   });
 
   it('reads the fee and its GST from the pricing', () => {

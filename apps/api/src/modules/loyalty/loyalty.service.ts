@@ -1277,9 +1277,10 @@ export class LoyaltyService {
    * points given back, both in proportion f = refunded ÷ tax-inclusive total
    * (max 1). "Refunded" counts what reversed invoiced value (the credit note
    * amount), not the return of an overpayment. On a delivery order the
-   * refund settles the delivery fee (+ its GST) first, so a fee-only refund
-   * moves no points (QA-8 P3-1, `loyaltyRefundFraction`). Idempotent per
-   * cumulative refunded amount.
+   * refund settles the delivery fee (+ its GST) first and f is the share of
+   * the food left, so a fee-only refund moves no points either way (QA-8
+   * P3-1, `loyaltyRefundFraction`, which says how a partial refund reads).
+   * Idempotent per cumulative refunded amount.
    */
   async settleRefundsTx(tx: Tx, businessId: string, orderId: string) {
     const order = await tx.order.findFirst({
