@@ -325,19 +325,22 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     });
   });
 
-  it('Growth grants inventory, loyalty and KDS, not campaigns or the assistant', async () => {
+  it('Growth grants inventory, loyalty, KDS and the assistant taster, not campaigns', async () => {
     const on = ['inventory', 'loyalty', 'kds', 'campaigns', 'ai-assistant'];
-    for (const slug of ['inventory', 'loyalty', 'kds']) {
+    // Pricing v3: the assistant is GROWTH (50 messages); the allowance limits it.
+    for (const slug of ['inventory', 'loyalty', 'kds', 'ai-assistant']) {
       await expect(
         guardRequiring(slug).canActivate(makeCtx(req('GROWTH', on))),
       ).resolves.toBe(true);
     }
-    for (const slug of ['campaigns', 'ai-assistant']) {
-      expect(await refusal(slug, req('GROWTH', on))).toMatchObject({
-        code: 'FEATURE_NOT_IN_PLAN',
-        requiredTier: 'PRO',
-      });
-    }
+    expect(await refusal('campaigns', req('GROWTH', on))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'PRO',
+    });
+    expect(await refusal('ai-assistant', req('STARTER', on))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'GROWTH',
+    });
   });
 
   it('full analytics is plan-only: no toggle, GROWTH and above', async () => {

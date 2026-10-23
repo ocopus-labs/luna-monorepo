@@ -7323,11 +7323,17 @@ export const zPhoneLookupDto = z.object({
 });
 
 export const zPlanFeaturesDto = z.object({
+    accountingIntegrations: z.boolean(),
     analytics: z.enum(['basic', 'advanced']),
     api: z.boolean(),
     expenses: z.boolean(),
+    franchise: z.boolean(),
     inventory: z.boolean(),
     kitchenDisplay: z.boolean(),
+    lanHub: z.boolean(),
+    onlineOrdering: z.boolean(),
+    prioritySupport: z.boolean(),
+    reviews: z.boolean(),
     whiteLabel: z.boolean()
 });
 
@@ -15109,6 +15115,9 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'classes',
         'reservations',
         'qr-ordering',
+        'online-ordering',
+        'online-bookings',
+        'reviews',
         'inventory',
         'expenses',
         'loyalty',
@@ -15120,8 +15129,7 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'scheduling',
         'kds',
         'ai-assistant',
-        'api',
-        'white-label'
+        'api'
     ])
 });
 
@@ -15142,6 +15150,9 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'classes',
         'reservations',
         'qr-ordering',
+        'online-ordering',
+        'online-bookings',
+        'reviews',
         'inventory',
         'expenses',
         'loyalty',
@@ -15153,8 +15164,7 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'scheduling',
         'kds',
         'ai-assistant',
-        'api',
-        'white-label'
+        'api'
     ])
 });
 

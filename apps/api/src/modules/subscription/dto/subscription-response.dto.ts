@@ -20,7 +20,20 @@ export class PlanFeaturesDto {
   inventory: boolean;
   expenses: boolean;
   api: boolean;
+  /** Removes the "Powered by Luna" mark (pricing v3: PRO). */
   whiteLabel: boolean;
+  /** Online pickup ordering on the guest page (STARTER). */
+  onlineOrdering: boolean;
+  /** Guest reviews and the public reviews page (STARTER). */
+  reviews: boolean;
+  /** The outlet LAN hub with failover (PRO). */
+  lanHub: boolean;
+  /** Tally, Zoho Books, QuickBooks and Xero export files (PRO). */
+  accountingIntegrations: boolean;
+  /** Priority support (PRO). */
+  prioritySupport: boolean;
+  /** Franchise and HQ tools (ENTERPRISE). */
+  franchise: boolean;
 }
 
 export class SubscriptionPlanDto {

@@ -20360,12 +20360,25 @@ export interface components {
             phone: string;
         };
         PlanFeaturesDto: {
+            /** @description Tally, Zoho Books, QuickBooks and Xero export files (PRO). */
+            accountingIntegrations: boolean;
             /** @enum {string} */
             analytics: "basic" | "advanced";
             api: boolean;
             expenses: boolean;
+            /** @description Franchise and HQ tools (ENTERPRISE). */
+            franchise: boolean;
             inventory: boolean;
             kitchenDisplay: boolean;
+            /** @description The outlet LAN hub with failover (PRO). */
+            lanHub: boolean;
+            /** @description Online pickup ordering on the guest page (STARTER). */
+            onlineOrdering: boolean;
+            /** @description Priority support (PRO). */
+            prioritySupport: boolean;
+            /** @description Guest reviews and the public reviews page (STARTER). */
+            reviews: boolean;
+            /** @description Removes the "Powered by Luna" mark (pricing v3: PRO). */
             whiteLabel: boolean;
         };
         PlatformAuditListDto: {
@@ -32421,7 +32434,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api";
                 };
             };
         };
@@ -32447,7 +32460,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api";
                 };
             };
         };

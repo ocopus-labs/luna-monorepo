@@ -13,14 +13,16 @@ import { featureLabel as getFeatureLabel, tierLabel } from '$lib/settings/featur
 
 /**
  * What each plan tier adds, in words, generated from the domain feature
- * registry (`minimumTier`) so the cards can't drift from what the API grants.
- * Launch-deferred features and delivery (D5) are never listed; a feature the
- * business type doesn't offer is left out, except plan-level ones (full
- * analytics, API access, white label) that every type gets with the tier.
+ * registry (`minimumTier`) so the cards can't drift from what the API grants
+ * (pricing v3: franchise comes from the registry too). Launch-deferred and
+ * unbuilt (`backed: false`, e.g. custom domain) features are never listed; a
+ * feature the business type doesn't offer is left out, except plan-level ones
+ * (full analytics, branding removal, API access) that every type gets with
+ * the tier.
  */
 
-/** Never on a card: deferred at launch, and delivery (D5). */
-const HIDDEN = new Set<string>([...LAUNCH_CONFIG.deferredFeatures, 'delivery']);
+/** Never on a card: deferred at launch. Delivery is listed again (D5 is over). */
+const HIDDEN = new Set<string>(LAUNCH_CONFIG.deferredFeatures);
 
 /** The Free picks in the order owners read them. */
 const PICK_ORDER = ['coupons', 'reservations', 'expenses'];
@@ -35,6 +37,28 @@ function featureLine(slug: string, type: string): string {
   switch (slug) {
     case 'qr-ordering':
       return m.billing_feature_qr();
+    case 'online-ordering':
+      return m.billing_feature_online_ordering();
+    case 'online-bookings':
+      return m.billing_feature_online_bookings();
+    case 'reviews':
+      return m.billing_feature_reviews();
+    case 'guest-page-themes':
+      return m.billing_feature_guest_themes();
+    case 'delivery':
+      return m.billing_feature_delivery();
+    case 'attendance':
+      return m.billing_feature_attendance();
+    case 'lan-hub':
+      return m.billing_feature_lan_hub();
+    case 'accounting-integrations':
+      return m.billing_feature_accounting();
+    case 'inventory-automation':
+      return m.billing_feature_inventory_automation();
+    case 'priority-support':
+      return m.billing_feature_priority_support();
+    case 'franchise':
+      return m.billing_feature_franchise();
     case 'reservations':
       return m.billing_feature_reservations({ label });
     case 'expenses':
@@ -71,6 +95,7 @@ export function tierOwnFeatures(tier: FeatureTier, type: string): string[] {
     (f) =>
       f.minimumTier === tier &&
       !HIDDEN.has(f.slug) &&
+      f.backed !== false &&
       (offered.has(f.slug) || f.planOnly || TIER_ORDER[f.minimumTier] >= TIER_ORDER.ENTERPRISE),
   ).map((f) => f.slug);
 }
@@ -112,6 +137,5 @@ export function tierFeatures(tier: FeatureTier, type: string): TierFeatures {
     const names = PICK_SLUGS.filter((s) => picks.includes(s)).map((s) => featureLine(s, type));
     lines.splice(1, 0, ...names);
   }
-  if (tier === 'ENTERPRISE') lines.push(m.billing_feature_franchise());
   return { lead: m.billing_feature_lead({ tier: tierLabel(below) }), lines };
 }

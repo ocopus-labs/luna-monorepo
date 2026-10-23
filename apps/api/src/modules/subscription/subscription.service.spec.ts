@@ -304,7 +304,7 @@ describe('features within a tier: plans v2', () => {
     ]);
   });
 
-  it('Growth keeps inventory, loyalty and KDS; Pro adds campaigns and the assistant', () => {
+  it('Growth keeps inventory, loyalty, KDS and the assistant taster; Pro adds campaigns', () => {
     const on = [
       'pos',
       'inventory',
@@ -318,7 +318,118 @@ describe('features within a tier: plans v2', () => {
       'inventory',
       'loyalty',
       'kds',
+      'ai-assistant',
     ]);
+    expect(
+      SubscriptionService.featuresWithinTier(biz(on), 'STARTER'),
+    ).not.toContain('ai-assistant');
     expect(SubscriptionService.exceedsTier(biz(on), 'PRO')).toBe(false);
+  });
+});
+
+/**
+ * Pricing v3 P1: online ordering and reviews are default-on for food types
+ * although they are STARTER. They are `planDecides` toggles: the gate (P4)
+ * checks the plan at request time, so the trim and grace must leave them on,
+ * and must not change anything else a Free business has switched on.
+ */
+describe('features within a tier: pricing v3 default-on toggles', () => {
+  const biz = (enabledFeatures: string[], type = 'restaurant') => ({
+    type,
+    enabledFeatures,
+  });
+
+  it('a new Free restaurant (core + defaults) is within Free: no grace, no trim', () => {
+    const created = [
+      'pos',
+      'orders',
+      'customers',
+      'analytics',
+      'tables',
+      'menu',
+      'online-ordering',
+      'reviews',
+    ];
+    expect(SubscriptionService.exceedsTier(biz(created), 'FREE')).toBe(false);
+    expect(
+      SubscriptionService.featuresWithinTier(biz(created), 'FREE'),
+    ).toEqual(created);
+  });
+
+  it('a Free business without the new slugs keeps exactly what it had', () => {
+    // An existing business from before v3: nothing new appears, nothing goes.
+    const existing = [
+      'pos',
+      'orders',
+      'customers',
+      'analytics',
+      'tables',
+      'menu',
+      'team',
+      'expenses',
+      'coupons',
+    ];
+    expect(
+      SubscriptionService.featuresWithinTier(biz(existing), 'FREE'),
+    ).toEqual(existing);
+    expect(SubscriptionService.exceedsTier(biz(existing), 'FREE')).toBe(false);
+  });
+
+  it('a trial lapsing to Free keeps the guest channels and drops only what it did before', () => {
+    const onTrial = [
+      'pos',
+      'orders',
+      'tables',
+      'menu',
+      'online-ordering',
+      'reviews',
+      'reservations',
+      'online-bookings',
+      'qr-ordering',
+      'kds',
+      'expenses',
+      'coupons',
+    ];
+    expect(
+      SubscriptionService.featuresWithinTier(biz(onTrial), 'FREE'),
+    ).toEqual([
+      'pos',
+      'orders',
+      'tables',
+      'menu',
+      'online-ordering',
+      'reviews',
+      'reservations',
+      'online-bookings',
+      'expenses',
+    ]);
+  });
+
+  it('the guest channels on their own never open grace', () => {
+    expect(
+      SubscriptionService.exceedsTier(
+        biz(['pos', 'menu', 'online-ordering', 'reviews', 'online-bookings']),
+        'FREE',
+      ),
+    ).toBe(false);
+  });
+
+  it('a type that does not offer a guest channel still loses it', () => {
+    // planDecides keeps only what the type offers; a salon never had it.
+    expect(
+      SubscriptionService.featuresWithinTier(
+        biz(['pos', 'online-ordering'], 'salon'),
+        'PRO',
+      ),
+    ).toEqual(['pos']);
+  });
+
+  it('plan-only slugs are never kept even if a bad row holds them', () => {
+    expect(
+      SubscriptionService.featuresWithinTier(
+        biz(['pos', 'white-label', 'attendance']),
+        'ENTERPRISE',
+      ),
+    ).toEqual(['pos']);
   });
 });

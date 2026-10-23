@@ -15,6 +15,7 @@ import {
   getFeatureBySlug,
   getFeatureTypeConfig,
   FREE_PICK_SLUGS,
+  PLAN_FEATURE_SLUGS,
   TIER_ORDER,
   tierRank,
   type FeatureTier,
@@ -73,12 +74,12 @@ export interface TrialEligibility {
   reason?: TrialIneligibleReason;
 }
 
-/** Map legacy plan-feature keys (`plan.features` JSON) to registry slugs. */
-const LEGACY_PLAN_FEATURES: Record<string, string> = {
-  kitchenDisplay: 'kds',
-  whiteLabel: 'white-label',
-  api: 'api',
-};
+/**
+ * Plan-feature display keys (`plan.features` JSON, `PlanFeaturesDto`) to
+ * registry slugs; the domain's one map, so a new key can't miss here.
+ */
+const LEGACY_PLAN_FEATURES: Readonly<Record<string, string>> =
+  PLAN_FEATURE_SLUGS;
 
 /**
  * Per-business subscription lifecycle (platform-admin brief §3–§4): the
@@ -384,16 +385,29 @@ export class SubscriptionService implements OnModuleInit {
     return true;
   }
 
-  /** The features `tier` keeps for this business, in their current order. */
+  /**
+   * The features `tier` keeps for this business, in their current order.
+   *
+   * Pricing v3: a `planDecides` toggle (online ordering, online bookings,
+   * reviews) the type offers is kept even when `tier` doesn't grant it. It is
+   * default-on for food types and the gate checks the plan at request time,
+   * so neither grace nor the trim fires for it, and an upgrade turns it back
+   * on by itself. A `planOnly` feature is never in `enabledFeatures`, so the
+   * trim never sees one.
+   */
   static featuresWithinTier(
     biz: { type: string; enabledFeatures: string[] },
     tier: FeatureTier,
   ): string[] {
     const config = getFeatureTypeConfig(biz.type);
     const core = new Set(config.coreFeatures);
+    const offered = new Set(config.availableFeatures);
     const available = new Set(
       getAvailableFeatures(tier, biz.type).map((f) => f.slug),
     );
+    for (const slug of offered) {
+      if (getFeatureBySlug(slug)?.planDecides) available.add(slug);
+    }
     // Plans v2: only the Free picks are slot-limited, and only on FREE; the
     // oldest picks (enabledFeatures order) are the ones kept.
     const slots = tierRank(tier) === 0 ? config.freeExtraSlots : Infinity;
@@ -678,7 +692,7 @@ export class SubscriptionService implements OnModuleInit {
 
   /**
    * Whether the business's plan grants a registry feature (or a legacy plan
-   * key: `api`, `kitchenDisplay`, `whiteLabel`). The registry's
+   * key: `api`, `kitchenDisplay`, `whiteLabel`, … `PLAN_FEATURE_SLUGS`). The registry's
    * `minimumTier` is the source of truth (D7); `plan.features` is display.
    */
   async checkBusinessFeatureAccess(

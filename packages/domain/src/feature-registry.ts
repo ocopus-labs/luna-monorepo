@@ -25,6 +25,22 @@ export interface FeatureDefinition {
    * `enabledFeatures`; the guard checks the tier only.
    */
   planOnly?: boolean;
+  /**
+   * A toggle the plan decides on at request time (pricing v3: online
+   * ordering, online bookings, reviews). Below its tier it may stay in
+   * `enabledFeatures` (online ordering and reviews are default extras for
+   * food types): the guard and `featureGranted` refuse it there, but the
+   * expiry trim and the grace check leave it switched on, so an upgrade
+   * lights it up without the owner turning it on again. Switching it on
+   * still needs the tier (`enableFeature`). Never set with `planOnly`.
+   */
+  planDecides?: boolean;
+  /**
+   * `false`: in the registry so tiers, plan rows and grants can name it, but
+   * nothing is built behind it yet (`custom-domain` until D2). Plan cards and
+   * Settings › Features don't list it. Absent = backed.
+   */
+  backed?: boolean;
 }
 
 export const FEATURE_REGISTRY: FeatureDefinition[] = [
@@ -124,9 +140,12 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'FREE',
   },
 
-  // Extras. Tiers follow the plans v2 ladder: STARTER (QR ordering, the
-  // three Free picks, scheduling), GROWTH (inventory, loyalty, KDS, delivery),
-  // PRO (campaigns, the assistant). Free-tier extras (tables, menu, team) are
+  // Extras. Tiers follow the pricing v3 ladder (pricing-v3/PLANS.md):
+  // STARTER (QR and online ordering, bookings, reviews, guest page themes,
+  // the three Free picks, scheduling), GROWTH (inventory, loyalty, KDS,
+  // delivery, attendance, the assistant taster), PRO (campaigns, branding
+  // removal, LAN hub, accounting integrations, inventory automation, priority
+  // support), ENTERPRISE (API, franchise, custom domain). Free-tier extras (tables, menu, team) are
   // unlimited on every plan; only the `freePick` ones count against Free's 2.
   {
     slug: 'reservations',
@@ -148,6 +167,58 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     sidebarGroup: 'operations',
     minimumTier: 'STARTER',
     dependsOn: ['tables'],
+  },
+  {
+    // Online pickup ordering on the business's guest page (pricing v3 §1.1).
+    // A toggle the plan decides: default-on for food types, so the owner
+    // never has to find it; only STARTER and up are granted it.
+    slug: 'online-ordering',
+    labels: { default: 'Online ordering' },
+    description: 'Pickup orders from your guest page, with no commission',
+    icon: 'ShoppingBag',
+    routes: [],
+    sidebarGroup: 'operations',
+    minimumTier: 'STARTER',
+    dependsOn: ['menu'],
+    planDecides: true,
+  },
+  {
+    // Guest table bookings from the guest page. Not the token tracker,
+    // cancel or .ics of a booking already made: those keep working.
+    slug: 'online-bookings',
+    labels: { default: 'Online bookings' },
+    description: 'Guests book a table from your guest page',
+    icon: 'CalendarPlus',
+    routes: [],
+    sidebarGroup: 'operations',
+    minimumTier: 'STARTER',
+    dependsOn: ['reservations'],
+    planDecides: true,
+  },
+  {
+    // Guest reviews (visit, dish, booking), the public reviews page and
+    // moderation. Delivery feedback rides `delivery`.
+    slug: 'reviews',
+    labels: { default: 'Reviews' },
+    description: 'Guest reviews, dish ratings, a public reviews page and moderation',
+    icon: 'Star',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'STARTER',
+    planDecides: true,
+  },
+  {
+    // The guest page beyond basic identity (logo, cover, hours, about,
+    // contact, social links): palette, banner, announcement, featured row,
+    // menu link.
+    slug: 'guest-page-themes',
+    labels: { default: 'Guest page themes' },
+    description: 'Theme, banner, announcement and featured dishes on your guest page',
+    icon: 'Paintbrush',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'STARTER',
+    planOnly: true,
   },
   {
     slug: 'inventory',
@@ -282,6 +353,19 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'STARTER',
     dependsOn: ['team'],
   },
+  {
+    // Clock in/out and overtime (pricing v3: GROWTH). Rotas and leave stay
+    // `scheduling` (STARTER).
+    slug: 'attendance',
+    labels: { default: 'Attendance' },
+    description: 'Clock in and out, with overtime',
+    icon: 'Clock',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'GROWTH',
+    dependsOn: ['team'],
+    planOnly: true,
+  },
 
   // GROWTH tier. KOT (kitchen tickets) is part of the POS and stays on Free;
   // only the screen-based kitchen display is GROWTH.
@@ -300,10 +384,11 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   },
 
   {
-    // The conversational assistant. PRO rather than FREE because every message
-    // costs the platform provider tokens, and it reaches across every module
-    // the operator's role can touch — this is the surface a business upgrades
-    // *for*, not one it gets by default.
+    // The conversational assistant. GROWTH rather than FREE because every
+    // message costs the platform provider tokens (pricing v3, PLANS §10):
+    // Growth gets a 50-message taster and Pro 1,000. The plan row's
+    // `aiMessagesPerPeriod` does the limiting, not the tier. It reaches
+    // across every module the operator's role can touch.
     slug: 'ai-assistant',
     labels: { default: 'Assistant' },
     description: 'Ask about orders, menu, stock and team, and act with confirmation',
@@ -312,7 +397,73 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'assistant',
     routes: ['/assistant'],
     sidebarGroup: 'operations',
+    minimumTier: 'GROWTH',
+  },
+
+  // PRO tier (pricing v3): automate, own the brand, never stop.
+  {
+    // Removing the "Powered by Luna" mark from guest pages, guest emails and
+    // receipts (pricing v3 §1.2: moved down from ENTERPRISE). The mark stays
+    // until P4 points `STOREFRONT_PLAN_POLICY` at this slug.
+    slug: 'white-label',
+    labels: { default: 'Remove "Powered by Luna"' },
+    description: 'No Luna mark on your guest pages, guest emails and receipts',
+    icon: 'Palette',
+    routes: [],
+    sidebarGroup: 'management',
     minimumTier: 'PRO',
+    planOnly: true,
+  },
+  {
+    // The outlet LAN hub with failover (LAN-01/02): designating a hub and
+    // the hub's key/replica endpoints. A till's own offline selling is not
+    // this; it stays on every plan.
+    slug: 'lan-hub',
+    labels: { default: 'Outlet hub' },
+    description: 'Every till keeps selling and syncing on the shop Wi-Fi when the internet drops',
+    icon: 'Router',
+    routes: [],
+    sidebarGroup: 'operations',
+    minimumTier: 'PRO',
+    dependsOn: ['pos'],
+    planOnly: true,
+  },
+  {
+    // Tally, Zoho Books, QuickBooks and Xero export files. The generic CSV
+    // export stays on every plan.
+    slug: 'accounting-integrations',
+    labels: { default: 'Accounting integrations' },
+    description: 'Tally, Zoho Books, QuickBooks and Xero export files',
+    icon: 'FileSpreadsheet',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'PRO',
+    planOnly: true,
+  },
+  {
+    // Auto-reorder rules and forecast/reorder suggestions.
+    slug: 'inventory-automation',
+    labels: { default: 'Inventory automation' },
+    description: 'Auto-reorder rules and reorder suggestions',
+    icon: 'RefreshCw',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'PRO',
+    dependsOn: ['inventory'],
+    planOnly: true,
+  },
+  {
+    // Nothing is enforced: shown on the plan cards and in Settings › Billing,
+    // and read by the support tooling. The reply target isn't decided yet
+    // (PLANS §10), so no copy promises one.
+    slug: 'priority-support',
+    labels: { default: 'Priority support' },
+    description: 'Priority support on WhatsApp and phone',
+    icon: 'LifeBuoy',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'PRO',
+    planOnly: true,
   },
 
   // ENTERPRISE tier
@@ -326,13 +477,28 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'ENTERPRISE',
   },
   {
-    slug: 'white-label',
-    labels: { default: 'White Label' },
-    description: 'Custom branding and white-label features',
-    icon: 'Palette',
+    // Franchise / HQ: create a franchise, add locations, sync menus and
+    // settings across outlets.
+    slug: 'franchise',
+    labels: { default: 'Franchise and HQ' },
+    description: 'Central menu push, settings sync and outlet comparison across a chain',
+    icon: 'Building2',
     routes: [],
     sidebarGroup: 'management',
     minimumTier: 'ENTERPRISE',
+    planOnly: true,
+  },
+  {
+    // The guest pages on the business's own domain (D2). Not built yet.
+    slug: 'custom-domain',
+    labels: { default: 'Custom domain' },
+    description: 'Your guest pages on your own domain',
+    icon: 'Globe',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'ENTERPRISE',
+    planOnly: true,
+    backed: false,
   },
 ];
 
@@ -363,8 +529,14 @@ export interface BusinessTypeConfig {
  * `ai-assistant` is listed for every type on purpose. It is not a vertical feature:
  * it reaches whatever modules the operator's role already grants, through the
  * generic resource names in `business-adapter.ts`, so there is no business type it
- * does not apply to. It stays out of `defaultExtras` because it is PRO-tier and
- * every message costs provider tokens — opt-in, not on by default.
+ * does not apply to. It stays out of `defaultExtras` because it is a paid tier
+ * (GROWTH since pricing v3) and every message costs provider tokens — opt-in,
+ * not on by default.
+ *
+ * `online-ordering` and `reviews` are default extras for restaurant, cafe and
+ * food truck although they are STARTER (pricing v3 §1.3): they are
+ * `planDecides` toggles, so they sit switched on, the plan decides at the gate,
+ * and the expiry trim never strips them.
  */
 export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   restaurant: {
@@ -384,8 +556,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // Guest channels (pricing v3): STARTER, decided by the plan.
+      'online-ordering',
+      'online-bookings',
+      'reviews',
     ],
-    defaultExtras: ['tables', 'menu'],
+    defaultExtras: ['tables', 'menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,
   },
   cafe: {
@@ -411,8 +587,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // Guest channels (pricing v3): STARTER, decided by the plan.
+      'online-ordering',
+      'online-bookings',
+      'reviews',
     ],
-    defaultExtras: ['menu'],
+    defaultExtras: ['menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,
   },
   bar: {
@@ -433,6 +613,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // Guest channels (pricing v3): STARTER, decided by the plan.
+      'online-ordering',
+      'online-bookings',
+      'reviews',
     ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 2,
@@ -526,8 +710,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // Guest channels (pricing v3): STARTER, decided by the plan.
+      'online-ordering',
+      'online-bookings',
+      'reviews',
     ],
-    defaultExtras: ['menu'],
+    defaultExtras: ['menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,
   },
   // `menu` is this vertical's product catalog — the registry already carries a
@@ -735,7 +923,32 @@ export const PLAN_FEATURE_LABELS: Readonly<Record<string, string>> = {
   inventory: 'Inventory',
   expenses: 'Expenses',
   api: 'API access',
-  whiteLabel: 'White label',
+  whiteLabel: 'Remove "Powered by Luna"',
+  onlineOrdering: 'Online ordering',
+  reviews: 'Reviews',
+  lanHub: 'Outlet hub',
+  accountingIntegrations: 'Accounting integrations',
+  prioritySupport: 'Priority support',
+  franchise: 'Franchise and HQ',
+};
+
+/**
+ * The boolean plan-feature display keys (`PlanFeaturesDto`, `@RequireFeature`)
+ * and the registry slug each one reads. `analytics` is a level, not a slug,
+ * so it isn't here.
+ */
+export const PLAN_FEATURE_SLUGS: Readonly<Record<string, string>> = {
+  kitchenDisplay: 'kds',
+  inventory: 'inventory',
+  expenses: 'expenses',
+  api: 'api',
+  whiteLabel: 'white-label',
+  onlineOrdering: 'online-ordering',
+  reviews: 'reviews',
+  lanHub: 'lan-hub',
+  accountingIntegrations: 'accounting-integrations',
+  prioritySupport: 'priority-support',
+  franchise: 'franchise',
 };
 
 /** "Advanced analytics", "Kitchen display"; null for an off or unknown feature. */

@@ -48,10 +48,22 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   'full-analytics': 'GROWTH',
   'daily-summary': 'STARTER',
   'daily-summary-email': 'FREE',
+  // Pricing v3 (pricing-v3/PLANS.md §10, approved 2026-10-23).
+  'online-ordering': 'STARTER',
+  'online-bookings': 'STARTER',
+  reviews: 'STARTER',
+  'guest-page-themes': 'STARTER',
+  attendance: 'GROWTH',
+  'ai-assistant': 'GROWTH',
   campaigns: 'PRO',
-  'ai-assistant': 'PRO',
+  'white-label': 'PRO',
+  'lan-hub': 'PRO',
+  'accounting-integrations': 'PRO',
+  'inventory-automation': 'PRO',
+  'priority-support': 'PRO',
   api: 'ENTERPRISE',
-  'white-label': 'ENTERPRISE',
+  franchise: 'ENTERPRISE',
+  'custom-domain': 'ENTERPRISE',
 };
 
 describe('tier ordering', () => {
@@ -159,13 +171,94 @@ describe('the Free plan: 2 module picks', () => {
     expect(offered).not.toContain('inventory');
   });
 
-  it('Growth offers KDS, inventory and loyalty; Pro adds campaigns and the assistant', () => {
+  it('Growth offers KDS, inventory, loyalty and the assistant taster; Pro adds campaigns', () => {
     const growth = getAvailableFeatures('GROWTH', 'restaurant').map((f) => f.slug);
-    expect(growth).toEqual(expect.arrayContaining(['kds', 'inventory', 'loyalty', 'qr-ordering']));
+    expect(growth).toEqual(
+      expect.arrayContaining(['kds', 'inventory', 'loyalty', 'qr-ordering', 'ai-assistant']),
+    );
     expect(growth).not.toContain('campaigns');
-    expect(growth).not.toContain('ai-assistant');
+    expect(getAvailableFeatures('STARTER', 'restaurant').map((f) => f.slug)).not.toContain(
+      'ai-assistant',
+    );
     const pro = getAvailableFeatures('PRO', 'restaurant').map((f) => f.slug);
     expect(pro).toEqual(expect.arrayContaining(['campaigns', 'ai-assistant']));
+  });
+});
+
+describe('pricing v3 registry (P1)', () => {
+  const PLAN_ONLY = [
+    'full-analytics',
+    'daily-summary',
+    'daily-summary-email',
+    'guest-page-themes',
+    'attendance',
+    'white-label',
+    'lan-hub',
+    'accounting-integrations',
+    'inventory-automation',
+    'priority-support',
+    'franchise',
+    'custom-domain',
+  ];
+  const PLAN_DECIDES = ['online-ordering', 'online-bookings', 'reviews'];
+  const FOOD = ['restaurant', 'cafe', 'bar', 'food_truck'];
+
+  it('marks exactly the approved plan-only features', () => {
+    expect(FEATURE_REGISTRY.filter((f) => f.planOnly).map((f) => f.slug).sort()).toEqual(
+      [...PLAN_ONLY].sort(),
+    );
+  });
+
+  it('the guest channels are toggles the plan decides, never plan-only', () => {
+    expect(FEATURE_REGISTRY.filter((f) => f.planDecides).map((f) => f.slug).sort()).toEqual(
+      [...PLAN_DECIDES].sort(),
+    );
+    for (const f of FEATURE_REGISTRY) expect(!!(f.planOnly && f.planDecides)).toBe(false);
+  });
+
+  it('no business type offers a plan-only feature (it is never in enabledFeatures)', () => {
+    for (const config of Object.values(BUSINESS_TYPE_CONFIGS)) {
+      const listed = [...config.coreFeatures, ...config.availableFeatures, ...config.defaultExtras];
+      expect(listed.filter((s) => PLAN_ONLY.includes(s))).toEqual([]);
+    }
+  });
+
+  it.each(FOOD)('offers online ordering, online bookings and reviews to %s', (type) => {
+    expect(BUSINESS_TYPE_CONFIGS[type]!.availableFeatures).toEqual(
+      expect.arrayContaining(PLAN_DECIDES),
+    );
+  });
+
+  it.each(['restaurant', 'cafe', 'food_truck'])(
+    'switches online ordering and reviews on by default for %s',
+    (type) => {
+      expect(BUSINESS_TYPE_CONFIGS[type]!.defaultExtras).toEqual(
+        expect.arrayContaining(['online-ordering', 'reviews']),
+      );
+      expect(BUSINESS_TYPE_CONFIGS[type]!.defaultExtras).not.toContain('online-bookings');
+    },
+  );
+
+  it('the dependencies point at real slugs', () => {
+    const slugs = new Set(FEATURE_REGISTRY.map((f) => f.slug));
+    for (const f of FEATURE_REGISTRY) for (const d of f.dependsOn ?? []) expect(slugs.has(d)).toBe(true);
+    expect(FEATURE_REGISTRY.find((f) => f.slug === 'online-ordering')?.dependsOn).toEqual(['menu']);
+    expect(FEATURE_REGISTRY.find((f) => f.slug === 'online-bookings')?.dependsOn).toEqual([
+      'reservations',
+    ]);
+  });
+
+  it('only custom-domain is unbacked', () => {
+    expect(FEATURE_REGISTRY.filter((f) => f.backed === false).map((f) => f.slug)).toEqual([
+      'custom-domain',
+    ]);
+  });
+
+  it('a Free business with the default-on guest channels is not granted them', () => {
+    const on = ['pos', 'menu', 'online-ordering', 'reviews'];
+    expect(featureGranted('FREE', 'online-ordering', on)).toBe(false);
+    expect(featureGranted('FREE', 'reviews', on)).toBe(false);
+    expect(featureGranted('STARTER', 'online-ordering', on)).toBe(true);
   });
 });
 

@@ -46,8 +46,9 @@ export type StorefrontTakedownReason = (typeof STOREFRONT_TAKEDOWN_REASONS)[numb
  * Plan policy (decision 2026-10-18 Q1): every V1 option is on every plan,
  * Free included, so no feature gate guards the endpoints (`requiredFeature`
  * null). "Powered by Luna" stays visible; removing it would later be the
- * registry slug `poweredByRemovalFeature` (the dormant ENTERPRISE
- * `white-label`), but nothing sells or enforces it yet (`poweredByRemovable`).
+ * registry slug `poweredByRemovalFeature` (`white-label`, PRO since
+ * pricing v3), but nothing enforces it yet (`poweredByRemovable`; pricing v3
+ * P4 points it at `featureGranted(tier, 'white-label')`).
  */
 export const STOREFRONT_PLAN_POLICY = {
   requiredFeature: null as string | null,

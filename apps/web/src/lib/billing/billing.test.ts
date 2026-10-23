@@ -124,7 +124,9 @@ describe('pa22 plan summary, every §4 state', () => {
     expect(summaryPrice(b(), PLANS)).toBeNull();
     expect(facts(b())).toEqual({
       Includes: '2 team members, 100 bills a month',
-      'Pro adds': 'Email campaigns, the assistant, for ₹2,499 a month',
+      // Generated from the registry when the plan row has no description.
+      'Pro adds':
+        'Email campaigns, remove “Powered by Luna”, outlet hub: tills keep syncing when the internet drops, accounting exports for Tally, Zoho Books, QuickBooks and Xero, auto-reorder and reorder suggestions, priority support, for ₹2,499 a month',
     });
   });
 
@@ -465,6 +467,10 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Coupons',
         'Reservations and waitlist',
         'Expenses, with the GST return',
+        'Online ordering on your page, no commission',
+        'Online table bookings',
+        'Guest reviews and a public reviews page',
+        'Guest page themes, banner and featured dishes',
         'Daily summary on WhatsApp',
         'Staff scheduling',
       ],
@@ -473,21 +479,42 @@ describe('plans v2: tier feature lists from the registry', () => {
       'Inventory',
       'Loyalty',
       'Full analytics, reports and exports',
+      'Your own delivery: zones, riders and live tracking',
+      'Staff attendance and overtime',
       'Kitchen display',
+      'The assistant',
     ]);
     expect(tierFeatures('PRO', 'restaurant')).toEqual({
       lead: 'Everything in Growth, plus',
-      lines: ['Email campaigns', 'The assistant'],
+      lines: [
+        'Email campaigns',
+        'Remove “Powered by Luna”',
+        'Outlet hub: tills keep syncing when the internet drops',
+        'Accounting exports for Tally, Zoho Books, QuickBooks and Xero',
+        'Auto-reorder and reorder suggestions',
+        'Priority support',
+      ],
     });
+    // Franchise comes from the registry now; the custom domain isn't built
+    // yet (`backed: false`), so no card lists it.
     expect(tierFeatures('ENTERPRISE', 'restaurant').lines).toEqual([
       'API keys and MCP',
-      'White label',
       'Franchise and multi-outlet tools',
     ]);
   });
 
-  it('never lists delivery (D5)', () => {
-    expect(JSON.stringify(tierFeatures('GROWTH', 'restaurant'))).not.toMatch(/delivery/i);
+  it('lists delivery on Growth again (pricing v3: D5 is over)', () => {
+    expect(tierFeatures('GROWTH', 'restaurant').lines).toContain(
+      'Your own delivery: zones, riders and live tracking',
+    );
+    // A type that doesn't offer delivery doesn't get the line.
+    expect(JSON.stringify(tierFeatures('GROWTH', 'bar'))).not.toMatch(/delivery/i);
+  });
+
+  it('Free never lists the guest channels (view-only guest page)', () => {
+    expect(JSON.stringify(tierFeatures('FREE', 'restaurant'))).not.toMatch(
+      /online|review|booking/i,
+    );
   });
 
   it('reads the Pro assistant allowance', () => {
