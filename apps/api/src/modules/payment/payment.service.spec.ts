@@ -57,6 +57,8 @@ const makeMocks = () => {
     // Order row lock + fresh re-read inside the transaction.
     $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-1' }]),
     payment: {
+      // QA-5: the key re-checked under the order lock (none committed).
+      findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'p-1' }),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },

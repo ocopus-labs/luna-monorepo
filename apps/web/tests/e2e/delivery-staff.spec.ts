@@ -235,7 +235,13 @@ test('a new delivery arrives live; Mark failed takes a reason', async ({ browser
   await confirm.getByLabel('Reason (optional)').fill('No one at the door');
   await shot(page, 'fail-confirm-1280');
   await confirm.getByRole('button', { name: 'Mark failed' }).click();
-  await expect(page.locator('section[data-stage="done"]').getByText('Live Order Guest')).toBeVisible();
+  // QA-5: a failed delivery waits for staff's decision under "Needs action" (not Done).
+  const waiting = page
+    .locator('section[data-stage="needs_action"]')
+    .getByTestId('delivery-ticket')
+    .filter({ hasText: 'Live Order Guest' });
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toContainText('Needs action');
 });
 
 test('reassign gives an assigned delivery to another free driver', async ({ browser }) => {

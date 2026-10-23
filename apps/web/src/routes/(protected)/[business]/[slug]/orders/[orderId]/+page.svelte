@@ -348,6 +348,19 @@
   }
 
   let cancelOpen = $state(false);
+  // QA-5: ?cancel=1 from the delivery board's "Cancel order" opens the cancel
+  // dialog once (the usual rules: refund first, a manager's approval).
+  let cancelParamUsed = false;
+  $effect(() => {
+    if (cancelParamUsed || !order || page.url.searchParams.get('cancel') !== '1') return;
+    cancelParamUsed = true;
+    void goto(page.url.pathname, { replaceState: true, keepFocus: true, noScroll: true });
+    if (access.changeStatus && canMoveOrder(order.status, 'cancelled')) {
+      cancelReason = '';
+      refundFirst = null;
+      cancelOpen = true;
+    }
+  });
   let cancelReason = $state('');
   let cancelBusy = $state(false);
   let refundFirst = $state<string | null>(null);

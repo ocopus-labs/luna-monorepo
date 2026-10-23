@@ -57,6 +57,26 @@ describe('reviews vocabulary (CX8)', () => {
       'window_closed',
     );
   });
+
+  it('eligibility: a delivered delivery makes the order reviewable before it closes (QA-5 P1-4)', () => {
+    const placed = new Date('2026-10-01T10:00:00Z');
+    const soon = new Date('2026-10-02T10:00:00Z');
+    expect(reviewEligibility({ status: 'active', createdAt: placed, deliveryStatus: 'delivered' }, soon)).toBe('ok');
+    expect(reviewEligibility({ status: 'serving', createdAt: placed, deliveryStatus: 'in_transit' }, soon)).toBe('ok');
+    expect(reviewEligibility({ status: 'active', createdAt: placed, deliveryStatus: 'in_transit' }, soon)).toBe(
+      'not_yet',
+    );
+    expect(reviewEligibility({ status: 'active', createdAt: placed, deliveryStatus: 'failed' }, soon)).toBe('not_yet');
+    expect(reviewEligibility({ status: 'cancelled', createdAt: placed, deliveryStatus: 'delivered' }, soon)).toBe(
+      'not_yet',
+    );
+    expect(
+      reviewEligibility(
+        { status: 'active', createdAt: placed, deliveryStatus: 'delivered' },
+        new Date('2026-10-31T10:00:00Z'),
+      ),
+    ).toBe('window_closed');
+  });
 });
 
 describe('public reviewer names (CX9, PII L4)', () => {

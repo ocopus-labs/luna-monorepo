@@ -80,6 +80,8 @@ export const refreshDrivers = (q: QueryClient, businessId: string) =>
 
 export function stageLabel(stage: DeliveryStage): string {
   switch (stage) {
+    case 'needs_action':
+      return m.dlv_stage_needs_action();
     case 'pending':
       return m.dlv_stage_pending();
     case 'assigned':

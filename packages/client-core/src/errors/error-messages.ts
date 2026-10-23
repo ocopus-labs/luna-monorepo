@@ -211,6 +211,13 @@ export const ERROR_MESSAGES = {
   // CX7: the rider page.
   RIDER_LINK_NOT_FOUND: m.err_rider_link_not_found,
   RIDER_LINK_EXPIRED: m.err_rider_link_expired,
+  // QA-5: delivery closes the order.
+  DELIVERY_ORDER_NOT_ACCEPTED: m.err_delivery_order_not_accepted,
+  DELIVERY_AWAITING_ONLINE_PAYMENT: m.err_delivery_awaiting_online_payment,
+  DELIVERY_COLLECTION_REQUIRED: m.err_delivery_collection_required,
+  DELIVERY_COLLECTION_MISMATCH: m.err_delivery_collection_mismatch,
+  DELIVERY_ALREADY_PAID: m.err_delivery_already_paid,
+  DELIVERY_NOT_FAILED: m.err_delivery_not_failed,
   REVIEW_NOT_ELIGIBLE: m.err_review_not_eligible,
   REVIEW_WINDOW_CLOSED: m.err_review_window_closed,
   REVIEW_CONFLICT_OF_INTEREST: m.err_review_conflict_of_interest,

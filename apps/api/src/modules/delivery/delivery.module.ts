@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { GuestNotifyModule } from 'src/modules/guest-notify';
+import { OrderModule } from 'src/modules/order/order.module';
+import { PaymentModule } from 'src/modules/payment/payment.module';
 import { DeliveryController } from './delivery.controller';
 import {
   DeliveryPublicController,
@@ -12,8 +14,10 @@ import { DeliveryOrderListener } from './delivery-order.listener';
 import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
-  // CX10: the rider link SMS (GuestChannelsService, flag-gated).
-  imports: [PrismaModule, GuestNotifyModule],
+  // CX10: the rider link SMS (GuestChannelsService, flag-gated). QA-5: the
+  // order follows its delivery (OrderService) and a rider's collection is a
+  // payment (PaymentService).
+  imports: [PrismaModule, GuestNotifyModule, OrderModule, PaymentModule],
   controllers: [
     DeliveryController,
     DeliveryTrackingController,

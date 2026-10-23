@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 838,
+  "routeCount": 840,
   "routes": [
     {
       "method": "GET",
@@ -6434,10 +6434,66 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/delivery/:id/pickup",
+      "routePath": "/business/:businessId/delivery/:id/pickup",
+      "controller": "DeliveryController",
+      "handler": "switchToPickup",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/delivery/:id/reassign",
       "routePath": "/business/:businessId/delivery/:id/reassign",
       "controller": "DeliveryController",
       "handler": "reassignDelivery",
+      "file": "src/modules/delivery/delivery.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "delivery"
+      ],
+      "plan": "delivery",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/delivery/:id/retry",
+      "routePath": "/business/:businessId/delivery/:id/retry",
+      "controller": "DeliveryController",
+      "handler": "retryDelivery",
       "file": "src/modules/delivery/delivery.controller.ts",
       "mounted": true,
       "public": false,

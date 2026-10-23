@@ -195,6 +195,13 @@ describe('kitchen done vs closed (QA P0-1)', () => {
   });
   it('a settled kitchen-done order closes; a paid order still cooking does not', () => {
     expect(closesOnSettle({ status: 'serving', balanceDue: 0 })).toBe(true);
+    // QA-5: a settled delivery order stays open while the rider has it.
+    expect(
+      closesOnSettle({ status: 'serving', balanceDue: 0, orderType: 'delivery', deliveryUnderWay: true }),
+    ).toBe(false);
+    expect(
+      closesOnSettle({ status: 'serving', balanceDue: 0, orderType: 'delivery', deliveryUnderWay: false }),
+    ).toBe(true);
     expect(closesOnSettle({ status: 'serving', balanceDue: 1 })).toBe(false);
     expect(closesOnSettle({ status: 'preparing', balanceDue: 0 })).toBe(false);
   });

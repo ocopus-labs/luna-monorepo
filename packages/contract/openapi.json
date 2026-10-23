@@ -5291,6 +5291,10 @@
       },
       "AssignDeliveryDto": {
         "properties": {
+          "convertToCod": {
+            "description": "QA-5: the guest chose to pay online and hasn't; a manager's explicit\nchoice to send it as cash on delivery instead (audited). Without it such\nan order is refused (`DELIVERY_AWAITING_ONLINE_PAYMENT`).",
+            "type": "boolean"
+          },
           "driverId": {
             "type": "string"
           },
@@ -14577,6 +14581,11 @@
           "deliveryFee": {
             "type": "string"
           },
+          "dispatchBlock": {
+            "description": "QA-5: why it can't go out yet (`not_accepted`, `awaiting_online_payment`), else null.",
+            "nullable": true,
+            "type": "string"
+          },
           "driver": {
             "allOf": [
               {
@@ -14621,6 +14630,10 @@
             "nullable": true,
             "type": "object"
           },
+          "needsAction": {
+            "description": "QA-5: a failed delivery waiting for staff (cancel, send again, pickup).",
+            "type": "boolean"
+          },
           "notes": {
             "nullable": true,
             "type": "string"
@@ -14632,6 +14645,11 @@
             "type": "string"
           },
           "pickedUpAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolution": {
+            "description": "QA-5: staff's decision on a failed delivery (`pickup`), else null.",
             "nullable": true,
             "type": "string"
           },
@@ -14702,7 +14720,10 @@
           "trackingExpiresAt",
           "riderLinkActive",
           "riderLinkExpiresAt",
-          "riderLocation"
+          "riderLocation",
+          "resolution",
+          "needsAction",
+          "dispatchBlock"
         ],
         "type": "object"
       },
@@ -14728,6 +14749,11 @@
           "orderType": {
             "type": "string"
           },
+          "paymentMethod": {
+            "description": "QA-5: the guest's checkout method (`cash`, `card`, `online`, …), or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "paymentStatus": {
             "type": "string"
           },
@@ -14743,6 +14769,7 @@
           "orderType",
           "paymentStatus",
           "balanceDue",
+          "paymentMethod",
           "createdAt"
         ],
         "type": "object"
@@ -32730,6 +32757,17 @@
         },
         "type": "object"
       },
+      "RetryDeliveryDto": {
+        "properties": {
+          "driverId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "driverId"
+        ],
+        "type": "object"
+      },
       "RevealDto": {
         "properties": {
           "reason": {
@@ -32973,6 +33011,32 @@
         "required": [
           "amount",
           "currency"
+        ],
+        "type": "object"
+      },
+      "RiderCollectedDto": {
+        "properties": {
+          "amount": {
+            "description": "Decimal string, ≤ 2 dp (the page pre-fills the balance due).",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "One per collection, minted by the rider page (UUID).",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "cash"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "amount",
+          "idempotencyKey"
         ],
         "type": "object"
       },
@@ -33260,6 +33324,14 @@
       },
       "RiderStatusDto": {
         "properties": {
+          "collected": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderCollectedDto"
+              }
+            ],
+            "description": "With `delivered` on a cash-on-delivery order: what was collected."
+          },
           "note": {
             "description": "With `failed`: a short note (scrubbed, ≤ 200).",
             "type": "string"
@@ -45826,9 +45898,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "resolvedAt",
                 "lastSeenAt",
-                "firstSeenAt",
-                "resolvedAt"
+                "firstSeenAt"
               ],
               "type": "string"
             }
@@ -55880,6 +55952,38 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/delivery/{id}/pickup": {
+      "post": {
+        "operationId": "DeliveryController_switchToPickup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "QA-5 P1-6: the guest collects a failed delivery from the restaurant.",
+        "tags": [
+          "Delivery"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/delivery/{id}/reassign": {
       "post": {
         "operationId": "DeliveryController_reassignDelivery",
@@ -55917,6 +56021,48 @@
           }
         },
         "summary": "BE-DLV-03: another driver for an assigned or picked-up delivery.",
+        "tags": [
+          "Delivery"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/delivery/{id}/retry": {
+      "post": {
+        "operationId": "DeliveryController_retryDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryDeliveryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "QA-5 P1-6: send a failed delivery again with a driver.",
         "tags": [
           "Delivery"
         ]

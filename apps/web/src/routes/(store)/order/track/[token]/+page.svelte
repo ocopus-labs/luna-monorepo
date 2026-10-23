@@ -1153,6 +1153,9 @@
                 {pay.label}
               </span>
             </div>
+            {#if order.payRider}
+              <p class="text-sm text-muted-foreground" data-testid="tracker-pay-rider">{m.store_track_pay_rider_help()}</p>
+            {/if}
             {#if expiresIn !== null && order.canPayOnline}
               <p class="text-sm text-muted-foreground">
                 {m.store_track_pay_within({ minutes: expiresIn })}

@@ -51,10 +51,13 @@
   }: Props = $props();
 
   const ended = $derived(item.stage === 'done');
+  // QA-5: a failed delivery waiting for staff; a delivery that can't go out yet.
+  const needsAction = $derived(item.stage === 'needs_action');
+  const block = $derived(item.dispatchBlock);
   const call = $derived(callNumber(item.order));
-  const elapsed = $derived(ended ? null : minutesSinceIso(item.order.createdAt || item.createdAt, now));
+  const elapsed = $derived(ended || needsAction ? null : minutesSinceIso(item.order.createdAt || item.createdAt, now));
   const tone = $derived(elapsedTone(elapsed));
-  const next = $derived(ended ? null : nextDeliveryAction(item.status));
+  const next = $derived(ended || needsAction ? null : nextDeliveryAction(item.status));
   const free = $derived(Number(item.deliveryFee) === 0);
   const awaitingApproval = $derived(item.order.status === 'pending_approval');
   const orderCancelled = $derived(item.order.status === 'cancelled' && !ended);
@@ -69,8 +72,13 @@
             ? m.dlv_action_delivered()
             : '',
   );
+  // Not before the order is accepted; an unpaid online order may still be
+  // assigned (a manager then chooses to switch it to cash on delivery), but
+  // nothing moves it on the board until then.
   const showNext = $derived(
-    next === 'assign' ? access.assign : next !== null && access.advance && !orderCancelled,
+    next === 'assign'
+      ? access.assign && block !== 'not_accepted'
+      : next !== null && access.advance && !orderCancelled && block === null,
   );
 </script>
 
@@ -104,8 +112,14 @@
     <span class="text-[1.0625rem] leading-6 font-semibold tracking-[-0.01em] text-foreground tabular-nums">
       <span class="text-muted-foreground">#</span>{call}
     </span>
-    {#if ended}
-      <Badge tone={statusTone(item.status)}>{statusLabel(item.status)}</Badge>
+    {#if needsAction}
+      <Badge tone="destructive">{m.dlv_stage_needs_action()}</Badge>
+    {:else if ended}
+      {#if item.resolution === 'pickup'}
+        <Badge tone="neutral">{m.dlv_resolved_pickup()}</Badge>
+      {:else}
+        <Badge tone={statusTone(item.status)}>{statusLabel(item.status)}</Badge>
+      {/if}
     {:else if elapsed !== null}
       <span
         class={cn(
@@ -151,13 +165,28 @@
       <span class="font-medium text-warning-soft-foreground">{m.dlv_unassigned()}</span>
     {/if}
     {#if awaitingApproval}<Badge tone="warning">{m.dlv_awaiting_approval()}</Badge>{/if}
+    {#if block === 'awaiting_online_payment'}<Badge tone="warning">{m.dlv_awaiting_online_payment()}</Badge>{/if}
     {#if orderCancelled}<Badge tone="destructive">{m.dlv_order_cancelled()}</Badge>{/if}
     {#if ended && item.endedAt}
       <span class="text-muted-foreground tabular-nums">· {formatTime(item.endedAt, { timeZone: timezone })}</span>
     {/if}
   </div>
 
-  {#if showNext}
+  {#if needsAction && item.failedReason}
+    <p class="pointer-events-none line-clamp-2 text-[0.8125rem] leading-5 text-destructive">{item.failedReason}</p>
+  {/if}
+
+  {#if needsAction && access.reassign}
+    <Button
+      size="md"
+      variant="primary"
+      block
+      class="relative z-10 mt-1.5"
+      disabled={frozen}
+      data-testid="delivery-decide"
+      onclick={() => onOpen(item)}>{m.dlv_action_decide()}</Button
+    >
+  {:else if showNext}
     <Button
       size="md"
       variant={next === 'assign' ? 'primary' : 'outline'}

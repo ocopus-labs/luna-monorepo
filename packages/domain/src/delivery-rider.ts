@@ -167,3 +167,94 @@ export function deliverySteps(input: DeliveryStepInput): { id: DeliveryStepId; s
     state: i < current ? 'done' : i === current ? 'current' : 'upcoming',
   }));
 }
+
+// ── Settling a delivery (QA-5) ────────────────────────────────────────
+
+/**
+ * How a rider records the money taken at the door ("Collected ₹X — Cash /
+ * UPI"). Cash goes into the money system as a cash payment (drawer or late
+ * cash), UPI as a UPI payment a manager verifies.
+ */
+export const RIDER_COLLECT_METHODS = ['cash', 'upi'] as const;
+export type RiderCollectMethod = (typeof RIDER_COLLECT_METHODS)[number];
+
+export function isRiderCollectMethod(value: unknown): value is RiderCollectMethod {
+  return typeof value === 'string' && (RIDER_COLLECT_METHODS as readonly string[]).includes(value);
+}
+
+/**
+ * Checkout methods the guest pays at the door or the counter (cash, a card
+ * on delivery): the rider collects these. Anything else (`online`, the
+ * business's gateway) is paid online; a rider never collects it unless staff
+ * converted the order to cash on delivery.
+ */
+export const PAY_AT_DOOR_METHODS = ['cash', 'card'] as const;
+
+/**
+ * Whether the guest's checkout method is paid at the door. No method (a till
+ * order, an order from before the field existed) is paid in person too.
+ */
+export function isPayAtDoorMethod(method: string | null | undefined): boolean {
+  if (!method) return true;
+  return (PAY_AT_DOOR_METHODS as readonly string[]).includes(method);
+}
+
+/**
+ * Delivery statuses that keep a settled order open (QA-5): the rider has the
+ * food, or a failed delivery waits for staff's decision. A delivery nobody
+ * was assigned to doesn't hold the order (a business that doesn't use the
+ * board keeps closing paid orders at kitchen done).
+ */
+export const ORDER_HOLDING_DELIVERY_STATUSES = ['assigned', 'picked_up', 'in_transit', 'failed'] as const;
+
+/**
+ * What staff decided about a failed delivery. `pickup`: the guest collects it
+ * from the restaurant. Sending it again puts the delivery back to `assigned`;
+ * cancelling cancels the order (no resolution needed on the row).
+ */
+export const DELIVERY_RESOLUTIONS = ['pickup'] as const;
+export type DeliveryResolution = (typeof DELIVERY_RESOLUTIONS)[number];
+
+export function deliveryHoldsOrder(status: string | null | undefined, resolution?: string | null): boolean {
+  if (!status) return false;
+  if (status === 'failed' && resolution) return false;
+  return (ORDER_HOLDING_DELIVERY_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * A failed delivery waiting for staff (the board's "Needs action"): cancel
+ * and refund, send it again, or switch to pickup. Nothing to decide once the
+ * order is cancelled or a resolution is recorded.
+ */
+export function deliveryNeedsAction(input: {
+  readonly status: string;
+  readonly resolution?: string | null;
+  readonly orderStatus: string;
+}): boolean {
+  return input.status === 'failed' && !input.resolution && input.orderStatus !== 'cancelled';
+}
+
+/**
+ * Why a delivery can't go out yet (QA-5 P1-1), or null: the restaurant hasn't
+ * accepted the order (the kitchen never saw it), or the guest chose to pay
+ * online and hasn't (a rider must never be told to collect it).
+ */
+export type DispatchBlock = 'not_accepted' | 'awaiting_online_payment';
+
+export function deliveryDispatchBlock(order: {
+  readonly status: string;
+  readonly paymentMethod?: string | null;
+  readonly balanceDue: number | string | null | undefined;
+}): DispatchBlock | null {
+  if (order.status === 'pending_approval') return 'not_accepted';
+  const due = Number(order.balanceDue ?? 0);
+  if (!isPayAtDoorMethod(order.paymentMethod) && Number.isFinite(due) && due > 0.004) {
+    return 'awaiting_online_payment';
+  }
+  return null;
+}
+
+/** The amount a rider types matches the balance due (to the paisa). */
+export function collectionMatches(amount: number, due: number): boolean {
+  return Number.isFinite(amount) && Number.isFinite(due) && Math.abs(amount - due) < 0.005;
+}

@@ -134,6 +134,17 @@ import {
   type OrderMoneyChangeCause,
 } from 'src/lib/events/order.events';
 
+/**
+ * QA-5 (money review): a concurrent send of the same key committed while this
+ * one waited on the order lock; replay it instead of refusing for the
+ * balance it already paid.
+ */
+class IdempotentReplay extends Error {
+  constructor(readonly payment: Payment) {
+    super('idempotent replay');
+  }
+}
+
 /** Order payment statuses with nothing left to collect. */
 const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
@@ -216,6 +227,27 @@ export interface PaymentRequestContext {
   userAgent?: string;
   /** The caller's business role: MANAGER+ may record late cash. */
   actorRole?: string;
+  /**
+   * QA-5: money a delivery rider collected at the door, recorded from the
+   * rider link (no staff user). Like a till's offline cash it is money
+   * already taken, so it is never refused for a closed drawer: the open
+   * drawer takes it, else it is late cash in the most recent session (the
+   * OFF-06 / QA P0-3 path), else (a business that never used drawers) no
+   * drawer. UPI is recorded `unverified` until a manager checks it.
+   */
+  riderCollection?: { deliveryId: string; driverId: string | null };
+}
+
+/** QA-5: what a rider recorded at the door (`recordDeliveryCollection`). */
+export interface DeliveryCollectionInput {
+  orderId: string;
+  deliveryId: string;
+  driverId: string | null;
+  method: 'cash' | 'upi';
+  /** Server-validated against the balance due by the caller and here. */
+  amount: number;
+  /** One per collection (the rider page's queue resends it). */
+  idempotencyKey: string;
 }
 
 @Injectable()
@@ -625,7 +657,24 @@ export class PaymentService {
       !offline.online &&
       (OFFLINE_SYNC_TENDERS as readonly string[]).includes(dto.method);
     const offlineCash = offlineMoney && dto.method === 'cash';
-    if (!offlineMoney) PaymentService.assertPayable(preview, dto.amount);
+    if (!offlineMoney) {
+      try {
+        PaymentService.assertPayable(preview, dto.amount);
+      } catch (refusal) {
+        // QA-5: the same key committed between the key check and this read
+        // (a rider's queue resending): replay it, don't refuse it.
+        const committed = await this.prisma.payment.findFirst({
+          where: {
+            restaurantId: businessId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+        if (committed) {
+          return this.replayPayment(businessId, committed, fingerprint);
+        }
+        throw refusal;
+      }
+    }
 
     PaymentService.assertManualMethod(dto.method);
 
@@ -645,7 +694,9 @@ export class PaymentService {
     }
     // QA P0-3: cash taken online needs an open drawer (fast path; the
     // transaction re-checks under the drawer lock).
-    if (dto.method === 'cash' && !offline) {
+    // QA-5: a rider's cash is money already taken: never refused here.
+    const rider = context?.riderCollection;
+    if (dto.method === 'cash' && !offline && !rider) {
       await this.assertDrawerReadyForCash(businessId, dto.lateCash, context);
     }
 
@@ -662,6 +713,17 @@ export class PaymentService {
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        // QA-5: the same key committed while we waited for the lock (a
+        // rider's queue resending after a timeout): replay it.
+        if (dto.idempotencyKey) {
+          const committed = await tx.payment.findFirst({
+            where: {
+              restaurantId: businessId,
+              idempotencyKey: dto.idempotencyKey,
+            },
+          });
+          if (committed) throw new IdempotentReplay(committed);
+        }
         // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
         // payment (same transaction, order already locked); re-read after.
         if (offline?.beforePayment) {
@@ -725,14 +787,20 @@ export class PaymentService {
         // OFF-06 (§8.1, §8.2): a card on a standalone terminal is checked
         // against the terminal's settlement (`manual`); UPI on a static QR
         // counts toward the order until a manager confirms it (`unverified`).
+        // QA-5: UPI a rider took at the door (to the restaurant's QR) is
+        // checked by a manager the same way.
         const verification = offlineMoney
           ? dto.method === 'card'
             ? 'manual'
             : dto.method === 'upi'
               ? 'unverified'
               : null
-          : null;
-        if (verification === 'unverified') offline!.flags.add('upi_unverified');
+          : rider && dto.method === 'upi'
+            ? 'unverified'
+            : null;
+        if (verification === 'unverified' && offline) {
+          offline.flags.add('upi_unverified');
+        }
         const tender = offlineMoney ? offline!.tender : undefined;
         const payment = await tx.payment.create({
           data: {
@@ -771,9 +839,14 @@ export class PaymentService {
               sealJson(dto.billingAddress, { untrusted: true }) ?? undefined,
             taxDetails: taxDetails as object,
             idempotencyKey: dto.idempotencyKey,
-            processedBy: staffId,
+            // QA-5: a rider's collection has no staff user.
+            processedBy: staffId || null,
             processedAt: new Date(),
             receipt: {
+              ...(rider && {
+                collectedBy: 'rider',
+                deliveryId: rider.deliveryId,
+              }),
               receiptNumber: generateReceiptNumber(),
               generatedAt: new Date().toISOString(),
               paymentMethod: dto.method,
@@ -809,7 +882,7 @@ export class PaymentService {
           (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
         existingAuditTrail.push({
           action: 'order.payment_received',
-          performedBy: staffId,
+          performedBy: staffId || 'rider',
           performedAt: new Date().toISOString(),
           details: {
             paymentNumber,
@@ -869,7 +942,7 @@ export class PaymentService {
         await tx.auditLog.create({
           data: {
             restaurantId: businessId,
-            userId: staffId,
+            userId: staffId || null,
             action: 'payment.create',
             resource: 'payment',
             resourceId: payment.id,
@@ -879,6 +952,12 @@ export class PaymentService {
               amount: dto.amount,
               method: dto.method,
               change,
+              ...(rider && {
+                via: 'rider_link',
+                deliveryId: rider.deliveryId,
+                driverId: rider.driverId,
+                ...(verification && { verification }),
+              }),
               ...(tip > 0 && { tipAmount: tip }),
               ...(invoiceNumber && { invoiceNumber }),
             },
@@ -935,8 +1014,10 @@ export class PaymentService {
             orderId: dto.orderId,
             orderNumber: order.orderNumber,
             paymentId: payment.id,
-            description: `Cash payment for order ${order.orderNumber}`,
-            performedBy: staffId,
+            description: rider
+              ? `Cash collected by the rider for order ${order.orderNumber}`
+              : `Cash payment for order ${order.orderNumber}`,
+            performedBy: staffId || 'rider',
             performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
           };
           if (offline) {
@@ -1017,6 +1098,9 @@ export class PaymentService {
         };
       });
     } catch (error) {
+      if (error instanceof IdempotentReplay) {
+        return this.replayPayment(businessId, error.payment, fingerprint);
+      }
       if (this.isIdempotencyConflict(error)) {
         // Lost a race with a concurrent send of the same key: replay the
         // winner's payment (or 409 when the bodies differ).
@@ -1058,6 +1142,66 @@ export class PaymentService {
       }),
       ...(drawerWarning && { drawerWarning }),
     };
+  }
+
+  /**
+   * QA-5: the money a delivery rider collected at the door ("Collected ₹X —
+   * Cash / UPI" on the rider link), as a real payment through
+   * {@link createPayment}: re-validated against the order's balance under
+   * its lock, invoiced when it settles the bill, the loyalty earn and the
+   * `order.money_changed` close like any till payment. Idempotent per
+   * collection: the key is namespaced by the delivery, so the rider page's
+   * offline queue resending it replays the same payment (no second drawer
+   * entry, no second invoice number). Cash: the open drawer, else late cash
+   * in the most recent session, else no drawer (see `riderCollection`).
+   */
+  async recordDeliveryCollection(
+    businessId: string,
+    input: DeliveryCollectionInput,
+    /** Where the rider's request came from (audit). */
+    origin?: { ipAddress?: string; userAgent?: string },
+  ) {
+    return this.createPayment(
+      businessId,
+      '',
+      {
+        orderId: input.orderId,
+        amount: roundMoney(input.amount),
+        method: input.method,
+        idempotencyKey: PaymentService.deliveryCollectionKey(
+          input.deliveryId,
+          input.idempotencyKey,
+        ),
+      } as CreatePaymentDto,
+      {
+        ...origin,
+        riderCollection: {
+          deliveryId: input.deliveryId,
+          driverId: input.driverId,
+        },
+      },
+    );
+  }
+
+  /** The stored key of a rider's collection: per delivery, never a bare client key. */
+  static deliveryCollectionKey(deliveryId: string, key: string): string {
+    return `delivery:${deliveryId}:${key}`;
+  }
+
+  /** QA-5: the payment a rider's collection key already recorded, if any. */
+  async findDeliveryCollection(
+    businessId: string,
+    deliveryId: string,
+    key: string,
+  ) {
+    return this.prisma.payment.findFirst({
+      where: {
+        restaurantId: businessId,
+        idempotencyKey: PaymentService.deliveryCollectionKey(deliveryId, key),
+        deletedAt: null,
+      },
+      select: { id: true, orderId: true, amount: true, method: true },
+    });
   }
 
   // ── Payments › UPI to verify (OFF-06, brief §8.2, BE-OFF-11) ─────────
@@ -1422,7 +1566,9 @@ export class PaymentService {
       return { recorded: false };
     }
     const manager = PaymentService.isManager(context?.actorRole);
-    if (lateCash && manager) {
+    // QA-5: a rider's collection lands as late cash like a manager's (money
+    // already taken; the LATE_CASH audit row names the session).
+    if ((lateCash && manager) || context?.riderCollection) {
       const landed = await this.cashDrawerService.recordLateCash(
         businessId,
         entry,
@@ -1432,6 +1578,7 @@ export class PaymentService {
       if (landed.outcome === 'late') {
         return { recorded: true, lateSessionId: landed.sessionId };
       }
+      if (context?.riderCollection) return { recorded: false };
     }
     if (lateCash && !manager) throw PaymentService.lateCashNeedsManager();
     throw PaymentService.drawerClosedForCash(manager);

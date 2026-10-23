@@ -1228,6 +1228,42 @@ export const ERROR_CODES = {
     description:
       "The rider link has expired: 2 h after the delivery ended, or 24 h after it was shared (plan §4.9). `details.business` = {name}.",
   },
+  DELIVERY_ORDER_NOT_ACCEPTED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: a driver can't be assigned, given a rider link or move the delivery on while the order still waits for the restaurant to accept it (the kitchen hasn't seen it). Accept the order first.",
+  },
+  DELIVERY_AWAITING_ONLINE_PAYMENT: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: the guest chose to pay online and hasn't paid, so the delivery can't go out (a rider would be told to collect money the guest meant to pay online). A manager can switch it to cash on delivery (`convertToCod: true` on assign). `details.balanceDue`.",
+  },
+  DELIVERY_COLLECTION_REQUIRED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: a rider marking a cash-on-delivery order delivered must record what they collected (cash or UPI). `details {amount, currency}` = the balance due.",
+  },
+  DELIVERY_COLLECTION_MISMATCH: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: the amount a rider recorded isn't the order's balance due (no partial or extra collection on the rider link; the restaurant settles any difference at the till). `details {expected, currency}`.",
+  },
+  DELIVERY_ALREADY_PAID: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: the order was paid meanwhile (at the till or online), so there is nothing for the rider to collect. Refresh the rider page and mark it delivered.",
+  },
+  DELIVERY_NOT_FAILED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "QA-5: sending a delivery again or switching it to pickup is only for a failed delivery that hasn't been decided yet (refresh the board).",
+  },
   COD_NOT_AVAILABLE: {
     httpStatus: 400,
     area: "orders",

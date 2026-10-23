@@ -13,6 +13,8 @@ export class DeliveryBoardOrderDto {
   paymentStatus: string;
   /** Still to collect (decimal string); the rider's cash on delivery. */
   balanceDue: string;
+  /** QA-5: the guest's checkout method (`cash`, `card`, `online`, …), or null. */
+  paymentMethod: string | null;
   createdAt: string;
 }
 
@@ -75,6 +77,12 @@ export class DeliveryBoardItemDto {
   riderLinkExpiresAt: string | null;
   /** The rider's latest shared point (staff see it whenever it is set). */
   riderLocation: DeliveryBoardRiderPointDto | null;
+  /** QA-5: staff's decision on a failed delivery (`pickup`), else null. */
+  resolution: string | null;
+  /** QA-5: a failed delivery waiting for staff (cancel, send again, pickup). */
+  needsAction: boolean;
+  /** QA-5: why it can't go out yet (`not_accepted`, `awaiting_online_payment`), else null. */
+  dispatchBlock: string | null;
 }
 
 export class DeliveryBoardResponseDto {

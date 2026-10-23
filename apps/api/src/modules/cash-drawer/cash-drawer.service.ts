@@ -699,10 +699,12 @@ export class CashDrawerService {
         ...(difference !== null && { difference }),
       },
     });
+    // QA-5: a delivery rider's collection has no staff user (`rider`).
+    const byRider = transaction.performedBy === 'rider';
     await tx.auditLog.create({
       data: {
         restaurantId,
-        userId: transaction.performedBy,
+        userId: byRider ? null : transaction.performedBy,
         action: 'LATE_CASH',
         resource: 'cash_drawer',
         resourceId: row.id,
@@ -712,6 +714,7 @@ export class CashDrawerService {
           capturedAt: at.toISOString(),
           expectedAmount: totals.expectedAmount,
           ...(difference !== null && { difference }),
+          ...(byRider && { via: 'rider_link' }),
         },
       },
     });

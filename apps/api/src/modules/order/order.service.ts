@@ -27,6 +27,7 @@ import {
   canAddItems,
   closeOutcome,
   closesOnSettle,
+  deliveryHoldsOrder,
   invoiceIssued,
   OPEN_ORDER_STATUSES,
   type OrderStatus,
@@ -4314,10 +4315,20 @@ export class OrderService {
        * Audited as `system`; only a waiting table-QR order.
        */
       autoAccept?: boolean;
+      /**
+       * QA-5: the order's delivery moved it. `picked_up`: kitchen done (the
+       * food left with the rider; every live line served, off the KDS).
+       * `delivered`: closed when settled, else kitchen done (it then closes
+       * on its payment). A no-op when the order is already there, past it,
+       * or not accepted; never throws for a state that moved on. Audited
+       * as `system` when no staff user moved the delivery (the rider link).
+       */
+      deliveryMove?: 'picked_up' | 'delivered';
     },
   ) {
     const offline = opts?.offline;
     const settledClose = opts?.settledClose === true;
+    const deliveryMove = opts?.deliveryMove ?? null;
     const autoAccept = opts?.autoAccept === true;
     const customerCancel = opts?.customerCancel === true;
     const expireUnpaid = opts?.expireUnpaid ?? null;
@@ -4326,10 +4337,14 @@ export class OrderService {
     const publicCancel = customerCancel || expireUnpaid !== null;
     // Who the audit row names: neither has a staff user (nor a settle-close).
     const auditUserId =
-      publicCancel || settledClose || autoAccept ? null : staffId;
+      publicCancel || settledClose || autoAccept
+        ? null
+        : deliveryMove
+          ? staffId || null
+          : staffId;
     const performer = customerCancel
       ? 'customer'
-      : expireUnpaid || settledClose || autoAccept
+      : expireUnpaid || settledClose || autoAccept || (deliveryMove && !staffId)
         ? 'system'
         : staffId;
     // Validate status transitions with full state machine
@@ -4369,6 +4384,28 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        // QA-5: a delivery move acts only on an accepted order still open
+        // (picked up: only before kitchen done).
+        if (
+          deliveryMove &&
+          (!(OPEN_ORDER_STATUSES as readonly string[]).includes(
+            existing.status,
+          ) ||
+            (deliveryMove === 'picked_up' && existing.status === 'serving'))
+        ) {
+          return {
+            order: null,
+            previousStatus: existing.status,
+            newStatus: existing.status,
+            existing,
+            tableFreed: false,
+            freedStatus: null as TableStatus | null,
+            tableSeated: undefined as TableSeatOutcome | undefined,
+            qrPaused: false,
+            stockStates: [] as CatalogStockStateChange[],
+            settleNoop: true,
+          };
+        }
         // QA P0-1: the settle-close (a payment just paid the order in full)
         // acts only on a kitchen-done order with nothing left to pay.
         if (settledClose) {
@@ -4673,6 +4710,14 @@ export class OrderService {
                 orderType: existing.orderType,
                 tableId: existing.tableId,
                 paidAfterKitchenDone: false,
+                // QA-5: a prepaid delivery stays open until it is delivered.
+                ...(existing.orderType === 'delivery' && {
+                  deliveryUnderWay: await OrderService.deliveryUnderWay(
+                    tx,
+                    businessId,
+                    orderId,
+                  ),
+                }),
               })
             ) {
               target = 'completed';
@@ -4704,6 +4749,22 @@ export class OrderService {
               target = 'serving';
               kitchenDone = true;
             } else if (outcome === 'unpaid') {
+              // QA-5: delivered on a kitchen-done order with money due: it
+              // stays open on the till and closes on its payment.
+              if (deliveryMove) {
+                return {
+                  order: null,
+                  previousStatus: existing.status,
+                  newStatus: existing.status,
+                  existing,
+                  tableFreed: false,
+                  freedStatus: null as TableStatus | null,
+                  tableSeated: undefined as TableSeatOutcome | undefined,
+                  qrPaused: false,
+                  stockStates: [] as CatalogStockStateChange[],
+                  settleNoop: true,
+                };
+              }
               if (offline) {
                 // A device's close of a bill the server still has money on
                 // (re-priced since): the order stays open, nothing to undo.
@@ -4782,6 +4843,7 @@ export class OrderService {
               balanceDue: closeUnpaidDue,
             }),
             ...(settledClose && { trigger: 'settled' }),
+            ...(deliveryMove && { trigger: `delivery_${deliveryMove}` }),
             // OFF-07: a manager's device-PIN approval the server accepted.
             ...(dto.status === 'cancelled' &&
               offline?.notes.cancelApprovedBy !== undefined && {
@@ -5184,6 +5246,19 @@ export class OrderService {
     };
   }
 
+  /** QA-5: the order's delivery holds it open (`deliveryHoldsOrder`). */
+  static async deliveryUnderWay(
+    db: Pick<Prisma.TransactionClient, 'delivery'>,
+    businessId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const delivery = await db.delivery.findFirst({
+      where: { orderId, restaurantId: businessId },
+      select: { status: true, resolution: true },
+    });
+    return deliveryHoldsOrder(delivery?.status, delivery?.resolution);
+  }
+
   /**
    * What `closesOnSettle` needs beyond status and balance (QA-1 follow-up):
    * the order's type and table, when the kitchen was done and when it became
@@ -5192,7 +5267,7 @@ export class OrderService {
    * started one). Only a dine-in order at a table reads the table.
    */
   static async settleCloseFacts(
-    db: Pick<Prisma.TransactionClient, 'table'>,
+    db: Pick<Prisma.TransactionClient, 'table' | 'delivery'>,
     businessId: string,
     order: {
       id: string;
@@ -5211,6 +5286,18 @@ export class OrderService {
         ((order.timestamps ?? {}) as OrderTimestamps).servingAt ?? null,
       settledAt: order.suppliedAt ?? order.invoicedAt ?? null,
     };
+    // QA-5: a delivery the rider has (or a failure staff haven't decided)
+    // keeps a settled order open; delivered closes it.
+    if (order.orderType === 'delivery') {
+      return {
+        ...facts,
+        deliveryUnderWay: await OrderService.deliveryUnderWay(
+          db,
+          businessId,
+          order.id,
+        ),
+      };
+    }
     if (order.orderType !== 'dine_in' || !order.tableId) return facts;
     const table = await db.table.findFirst({
       where: { id: order.tableId, restaurantId: businessId },

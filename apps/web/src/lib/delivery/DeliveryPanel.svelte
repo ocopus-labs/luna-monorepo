@@ -31,19 +31,39 @@
     onReassign: (item: DeliveryBoardItem) => void;
     onAdvance: (item: DeliveryBoardItem, to: 'picked_up' | 'in_transit' | 'delivered') => void;
     onFail: (item: DeliveryBoardItem) => void;
+    /** QA-5: a failed delivery: send it again with a driver. */
+    onRetry: (item: DeliveryBoardItem) => void;
+    /** QA-5: a failed delivery: the customer collects it. */
+    onPickup: (item: DeliveryBoardItem) => void;
     onChanged: () => void;
   }
 
-  let { item, w, busy = false, frozen = false, onAssign, onReassign, onAdvance, onFail, onChanged }: Props =
-    $props();
+  let {
+    item,
+    w,
+    busy = false,
+    frozen = false,
+    onAssign,
+    onReassign,
+    onAdvance,
+    onFail,
+    onRetry,
+    onPickup,
+    onChanged,
+  }: Props = $props();
 
   const a = $derived(w.page.access);
   const tz = $derived(w.page.timezone);
   const cur = $derived(w.page.currency);
   const call = $derived(callNumber(item.order));
   const ended = $derived(item.stage === 'done');
-  const next = $derived(ended ? null : nextDeliveryAction(item.status));
-  const collect = $derived(!ended && Number(item.order.balanceDue) > 0 ? item.order.balanceDue : null);
+  const needsAction = $derived(item.stage === 'needs_action');
+  const block = $derived(item.dispatchBlock);
+  const next = $derived(ended || needsAction ? null : nextDeliveryAction(item.status));
+  // Cash to collect only on an order paid at the door (never an online one).
+  const collect = $derived(
+    !ended && !needsAction && block === null && Number(item.order.balanceDue) > 0 ? item.order.balanceDue : null,
+  );
   const eta = $derived(etaWindow(item.etaFrom, item.etaTo, tz));
   const t = (iso: string | null) => (iso ? formatTime(iso, { timeZone: tz }) : null);
   const timeline = $derived(
@@ -69,7 +89,9 @@
             ? m.dlv_action_delivered()
             : '',
   );
-  const showNext = $derived(next === 'assign' ? a.assign : next !== null && a.advance);
+  const showNext = $derived(
+    next === 'assign' ? a.assign && block !== 'not_accepted' : next !== null && a.advance && block === null,
+  );
 </script>
 
 <div class="flex flex-col gap-5" data-testid="delivery-panel">
@@ -78,7 +100,11 @@
       <h2 class="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-foreground tabular-nums">
         <span class="text-muted-foreground">#</span>{call}
       </h2>
-      <StatusBadge tone={statusTone(item.status)} label={statusLabel(item.status)} />
+      {#if item.resolution === 'pickup'}
+        <StatusBadge tone="neutral" label={m.dlv_resolved_pickup()} />
+      {:else}
+        <StatusBadge tone={statusTone(item.status)} label={statusLabel(item.status)} />
+      {/if}
     </div>
     <a
       href="{w.page.tenant}/orders/{item.orderId}"
@@ -89,6 +115,36 @@
 
   {#if item.status === 'failed' && item.failedReason}
     <Alert tone="destructive" role="none">{m.dlv_failed_reason({ reason: item.failedReason })}</Alert>
+  {/if}
+
+  {#if needsAction}
+    <section class="flex flex-col gap-3" aria-labelledby="decide-{item.id}" data-testid="delivery-needs-action">
+      <div class="flex flex-col gap-1">
+        <h3 id="decide-{item.id}" class="text-[0.9375rem] font-semibold text-foreground">{m.dlv_needs_action_title()}</h3>
+        <p class="text-[0.875rem] text-muted-foreground">{m.dlv_needs_action_body()}</p>
+      </div>
+      {#if a.reassign}
+        <div class="flex flex-col gap-2">
+          <Button block disabled={frozen || busy} onclick={() => onRetry(item)} data-testid="delivery-send-again"
+            >{m.dlv_action_send_again()}</Button
+          >
+          <Button variant="outline" block disabled={frozen || busy} onclick={() => onPickup(item)} data-testid="delivery-pickup"
+            >{m.dlv_action_pickup()}</Button
+          >
+          <Button
+            variant="destructive-ghost"
+            block
+            disabled={frozen || busy}
+            href="{w.page.tenant}/orders/{item.orderId}?cancel=1"
+            data-testid="delivery-cancel-order">{m.dlv_action_cancel_order()}</Button
+          >
+        </div>
+      {/if}
+    </section>
+  {:else if !ended && block === 'not_accepted'}
+    <Alert tone="warning" role="none">{m.dlv_not_accepted_body()}</Alert>
+  {:else if !ended && block === 'awaiting_online_payment'}
+    <Alert tone="warning" role="none" title={m.dlv_awaiting_online_payment()}>{m.dlv_awaiting_online_payment_body()}</Alert>
   {/if}
 
   <dl class="flex flex-col divide-y border-y text-[0.9375rem]">
@@ -202,13 +258,13 @@
     />
   </section>
 
-  {#if !ended && item.driver && a.riderLink}
+  {#if !ended && !needsAction && block === null && item.driver && a.riderLink}
     <div class="border-t pt-4">
       <RiderLinkShare {item} {w} disabled={frozen} onIssued={onChanged} />
     </div>
   {/if}
 
-  {#if !ended && (showNext || (a.advance && canFailDelivery(item.status)))}
+  {#if !ended && !needsAction && (showNext || (a.advance && canFailDelivery(item.status)))}
     <div class="flex flex-col gap-2 border-t pt-4">
       {#if showNext}
         <Button

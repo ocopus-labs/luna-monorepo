@@ -8,13 +8,26 @@
     EmptyState,
     Field,
     Icon,
+    MoneyInput,
     RadioGroup,
     Switch,
     Textarea,
     cn,
   } from '@ocopus/ui';
-  import { formatMoney, riderDirectionsUrl, trackerClock, trackerWindow } from '@ocopus/client-core';
-  import { RIDER_FAIL_REASONS, type RiderFailReason, type RiderTargetStatus } from '@ocopus/domain/browser';
+  import {
+    formatMoney,
+    newCollectionKey,
+    riderDirectionsUrl,
+    trackerClock,
+    trackerWindow,
+  } from '@ocopus/client-core';
+  import {
+    DELIVERY_LIMITS,
+    RIDER_FAIL_REASONS,
+    type RiderCollectMethod,
+    type RiderFailReason,
+    type RiderTargetStatus,
+  } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { RiderRuntime } from '$lib/rider/rider-runtime.svelte';
   import type { PageData } from './$types';
@@ -66,15 +79,40 @@
   });
   const collect = $derived(job?.order.collect ? formatMoney(job.order.collect.amount, job.order.collect.currency) : null);
 
-  // "Delivered" with cash to collect asks once: did you collect it?
+  // QA-5: "Delivered" with money to collect records it: "Collected ₹X —
+  // Cash / UPI", the amount pre-filled with the balance due (the server
+  // checks it against its own figure). The key is minted once here and kept
+  // in the offline queue, so a resend replays the same payment.
   let confirmDelivered = $state(false);
+  let collectMethod = $state<RiderCollectMethod>('cash');
+  let collectAmount = $state('');
+  const collectOptions = $derived([
+    { value: 'cash', label: m.rider_collect_cash() },
+    { value: 'upi', label: m.rider_collect_upi() },
+  ]);
+  const amountValid = $derived(DELIVERY_LIMITS.moneyPattern.test(collectAmount.trim()));
+  const collectCurrency = $derived(job?.order.collect?.currency ?? 'INR');
+  // The title asks about the amount actually typed, not the balance.
+  const collectedTitle = $derived(
+    amountValid ? formatMoney(collectAmount.trim(), collectCurrency) : (collect ?? ''),
+  );
   function tapNext() {
     if (!next) return;
-    if (next === 'delivered' && collect) {
+    if (next === 'delivered' && collect && job?.order.collect) {
+      collectMethod = 'cash';
+      collectAmount = job.order.collect.amount.toFixed(2);
       confirmDelivered = true;
       return;
     }
     void rider.move({ status: next });
+  }
+  function confirmCollected() {
+    if (!amountValid) return;
+    confirmDelivered = false;
+    void rider.move({
+      status: 'delivered',
+      collected: { method: collectMethod, amount: collectAmount.trim(), idempotencyKey: newCollectionKey() },
+    });
   }
 
   let failOpen = $state(false);
@@ -298,14 +336,35 @@
 
   <ConfirmDialog
     bind:open={confirmDelivered}
-    title={m.rider_confirm_collected_title({ amount: collect ?? '' })}
+    title={m.rider_confirm_collected_title({ amount: collectedTitle })}
     description={m.rider_confirm_collected_body()}
     confirmLabel={m.rider_confirm_collected_yes()}
-    onConfirm={() => {
-      confirmDelivered = false;
-      void rider.move({ status: 'delivered' });
-    }}
-  />
+    confirmDisabled={!amountValid}
+    onConfirm={confirmCollected}
+  >
+    <div class="flex flex-col gap-4" data-testid="rider-collect-form">
+      <Field.Root>
+        <Field.Label>{m.rider_collect_how()}</Field.Label>
+        <RadioGroup
+          bind:value={() => collectMethod, (v) => (collectMethod = v as RiderCollectMethod)}
+          options={collectOptions}
+        />
+      </Field.Root>
+      <Field.Root>
+        <Field.Label>{m.rider_collect_amount()}</Field.Label>
+        <MoneyInput
+          bind:value={collectAmount}
+          currency={collectCurrency}
+          autocomplete="off"
+          data-testid="rider-collect-amount"
+        />
+        <Field.Description>{m.rider_collect_amount_help({ amount: collect ?? '' })}</Field.Description>
+        {#if collectAmount.trim() !== '' && !amountValid}
+          <Field.Error message={m.rider_collect_amount_invalid()} />
+        {/if}
+      </Field.Root>
+    </div>
+  </ConfirmDialog>
 
   <ConfirmDialog
     bind:open={failOpen}

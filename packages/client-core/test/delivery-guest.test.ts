@@ -364,3 +364,28 @@ describe('a shared phone forgets the delivery spots', () => {
     expect(deliverySpotStore(a, 'two').read()).toBeNull();
   });
 });
+
+describe('QA-5: a collection rides with Delivered through the queue', () => {
+  it('keeps the collection (and its key) across a reload and sends it as is', async () => {
+    const storage = memoryStorage();
+    const send = vi.fn().mockRejectedValueOnce(offline()).mockResolvedValue(job);
+    const q = createRiderQueue({ storage, send });
+    const collected = { method: 'cash' as const, amount: '586.96', idempotencyKey: 'key-123456' };
+    q.enqueue({ status: 'delivered', collected });
+    await q.flush();
+    const again = createRiderQueue({ storage, send });
+    expect(again.pending()).toMatchObject([{ status: 'delivered', collected }]);
+    await again.flush();
+    // Both tries carried the same key: the server replays, never a second payment.
+    expect(send.mock.calls.map((c) => c[0].collected)).toEqual([collected, collected]);
+  });
+
+  it('drops a malformed stored collection instead of sending it', () => {
+    const storage = memoryStorage();
+    storage.value = JSON.stringify([
+      { status: 'delivered', collected: { method: 'card', amount: '1' }, at: 1, tries: 0 },
+    ]);
+    const q = createRiderQueue({ storage, send: async () => job });
+    expect(q.pending()[0]).not.toHaveProperty('collected');
+  });
+});

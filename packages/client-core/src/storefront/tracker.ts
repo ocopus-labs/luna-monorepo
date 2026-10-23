@@ -270,7 +270,12 @@ export function statusDetail(order: TrackedOrder): string {
   }
   if (order.status === 'pending_approval') return m.store_track_confirm_soon();
   if (order.orderType === 'delivery' && order.deliveryStatus === 'delivered') return m.store_track_delivered_detail();
-  if (order.orderType === 'delivery' && order.deliveryStatus === 'failed') return m.store_track_delivery_failed_detail();
+  if (order.orderType === 'delivery' && order.deliveryStatus === 'failed') {
+    // QA-5: what happens next (the restaurant switched it to pickup, or is deciding).
+    return order.deliveryResolution === 'pickup'
+      ? m.store_track_delivery_pickup_detail()
+      : m.store_track_delivery_failed_detail();
+  }
   const zone = order.business?.timezone;
   // QA P2-5: ready or closed with money still due: say where to pay.
   if (
@@ -346,6 +351,8 @@ export function paymentLine(order: TrackedOrder, money: (n: number) => string): 
       if (order.status === 'cancelled') return { label: m.store_pay_not_charged(), tone: 'muted' };
       // Table QR pays at the end, like any table (brief §4.2): not a warning.
       if (isTableQrOrder(order)) return { label: m.store_pay_at_end(), tone: 'muted' };
+      // QA-5 P2-4: cash on delivery, on its way: the rider takes the balance.
+      if (order.payRider) return { label: m.store_pay_rider({ amount: money(order.balanceDue) }), tone: 'muted' };
       if (order.paymentMethod === 'cash') {
         return {
           label: order.orderType === 'delivery' ? m.store_pay_on_delivery() : m.store_pay_at_pickup(),

@@ -10,7 +10,9 @@ import {
   UsePipes,
   ValidationPipe,
   Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -139,11 +141,22 @@ export class DeliveryRiderController {
   move(
     @Param('token') token: string,
     @Body() dto: RiderStatusDto,
+    @Req() req: Request,
   ): Promise<RiderJobDto> {
-    return this.deliveryService.riderMove(token.slice(0, 128), dto.status, {
-      code: dto.reason,
-      text: dto.note,
-    });
+    return this.deliveryService.riderMove(
+      token.slice(0, 128),
+      dto.status,
+      { code: dto.reason, text: dto.note },
+      new Date(),
+      dto.collected,
+      // QA-5: an unauthenticated money write records where it came from.
+      dto.collected
+        ? {
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent']?.slice(0, 255),
+          }
+        : undefined,
+    );
   }
 
   /** At most one point per 10 s per link (the page sends every 15 s). */

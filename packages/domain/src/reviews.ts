@@ -114,9 +114,19 @@ export function reviewWindowEndsAt(placedAt: Date): Date {
 
 export type ReviewEligibility = 'ok' | 'not_yet' | 'window_closed';
 
-/** May the token holder review (or edit their review of) this order now? */
-export function reviewEligibility(order: { status: string; createdAt: Date }, now: Date): ReviewEligibility {
-  if (!(REVIEWABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) return 'not_yet';
+/**
+ * May the token holder review (or edit their review of) this order now? A
+ * delivery the rider marked `delivered` counts as the food reaching the
+ * guest (QA-5 P1-4), even before the order itself is closed.
+ */
+export function reviewEligibility(
+  order: { status: string; createdAt: Date; deliveryStatus?: string | null },
+  now: Date,
+): ReviewEligibility {
+  const reached =
+    (REVIEWABLE_ORDER_STATUSES as readonly string[]).includes(order.status) ||
+    (order.deliveryStatus === 'delivered' && order.status !== 'cancelled');
+  if (!reached) return 'not_yet';
   if (now.getTime() >= reviewWindowEndsAt(order.createdAt).getTime()) return 'window_closed';
   return 'ok';
 }
