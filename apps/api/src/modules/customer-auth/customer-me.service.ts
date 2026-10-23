@@ -415,7 +415,7 @@ export class CustomerMeService {
           name: r.name,
           slug: r.slug,
           logo: r.logo ?? null,
-          lastOrderAt: s._max.createdAt as Date,
+          lastOrderAt: s._max.createdAt,
           orderCount: s._count._all,
         },
       ];

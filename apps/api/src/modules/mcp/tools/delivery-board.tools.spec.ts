@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment -- parsed tool output is untyped JSON */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access -- parsed tool output is untyped JSON */
 import { USER_ROLES } from '@ocopus/domain';
 import { registerDeliveryTools } from './delivery.tools';

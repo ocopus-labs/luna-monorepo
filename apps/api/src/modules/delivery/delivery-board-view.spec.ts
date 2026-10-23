@@ -119,10 +119,7 @@ describe('presentDeliveryBoardItem (QA-6 P1-2)', () => {
     ['a blocked one', { dispatchBlock: 'not_accepted' }],
     ['nothing due', { order: { ...item().order, balanceDue: '0.00' } }],
   ])('STAFF get no balance on %s', (_label, over) => {
-    const out = presentDeliveryBoardItem(
-      item(over as Partial<DeliveryBoardItemDto>),
-      USER_ROLES.STAFF,
-    );
+    const out = presentDeliveryBoardItem(item(over), USER_ROLES.STAFF);
     expect(out.order.balanceDue).toBeNull();
   });
 

@@ -67,7 +67,7 @@ describe('DeliveryController board by role (QA-6 P1-2)', () => {
     const res = await controller().updateDeliveryStatus(
       'biz',
       'd-1',
-      { status: 'delivered' } as never,
+      { status: 'delivered' },
       { user: { id: 'u' } } as never,
       { role: USER_ROLES.STAFF } as never,
     );
