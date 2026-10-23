@@ -3,6 +3,7 @@ import {
   isTerminalDeliveryStatus,
   maskPhoneLast4,
 } from '@ocopus/domain';
+import { ConflictException } from '@nestjs/common';
 import { seesFullGuestContact } from 'src/lib/tables/reservation-contact';
 import type {
   DeliveryBoardItemDto,
@@ -40,7 +41,8 @@ export function staffCollectAmount(item: DeliveryBoardItemDto): string | null {
  *   its last four digits (`customerPhoneMasked`, `customerPhone` null); no
  *   exact pin (`location` null, `pinHidden` says one exists: the rider link
  *   carries it); no delivery fee or its GST; the order's balance only as
- *   the cash to collect ({@link staffCollectAmount}); no tracking token.
+ *   the cash to collect ({@link staffCollectAmount}); no tracking token;
+ *   no rider point once the delivery ended (it marks the guest's door).
  *
  * Every caller gets `customerPhoneMasked` and `pinHidden`. Apply at every
  * staff exit of a board row: the HTTP routes and the assistant's tools.
@@ -66,6 +68,10 @@ export function presentDeliveryBoardItem(
     feeTax: null,
     trackingToken: null,
     trackingExpiresAt: null,
+    // The rider's last fix on an ended delivery is usually the guest's door.
+    riderLocation: isTerminalDeliveryStatus(item.status)
+      ? null
+      : item.riderLocation,
   };
 }
 
@@ -78,4 +84,29 @@ export function presentDeliveryBoard(
     deliveries: board.deliveries.map((d) => presentDeliveryBoardItem(d, role)),
     recent: board.recent.map((d) => presentDeliveryBoardItem(d, role)),
   };
+}
+
+/**
+ * QA-6: a STAFF route's dispatch-block 409 without the order's balance
+ * (`DELIVERY_AWAITING_ONLINE_PAYMENT` carries it for the MANAGER+ "switch to
+ * cash on delivery" step, which STAFF can't take). Anything else passes.
+ */
+export async function withoutStaffBalance<T>(
+  role: string | null | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (seesFullGuestContact(role) || !(err instanceof ConflictException)) {
+      throw err;
+    }
+    const body = err.getResponse() as { code?: unknown; message?: unknown };
+    if (body?.code !== 'DELIVERY_AWAITING_ONLINE_PAYMENT') throw err;
+    throw new ConflictException({
+      code: body.code,
+      message: body.message,
+      details: { canConvert: false },
+    });
+  }
 }

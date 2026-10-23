@@ -39,6 +39,7 @@ import type { RequestBusinessUser } from 'src/lib/common/types/business-user.typ
 import {
   presentDeliveryBoard,
   presentDeliveryBoardItem,
+  withoutStaffBalance,
 } from './delivery-board-view';
 
 const MANAGER_UP = [
@@ -247,12 +248,14 @@ export class DeliveryController {
     @Session() session: UserSession,
     @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
-    const delivery = await this.deliveryService.updateDeliveryStatus(
-      businessId,
-      id,
-      dto.status,
-      dto.reason,
-      session?.user?.id ?? null,
+    const delivery = await withoutStaffBalance(bu?.role, () =>
+      this.deliveryService.updateDeliveryStatus(
+        businessId,
+        id,
+        dto.status,
+        dto.reason,
+        session?.user?.id ?? null,
+      ),
     );
     // QA-6 P1-2: STAFF move deliveries along; the echo is shaped like the board.
     return {
@@ -272,11 +275,14 @@ export class DeliveryController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ): Promise<RiderLinkResponseDto> {
-    return this.deliveryService.issueRiderLink(
-      businessId,
-      id,
-      session?.user?.id ?? null,
+    return withoutStaffBalance(bu?.role, () =>
+      this.deliveryService.issueRiderLink(
+        businessId,
+        id,
+        session?.user?.id ?? null,
+      ),
     );
   }
 

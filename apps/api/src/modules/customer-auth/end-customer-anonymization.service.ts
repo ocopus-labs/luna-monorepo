@@ -205,14 +205,18 @@ export class EndCustomerAnonymizationService {
           ...[...linkedIds.values()].flat(),
           ...[...walkInIds.values()].flat(),
         ];
-        const profileOrderIds = profileIds.length
-          ? (
-              await tx.order.findMany({
-                where: { customerId: { in: profileIds } },
-                select: { id: true },
-              })
-            ).map((o) => o.id)
-          : [];
+        // QA-6 P1-3: plus every order the account placed itself (a Google
+        // sign-in's order on a typed phone's profile), as the export has.
+        const profileOrderIds = (
+          await tx.order.findMany({
+            where: profileIds.length
+              ? {
+                  OR: [{ customerId: { in: profileIds } }, { endCustomerId }],
+                }
+              : { endCustomerId },
+            select: { id: true },
+          })
+        ).map((o) => o.id);
         await tx.businessReview.updateMany({
           where: profileOrderIds.length
             ? { OR: [{ endCustomerId }, { orderId: { in: profileOrderIds } }] }

@@ -147,6 +147,28 @@ describe('presentDeliveryBoardItem (QA-6 P1-2)', () => {
     ).toBeNull();
   });
 
+  it('STAFF: the rider point shows on the way, not once delivered', () => {
+    const at = { lat: 12.9716, lng: 77.5946, at: '2026-10-23T10:20:00.000Z' };
+    expect(
+      presentDeliveryBoardItem(
+        item({ status: 'in_transit', riderLocation: at }),
+        USER_ROLES.STAFF,
+      ).riderLocation,
+    ).toEqual(at);
+    expect(
+      presentDeliveryBoardItem(
+        item({ status: 'delivered', riderLocation: at }),
+        USER_ROLES.STAFF,
+      ).riderLocation,
+    ).toBeNull();
+    expect(
+      presentDeliveryBoardItem(
+        item({ status: 'delivered', riderLocation: at }),
+        USER_ROLES.MANAGER,
+      ).riderLocation,
+    ).toEqual(at);
+  });
+
   it('presentDeliveryBoard shapes both columns', () => {
     const board = presentDeliveryBoard(
       { deliveries: [item()], recent: [item({ status: 'delivered' })] },

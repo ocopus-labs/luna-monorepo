@@ -244,7 +244,9 @@ describe('EndCustomerAnonymizationService', () => {
       tx.order.findMany.mockResolvedValue([{ id: 'o-1' }]);
       await service.anonymizeEndCustomer('ec-1');
       expect(tx.order.findMany).toHaveBeenCalledWith({
-        where: { customerId: { in: ['c-1'] } },
+        where: {
+          OR: [{ customerId: { in: ['c-1'] } }, { endCustomerId: 'ec-1' }],
+        },
         select: { id: true },
       });
       expect(tx.businessReview.updateMany).toHaveBeenCalledWith({
@@ -266,6 +268,31 @@ describe('EndCustomerAnonymizationService', () => {
           (c: any) => c[0].data.feedback === Prisma.DbNull,
         ),
       ).toBe(true);
+    });
+
+    it('QA-6: a Google account with no profile: the orders it placed lose their side data too', async () => {
+      const { service, tx } = makeService();
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: 'jane@example.com',
+        phoneNumber: null,
+        phoneNumberVerified: false,
+      });
+      tx.customer.findMany.mockResolvedValue([]);
+      tx.order.findMany.mockResolvedValue([{ id: 'o-g' }]);
+      await service.anonymizeEndCustomer('ec-1');
+      expect(tx.order.findMany).toHaveBeenCalledWith({
+        where: { endCustomerId: 'ec-1' },
+        select: { id: true },
+      });
+      expect(tx.deliveryFeedback.deleteMany).toHaveBeenCalledWith({
+        where: { orderId: { in: ['o-g'] } },
+      });
+      expect(tx.guestPushSubscription.deleteMany).toHaveBeenCalledWith({
+        where: {
+          OR: [{ endCustomerId: 'ec-1' }, { orderId: { in: ['o-g'] } }],
+        },
+      });
     });
 
     it('an unverified phone does not reach walk-in rows (a typed number proves nothing)', async () => {

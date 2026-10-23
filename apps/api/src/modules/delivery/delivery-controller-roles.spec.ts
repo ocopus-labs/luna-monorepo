@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { DeliveryController } from './delivery.controller';
 
@@ -73,5 +74,53 @@ describe('DeliveryController board by role (QA-6 P1-2)', () => {
     );
     expect(res.delivery.customerPhone).toBeNull();
     expect(res.delivery.location).toBeNull();
+  });
+
+  it('STAFF: a dispatch-block 409 loses the order balance; MANAGER keeps it', async () => {
+    const block = () =>
+      new ConflictException({
+        code: 'DELIVERY_AWAITING_ONLINE_PAYMENT',
+        message: 'Wait for the payment.',
+        details: { balanceDue: '540.00', canConvert: true },
+      });
+    const service = {
+      updateDeliveryStatus: jest.fn().mockRejectedValue(block()),
+      issueRiderLink: jest.fn().mockRejectedValue(block()),
+    };
+    const c = new DeliveryController(service as never, {} as never);
+    const staff = { role: USER_ROLES.STAFF } as never;
+    const err = await c
+      .issueRiderLink('biz', 'd-1', { user: { id: 'u' } } as never, staff)
+      .catch((e: ConflictException) => e);
+    expect((err as ConflictException).getResponse()).toEqual({
+      code: 'DELIVERY_AWAITING_ONLINE_PAYMENT',
+      message: 'Wait for the payment.',
+      details: { canConvert: false },
+    });
+    const err2 = await c
+      .updateDeliveryStatus(
+        'biz',
+        'd-1',
+        { status: 'picked_up' } as never,
+        { user: { id: 'u' } } as never,
+        staff,
+      )
+      .catch((e: ConflictException) => e);
+    expect(
+      JSON.stringify((err2 as ConflictException).getResponse()),
+    ).not.toContain('540');
+    const err3 = await c
+      .issueRiderLink(
+        'biz',
+        'd-1',
+        { user: { id: 'u' } } as never,
+        {
+          role: USER_ROLES.MANAGER,
+        } as never,
+      )
+      .catch((e: ConflictException) => e);
+    expect(
+      (err3 as ConflictException).getResponse() as { details: unknown },
+    ).toMatchObject({ details: { balanceDue: '540.00' } });
   });
 });

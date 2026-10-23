@@ -787,7 +787,9 @@ describe('QA-6: the quote keys a coupon on the same identity checkout will', () 
         { orderType: 'takeaway', items: [tea], couponCode: 'SAVE50' } as never,
         account,
       );
-      const ctx = coupons.validateAndCompute.mock.calls[0][2] as {
+      const ctx = (
+        coupons.validateAndCompute.mock.calls[0] as unknown[]
+      )[2] as {
         endCustomerId?: string;
         accountUnverified?: boolean;
       };

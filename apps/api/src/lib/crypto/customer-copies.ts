@@ -157,6 +157,11 @@ export async function redactCustomerCopies(
   const restaurantIds = [...new Set(orderRows.map((o) => o.restaurantId))];
   const allOrderIds = orderIds;
 
+  // QA-6: a business-side erasure also drops the order's link to the guest's
+  // global account, the JSON copy included (an order kept for its statutory
+  // invoice keeps its `customer_info` otherwise).
+  const unlinkJsonSql =
+    'endCustomerId' in scope ? Prisma.empty : Prisma.sql` - 'endCustomerId'`;
   let kept = { orders: 0, payments: 0 };
   if (opts.keepStatutory) {
     const statutory = await tx.$queryRaw<{ id: string }[]>`
@@ -171,7 +176,7 @@ export async function redactCustomerCopies(
       const o = await tx.$executeRaw`
         UPDATE "orders" SET
           "customer_info" = CASE WHEN jsonb_typeof("customer_info") = 'object'
-            THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL} ELSE '{}'::jsonb END,
+            THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL}${unlinkJsonSql} ELSE '{}'::jsonb END,
           "delivery_notes" = NULL
         WHERE "id" IN (${Prisma.join(keepIds)})
           AND "restaurant_id" IN (${Prisma.join(restaurantIds)})`;
