@@ -1008,6 +1008,7 @@ model EndCustomer {
   businessReviews  BusinessReview[]
   reservations     Reservation[]
   guestPushSubscriptions GuestPushSubscription[]
+  orders           Order[]
 
   @@index([phoneNumber])
   @@index([email])
@@ -1327,6 +1328,11 @@ model Order {
   suppliedAt              DateTime?              @map("supplied_at")
   restaurantId            String                 @map("restaurant_id")
   customerId              String?                @map("customer_id")
+  /// QA-6 P1-3: the guest account that placed it online (a signed-in
+  /// customer session), whatever per-business `customer_id` it went to. The
+  /// account's orders, hub, reviews and reorder read this; it never links
+  /// the per-business `Customer` (a typed phone claims nothing).
+  endCustomerId           String?                @map("end_customer_id")
   tableId                 String?                @map("table_id")
   tableNumber             String?                @map("table_number")
   staffId                 String?                @map("staff_id")
@@ -1425,6 +1431,7 @@ model Order {
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   customer                Customer?              @relation(fields: [customerId], references: [id])
+  endCustomer             EndCustomer?           @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
   restaurant              Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   staff                   User?                  @relation(fields: [staffId], references: [id], onDelete: Restrict)
   table                   Table?                 @relation(fields: [tableId], references: [id])
@@ -1446,6 +1453,7 @@ model Order {
   @@unique([restaurantId, channel, externalOrderId])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([customerId])
+  @@index([endCustomerId, createdAt(sort: Desc)])
   @@index([restaurantId, customerId, status])
   @@index([tableId])
   @@index([staffId])

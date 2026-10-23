@@ -35,6 +35,25 @@ type UpdateArgs = {
 const argsOf = (fn: jest.Mock): UpdateArgs => fn.mock.calls[0][0] as UpdateArgs;
 
 describe('redactCustomerCopies', () => {
+  it('QA-6: a business erasing its guest also unlinks the account from those orders', async () => {
+    const tx = makeTx([{ id: 'o-1', restaurantId: 'r-1' }]);
+    await redactCustomerCopies(tx as never, {
+      restaurantId: 'r-1',
+      customerIds: ['c-1'],
+    });
+    const unlink = (tx.order.updateMany.mock.calls as Array<[UpdateArgs]>).find(
+      ([a]) => 'endCustomerId' in a.data,
+    );
+    expect(unlink?.[0]).toEqual({
+      where: {
+        id: { in: ['o-1'] },
+        restaurantId: { in: ['r-1'] },
+        endCustomerId: { not: null },
+      },
+      data: { endCustomerId: null },
+    });
+  });
+
   it('redacts orders, payments, deliveries and receipts of the given customers', async () => {
     const tx = makeTx([
       { id: 'o-1', restaurantId: 'r-1' },
@@ -133,12 +152,23 @@ describe('redactCustomerCopies', () => {
     }
   });
 
-  it('endCustomer mode finds orders through the linked profiles', async () => {
+  it('endCustomer mode finds orders through the linked profiles and the ones the account placed (QA-6)', async () => {
     const tx = makeTx([{ id: 'o-9', restaurantId: 'r-5' }]);
     await redactCustomerCopies(tx as never, { endCustomerId: 'ec-1' });
     expect(tx.order.findMany.mock.calls[0][0]).toMatchObject({
-      where: { customer: { endCustomerId: 'ec-1' } },
+      where: {
+        OR: [
+          { customer: { endCustomerId: 'ec-1' } },
+          { endCustomerId: 'ec-1' },
+        ],
+      },
     });
+    // The account keeps the link to its own (now redacted) orders.
+    expect(
+      tx.order.updateMany.mock.calls.some(
+        ([a]: [{ data: Record<string, unknown> }]) => 'endCustomerId' in a.data,
+      ),
+    ).toBe(false);
     // Still bounded by the businesses the found orders belong to.
     expect(argsOf(tx.payment.updateMany).where.restaurantId).toEqual({
       in: ['r-5'],

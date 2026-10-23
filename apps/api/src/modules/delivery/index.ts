@@ -7,6 +7,11 @@ export {
   trackingExpiresAt,
 } from './delivery.service';
 export { DeliveryZoneService } from './delivery-zone.service';
+export {
+  presentDeliveryBoard,
+  presentDeliveryBoardItem,
+  staffCollectAmount,
+} from './delivery-board-view';
 export { DeliveryController } from './delivery.controller';
 export {
   DeliveryPublicController,

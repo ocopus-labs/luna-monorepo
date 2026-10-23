@@ -353,6 +353,42 @@ describe('CouponService.validateAndCompute: refusals by audience (BE-CUS-46)', (
     ).rejects.toMatchObject(codeOf('COUPON_SIGN_IN_REQUIRED'));
   });
 
+  it.each([
+    ['first-order', { firstOrderOnly: true }],
+    ['per-customer', { perCustomerLimit: 1 }],
+    ['requires-customer', { requiresCustomer: true }],
+  ])(
+    'QA-6: a %s coupon for a signed-in but unverified account asks for a verified phone (public)',
+    async (_label, rule) => {
+      const { service, prisma } = makeMocks();
+      prisma.coupon.findFirst.mockResolvedValue(coupon(rule));
+      await expect(
+        service.validateAndCompute('r-1', 'SAVE10', {
+          subtotal: 500,
+          orderType: 'delivery',
+          channel: 'online',
+          audience: 'public',
+          endCustomerId: null,
+          accountUnverified: true,
+        }),
+      ).rejects.toMatchObject(codeOf('COUPON_PHONE_VERIFICATION_REQUIRED'));
+    },
+  );
+
+  it('QA-6: an unverified account still uses an open coupon', async () => {
+    const { service, prisma } = makeMocks();
+    prisma.coupon.findFirst.mockResolvedValue(coupon());
+    await expect(
+      service.validateAndCompute('r-1', 'SAVE10', {
+        subtotal: 500,
+        orderType: 'delivery',
+        channel: 'online',
+        audience: 'public',
+        accountUnverified: true,
+      }),
+    ).resolves.toMatchObject({ discountAmount: expect.any(Number) });
+  });
+
   it('the coupons feature off: 403 FEATURE_DISABLED before the code is even looked up', async () => {
     const { service, prisma } = makeMocks([]);
     prisma.coupon.findFirst.mockResolvedValue(coupon());

@@ -82,6 +82,8 @@ const TRACKER_ORDER_SELECT = {
   actualCompletionTime: true,
   timestamps: true,
   items: true,
+  // QA-6 P1-3: the account that placed it (a signed-in checkout).
+  endCustomerId: true,
   customer: { select: { endCustomerId: true } },
   // QA-5 P1-4: a delivered delivery makes the order reviewable.
   delivery: { select: { status: true } },
@@ -375,10 +377,14 @@ export class BusinessReviewService {
       );
     }
     const restaurantId = order.restaurantId;
-    // The order's account; else the signed-in guest holding the link, so the
-    // review is in their account (export, erase, edit) (pii audit M2).
+    // The account that placed the order (QA-6 P1-3); else its profile's
+    // account; else the signed-in guest holding the link, so the review is
+    // in their account (export, erase, edit) (pii audit M2).
     const endCustomerId =
-      order.customer?.endCustomerId ?? viewer.endCustomerId ?? null;
+      order.endCustomerId ??
+      order.customer?.endCustomerId ??
+      viewer.endCustomerId ??
+      null;
     await this.assertNotInsider(restaurantId, [
       endCustomerId,
       viewer.endCustomerId,

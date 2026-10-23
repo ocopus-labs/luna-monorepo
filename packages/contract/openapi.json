@@ -14571,7 +14571,12 @@
             "type": "string"
           },
           "customerPhone": {
+            "description": "MANAGER+ only; null for STAFF (see `customerPhoneMasked`).",
             "nullable": true,
+            "type": "string"
+          },
+          "customerPhoneMasked": {
+            "description": "`•••• 3210` for every caller ('' without a phone).",
             "type": "string"
           },
           "deliveredAt": {
@@ -14579,6 +14584,8 @@
             "type": "string"
           },
           "deliveryFee": {
+            "description": "MANAGER+ only; null for STAFF.",
+            "nullable": true,
             "type": "string"
           },
           "dispatchBlock": {
@@ -14616,6 +14623,8 @@
             "type": "string"
           },
           "feeTax": {
+            "description": "MANAGER+ only; null for STAFF.",
+            "nullable": true,
             "type": "string"
           },
           "id": {
@@ -14627,6 +14636,7 @@
                 "$ref": "#/components/schemas/DeliveryBoardPointDto"
               }
             ],
+            "description": "The exact pin: MANAGER+ only (the rider link carries it for STAFF).",
             "nullable": true,
             "type": "object"
           },
@@ -14647,6 +14657,10 @@
           "pickedUpAt": {
             "nullable": true,
             "type": "string"
+          },
+          "pinHidden": {
+            "description": "True when the order has a pin the caller's role doesn't see.",
+            "type": "boolean"
           },
           "resolution": {
             "description": "QA-5: staff's decision on a failed delivery (`pickup`), else null.",
@@ -14678,7 +14692,7 @@
             "type": "string"
           },
           "trackingToken": {
-            "description": "Null once the public link expired (hide \"Copy tracking link\").",
+            "description": "Null once the public link expired (hide \"Copy tracking link\"); MANAGER+ only.",
             "nullable": true,
             "type": "string"
           },
@@ -14699,8 +14713,10 @@
           "order",
           "customerName",
           "customerPhone",
+          "customerPhoneMasked",
           "customerAddress",
           "location",
+          "pinHidden",
           "notes",
           "deliveryFee",
           "feeTax",
@@ -14730,7 +14746,8 @@
       "DeliveryBoardOrderDto": {
         "properties": {
           "balanceDue": {
-            "description": "Still to collect (decimal string); the rider's cash on delivery.",
+            "description": "Still to collect (decimal string); the rider's cash on delivery. STAFF:\nonly the cash to collect on an open pay-at-door delivery, else null.",
+            "nullable": true,
             "type": "string"
           },
           "createdAt": {
@@ -18938,6 +18955,30 @@
         ],
         "type": "object"
       },
+      "GuestLoyaltyNotCollectingDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "slug",
+          "logo"
+        ],
+        "type": "object"
+      },
       "GuestLoyaltyRedeemDto": {
         "properties": {
           "canRedeemNow": {
@@ -18987,10 +19028,18 @@
               "$ref": "#/components/schemas/GuestLoyaltyAccountDto"
             },
             "type": "array"
+          },
+          "notCollecting": {
+            "description": "QA-6: where verifying a phone would start collecting points.",
+            "items": {
+              "$ref": "#/components/schemas/GuestLoyaltyNotCollectingDto"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "loyalty"
+          "loyalty",
+          "notCollecting"
         ],
         "type": "object"
       },

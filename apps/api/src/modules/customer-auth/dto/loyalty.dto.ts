@@ -90,6 +90,21 @@ export class GuestLoyaltyAccountDto {
   tierName: string | null;
 }
 
+/**
+ * QA-6 P1-3: a business this account ordered from whose points programme is
+ * live but where its orders collect nothing for it: the account has no
+ * verified-phone guest record there (a Google sign-in typed a number at
+ * checkout, which never claims a record or its points).
+ */
+export class GuestLoyaltyNotCollectingDto {
+  businessId: string;
+  name: string;
+  slug: string;
+  logo: string | null;
+}
+
 export class GuestLoyaltyResponseDto {
   loyalty: GuestLoyaltyAccountDto[];
+  /** QA-6: where verifying a phone would start collecting points. */
+  notCollecting: GuestLoyaltyNotCollectingDto[];
 }

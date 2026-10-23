@@ -162,6 +162,26 @@ export function hasVerifiedPhone(
 }
 
 /**
+ * QA-6 P1-3: the account a coupon and the per-business guest record may be
+ * keyed on. With sign-in at checkout on, the session is required and linked
+ * as before (CX4). With it off, any valid session places the order *for the
+ * account* (`orders.end_customer_id`), but only an account whose own phone is
+ * OTP-verified is an identity here: the guest record is linked by that
+ * verified number and identity-gated coupons (first order, per customer)
+ * count it. An unverified account (a Google sign-in) is a guest for those, so
+ * a throwaway account never claims a typed number's record, its points or a
+ * fresh first-order coupon.
+ */
+export function checkoutIdentity(
+  endCustomer: Record<string, unknown> | undefined,
+  signInRequired: boolean,
+): Record<string, unknown> | undefined {
+  if (!endCustomer || typeof endCustomer.id !== 'string') return undefined;
+  if (signInRequired) return endCustomer;
+  return hasVerifiedPhone(endCustomer, null) ? endCustomer : undefined;
+}
+
+/**
  * CX5: a partial delivery-settings save over what is stored. Delivery hours
  * are checked like business hours (BE-SET-06) and stored normalised; `null`
  * clears them (= the business hours).
@@ -978,6 +998,20 @@ export class OnlineOrderService {
     });
     if (codEarly) throw codEarly;
 
+    // QA-6 P1-3: the account that placed it, whenever a valid session came
+    // along (sign-in at checkout on or off, verified phone or not): the order
+    // shows in that account's orders, hub, reviews and reorder.
+    const placedById =
+      typeof endCustomer?.id === 'string' ? endCustomer.id : undefined;
+    // With sign-in off only a verified-phone account links the guest record
+    // and counts for coupons (checkoutIdentity); an unverified one orders as
+    // a guest for those, exactly as signed out.
+    const signedInUnverified =
+      !!placedById &&
+      !!opts.signInOptional &&
+      !checkoutIdentity(endCustomer, false);
+    endCustomer = checkoutIdentity(endCustomer, !opts.signInOptional);
+
     // Find or create customer by phone; if a verified end-customer session is
     // present, use the linker so loyalty/order history stitches together.
     // Resolved before pricing so coupon eligibility (first-order, per-customer
@@ -1041,6 +1075,7 @@ export class OnlineOrderService {
           orderType: dto.orderType,
           endCustomerId: endCustomer?.id as string | undefined,
           isFirstOrder: priorOrders === 0,
+          accountUnverified: signedInUnverified,
         },
       );
     }
@@ -1131,6 +1166,8 @@ export class OnlineOrderService {
             idempotencyKey: idempotencyKey ?? null,
             idempotencyHash: fingerprint,
             customerId: customer.id,
+            // QA-6 P1-3: the placing account, never used to link `customer`.
+            endCustomerId: placedById ?? null,
             tableId: null,
             tableNumber: null,
             staffId: null,
@@ -1157,7 +1194,7 @@ export class OnlineOrderService {
                 // The account that placed it: only that account sees the
                 // tracking token in its history (the per-restaurant Customer
                 // may be shared through an unverified phone).
-                endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+                endCustomerId: placedById ?? null,
                 // i18n PR 4: the checkout language (not PII).
                 ...(dto.locale && { locale: dto.locale }),
               },
@@ -1608,7 +1645,12 @@ export class OnlineOrderService {
       | { code: string; applied: false; reason: string }
       | null = null;
     if (dto.couponCode?.trim()) {
-      const endCustomerId = endCustomer?.id as string | undefined;
+      // QA-6: the same identity the checkout will key the coupon on.
+      const identity = checkoutIdentity(
+        endCustomer,
+        onlineConfig.authEnabled === true,
+      );
+      const endCustomerId = identity?.id as string | undefined;
       try {
         couponResult = await this.couponService.validateAndCompute(
           restaurant.id,
@@ -1621,6 +1663,7 @@ export class OnlineOrderService {
               restaurant.id,
               endCustomerId,
             ),
+            accountUnverified: !!endCustomer?.id && !identity,
           },
         );
         coupon = {
@@ -1805,11 +1848,19 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { status: true, id: true },
+      select: { status: true, id: true, settings: true },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const endCustomerId = endCustomer?.id as string | undefined;
+    // QA-6: the same identity the checkout will key the coupon on.
+    const settings = (restaurant.settings ?? {}) as {
+      ordering?: { onlineOrdering?: { authEnabled?: unknown } };
+    };
+    const identity = checkoutIdentity(
+      endCustomer,
+      settings.ordering?.onlineOrdering?.authEnabled === true,
+    );
+    const endCustomerId = identity?.id as string | undefined;
     // Prior orders are keyed on the per-restaurant Customer linked to the end
     // customer; unlinked counts as a first order.
     const isFirstOrder = await this.isFirstOrderFor(
@@ -1825,6 +1876,7 @@ export class OnlineOrderService {
         orderType: input.orderType,
         endCustomerId,
         isFirstOrder,
+        accountUnverified: !!endCustomer?.id && !identity,
       },
     );
 

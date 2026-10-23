@@ -101,9 +101,15 @@ export interface DeliveryBoardItem {
   readonly stage: DeliveryStage;
   readonly order: DeliveryBoardOrder;
   readonly customerName: string | null;
+  /** The guest's full number: MANAGER+ only (QA-6), null for STAFF. */
   readonly customerPhone: string | null;
+  /** `•••• 3210` for every role ('' without a phone). */
+  readonly customerPhoneMasked: string;
   readonly customerAddress: string;
+  /** The exact pin: MANAGER+ only (QA-6); STAFF share the rider link instead. */
   readonly location: { readonly lat: number; readonly lng: number } | null;
+  /** The order has a pin this role doesn't see (STAFF). */
+  readonly pinHidden: boolean;
   readonly notes: string | null;
   readonly deliveryFee: string;
   readonly feeTax: string;
@@ -172,8 +178,10 @@ export function parseDeliveryBoardItem(v: unknown): DeliveryBoardItem | null {
     },
     customerName: sn(v.customerName),
     customerPhone: sn(v.customerPhone),
+    customerPhoneMasked: s(v.customerPhoneMasked),
     customerAddress: s(v.customerAddress),
     location: point(v.location),
+    pinHidden: v.pinHidden === true,
     notes: sn(v.notes),
     deliveryFee: money(v.deliveryFee),
     feeTax: money(v.feeTax),

@@ -74,8 +74,10 @@ export class CustomerMeController {
     await this.service.assertNoticeAccepted(ec.id);
     const slug =
       typeof business === 'string' && business ? business : undefined;
+    const opts = slug ? { slug } : {};
     return {
-      loyalty: await this.service.getLoyalty(ec.id, slug ? { slug } : {}),
+      loyalty: await this.service.getLoyalty(ec.id, opts),
+      notCollecting: await this.service.getLoyaltyNotCollecting(ec.id, opts),
     };
   }
 

@@ -525,10 +525,15 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
       none,
     );
 
+    // A verified phone: the identity a first-order coupon is keyed on (QA-6).
     await service.previewCoupon(
       'cafe',
       { code: 'FIRST', subtotal: 100, orderType: 'takeaway' },
-      { id: 'end-1' },
+      {
+        id: 'end-1',
+        phoneNumber: '+919800000001',
+        phoneNumberVerified: true,
+      },
     );
 
     expect(count).toHaveBeenCalledWith({
@@ -543,6 +548,100 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
       'r-1',
       'FIRST',
       expect.objectContaining({ isFirstOrder: true }),
+    );
+  });
+
+  it('QA-6: with sign-in at checkout on, an unverified account is the identity (as before)', async () => {
+    const validateAndCompute = jest.fn().mockResolvedValue({
+      coupon: { code: 'FIRST', description: '', discountType: 'percentage' },
+      discountAmount: 10,
+      freeDelivery: false,
+    });
+    const service = new OnlineOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(
+            restaurantWith('active', {
+              settings: {
+                ordering: {
+                  onlineOrdering: { enabled: true, authEnabled: true },
+                },
+              },
+            }),
+          ),
+        },
+        customer: { findFirst: jest.fn().mockResolvedValue(null) },
+        order: { count: jest.fn().mockResolvedValue(0) },
+      } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      { validateAndCompute } as never,
+      none,
+    );
+    await service.previewCoupon(
+      'cafe',
+      { code: 'FIRST', subtotal: 100, orderType: 'takeaway' },
+      { id: 'end-g', phoneNumber: null, phoneNumberVerified: false },
+    );
+    expect(validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'FIRST',
+      expect.objectContaining({
+        endCustomerId: 'end-g',
+        accountUnverified: false,
+      }),
+    );
+  });
+
+  it('QA-6: an unverified account (sign-in at checkout off) is no coupon identity', async () => {
+    const count = jest.fn().mockResolvedValue(0);
+    const validateAndCompute = jest.fn().mockResolvedValue({
+      coupon: { code: 'FIRST', description: '', discountType: 'percentage' },
+      discountAmount: 10,
+      freeDelivery: false,
+    });
+    const service = new OnlineOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
+        order: { count },
+      } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      { validateAndCompute } as never,
+      none,
+    );
+
+    await service.previewCoupon(
+      'cafe',
+      { code: 'FIRST', subtotal: 100, orderType: 'takeaway' },
+      { id: 'end-g', phoneNumber: null, phoneNumberVerified: false },
+    );
+
+    expect(count).not.toHaveBeenCalled();
+    expect(validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'FIRST',
+      expect.objectContaining({
+        endCustomerId: undefined,
+        accountUnverified: true,
+      }),
     );
   });
 });

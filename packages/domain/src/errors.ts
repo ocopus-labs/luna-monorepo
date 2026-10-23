@@ -2594,6 +2594,12 @@ export const ERROR_CODES = {
     description:
       "The coupon has a per-customer or first-order rule: the customer must sign in to use it.",
   },
+  COUPON_PHONE_VERIFICATION_REQUIRED: {
+    httpStatus: 422,
+    area: "customer",
+    description:
+      "The coupon has a per-customer or first-order rule and the signed-in guest's phone isn't verified (sign-in at checkout off, QA-6): verify a phone to use it.",
+  },
   COUPON_CHANGED: {
     httpStatus: 409,
     area: "customer",

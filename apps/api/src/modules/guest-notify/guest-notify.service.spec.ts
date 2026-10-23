@@ -211,6 +211,28 @@ describe('order_placed email', () => {
     expect(headings).toEqual(['तुमची ऑर्डर मिळाली', 'Your order is in']);
   });
 
+  it('QA-6: a Google sign-in order (account on the column) emails the verified account address', async () => {
+    const { service, mail } = makeMocks({
+      order: {
+        id: ORDER,
+        restaurantId: BIZ,
+        orderNumber: 'ORD-1',
+        dailyNumber: 7,
+        orderType: 'takeaway',
+        orderChannel: 'online',
+        trackingToken: TOKEN,
+        timestamps: {},
+        endCustomerId: EC,
+        customerInfo: { locale: 'en', email: 'typed@checkout.in' },
+      },
+    });
+    const res = await service.handle(orderJob('order_placed'), JOB_ID);
+    expect(res.email).not.toBe('skipped');
+    expect(mail.sendGuestNotice).toHaveBeenCalledTimes(1);
+    // The account's verified email, never the one typed at checkout.
+    expect(mail.sendGuestNotice.mock.calls[0][0]).not.toBe('typed@checkout.in');
+  });
+
   it('a language the business no longer offers falls back to its default', async () => {
     const { service, mail } = makeMocks({
       business: {

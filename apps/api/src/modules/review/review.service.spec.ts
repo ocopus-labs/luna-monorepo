@@ -66,6 +66,18 @@ describe('ReviewService', () => {
       expect(prisma.menuItemReview.upsert).not.toHaveBeenCalled();
     });
 
+    it('QA-6: accepts an order this account placed on a profile it does not own', async () => {
+      prisma.order.findFirst.mockResolvedValue({
+        id: 'order-1',
+        items: [{ menuItemId: 'item-1' }],
+        endCustomerId: EC_ID,
+        customer: { endCustomerId: null },
+      });
+      prisma.menuItemReview.upsert.mockResolvedValue({ id: 'rev-1' });
+      await service.submitReview(RESTAURANT_ID, EC_ID, DTO);
+      expect(prisma.menuItemReview.upsert).toHaveBeenCalled();
+    });
+
     it('rejects when the item is not part of the order', async () => {
       prisma.order.findFirst.mockResolvedValue({
         id: 'order-1',

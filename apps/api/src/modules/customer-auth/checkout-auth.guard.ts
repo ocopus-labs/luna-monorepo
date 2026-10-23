@@ -32,13 +32,15 @@ export const AttachOptionalCustomer = () =>
  * - `authEnabled` off: sign-in is never required (`checkoutSignIn =
  *   'optional'`), but a valid customer session that is present still counts
  *   (CX4): the order joins that account, so it shows in the hub and
- *   `/account/orders`. Only a holder who accepted the notice (compliance
- *   PR-5) **and has a verified phone** is attached: the per-business guest
- *   record is linked by that verified number, never by a number typed at
- *   checkout, so a session can't claim someone else's phone at a business
- *   (and the loyalty and history that build up on it), and identity-gated
- *   coupons cost a phone OTP per account. Anyone else orders as a guest, as
- *   before. Nothing here ever refuses the request in this mode.
+ *   `/account/orders`. Any holder who accepted the notice (compliance
+ *   PR-5) is attached, a Google sign-in without a phone included (QA-6
+ *   P1-3): the order is stored for the account (`orders.end_customer_id`).
+ *   What a verified phone still gates is decided by the checkout
+ *   (`checkoutIdentity`): only a verified number links the per-business
+ *   guest record, never one typed at checkout, so a session can't claim
+ *   someone else's phone at a business (and the loyalty and history that
+ *   build up on it), and identity-gated coupons cost a phone OTP per
+ *   account (CX4). Nothing here ever refuses the request in this mode.
  *
  * The attached session is marked `endCustomerOptional`, so the checkout
  * falls back to a guest order rather than failing when the account can't be
@@ -140,9 +142,9 @@ export class CheckoutAuthGuard implements CanActivate {
 
   /**
    * `authEnabled` off: read the customer session if there is one and attach
-   * it when its holder accepted the notice and has a verified phone. Never
-   * throws: no session, an expired one, a lookup failure, a notice still to
-   * accept or no verified phone all leave the request anonymous.
+   * it when its holder accepted the notice (QA-6: verified phone or not).
+   * Never throws: no session, an expired one, a lookup failure or a notice
+   * still to accept all leave the request anonymous.
    */
   private async attachOptionalSession(
     context: ExecutionContext,
@@ -166,9 +168,10 @@ export class CheckoutAuthGuard implements CanActivate {
       return;
     }
     const ec = req.endCustomer;
-    // A Google-only account (no phone) or an unverified one orders as a guest:
-    // the guest record is never linked by a typed number here.
-    if (!ec?.id || !ec.phoneNumber || ec.phoneNumberVerified === false) {
+    // QA-6 P1-3: a Google-only or unverified account is attached too, so its
+    // order joins the account; the checkout never links the guest record by
+    // a typed number for it (checkoutIdentity).
+    if (!ec?.id) {
       anonymous();
       return;
     }
