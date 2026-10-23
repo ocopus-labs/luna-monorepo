@@ -85,6 +85,62 @@ jobs:
         continue-on-error: true
         run: pnpm turbo run lint --cache-dir=.turbo/cache
 
+  # API unit-test coverage, uploaded to Codecov with the Codecov CLI
+  # (codecov.yml). Its own job so it runs beside `check` instead of adding a
+  # second jest run to it. Needs the CODECOV_TOKEN repository secret; an
+  # upload failure never fails the build.
+  coverage:
+    name: API coverage (Codecov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: postgresql://build:build@localhost:5432/build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The CLI reads the commit, branch and PR base from git.
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # What turbo's `test` would do first (^build, db:generate).
+      - name: Build the API's workspace dependencies
+        run: |
+          pnpm turbo run build --filter=api^... --concurrency=2
+          pnpm --filter api db:generate
+
+      - name: Test with coverage
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm --filter api test:cov --coverageReporters=lcov --coverageReporters=text-summary
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Upload to Codecov
+        continue-on-error: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          pip install --quiet codecov-cli
+          codecovcli --verbose upload-process \
+            --token "$CODECOV_TOKEN" \
+            --file apps/api/coverage/lcov.info \
+            --flag api \
+            --name api-unit \
+            --disable-search \
+            --plugin noop \
+            --git-service github
+
   # The Windows desktop app (TAURI-04, apps/desktop): clippy -D warnings and
   # the Rust unit tests (Credential Manager, CNG key, LAN/spooler printing,
   # PIN lockout) need Windows, so they run here instead of in `check`.

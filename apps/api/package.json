@@ -152,9 +152,11 @@
       "^src/(.*)$": "<rootDir>/$1"
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "**/*.(t|j)s",
+      "!**/*.spec.ts"
     ],
     "coverageDirectory": "../coverage",
+    "coverageProvider": "v8",
     "testEnvironment": "node",
     "transformIgnorePatterns": []
   }
