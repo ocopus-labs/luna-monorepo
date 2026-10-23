@@ -1473,6 +1473,32 @@ export function parseLoyalty(raw: unknown): LoyaltyBalance[] {
   return list.map(parseLoyaltyRow).filter((r): r is LoyaltyBalance => r !== null);
 }
 
+/**
+ * QA-6: a business the account ordered from where its orders collect no
+ * points (no verified phone there yet); verifying a phone starts them.
+ */
+export interface LoyaltyNotCollecting {
+  readonly businessId: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly logo: string | null;
+}
+
+export interface LoyaltyView {
+  readonly balances: LoyaltyBalance[];
+  readonly notCollecting: LoyaltyNotCollecting[];
+}
+
+export function parseLoyaltyView(raw: unknown): LoyaltyView {
+  const notCollecting = arr(obj(raw).notCollecting).flatMap((x) => {
+    const r = obj(x);
+    const slug = str(r.slug);
+    if (!slug) return [];
+    return [{ businessId: str(r.businessId), name: str(r.name), slug, logo: strOrNull(r.logo) }];
+  });
+  return { balances: parseLoyalty(raw), notCollecting };
+}
+
 export interface CustomerSession {
   readonly id: string;
   readonly userAgent: string | null;

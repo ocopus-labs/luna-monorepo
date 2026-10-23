@@ -11289,6 +11289,8 @@
   "store_acct_rewards": "रिवॉर्ड्स",
   "store_acct_rewards_hint": "हर जगह आपके पॉइंट्स",
   "store_acct_rewards_intro": "पॉइंट्स हर जगह के अपने होते हैं। वहीं बिल चुकाते समय इस्तेमाल करें।",
+  "store_acct_rewards_not_collecting_body": "आपने यहाँ बिना सत्यापित फ़ोन नंबर के ऑर्डर किया। पॉइंट पाना शुरू करने के लिए चेकआउट पर अपना फ़ोन सत्यापित करें।",
+  "store_acct_rewards_not_collecting_title": "अभी पॉइंट नहीं मिल रहे",
   "store_acct_rewards_notice": "अपने पॉइंट्स देखने के लिए गोपनीयता सूचना पढ़ें और पुष्टि करें कि आप 18 या उससे अधिक उम्र के हैं।",
   "store_acct_rewards_notice_action": "पढ़ें और पुष्टि करें",
   "store_acct_rewards_tier": "{tier} सदस्य",

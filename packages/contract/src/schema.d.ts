@@ -16148,9 +16148,13 @@ export interface components {
             createdAt: string;
             customerAddress: string;
             customerName: string | null;
+            /** @description MANAGER+ only; null for STAFF (see `customerPhoneMasked`). */
             customerPhone: string | null;
+            /** @description `•••• 3210` for every caller ('' without a phone). */
+            customerPhoneMasked: string;
             deliveredAt: string | null;
-            deliveryFee: string;
+            /** @description MANAGER+ only; null for STAFF. */
+            deliveryFee: string | null;
             /** @description QA-5: why it can't go out yet (`not_accepted`, `awaiting_online_payment`), else null. */
             dispatchBlock: string | null;
             driver: components["schemas"]["DeliveryBoardDriverDto"] | null;
@@ -16159,8 +16163,10 @@ export interface components {
             etaFrom: string | null;
             etaTo: string | null;
             failedReason: string | null;
-            feeTax: string;
+            /** @description MANAGER+ only; null for STAFF. */
+            feeTax: string | null;
             id: string;
+            /** @description The exact pin: MANAGER+ only (the rider link carries it for STAFF). */
             location: components["schemas"]["DeliveryBoardPointDto"] | null;
             /** @description QA-5: a failed delivery waiting for staff (cancel, send again, pickup). */
             needsAction: boolean;
@@ -16168,6 +16174,8 @@ export interface components {
             order: components["schemas"]["DeliveryBoardOrderDto"];
             orderId: string;
             pickedUpAt: string | null;
+            /** @description True when the order has a pin the caller's role doesn't see. */
+            pinHidden: boolean;
             /** @description QA-5: staff's decision on a failed delivery (`pickup`), else null. */
             resolution: string | null;
             riderLinkActive: boolean;
@@ -16176,13 +16184,16 @@ export interface components {
             riderLocation: components["schemas"]["DeliveryBoardRiderPointDto"] | null;
             status: string;
             trackingExpiresAt: string | null;
-            /** @description Null once the public link expired (hide "Copy tracking link"). */
+            /** @description Null once the public link expired (hide "Copy tracking link"); MANAGER+ only. */
             trackingToken: string | null;
             zone: components["schemas"]["DeliveryBoardZoneDto"] | null;
         };
         DeliveryBoardOrderDto: {
-            /** @description Still to collect (decimal string); the rider's cash on delivery. */
-            balanceDue: string;
+            /**
+             * @description Still to collect (decimal string); the rider's cash on delivery. STAFF:
+             *     only the cash to collect on an open pay-at-door delivery, else null.
+             */
+            balanceDue: string | null;
             createdAt: string;
             dailyNumber: number | null;
             id: string;
@@ -17385,6 +17396,12 @@ export interface components {
             /** @description Lifetime points still to earn. */
             pointsToGo: number;
         };
+        GuestLoyaltyNotCollectingDto: {
+            businessId: string;
+            logo: string | null;
+            name: string;
+            slug: string;
+        };
         GuestLoyaltyRedeemDto: {
             /** @description The balance is enough to use now. */
             canRedeemNow: boolean;
@@ -17403,6 +17420,8 @@ export interface components {
         };
         GuestLoyaltyResponseDto: {
             loyalty: components["schemas"]["GuestLoyaltyAccountDto"][];
+            /** @description QA-6: where verifying a phone would start collecting points. */
+            notCollecting: components["schemas"]["GuestLoyaltyNotCollectingDto"][];
         };
         GuestLoyaltyTierDto: {
             /** @description Lifetime points that reach this tier. */

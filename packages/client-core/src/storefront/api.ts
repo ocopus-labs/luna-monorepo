@@ -8,6 +8,7 @@ import {
   parseCustomerSessions,
   parseGuestPrivacy,
   parseLoyalty,
+  parseLoyaltyView,
   parsePlaced,
   parseStoreQuote,
   parseStoreConfig,
@@ -24,6 +25,7 @@ import {
   type CustomerSession,
   type GuestPrivacy,
   type LoyaltyBalance,
+  type LoyaltyView,
   type PlacedOrder,
   type StoreConfig,
   type StoreHome,
@@ -515,6 +517,16 @@ export async function fetchLoyalty(
         params: { query: (opts.business ? { business: opts.business } : {}) as never },
       }),
     ),
+  );
+}
+
+/**
+ * The rewards view (CX13 + QA-6): the guest's points per business, and the
+ * businesses where their orders collect nothing yet (no verified phone).
+ */
+export async function fetchLoyaltyView(c: PolicyClient): Promise<LoyaltyView> {
+  return parseLoyaltyView(
+    await unwrap(c.api.GET('/api/v1/customer-auth/me/loyalty', { params: { query: {} as never } })),
   );
 }
 

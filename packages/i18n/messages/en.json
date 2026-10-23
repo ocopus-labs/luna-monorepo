@@ -11317,6 +11317,8 @@
   "store_acct_rewards": "Rewards",
   "store_acct_rewards_hint": "Your points at each place",
   "store_acct_rewards_intro": "Points belong to each place. Use them when you pay there.",
+  "store_acct_rewards_not_collecting_body": "You ordered here without a verified phone number. Verify your phone at checkout to start collecting points.",
+  "store_acct_rewards_not_collecting_title": "Not collecting points yet",
   "store_acct_rewards_notice": "Read the privacy notice and confirm you are 18 or older to see your points.",
   "store_acct_rewards_notice_action": "Read and confirm",
   "store_acct_rewards_tier": "{tier} member",

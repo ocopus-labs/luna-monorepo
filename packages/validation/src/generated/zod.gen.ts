@@ -3216,7 +3216,7 @@ export const zDeliveryBoardDriverDto = z.object({
 });
 
 export const zDeliveryBoardOrderDto = z.object({
-    balanceDue: z.string(),
+    balanceDue: z.string().nullable(),
     createdAt: z.string(),
     dailyNumber: z.number().nullable(),
     id: z.string(),
@@ -3250,8 +3250,9 @@ export const zDeliveryBoardItemDto = z.object({
     customerAddress: z.string(),
     customerName: z.string().nullable(),
     customerPhone: z.string().nullable(),
+    customerPhoneMasked: z.string(),
     deliveredAt: z.string().nullable(),
-    deliveryFee: z.string(),
+    deliveryFee: z.string().nullable(),
     dispatchBlock: z.string().nullable(),
     driver: zDeliveryBoardDriverDto.nullable(),
     endedAt: z.string().nullable(),
@@ -3259,7 +3260,7 @@ export const zDeliveryBoardItemDto = z.object({
     etaFrom: z.string().nullable(),
     etaTo: z.string().nullable(),
     failedReason: z.string().nullable(),
-    feeTax: z.string(),
+    feeTax: z.string().nullable(),
     id: z.string(),
     location: zDeliveryBoardPointDto.nullable(),
     needsAction: z.boolean(),
@@ -3267,6 +3268,7 @@ export const zDeliveryBoardItemDto = z.object({
     order: zDeliveryBoardOrderDto,
     orderId: z.string(),
     pickedUpAt: z.string().nullable(),
+    pinHidden: z.boolean(),
     resolution: z.string().nullable(),
     riderLinkActive: z.boolean(),
     riderLinkExpiresAt: z.string().nullable(),
@@ -4390,6 +4392,13 @@ export const zGuestLoyaltyNextTierDto = z.object({
     pointsToGo: z.number()
 });
 
+export const zGuestLoyaltyNotCollectingDto = z.object({
+    businessId: z.string(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    slug: z.string()
+});
+
 export const zGuestLoyaltyRedeemDto = z.object({
     canRedeemNow: z.boolean(),
     enabled: z.boolean(),
@@ -4430,7 +4439,8 @@ export const zGuestLoyaltyAccountDto = z.object({
 });
 
 export const zGuestLoyaltyResponseDto = z.object({
-    loyalty: z.array(zGuestLoyaltyAccountDto)
+    loyalty: z.array(zGuestLoyaltyAccountDto),
+    notCollecting: z.array(zGuestLoyaltyNotCollectingDto)
 });
 
 export const zGuestNotifyChannelsDto = z.object({
