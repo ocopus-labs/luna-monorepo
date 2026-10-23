@@ -198,6 +198,16 @@
       ],
       "cache": false
     },
+    "boundaries": {
+      "inputs": [
+        "src/**/*.ts",
+        "!src/metadata.ts",
+        "tsconfig.json",
+        ".dependency-cruiser.cjs",
+        ".dependency-cruiser-known-violations.json"
+      ],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^build", "db:generate"],
       "inputs": ["$TURBO_DEFAULT$", "!.env*"],

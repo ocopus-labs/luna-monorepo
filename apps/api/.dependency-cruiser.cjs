@@ -1,0 +1,198 @@
+/**
+ * Module boundary rules for apps/api (BND-1, foundations plan §1 and §6).
+ *
+ * Report-only with a baseline: `pnpm --filter api boundaries` runs
+ * dependency-cruiser with `--ignore-known`, so it fails only on violations
+ * that are NOT in `.dependency-cruiser-known-violations.json`. The baseline
+ * may only shrink. Regenerate it with `pnpm --filter api boundaries:baseline`
+ * after removing violations, never to make a new one pass (if you must, say
+ * so in the PR). See docs/CODEBASE-GUIDE.md "Module layers and boundary lint".
+ *
+ * Layers (a module may import its own layer and the layers above it):
+ *   platform        tenancy, identity, billing of the SaaS itself, infra,
+ *                   messaging, devices/sync, compliance. Vertical-neutral.
+ *   commerce        selling anything: catalog, orders, payments, tax,
+ *                   inventory, customers, loyalty, reports. Vertical-neutral.
+ *   pack-restaurant restaurant-only features.
+ *   pack-salon      salon-only features.
+ * platform and commerce must not import any pack; a pack must not import
+ * another pack. (platform -> commerce imports are not policed yet.)
+ *
+ * Every directory under src/modules/ must appear in exactly one list below;
+ * the config throws on load otherwise, so a new module cannot slip in
+ * unclassified.
+ *
+ * Spec and e2e files are NOT cruised at all (see options.exclude): tests may
+ * reach into internals and wire packs together on purpose. Only production
+ * code under src/ is checked.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const LAYERS = {
+  platform: [
+    'account',
+    'admin', // super-admin console
+    'agent', // AI assistant runtime
+    'ai',
+    'announcement',
+    'audit-integrity',
+    'auth',
+    'business', // the tenant itself, feature registry, business types
+    'capabilities',
+    'customer-auth', // end-customer identity (EndCustomer), not a sale
+    'desktop', // desktop app updates
+    'device',
+    'franchise',
+    'guest-notify', // guest messaging channels and preferences
+    'health',
+    'mail',
+    'maintenance',
+    'mcp',
+    'media',
+    'notification',
+    'onboarding',
+    'platform-invoice', // our invoices to tenants, not tenant sales
+    'prisma',
+    'privacy-request',
+    'product-analytics', // PostHog, not business reporting
+    'push',
+    'retention',
+    'schedule', // staff shift scheduling; generic staff domain
+    'search', // global search across domains
+    'security-incident',
+    'subscription',
+    'sync', // offline outbox transport; domain reducers live in packages/domain
+    'sync-state',
+    'team',
+    'telemetry',
+  ],
+  commerce: [
+    'accounting',
+    'analytics', // business reporting over orders/payments
+    'cash-drawer',
+    'coupon',
+    'customer',
+    'customer-order', // guest/online checkout; vertical-neutral cart
+    'daily-summary', // owner sales digest
+    'expense',
+    'inventory',
+    'loyalty',
+    'manager-approval', // approvals for order actions (void, discount)
+    'menu', // the catalog; still menu-shaped until CAT-*
+    'offline', // offline grants and settings for selling while offline
+    'order',
+    'payment',
+    'payment-credentials',
+    'purchase-order',
+    'receipt',
+    'review',
+    'storefront',
+    'tax',
+  ],
+  'pack-restaurant': [
+    'aggregator',
+    'delivery', // restaurant delivery dispatch today; may move to commerce later
+    'floor-plan',
+    'kitchen-station',
+    'qr', // table QR ordering
+    'reservation',
+    'service-request',
+    'table',
+    'waitlist',
+  ],
+  'pack-salon': ['appointment', 'online-booking', 'resource', 'commission'],
+};
+
+const PACKS = ['pack-restaurant', 'pack-salon'];
+
+// Every module directory must be classified exactly once.
+(() => {
+  const modulesDir = path.join(__dirname, 'src', 'modules');
+  const onDisk = fs
+    .readdirSync(modulesDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  const listed = Object.values(LAYERS).flat();
+  const dupes = listed.filter((m, i) => listed.indexOf(m) !== i);
+  const missing = onDisk.filter((m) => !listed.includes(m));
+  const stale = listed.filter((m) => !onDisk.includes(m));
+  if (dupes.length || missing.length || stale.length) {
+    throw new Error(
+      `.dependency-cruiser.cjs: module classification out of date. ` +
+        `Unclassified: [${missing.join(', ')}]; listed but missing: [${stale.join(', ')}]; ` +
+        `listed twice: [${dupes.join(', ')}]. Add each module under src/modules/ to exactly one layer.`,
+    );
+  }
+})();
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Path regex for files inside any of the given modules. */
+const inModules = (mods) => `^src/modules/(${mods.map(escape).join('|')})/`;
+
+const layerRules = [
+  {
+    name: 'core-imports-pack',
+    comment:
+      'platform/commerce code must not depend on a vertical pack. Move the shared piece into commerce, ' +
+      'or invert it: emit an event / define a hook in core and let the pack implement it.',
+    severity: 'error',
+    from: { path: inModules([...LAYERS.platform, ...LAYERS.commerce]) },
+    to: { path: inModules(PACKS.flatMap((p) => LAYERS[p])) },
+  },
+  ...PACKS.map((pack) => ({
+    name: `${pack}-imports-other-pack`,
+    comment: `${pack} must not depend on another pack; share through commerce/platform instead.`,
+    severity: 'error',
+    from: { path: inModules(LAYERS[pack]) },
+    to: { path: inModules(PACKS.filter((p) => p !== pack).flatMap((p) => LAYERS[p])) },
+  })),
+];
+
+const deepImportRules = [
+  {
+    name: 'no-deep-module-import',
+    comment:
+      "Import another module through its barrel only: 'src/modules/<x>' (index.ts), " +
+      "not 'src/modules/<x>/<file>'. Export what you need from <x>/index.ts.",
+    severity: 'error',
+    from: { path: '^src/modules/([^/]+)/' },
+    to: {
+      path: '^src/modules/[^/]+/.+',
+      pathNot: ['^src/modules/$1/', '^src/modules/[^/]+/index\\.ts$'],
+    },
+  },
+  {
+    name: 'no-deep-module-import-from-shared',
+    comment:
+      "Code outside src/modules (lib, app, email, openapi) must import a module through its barrel " +
+      "'src/modules/<x>' only.",
+    severity: 'error',
+    from: { path: '^src/', pathNot: '^src/modules/' },
+    to: {
+      path: '^src/modules/[^/]+/.+',
+      pathNot: '^src/modules/[^/]+/index\\.ts$',
+    },
+  },
+];
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [...layerRules, ...deepImportRules],
+  options: {
+    // Production code only; specs/e2e are deliberately not checked.
+    includeOnly: '^src/',
+    exclude: { path: '(\\.spec|\\.e2e-spec|\\.test)\\.ts$|^src/metadata\\.ts$' },
+    doNotFollow: { path: 'node_modules' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.json' },
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'require', 'node', 'default', 'types'],
+      extensions: ['.ts', '.js', '.json'],
+    },
+    reporterOptions: {
+      text: { highlightFocused: true },
+    },
+  },
+};

@@ -198,6 +198,14 @@ module/
 
 Cross-module imports go through barrel files only, enforcing encapsulation.
 
+> **Correction (2026-10-24, BND-1):** the line above is no longer true. The API now has 69
+> modules, and a dependency-cruiser run found 515 deep `src/modules/x/<file>` imports in
+> production code (459 from other modules, 56 from `src/lib` and other shared code) plus
+> core-to-vertical imports such as order → table, order → delivery and analytics → table.
+> Boundaries are now checked by `pnpm --filter api boundaries` against a baseline of that
+> debt (`apps/api/.dependency-cruiser-known-violations.json`), which fails on any new
+> violation; see `docs/CODEBASE-GUIDE.md` "Module layers and boundary lint".
+
 ### 5. Event-Driven Architecture
 
 Order lifecycle events flow through a clean pipeline:

@@ -53,6 +53,30 @@ ocopus/                    one git repo — pnpm workspaces + Turborepo (Node 24
 - Shared, non-`@Injectable` utilities live in `src/lib/` — never in `src/modules/` or `src/`.
 - Register new modules in `src/app.module.ts`.
 
+### Module layers and boundary lint
+Every folder in `apps/api/src/modules/` belongs to one layer, listed in
+`apps/api/.dependency-cruiser.cjs` (the config refuses to load if a module is missing):
+
+| Layer | What | May import |
+|---|---|---|
+| `platform` | tenancy, identity, the SaaS's own billing, infra, messaging, devices/sync, compliance | platform, commerce |
+| `commerce` | selling anything: catalog, orders, payments, tax, inventory, customers, loyalty, reports | platform, commerce |
+| `pack-restaurant` | aggregator, delivery, floor-plan, kitchen-station, qr, reservation, service-request, table, waitlist | platform, commerce, itself |
+| `pack-salon` | appointment, online-booking, resource, commission | platform, commerce, itself |
+
+Rules: `core-imports-pack` (platform/commerce must not import a pack; invert with an event or
+hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
+`no-deep-module-import-from-shared` (outside module `x`, import `src/modules/x` (its
+`index.ts`) only, never `src/modules/x/<file>`). Spec and e2e files are not checked.
+
+- `pnpm --filter api boundaries` (CI step "API module boundaries", turbo task `boundaries`)
+  fails only on violations that are **not** in
+  `apps/api/.dependency-cruiser-known-violations.json`, the baseline of today's debt.
+- New module: add it to one layer in `.dependency-cruiser.cjs`.
+- The baseline only shrinks. After removing violations, run
+  `pnpm --filter api boundaries:baseline` and commit the smaller file. Never regenerate it to
+  make a new violation pass; if you truly must, say so in the PR and why.
+
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`
 (+ `FeatureAccessGuard`). For business-scoped routes:

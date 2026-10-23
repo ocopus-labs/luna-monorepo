@@ -45,6 +45,15 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # API module layers and barrel-only imports (BND-1,
+      # apps/api/.dependency-cruiser.cjs). Report-only against a baseline:
+      # fails only on a violation that is not in
+      # apps/api/.dependency-cruiser-known-violations.json. Needs no build, so
+      # it runs first and fails fast. Fix the import; don't regenerate the
+      # baseline to make this pass (docs/CODEBASE-GUIDE.md).
+      - name: API module boundaries
+        run: pnpm turbo run boundaries --filter=api --cache-dir=.turbo/cache
+
       - name: Typecheck, test and build
         # Capped: a change to the shared packages invalidates most of the
         # cache, and running every task at once exhausted the runner (it
