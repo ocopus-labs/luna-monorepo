@@ -33,6 +33,8 @@ export const load: PageServerLoad = async (event) => {
     const lang = adoptGuestLocale(event, null);
     if (expired) return { order: null, missing: false, expired, unavailable: false, ...lang };
     if (err instanceof ApiError && err.status === 404) {
+      // The calm page, but HTTP 404 (QA-8 P3-6): `hooks.server.ts`.
+      event.locals.storeNotFound = true;
       return { order: null, missing: true, expired: null, unavailable: false, ...lang };
     }
     if (err instanceof ApiError && err.code === 'BUSINESS_SUSPENDED') {

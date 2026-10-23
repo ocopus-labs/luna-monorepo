@@ -29,7 +29,7 @@ declare global {
        * offers. Paints <html lang>; the messages read it through Paraglide.
        */
       locale?: import('@ocopus/i18n').LunaLocale;
-      /** A guest page's load found no such store (unknown slug): the page answers 404. */
+      /** A guest page found nothing (unknown slug, tracker or booking token): the page answers 404. */
       storeNotFound?: boolean;
     }
     interface PageData {

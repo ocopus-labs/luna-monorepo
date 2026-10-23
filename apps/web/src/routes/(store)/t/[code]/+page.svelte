@@ -2,6 +2,7 @@
   import { EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
+  import HubLink from '$lib/store/HubLink.svelte';
   import type { PageProps } from './$types';
 
   /**
@@ -34,7 +35,9 @@
         title={m.store_code_not_found_title()}
         description={m.store_code_not_found_body()}
         level={2}
-      />
+      >
+        {#snippet actions()}<HubLink />{/snippet}
+      </EmptyState>
     {:else}
       <ErrorState
         title={data.state === 'busy' ? m.store_code_busy_title() : m.store_code_failed_title()}

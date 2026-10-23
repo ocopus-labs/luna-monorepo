@@ -13,6 +13,7 @@
   import { i18n } from '$lib/i18n/locale.svelte';
   import { cloudImage } from '$lib/media/image';
   import { storePath } from '$lib/guest-host';
+  import HubLink from '$lib/store/HubLink.svelte';
   import { money } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
 
@@ -127,7 +128,9 @@
       {#if data.state === 'expired'}
         <EmptyState icon="history" title={m.store_track_closed()} description={m.store_receipt_closed_body()} level={2} />
       {:else if data.state === 'missing'}
-        <EmptyState icon="not-found" title={m.store_track_not_found()} description={m.store_track_not_found_body()} level={2} />
+        <EmptyState icon="not-found" title={m.store_track_not_found()} description={m.store_track_not_found_body()} level={2}>
+          {#snippet actions()}<HubLink />{/snippet}
+        </EmptyState>
       {:else if data.state === 'unavailable'}
         <EmptyState icon="suspend" title={m.store_track_unavailable()} description={m.store_track_unavailable_body()} level={2} />
       {:else}

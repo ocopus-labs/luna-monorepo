@@ -69,6 +69,7 @@
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
+  import HubLink from '$lib/store/HubLink.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import GuestPushPrompt from '$lib/store/GuestPushPrompt.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -708,7 +709,9 @@
           title={m.store_track_not_found()}
           description={m.store_track_not_found_body()}
           level={2}
-        />
+        >
+          {#snippet actions()}<HubLink />{/snippet}
+        </EmptyState>
       {:else if data.unavailable}
         <EmptyState
           icon="suspend"

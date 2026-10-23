@@ -19,6 +19,8 @@ export const load: PageServerLoad = async (event) => {
   } catch (err) {
     redirectOnMaintenance(err, event);
     const missing = err instanceof ApiError && err.status === 404;
+    // The calm page, but HTTP 404 (QA-8 P3-6): `hooks.server.ts`.
+    if (missing) event.locals.storeNotFound = true;
     return { booking: null, missing, ...lang };
   }
 };
