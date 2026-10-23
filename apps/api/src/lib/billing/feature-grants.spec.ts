@@ -7,7 +7,12 @@ import {
   resolveEntitlement,
   toPlanRef,
 } from './entitlement';
-import { liveGrantsOf, liveGrantWhere, loadLiveGrants } from './feature-grants';
+import {
+  liveGrantsOf,
+  liveGrantWhere,
+  loadEndingGrants,
+  loadLiveGrants,
+} from './feature-grants';
 import { orderQuotaHintOf } from './order-quota';
 
 /**
@@ -224,5 +229,54 @@ describe('resolveEntitlement with grants', () => {
       limit: -1,
       validUntil: IN_6_MONTHS.toISOString(),
     });
+  });
+});
+
+describe('loadEndingGrants (pricing v3 P3 notice)', () => {
+  it('reads only this business’s live grandfather / comp grants that end', async () => {
+    const now = new Date('2026-10-24T00:00:00Z');
+    const end = new Date('2027-01-22T00:00:00Z');
+    const created = new Date('2026-10-23T00:00:00Z');
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        slug: 'reviews',
+        source: 'grandfather',
+        expiresAt: end,
+        createdAt: created,
+      },
+      { slug: 'odd', source: 'comp', expiresAt: null, createdAt: created },
+    ]);
+    const out = await loadEndingGrants(
+      { businessFeatureGrant: { findMany } } as never,
+      'biz-1',
+      now,
+    );
+    expect(out).toEqual([
+      {
+        slug: 'reviews',
+        source: 'grandfather',
+        expiresAt: end,
+        createdAt: created,
+      },
+    ]);
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      restaurantId: 'biz-1',
+      endedAt: null,
+      source: { in: ['grandfather', 'comp'] },
+      expiresAt: { gt: now },
+    });
+  });
+
+  it('no business id or no table: nothing (never an unscoped read)', async () => {
+    const findMany = jest.fn();
+    expect(
+      await loadEndingGrants(
+        { businessFeatureGrant: { findMany } } as never,
+        '',
+        new Date(),
+      ),
+    ).toEqual([]);
+    expect(await loadEndingGrants({}, 'biz-1', new Date())).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
   });
 });

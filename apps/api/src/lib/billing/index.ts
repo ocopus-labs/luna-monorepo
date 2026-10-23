@@ -11,3 +11,5 @@ export * from './platform-seller';
 export * from './gateway-billed';
 export * from './rzp-billing';
 export * from './feature-grants';
+export * from './grandfather-v3';
+export * from './grant-notices';

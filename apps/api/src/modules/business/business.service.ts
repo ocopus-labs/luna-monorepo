@@ -72,7 +72,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { initialOnboardingState } from 'src/modules/onboarding/interfaces';
 import { SubscriptionService } from 'src/modules/subscription/subscription.service';
-import { resolveEntitlement } from 'src/lib/billing';
+import { loadEndingGrants, resolveEntitlement } from 'src/lib/billing';
 import {
   AuditLogService,
   accessCacheKeys,
@@ -920,7 +920,8 @@ export class BusinessService {
     const version = await this.contextCacheVersion(slug);
     // `b2`: the payload carries `billing` (per-business plan), not `subscription`.
     // `b3`: `billing` carries the feature grants (pricing v3 §2.2).
-    const cacheKey = `biz-ctx:b3:${userId}:${slug}:v${version}`;
+    // `b4`: `billing` carries `endingGrants` (pricing v3 P3 notice).
+    const cacheKey = `biz-ctx:b4:${userId}:${slug}:v${version}`;
     let base = await this.cacheManager.get<{
       business: Business;
       billing: BusinessPlanSummary;
@@ -934,7 +935,17 @@ export class BusinessService {
 
       // This business's plan (per business, brief §3.1). The context
       // generation is bumped by every billing change (invalidateBusinessBilling).
-      const entitlement = await resolveEntitlement(this.prisma, business.id);
+      const now = new Date();
+      const entitlement = await resolveEntitlement(
+        this.prisma,
+        business.id,
+        now,
+      );
+      // Pricing v3 P3: the grandfather / comp grants that end, for the
+      // owner's notice (one more read, only when the business has grants).
+      const endingGrants = entitlement.grants.length
+        ? await loadEndingGrants(this.prisma, business.id, now)
+        : [];
       const billing: BusinessPlanSummary = {
         planSlug: entitlement.plan.slug,
         planName: entitlement.plan.displayName,
@@ -952,6 +963,7 @@ export class BusinessService {
         grants: entitlement.grants,
         grantedTier: entitlement.grantedTier,
         grantsValidUntil: entitlement.grantsValidUntil,
+        endingGrants,
         graceExpiresAt:
           business.featureGraceExpiresAt &&
           business.featureGraceExpiresAt > new Date()

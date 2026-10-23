@@ -31,7 +31,8 @@
     "pii:backfill-guest-copies": "ts-node -r tsconfig-paths/register scripts/backfill-guest-copies.ts",
     "pii:rekey": "ts-node -r tsconfig-paths/register scripts/rekey-pii.ts",
     "reviews:backfill": "ts-node -r tsconfig-paths/register scripts/backfill-business-reviews.ts",
-    "plans:v3-sync": "ts-node -r tsconfig-paths/register scripts/sync-plans-v3.ts"
+    "plans:v3-sync": "ts-node -r tsconfig-paths/register scripts/sync-plans-v3.ts",
+    "pricing:v3-grandfather": "ts-node -r tsconfig-paths/register scripts/grandfather-pricing-v3.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.67",

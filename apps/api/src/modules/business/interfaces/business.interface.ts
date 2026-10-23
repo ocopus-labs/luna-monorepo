@@ -85,6 +85,13 @@ export interface BusinessPlanSummary {
   grantedTier: FeatureTier | null;
   /** The earliest end among the live grants. */
   grantsValidUntil: Date | null;
+  /** Live grandfather / comp grants that end, soonest first (P3 notice). */
+  endingGrants: Array<{
+    slug: string;
+    source: string;
+    expiresAt: Date;
+    createdAt: Date;
+  }>;
 }
 
 /** `GET /business/slug/:slug/context` before the controller shapes it. */

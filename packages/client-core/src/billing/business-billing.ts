@@ -509,7 +509,9 @@ export type BillingBannerKind =
   | 'on-hold'
   | 'cancel-scheduled'
   | 'comp-ending'
-  | 'grace';
+  | 'grace'
+  /** Pricing v3 P3: a grandfather / comp grant started or ends soon (owners). */
+  | 'grant-ending';
 
 export interface BillingBanner {
   readonly kind: BillingBannerKind;
@@ -601,6 +603,7 @@ const BANNER_RANK: Record<BillingBannerKind, number> = {
   'trial-ending': 3,
   'comp-ending': 4,
   'cancel-scheduled': 5,
+  'grant-ending': 6,
 };
 
 export function worstBanner(banners: ReadonlyArray<BillingBanner | null>): BillingBanner | null {

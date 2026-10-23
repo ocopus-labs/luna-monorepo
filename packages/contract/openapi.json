@@ -1592,8 +1592,8 @@
           },
           "source": {
             "enum": [
-              "comp",
               "grandfather",
+              "comp",
               "addon"
             ],
             "type": "string"
@@ -7755,6 +7755,13 @@
             "nullable": true,
             "type": "string"
           },
+          "endingGrants": {
+            "description": "Live grandfather and comp grants that end, soonest first (pricing v3\nP3): what the owner's notice lists. Add-ons aren't listed. Owners\nonly: empty for every other role.",
+            "items": {
+              "$ref": "#/components/schemas/EndingGrantDto"
+            },
+            "type": "array"
+          },
           "entitled": {
             "enum": [
               "paid",
@@ -7843,6 +7850,7 @@
           "tier",
           "entitled",
           "grantedTier",
+          "endingGrants",
           "planSlug",
           "planName",
           "status",
@@ -16852,6 +16860,36 @@
         },
         "type": "object"
       },
+      "EndingGrantDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "slug": {
+            "description": "A registry slug or `tier:<TIER>`.",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "grandfather",
+              "comp"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "slug",
+          "expiresAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "EraseCustomerDto": {
         "properties": {
           "confirmName": {
@@ -21792,8 +21830,8 @@
           "role": {
             "description": "Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).",
             "enum": [
-              "manager",
               "staff",
+              "manager",
               "accountant"
             ],
             "type": "string"
@@ -32926,8 +32964,8 @@
           "view": {
             "description": "`full` for MANAGER and above; `summary` for ACCOUNTANT (D9).",
             "enum": [
-              "full",
-              "summary"
+              "summary",
+              "full"
             ],
             "type": "string"
           }
@@ -42609,8 +42647,8 @@
         "properties": {
           "role": {
             "enum": [
-              "manager",
               "staff",
+              "manager",
               "accountant"
             ],
             "type": "string"
@@ -44105,8 +44143,8 @@
           },
           "role": {
             "enum": [
-              "manager",
               "staff",
+              "manager",
               "accountant"
             ],
             "type": "string"
@@ -48893,8 +48931,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "open",
                 "completed",
+                "open",
                 "pending_verification",
                 "in_progress",
                 "rejected",
@@ -49852,8 +49890,8 @@
                 "free",
                 "dodo",
                 "razorpay",
-                "trial",
-                "comp"
+                "comp",
+                "trial"
               ],
               "type": "string"
             }
@@ -50018,8 +50056,8 @@
                 "free",
                 "dodo",
                 "razorpay",
-                "trial",
-                "comp"
+                "comp",
+                "trial"
               ],
               "type": "string"
             }
@@ -67934,8 +67972,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "open",
                 "completed",
+                "open",
                 "pending_verification",
                 "in_progress",
                 "rejected",

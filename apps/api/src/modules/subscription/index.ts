@@ -5,6 +5,7 @@ export * from './business-billing.service';
 export * from './business-billing.controller';
 export * from './billing-webhook.service';
 export * from './billing-notice.service';
+export * from './grant-notice.service';
 export * from './billing-reconcile.service';
 export * from './billing-gateway';
 export * from './plan.service';

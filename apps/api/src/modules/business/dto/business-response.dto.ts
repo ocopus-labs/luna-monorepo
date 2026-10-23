@@ -115,6 +115,16 @@ export class BusinessListResponseDto {
   businesses: BusinessListItemDto[];
 }
 
+/** A live grandfather or comp grant that ends (pricing v3 P3). */
+export class EndingGrantDto {
+  /** A registry slug or `tier:<TIER>`. */
+  slug: string;
+  @ApiProperty({ enum: ['grandfather', 'comp'] })
+  source: string;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
 /**
  * This business's plan for the banners and gates (platform-admin brief
  * §3.1, pa24): the entitlement `resolveEntitlement` grants now. Every member
@@ -153,6 +163,13 @@ export class BusinessPlanSummaryDto {
   grantedTier: FeatureTier | null;
   /** The earliest end among the live grants; null when none ends. */
   grantsValidUntil: Date | null;
+  /**
+   * Live grandfather and comp grants that end, soonest first (pricing v3
+   * P3): what the owner's notice lists. Add-ons aren't listed. Owners
+   * only: empty for every other role.
+   */
+  @ApiProperty({ type: () => [EndingGrantDto] })
+  endingGrants: EndingGrantDto[];
 }
 
 /** Present while an admin is impersonating the signed-in user (BE-08). */

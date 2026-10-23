@@ -12286,7 +12286,7 @@ export interface components {
              */
             slug: string;
             /** @enum {string} */
-            source: "comp" | "grandfather" | "addon";
+            source: "grandfather" | "comp" | "addon";
         };
         AdminExtendTrialDto: {
             days: number;
@@ -14096,6 +14096,12 @@ export interface components {
             compUntil: string | null;
             /** Format: date-time */
             currentPeriodEnd: string | null;
+            /**
+             * @description Live grandfather and comp grants that end, soonest first (pricing v3
+             *     P3): what the owner's notice lists. Add-ons aren't listed. Owners
+             *     only: empty for every other role.
+             */
+            endingGrants: components["schemas"]["EndingGrantDto"][];
             /** @enum {string} */
             entitled: "paid" | "comp" | "trial" | "grace" | "free";
             /** Format: date-time */
@@ -16906,6 +16912,16 @@ export interface components {
             confirmUnpaid?: boolean;
             notes?: string;
         };
+        EndingGrantDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description A registry slug or `tier:<TIER>`. */
+            slug: string;
+            /** @enum {string} */
+            source: "grandfather" | "comp";
+        };
         EraseCustomerDto: {
             /** @description The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`). */
             confirmName: string;
@@ -18306,7 +18322,7 @@ export interface components {
              * @description Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).
              * @enum {string}
              */
-            role: "manager" | "staff" | "accountant";
+            role: "staff" | "manager" | "accountant";
         };
         ItemCostingDto: {
             foodCost: string;
@@ -21698,7 +21714,7 @@ export interface components {
              * @description `full` for MANAGER and above; `summary` for ACCOUNTANT (D9).
              * @enum {string}
              */
-            view: "full" | "summary";
+            view: "summary" | "full";
         };
         ReportItemRowDto: {
             categoryId: string | null;
@@ -24510,7 +24526,7 @@ export interface components {
         };
         UpdateMemberRoleDto: {
             /** @enum {string} */
-            role: "manager" | "staff" | "accountant";
+            role: "staff" | "manager" | "accountant";
         };
         UpdateMenuItemDto: {
             /** @description Unique within the business (409 on a duplicate). */
@@ -25057,7 +25073,7 @@ export interface components {
              */
             permissions?: string[];
             /** @enum {string} */
-            role?: "manager" | "staff" | "accountant";
+            role?: "staff" | "manager" | "accountant";
             /** @enum {string} */
             status?: "active" | "inactive" | "suspended";
         };
@@ -27279,7 +27295,7 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                status?: "completed" | "open" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
@@ -27740,7 +27756,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
+                source?: "admin" | "free" | "dodo" | "razorpay" | "comp" | "trial";
                 businessId?: string;
                 page?: number;
                 /**
@@ -27798,7 +27814,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
+                source?: "admin" | "free" | "dodo" | "razorpay" | "comp" | "trial";
                 businessId?: string;
                 page?: number;
                 /**
@@ -37974,7 +37990,7 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                status?: "completed" | "open" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
