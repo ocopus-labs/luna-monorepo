@@ -33,6 +33,13 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+// From their files: specs that load this module stub 'src/lib/common'.
+import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
+import {
+  presentDeliveryBoard,
+  presentDeliveryBoardItem,
+} from './delivery-board-view';
 
 const MANAGER_UP = [
   USER_ROLES.SUPER_ADMIN,
@@ -151,6 +158,7 @@ export class DeliveryController {
     @Param('businessId') businessId: string,
     @Body() dto: AssignDeliveryDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
     const delivery = await this.deliveryService.assignDelivery(
       businessId,
@@ -159,7 +167,10 @@ export class DeliveryController {
       session?.user?.id ?? null,
       { convertToCod: dto.convertToCod === true },
     );
-    return { message: 'Delivery assigned successfully', delivery };
+    return {
+      message: 'Delivery assigned successfully',
+      delivery: presentDeliveryBoardItem(delivery, bu?.role),
+    };
   }
 
   /** QA-5 P1-6: send a failed delivery again with a driver. */
@@ -170,6 +181,7 @@ export class DeliveryController {
     @Param('id') id: string,
     @Body() dto: RetryDeliveryDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
     const delivery = await this.deliveryService.retryDelivery(
       businessId,
@@ -177,7 +189,10 @@ export class DeliveryController {
       dto.driverId,
       session?.user?.id ?? null,
     );
-    return { message: 'Delivery sent again', delivery };
+    return {
+      message: 'Delivery sent again',
+      delivery: presentDeliveryBoardItem(delivery, bu?.role),
+    };
   }
 
   /** QA-5 P1-6: the guest collects a failed delivery from the restaurant. */
@@ -187,13 +202,17 @@ export class DeliveryController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
     const delivery = await this.deliveryService.switchToPickup(
       businessId,
       id,
       session?.user?.id ?? null,
     );
-    return { message: 'Switched to pickup', delivery };
+    return {
+      message: 'Switched to pickup',
+      delivery: presentDeliveryBoardItem(delivery, bu?.role),
+    };
   }
 
   /** BE-DLV-03: another driver for an assigned or picked-up delivery. */
@@ -204,6 +223,7 @@ export class DeliveryController {
     @Param('id') id: string,
     @Body() dto: ReassignDeliveryDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
     const delivery = await this.deliveryService.reassignDelivery(
       businessId,
@@ -212,7 +232,10 @@ export class DeliveryController {
       dto.reason,
       session?.user?.id ?? null,
     );
-    return { message: 'Delivery reassigned', delivery };
+    return {
+      message: 'Delivery reassigned',
+      delivery: presentDeliveryBoardItem(delivery, bu?.role),
+    };
   }
 
   @Patch(':id/status')
@@ -222,6 +245,7 @@ export class DeliveryController {
     @Param('id') id: string,
     @Body() dto: UpdateDeliveryStatusDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ) {
     const delivery = await this.deliveryService.updateDeliveryStatus(
       businessId,
@@ -230,7 +254,11 @@ export class DeliveryController {
       dto.reason,
       session?.user?.id ?? null,
     );
-    return { message: 'Delivery status updated successfully', delivery };
+    // QA-6 P1-2: STAFF move deliveries along; the echo is shaped like the board.
+    return {
+      message: 'Delivery status updated successfully',
+      delivery: presentDeliveryBoardItem(delivery, bu?.role),
+    };
   }
 
   /**
@@ -258,7 +286,13 @@ export class DeliveryController {
   @ApiOkResponse({ type: DeliveryBoardResponseDto })
   async getActiveDeliveries(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() bu?: RequestBusinessUser,
   ): Promise<DeliveryBoardResponseDto> {
-    return this.deliveryService.getBoard(businessId);
+    // QA-6 P1-2: STAFF get the phone's last four, no pin, fee or balance
+    // (bar the cash to collect) and no tracking token; MANAGER+ everything.
+    return presentDeliveryBoard(
+      await this.deliveryService.getBoard(businessId),
+      bu?.role,
+    );
   }
 }

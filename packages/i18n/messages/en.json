@@ -3942,6 +3942,7 @@
   "dlv_no_free_drivers": "No driver is free right now",
   "dlv_no_free_drivers_body": "Everyone is on a delivery or switched off. Add a driver or wait for one to finish.",
   "dlv_no_pin": "No map pin for this address",
+  "dlv_pin_in_rider_link": "The exact pin is in the rider link",
   "dlv_not_accepted_body": "Accept the order first: the kitchen hasn’t seen it.",
   "dlv_open_drivers": "Open drivers",
   "dlv_open_in_maps": "Open in Maps",

@@ -157,6 +157,11 @@
             <Icon name="phone" size={16} />
             {formatDriverPhone(item.customerPhone)}
           </Button>
+        {:else if item.customerPhoneMasked}
+          <!-- QA-6: STAFF see the last four only (the rider link has the number). -->
+          <span class="text-[0.875rem] text-muted-foreground tabular-nums" data-testid="delivery-phone-masked"
+            >{item.customerPhoneMasked}</span
+          >
         {/if}
       </dd>
     </div>
@@ -177,6 +182,8 @@
             <Icon name="map-point" size={16} />
             {m.dlv_open_in_maps()} <span class="sr-only">{m.settings_new_tab()}</span>
           </Button>
+        {:else if item.pinHidden}
+          <span class="text-[0.8125rem] text-muted-foreground">{m.dlv_pin_in_rider_link()}</span>
         {:else}
           <span class="text-[0.8125rem] text-muted-foreground">{m.dlv_no_pin()}</span>
         {/if}

@@ -2,6 +2,23 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import { McpContext } from '../interfaces';
+import {
+  presentDeliveryBoard,
+  presentDeliveryBoardItem,
+} from 'src/modules/delivery';
+
+/**
+ * The role the delivery board's guest rule reads (QA-6 P1-2, as CX13 does
+ * for bookings): the caller's, but never more than the key's permissions
+ * allow (`customers:export` = MANAGER+ full contact). STAFF on the in-app
+ * assistant get the board as the STAFF web board does: the phone's last
+ * four, no pin, no fee, the balance only as the cash to collect.
+ */
+function boardRole(ctx: McpContext): string {
+  return ctx.hasPermission('customers:export')
+    ? (ctx.role ?? USER_ROLES.MANAGER)
+    : USER_ROLES.STAFF;
+}
 
 export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('delivery')) return;
@@ -41,7 +58,10 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
       'List all deliveries currently in flight (not yet delivered or failed)',
       {},
       async () => {
-        const result = await ctx.deliveryService.getBoard(ctx.businessId);
+        const result = presentDeliveryBoard(
+          await ctx.deliveryService.getBoard(ctx.businessId),
+          boardRole(ctx),
+        );
         await ctx.audit('delivery.list_active', 'delivery', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -190,10 +210,13 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
         driverId: z.string().describe('The driver UUID to assign'),
       },
       async ({ orderId, driverId }) => {
-        const result = await ctx.deliveryService.assignDelivery(
-          ctx.businessId,
-          orderId,
-          driverId,
+        const result = presentDeliveryBoardItem(
+          await ctx.deliveryService.assignDelivery(
+            ctx.businessId,
+            orderId,
+            driverId,
+          ),
+          boardRole(ctx),
         );
         await ctx.audit('delivery.assign', 'delivery', result?.id ?? null, {
           orderId,
@@ -258,10 +281,13 @@ export function registerDeliveryTools(server: McpServer, ctx: McpContext) {
           ),
       },
       async ({ deliveryId, status }) => {
-        const result = await ctx.deliveryService.updateDeliveryStatus(
-          ctx.businessId,
-          deliveryId,
-          status,
+        const result = presentDeliveryBoardItem(
+          await ctx.deliveryService.updateDeliveryStatus(
+            ctx.businessId,
+            deliveryId,
+            status,
+          ),
+          boardRole(ctx),
         );
         await ctx.audit('delivery.update_status', 'delivery', deliveryId, {
           status,

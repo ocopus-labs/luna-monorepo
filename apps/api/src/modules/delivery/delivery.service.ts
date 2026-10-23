@@ -1762,7 +1762,11 @@ export class DeliveryService {
     });
   }
 
-  /** One board row as the typed DTO: guest contact opened for staff. */
+  /**
+   * One board row as the typed DTO: guest contact opened, unshaped. Every
+   * staff exit passes it through `presentDeliveryBoardItem` for the caller's
+   * role (QA-6 P1-2).
+   */
   static toBoardItem(
     row: Omit<BoardRow, 'paymentMethod'> & { paymentMethod?: string | null },
     now: Date,
@@ -1789,11 +1793,14 @@ export class DeliveryService {
       },
       customerName: row.customerName ?? null,
       customerPhone: openText(row.customerPhone) || null,
+      // Filled per role at the response boundary (presentDeliveryBoardItem).
+      customerPhoneMasked: '',
       customerAddress: openText(row.customerAddress) || '',
       location:
         row.latitude != null && row.longitude != null
           ? { lat: row.latitude, lng: row.longitude }
           : null,
+      pinHidden: false,
       notes: row.notes ?? null,
       deliveryFee: Number(row.deliveryFee).toFixed(2),
       feeTax: Number(row.feeTax ?? 0).toFixed(2),
