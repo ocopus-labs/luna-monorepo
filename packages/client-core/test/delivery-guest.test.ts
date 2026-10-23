@@ -64,6 +64,10 @@ describe('the quote’s delivery and COD blocks', () => {
     expect(freeDeliveryShortBy(quote({ fee: 40, freeAbove: 399.5 }))).toBeNull();
   });
 
+  it('QA-8 P3-2: ₹855 less a 10% offer is ₹769.50, so ₹30.50 short of free delivery at ₹800', () => {
+    expect(freeDeliveryShortBy(quote({ fee: 40, freeAbove: 800 }, { subtotal: 855, discountAmount: 85.5 }))).toBe(30.5);
+  });
+
   it('no hint when it is already free, waived, has no fee or no threshold', () => {
     expect(freeDeliveryShortBy(quote({ fee: 40, freeAbove: 500, freeAboveApplied: true }))).toBeNull();
     expect(freeDeliveryShortBy(quote({ fee: 40, freeAbove: 500, feeWaived: true }))).toBeNull();

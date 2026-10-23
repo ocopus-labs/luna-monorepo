@@ -139,18 +139,17 @@
           />
         {/if}
       {/if}
-      {#if onCart}
+      <!-- QA-8 P3-8: no cart button over an empty cart. -->
+      {#if onCart && cartCount > 0}
         <IconButton
-          label={cartCount > 0
-            ? m.store_cart_label_count({ count: cartCount })
-            : m.store_cart_label()}
+          label={m.store_cart_label_count({ count: cartCount })}
           data-cart-pill
           variant="primary"
           class="h-11 w-auto min-w-11 gap-1.5 rounded-xl px-3 font-semibold"
           onclick={onCart}
         >
           <Icon name="cart" size={20} />
-          {#if cartCount > 0}<span class="tabular-nums">{cartCount}</span>{/if}
+          <span class="tabular-nums">{cartCount}</span>
         </IconButton>
       {/if}
       </div>

@@ -8,6 +8,7 @@ import {
   fetchCustomerProfile,
   forgetBookingDrafts,
   forgetDeliverySpots,
+  forgetCarts,
   forgetFollowedOrders,
   formatMoney,
   getCustomerSession,
@@ -171,8 +172,8 @@ export async function signInWithGoogle(returnPath: string, fallback: string): Pr
 /**
  * Sign out (ONL-FR-59): the session, pending attempts, the orders this
  * browser follows (their tracking tokens are credentials: on a shared phone
- * the next person must not open them, CX3) and the in-memory profile. Carts
- * and the list of places stay.
+ * the next person must not open them, CX3), the saved and open carts (QA-8)
+ * and the in-memory profile. The list of places stays.
  */
 export async function signOutCustomer(): Promise<void> {
   // CX10: a shared phone must not keep showing this guest's order updates.
@@ -185,6 +186,13 @@ export async function signOutCustomer(): Promise<void> {
   } finally {
     clearCustomerAttempts(browserStorage());
     forgetFollowedOrders(browserStorage());
+    // QA-8 P3-4: a shared phone doesn't keep this guest's basket either:
+    // saved carts and the ones open on this page.
+    forgetCarts(browserStorage());
+    // Dynamic: cart-state imports this module (no cycle at load time).
+    await import('./cart-state.svelte')
+      .then((c) => c.clearLiveCarts())
+      .catch(() => undefined);
     // CX7: the "Deliver to" addresses are the person's; a shared phone forgets them.
     forgetDeliverySpots(browserStorage());
     // CX12: a booking draft kept across sign-in holds a name and a note.

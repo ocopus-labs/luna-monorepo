@@ -2,7 +2,9 @@
   import { BRAND } from '@ocopus/brand';
   import { GUEST_NOTICE_VERSION, RETENTION } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
+  import HubLink from '$lib/store/HubLink.svelte';
   import { EmptyState, ErrorState } from '@ocopus/ui';
+  import { formatPhone } from '@ocopus/client-core';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -63,7 +65,9 @@
     <EmptyState
       title={m.store_unavailable_not_found_title()}
       description={m.store_privacy_not_found_body()}
-    />
+    >
+      {#snippet actions()}<HubLink />{/snippet}
+    </EmptyState>
   {:else}
     <header class="flex flex-col gap-2 border-b border-border pb-6">
       <p class="text-sm text-muted-foreground">{m.store_privacy_eyebrow()}</p>
@@ -182,7 +186,7 @@
               {@const phone = notice.contact.phone}
               <li>
                 <RichText text={m.store_privacy_phone({ phone: slot('phone') })}>
-                  {#snippet part()}<a class={link} href={telHref(phone)}>{phone}</a>{/snippet}
+                  {#snippet part()}<a class={link} href={telHref(phone)}>{formatPhone(phone)}</a>{/snippet}
                 </RichText>
               </li>
             {/if}

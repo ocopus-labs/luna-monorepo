@@ -1144,6 +1144,12 @@ export const ERROR_CODES = {
     description:
       "A dish rating named a menu item that isn't on this order (CX8). `details.menuItemId`.",
   },
+  REVIEW_NAME_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "A public review name that reads as the business itself (its own name, or words like official/owner/management) is refused (QA-8 P2-3, `reviewNameImpersonates`).",
+  },
   INVALID_RETURN_URL: {
     httpStatus: 400,
     area: "payments",

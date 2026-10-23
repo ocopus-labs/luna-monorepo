@@ -97,6 +97,7 @@ function makePrisma(
     taken?: { reservationTime: string; partySize: number }[];
     byToken?: Record<string, unknown> | null;
     updated?: number;
+    tables?: { capacity: number }[];
   } = {},
 ) {
   const calls: string[] = [];
@@ -112,6 +113,9 @@ function makePrisma(
       findUnique: jest.fn(async () =>
         opts.account === undefined ? ACCOUNT : opts.account,
       ),
+    },
+    table: {
+      findMany: jest.fn(async () => opts.tables ?? []),
     },
     qrBlock: {
       findFirst: jest.fn(async () => {
@@ -511,6 +515,51 @@ describe('OnlineBookingService.create', () => {
     expect(events.emit).toHaveBeenCalledTimes(1);
   });
 
+  it('QA-8 P2-1: three 2-seat tables never confirm a party of 8 (instant mode, default caps)', async () => {
+    const b = business();
+    (b.settings as any).onlineBooking.mode = 'instant';
+    const tables = [{ capacity: 2 }, { capacity: 2 }, { capacity: 2 }];
+    const { prisma } = makePrisma({ business: b, tables });
+    const svc = service(prisma);
+    expect((await svc.config('cafe-luna', NOW)).party).toEqual({
+      min: 1,
+      max: 2,
+    });
+    await expect(
+      svc.create(
+        'cafe-luna',
+        { endCustomerId: 'ec-1' },
+        { ...DTO, partySize: 8 },
+        { deviceId: null },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'BOOKING_PARTY_SIZE', details: { max: 2 } },
+    });
+    expect(prisma.reservation.create).not.toHaveBeenCalled();
+    expect(prisma.table.findMany.mock.calls[0][0].where).toMatchObject({
+      restaurantId: BIZ,
+    });
+  });
+
+  it('QA-8 P2-1: covers per slot default to the seats on the floor', async () => {
+    const tables = [{ capacity: 2 }, { capacity: 2 }, { capacity: 2 }];
+    // maxBookingsPerSlot is 4, so only the 6-cover default makes 20:00 full.
+    const { prisma } = makePrisma({
+      tables,
+      taken: [
+        { reservationTime: '20:00', partySize: 2 },
+        { reservationTime: '20:00', partySize: 2 },
+        { reservationTime: '20:00', partySize: 2 },
+      ],
+    });
+    const r = await service(prisma).slots('cafe-luna', '2026-10-24', 2, NOW);
+    expect(r.slots.find((s) => s.time === '20:00')).toMatchObject({
+      available: false,
+      reason: 'full',
+    });
+  });
+
   it('falls back to the account name, then Guest', async () => {
     const { prisma } = makePrisma({ account: { ...ACCOUNT, name: null } });
     await service(prisma).create(
@@ -629,6 +678,28 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
     expect(body).not.toMatch(/9800000001|Asha/);
     // Never the tracker credential.
     expect(body).not.toContain(TOKEN);
+  });
+
+  it('QA-8 P3-7: the .ics LOCATION carries the address unless the owner hides it', async () => {
+    const address = {
+      street: '12 MG Road',
+      city: 'Pune',
+      state: 'MH',
+      postalCode: '411001',
+    };
+    const shown = makePrisma({ business: business({ address }) });
+    const a = await service(shown.prisma).ics(TOKEN, NOW);
+    // Commas are escaped per RFC 5545 §3.3.11.
+    expect(a.body.replace(/\r\n /g, '')).toContain(
+      'LOCATION:Cafe Luna\\, 12 MG Road\\, Pune\\, MH 411001\r\n',
+    );
+    const b0 = business({ address });
+    (b0.settings as any).storefront = {
+      contactVisibility: { address: false },
+    };
+    const hidden = makePrisma({ business: b0 });
+    const b = await service(hidden.prisma).ics(TOKEN, NOW);
+    expect(b.body).toContain('LOCATION:Cafe Luna\r\n');
   });
 
   it('no .ics for a cancelled booking', async () => {

@@ -2,6 +2,7 @@
   import { Button, EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
+  import HubLink from '$lib/store/HubLink.svelte';
 
   /**
    * A store page that can't show its menu says why (ONL-FR-01, -41): not
@@ -58,7 +59,9 @@
         title={m.store_unavailable_not_found_title()}
         description={m.store_unavailable_not_found_body()}
         level={2}
-      />
+      >
+        {#snippet actions()}<HubLink />{/snippet}
+      </EmptyState>
     {:else if reason === 'disabled'}
       <EmptyState
         icon="store"

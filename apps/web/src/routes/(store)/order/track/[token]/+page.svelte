@@ -69,6 +69,7 @@
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
+  import HubLink from '$lib/store/HubLink.svelte';
   import StoreSocialLinks from '$lib/store/StoreSocialLinks.svelte';
   import GuestPushPrompt from '$lib/store/GuestPushPrompt.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -625,7 +626,11 @@
       </div>
       <Stars rating={own.rating} class="mt-2" />
       {#if own.text}<p class="mt-2 text-[0.9375rem] leading-6 break-words whitespace-pre-line">{own.text}</p>{/if}
-      {#if own.hidden}
+      {#if own.held}
+        <p class="mt-2 text-sm text-muted-foreground" data-testid="review-held">
+          {m.store_review_held_note({ business: bizName })}
+        </p>
+      {:else if own.hidden}
         <p class="mt-2 text-sm text-muted-foreground">{m.store_review_hidden_note({ business: bizName })}</p>
       {/if}
       {#if own.reply}
@@ -704,7 +709,9 @@
           title={m.store_track_not_found()}
           description={m.store_track_not_found_body()}
           level={2}
-        />
+        >
+          {#snippet actions()}<HubLink />{/snippet}
+        </EmptyState>
       {:else if data.unavailable}
         <EmptyState
           icon="suspend"

@@ -224,6 +224,7 @@ export const ERROR_MESSAGES = {
   REVIEW_CONFLICT_OF_INTEREST: m.err_review_conflict_of_interest,
   REVIEW_NOT_FOUND: m.err_review_not_found,
   REVIEW_DISH_NOT_IN_ORDER: m.err_review_dish_not_in_order,
+  REVIEW_NAME_NOT_ALLOWED: m.err_review_name_not_allowed,
   // CX10: guest notifications.
   GUEST_PUSH_UNAVAILABLE: m.err_guest_push_unavailable,
   GUEST_PUSH_NOT_FOUND: m.err_guest_push_not_found,

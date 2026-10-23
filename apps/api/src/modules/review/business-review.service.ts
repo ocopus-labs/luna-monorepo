@@ -26,6 +26,8 @@ import {
   ratingToThumbs,
   resolveStorefrontSettings,
   reviewEligibility,
+  reviewNameImpersonates,
+  reviewTextHasContactDetails,
   reviewWindowEndsAt,
   thumbsToRating,
   type DeliveryFeedbackReason,
@@ -39,11 +41,12 @@ import { orderTrackingExpired } from 'src/lib/common/utils/order-tracking-retent
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
   forgetPublicReviewSummary,
-  publicReviewSummary,
+  rememberPublicReviewSummary,
 } from 'src/lib/reviews';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type {
   AdminHiddenReviewQueryDto,
+  AdminRestoredReviewQueryDto,
   BookingReviewResultDto,
   BookingReviewSheetDto,
   DeliveryFeedbackQueryDto,
@@ -104,6 +107,8 @@ const OWN_REVIEW_SELECT = {
   reply: true,
   repliedAt: true,
   hiddenAt: true,
+  hiddenBy: true,
+  hiddenReason: true,
 } as const;
 
 type OwnReviewRow = Prisma.BusinessReviewGetPayload<{
@@ -144,8 +149,83 @@ function ownReview(r: OwnReviewRow) {
     reply: r.reply,
     repliedAt: iso(r.repliedAt),
     hidden: !!r.hiddenAt,
+    held: isContactHold(r),
   };
 }
+
+/**
+ * QA-8 P2-3: a public review whose text carries a phone number or an email
+ * is **held**, not edited: stored as written, hidden from the public page
+ * with the reason `personal_data` and no `hiddenBy` (nobody hid it; the
+ * system did). It sits in the owner's Reviews list as hidden and in the
+ * platform's hidden queue, where either may restore it. When the author
+ * edits the details out (or makes it private) the hold lifts by itself; a
+ * hide by a person is never lifted by an edit.
+ */
+const CONTACT_HOLD_REASON: ReviewHideReason = 'personal_data';
+
+interface HoldState {
+  hiddenAt: Date | null;
+  hiddenBy: string | null;
+  hiddenReason: string | null;
+}
+
+function isContactHold(r: HoldState): boolean {
+  return (
+    !!r.hiddenAt &&
+    r.hiddenBy === null &&
+    r.hiddenReason === CONTACT_HOLD_REASON
+  );
+}
+
+/** The hide columns a guest write sets ({} leaves them as they are). */
+export function contactHoldFor(
+  text: string | null,
+  visibility: ReviewVisibility,
+  existing: HoldState | null,
+  now: Date,
+): Partial<HoldState> {
+  const hold = visibility === 'public' && reviewTextHasContactDetails(text);
+  if (hold && !existing?.hiddenAt) {
+    return { hiddenAt: now, hiddenReason: CONTACT_HOLD_REASON, hiddenBy: null };
+  }
+  if (!hold && existing && isContactHold(existing)) {
+    return { hiddenAt: null, hiddenReason: null, hiddenBy: null };
+  }
+  return {};
+}
+
+/**
+ * The public name a guest write keeps: only with a public review (CX9), and
+ * never one that reads as the business (QA-8 P2-3: 400
+ * `REVIEW_NAME_NOT_ALLOWED`, not silently dropped, so the guest knows).
+ */
+function publicDisplayName(
+  raw: unknown,
+  visibility: ReviewVisibility,
+  businessName: string | null | undefined,
+): string | null {
+  if (visibility !== 'public') return null;
+  const name = guestText(raw, 40);
+  if (name && reviewNameImpersonates(name, businessName)) {
+    throw new BadRequestException({
+      code: 'REVIEW_NAME_NOT_ALLOWED',
+      message:
+        'That name reads as the business. Use your own name, or leave it empty.',
+    });
+  }
+  return name;
+}
+
+/** How far back the platform's "Restored by the business" list looks. */
+const RESTORED_WINDOW_DAYS = 90;
+
+const HOLD_STATE_SELECT = {
+  id: true,
+  hiddenAt: true,
+  hiddenBy: true,
+  hiddenReason: true,
+} as const;
 
 function emptyDistribution() {
   return { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
@@ -418,14 +498,18 @@ export class BusinessReviewService {
     const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
     // A name is kept only with a public review (CX9): a private one never
     // holds a name that a later switch to public could show unasked.
-    const displayName =
-      visibility === 'public' ? guestText(dto.displayName, 40) : null;
+    const displayName = publicDisplayName(
+      dto.displayName,
+      visibility,
+      business.name,
+    );
 
     const saved = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.businessReview.findFirst({
         where: { restaurantId, orderId: order.id },
-        select: { id: true },
+        select: HOLD_STATE_SELECT,
       });
+      const hold = contactHoldFor(text, visibility, existing, now);
       const review = existing
         ? await tx.businessReview.update({
             where: { id: existing.id },
@@ -435,6 +519,7 @@ export class BusinessReviewService {
               visibility,
               displayName,
               editedAt: now,
+              ...hold,
             },
             select: OWN_REVIEW_SELECT,
           })
@@ -448,6 +533,7 @@ export class BusinessReviewService {
               visibility,
               displayName,
               source: 'tracker',
+              ...hold,
             },
             select: OWN_REVIEW_SELECT,
           });
@@ -614,7 +700,7 @@ export class BusinessReviewService {
     }
     const business = await this.prisma.restaurant.findUnique({
       where: { id: booking.restaurantId },
-      select: { status: true, settings: true },
+      select: { status: true, settings: true, name: true },
     });
     assertBusinessPubliclyUsable(business?.status);
     return {
@@ -673,13 +759,17 @@ export class BusinessReviewService {
     ]);
     const text = guestText(dto.text, 1000, true);
     const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
-    const displayName =
-      visibility === 'public' ? guestText(dto.displayName, 40) : null;
+    const displayName = publicDisplayName(
+      dto.displayName,
+      visibility,
+      business.name,
+    );
     const saved = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.businessReview.findFirst({
         where: { restaurantId, reservationId: booking.id },
-        select: { id: true },
+        select: HOLD_STATE_SELECT,
       });
+      const hold = contactHoldFor(text, visibility, existing, now);
       return existing
         ? tx.businessReview.update({
             where: { id: existing.id },
@@ -689,6 +779,7 @@ export class BusinessReviewService {
               visibility,
               displayName,
               editedAt: now,
+              ...hold,
             },
             select: OWN_REVIEW_SELECT,
           })
@@ -702,6 +793,7 @@ export class BusinessReviewService {
               visibility,
               displayName,
               source: 'booking',
+              ...hold,
             },
             select: OWN_REVIEW_SELECT,
           });
@@ -772,11 +864,12 @@ export class BusinessReviewService {
     const row = await this.prisma.businessReview.findFirst({
       where: { id, endCustomerId },
       select: {
-        id: true,
+        ...HOLD_STATE_SELECT,
         restaurantId: true,
         orderId: true,
         order: { select: { createdAt: true } },
         reservation: { select: { startsAt: true, createdAt: true } },
+        restaurant: { select: { name: true } },
       },
     });
     if (!row) {
@@ -800,18 +893,22 @@ export class BusinessReviewService {
   ) {
     const row = await this.myReview(endCustomerId, id, now);
     await this.assertNotInsider(row.restaurantId, [endCustomerId]);
+    const text = guestText(dto.text, 1000, true);
+    const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
     const saved = await this.prisma.businessReview.update({
       where: { id: row.id, endCustomerId },
       data: {
         rating: dto.rating,
-        text: guestText(dto.text, 1000, true),
-        visibility: dto.visibility ?? DEFAULT_REVIEW_VISIBILITY,
-        // Only with a public review (CX9).
-        displayName:
-          (dto.visibility ?? DEFAULT_REVIEW_VISIBILITY) === 'public'
-            ? guestText(dto.displayName, 40)
-            : null,
+        text,
+        visibility,
+        // Only with a public review (CX9), never as the business (QA-8).
+        displayName: publicDisplayName(
+          dto.displayName,
+          visibility,
+          row.restaurant.name,
+        ),
         editedAt: now,
+        ...contactHoldFor(text, visibility, row, now),
       },
       select: OWN_REVIEW_SELECT,
     });
@@ -858,7 +955,7 @@ export class BusinessReviewService {
   async publicList(slug: string, query: PublicReviewListQueryDto) {
     const business = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, status: true, settings: true },
+      select: { id: true, status: true, settings: true, name: true },
     });
     assertBusinessPubliclyUsable(business?.status);
     const settings = (business.settings ?? {}) as { storefront?: unknown };
@@ -874,7 +971,7 @@ export class BusinessReviewService {
     const skip = Math.max(query.skip ?? 0, 0);
     const take = Math.min(Math.max(query.take ?? 20, 1), 50);
     const run = limitConcurrency(dbFanoutLimit());
-    const [rows, total, groups, summary] = await Promise.all([
+    const [rows, total, groups] = await Promise.all([
       run(() =>
         this.prisma.businessReview.findMany({
           where,
@@ -901,13 +998,22 @@ export class BusinessReviewService {
           _count: { _all: true },
         }),
       ),
-      run(() => publicReviewSummary(this.prisma, business.id)),
     ]);
     const distribution = emptyDistribution();
+    let count = 0;
+    let sum = 0;
     for (const g of groups) {
       const k = String(g.rating) as keyof typeof distribution;
       if (k in distribution) distribution[k] = g._count._all;
+      count += g._count._all;
+      sum += g.rating * g._count._all;
     }
+    // QA-8 P3-10: the summary is computed fresh from the same rows as the
+    // distribution (no memo here), so a hide or unhide shows at once on
+    // this page in every API process; the business home's memo is primed
+    // with it.
+    const summary = { average: averageStars(sum, count), count };
+    rememberPublicReviewSummary(business.id, summary);
     return {
       public: true,
       summary: { ...summary, distribution },
@@ -917,7 +1023,8 @@ export class BusinessReviewService {
         rating: r.rating,
         text: r.text,
         // Only the name the guest typed; nothing from the account (CX9).
-        displayName: publicReviewerName(r.displayName),
+        // Never one that reads as the business (QA-8 P2-3).
+        displayName: publicReviewerName(r.displayName, business.name),
         createdAt: r.createdAt.toISOString(),
         edited: !!r.editedAt,
         reply:
@@ -1545,6 +1652,119 @@ export class BusinessReviewService {
         createdAt: r.createdAt.toISOString(),
       }));
     return { total: visitCount + dishCount, items };
+  }
+
+  /**
+   * `GET admin/reviews/restored` (QA-8 P3-10): reviews an owner or manager
+   * un-hid in the last {@link RESTORED_WINDOW_DAYS} days, newest first, from
+   * the business's own audit rows (`review.unhidden`), with the review as it
+   * is now. The hidden queue only shows what is hidden, so without this a
+   * hide-then-restore (or the summary swing it caused) left the platform
+   * nothing to see. Platform-wide by design, like `adminHidden`.
+   */
+  async adminRestoredByBusiness(
+    q: AdminRestoredReviewQueryDto,
+    now: Date = new Date(),
+  ) {
+    const skip = Math.max(q.skip ?? 0, 0);
+    const take = Math.min(Math.max(q.take ?? 25, 1), 100);
+    const where = {
+      action: 'review.unhidden',
+      resource: { in: ['business_review', 'menu_item_review'] },
+      createdAt: {
+        gte: new Date(now.getTime() - RESTORED_WINDOW_DAYS * 86_400_000),
+      },
+      ...(q.businessId && { restaurantId: q.businessId }),
+    };
+    const [total, logs] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          restaurantId: true,
+          userId: true,
+          resource: true,
+          resourceId: true,
+          details: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    const ids = (resource: string) =>
+      logs
+        .filter((l) => l.resource === resource && l.resourceId)
+        .map((l) => l.resourceId as string);
+    const reviewSelect = {
+      id: true,
+      restaurantId: true,
+      rating: true,
+      hiddenAt: true,
+    } as const;
+    const run = limitConcurrency(dbFanoutLimit());
+    const [visits, dishes, businesses] = await Promise.all([
+      run(() =>
+        this.prisma.businessReview.findMany({
+          where: { id: { in: ids('business_review') } },
+          select: { ...reviewSelect, text: true },
+        }),
+      ),
+      run(() =>
+        this.prisma.menuItemReview.findMany({
+          where: { id: { in: ids('menu_item_review') } },
+          select: { ...reviewSelect, comment: true },
+        }),
+      ),
+      run(() =>
+        this.prisma.restaurant.findMany({
+          where: { id: { in: [...new Set(logs.map((l) => l.restaurantId))] } },
+          select: { id: true, name: true, slug: true, logo: true },
+        }),
+      ),
+    ]);
+    const visitById = new Map(visits.map((r) => [r.id, r]));
+    const dishById = new Map(dishes.map((r) => [r.id, r]));
+    const bizById = new Map(businesses.map((b) => [b.id, b]));
+    return {
+      total,
+      items: logs.map((l) => {
+        const kind: 'visit' | 'dish' =
+          l.resource === 'menu_item_review' ? 'dish' : 'visit';
+        const found =
+          kind === 'visit'
+            ? visitById.get(l.resourceId ?? '')
+            : dishById.get(l.resourceId ?? '');
+        // The review must still be this business's (ids are unique, but
+        // never trust a join across tenants).
+        const review = found?.restaurantId === l.restaurantId ? found : null;
+        const b = bizById.get(l.restaurantId);
+        const details = (l.details ?? {}) as { previousReason?: unknown };
+        return {
+          auditId: l.id,
+          id: review?.id ?? null,
+          kind,
+          business: {
+            id: l.restaurantId,
+            name: b?.name ?? '',
+            slug: b?.slug ?? '',
+            logo: b?.logo ?? null,
+          },
+          rating: review?.rating ?? null,
+          text: review
+            ? (('text' in review ? review.text : review.comment) ?? null)
+            : null,
+          previousReason: isReviewHideReason(details.previousReason)
+            ? details.previousReason
+            : null,
+          restoredAt: l.createdAt.toISOString(),
+          restoredBy: l.userId,
+          hiddenNow: !!review?.hiddenAt,
+        };
+      }),
+    };
   }
 
   /**

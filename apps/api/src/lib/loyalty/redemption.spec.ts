@@ -4,7 +4,9 @@ import {
   checkRedemption,
   computeEarnPoints,
   couponDiscount,
+  deliveryFeeShare,
   earnBase,
+  loyaltyRefundFraction,
   meetsCouponMinimum,
   redemptionCap,
   redemptionValue,
@@ -469,5 +471,34 @@ describe('meetsCouponMinimum', () => {
     expect(meetsCouponMinimum({ minOrderValue: 500 }, 499.99)).toBe(false);
     expect(meetsCouponMinimum({ minOrderValue: 500 }, 500)).toBe(true);
     expect(meetsCouponMinimum({ minOrderValue: 0 }, 0)).toBe(true);
+  });
+});
+
+describe('loyaltyRefundFraction (QA-8 P3-1)', () => {
+  it('settles the delivery fee first', () => {
+    expect(loyaltyRefundFraction(40, 640, 40)).toBe(0);
+    expect(loyaltyRefundFraction(20, 640, 40)).toBe(0);
+    expect(loyaltyRefundFraction(340, 640, 40)).toBe(0.5);
+    expect(loyaltyRefundFraction(640, 640, 40)).toBe(1);
+    expect(loyaltyRefundFraction(700, 640, 40)).toBe(1);
+  });
+
+  it('without a fee it is the plain share of the bill', () => {
+    expect(loyaltyRefundFraction(40, 100, 0)).toBe(0.4);
+    expect(loyaltyRefundFraction(40, 100, NaN)).toBe(0.4);
+  });
+
+  it('money paid only the fee (points paid the food): a refund is the fee, share 0', () => {
+    expect(loyaltyRefundFraction(40, 40, 40)).toBe(0);
+    expect(loyaltyRefundFraction(40, 40.01, 40)).toBe(0);
+  });
+
+  it('reads the fee and its GST from the pricing', () => {
+    expect(deliveryFeeShare({ deliveryFee: 40, deliveryFeeTax: 7.2 })).toBe(
+      47.2,
+    );
+    expect(deliveryFeeShare({ deliveryFee: 40 })).toBe(40);
+    expect(deliveryFeeShare({})).toBe(0);
+    expect(deliveryFeeShare({ deliveryFee: 0, deliveryFeeTax: 3 })).toBe(0);
   });
 });

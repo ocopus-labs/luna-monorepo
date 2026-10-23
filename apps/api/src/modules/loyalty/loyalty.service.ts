@@ -36,7 +36,8 @@ import {
   money2,
   redemptionCap,
   redemptionValue,
-  refundFraction,
+  deliveryFeeShare,
+  loyaltyRefundFraction,
   releasedPointsFor,
   tierFor,
   tiersAreOrdered,
@@ -1275,8 +1276,11 @@ export class LoyaltyService {
    * earning) transaction (BE-CUS-21): the earn is reversed and the redeemed
    * points given back, both in proportion f = refunded ÷ tax-inclusive total
    * (max 1). "Refunded" counts what reversed invoiced value (the credit note
-   * amount), not the return of an overpayment. Idempotent per cumulative
-   * refunded amount.
+   * amount), not the return of an overpayment. On a delivery order the
+   * refund settles the delivery fee (+ its GST) first and f is the share of
+   * the food left, so a fee-only refund moves no points either way (QA-8
+   * P3-1, `loyaltyRefundFraction`, which says how a partial refund reads).
+   * Idempotent per cumulative refunded amount.
    */
   async settleRefundsTx(tx: Tx, businessId: string, orderId: string) {
     const order = await tx.order.findFirst({
@@ -1286,6 +1290,8 @@ export class LoyaltyService {
     if (!order) return { reversed: null, released: 0 };
     const pricing = (order.pricing ?? {}) as {
       total?: unknown;
+      deliveryFee?: unknown;
+      deliveryFeeTax?: unknown;
       loyaltyRedemption?: OrderLoyaltyRedemption | null;
     };
     const total = Number(pricing.total ?? 0);
@@ -1306,9 +1312,13 @@ export class LoyaltyService {
       ),
     );
     if (refunded <= 0) return { reversed: null, released: 0 };
-    // The share refunded of what the customer was charged. A bill points paid
-    // in full (total 0) has nothing to refund.
-    const fraction = refundFraction(refunded, total);
+    // The share of the food refunded (the delivery fee is settled first). A
+    // bill points paid in full (total 0) has nothing to refund.
+    const fraction = loyaltyRefundFraction(
+      refunded,
+      total,
+      deliveryFeeShare(pricing),
+    );
     if (fraction <= 0) return { reversed: null, released: 0 };
     const stateKey = `refund:${Math.round(refunded * 100)}`;
     const reversed = await this.reverseEarnTx(

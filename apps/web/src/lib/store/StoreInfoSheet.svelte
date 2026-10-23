@@ -1,7 +1,7 @@
 <script lang="ts">
   import { dateLocale } from '@ocopus/i18n';
   import { ownerText } from './announcement';
-  import type { GuestDayHours, PublicStorefront } from '@ocopus/client-core';
+  import { formatPhone, type GuestDayHours, type PublicStorefront } from '@ocopus/client-core';
   import { Button, Icon, Sheet, cn } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import LocationPicker from './LocationPicker.svelte';
@@ -175,7 +175,7 @@
               <li>
                 <a class={row} href={telHref(contact.phone)}>
                   <Icon name="phone" class="text-muted-foreground" />
-                  <span class="tabular-nums">{contact.phone}</span>
+                  <span class="tabular-nums">{formatPhone(contact.phone)}</span>
                 </a>
               </li>
             {/if}

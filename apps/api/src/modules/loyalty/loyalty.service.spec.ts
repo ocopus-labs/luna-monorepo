@@ -1101,6 +1101,49 @@ describe('point reversal on cancel / refund', () => {
     expect(ledger(db, 'reverse').map((t) => t.points)).toEqual([-40, -60]);
   });
 
+  it('QA-8 P3-1: a delivery-fee-only refund reverses no food points; the rest still reverses in full', async () => {
+    const { db, service } = await earned({
+      pricing: {
+        subtotal: 600,
+        discountAmount: 0,
+        deliveryFee: 40,
+        total: 640,
+      },
+    });
+    expect(account(db).points).toBe(600);
+
+    refund(db, 40); // the delivery fee only
+    await service.runRefundReversals(new Date());
+    expect(ledger(db, 'reverse')).toHaveLength(0);
+    expect(account(db).points).toBe(600);
+
+    refund(db, 300); // half the food
+    await service.runRefundReversals(new Date());
+    expect(account(db).points).toBe(300);
+
+    refund(db, 300); // the rest: fully refunded
+    await service.runRefundReversals(new Date());
+    expect(account(db).points).toBe(0);
+    expect(account(db).lifetimePoints).toBe(0);
+  });
+
+  it('QA-8 P3-1: the fee share includes its GST', async () => {
+    const { db, service } = await earned({
+      pricing: {
+        subtotal: 600,
+        discountAmount: 0,
+        deliveryFee: 40,
+        deliveryFeeTax: 7.2,
+        total: 677.2,
+      },
+    });
+    const before = account(db).points;
+    refund(db, 47.2);
+    await service.runRefundReversals(new Date());
+    expect(ledger(db, 'reverse')).toHaveLength(0);
+    expect(account(db).points).toBe(before);
+  });
+
   it('ignores pending and failed refunds; a pending refund reverses once completed', async () => {
     const { db, service } = await earned();
     const pending = refund(db, 100, 'pending');

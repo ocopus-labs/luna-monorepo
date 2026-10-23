@@ -36,6 +36,19 @@ export interface LatLng {
  * stale responses dropped, line errors attached to their line (ONL-FR-15).
  * Nothing here computes a total the customer pays.
  */
+/** Carts alive on this page, so sign-out can empty them (QA-8 P3-4). */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a registry, never rendered
+const liveCarts = new Set<WeakRef<CartState>>();
+
+/** Empty every cart open on this page (and its saved copy). */
+export function clearLiveCarts(): void {
+  for (const ref of liveCarts) {
+    const cart = ref.deref();
+    if (cart) cart.clear();
+    else liveCarts.delete(ref);
+  }
+}
+
 export class CartState {
   cart = $state<Cart>(EMPTY_CART);
   issues = $state<Record<string, LineIssue>>({});
@@ -67,7 +80,9 @@ export class CartState {
       store: CartStore;
       defaultOrderType?: OnlineOrderType;
     },
-  ) {}
+  ) {
+    liveCarts.add(new WeakRef(this));
+  }
 
   /** Restore the saved cart, re-resolved against today's menu. */
   init(menu: StoreMenu): void {

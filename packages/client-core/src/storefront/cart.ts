@@ -363,7 +363,7 @@ export function attemptStore(areas: StorageAreas, scope: string): AttemptStore {
   };
 }
 
-/** Customer sign-out (ONL-FR-59): every pending attempt on this device goes. Carts (no PII) stay. */
+/** Customer sign-out (ONL-FR-59): every pending attempt on this device goes (carts: `forgetCarts`). */
 export function clearCustomerAttempts(areas: StorageAreas): void {
   const prefix = `device:${STORAGE_KEYS.storeAttempt.name}:`;
   const local = areas.local;
@@ -378,6 +378,30 @@ export function clearCustomerAttempts(areas: StorageAreas): void {
   } catch {
     /* blocked storage: nothing stored either */
   }
+}
+
+/**
+ * Customer sign-out on a shared phone (QA-8 P3-4): every saved cart on this
+ * device goes too, online (`device:store-cart:<slug>`, local) and QR table
+ * (`session:table-cart:<slug>:<table>`, session), so the next person doesn't
+ * open the menu with someone else's basket.
+ */
+export function forgetCarts(areas: StorageAreas): void {
+  const sweep = (area: Storage | null | undefined, prefix: string) => {
+    if (!area) return;
+    try {
+      const doomed: string[] = [];
+      for (let i = 0; i < area.length; i++) {
+        const key = area.key(i);
+        if (key?.startsWith(prefix)) doomed.push(key);
+      }
+      for (const key of doomed) area.removeItem(key);
+    } catch {
+      /* blocked storage: nothing stored either */
+    }
+  };
+  sweep(areas.local, `device:${STORAGE_KEYS.storeCart.name}:`);
+  sweep(areas.session, `session:${STORAGE_KEYS.tableCart.name}:`);
 }
 
 /** The attempt for this payload: the stored one when the payload matches, else a fresh key. */

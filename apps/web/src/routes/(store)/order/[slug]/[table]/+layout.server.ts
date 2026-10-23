@@ -34,6 +34,9 @@ export const load: LayoutServerLoad = async (event) => {
         t: tableToken,
       }).catch(() => null),
     ]);
+    // QA-8 P3-5: a table the link doesn't match answers 404 too (its page
+    // says "We can't find this table" first; `hooks.server.ts`).
+    if (info.table && !info.table.valid) event.locals.storeNotFound = true;
     return {
       state: 'ok' as const,
       info,

@@ -66,6 +66,8 @@ function reviewRow(over: Record<string, unknown> = {}) {
     reply: null,
     repliedAt: null,
     hiddenAt: null,
+    hiddenBy: null,
+    hiddenReason: null,
     ...over,
   };
 }
@@ -573,6 +575,141 @@ describe('no gating (Google review policy; FTC 16 CFR 465)', () => {
       hiddenAt: null,
     });
     expect(where).not.toHaveProperty('rating');
+  });
+});
+
+describe('public text and names (QA-8 P2-3)', () => {
+  it('holds a public review with a phone number: stored as written, hidden as personal_data, nobody as hider', async () => {
+    const { prisma, service } = setup();
+    const text = 'Great food, call me on +91 98000 00000';
+    const res = await service.submitTrackerReview(
+      'tok',
+      { rating: 5, visibility: 'public', text },
+      {},
+      NOW,
+    );
+    expect(prisma.businessReview.create.mock.calls[0][0].data).toMatchObject({
+      text,
+      hiddenAt: NOW,
+      hiddenReason: 'personal_data',
+      hiddenBy: null,
+    });
+    expect(res.review).toMatchObject({ hidden: true, held: true, text });
+  });
+
+  it('a private review with an email is not held (it only goes to the business)', async () => {
+    const { prisma, service } = setup();
+    await service.submitTrackerReview(
+      'tok',
+      { rating: 4, visibility: 'private', text: 'mail me at asha@example.in' },
+      {},
+      NOW,
+    );
+    const data = prisma.businessReview.create.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty('hiddenAt');
+  });
+
+  it('editing the details out lifts the hold; a hide by a person stays', async () => {
+    const held = {
+      id: 'rev-1',
+      hiddenAt: NOW,
+      hiddenBy: null,
+      hiddenReason: 'personal_data',
+    };
+    const a = setup({ existing: held });
+    await a.service.submitTrackerReview(
+      'tok',
+      { rating: 5, visibility: 'public', text: 'Great food' },
+      {},
+      NOW,
+    );
+    expect(a.prisma.businessReview.update.mock.calls[0][0].data).toMatchObject({
+      hiddenAt: null,
+      hiddenReason: null,
+      hiddenBy: null,
+    });
+    const b = setup({
+      existing: { ...held, hiddenBy: 'owner-1', hiddenReason: 'spam' },
+    });
+    await b.service.submitTrackerReview(
+      'tok',
+      { rating: 5, visibility: 'public', text: 'Great food' },
+      {},
+      NOW,
+    );
+    expect(
+      b.prisma.businessReview.update.mock.calls[0][0].data,
+    ).not.toHaveProperty('hiddenAt');
+  });
+
+  it('refuses a public name that reads as the business (400 REVIEW_NAME_NOT_ALLOWED), writing nothing', async () => {
+    const { prisma, service } = setup();
+    for (const displayName of ['Apla Adda Official', 'Owner']) {
+      const err = await errorOf(
+        service.submitTrackerReview(
+          'tok',
+          { rating: 5, visibility: 'public', displayName },
+          {},
+          NOW,
+        ),
+      );
+      expect(err.getStatus()).toBe(400);
+      expect(err.getResponse()).toMatchObject({
+        code: 'REVIEW_NAME_NOT_ALLOWED',
+      });
+    }
+    expect(prisma.businessReview.create).not.toHaveBeenCalled();
+  });
+
+  it('the public list never shows an older impersonating name', async () => {
+    const { prisma, service } = setup({
+      business: {
+        id: 'r-1',
+        settings: { storefront: { reviews: { public: true } } },
+      },
+    });
+    prisma.businessReview.findMany.mockResolvedValue([
+      {
+        id: 'rev-1',
+        rating: 5,
+        text: 'ok',
+        displayName: 'Apla Adda Official',
+        createdAt: NOW,
+        editedAt: null,
+        reply: null,
+        repliedAt: null,
+      },
+    ]);
+    const res = await service.publicList('apla-adda', {});
+    expect(res.reviews[0].displayName).toBeNull();
+  });
+});
+
+describe('public summary after hide / unhide (QA-8 P3-10)', () => {
+  it('is computed from the live rows, not a memo', async () => {
+    const { prisma, service } = setup({
+      business: {
+        id: 'r-sum',
+        settings: { storefront: { reviews: { public: true } } },
+      },
+    });
+    prisma.businessReview.groupBy.mockResolvedValue([
+      { rating: 1, _count: { _all: 1 } },
+    ]);
+    expect((await service.publicList('apla-adda', {})).summary).toMatchObject({
+      average: 1,
+      count: 1,
+    });
+    // The owner un-hides the 5-star: the next read counts it at once.
+    prisma.businessReview.groupBy.mockResolvedValue([
+      { rating: 1, _count: { _all: 1 } },
+      { rating: 5, _count: { _all: 1 } },
+    ]);
+    expect((await service.publicList('apla-adda', {})).summary).toMatchObject({
+      average: 3,
+      count: 2,
+    });
+    expect(prisma.businessReview.aggregate).not.toHaveBeenCalled();
   });
 });
 
@@ -1158,5 +1295,70 @@ describe('platform restore', () => {
       ['dish', 'mr-1'],
       ['visit', 'rev-1'],
     ]);
+  });
+
+  it('QA-8 P3-10: lists reviews a business un-hid, from its audit rows, with the review as it is now', async () => {
+    const { prisma, service } = setup();
+    prisma.auditLog.count = jest.fn().mockResolvedValue(2);
+    prisma.auditLog.findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'al-2',
+        restaurantId: 'r-1',
+        userId: 'owner-1',
+        resource: 'business_review',
+        resourceId: 'rev-1',
+        details: { previousReason: 'spam' },
+        createdAt: NOW,
+      },
+      {
+        id: 'al-1',
+        restaurantId: 'r-1',
+        userId: 'owner-1',
+        resource: 'business_review',
+        resourceId: 'rev-other-tenant',
+        details: {},
+        createdAt: NOW,
+      },
+    ]);
+    prisma.businessReview.findMany.mockResolvedValue([
+      {
+        id: 'rev-1',
+        restaurantId: 'r-1',
+        rating: 5,
+        hiddenAt: null,
+        text: 'Lovely',
+      },
+      {
+        id: 'rev-other-tenant',
+        restaurantId: 'r-2',
+        rating: 1,
+        hiddenAt: null,
+        text: 'x',
+      },
+    ]);
+    prisma.restaurant.findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'r-1', name: 'A', slug: 'a', logo: null }]);
+    const res = await service.adminRestoredByBusiness(
+      { businessId: 'r-1' },
+      NOW,
+    );
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toMatchObject({
+      action: 'review.unhidden',
+      restaurantId: 'r-1',
+    });
+    expect(res.total).toBe(2);
+    expect(res.items[0]).toMatchObject({
+      id: 'rev-1',
+      kind: 'visit',
+      rating: 5,
+      text: 'Lovely',
+      previousReason: 'spam',
+      restoredBy: 'owner-1',
+      hiddenNow: false,
+      business: { id: 'r-1', name: 'A' },
+    });
+    // Never joined across tenants.
+    expect(res.items[1]).toMatchObject({ id: null, rating: null, text: null });
   });
 });

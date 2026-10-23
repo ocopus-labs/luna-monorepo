@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 840,
+  "routeCount": 841,
   "routes": [
     {
       "method": "GET",
@@ -1808,6 +1808,29 @@
       "routePath": "/admin/reviews/hidden",
       "controller": "AdminReviewsController",
       "handler": "hidden",
+      "file": "src/modules/admin/admin-reviews.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reviews/restored",
+      "routePath": "/admin/reviews/restored",
+      "controller": "AdminReviewsController",
+      "handler": "restoredByBusiness",
       "file": "src/modules/admin/admin-reviews.controller.ts",
       "mounted": true,
       "public": false,

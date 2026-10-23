@@ -21,11 +21,14 @@ import {
   bookingDateRange,
   bookingDaysBetween,
   bookingReviewEligibility,
+  bookingSettingsForSeating,
   bookingSlots,
   bookingTimeToMinutes,
   cleanGuestText,
   resolveOnlineBookingSettings,
+  resolveStorefrontSettings,
   settingsVersionOf,
+  storefrontAddressLine,
   type BookingSlot,
   type OnlineBookingSettings,
   type ReservationStatus,
@@ -195,8 +198,21 @@ export class OnlineBookingService {
     if (!(business.enabledFeatures ?? []).includes('reservations'))
       throw notAvailable();
     const raw = (business.settings ?? {}) as { onlineBooking?: unknown };
-    const settings = resolveOnlineBookingSettings(raw.onlineBooking);
-    if (!settings.enabled) throw notAvailable();
+    const stored = resolveOnlineBookingSettings(raw.onlineBooking);
+    if (!stored.enabled) throw notAvailable();
+    // QA-8 P2-1: party and cover caps never pass what the floor can seat.
+    const tables = await this.prisma.table.findMany({
+      where: {
+        restaurantId: business.id,
+        status: { not: 'out_of_service' },
+      },
+      select: { capacity: true },
+    });
+    const settings = bookingSettingsForSeating(
+      stored,
+      raw.onlineBooking,
+      tables.map((t) => t.capacity),
+    );
     return { business, settings, tz: publicTimeZone(business.timezone) };
   }
 
@@ -716,6 +732,20 @@ export class OnlineBookingService {
     return this.tracker(token, now);
   }
 
+  /**
+   * The `.ics` LOCATION (QA-8 P3-7): "Name, street, city, state postcode"
+   * so a calendar can route there, but only when the owner shows the
+   * address on the guest pages (Settings › Guest pages › Contact); else the
+   * name alone.
+   */
+  private static icsLocation(business: PublicBusiness): string {
+    const settings = (business.settings ?? {}) as { storefront?: unknown };
+    const visible = resolveStorefrontSettings(settings.storefront)
+      .contactVisibility.address;
+    const line = visible ? storefrontAddressLine(business.address) : null;
+    return line ? `${business.name}, ${line}` : business.name;
+  }
+
   /** `GET public/booking/:token/ics`: the calendar file, in the outlet's zone. */
   async ics(
     token: string,
@@ -739,7 +769,7 @@ export class OnlineBookingService {
       // is synced and shared, and the tracker token is the guest's credential.
       description: `${booking.status === 'confirmed' ? 'Confirmed' : 'Requested'} booking for ${booking.partySize}. Open it from your account or your booking message to change it.`,
       url: guestBookingPageUrl(business.slug),
-      location: business.name,
+      location: OnlineBookingService.icsLocation(business),
       now,
       tentative: booking.status === 'pending',
     });

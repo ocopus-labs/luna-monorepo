@@ -109,3 +109,48 @@ describe('public reviewer names (CX9, PII L4)', () => {
     expect(showLikedPercent(null, 10)).toBe(false);
   });
 });
+
+describe('public review moderation (QA-8 P2-3)', () => {
+  it('finds phone numbers and emails in review text', async () => {
+    const { reviewTextHasContactDetails: has } = await import('../src');
+    for (const t of [
+      'Call me on 9800000000',
+      'Call me on +91 98000 00000 any time',
+      'ring 98000-00000',
+      'landline 080 2345 6789',
+      'mail asha.k@example.com',
+      'asha at example dot com is not caught but asha (at) example (dot) com is',
+      'नंबर ९८०००००००० पर कॉल करें',
+    ]) {
+      expect(has(t), t).toBe(true);
+    }
+    for (const t of [
+      'Butter chicken was rich and the naan stayed soft.',
+      'Paid ₹1,200 for 4 people, table 12, on 22.10.2026',
+      'Visited 2026-10-22 20:00 with 6 friends',
+      '',
+      null,
+    ]) {
+      expect(has(t), String(t)).toBe(false);
+    }
+  });
+
+  it('refuses names that read as the business', async () => {
+    const { reviewNameImpersonates: imp } = await import('../src');
+    expect(imp('Spice Route Official', 'Spice Route')).toBe(true);
+    expect(imp('spice-route', 'Spice Route')).toBe(true);
+    expect(imp('SpiceRoute fan', 'Spice Route')).toBe(true);
+    expect(imp('The Owner', 'Bean There')).toBe(true);
+    expect(imp('Management', 'Bean There')).toBe(true);
+    expect(imp('Asha K.', 'Spice Route')).toBe(false);
+    expect(imp('Teagan', 'Tea')).toBe(false);
+    expect(imp('Ownership fan', 'Bean There')).toBe(false);
+    expect(imp('Asha', '')).toBe(false);
+  });
+
+  it('publicReviewerName hides an impersonating name when given the business', async () => {
+    const { publicReviewerName } = await import('../src');
+    expect(publicReviewerName('Spice Route Official', 'Spice Route')).toBeNull();
+    expect(publicReviewerName('Asha K.', 'Spice Route')).toBe('Asha K.');
+  });
+});

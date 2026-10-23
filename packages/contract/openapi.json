@@ -2664,6 +2664,93 @@
         ],
         "type": "object"
       },
+      "AdminRestoredReviewListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRestoredReviewRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminRestoredReviewRowDto": {
+        "properties": {
+          "auditId": {
+            "description": "The audit row of the un-hide.",
+            "type": "string"
+          },
+          "business": {
+            "$ref": "#/components/schemas/MyReviewBusinessDto"
+          },
+          "hiddenNow": {
+            "description": "Hidden again since (by anyone).",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The review (null once its author deleted it).",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "visit",
+              "dish"
+            ],
+            "type": "string"
+          },
+          "previousReason": {
+            "description": "Why it had been hidden.",
+            "enum": [
+              "spam",
+              "abusive",
+              "personal_data",
+              "off_topic",
+              "conflict_of_interest",
+              "illegal"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rating": {
+            "nullable": true,
+            "type": "number"
+          },
+          "restoredAt": {
+            "type": "string"
+          },
+          "restoredBy": {
+            "description": "The staff user id who restored it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "text": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "rating",
+          "text",
+          "previousReason",
+          "restoredBy",
+          "auditId",
+          "business",
+          "restoredAt",
+          "hiddenNow"
+        ],
+        "type": "object"
+      },
       "AdminSubscriptionBillingDetailsDto": {
         "properties": {
           "gstinMasked": {
@@ -24438,6 +24525,10 @@
             "nullable": true,
             "type": "string"
           },
+          "held": {
+            "description": "Held off the public page because its text has a phone number or an\nemail (QA-8 P2-3). Editing them out (or making it private) lifts it.",
+            "type": "boolean"
+          },
           "hidden": {
             "description": "Hidden by the business (with a listed reason); the author still sees it.",
             "type": "boolean"
@@ -24496,7 +24587,8 @@
           "editedAt",
           "reply",
           "repliedAt",
-          "hidden"
+          "hidden",
+          "held"
         ],
         "type": "object"
       },
@@ -27654,6 +27746,10 @@
             "nullable": true,
             "type": "string"
           },
+          "held": {
+            "description": "Held off the public page because its text has a phone number or an\nemail (QA-8 P2-3). Editing them out (or making it private) lifts it.",
+            "type": "boolean"
+          },
           "hidden": {
             "description": "Hidden by the business (with a listed reason); the author still sees it.",
             "type": "boolean"
@@ -27695,7 +27791,8 @@
           "editedAt",
           "reply",
           "repliedAt",
-          "hidden"
+          "hidden",
+          "held"
         ],
         "type": "object"
       },
@@ -48767,6 +48864,58 @@
           }
         },
         "summary": "Hidden visit reviews and dish ratings, newest hide first, with filters.",
+        "tags": [
+          "AdminReviews"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/restored": {
+      "get": {
+        "operationId": "AdminReviewsController_restoredByBusiness",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRestoredReviewListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Reviews a business un-hid in the last 90 days (QA-8 P3-10), so a\nhide-then-restore stays visible after it leaves the hidden queue.",
         "tags": [
           "AdminReviews"
         ]
@@ -76051,7 +76200,7 @@
             "description": ""
           }
         },
-        "summary": "CX5 (plan §12.2): can this pin get a delivery, for how much and when\n(the address sheet's live check). Writes nothing; never echoes the pin.\n5 / 2 s per guest device, 30 / min per IP.",
+        "summary": "CX5 (plan §12.2): can this pin get a delivery, for how much and when\n(the address sheet's live check). Writes nothing; never echoes the pin.\nQA-7: a guest read (5 / 2 s per guest device, 600 / min per IP + store,\n1,800 / min per IP); it was 30 / min per IP across every business, which\nrefused guests on one Wi-Fi or carrier NAT.",
         "tags": [
           "OnlineOrder"
         ]

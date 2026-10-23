@@ -621,6 +621,96 @@ describe('LoyaltyService.settleRefundsTx (100 earned, 500 redeemed on a ₹1,000
     expect(rows(m, 'redeem_release').map((r) => r.points)).toEqual([500]);
   });
 
+  describe('QA-8 P3-1: a delivery order (₹1,000 food + ₹40 fee + ₹7.20 fee GST)', () => {
+    const delivery = {
+      pricing: {
+        ...order.pricing,
+        deliveryFee: 40,
+        deliveryFeeTax: 7.2,
+        total: 1047.2,
+      },
+    };
+    const settleDelivery = (refunds: Row[]) => {
+      const m = makeMocks({
+        account: { points: 400, lifetimePoints: 2000 },
+        ledger: [redeemedRow(), earnRow],
+        order: delivery,
+        refunds,
+      });
+      return { m, res: m.service.settleRefundsTx(m.tx as any, BIZ, 'o-1') };
+    };
+
+    it('a fee-only refund reverses nothing and gives no redeemed points back', async () => {
+      const { m, res } = settleDelivery([
+        { amount: 47.2, creditNoteAmount: null },
+      ]);
+      await expect(res).resolves.toEqual({ reversed: null, released: 0 });
+      expectNothingWritten(m);
+    });
+
+    it('fee + half the food reverses half and releases half', async () => {
+      const { m, res } = settleDelivery([
+        { amount: 47.2, creditNoteAmount: null },
+        { amount: 500, creditNoteAmount: null },
+      ]);
+      await res;
+      expect(rows(m, 'reverse').map((r) => r.points)).toEqual([-50]);
+      expect(rows(m, 'redeem_release').map((r) => r.points)).toEqual([250]);
+    });
+
+    it('order does not matter: half the food first, then the fee, ends the same', async () => {
+      const refunds: Row[] = [{ amount: 500, creditNoteAmount: null }];
+      const { m, res } = settleDelivery(refunds);
+      await res;
+      refunds.push({ amount: 47.2, creditNoteAmount: null });
+      await m.service.settleRefundsTx(m.tx as any, BIZ, 'o-1');
+      const reversed = rows(m, 'reverse').reduce((s, r) => s - r.points, 0);
+      const released = rows(m, 'redeem_release').reduce(
+        (s, r) => s + r.points,
+        0,
+      );
+      expect(reversed).toBe(50);
+      expect(released).toBe(250);
+    });
+
+    it('a full refund reverses and releases everything', async () => {
+      const { m, res } = settleDelivery([
+        { amount: 1047.2, creditNoteAmount: null },
+      ]);
+      await res;
+      expect(rows(m, 'reverse').map((r) => r.points)).toEqual([-100]);
+      expect(rows(m, 'redeem_release').map((r) => r.points)).toEqual([500]);
+    });
+
+    it('a reversal written under the old formula is topped up, never claimed twice', async () => {
+      // Old formula: ₹47.20 of ₹1,047.20 claimed 4 points under refund:4720.
+      const m = makeMocks({
+        account: { points: 396, lifetimePoints: 1996 },
+        ledger: [
+          redeemedRow(),
+          earnRow,
+          {
+            id: 'lt-old',
+            loyaltyAccountId: 'la-1',
+            restaurantId: BIZ,
+            type: 'reverse',
+            points: -4,
+            claimedPoints: 4,
+            orderId: 'o-1',
+            idempotencyKey: 'reverse:o-1:refund:4720',
+          },
+        ],
+        order: delivery,
+        refunds: [
+          { amount: 47.2, creditNoteAmount: null },
+          { amount: 500, creditNoteAmount: null },
+        ],
+      });
+      await m.service.settleRefundsTx(m.tx as any, BIZ, 'o-1');
+      expect(rows(m, 'reverse').map((r) => r.points)).toEqual([-4, -46]);
+    });
+  });
+
   it('does nothing with no completed refunds, or for another business’s order', async () => {
     const none = settle([]);
     await expect(none.res).resolves.toEqual({ reversed: null, released: 0 });

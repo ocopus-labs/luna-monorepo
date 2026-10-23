@@ -36,6 +36,7 @@
   import { bookingDay, guestBookingStatus, minutesWords, slotClock } from '$lib/bookings/words';
   import { customer, loadCustomer, storeClient } from '$lib/store/customer.svelte';
   import { EXTERNAL_REL } from '$lib/store/social';
+  import HubLink from '$lib/store/HubLink.svelte';
   import ReviewSheet, {
     type ReviewSheetStart,
     type ReviewSheetValue,
@@ -285,6 +286,7 @@
           <Button variant="outline" class="rounded-full" href={storePath('/account/bookings')}
             >{m.store_booking_your_bookings()}</Button
           >
+          <HubLink />
         {/snippet}
       </EmptyState>
     </div>
@@ -499,7 +501,9 @@
               >
                 {own.text}
               </p>{/if}
-            {#if own.hidden}<p class="mt-2 text-sm text-muted-foreground">
+            {#if own.held}<p class="mt-2 text-sm text-muted-foreground" data-testid="review-held">
+                {m.store_review_held_note({ business: name })}
+              </p>{:else if own.hidden}<p class="mt-2 text-sm text-muted-foreground">
                 {m.store_review_hidden_note({ business: name })}
               </p>{/if}
             {#if own.reply}

@@ -149,6 +149,52 @@ export function refundFraction(refunded: number, total: number): number {
   return Math.min(1, D(refunded).div(D(total)).toNumber());
 }
 
+/**
+ * The share of the **food** refunded, for loyalty (QA-8 P3-1). Points are
+ * earned on the food (subtotal − discounts − points, {@link earnBase}), never
+ * on the delivery fee, and redeemed points paid for food, so a refund
+ * settles the delivery fee (and its GST) first and only what's left counts
+ * against the food: a ₹40 fee-only refund reverses no points and gives no
+ * redeemed points back, a full refund still counts as share 1.
+ *
+ * A refund row doesn't say what it was for, so this is a reading, and it
+ * cuts both ways on a partial food refund of a delivery order (₹300 of a
+ * ₹640 bill with a ₹40 fee is 260/600, not 300/640): fewer earned points
+ * are reversed and fewer redeemed points come back. It never takes back
+ * points on food the guest kept.
+ *
+ * When money paid only the fee (points paid all the food: `total ≤ fee`)
+ * a refund is the fee's, so the share is 0: undoing the whole order (and
+ * its redeemed points) is the cancel path's job, not a refund's.
+ *
+ * `total` is the tax-inclusive bill; `fee` the delivery fee plus its GST
+ * (0 without one: the plain {@link refundFraction}). Service charge is not
+ * split out (rare to refund alone).
+ */
+export function loyaltyRefundFraction(
+  refunded: number,
+  total: number,
+  fee: number,
+): number {
+  const f = Number.isFinite(fee) && fee > 0 ? fee : 0;
+  if (f === 0) return refundFraction(refunded, total);
+  if (!(total > f)) return 0;
+  return refundFraction(
+    D(refunded).minus(f).toNumber(),
+    D(total).minus(f).toNumber(),
+  );
+}
+
+/** The delivery fee and its GST on an order's pricing (0 without one). */
+export function deliveryFeeShare(pricing: {
+  deliveryFee?: unknown;
+  deliveryFeeTax?: unknown;
+}): number {
+  const fee = Number(pricing.deliveryFee) || 0;
+  const tax = Number(pricing.deliveryFeeTax) || 0;
+  return fee > 0 ? money2(D(fee).plus(tax > 0 ? tax : 0)) : 0;
+}
+
 /** Points to have given back after a refund of `fraction`: floored. */
 export function releasedPointsFor(points: number, fraction: number): number {
   if (!(points > 0) || !(fraction > 0)) return 0;

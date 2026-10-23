@@ -298,6 +298,9 @@
           />
           <Field.Description>{m.store_review_name_hint()}</Field.Description>
         </Field.Root>
+        <p class="text-sm text-muted-foreground" data-testid="review-contact-hint">
+          {m.store_review_public_contact_hint()}
+        </p>
       {/if}
       {#if noticeHref}
         <p class="text-sm text-muted-foreground">
