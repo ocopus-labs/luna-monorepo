@@ -1,6 +1,7 @@
 import { billingBanner, type BillingBanner, type BusinessContext } from '@ocopus/client-core';
 import { OWNER_ROLES, getRoleDisplayName, type UserRole } from '@ocopus/domain/browser';
 import { tenantBase } from './paths';
+import { grantBanner } from '$lib/billing/grant-banner';
 
 /**
  * Shell facts derived from the business context on the server, so the browser
@@ -31,10 +32,15 @@ export function planBadge(ctx: BusinessContext): string | null {
 /**
  * pa24: the one banner for this business, from its plan summary
  * (`billingBanner`, worst first). Every member sees it; owners also get the
- * action into the business's billing page.
+ * action into the business's billing page, and (pricing v3 P3) the notice
+ * about their grandfather or comp grants (`grantBanner`).
  */
 export function planBanner(ctx: BusinessContext, now: Date = new Date()): PlanBanner | null {
-  const banner = billingBanner(ctx.billing, now);
+  // Pricing v3 P3: the grandfather / comp grant notice is the owners' alone,
+  // and any billing state outranks it.
+  const banner =
+    billingBanner(ctx.billing, now) ??
+    (isOwner(ctx.role) ? grantBanner(ctx.billing, ctx.business.type, now) : null);
   if (!banner) return null;
   return {
     banner,
