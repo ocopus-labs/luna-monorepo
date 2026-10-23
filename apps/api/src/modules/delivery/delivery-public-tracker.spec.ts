@@ -215,12 +215,14 @@ describe('DeliveryService.trackDeliveryPublic', () => {
 });
 
 describe('DeliveryPublicController', () => {
-  it('throttles per IP + token (3 / 2 s) with a per-IP ceiling (600 / min)', async () => {
+  it('throttles per IP + token (3 / 2 s) with per-IP ceilings (QA-7)', async () => {
     const handler = DeliveryPublicController.prototype.trackDelivery;
     const meta = (k: string): unknown => Reflect.getMetadata(k, handler);
     expect(meta('THROTTLER:LIMITshort')).toBe(3);
     expect(meta('THROTTLER:TTLshort')).toBe(2000);
-    expect(meta('THROTTLER:LIMITmedium')).toBe(600);
+    expect(meta('THROTTLER:LIMITmedium')).toBe(300);
+    expect(meta('THROTTLER:TTLmedium')).toBe(10000);
+    expect(meta('THROTTLER:LIMITlong')).toBe(1200);
     const tracker = meta('THROTTLER:TRACKERshort') as (
       r: unknown,
     ) => Promise<string>;

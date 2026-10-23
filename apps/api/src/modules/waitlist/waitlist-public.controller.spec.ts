@@ -24,8 +24,11 @@ describe('WaitlistPublicController', () => {
     const meta = (k: string): unknown => Reflect.getMetadata(k, handler);
     expect(meta('THROTTLER:LIMITshort')).toBe(3);
     expect(meta('THROTTLER:TTLshort')).toBe(2000);
-    expect(meta('THROTTLER:LIMITmedium')).toBe(600);
-    expect(meta('THROTTLER:TTLmedium')).toBe(60000);
+    // QA-7: per-IP ceilings 300 / 10 s and 1,200 / min.
+    expect(meta('THROTTLER:LIMITmedium')).toBe(300);
+    expect(meta('THROTTLER:TTLmedium')).toBe(10000);
+    expect(meta('THROTTLER:LIMITlong')).toBe(1200);
+    expect(meta('THROTTLER:TTLlong')).toBe(60000);
     const tracker = meta('THROTTLER:TRACKERshort') as (
       r: unknown,
     ) => Promise<string>;

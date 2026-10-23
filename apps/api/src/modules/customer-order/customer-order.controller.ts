@@ -23,6 +23,9 @@ import {
   UserSession,
   GUEST_THROTTLE,
   guestDeviceTracker,
+  GUEST_READ_THROTTLE,
+  GUEST_QUOTE_THROTTLE,
+  ORDER_TRACKER_THROTTLE,
   ipAndParamTracker,
   qrPlaceHourlyLimit,
 } from 'src/lib/common';
@@ -35,6 +38,9 @@ import { qrDeviceFromRequest } from 'src/lib/qr-abuse';
 const qrDevice = qrDeviceFromRequest;
 /** One throttle bucket per guest device at a store (QA P0-2). */
 const perGuest = guestDeviceTracker('slug');
+/** QR reads and quotes: per device, per IP + store, per IP (QA-7). */
+const GUEST_READ = GUEST_READ_THROTTLE;
+const GUEST_QUOTE = GUEST_QUOTE_THROTTLE;
 /** One throttle bucket per tracker (QA P0-2). */
 const perTracker = ipAndParamTracker('trackingToken');
 import {
@@ -57,18 +63,8 @@ export class CustomerOrderController {
 
   @Get('public/order/:slug')
   @AllowAnonymous()
-  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.readBurst.ttl,
-      limit: GUEST_THROTTLE.readBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  // QA-7: per guest device, per IP + store, per IP (GUEST_THROTTLE).
+  @Throttle(GUEST_READ)
   async getPublicBusinessInfo(
     @Param('slug') slug: string,
     @Req() req: Request,
@@ -86,18 +82,8 @@ export class CustomerOrderController {
 
   @Get('public/order/:slug/menu')
   @AllowAnonymous()
-  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.readBurst.ttl,
-      limit: GUEST_THROTTLE.readBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  // QA-7: per guest device, per IP + store, per IP (GUEST_THROTTLE).
+  @Throttle(GUEST_READ)
   async getPublicMenu(
     @Param('slug') slug: string,
     @Req() req: Request,
@@ -111,17 +97,7 @@ export class CustomerOrderController {
   @Post('public/order/:slug/quote')
   @HttpCode(200)
   @AllowAnonymous()
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.quoteBurst.ttl,
-      limit: GUEST_THROTTLE.quoteBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  @Throttle(GUEST_QUOTE)
   async quoteCustomerOrder(
     @Param('slug') slug: string,
     @Body() dto: CustomerQuoteDto,
@@ -180,18 +156,7 @@ export class CustomerOrderController {
   @AllowAnonymous()
   // QA P0-2: per tracker (a guest polling their own order), with a per-IP
   // ceiling every tracker on one Wi-Fi shares.
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.trackBurst.ttl,
-      limit: GUEST_THROTTLE.trackBurst.limit,
-      getTracker: perTracker,
-    },
-    // The global medium tier (100 / 10 s per IP) still applies.
-    long: {
-      ttl: GUEST_THROTTLE.trackPerMinute.ttl,
-      limit: GUEST_THROTTLE.trackPerMinute.limit,
-    },
-  })
+  @Throttle(ORDER_TRACKER_THROTTLE)
   async getOrderTracking(@Param('trackingToken') trackingToken: string) {
     return this.customerOrderService.getOrderByToken(trackingToken);
   }

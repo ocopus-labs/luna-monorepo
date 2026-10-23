@@ -401,13 +401,20 @@ describe('the online config stays byte-identical (CX1 acceptance)', () => {
 
 describe('GuestStorefrontController throttles (GUEST_THROTTLE)', () => {
   const routes = ['home', 'menu', 'item'] as const;
-  it.each(routes)('%s: per guest device 5 / 2 s, per IP 300 / min', (route) => {
+  // QA-7: per guest device 5 / 2 s, per IP + business 600 / min, per IP 1,800 / min.
+  it.each(routes)('%s: per device, per IP + business, per IP', (route) => {
     const handler = GuestStorefrontController.prototype[route];
     const meta = (k: string): unknown => Reflect.getMetadata(k, handler);
-    expect(meta('THROTTLER:LIMITshort')).toBe(5);
+    const ctx = (headers: Record<string, string>) => ({
+      switchToHttp: () => ({ getRequest: () => ({ headers }) }),
+    });
+    const shortLimit = meta('THROTTLER:LIMITshort') as (c: unknown) => number;
+    expect(shortLimit(ctx({ 'x-device-id': 'd'.repeat(20) }))).toBe(5);
     expect(meta('THROTTLER:TTLshort')).toBe(2000);
-    expect(meta('THROTTLER:LIMITmedium')).toBe(300);
+    expect(meta('THROTTLER:LIMITmedium')).toBe(600);
     expect(meta('THROTTLER:TTLmedium')).toBe(60000);
+    expect(meta('THROTTLER:LIMITlong')).toBe(1800);
+    expect(meta('THROTTLER:TRACKERlong')).toBeUndefined();
     const tracker = meta('THROTTLER:TRACKERshort') as (
       req: unknown,
     ) => Promise<string>;

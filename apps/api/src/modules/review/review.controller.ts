@@ -26,7 +26,12 @@ import {
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
 import { OptionalCustomerAuthGuard } from 'src/modules/customer-auth';
-import { guestDeviceTracker } from 'src/lib/common/utils/qr-throttle.util';
+import {
+  guestDeviceTracker,
+  GUEST_READ_THROTTLE,
+  ORDER_TRACKER_THROTTLE,
+  TOKEN_TRACKER_THROTTLE,
+} from 'src/lib/common/utils/qr-throttle.util';
 import { ReviewService } from './review.service';
 import {
   BusinessReviewService,
@@ -98,10 +103,11 @@ const BOOKING_WRITE_THROTTLE = {
   long: { ttl: 60000, limit: 60 },
 };
 
-const READ_THROTTLE = {
-  short: { ttl: 2000, limit: 10 },
-  medium: { ttl: 60000, limit: 60 },
-};
+/** Public review lists: a guest read (QA-7; they were 60 / min per IP). */
+const READ_THROTTLE = GUEST_READ_THROTTLE;
+/** The tracker review sheets: per IP + token, then per IP (QA-7). */
+const TRACKER_READ_THROTTLE = ORDER_TRACKER_THROTTLE;
+const BOOKING_READ_THROTTLE = TOKEN_TRACKER_THROTTLE;
 
 function actorOf(session: UserSession, req: Request): ReviewActor {
   const ua: unknown = req.headers['user-agent'];
@@ -196,7 +202,7 @@ export class ReviewController {
   /** What the post-order sheet needs: eligibility, the guest's review, the dishes. */
   @Get('public/order/track/:trackingToken/review')
   @AllowAnonymous()
-  @Throttle(READ_THROTTLE)
+  @Throttle(TRACKER_READ_THROTTLE)
   @ApiOkResponse({ type: TrackerReviewStateDto })
   trackerReview(@Param('trackingToken') token: string) {
     return this.visits.trackerState(token);
@@ -243,7 +249,7 @@ export class ReviewController {
   /** The review sheet of an online booking (seated or finished). */
   @Get('public/booking/:token/review')
   @AllowAnonymous()
-  @Throttle(READ_THROTTLE)
+  @Throttle(BOOKING_READ_THROTTLE)
   @ApiOkResponse({ type: BookingReviewSheetDto })
   bookingReview(@Param('token') token: string) {
     return this.visits.bookingReviewState(token);

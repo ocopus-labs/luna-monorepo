@@ -26,7 +26,8 @@ import {
   Session,
   UserSession,
   guestDeviceTracker,
-  ipAndParamTracker,
+  GUEST_READ_THROTTLE,
+  TOKEN_TRACKER_THROTTLE,
   qrPlaceHourlyLimit,
 } from 'src/lib/common';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
@@ -50,29 +51,11 @@ const perGuest = guestDeviceTracker('slug');
 /** Tracker writes: per booking link + guest device (the CX10 review pattern). */
 const perBooking = guestDeviceTracker('token');
 
-const READ_THROTTLE = {
-  short: {
-    ttl: GUEST_THROTTLE.readBurst.ttl,
-    limit: GUEST_THROTTLE.readBurst.limit,
-    getTracker: perGuest,
-  },
-  medium: {
-    ttl: GUEST_THROTTLE.readPerMinute.ttl,
-    limit: GUEST_THROTTLE.readPerMinute.limit,
-  },
-};
+/** Config + slots: per guest device, per IP + store, per IP (QA-7). */
+const READ_THROTTLE = GUEST_READ_THROTTLE;
 
-const TRACK_THROTTLE = {
-  short: {
-    ttl: GUEST_THROTTLE.trackBurst.ttl,
-    limit: GUEST_THROTTLE.trackBurst.limit,
-    getTracker: ipAndParamTracker('token'),
-  },
-  medium: {
-    ttl: GUEST_THROTTLE.trackPerMinute.ttl,
-    limit: GUEST_THROTTLE.trackPerMinute.limit,
-  },
-};
+/** The booking tracker: per IP + link, then per IP (QA-7). */
+const TRACK_THROTTLE = TOKEN_TRACKER_THROTTLE;
 
 /**
  * Online table bookings, guest side (CX11, consumer-pages-plan v2 §8, §12.2).

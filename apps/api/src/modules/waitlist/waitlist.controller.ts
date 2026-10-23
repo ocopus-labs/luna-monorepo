@@ -13,10 +13,9 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
   AllowAnonymous,
-  GUEST_THROTTLE,
   RequireBusinessFeature,
   UserSession,
-  ipAndParamTracker,
+  TOKEN_TRACKER_THROTTLE,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 // From their files: specs that load this module stub 'src/lib/common'.
@@ -169,10 +168,8 @@ export class WaitlistTrackingController {
 
   @Get('track/:token')
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 3 },
-    medium: { ttl: 60000, limit: 60 },
-  })
+  // QA-7: like every tracker, per IP + token with per-IP ceilings.
+  @Throttle(TOKEN_TRACKER_THROTTLE)
   async trackPosition(
     @Param('token') token: string,
   ): Promise<WaitlistTrackDto> {
@@ -193,17 +190,7 @@ export class WaitlistPublicController {
 
   @Get(':token')
   @AllowAnonymous()
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.trackBurst.ttl,
-      limit: GUEST_THROTTLE.trackBurst.limit,
-      getTracker: ipAndParamTracker('token'),
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.trackPerMinute.ttl,
-      limit: GUEST_THROTTLE.trackPerMinute.limit,
-    },
-  })
+  @Throttle(TOKEN_TRACKER_THROTTLE)
   async trackPosition(
     @Param('token') token: string,
   ): Promise<WaitlistTrackDto> {

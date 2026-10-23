@@ -19,7 +19,10 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import { AllowAnonymous } from 'src/lib/common/decorators';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
 import { EndCustomer } from 'src/lib/common/decorators/end-customer.decorator';
-import { guestDeviceTracker } from 'src/lib/common/utils/qr-throttle.util';
+import {
+  guestDeviceTracker,
+  GUEST_READ_THROTTLE,
+} from 'src/lib/common/utils/qr-throttle.util';
 import { OptionalCustomerAuthGuard } from 'src/modules/customer-auth';
 import { GuestPushService } from './guest-push.service';
 import { GuestNotifyPrefsService } from './guest-notify-prefs.service';
@@ -56,10 +59,8 @@ export class GuestPushController {
   /** Whether guest push works here, and the VAPID key to subscribe with. */
   @Get('push/config')
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 10 },
-    medium: { ttl: 60000, limit: 300 },
-  })
+  // QA-7: a guest read, per device then per IP (no store in the path).
+  @Throttle(GUEST_READ_THROTTLE)
   @ApiOkResponse({ type: GuestPushConfigDto })
   config(): GuestPushConfigDto {
     return this.push.config();
