@@ -23,7 +23,7 @@
     {align}
     {role}
     class={cn(
-      'z-50 w-72 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none',
+      'z-[1000] w-72 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none',
       'data-[state=open]:animate-fade-in',
       className as string,
     )}

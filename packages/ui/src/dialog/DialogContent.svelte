@@ -5,6 +5,7 @@
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
   import { dialogSurface } from './surface';
+  import { acquireLayer, releaseLayer } from '../overlay-layer';
 
   type Props = Omit<DialogPrimitive.ContentProps, 'child'> & {
     /** Label for the close button; set `showClose={false}` to hide it. */
@@ -36,6 +37,18 @@
     (rest.interactOutsideBehavior ?? 'close') === 'close' &&
       (rest.escapeKeydownBehavior ?? 'close') === 'close',
   );
+  // The latest open surface paints on top (see overlay-layer.ts).
+  let layer = $state<number | null>(null);
+  $effect(() => {
+    if (!ref) return;
+    layer = acquireLayer();
+    return () => {
+      releaseLayer();
+      layer = null;
+    };
+  });
+  const layerStyle = $derived(layer === null ? undefined : `z-index: ${layer}`);
+
   let drag = $state<{ id: number; startY: number } | null>(null);
   let offset = $state(0);
 
@@ -80,17 +93,20 @@
 
   // While a finger drags the handle, the surface follows it.
   const dragStyle = $derived(
-    offset > 0
-      ? [typeof style === 'string' ? style : '', `translate: 0 ${offset}px`]
-          .filter(Boolean)
-          .join('; ')
-      : style,
+    [
+      layerStyle ?? '',
+      typeof style === 'string' ? style : '',
+      offset > 0 ? `translate: 0 ${offset}px` : '',
+    ]
+      .filter(Boolean)
+      .join('; ') || undefined,
   );
 </script>
 
 <DialogPrimitive.Portal>
   <DialogPrimitive.Overlay
     class="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
+    style={layerStyle}
   />
   <DialogPrimitive.Content
     bind:ref

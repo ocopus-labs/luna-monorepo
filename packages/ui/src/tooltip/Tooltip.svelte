@@ -34,7 +34,7 @@
         {side}
         sideOffset={6}
         class={cn(
-          'z-50 max-w-64 rounded-md bg-foreground px-2.5 py-1.5 text-xs text-background shadow-md',
+          'z-[1000] max-w-64 rounded-md bg-foreground px-2.5 py-1.5 text-xs text-background shadow-md',
           'data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade-in',
           className,
         )}

@@ -5,6 +5,7 @@
   import Button from '../button/Button.svelte';
   import { cn } from '../utils';
   import { dialogFooter, dialogSurface } from '../dialog/surface';
+  import { acquireLayer, releaseLayer } from '../overlay-layer';
 
   /**
    * A confirmation that needs an answer (00 §13.1 AlertDialog): role
@@ -49,6 +50,18 @@
     children,
     class: className,
   }: Props = $props();
+
+  // The latest open surface paints on top (see overlay-layer.ts).
+  let layer = $state<number | null>(null);
+  $effect(() => {
+    if (!open) return;
+    layer = acquireLayer();
+    return () => {
+      releaseLayer();
+      layer = null;
+    };
+  });
+  const layerStyle = $derived(layer === null ? undefined : `z-index: ${layer}`);
 </script>
 
 <AlertDialogPrimitive.Root
@@ -61,11 +74,13 @@
   <AlertDialogPrimitive.Portal>
     <AlertDialogPrimitive.Overlay
       class="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
+      style={layerStyle}
     />
     <!-- The same surface as Dialog: a bottom drawer on phones and tablets, centred on
          desktop. No grab handle: an alert dialog is answered, not swiped away. -->
     <AlertDialogPrimitive.Content
       data-slot="dialog-content"
+      style={layerStyle}
       class={cn(dialogSurface, onSecondary && secondaryLabel ? 'max-w-xl' : 'max-w-md', className)}
     >
       <div class="flex flex-col gap-1.5">
