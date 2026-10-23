@@ -10267,7 +10267,8 @@ export const zStorefrontDerivedDto = z.object({
 
 export const zStorefrontPolicyDto = z.object({
     poweredBy: z.boolean(),
-    poweredByRemovable: z.boolean()
+    poweredByRemovable: z.boolean(),
+    themes: z.boolean()
 });
 
 export const zStorefrontReviewsDto = z.object({
@@ -10335,6 +10336,7 @@ export const zStorefrontSettingsViewDto = z.object({
     home: zStorefrontHomeDto,
     languages: zStorefrontLanguagesDto,
     links: z.array(zStorefrontLinkDto),
+    poweredBy: z.boolean(),
     reviews: zStorefrontReviewsDto,
     social: zStorefrontSocialDto,
     surfaces: zStorefrontSurfacesDto,
@@ -12193,6 +12195,7 @@ export const zUpdateStorefrontSettingsDto = z.object({
     home: zStorefrontHomeDto.optional(),
     languages: zStorefrontLanguagesDto.optional(),
     links: z.array(zStorefrontLinkDto).optional(),
+    poweredBy: z.boolean().optional(),
     reviews: zStorefrontReviewsDto.optional(),
     social: zStorefrontSocialDto.optional(),
     surfaces: zStorefrontSurfacesDto.optional(),

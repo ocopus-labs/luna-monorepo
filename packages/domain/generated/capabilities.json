@@ -3748,8 +3748,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3773,8 +3775,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3798,8 +3802,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7075,9 +7081,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "pos"
+        "lan-hub"
       ],
-      "plan": null,
+      "plan": "lan-hub",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11784,9 +11790,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "reservations"
+        "online-bookings"
       ],
-      "plan": "reservations",
+      "plan": "online-bookings",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": {
@@ -11842,8 +11848,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "online-ordering"
+      ],
+      "plan": "online-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13995,9 +14003,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "inventory-automation"
       ],
-      "plan": "inventory",
+      "plan": "inventory-automation",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14023,9 +14031,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "inventory-automation"
       ],
-      "plan": "inventory",
+      "plan": "inventory-automation",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14918,8 +14926,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14970,8 +14980,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14996,8 +15008,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15022,8 +15036,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15048,8 +15064,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15074,8 +15092,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15100,8 +15120,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15126,8 +15148,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15152,8 +15176,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "reviews"
+      ],
+      "plan": "reviews",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -15343,9 +15369,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "scheduling"
+        "attendance"
       ],
-      "plan": "scheduling",
+      "plan": "attendance",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -17319,9 +17345,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "team"
+        "attendance"
       ],
-      "plan": null,
+      "plan": "attendance",
       "allowInactiveBusiness": false,
       "allowGraceWrites": true,
       "throttle": {
@@ -17347,9 +17373,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "team"
+        "attendance"
       ],
-      "plan": null,
+      "plan": "attendance",
       "allowInactiveBusiness": false,
       "allowGraceWrites": true,
       "throttle": {

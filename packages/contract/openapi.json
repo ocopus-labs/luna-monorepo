@@ -37897,13 +37897,18 @@
             "type": "boolean"
           },
           "poweredByRemovable": {
-            "description": "Whether this business may turn it off (not sold yet: always false).",
+            "description": "Whether this business may turn it off (`white-label`, PRO).",
+            "type": "boolean"
+          },
+          "themes": {
+            "description": "Pricing v3 §3.5: the plan publishes the theme, announcement, featured\nrow and links (`guest-page-themes`, STARTER). False: they are kept but\nguests see basic identity only, and changing them is 403.",
             "type": "boolean"
           }
         },
         "required": [
           "poweredBy",
-          "poweredByRemovable"
+          "poweredByRemovable",
+          "themes"
         ],
         "type": "object"
       },
@@ -37996,6 +38001,10 @@
             },
             "type": "array"
           },
+          "poweredBy": {
+            "description": "Pricing v3 §3.6: the owner's \"Powered by Luna\" switch (default on).",
+            "type": "boolean"
+          },
           "reviews": {
             "$ref": "#/components/schemas/StorefrontReviewsDto"
           },
@@ -38021,7 +38030,8 @@
           "surfaces",
           "languages",
           "home",
-          "reviews"
+          "reviews",
+          "poweredBy"
         ],
         "type": "object"
       },
@@ -43857,6 +43867,10 @@
               "$ref": "#/components/schemas/StorefrontLinkDto"
             },
             "type": "array"
+          },
+          "poweredBy": {
+            "description": "Pricing v3 §3.6: show \"Powered by Luna\" in the guest footer. Off is\nhonoured (and savable) only with `white-label` (PRO); else 403\n`FEATURE_NOT_IN_PLAN` with `details.fields`.",
+            "type": "boolean"
           },
           "reviews": {
             "allOf": [
@@ -73252,6 +73266,7 @@
             "description": ""
           }
         },
+        "summary": "Clock out. Pricing v3 §3.7: `attendance`, but still allowed while the\ngrace window is open after the plan lapsed, so a downgrade never leaves\nanyone clocked in.",
         "tags": [
           "Team"
         ]

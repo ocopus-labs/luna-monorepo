@@ -9086,6 +9086,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Clock out. Pricing v3 §3.7: `attendance`, but still allowed while the
+         *     grace window is open after the plan lapsed, so a downgrade never leaves
+         *     anyone clocked in.
+         */
         post: operations["TeamController_clockOut"];
         delete?: never;
         options?: never;
@@ -23079,8 +23084,14 @@ export interface components {
         StorefrontPolicyDto: {
             /** @description "Powered by Luna" shows in the guest footer. */
             poweredBy: boolean;
-            /** @description Whether this business may turn it off (not sold yet: always false). */
+            /** @description Whether this business may turn it off (`white-label`, PRO). */
             poweredByRemovable: boolean;
+            /**
+             * @description Pricing v3 §3.5: the plan publishes the theme, announcement, featured
+             *     row and links (`guest-page-themes`, STARTER). False: they are kept but
+             *     guests see basic identity only, and changing them is 403.
+             */
+            themes: boolean;
         };
         StorefrontReviewsDto: {
             /** @description With `public`, show dish ratings on the menu too. */
@@ -23107,6 +23118,8 @@ export interface components {
             home: components["schemas"]["StorefrontHomeDto"];
             languages: components["schemas"]["StorefrontLanguagesDto"];
             links: components["schemas"]["StorefrontLinkDto"][];
+            /** @description Pricing v3 §3.6: the owner's "Powered by Luna" switch (default on). */
+            poweredBy: boolean;
             reviews: components["schemas"]["StorefrontReviewsDto"];
             social: components["schemas"]["StorefrontSocialDto"];
             surfaces: components["schemas"]["StorefrontSurfacesDto"];
@@ -24965,6 +24978,12 @@ export interface components {
             /** @description i18n PR 4: the guest languages. */
             languages?: components["schemas"]["StorefrontLanguagesDto"];
             links?: components["schemas"]["StorefrontLinkDto"][];
+            /**
+             * @description Pricing v3 §3.6: show "Powered by Luna" in the guest footer. Off is
+             *     honoured (and savable) only with `white-label` (PRO); else 403
+             *     `FEATURE_NOT_IN_PLAN` with `details.fields`.
+             */
+            poweredBy?: boolean;
             /** @description CX1: public reviews. */
             reviews?: components["schemas"]["StorefrontReviewsDto"];
             social?: components["schemas"]["StorefrontSocialDto"];
