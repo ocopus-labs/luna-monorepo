@@ -1,4 +1,4 @@
-// The few Node APIs `hub-runtime.test.ts` uses (the package compiles with
+// The few Node APIs `hub-runtime.test.ts` and `pricing-parity.test.ts` use (the package compiles with
 // `types: []` so src stays free of Node and DOM types; Vitest runs on Node).
 declare module 'node:fs' {
   export function existsSync(path: string): boolean;
@@ -11,11 +11,13 @@ declare module 'node:path' {
 }
 declare module 'node:url' {
   export function fileURLToPath(url: string): string;
+  export function pathToFileURL(path: string): { href: string };
 }
 declare module 'node:vm' {
   const vm: {
     createContext(sandbox: object): object;
     runInContext(code: string, context: object): unknown;
+    runInNewContext(code: string, context?: object): unknown;
   };
   export default vm;
 }
