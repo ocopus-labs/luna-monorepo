@@ -105,18 +105,25 @@ function evaluate(node) {
   }
   // A call whose value depends on the environment (e.g. an e2e-only throttle
   // override): the function documents its production value with
-  // `@manifestValue <JSON literal>`, which is what the manifest records.
+  // `@manifestValue <JSON literal>`, which is what the manifest records, or
+  // with `@manifestArg <n>`: the manifest records its n-th argument (e.g. a
+  // guest burst limit that is larger for device-less requests, QA-7).
   if (Node.isCallExpression(node)) {
     const callee = node.getExpression();
     const decl = Node.isIdentifier(callee) ? declarationOf(callee) : null;
-    const tag =
+    const tags =
       decl && Node.isFunctionDeclaration(decl)
-        ? decl
-            .getJsDocs()
-            .flatMap((d) => d.getTags())
-            .find((t) => t.getTagName() === 'manifestValue')
-        : null;
-    if (tag) return JSON.parse(String(tag.getCommentText() ?? '').trim());
+        ? decl.getJsDocs().flatMap((d) => d.getTags())
+        : [];
+    const value = tags.find((t) => t.getTagName() === 'manifestValue');
+    if (value) return JSON.parse(String(value.getCommentText() ?? '').trim());
+    const arg = tags.find((t) => t.getTagName() === 'manifestArg');
+    if (arg) {
+      const index = Number(String(arg.getCommentText() ?? '').trim());
+      const argNode = node.getArguments()[index];
+      if (!argNode) fail(node, `no argument ${index} for @manifestArg`);
+      return evaluate(argNode);
+    }
   }
   // A readonly tuple of literals typed by annotation only.
   if (type.isTuple()) {
