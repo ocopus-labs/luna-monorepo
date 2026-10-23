@@ -21,6 +21,8 @@ import {
   Session,
   UserSession,
   guestDeviceTracker,
+  GUEST_READ_THROTTLE,
+  GUEST_QUOTE_THROTTLE,
   qrPlaceHourlyLimit,
 } from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
@@ -43,6 +45,9 @@ import { DeliveryCheckDto } from 'src/modules/delivery/dto/delivery-queries.dto'
 
 /** One throttle bucket per guest device at a store (QA P0-2). */
 const perGuest = guestDeviceTracker('slug');
+/** Guest reads: per device, per IP + store, per IP (QA-7). */
+const GUEST_READ = GUEST_READ_THROTTLE;
+const GUEST_QUOTE = GUEST_QUOTE_THROTTLE;
 
 @UseInterceptors(GuestContactInterceptor)
 @Controller()
@@ -54,36 +59,16 @@ export class OnlineOrderController {
 
   @Get('order-online/:slug/menu')
   @AllowAnonymous()
-  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.readBurst.ttl,
-      limit: GUEST_THROTTLE.readBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  // QA-7: per guest device, per IP + store, per IP (GUEST_THROTTLE).
+  @Throttle(GUEST_READ)
   async getOnlineMenu(@Param('slug') slug: string) {
     return this.onlineOrderService.getOnlineMenu(slug);
   }
 
   @Get('order-online/:slug/config')
   @AllowAnonymous()
-  // QA P0-2: per guest device, with a per-IP ceiling (GUEST_THROTTLE).
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.readBurst.ttl,
-      limit: GUEST_THROTTLE.readBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  // QA-7: per guest device, per IP + store, per IP (GUEST_THROTTLE).
+  @Throttle(GUEST_READ)
   async getOnlineConfig(@Param('slug') slug: string) {
     return this.onlineOrderService.getOnlineConfig(slug);
   }
@@ -142,17 +127,7 @@ export class OnlineOrderController {
   @AllowAnonymous()
   // Debounced at 300 ms by the client, so a few a second at most. Tighter
   // than a raw keystroke rate because a quote also checks a coupon code.
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.quoteBurst.ttl,
-      limit: GUEST_THROTTLE.quoteBurst.limit,
-      getTracker: perGuest,
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.readPerMinute.ttl,
-      limit: GUEST_THROTTLE.readPerMinute.limit,
-    },
-  })
+  @Throttle(GUEST_QUOTE)
   async quote(
     @Param('slug') slug: string,
     @Body() dto: OnlineQuoteDto,
@@ -164,15 +139,14 @@ export class OnlineOrderController {
   /**
    * CX5 (plan §12.2): can this pin get a delivery, for how much and when
    * (the address sheet's live check). Writes nothing; never echoes the pin.
-   * 5 / 2 s per guest device, 30 / min per IP.
+   * QA-7: a guest read (5 / 2 s per guest device, 600 / min per IP + store,
+   * 1,800 / min per IP); it was 30 / min per IP across every business, which
+   * refused guests on one Wi-Fi or carrier NAT.
    */
   @Post('public/business/:slug/delivery/check')
   @HttpCode(200)
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 5, getTracker: perGuest },
-    medium: { ttl: 60000, limit: 30 },
-  })
+  @Throttle(GUEST_READ)
   async checkDelivery(
     @Param('slug') slug: string,
     @Body() dto: DeliveryCheckDto,

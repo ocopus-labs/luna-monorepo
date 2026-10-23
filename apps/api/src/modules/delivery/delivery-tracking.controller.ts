@@ -17,7 +17,8 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   AllowAnonymous,
-  GUEST_THROTTLE,
+  RIDER_IP_CEILINGS,
+  TOKEN_TRACKER_THROTTLE,
   ipAndParamTracker,
 } from 'src/lib/common';
 import { DeliveryService } from './delivery.service';
@@ -40,10 +41,8 @@ export class DeliveryTrackingController {
 
   @Get('track/:token')
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 5 },
-    medium: { ttl: 60000, limit: 60 },
-  })
+  // QA-7: like every tracker, per IP + token with per-IP ceilings.
+  @Throttle(TOKEN_TRACKER_THROTTLE)
   async trackDelivery(@Param('token') token: string) {
     // CX1: the same guest-safe projection as `public/delivery/track/:token`
     // (no guest name, address or pin; rider number only while under way).
@@ -89,26 +88,20 @@ export class DeliveryPublicController {
 
   @Get('track/:token')
   @AllowAnonymous()
-  @Throttle({
-    short: {
-      ttl: GUEST_THROTTLE.trackBurst.ttl,
-      limit: GUEST_THROTTLE.trackBurst.limit,
-      getTracker: ipAndParamTracker('token'),
-    },
-    medium: {
-      ttl: GUEST_THROTTLE.trackPerMinute.ttl,
-      limit: GUEST_THROTTLE.trackPerMinute.limit,
-    },
-  })
+  @Throttle(TOKEN_TRACKER_THROTTLE)
   trackDelivery(@Param('token') token: string) {
     return this.deliveryService.trackDeliveryPublic(token.slice(0, 128));
   }
 }
 
-/** The rider page's reads and moves: per IP + link, with a per-IP ceiling. */
+/**
+ * The rider page's reads and moves: per IP + link, with per-IP ceilings
+ * sized for riders sharing a carrier NAT (QA-7; it was 120 / min per IP).
+ */
 const RIDER_THROTTLE = {
   short: { ttl: 2_000, limit: 10, getTracker: ipAndParamTracker('token') },
-  medium: { ttl: 60_000, limit: 120 },
+  medium: RIDER_IP_CEILINGS.medium,
+  long: RIDER_IP_CEILINGS.long,
 };
 
 /**
@@ -166,7 +159,8 @@ export class DeliveryRiderController {
   @HttpCode(200)
   @Throttle({
     short: { ttl: 10_000, limit: 1, getTracker: ipAndParamTracker('token') },
-    medium: { ttl: 60_000, limit: 120 },
+    medium: RIDER_IP_CEILINGS.medium,
+    long: RIDER_IP_CEILINGS.long,
   })
   @ApiOkResponse({ type: RiderLocationResultDto })
   location(

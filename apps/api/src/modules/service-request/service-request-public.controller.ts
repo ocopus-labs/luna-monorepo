@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { AllowAnonymous } from 'src/lib/common';
+import { AllowAnonymous, GUEST_POLL_THROTTLE } from 'src/lib/common';
 import { qrDeviceFromRequest } from 'src/lib/qr-abuse';
 import { ServiceRequestService } from './service-request.service';
 import {
@@ -45,10 +45,8 @@ export class ServiceRequestPublicController {
    */
   @Get()
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 10 },
-    medium: { ttl: 60000, limit: 240 },
-  })
+  // QA-7: per guest device (10 / 2 s), per IP + store, per IP.
+  @Throttle(GUEST_POLL_THROTTLE)
   @ApiOkResponse({ type: GuestServiceRequestsResponseDto })
   list(
     @Param('slug') slug: string,

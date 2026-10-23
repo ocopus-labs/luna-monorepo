@@ -1,7 +1,7 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { AllowAnonymous } from 'src/lib/common';
+import { AllowAnonymous, GUEST_READ_THROTTLE } from 'src/lib/common';
 import { BusinessPrivacyService } from './business-privacy.service';
 import { GuestPrivacyResponseDto } from './dto/guest-privacy.dto';
 
@@ -12,10 +12,8 @@ export class BusinessPrivacyController {
 
   @Get(':slug/privacy')
   @AllowAnonymous()
-  @Throttle({
-    short: { ttl: 2000, limit: 5 },
-    medium: { ttl: 60000, limit: 30 },
-  })
+  // QA-7: a guest read (per device, per IP + business, per IP).
+  @Throttle(GUEST_READ_THROTTLE)
   @ApiOkResponse({ type: GuestPrivacyResponseDto })
   async guestNotice(
     @Param('slug') slug: string,
