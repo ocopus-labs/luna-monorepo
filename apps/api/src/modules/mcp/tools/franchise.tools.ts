@@ -11,10 +11,7 @@ import {
   UpdateFranchiseUserDto,
   GRANTABLE_FRANCHISE_ROLES,
 } from 'src/modules/franchise/dto';
-import {
-  BUSINESS_PALETTES,
-  POS_DEFAULT_ORDER_TYPES,
-} from '@ocopus/domain';
+import { BUSINESS_PALETTES, POS_DEFAULT_ORDER_TYPES } from '@ocopus/domain';
 
 /** The `FranchiseSettingsDto` allowlist as a tool schema (B3); nothing else passes. */
 const franchiseSettingsSchema = z

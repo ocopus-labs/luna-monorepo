@@ -48,7 +48,6 @@ import {
   rolledSalesFigures,
   type AnalyticsRangeQuery,
   type CompareMode,
-  type Comparison,
   type InstantWindow,
   type SalesFigures,
 } from 'src/lib/reporting';
@@ -340,7 +339,7 @@ export class FranchiseService {
           description: dto.description,
           logo,
           // B3: the allowlisted keys only, never raw JSON.
-          settings: franchiseSettingsOf(dto.settings) as Prisma.InputJsonValue,
+          settings: franchiseSettingsOf(dto.settings),
           branding: dto.branding as Prisma.InputJsonValue | undefined,
         },
       });
@@ -440,9 +439,7 @@ export class FranchiseService {
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.settings !== undefined)
       // B3: the allowlisted keys only, never raw JSON.
-      updateData.settings = franchiseSettingsOf(
-        dto.settings,
-      ) as Prisma.InputJsonValue;
+      updateData.settings = franchiseSettingsOf(dto.settings);
     if (dto.branding !== undefined)
       updateData.branding = dto.branding as Prisma.InputJsonValue;
 
@@ -895,15 +892,15 @@ export class FranchiseService {
 
     const run = limitConcurrency(outletFanout());
     const [sales, orders, totalStaff] = await Promise.all([
-      money
-        ? Promise.all(
-            outlets.map((o) =>
-              run(() =>
-                this.outletSales(o, o.from, o.to, o.today, o.current.end),
-              ),
+      this.salesOf(
+        money,
+        outlets.map(
+          (o) => () =>
+            run(() =>
+              this.outletSales(o, o.from, o.to, o.today, o.current.end),
             ),
-          )
-        : Promise.resolve(null),
+        ),
+      ),
       this.ordersPlaced(outlets.map((o) => ({ id: o.id, ...o.current }))),
       this.prisma.franchiseUser.count({
         where: { franchiseId, status: 'active' },
@@ -929,9 +926,7 @@ export class FranchiseService {
       ? [...this.groupByCurrency(rows).entries()].map(([currency, group]) => ({
           currency,
           outlets: group.length,
-          sales: sumFigures(
-            group.flatMap((r) => (r.sales ? [r.sales] : [])),
-          ),
+          sales: sumFigures(group.flatMap((r) => (r.sales ? [r.sales] : []))),
         }))
       : [];
 
@@ -984,30 +979,30 @@ export class FranchiseService {
 
     const run = limitConcurrency(outletFanout());
     const [current, previous, ordersNow, ordersPrev] = await Promise.all([
-      money
-        ? Promise.all(
-            outlets.map((o) =>
-              run(() =>
-                this.outletSales(o, o.from, o.to, o.today, o.current.end),
+      this.salesOf(
+        money,
+        outlets.map(
+          (o) => () =>
+            run(() =>
+              this.outletSales(o, o.from, o.to, o.today, o.current.end),
+            ),
+        ),
+      ),
+      this.salesOf(
+        money,
+        outlets.map(
+          (o, i) => () =>
+            run(() =>
+              this.outletSales(
+                o,
+                cmps[i].previous.from,
+                cmps[i].previous.to,
+                o.today,
+                cmps[i].previous.end,
               ),
             ),
-          )
-        : Promise.resolve(null),
-      money
-        ? Promise.all(
-            outlets.map((o, i) =>
-              run(() =>
-                this.outletSales(
-                  o,
-                  cmps[i].previous.from,
-                  cmps[i].previous.to,
-                  o.today,
-                  cmps[i].previous.end,
-                ),
-              ),
-            ),
-          )
-        : Promise.resolve(null),
+        ),
+      ),
       this.ordersPlaced(outlets.map((o) => ({ id: o.id, ...o.current }))),
       this.ordersPlaced(
         outlets.map((o, i) => ({
@@ -1019,30 +1014,27 @@ export class FranchiseService {
     ]);
 
     const rows = outlets.map((o, i) => {
-      const cur = current?.[i] ? figuresDto(current[i]) : null;
-      const prev = previous?.[i] ? figuresDto(previous[i]) : null;
+      const curF = current?.[i];
+      const prevF = previous?.[i];
+      const cur = curF ? figuresDto(curF) : null;
+      const prev = prevF ? figuresDto(prevF) : null;
       const n = ordersNow.get(o.id) ?? 0;
-      return {
-        currency: o.currency,
-        row: {
-          businessId: o.id,
-          name: o.name,
-          timeZone: o.timeZone,
-          from: o.from,
-          to: o.to,
-          previousFrom: cmps[i].previous.from,
-          previousTo: cmps[i].previous.to,
-          orders: n,
-          ordersChange: changeOf(n, ordersPrev.get(o.id) ?? 0),
-          sales: cur,
-          change: cur && prev ? salesChange(cur, prev) : null,
-          sharePct: null,
-          rank: 0,
-          prev,
-        } as FranchiseCompareOutletDto & {
-          prev: FranchiseSalesFiguresDto | null;
-        },
+      const row: FranchiseCompareOutletDto = {
+        businessId: o.id,
+        name: o.name,
+        timeZone: o.timeZone,
+        from: o.from,
+        to: o.to,
+        previousFrom: cmps[i].previous.from,
+        previousTo: cmps[i].previous.to,
+        orders: n,
+        ordersChange: changeOf(n, ordersPrev.get(o.id) ?? 0),
+        sales: cur,
+        change: cur && prev ? salesChange(cur, prev) : null,
+        sharePct: null,
+        rank: 0,
       };
+      return { currency: o.currency, row, prev };
     });
 
     const groups = new Map<string, typeof rows>();
@@ -1052,40 +1044,40 @@ export class FranchiseService {
       else groups.set(r.currency, [r]);
     }
 
-    const currencies: FranchiseCompareCurrencyDto[] = [
-      ...groups.entries(),
-    ].map(([currency, group]) => {
-      const outletRows = group.map((g) => g.row);
-      const total = money
-        ? sumFigures(outletRows.flatMap((r) => (r.sales ? [r.sales] : [])))
-        : null;
-      const prevTotal = money
-        ? sumFigures(outletRows.flatMap((r) => (r.prev ? [r.prev] : [])))
-        : null;
-      for (const r of outletRows) {
-        r.sharePct =
-          total && r.sales && total.netSales > 0
-            ? D(r.sales.netSales)
-                .dividedBy(total.netSales)
-                .times(100)
-                .toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP)
-                .toNumber()
-            : null;
-      }
-      const ranked = [...outletRows].sort((a, b) =>
-        money
-          ? (b.sales?.netSales ?? 0) - (a.sales?.netSales ?? 0) ||
-            a.name.localeCompare(b.name)
-          : b.orders - a.orders || a.name.localeCompare(b.name),
-      );
-      ranked.forEach((r, i) => (r.rank = i + 1));
-      return {
-        currency,
-        sales: total,
-        change: total && prevTotal ? salesChange(total, prevTotal) : null,
-        outlets: ranked.map(({ prev: _prev, ...r }) => r),
-      };
-    });
+    const currencies: FranchiseCompareCurrencyDto[] = [...groups.entries()].map(
+      ([currency, group]) => {
+        const outletRows = group.map((g) => g.row);
+        const total = money
+          ? sumFigures(outletRows.flatMap((r) => (r.sales ? [r.sales] : [])))
+          : null;
+        const prevTotal = money
+          ? sumFigures(group.flatMap((g) => (g.prev ? [g.prev] : [])))
+          : null;
+        for (const r of outletRows) {
+          r.sharePct =
+            total && r.sales && total.netSales > 0
+              ? D(r.sales.netSales)
+                  .dividedBy(total.netSales)
+                  .times(100)
+                  .toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP)
+                  .toNumber()
+              : null;
+        }
+        const ranked = [...outletRows].sort((a, b) =>
+          money
+            ? (b.sales?.netSales ?? 0) - (a.sales?.netSales ?? 0) ||
+              a.name.localeCompare(b.name)
+            : b.orders - a.orders || a.name.localeCompare(b.name),
+        );
+        ranked.forEach((r, i) => (r.rank = i + 1));
+        return {
+          currency,
+          sales: total,
+          change: total && prevTotal ? salesChange(total, prevTotal) : null,
+          outlets: ranked,
+        };
+      },
+    );
 
     return {
       asOf: now.toISOString(),
@@ -1194,6 +1186,15 @@ export class FranchiseService {
     return new Map(rows.map((r) => [r.id, Number(r.orders)]));
   }
 
+  /** Every outlet's sales, or null (no queries) without revenue visibility. */
+  private async salesOf(
+    money: boolean,
+    tasks: Array<() => Promise<SalesFigures>>,
+  ): Promise<SalesFigures[] | null> {
+    if (!money) return null;
+    return Promise.all(tasks.map((t) => t()));
+  }
+
   private groupByCurrency<T extends { currency: string }>(
     rows: T[],
   ): Map<string, T[]> {
@@ -1267,7 +1268,10 @@ export class FranchiseService {
       FRANCHISE_ROLES.MEMBER,
     );
     const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 100);
-    const offset = Math.min(Math.max(Math.trunc(options.offset ?? 0), 0), 10_000);
+    const offset = Math.min(
+      Math.max(Math.trunc(options.offset ?? 0), 0),
+      10_000,
+    );
 
     const businesses = await this.prisma.restaurant.findMany({
       where: { franchiseId },
@@ -1331,7 +1335,6 @@ export class FranchiseService {
   async pushMenuToLocations(
     franchiseId: string,
     userId: string,
-    _locationIds?: string[],
   ): Promise<never> {
     await this.validateFranchiseAccess(
       userId,

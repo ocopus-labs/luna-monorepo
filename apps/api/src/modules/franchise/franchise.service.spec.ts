@@ -191,7 +191,7 @@ describe('FranchiseService.pushMenuToLocations', () => {
     });
 
     await expect(
-      service.pushMenuToLocations('f-1', 'u-owner', ['b-1']),
+      service.pushMenuToLocations('f-1', 'u-owner'),
     ).rejects.toMatchObject({
       status: 409,
       response: {

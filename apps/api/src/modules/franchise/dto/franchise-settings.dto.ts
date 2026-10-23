@@ -81,10 +81,10 @@ export function franchiseSettingsOf(
   input: FranchiseSettingsDto | Record<string, unknown> | null | undefined,
 ): Partial<FranchiseSettingsDto> {
   const out: Record<string, unknown> = {};
-  if (!input || typeof input !== 'object') return out;
+  if (!input || typeof input !== 'object') return {};
   const src = input as Record<string, unknown>;
   for (const key of FRANCHISE_SETTINGS_KEYS) {
     if (src[key] !== undefined) out[key] = src[key];
   }
-  return out as Partial<FranchiseSettingsDto>;
+  return out;
 }

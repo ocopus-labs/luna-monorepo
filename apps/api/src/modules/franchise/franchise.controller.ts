@@ -308,13 +308,10 @@ export class FranchiseController {
   @Post(':id/sync-menu')
   async syncMenu(
     @Param('id') id: string,
-    @Body() dto: SyncMenuDto,
+    // Still validated, so the route keeps its contract for F7; unused (B2).
+    @Body() _dto: SyncMenuDto,
     @Session() session: UserSession,
   ): Promise<never> {
-    return this.franchiseService.pushMenuToLocations(
-      id,
-      session.user.id,
-      dto.locationIds,
-    );
+    return this.franchiseService.pushMenuToLocations(id, session.user.id);
   }
 }
