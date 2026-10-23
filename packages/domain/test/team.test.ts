@@ -161,6 +161,7 @@ describe('clock in / out during feature grace (team-brief §3.1)', () => {
     businessStatus: 'active',
     enabledFeatures: ['team'],
     graceActive: true,
+    planFeatures: { attendance: true },
   });
 
   it('stays open: the routes are @AllowGraceWrites', () => {
@@ -169,6 +170,15 @@ describe('clock in / out during feature grace (team-brief §3.1)', () => {
         allowed: true,
       });
     }
+  });
+
+  it('clock in is refused on a plan without attendance (pricing v3 gate 3.7)', () => {
+    expect(
+      can(
+        { ...ctx('staff'), planFeatures: null },
+        { route: businessRoute('team/shifts/clock-in', 'POST'), write: true },
+      ),
+    ).toMatchObject({ allowed: false, reason: 'plan', feature: 'attendance' });
   });
 
   it('other team writes are read-only in grace', () => {
