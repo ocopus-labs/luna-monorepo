@@ -344,6 +344,39 @@ describe('BusinessController.getContext — response and 403 codes', () => {
     );
   });
 
+  it('gives the grant notice list (endingGrants) to owners only (pricing v3 P3)', async () => {
+    const ending = [
+      {
+        slug: 'reviews',
+        source: 'grandfather',
+        expiresAt: new Date('2027-01-22T00:00:00Z'),
+        createdAt: new Date('2026-10-24T00:00:00Z'),
+      },
+    ];
+    for (const [role, expected] of [
+      ['restaurant_owner', ending],
+      ['manager', []],
+      ['staff', []],
+    ] as const) {
+      const { controller, service } = makeWorld({
+        direct: [{ business: biz('a'), role }],
+      });
+      const real = await service.getBusinessContext('u-1', 'a-slug');
+      if (!real) throw new Error('no context');
+      jest.spyOn(service, 'getBusinessContext').mockResolvedValue({
+        ...real,
+        billing: {
+          ...real.billing,
+          grants: ['reviews'],
+          endingGrants: ending,
+        },
+      });
+      const res = await controller.getContext('a-slug', session(), {} as never);
+      expect(res.billing.endingGrants).toEqual(expected);
+      expect(res.billing.grants).toEqual(['reviews']);
+    }
+  });
+
   describe('?include=capabilities (perf PR 5)', () => {
     const SET = {
       version: 'v1:abc',

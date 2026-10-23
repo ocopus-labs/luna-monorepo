@@ -23,7 +23,7 @@ import { ProductFlagsService } from 'src/modules/product-analytics';
 import { requestDevice } from 'src/lib/auth/device-auth';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
-import { FEATURE_REGISTRY } from '@ocopus/domain';
+import { FEATURE_REGISTRY, isOwnerRole } from '@ocopus/domain';
 
 /** OpenAPI body for the single-field feature toggles (`@Body('featureKey')`). */
 const FEATURE_KEY_BODY = {
@@ -228,7 +228,11 @@ export class BusinessController {
         result.business,
       ) as unknown as BusinessContextResponseDto['business'],
       userRole: result.role,
-      billing: result.billing,
+      // Pricing v3 P3: the grant notice is the owners' (grandfather vs comp
+      // and dates); other members get the slugs in `grants` only.
+      billing: isOwnerRole(result.role)
+        ? result.billing
+        : { ...result.billing, endingGrants: [] },
       effectivePermissions: result.effectivePermissions,
       franchiseAccess: result.franchiseAccess,
       impersonation: await loadImpersonationState(

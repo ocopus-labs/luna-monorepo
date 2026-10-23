@@ -68,3 +68,52 @@ export function liveGrantsOf(
   }
   return { slugs, validUntil };
 }
+
+/** A live grant that ends: what the owner's in-app notice lists (P3). */
+export interface EndingGrant {
+  slug: string;
+  /** `grandfather` | `comp`. */
+  source: string;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
+/**
+ * The business's live grandfather and comp grants that end (tenant-scoped),
+ * soonest first. Add-ons end with their billing, so they aren't listed.
+ */
+export async function loadEndingGrants(
+  prisma: Partial<{
+    businessFeatureGrant: Pick<
+      Prisma.TransactionClient['businessFeatureGrant'],
+      'findMany'
+    >;
+  }>,
+  restaurantId: string,
+  now: Date,
+): Promise<EndingGrant[]> {
+  if (!prisma.businessFeatureGrant || !restaurantId) return [];
+  const rows = await prisma.businessFeatureGrant.findMany({
+    where: {
+      restaurantId,
+      endedAt: null,
+      source: { in: ['grandfather', 'comp'] },
+      expiresAt: { gt: now },
+    },
+    select: { slug: true, source: true, expiresAt: true, createdAt: true },
+    orderBy: [{ expiresAt: 'asc' }, { slug: 'asc' }],
+    take: 50,
+  });
+  return (rows ?? []).flatMap((r) =>
+    r.expiresAt
+      ? [
+          {
+            slug: r.slug,
+            source: r.source,
+            expiresAt: r.expiresAt,
+            createdAt: r.createdAt,
+          },
+        ]
+      : [],
+  );
+}

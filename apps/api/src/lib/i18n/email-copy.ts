@@ -7,7 +7,8 @@ import type { ServerLocale } from './locale';
  *
  * Not here on purpose (they stay English): the emailed receipt (a bill:
  * English, decision D1, like the printed one), platform billing notices and
- * invoices (Luna's tax documents to the owner; plan R6), privacy-request,
+ * invoices (Luna's tax documents to the owner; plan R6; the pricing v3
+ * grant notices, `grantNotice`, are translated), privacy-request,
  * retention, breach and sub-processor notices (legal text that needs a
  * professional translator first), and campaign emails (the owner's own
  * words).
@@ -64,7 +65,33 @@ export interface EmailCopy {
     fallbackPlan: string;
     fallbackFailed: string;
   };
+  /**
+   * Pricing v3 P3: a grandfather or comp grant starting (`start`), ending
+   * in 30 or 7 days, or ended (`t0`). `what` is the joined feature names or
+   * the plan name (`tier`).
+   */
+  grantNotice: (p: {
+    app: string;
+    business: string;
+    stage: GrantNoticeStage;
+    what: string;
+    tier: boolean;
+    until: string;
+    url: string;
+  }) => NoticeCopy;
+  /** The features a grandfather grant can name, in this language. */
+  grantFeatures: Record<string, string>;
+  /** "A, B and C". */
+  list: (items: string[]) => string;
 }
+
+/** When a grant notice goes out (see `GrantNoticeService`). */
+export type GrantNoticeStage = 'start' | 't30' | 't7' | 't0';
+
+const joinList = (and: string) => (items: string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
 
 const en: EmailCopy = {
   footer: (app, company, year) =>
@@ -144,6 +171,67 @@ const en: EmailCopy = {
     fallbackFailed:
       "We couldn't reach you on WhatsApp today, so this one came by email.",
   },
+  grantNotice: ({ app, business, stage, what, tier, until, url }) => {
+    const action = { label: 'Choose a plan', url };
+    if (stage === 'start') {
+      return tier
+        ? {
+            subject: `${business}: ${what} is free until ${until}`,
+            preheader: `Every ${what} feature, on us, until ${until}.`,
+            heading: `${what} is on us until ${until}`,
+            paragraphs: [
+              `Thanks for helping us build ${app}. ${business} has every ${what} feature free until ${until}.`,
+              'Nothing to do now. We will remind you 30 days and 7 days before it ends.',
+            ],
+            actions: [{ label: 'See your plan', url }],
+          }
+        : {
+            subject: `${business}: you keep ${what} until ${until}`,
+            preheader: `Our plans changed. You keep what you use until ${until}.`,
+            heading: `You keep ${what} until ${until}`,
+            paragraphs: [
+              `Our plans changed and ${what} is now part of a paid plan. ${business} already uses it, so it stays on free until ${until}.`,
+              'Choose a plan any time to keep it after that. We will remind you 30 days and 7 days before.',
+            ],
+            actions: [action],
+          };
+    }
+    if (stage === 't0') {
+      return {
+        subject: `${business}: ${what} has ended`,
+        preheader: 'Choose a plan to turn it back on. Your data is kept.',
+        heading: `${what} has ended`,
+        paragraphs: [
+          `The free period for ${what} at ${business} ended on ${until}.`,
+          'Your data is kept and nothing is deleted. Choose a plan to turn it back on.',
+        ],
+        actions: [action],
+      };
+    }
+    const days = stage === 't30' ? 30 : 7;
+    return {
+      subject: `${business}: ${what} ends on ${until}`,
+      preheader: `${days} days left. Choose a plan to keep it.`,
+      heading: `${what} ends on ${until}`,
+      paragraphs: [
+        `${business} has ${what} free until ${until}, ${days} days from now.`,
+        'Choose a plan to keep it. If you do not, your data stays and nothing is deleted.',
+      ],
+      actions: [action],
+    };
+  },
+  grantFeatures: {
+    devices: 'all your paired devices',
+    'online-ordering': 'online ordering',
+    'online-bookings': 'online bookings',
+    reviews: 'reviews',
+    'guest-page-themes': 'guest page themes',
+    attendance: 'attendance',
+    'lan-hub': 'the outlet hub',
+    'accounting-integrations': 'accounting integrations',
+    'inventory-automation': 'inventory automation',
+  },
+  list: joinList('and'),
 };
 
 const hi: EmailCopy = {
@@ -224,6 +312,68 @@ const hi: EmailCopy = {
     fallbackFailed:
       'आज हम आप तक WhatsApp पर नहीं पहुँच सके, इसलिए यह ईमेल से आया।',
   },
+  grantNotice: ({ app, business, stage, what, tier, until, url }) => {
+    const action = { label: 'प्लान चुनें', url };
+    if (stage === 'start') {
+      return tier
+        ? {
+            subject: `${business}: ${what} ${until} तक फ़्री है`,
+            preheader: `${what} की हर सुविधा ${until} तक हमारी ओर से।`,
+            heading: `${what} ${until} तक हमारी ओर से`,
+            paragraphs: [
+              `${app} बनाने में मदद के लिए धन्यवाद। ${business} को ${what} की हर सुविधा ${until} तक फ़्री मिलेगी।`,
+              'अभी कुछ करने की ज़रूरत नहीं। खत्म होने से 30 दिन और 7 दिन पहले हम याद दिलाएँगे।',
+            ],
+            actions: [{ label: 'अपना प्लान देखें', url }],
+          }
+        : {
+            subject: `${business}: ${what} ${until} तक आपके पास रहेगा`,
+            preheader: `हमारे प्लान बदले हैं। जो आप इस्तेमाल करते हैं वह ${until} तक चालू रहेगा।`,
+            heading: `${what} ${until} तक चालू रहेगा`,
+            paragraphs: [
+              `हमारे प्लान बदले हैं और ${what} अब एक पेड प्लान का हिस्सा है। ${business} इसे पहले से इस्तेमाल करता है, इसलिए यह ${until} तक फ़्री चालू रहेगा।`,
+              'उसके बाद भी रखने के लिए कभी भी प्लान चुनें। हम 30 दिन और 7 दिन पहले याद दिलाएँगे।',
+            ],
+            actions: [action],
+          };
+    }
+    if (stage === 't0') {
+      return {
+        subject: `${business}: ${what} खत्म हो गया`,
+        preheader:
+          'इसे फिर चालू करने के लिए प्लान चुनें। आपका डेटा सुरक्षित है।',
+        heading: `${what} खत्म हो गया`,
+        paragraphs: [
+          `${business} में ${what} की फ़्री अवधि ${until} को खत्म हो गई।`,
+          'आपका डेटा रखा गया है, कुछ भी हटाया नहीं गया। इसे फिर चालू करने के लिए प्लान चुनें।',
+        ],
+        actions: [action],
+      };
+    }
+    const days = stage === 't30' ? 30 : 7;
+    return {
+      subject: `${business}: ${what} ${until} को खत्म होगा`,
+      preheader: `${days} दिन बाकी। इसे रखने के लिए प्लान चुनें।`,
+      heading: `${what} ${until} को खत्म होगा`,
+      paragraphs: [
+        `${business} के पास ${what} ${until} तक फ़्री है, यानी ${days} दिन और।`,
+        'इसे रखने के लिए प्लान चुनें। न चुनें तो भी आपका डेटा रहेगा, कुछ भी हटाया नहीं जाएगा।',
+      ],
+      actions: [action],
+    };
+  },
+  grantFeatures: {
+    devices: 'आपके सभी जुड़े डिवाइस',
+    'online-ordering': 'ऑनलाइन ऑर्डरिंग',
+    'online-bookings': 'ऑनलाइन बुकिंग',
+    reviews: 'रिव्यू',
+    'guest-page-themes': 'गेस्ट पेज थीम',
+    attendance: 'हाज़िरी',
+    'lan-hub': 'आउटलेट हब',
+    'accounting-integrations': 'अकाउंटिंग इंटीग्रेशन',
+    'inventory-automation': 'इन्वेंटरी ऑटोमेशन',
+  },
+  list: joinList('और'),
 };
 
 const mr: EmailCopy = {
@@ -303,6 +453,68 @@ const mr: EmailCopy = {
     fallbackFailed:
       'आज आम्ही तुमच्यापर्यंत WhatsApp वर पोहोचू शकलो नाही, म्हणून हा ईमेलने आला.',
   },
+  grantNotice: ({ app, business, stage, what, tier, until, url }) => {
+    const action = { label: 'प्लॅन निवडा', url };
+    if (stage === 'start') {
+      return tier
+        ? {
+            subject: `${business}: ${what} ${until} पर्यंत मोफत`,
+            preheader: `${what} ची प्रत्येक सुविधा ${until} पर्यंत आमच्याकडून.`,
+            heading: `${what} ${until} पर्यंत आमच्याकडून`,
+            paragraphs: [
+              `${app} घडवण्यात मदत केल्याबद्दल धन्यवाद. ${business} ला ${what} ची प्रत्येक सुविधा ${until} पर्यंत मोफत मिळेल.`,
+              'आता काहीही करायची गरज नाही. संपण्याच्या 30 दिवस आणि 7 दिवस आधी आम्ही आठवण करून देऊ.',
+            ],
+            actions: [{ label: 'तुमचा प्लॅन पाहा', url }],
+          }
+        : {
+            subject: `${business}: ${what} ${until} पर्यंत तुमच्याकडे राहील`,
+            preheader: `आमचे प्लॅन बदलले आहेत. तुम्ही वापरता ते ${until} पर्यंत चालू राहील.`,
+            heading: `${what} ${until} पर्यंत चालू राहील`,
+            paragraphs: [
+              `आमचे प्लॅन बदलले आहेत आणि ${what} आता पेड प्लॅनचा भाग आहे. ${business} हे आधीपासून वापरतो, म्हणून ते ${until} पर्यंत मोफत चालू राहील.`,
+              'त्यानंतरही ठेवण्यासाठी कधीही प्लॅन निवडा. आम्ही 30 दिवस आणि 7 दिवस आधी आठवण करून देऊ.',
+            ],
+            actions: [action],
+          };
+    }
+    if (stage === 't0') {
+      return {
+        subject: `${business}: ${what} संपले`,
+        preheader:
+          'पुन्हा चालू करण्यासाठी प्लॅन निवडा. तुमचा डेटा सुरक्षित आहे.',
+        heading: `${what} संपले`,
+        paragraphs: [
+          `${business} मधील ${what} चा मोफत कालावधी ${until} रोजी संपला.`,
+          'तुमचा डेटा ठेवला आहे, काहीही हटवले नाही. पुन्हा चालू करण्यासाठी प्लॅन निवडा.',
+        ],
+        actions: [action],
+      };
+    }
+    const days = stage === 't30' ? 30 : 7;
+    return {
+      subject: `${business}: ${what} ${until} रोजी संपेल`,
+      preheader: `${days} दिवस बाकी. ठेवण्यासाठी प्लॅन निवडा.`,
+      heading: `${what} ${until} रोजी संपेल`,
+      paragraphs: [
+        `${business} कडे ${what} ${until} पर्यंत मोफत आहे, म्हणजे आणखी ${days} दिवस.`,
+        'ठेवण्यासाठी प्लॅन निवडा. नाही निवडले तरी तुमचा डेटा राहील, काहीही हटवले जाणार नाही.',
+      ],
+      actions: [action],
+    };
+  },
+  grantFeatures: {
+    devices: 'तुमची सर्व जोडलेली डिव्हाइस',
+    'online-ordering': 'ऑनलाइन ऑर्डरिंग',
+    'online-bookings': 'ऑनलाइन बुकिंग',
+    reviews: 'रिव्ह्यू',
+    'guest-page-themes': 'गेस्ट पेज थीम',
+    attendance: 'हजेरी',
+    'lan-hub': 'आउटलेट हब',
+    'accounting-integrations': 'अकाउंटिंग इंटिग्रेशन',
+    'inventory-automation': 'इन्व्हेंटरी ऑटोमेशन',
+  },
+  list: joinList('आणि'),
 };
 
 export const EMAIL_COPY: Readonly<Record<ServerLocale, EmailCopy>> = {
