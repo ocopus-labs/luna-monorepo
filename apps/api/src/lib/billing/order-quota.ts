@@ -44,7 +44,8 @@ export function orderQuotaHintOf(
     | 'pastDueEndsAt'
     | 'periodEnd'
     | 'pendingPlanEffectiveAt'
-  >,
+  > &
+    Partial<Pick<Entitlement, 'grantsValidUntil'>>,
   now: Date = new Date(),
 ): OrderQuotaHint {
   const boundaries = [
@@ -53,6 +54,8 @@ export function orderQuotaHintOf(
     entitlement.pastDueEndsAt,
     entitlement.periodEnd,
     entitlement.pendingPlanEffectiveAt,
+    // A grant ending can lower the limit (a `tier:` comp running out).
+    entitlement.grantsValidUntil,
   ]
     .map((d) => (d ? new Date(d).getTime() : NaN))
     .filter((t) => Number.isFinite(t) && t > now.getTime());

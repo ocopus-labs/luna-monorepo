@@ -11,6 +11,7 @@ import type { Cache } from 'cache-manager';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma, Subscription } from '@prisma/client';
 import {
+  featureGranted,
   getAvailableFeatures,
   getFeatureBySlug,
   getFeatureTypeConfig,
@@ -18,6 +19,7 @@ import {
   PLAN_FEATURE_SLUGS,
   TIER_ORDER,
   tierRank,
+  tierWithGrants,
   type FeatureTier,
 } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
@@ -35,6 +37,7 @@ import {
   GATEWAY_BILLED_WHERE,
   isDodoRow,
   conversionKeepsTrial,
+  loadLiveGrants,
 } from 'src/lib/billing';
 import { blindIndex } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
@@ -370,7 +373,11 @@ export class SubscriptionService implements OnModuleInit {
       },
     });
     if (!biz) return false;
-    if (!SubscriptionService.exceedsTier(biz, tier)) return false;
+    // A live grant keeps what it grants: a `tier:` grant raises the tier,
+    // a feature grant keeps its slug (pricing v3 §2.2).
+    const grants = (await loadLiveGrants(tx, restaurantId, now)).slugs;
+    const effective = tierWithGrants(tier, grants);
+    if (!SubscriptionService.exceedsTier(biz, effective, grants)) return false;
     if (biz.featureGraceExpiresAt && biz.featureGraceExpiresAt > now) {
       return false;
     }
@@ -397,13 +404,17 @@ export class SubscriptionService implements OnModuleInit {
    */
   static featuresWithinTier(
     biz: { type: string; enabledFeatures: string[] },
-    tier: FeatureTier,
+    tierIn: FeatureTier,
+    grants: readonly string[] = [],
   ): string[] {
+    // Pricing v3 §2.2: a `tier:` grant raises the tier, a feature grant keeps
+    // its slug (and is never a slot-limited pick).
+    const tier = tierWithGrants(tierIn, grants);
     const config = getFeatureTypeConfig(biz.type);
     const core = new Set(config.coreFeatures);
     const offered = new Set(config.availableFeatures);
     const available = new Set(
-      getAvailableFeatures(tier, biz.type).map((f) => f.slug),
+      getAvailableFeatures(tier, biz.type, grants).map((f) => f.slug),
     );
     for (const slug of offered) {
       if (getFeatureBySlug(slug)?.planDecides) available.add(slug);
@@ -419,7 +430,7 @@ export class SubscriptionService implements OnModuleInit {
         continue;
       }
       if (!available.has(slug)) continue;
-      if (FREE_PICK_SLUGS.includes(slug)) {
+      if (FREE_PICK_SLUGS.includes(slug) && !grants.includes(slug)) {
         if (picks >= slots) continue;
         picks++;
       }
@@ -431,9 +442,10 @@ export class SubscriptionService implements OnModuleInit {
   static exceedsTier(
     biz: { type: string; enabledFeatures: string[] },
     tier: FeatureTier,
+    grants: readonly string[] = [],
   ): boolean {
     return (
-      SubscriptionService.featuresWithinTier(biz, tier).length <
+      SubscriptionService.featuresWithinTier(biz, tier, grants).length <
       biz.enabledFeatures.length
     );
   }
@@ -558,8 +570,12 @@ export class SubscriptionService implements OnModuleInit {
     });
 
     for (const biz of expired) {
-      const { tier } = await resolveEntitlement(this.prisma, biz.id, now);
-      const kept = SubscriptionService.featuresWithinTier(biz, tier);
+      const { tier, grants } = await resolveEntitlement(
+        this.prisma,
+        biz.id,
+        now,
+      );
+      const kept = SubscriptionService.featuresWithinTier(biz, tier, grants);
       await this.prisma.restaurant.update({
         where: { id: biz.id },
         data: { enabledFeatures: kept, featureGraceExpiresAt: null },
@@ -576,6 +592,70 @@ export class SubscriptionService implements OnModuleInit {
       );
     }
     return expired.length;
+  }
+
+  /**
+   * Every 10 minutes (pricing v3 §2.2): a feature grant that has reached its
+   * end stops counting the moment it ends (`resolveEntitlement` filters on
+   * `expiresAt`); this marks it ended and, when the business now has
+   * features on that its plan doesn't grant, opens the usual read-only
+   * grace, after which `handleExpiredGracePeriods` switches them off. The
+   * short interval keeps the gap between the end and the grace (when those
+   * features answer FEATURE_NOT_IN_PLAN) small; the query is one indexed
+   * scan of unended, due rows.
+   */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  @CronLock('billing:feature-grant-expiry')
+  async handleExpiredGrants(now = new Date()): Promise<number> {
+    const due = await this.prisma.businessFeatureGrant.findMany({
+      where: { endedAt: null, expiresAt: { lte: now } },
+      select: { id: true, restaurantId: true },
+      orderBy: { expiresAt: 'asc' },
+      take: 500,
+    });
+    const businesses = [...new Set(due.map((g) => g.restaurantId))];
+    let ended = 0;
+    for (const restaurantId of businesses) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${restaurantId}`}))`;
+          const res = await tx.businessFeatureGrant.updateMany({
+            where: { restaurantId, endedAt: null, expiresAt: { lte: now } },
+            data: { endedAt: now, endReason: 'expired' },
+          });
+          ended += res.count;
+          await this.reopenGraceForGrantsInTx(tx, restaurantId, now);
+        });
+        await this.invalidateBusiness(restaurantId);
+      } catch (err) {
+        this.logger.error(
+          `Grant expiry for business ${restaurantId} failed: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      }
+    }
+    if (ended > 0) this.logger.log(`Ended ${ended} expired feature grants`);
+    return ended;
+  }
+
+  /**
+   * After a grant ended (expired or revoked): open the read-only grace when
+   * the business has features on that what's left no longer grants. Uses the
+   * subscription's own tier; `setFeatureGraceInTx` adds the remaining grants.
+   */
+  async reopenGraceForGrantsInTx(
+    tx: Tx,
+    restaurantId: string,
+    now: Date,
+  ): Promise<boolean> {
+    const { tier } = await resolveEntitlement(
+      {
+        subscription: tx.subscription,
+        subscriptionPlan: tx.subscriptionPlan,
+      },
+      restaurantId,
+      now,
+    );
+    return this.setFeatureGraceInTx(tx, restaurantId, tier, now);
   }
 
   // ── Ownership and GSTIN (§3.5, §3.6) ───────────────────────────────────
@@ -700,10 +780,10 @@ export class SubscriptionService implements OnModuleInit {
     feature: string,
   ): Promise<boolean> {
     const slug = LEGACY_PLAN_FEATURES[feature] ?? feature;
-    const def = getFeatureBySlug(slug);
-    if (!def) return false;
-    const { tier } = await this.getEntitlement(businessId);
-    return TIER_ORDER[tier] >= TIER_ORDER[def.minimumTier];
+    if (!getFeatureBySlug(slug)) return false;
+    const { tier, grants } = await this.getEntitlement(businessId);
+    // No `enabledFeatures`: a Free pick is not a plan feature here.
+    return featureGranted(tier, slug, undefined, grants);
   }
 
   /** Free plan row (throws when the plans haven't been seeded). */

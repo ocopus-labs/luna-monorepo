@@ -58,8 +58,10 @@ export class FeatureAccessGuard implements CanActivate {
     const restaurant = businessUser.restaurant as BusinessAccessState;
     const enabledFeatures: string[] = restaurant.enabledFeatures || [];
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
+    // Pricing v3 §2.2: per-business grants (grandfather / comp / add-on).
+    const grants: string[] = restaurant.grants ?? [];
     const granted = (slug: string) =>
-      featureGranted(tier, slug, enabledFeatures);
+      featureGranted(tier, slug, enabledFeatures, grants);
     // No toggle: the plan alone switches a plan-only feature on.
     const enabled = (slug: string) =>
       !!getFeatureBySlug(slug)?.planOnly || enabledFeatures.includes(slug);

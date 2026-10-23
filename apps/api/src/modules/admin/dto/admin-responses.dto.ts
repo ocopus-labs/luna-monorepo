@@ -407,6 +407,12 @@ export class AdminPlanDto {
   aiMessagesPerPeriod: number;
   /** Assistant messages for the whole trial. */
   aiTrialMessages: number;
+  /** Paired devices per business; -1 = unlimited (pricing v3, frozen, D22). */
+  maxDevices: number;
+  /** Campaign emails per business-local month; -1 = unlimited, 0 = none. */
+  campaignEmailsPerPeriod: number;
+  /** Message credits (paise) per month once the credit ledger ships. */
+  includedCreditsPaise: number;
   isPublic: boolean;
   sortOrder: number;
   /** active | archived */

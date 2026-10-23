@@ -9,5 +9,6 @@ export * from './billing-reconcile.service';
 export * from './billing-gateway';
 export * from './plan.service';
 export * from './usage-tracking.service';
+export * from './feature-grant.service';
 export * from './interfaces';
 export * from './dto';

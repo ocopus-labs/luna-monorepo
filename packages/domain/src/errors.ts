@@ -713,6 +713,22 @@ export const ERROR_CODES = {
     description:
       "An admin comp needs a plan and an end date in the future, at most a year away.",
   },
+  FEATURE_GRANT_INVALID: {
+    httpStatus: 400,
+    area: "billing",
+    description:
+      "A feature grant needs a registry slug or a paid tier (`tier:PRO`), a source (grandfather, comp, addon) and, unless it is an add-on, an end date in the future at most two years away. `details.field` names the field (pricing v3 §2.2).",
+  },
+  FEATURE_GRANT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "billing",
+    description: "No feature grant with that id on this business.",
+  },
+  FEATURE_GRANT_ENDED: {
+    httpStatus: 409,
+    area: "billing",
+    description: "The feature grant was already revoked or has expired.",
+  },
   USER_DELETE_BLOCKED: {
     httpStatus: 409,
     area: "account",

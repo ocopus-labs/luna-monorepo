@@ -95,8 +95,9 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
       plan.status === 'active' &&
       plan.isPublic &&
       monthly > 0,
-    maxLocations: limitOrNull(plan.maxLocations),
     maxTeamMembers: limitOrNull(plan.maxTeamMembers),
+    maxDevices: limitOrNull(plan.maxDevices),
+    campaignEmailsPerPeriod: limitOrNull(plan.campaignEmailsPerPeriod),
     maxOrdersPerMonth: limitOrNull(plan.maxOrdersPerMonth),
     aiMessagesPerPeriod: limitOrNull(plan.aiMessagesPerPeriod),
     aiTrialMessages: limitOrNull(plan.aiTrialMessages),

@@ -131,6 +131,7 @@ export class CapabilitiesService {
     const businessType = await this.businessType(businessId, state);
     const tier: FeatureTier = state.tier ?? 'FREE';
     const enabledFeatures = [...(state.enabledFeatures ?? [])];
+    const grants = [...(state.grants ?? [])].sort();
     const graceUntil = state.featureGraceExpiresAt
       ? new Date(state.featureGraceExpiresAt).getTime()
       : NaN;
@@ -144,7 +145,7 @@ export class CapabilitiesService {
       businessType,
       businessStatus: state.status ?? 'deleted',
       enabledFeatures,
-      planFeatures: planFeaturesForTier(tier, enabledFeatures),
+      planFeatures: planFeaturesForTier(tier, enabledFeatures, grants),
       graceActive: grace,
     };
     const contextHash = hash({
@@ -153,13 +154,14 @@ export class CapabilitiesService {
       status: ctx.businessStatus,
       features: [...enabledFeatures].sort(),
       tier,
+      grants,
       grace,
     });
     // Same key, same answer: the hash covers every input of the evaluation
-    // (planFeatures derives from tier + features).
+    // (planFeatures derives from tier + features + grants).
     let evaluated = this.evaluations.get(contextHash);
     if (!evaluated) {
-      evaluated = evaluateUiCapabilities(ctx, { tier });
+      evaluated = evaluateUiCapabilities(ctx, { tier, grants });
       this.evaluations.set(
         contextHash,
         evaluated,

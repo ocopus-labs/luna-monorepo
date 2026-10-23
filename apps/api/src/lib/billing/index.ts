@@ -10,3 +10,4 @@ export * from './platform-invoice';
 export * from './platform-seller';
 export * from './gateway-billed';
 export * from './rzp-billing';
+export * from './feature-grants';

@@ -223,6 +223,7 @@ describe('AdminController step-up gates', () => {
       stepUp as never,
       {} as never,
       maintenance as never,
+      {} as never,
     );
     return { c, stepUp, admin, maintenance };
   }

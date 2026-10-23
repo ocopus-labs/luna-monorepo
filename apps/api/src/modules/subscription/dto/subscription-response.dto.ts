@@ -72,10 +72,12 @@ export class SubscriptionPlanDto {
    * says upgrades open soon.
    */
   purchasable: boolean;
-  /** Deprecated (D6): there is no location limit; always ignored. */
-  maxLocations: number | null;
   /** Per business. null = unlimited, 0 = not included. */
   maxTeamMembers: number | null;
+  /** Paired devices per business (pricing v3). null = unlimited. */
+  maxDevices: number | null;
+  /** Campaign emails per business-local month. null = unlimited, 0 = none. */
+  campaignEmailsPerPeriod: number | null;
   /** Bills per business and business-local calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
   /**

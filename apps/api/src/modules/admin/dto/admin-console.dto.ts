@@ -77,6 +77,64 @@ export class AdminCompDto {
   until: Date;
 }
 
+// ── Feature grants (pricing v3 §2.2) ──────────────────────────────────────
+
+export class AdminCreateFeatureGrantDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
+  /**
+   * A registry feature slug (`attendance`) or a whole paid tier
+   * (`tier:PRO`: the tier and its limits while the grant lasts).
+   */
+  @IsString()
+  @MaxLength(80)
+  slug: string;
+
+  @IsIn(['grandfather', 'comp', 'addon'])
+  source: 'grandfather' | 'comp' | 'addon';
+
+  /**
+   * When the grant ends (future, at most two years away). Omit only for an
+   * `addon`, which ends with its billing.
+   */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  expiresAt?: Date;
+}
+
+export class AdminRevokeFeatureGrantDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+}
+
+export class AdminFeatureGrantDto {
+  id: string;
+  /** A registry slug or `tier:<TIER>`. */
+  slug: string;
+  /** grandfather | comp | addon */
+  source: string;
+  expiresAt: Date | null;
+  createdBy: string | null;
+  createdAt: Date;
+  endedAt: Date | null;
+  /** revoked | expired */
+  endReason: string | null;
+  /** Counts now: not ended and not past `expiresAt`. */
+  live: boolean;
+}
+
+export class AdminFeatureGrantListDto {
+  grants: AdminFeatureGrantDto[];
+}
+
 export class AdminBillingActionResultDto {
   /** What happened: `changed`, `scheduled`, `canceled`, `cancel_scheduled`, `trial_extended`, `comped`. */
   result: string;
@@ -241,6 +299,12 @@ export class CreatePlanVersionDto {
   @IsInt()
   @Min(-1)
   maxOrdersPerMonth?: number;
+
+  /** Paired devices per business (pricing v3); -1 = unlimited. */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  maxDevices?: number;
 
   @IsOptional()
   @IsString()

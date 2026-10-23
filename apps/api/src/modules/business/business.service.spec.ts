@@ -639,7 +639,7 @@ describe('BusinessService — business-context cache invalidation', () => {
 
     // v0 is the cold-store generation; the suffix is what makes the whole set
     // strandable in one write later.
-    expect(contextKeys()).toEqual(['biz-ctx:b2:user-1:acme:v0']);
+    expect(contextKeys()).toEqual(['biz-ctx:b3:user-1:acme:v0']);
   });
 
   it('serves the second call from cache without re-querying', async () => {
@@ -662,7 +662,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     // when the store cannot pattern-delete a per-user key.
     const beforeRefetch = prisma.restaurant.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
-    expect(contextKeys()).toContain('biz-ctx:b2:user-1:acme:v1');
+    expect(contextKeys()).toContain('biz-ctx:b3:user-1:acme:v1');
     expect(prisma.restaurant.findUnique.mock.calls.length).toBeGreaterThan(
       beforeRefetch,
     );
@@ -686,7 +686,7 @@ describe('BusinessService — business-context cache invalidation', () => {
 
     // A stale cache here would keep the route reachable after the backend had
     // already started refusing its endpoints.
-    expect(contextKeys()).toContain('biz-ctx:b2:user-1:acme:v1');
+    expect(contextKeys()).toContain('biz-ctx:b3:user-1:acme:v1');
   });
 
   it('busts the guard cache as well as the context cache', async () => {
@@ -695,7 +695,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     // `biz-features` is read by BusinessAccessGuard, `biz-ctx` by the frontend
     // route guard. Fixing only one is what produced the original split, where
     // the API accepted the feature and the page still redirected away from it.
-    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v2:biz-1');
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v3:biz-1');
     expect(cache.get('biz-ctx-ver:acme')).toBe(1);
   });
 
@@ -706,6 +706,6 @@ describe('BusinessService — business-context cache invalidation', () => {
     // The generation is per slug, so one business's toggle must not force every
     // other tenant to re-query.
     expect(cache.get('biz-ctx-ver:other-shop')).toBeUndefined();
-    expect(contextKeys()).toContain('biz-ctx:b2:user-1:other-shop:v0');
+    expect(contextKeys()).toContain('biz-ctx:b3:user-1:other-shop:v0');
   });
 });

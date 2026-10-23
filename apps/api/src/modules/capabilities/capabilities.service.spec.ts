@@ -25,6 +25,7 @@ function member(
   state: Partial<{
     enabledFeatures: string[];
     tier: string;
+    grants: string[];
     status: string;
     featureGraceExpiresAt: string | null;
   }> = {},
@@ -149,6 +150,25 @@ describe('CapabilitiesService (BE-TAURI-01)', () => {
       NOW,
     );
     expect(set.denied['inventory.list']).toBe('plan');
+  });
+
+  it('a feature grant opens what the tier alone would not (pricing v3 §2.2)', async () => {
+    const { service } = setup();
+    const state = { tier: 'FREE', enabledFeatures: ['pos', 'orders', 'menu', 'inventory'] };
+    const without = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', state),
+      NOW,
+    );
+    expect(without.allowed).not.toContain('inventory.list');
+    const granted = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', { ...state, grants: ['inventory'] }),
+      NOW,
+    );
+    expect(granted.allowed).toContain('inventory.list');
+    // The grants are part of the context hash.
+    expect(granted.version).not.toBe(without.version);
   });
 
   it('the version changes with the context and is stable otherwise', async () => {

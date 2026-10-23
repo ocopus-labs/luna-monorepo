@@ -919,7 +919,8 @@ export class BusinessService {
     // `enabledFeatures` rides along in this payload.
     const version = await this.contextCacheVersion(slug);
     // `b2`: the payload carries `billing` (per-business plan), not `subscription`.
-    const cacheKey = `biz-ctx:b2:${userId}:${slug}:v${version}`;
+    // `b3`: `billing` carries the feature grants (pricing v3 §2.2).
+    const cacheKey = `biz-ctx:b3:${userId}:${slug}:v${version}`;
     let base = await this.cacheManager.get<{
       business: Business;
       billing: BusinessPlanSummary;
@@ -948,6 +949,9 @@ export class BusinessService {
         pastDueEndsAt: entitlement.pastDueEndsAt,
         pendingPlanName: entitlement.pendingPlan?.displayName ?? null,
         pendingPlanEffectiveAt: entitlement.pendingPlanEffectiveAt,
+        grants: entitlement.grants,
+        grantedTier: entitlement.grantedTier,
+        grantsValidUntil: entitlement.grantsValidUntil,
         graceExpiresAt:
           business.featureGraceExpiresAt &&
           business.featureGraceExpiresAt > new Date()
@@ -1083,6 +1087,8 @@ export class BusinessService {
     return {
       planSlug: entitlement.plan.slug,
       tier: entitlement.tier as string,
+      // Pricing v3 §2.2: feature grants (a tier grant is already in `tier`).
+      grants: entitlement.grants,
     };
   }
 
@@ -1098,10 +1104,10 @@ export class BusinessService {
 
     if (!business) throw new NotFoundException('Business not found');
 
-    const { planSlug, tier } = await this.getBusinessTier(businessId);
+    const { planSlug, tier, grants } = await this.getBusinessTier(businessId);
     const typeConfig = getFeatureTypeConfig(business.type);
     const coreFeatures = typeConfig.coreFeatures;
-    const availableFeatures = getAvailableFeatures(tier, business.type);
+    const availableFeatures = getAvailableFeatures(tier, business.type, grants);
     // Slots are the Free plan's module picks (plans v2): only `freePick`
     // features count, and only on FREE. Paid plans have no slot limit.
     const free = tierRank(tier) === 0;
@@ -1134,6 +1140,8 @@ export class BusinessService {
       extraSlotsUsed: enabledExtras.length,
       extraSlotsRemaining: Math.max(0, extraSlots - enabledExtras.length),
       tier,
+      // Pricing v3 §2.2: feature grants (a tier grant is already in `tier`).
+      grants,
       businessType: business.type,
     };
   }
@@ -1145,10 +1153,10 @@ export class BusinessService {
    * Every change is audit-logged, and every refusal carries a code.
    */
   async enableFeature(businessId: string, userId: string, featureSlug: string) {
-    const { tier } = await this.getBusinessTier(businessId);
+    const { tier, grants } = await this.getBusinessTier(businessId);
     const result = await this.prisma.$transaction(async (tx) => {
       const business = await this.lockFeatureRow(tx, businessId);
-      const toEnable = this.planEnable(business, featureSlug, tier);
+      const toEnable = this.planEnable(business, featureSlug, tier, grants);
       const enabledFeatures = [...business.enabledFeatures, ...toEnable];
       await tx.restaurant.update({
         where: { id: businessId },
@@ -1237,7 +1245,7 @@ export class BusinessService {
         details: { reason: 'same_feature' },
       });
     }
-    const { tier } = await this.getBusinessTier(businessId);
+    const { tier, grants } = await this.getBusinessTier(businessId);
     const result = await this.prisma.$transaction(async (tx) => {
       const business = await this.lockFeatureRow(tx, businessId);
       const core = getFeatureTypeConfig(business.type).coreFeatures;
@@ -1263,6 +1271,7 @@ export class BusinessService {
         { ...business, enabledFeatures: remaining },
         enableSlug,
         tier,
+        grants,
       );
       const enabledFeatures = [...remaining, ...toEnable];
       await tx.restaurant.update({
@@ -1318,6 +1327,7 @@ export class BusinessService {
     business: { enabledFeatures: string[]; type: string },
     featureSlug: string,
     tier: string,
+    grants: readonly string[] = [],
   ): string[] {
     if (!isValidFeature(featureSlug)) {
       throw new BadRequestException({
@@ -1353,7 +1363,11 @@ export class BusinessService {
     const free = tierRank(tier) === 0;
     for (const slug of toEnable) {
       const f = getFeatureBySlug(slug);
-      if (!tierAtLeast(tier, f.minimumTier) && !(free && f.freePick)) {
+      if (
+        !tierAtLeast(tier, f.minimumTier) &&
+        !(free && f.freePick) &&
+        !grants.includes(slug)
+      ) {
         throw new ForbiddenException({
           code: 'PLAN_FEATURE_REQUIRED',
           message: `Feature "${f.labels.default}" requires ${f.minimumTier} plan`,

@@ -12,6 +12,7 @@ import { BillingNoticeService } from './billing-notice.service';
 import { BillingReconcileService } from './billing-reconcile.service';
 import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
+import { FeatureGrantService } from './feature-grant.service';
 import { DodoService } from './dodo/dodo.service';
 import { DodoOrderSettlement } from './dodo/dodo-order-settlement';
 import { DodoWebhookController } from './dodo/dodo-webhook.controller';
@@ -48,6 +49,7 @@ import {
     BillingReconcileService,
     PlanService,
     UsageTrackingService,
+    FeatureGrantService,
     DodoService,
     DodoOrderSettlement,
     DodoWebhookRetryService,
@@ -110,6 +112,7 @@ import {
     BillingReconcileService,
     PlanService,
     UsageTrackingService,
+    FeatureGrantService,
     DodoService,
     BILLING_GATEWAY,
     RZP_BILLING_GATEWAY,

@@ -94,6 +94,7 @@ model Restaurant {
   usageRecords            UsageRecord[]
   subscriptions           Subscription[]
   trialGrants             TrialGrant[]
+  featureGrants           BusinessFeatureGrant[]
   subscriptionPayments    SubscriptionPayment[]
   platformInvoices        PlatformInvoice[]
   subscriptionMrrEvents   SubscriptionMrrEvent[]
@@ -2951,11 +2952,22 @@ model SubscriptionPlan {
   rzpPlanOriginMonthly String? @map("rzp_plan_origin_monthly")
   rzpPlanOriginYearly  String? @map("rzp_plan_origin_yearly")
 
-  // Per-business limits (-1 = unlimited). maxLocations is deprecated (D6):
-  // read by nothing, kept one release.
-  maxLocations      Int @map("max_locations")
+  // Per-business limits (-1 = unlimited).
+  /// DEPRECATED (D6, pricing v3 P2): read and written by nothing. Kept only
+  /// because the dev DB takes additive DDL; drop `max_locations` later.
+  maxLocations      Int @default(-1) @map("max_locations")
   maxTeamMembers    Int @map("max_team_members")
   maxOrdersPerMonth Int @map("max_orders_per_month")
+  /// Registered (paired, not revoked) shared devices per business; -1 =
+  /// unlimited (pricing v3: Free 1, Starter 3, Growth and up unlimited).
+  /// Frozen on a plan with subscribers like the other limits (D22).
+  maxDevices              Int @default(-1) @map("max_devices")
+  /// Campaign emails per business-local month; -1 = unlimited, 0 = none.
+  /// A planning number, not frozen (like `aiMessagesPerPeriod`).
+  campaignEmailsPerPeriod Int @default(0) @map("campaign_emails_per_period")
+  /// Message credits (paise) granted each month once the credit ledger
+  /// ships (pricing v3 §6). A planning number, not frozen.
+  includedCreditsPaise    Int @default(0) @map("included_credits_paise")
 
   /// Assistant messages per business per allowance period (BE-AI-05, brief
   /// §7.3, D6): one user turn = one message; -1 = unlimited, 0 = none. The
@@ -3137,6 +3149,41 @@ model TrialGrant {
 
   @@index([restaurantId])
   @@map("trial_grants")
+}
+
+/// Per-business feature grants on top of the plan (pricing v3 §2.2):
+/// grandfathering, comps and (later) add-ons. `slug` is either a registry
+/// feature slug (`attendance`) or a whole tier, `tier:<TIER>` (`tier:PRO`
+/// = "Pro for six months"): a tier grant raises the business's resolved
+/// tier, plan limits included, while it lasts (`resolveEntitlement`).
+/// Live = `ended_at IS NULL AND (expires_at IS NULL OR expires_at > now)`.
+/// One row per (business, slug, source): granting again revives the row.
+model BusinessFeatureGrant {
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  /// A registry slug, or `tier:STARTER|GROWTH|PRO|ENTERPRISE`.
+  slug         String
+  /// `grandfather` | `comp` | `addon` (`FEATURE_GRANT_SOURCES`).
+  source       String
+  /// Null = no end date.
+  expiresAt    DateTime? @map("expires_at")
+  /// Platform admin (or job marker) that created the grant; no FK.
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  /// Set when the grant stopped counting: revoked, or its expiry processed
+  /// by the grant-expiry job (which then opens the read-only grace).
+  endedAt      DateTime? @map("ended_at")
+  /// `revoked` | `expired`.
+  endReason    String?   @map("end_reason")
+  endedBy      String?   @map("ended_by")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, slug, source])
+  @@index([restaurantId])
+  @@index([expiresAt])
+  @@map("business_feature_grants")
 }
 
 /// Mirror of Dodo payments for business subscriptions: invoices and collected
