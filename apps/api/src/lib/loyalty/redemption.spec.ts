@@ -494,7 +494,9 @@ describe('loyaltyRefundFraction (QA-8 P3-1)', () => {
   });
 
   it('reads the fee and its GST from the pricing', () => {
-    expect(deliveryFeeShare({ deliveryFee: 40, deliveryFeeTax: 7.2 })).toBe(47.2);
+    expect(deliveryFeeShare({ deliveryFee: 40, deliveryFeeTax: 7.2 })).toBe(
+      47.2,
+    );
     expect(deliveryFeeShare({ deliveryFee: 40 })).toBe(40);
     expect(deliveryFeeShare({})).toBe(0);
     expect(deliveryFeeShare({ deliveryFee: 0, deliveryFeeTax: 3 })).toBe(0);

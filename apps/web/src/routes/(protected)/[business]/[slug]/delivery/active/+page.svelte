@@ -357,58 +357,67 @@
       {/if}
     {:else}
       <div class={cn('flex min-h-0 gap-4', !(activeCount > 0 || columns.done.length > 0) && 'hidden')}>
-        <div class="relative min-w-0 flex-1">
-          <div
-            bind:this={columnsEl}
-            class="grid snap-x snap-mandatory auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2"
-            data-testid="delivery-columns"
-          >
-            {#each stages as s (s)}
-              {@const list = columns[s]}
-              <section class="flex min-w-0 snap-start flex-col gap-3" aria-labelledby="col-{s}" data-stage={s}>
-                <h2 id="col-{s}" class="flex items-baseline gap-2 border-b pb-2 text-[0.9375rem] font-semibold text-foreground">
-                  {stageLabel(s)}
-                  <span class="text-[0.8125rem] font-normal text-muted-foreground tabular-nums">{list.length}</span>
-                  {#if s === 'done'}<span class="ml-auto text-[0.75rem] font-normal text-muted-foreground">{m.dlv_column_done_hint()}</span>{/if}
-                </h2>
-                <ul class="flex flex-col gap-3">
-                  {#each list as item (item.id)}
-                    <li>{@render ticket(item)}</li>
-                  {:else}
-                    <li class="text-[0.875rem] text-muted-foreground">{m.dlv_column_none()}</li>
-                  {/each}
-                </ul>
-              </section>
-            {/each}
+        <div class="min-w-0 flex-1">
+          {#if canLeft || canRight}
+            <!-- Above the columns, so they never cover a stage heading. -->
+            <div class="mb-2 flex justify-end gap-2">
+              <IconButton
+                icon="chevron-left"
+                label={m.dlv_board_scroll_prev()}
+                variant="outline"
+                class="rounded-full"
+                disabled={!canLeft}
+                data-testid="delivery-columns-prev"
+                onclick={() => scrollColumns(-1)}
+              />
+              <IconButton
+                icon="chevron-right"
+                label={m.dlv_board_scroll_next()}
+                variant="outline"
+                class="rounded-full"
+                disabled={!canRight}
+                data-testid="delivery-columns-next"
+                onclick={() => scrollColumns(1)}
+              />
+            </div>
+          {/if}
+          <div class="relative">
+            <div
+              bind:this={columnsEl}
+              class="grid snap-x snap-mandatory auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2"
+              data-testid="delivery-columns"
+            >
+              {#each stages as s (s)}
+                {@const list = columns[s]}
+                <section class="flex min-w-0 snap-start flex-col gap-3" aria-labelledby="col-{s}" data-stage={s}>
+                  <h2 id="col-{s}" class="flex items-baseline gap-2 border-b pb-2 text-[0.9375rem] font-semibold text-foreground">
+                    {stageLabel(s)}
+                    <span class="text-[0.8125rem] font-normal text-muted-foreground tabular-nums">{list.length}</span>
+                    {#if s === 'done'}<span class="ml-auto text-[0.75rem] font-normal text-muted-foreground">{m.dlv_column_done_hint()}</span>{/if}
+                  </h2>
+                  <ul class="flex flex-col gap-3">
+                    {#each list as item (item.id)}
+                      <li>{@render ticket(item)}</li>
+                    {:else}
+                      <li class="text-[0.875rem] text-muted-foreground">{m.dlv_column_none()}</li>
+                    {/each}
+                  </ul>
+                </section>
+              {/each}
+            </div>
+            {#if canLeft}
+              <div
+                class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-linear-to-r from-background to-transparent"
+                aria-hidden="true"
+              ></div>
+            {/if}
+            {#if canRight}
+              <div
+                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-l from-background to-transparent"
+                aria-hidden="true"
+              ></div>
+            {/if}
           </div>
-          {#if canLeft}
-            <div
-              class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-background to-transparent"
-              aria-hidden="true"
-            ></div>
-            <IconButton
-              icon="chevron-left"
-              label={m.dlv_board_scroll_prev()}
-              variant="outline"
-              class="absolute top-0 left-0 rounded-full bg-background shadow-sm"
-              data-testid="delivery-columns-prev"
-              onclick={() => scrollColumns(-1)}
-            />
-          {/if}
-          {#if canRight}
-            <div
-              class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-background to-transparent"
-              aria-hidden="true"
-            ></div>
-            <IconButton
-              icon="chevron-right"
-              label={m.dlv_board_scroll_next()}
-              variant="outline"
-              class="absolute top-0 right-0 rounded-full bg-background shadow-sm"
-              data-testid="delivery-columns-next"
-              onclick={() => scrollColumns(1)}
-            />
-          {/if}
         </div>
 
         {#if docked && selected}

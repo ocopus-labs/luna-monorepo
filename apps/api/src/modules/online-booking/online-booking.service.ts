@@ -740,8 +740,8 @@ export class OnlineBookingService {
    */
   private static icsLocation(business: PublicBusiness): string {
     const settings = (business.settings ?? {}) as { storefront?: unknown };
-    const visible =
-      resolveStorefrontSettings(settings.storefront).contactVisibility.address;
+    const visible = resolveStorefrontSettings(settings.storefront)
+      .contactVisibility.address;
     const line = visible ? storefrontAddressLine(business.address) : null;
     return line ? `${business.name}, ${line}` : business.name;
   }

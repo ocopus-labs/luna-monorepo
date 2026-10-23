@@ -623,9 +623,11 @@ describe('public text and names (QA-8 P2-3)', () => {
       {},
       NOW,
     );
-    expect(a.prisma.businessReview.update.mock.calls[0][0].data).toMatchObject(
-      { hiddenAt: null, hiddenReason: null, hiddenBy: null },
-    );
+    expect(a.prisma.businessReview.update.mock.calls[0][0].data).toMatchObject({
+      hiddenAt: null,
+      hiddenReason: null,
+      hiddenBy: null,
+    });
     const b = setup({
       existing: { ...held, hiddenBy: 'owner-1', hiddenReason: 'spam' },
     });
@@ -694,17 +696,19 @@ describe('public summary after hide / unhide (QA-8 P3-10)', () => {
     prisma.businessReview.groupBy.mockResolvedValue([
       { rating: 1, _count: { _all: 1 } },
     ]);
-    expect((await service.publicList('apla-adda', {})).summary).toMatchObject(
-      { average: 1, count: 1 },
-    );
+    expect((await service.publicList('apla-adda', {})).summary).toMatchObject({
+      average: 1,
+      count: 1,
+    });
     // The owner un-hides the 5-star: the next read counts it at once.
     prisma.businessReview.groupBy.mockResolvedValue([
       { rating: 1, _count: { _all: 1 } },
       { rating: 5, _count: { _all: 1 } },
     ]);
-    expect((await service.publicList('apla-adda', {})).summary).toMatchObject(
-      { average: 3, count: 2 },
-    );
+    expect((await service.publicList('apla-adda', {})).summary).toMatchObject({
+      average: 3,
+      count: 2,
+    });
     expect(prisma.businessReview.aggregate).not.toHaveBeenCalled();
   });
 });
@@ -1317,13 +1321,28 @@ describe('platform restore', () => {
       },
     ]);
     prisma.businessReview.findMany.mockResolvedValue([
-      { id: 'rev-1', restaurantId: 'r-1', rating: 5, hiddenAt: null, text: 'Lovely' },
-      { id: 'rev-other-tenant', restaurantId: 'r-2', rating: 1, hiddenAt: null, text: 'x' },
+      {
+        id: 'rev-1',
+        restaurantId: 'r-1',
+        rating: 5,
+        hiddenAt: null,
+        text: 'Lovely',
+      },
+      {
+        id: 'rev-other-tenant',
+        restaurantId: 'r-2',
+        rating: 1,
+        hiddenAt: null,
+        text: 'x',
+      },
     ]);
     prisma.restaurant.findMany = jest
       .fn()
       .mockResolvedValue([{ id: 'r-1', name: 'A', slug: 'a', logo: null }]);
-    const res = await service.adminRestoredByBusiness({ businessId: 'r-1' }, NOW);
+    const res = await service.adminRestoredByBusiness(
+      { businessId: 'r-1' },
+      NOW,
+    );
     expect(prisma.auditLog.findMany.mock.calls[0][0].where).toMatchObject({
       action: 'review.unhidden',
       restaurantId: 'r-1',

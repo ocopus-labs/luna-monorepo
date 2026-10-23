@@ -1103,7 +1103,12 @@ describe('point reversal on cancel / refund', () => {
 
   it('QA-8 P3-1: a delivery-fee-only refund reverses no food points; the rest still reverses in full', async () => {
     const { db, service } = await earned({
-      pricing: { subtotal: 600, discountAmount: 0, deliveryFee: 40, total: 640 },
+      pricing: {
+        subtotal: 600,
+        discountAmount: 0,
+        deliveryFee: 40,
+        total: 640,
+      },
     });
     expect(account(db).points).toBe(600);
 
