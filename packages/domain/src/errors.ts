@@ -388,6 +388,12 @@ export const ERROR_CODES = {
     area: "franchise",
     description: "The franchise is not active.",
   },
+  FEATURE_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "The feature is switched off until it is rebuilt (franchise menu and settings pushes until the central-menu PR F7). `details.feature` names it.",
+  },
 
   // ── Platform billing (per business, platform-admin brief §12.1) ──────
   ALREADY_SUBSCRIBED: {

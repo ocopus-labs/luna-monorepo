@@ -4238,6 +4238,7 @@
   "err_feature_not_in_plan": "Your plan doesn't include this feature. Upgrade the plan to use it.",
   "err_feature_slots_exhausted": "Your plan has no free feature slots left. Turn another feature off or upgrade the plan.",
   "err_feature_swap_invalid": "Pick two different extra features: one to turn on and one to turn off.",
+  "err_feature_unavailable": "This isn't available yet. Brand menu and settings pushes are coming soon.",
   "err_feature_unavailable_for_type": "This feature isn't offered for this type of business.",
   "err_feature_unknown": "That feature doesn't exist.",
   "err_finance_range_invalid": "Pick a date range of up to one year, with the start before the end.",

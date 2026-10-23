@@ -1,0 +1,150 @@
+/**
+ * Response shapes of the franchise analytics, compare and activity reads
+ * (franchise-plan B4/B5). Money is per outlet in that outlet's currency, and
+ * totals are per currency: nothing is ever summed across currencies. Money
+ * fields are null (and `money` false) for a role without revenue visibility.
+ */
+
+/** Sales on the one definition (`lib/reporting`), rounded to the paisa. */
+export class FranchiseSalesFiguresDto {
+  /** Gross − refunds. */
+  netSales: number;
+  /** Σ invoice value. */
+  grossSales: number;
+  /** Σ credit-note value (refunds in the window). */
+  refunds: number;
+  /** Tax, net of credit notes. */
+  tax: number;
+  /** Invoices in the window. */
+  bills: number;
+  /** Credit notes in the window. */
+  creditNotes: number;
+  /** Gross ÷ bills; null with no bills. */
+  averageBill: number | null;
+}
+
+export class FranchiseExcludedDto {
+  /** Invoices and credit notes in another currency than the outlet's. */
+  count: number;
+  currencies: string[];
+}
+
+export class FranchiseOutletAnalyticsDto {
+  businessId: string;
+  name: string;
+  currency: string;
+  timeZone: string;
+  /** The range on this outlet's own clock, `YYYY-MM-DD` inclusive. */
+  from: string;
+  to: string;
+  /** Orders placed (not cancelled) in the range: a count, always shown. */
+  orders: number;
+  /** Null without revenue visibility. */
+  sales: FranchiseSalesFiguresDto | null;
+  excluded: FranchiseExcludedDto | null;
+}
+
+export class FranchiseCurrencyTotalDto {
+  currency: string;
+  /** Outlets that bill in this currency. */
+  outlets: number;
+  sales: FranchiseSalesFiguresDto;
+}
+
+export class FranchiseAnalyticsDto {
+  asOf: string;
+  /** Whether the caller's franchise role sees revenue. */
+  money: boolean;
+  totalLocations: number;
+  totalStaff: number;
+  /** Σ orders placed across outlets (a count: safe to add). */
+  totalOrders: number;
+  /** One row per currency; empty without revenue visibility. */
+  byCurrency: FranchiseCurrencyTotalDto[];
+  outlets: FranchiseOutletAnalyticsDto[];
+}
+
+export class FranchiseAnalyticsResponseDto {
+  analytics: FranchiseAnalyticsDto;
+}
+
+export class FranchiseChangeDto {
+  previous: number;
+  change: number;
+  /** One decimal; null when the base is 0 ("new"). */
+  changePct: number | null;
+}
+
+export class FranchiseSalesChangeDto {
+  netSales: FranchiseChangeDto;
+  grossSales: FranchiseChangeDto;
+  refunds: FranchiseChangeDto;
+  bills: FranchiseChangeDto;
+  /** Null when either side has no bills. */
+  averageBill: FranchiseChangeDto | null;
+}
+
+export class FranchiseCompareOutletDto {
+  businessId: string;
+  name: string;
+  timeZone: string;
+  from: string;
+  to: string;
+  /** The comparison window on this outlet's clock. */
+  previousFrom: string;
+  previousTo: string;
+  orders: number;
+  ordersChange: FranchiseChangeDto;
+  sales: FranchiseSalesFiguresDto | null;
+  change: FranchiseSalesChangeDto | null;
+  /** Share of this currency's net sales, one decimal; null without money or with no sales. */
+  sharePct: number | null;
+  /** 1 = highest net sales in its currency (orders without money). */
+  rank: number;
+}
+
+export class FranchiseCompareCurrencyDto {
+  currency: string;
+  /** Null without revenue visibility. */
+  sales: FranchiseSalesFiguresDto | null;
+  change: FranchiseSalesChangeDto | null;
+  outlets: FranchiseCompareOutletDto[];
+}
+
+export class FranchiseCompareDto {
+  asOf: string;
+  money: boolean;
+  /** `same_weekday`, `previous_week` or `previous_period` (lib/reporting). */
+  mode: 'same_weekday' | 'previous_week' | 'previous_period';
+  /** True when the range is still open and both sides stop at now's time of day. */
+  partial: boolean;
+  currencies: FranchiseCompareCurrencyDto[];
+}
+
+export class FranchiseCompareResponseDto {
+  comparison: FranchiseCompareDto;
+}
+
+export class FranchiseAuditActorDto {
+  id: string;
+  name: string | null;
+}
+
+/** One activity row: an allowlist of fields, never `details`, IPs or emails. */
+export class FranchiseAuditEntryDto {
+  id: string;
+  createdAt: string;
+  businessId: string;
+  businessName: string;
+  action: string;
+  resource: string;
+  resourceId: string | null;
+  actor: FranchiseAuditActorDto | null;
+}
+
+export class FranchiseAuditTrailResponseDto {
+  logs: FranchiseAuditEntryDto[];
+  total: number;
+  limit: number;
+  offset: number;
+}

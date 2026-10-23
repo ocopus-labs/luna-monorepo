@@ -80,6 +80,7 @@ const makeService = (membership: { role: Role } | null) => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     $executeRaw: jest.fn().mockResolvedValue(1),
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
   };
   // Interactive form runs the callback on the same client (the menu sync).
@@ -184,108 +185,24 @@ describe('FranchiseService.pushMenuToLocations', () => {
     },
   );
 
-  it('allows the franchise owner', async () => {
-    const { service } = makeService({ role: 'franchise_owner' });
-
-    await expect(
-      service.pushMenuToLocations('f-1', 'u-owner'),
-    ).resolves.toEqual(expect.objectContaining({ synced: 1 }));
-  });
-
-  it('re-scopes caller-supplied locationIds by franchiseId', async () => {
-    const { service, prisma } = makeService({ role: 'franchise_owner' });
-
-    // A caller passing a business belonging to someone else's franchise must
-    // not be able to reach it — the franchiseId filter has to survive.
-    await service.pushMenuToLocations('f-1', 'u-owner', ['b-1', 'b-other']);
-
-    expect(prisma.restaurant.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          franchiseId: 'f-1',
-          id: { in: ['b-1', 'b-other'] },
-        }),
-      }),
-    );
-  });
-
-  it('writes every location in one transaction', async () => {
-    const { service, prisma } = makeService({ role: 'franchise_owner' });
-    prisma.restaurant.findMany.mockResolvedValue([
-      { id: 'b-1' },
-      { id: 'b-2' },
-    ]);
-
-    await service.pushMenuToLocations('f-1', 'u-owner');
-
-    // A mid-sync failure must not leave the franchise half-updated.
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.menuItem.updateMany).toHaveBeenCalledTimes(2);
-  });
-
-  it('bumps each location menu revision and signals catalog:changed (BE-READ-02)', async () => {
+  it('answers 409 FEATURE_UNAVAILABLE to the owner and writes nothing (B2, until F7)', async () => {
     const { service, prisma, eventEmitter } = makeService({
       role: 'franchise_owner',
     });
-    prisma.restaurant.findMany.mockResolvedValue([{ id: 'b-1' }]);
-    prisma.menuItem.findMany.mockResolvedValue([
-      { id: 'm-1', restaurantId: 'b-1', revision: 12 },
-    ]);
 
-    await service.pushMenuToLocations('f-1', 'u-owner');
-
-    expect(prisma.menuItem.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { restaurantId: 'b-1' },
-        data: expect.objectContaining({ revision: { increment: 1 } }),
-      }),
-    );
-    expect(prisma.menuItem.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'b-1' } }),
-    );
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      'catalog.changed',
-      expect.objectContaining({
-        businessId: 'b-1',
-        revision: 12,
-        scopes: ['items', 'categories', 'modifiers', 'layout'],
-      }),
-    );
-  });
-
-  it('records the feed row and the price book row inside the sync transaction (OFF-02a)', async () => {
-    const { service, prisma } = makeService({ role: 'franchise_owner' });
-    prisma.restaurant.findMany.mockResolvedValue([{ id: 'b-1' }]);
-    prisma.menuItem.findMany.mockResolvedValue([
-      { id: 'm-1', restaurantId: 'b-1', revision: 12 },
-    ]);
-    let inTx = false;
-    prisma.$transaction.mockImplementation(async (cb: any) => {
-      inTx = true;
-      try {
-        return await cb(prisma);
-      } finally {
-        inTx = false;
-      }
+    await expect(
+      service.pushMenuToLocations('f-1', 'u-owner', ['b-1']),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'FEATURE_UNAVAILABLE',
+        details: { feature: 'franchise_menu' },
+      },
     });
-    const seen: boolean[] = [];
-    prisma.$executeRaw.mockImplementation(() => {
-      seen.push(inTx);
-      return Promise.resolve(1);
-    });
-
-    await service.pushMenuToLocations('f-1', 'u-owner');
-
-    const sql = prisma.$executeRaw.mock.calls.map((c: any[]) =>
-      (c[0] as string[]).join('?'),
-    );
-    expect(sql.some((q: string) => q.includes('"change_log"'))).toBe(true);
-    expect(sql.some((q: string) => q.includes('"menu_revisions"'))).toBe(true);
-    expect(seen).toEqual([true, true]);
-    // Tenant: both rows carry the location's own id.
-    for (const call of prisma.$executeRaw.mock.calls) {
-      expect(call).toContain('b-1');
-    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 });
 
