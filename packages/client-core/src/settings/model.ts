@@ -434,6 +434,8 @@ export interface FeaturesView {
   readonly extraSlots: number;
   readonly extraSlotsUsed: number;
   readonly tier: FeatureTier;
+  /** Per-business feature grants (pricing v3 §2.2); pass to `featureGranted`. */
+  readonly grants: readonly string[];
   readonly businessType: string;
   readonly graceActive: boolean;
   readonly graceExpiresAt: string | null;
@@ -469,6 +471,7 @@ export function parseFeaturesView(raw: unknown): FeaturesView {
     extraSlots: num(r.extraSlots),
     extraSlotsUsed: num(r.extraSlotsUsed),
     tier: tier(r.tier),
+    grants: strings(r.grants),
     businessType: str(r.businessType),
     graceActive: r.graceActive === true,
     graceExpiresAt: typeof r.graceExpiresAt === 'string' ? r.graceExpiresAt : null,

@@ -70,6 +70,9 @@ const context: BusinessContext = {
     pendingPlanName: null,
     pendingPlanEffectiveAt: null,
     graceExpiresAt: null,
+    grants: [],
+    grantedTier: null,
+    grantsValidUntil: null,
   },
 } as BusinessContext;
 

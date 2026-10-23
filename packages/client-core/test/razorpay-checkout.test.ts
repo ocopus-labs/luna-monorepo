@@ -11,7 +11,7 @@ import {
 import type { Plan } from '../src/account/model';
 
 /** Razorpay AutoPay on the web (billing-razorpay WEB-RZP-01..03). */
-const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null, aiMessagesPerPeriod: null });
+const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null, aiMessagesPerPeriod: null, maxDevices: null, campaignEmailsPerPeriod: null });
 const plan = (slug: string, price: string): Plan =>
   ({ slug, name: slug, displayName: slug, priceMonthly: price, purchasable: slug !== 'free' }) as unknown as Plan;
 const PLANS = [plan('free', '0.00'), plan('growth', '699.00'), plan('pro', '1199.00')];
