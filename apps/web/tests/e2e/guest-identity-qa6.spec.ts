@@ -128,7 +128,7 @@ test('a Google guest’s order joins the account; the typed phone claims nothing
       headers: { origin: GUEST },
     });
     expect(res.status(), path).toBe(200);
-    return (await res.json()) as Record<string, any>;
+    return (await res.json()) as Record<string, unknown>;
   };
 
   // Orders: this one (with its tracker), never the walk-in's.
@@ -137,7 +137,7 @@ test('a Google guest’s order joins the account; the typed phone claims nothing
     trackingToken: string | null;
   }>;
   expect(orders.map((o) => o.id)).toEqual([placed.orderId]);
-  expect(orders[0].trackingToken).toBe(placed.trackingToken);
+  expect(orders[0]?.trackingToken).toBe(placed.trackingToken);
   // The hub's places and the live pill.
   expect(((await get('places')).places as Array<{ slug: string }>).map((p) => p.slug)).toEqual([
     seed.slug,
