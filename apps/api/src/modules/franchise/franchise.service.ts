@@ -43,6 +43,7 @@ import {
 import {
   changeOf,
   compareWindows,
+  isToday,
   resolveAnalyticsRange,
   rollupPlan,
   rolledSalesFigures,
@@ -58,6 +59,7 @@ import type { CreateBusinessDto } from 'src/modules/business';
 import { SubscriptionService } from 'src/modules/subscription';
 import { CloudinaryService } from 'src/lib/common/upload';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { TenantContext } from 'src/lib/tenant';
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -91,6 +93,39 @@ export function franchiseRoleSeesMoney(
     readFranchiseRole(role),
   );
 }
+
+/**
+ * Audit resources HQ may see in its activity view (B5): operations, catalog,
+ * money, stock and setup. Anything else (customers, privacy requests,
+ * reservations, loyalty, reviews, campaigns, deliveries, assistant, API keys,
+ * exports) stays with the outlet. An allowlist, so a new resource is hidden
+ * until someone decides HQ should see it.
+ */
+export const HQ_AUDIT_RESOURCES = [
+  'business',
+  'order',
+  'payment',
+  'refund',
+  'table',
+  'menu',
+  'menu_item',
+  'modifier_group',
+  'recipe',
+  'production_batch',
+  'inventory',
+  'stock_count',
+  'purchase_order',
+  'supplier',
+  'cash_drawer',
+  'expense',
+  'tax',
+  'device',
+  'kitchen_station',
+  'ordering',
+  'storefront_settings',
+  'delivery_band',
+  'franchise',
+] as const;
 
 /** The franchise menu/settings pushes are off until F7 (B2/B3). */
 function featureUnavailable(feature: string): ConflictException {
@@ -176,7 +211,7 @@ interface OutletRange {
   to: string;
   /** Today's key on the outlet's clock (never read from the rollup). */
   today: string;
-  /** The current window: the range, cut at now when it is still open. */
+  /** The current window: the range, cut at now (empty for a future range). */
   current: InstantWindow;
 }
 
@@ -471,34 +506,38 @@ export class FranchiseService {
     // B9: the franchise goes and every outlet is unlinked with it (local
     // config again), so it can join another franchise. Each outlet gets a
     // tenant audit row in the same transaction as the unlink.
-    const outletIds = await this.prisma.$transaction(async (tx) => {
-      await tx.franchise.update({
-        where: { id },
-        data: { status: 'deleted' },
-      });
-      const outlets = await tx.restaurant.findMany({
-        where: { franchiseId: id },
-        select: { id: true },
-      });
-      const ids = outlets.map((o) => o.id);
-      if (ids.length) {
-        await tx.restaurant.updateMany({
-          where: { id: { in: ids }, franchiseId: id },
-          data: { franchiseId: null, configSource: 'local' },
+    // Cross-tenant by design (one audit row per outlet), after the founder
+    // check: an MCP session runs inside one business's tenant scope.
+    const outletIds = await TenantContext.runCrossTenant(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.franchise.update({
+          where: { id },
+          data: { status: 'deleted' },
         });
-        await tx.auditLog.createMany({
-          data: ids.map((restaurantId) => ({
-            restaurantId,
-            userId,
-            action: 'franchise.outlet_unlinked',
-            resource: 'business',
-            resourceId: restaurantId,
-            details: { franchiseId: id, reason: 'franchise_deleted' },
-          })),
+        const outlets = await tx.restaurant.findMany({
+          where: { franchiseId: id },
+          select: { id: true },
         });
-      }
-      return ids;
-    });
+        const ids = outlets.map((o) => o.id);
+        if (ids.length) {
+          await tx.restaurant.updateMany({
+            where: { id: { in: ids }, franchiseId: id },
+            data: { franchiseId: null, configSource: 'local' },
+          });
+          await tx.auditLog.createMany({
+            data: ids.map((restaurantId) => ({
+              restaurantId,
+              userId,
+              action: 'franchise.outlet_unlinked',
+              resource: 'business',
+              resourceId: restaurantId,
+              details: { franchiseId: id, reason: 'franchise_deleted' },
+            })),
+          });
+        }
+        return ids;
+      }),
+    );
 
     // The outlets no longer point at the franchise: name them explicitly.
     await invalidateFranchiseAccess(this.cacheManager, this.prisma, id, {
@@ -962,20 +1001,20 @@ export class FranchiseService {
     );
     const money = franchiseRoleSeesMoney(role);
     const outlets = await this.outletRanges(franchiseId, query, now);
-    const cmps = outlets.map((o) =>
-      compareWindows(
-        parseFinanceRange(o.from, o.to, o.timeZone),
-        query.compare,
-        now,
-      ),
+    const ranges = outlets.map((o) =>
+      parseFinanceRange(o.from, o.to, o.timeZone),
     );
-    // Every outlet resolves the same mode (it depends on the range's length
-    // and on whether it is today, both the same on every clock).
-    const fallback = compareWindows(
-      resolveAnalyticsRange(query, 'UTC', now),
-      query.compare,
-      now,
-    );
+    // One mode for every outlet: the same dates can be today on one clock
+    // and tomorrow on another, and a currency total must not mix previous
+    // windows built on different rules. Default as `compareWindows` does:
+    // a day that is today (on any outlet's clock) vs the same weekday last
+    // week, anything else vs the previous period.
+    const mode: CompareMode =
+      query.compare ?? (ranges.some((r) => isToday(r, now)) ? 'week' : 'prev');
+    const cmps = ranges.map((r) => compareWindows(r, mode, now));
+    const head =
+      cmps[0] ??
+      compareWindows(resolveAnalyticsRange(query, 'UTC', now), mode, now);
 
     const run = limitConcurrency(outletFanout());
     const [current, previous, ordersNow, ordersPrev] = await Promise.all([
@@ -1033,6 +1072,7 @@ export class FranchiseService {
         change: cur && prev ? salesChange(cur, prev) : null,
         sharePct: null,
         rank: 0,
+        partial: cmps[i].cutoff !== null,
       };
       return { currency: o.currency, row, prev };
     });
@@ -1082,8 +1122,8 @@ export class FranchiseService {
     return {
       asOf: now.toISOString(),
       money,
-      mode: (cmps[0] ?? fallback).mode,
-      partial: (cmps[0] ?? fallback).cutoff !== null,
+      mode: head.mode,
+      partial: cmps.some((c) => c.cutoff !== null),
       currencies,
     };
   }
@@ -1107,7 +1147,6 @@ export class FranchiseService {
     return businesses.map((b) => {
       const timeZone = isValidTimeZone(b.timezone) ? b.timezone : 'UTC';
       const range = resolveAnalyticsRange(query, timeZone, now);
-      const open = range.start <= now && now < range.end;
       return {
         id: b.id,
         name: b.name,
@@ -1116,16 +1155,19 @@ export class FranchiseService {
         from: range.from,
         to: range.to,
         today: formatDateOnlyInTz(now, timeZone),
-        current: { start: range.start, end: open ? now : range.end },
+        // Never past now: an open range stops at now, a future one is empty.
+        current: { start: range.start, end: now < range.end ? now : range.end },
       };
     });
   }
 
   /**
-   * One outlet's sales over local days `from..to`, rolled-up closed days plus
-   * live windows (`rolledSalesFigures`). `cutEnd` stops the last day early
-   * (an open range, or its comparison window cut at the same time of day):
-   * that day is then always read live, up to `cutEnd`.
+   * One outlet's sales over local days `from..to` up to the instant `cutEnd`
+   * (the range's end, now for an open range, or its comparison window cut
+   * at the same time of day): rolled-up closed days plus live windows
+   * (`rolledSalesFigures`). Days after the one holding `cutEnd` are never
+   * read (a range can end in the future: "this week", "this month"), and the
+   * day holding it is read live up to `cutEnd`.
    */
   private async outletSales(
     o: Pick<OutletRange, 'id' | 'currency' | 'timeZone'>,
@@ -1134,25 +1176,48 @@ export class FranchiseService {
     today: string,
     cutEnd: Date,
   ): Promise<SalesFigures> {
-    const rq = {
+    const base = {
       restaurantId: o.id,
       currency: o.currency,
       timeZone: o.timeZone,
       from,
-      to,
       today,
     };
+    const first = parseFinanceRange(from, from, o.timeZone);
+    if (cutEnd <= first.start) {
+      // Nothing of the window has happened yet: an empty live window.
+      return rolledSalesFigures(
+        this.prisma,
+        { ...base, to: from },
+        {
+          rolled: [],
+          live: [{ from, to: from, start: first.start, end: first.start }],
+        },
+      );
+    }
+    // The last local day the window reaches: the one holding the instant
+    // just before `cutEnd`, never past `to`.
+    const reach = formatDateOnlyInTz(
+      new Date(cutEnd.getTime() - 1),
+      o.timeZone,
+    );
+    const lastKey = reach < to ? reach : to;
+    const rq = { ...base, to: lastKey };
     const plan = await rollupPlan(this.prisma, rq);
-    const lastDay = parseFinanceRange(to, to, o.timeZone);
+    const lastDay = parseFinanceRange(lastKey, lastKey, o.timeZone);
     if (cutEnd < lastDay.end) {
-      const end = cutEnd < lastDay.start ? lastDay.start : cutEnd;
-      const rolledAt = plan.rolled.indexOf(to);
+      const rolledAt = plan.rolled.indexOf(lastKey);
       if (rolledAt >= 0) {
         plan.rolled.splice(rolledAt, 1);
-        plan.live.push({ from: to, to, start: lastDay.start, end });
+        plan.live.push({
+          from: lastKey,
+          to: lastKey,
+          start: lastDay.start,
+          end: cutEnd,
+        });
       } else {
-        const run = plan.live.find((r) => r.to === to);
-        if (run) run.end = end;
+        const run = plan.live.find((r) => r.to === lastKey);
+        if (run) run.end = cutEnd;
       }
     }
     return rolledSalesFigures(this.prisma, rq, plan);
@@ -1281,31 +1346,43 @@ export class FranchiseService {
     const scope = options.businessId
       ? businesses.filter((b) => b.id === options.businessId).map((b) => b.id)
       : businesses.map((b) => b.id);
-    if (!scope.length) return { logs: [], total: 0, limit, offset };
+    // Operational resources only: guest activity (customers, privacy
+    // requests, reservations, loyalty, reviews…) never reaches HQ, not even
+    // as an id and a timestamp (plan §2.2: "never guest data").
+    const resources = options.resource
+      ? HQ_AUDIT_RESOURCES.filter((r) => r === options.resource)
+      : [...HQ_AUDIT_RESOURCES];
+    if (!scope.length || !resources.length) {
+      return { logs: [], total: 0, limit, offset };
+    }
 
     const where: Prisma.AuditLogWhereInput = {
       restaurantId: { in: scope },
-      ...(options.resource ? { resource: options.resource } : {}),
+      resource: { in: resources },
       ...(options.action ? { action: options.action } : {}),
     };
-    const [logs, total] = await Promise.all([
-      this.prisma.auditLog.findMany({
-        where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: limit,
-        skip: offset,
-        select: {
-          id: true,
-          createdAt: true,
-          restaurantId: true,
-          action: true,
-          resource: true,
-          resourceId: true,
-          user: { select: { id: true, name: true } },
-        },
-      }),
-      this.prisma.auditLog.count({ where }),
-    ]);
+    // Franchise-wide by design, after the membership check above: an MCP
+    // session runs inside one business's tenant scope.
+    const [logs, total] = await TenantContext.runCrossTenant(() =>
+      Promise.all([
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: limit,
+          skip: offset,
+          select: {
+            id: true,
+            createdAt: true,
+            restaurantId: true,
+            action: true,
+            resource: true,
+            resourceId: true,
+            user: { select: { id: true, name: true } },
+          },
+        }),
+        this.prisma.auditLog.count({ where }),
+      ]),
+    );
 
     return {
       logs: logs.map((log) => ({

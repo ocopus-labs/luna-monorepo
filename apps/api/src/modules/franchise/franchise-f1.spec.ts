@@ -36,6 +36,7 @@ import { rollupPlan, rolledSalesFigures } from 'src/lib/reporting';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
   FranchiseService,
+  HQ_AUDIT_RESOURCES,
   franchiseRoleSeesMoney,
   readFranchiseRole,
 } from './franchise.service';
@@ -596,6 +597,164 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     expect(inr.outlets.some((o) => o.businessId === 'b-ae')).toBe(false);
   });
 
+  describe('open ranges stop at now on both sides (no whole future days)', () => {
+    type Plan = {
+      rolled: string[];
+      live: { from: string; to: string; start: Date; end: Date }[];
+    };
+    type Call = [unknown, { from: string; to: string }, Plan];
+    const plans = () => (rolledSalesFigures as jest.Mock).mock.calls as Call[];
+    // Fri 23 Oct 14:00 IST.
+    const FRI = new Date('2026-10-23T08:30:00Z');
+    const mumbaiOnly = () => {
+      const s = makeService([owner(FOUNDER)]);
+      s.prisma.restaurant.findMany.mockResolvedValue([outlets[0]]);
+      return s;
+    };
+    /** Every day closed and computed: the rollup would serve all of them. */
+    const allRolled = () =>
+      (rollupPlan as jest.Mock).mockImplementation(
+        (_p, rq: { from: string; to: string; today: string }) => {
+          const days: string[] = [];
+          for (
+            let t = Date.parse(`${rq.from}T00:00:00Z`);
+            t <= Date.parse(`${rq.to}T00:00:00Z`);
+            t += 86_400_000
+          ) {
+            const d = new Date(t).toISOString().slice(0, 10);
+            if (d < rq.today) days.push(d);
+          }
+          return Promise.resolve({ rolled: days, live: [] });
+        },
+      );
+
+    it('"this week" (19–25 Oct) vs last week stops at Fri 16 Oct 14:00, never reading 17–18 Oct', async () => {
+      allRolled();
+      const { service } = mumbaiOnly();
+
+      await service.getLocationComparison(
+        'f-1',
+        FOUNDER,
+        { from: '2026-10-19', to: '2026-10-25' },
+        FRI,
+      );
+
+      const prev = plans().find((c) => c[1].from === '2026-10-12')!;
+      expect(prev[1].to).toBe('2026-10-16');
+      expect(prev[2].rolled).toEqual([
+        '2026-10-12',
+        '2026-10-13',
+        '2026-10-14',
+        '2026-10-15',
+      ]);
+      expect(prev[2].live).toEqual([
+        {
+          from: '2026-10-16',
+          to: '2026-10-16',
+          start: new Date('2026-10-15T18:30:00Z'),
+          end: new Date('2026-10-16T08:30:00Z'),
+        },
+      ]);
+      // The current side reads up to now, not to the end of the 25th.
+      const cur = plans().find((c) => c[1].from === '2026-10-19')!;
+      expect(cur[1].to).toBe('2026-10-23');
+    });
+
+    it('"this month" (1–31 Oct) vs the previous period stops at 22 Sep 14:00', async () => {
+      allRolled();
+      const { service } = mumbaiOnly();
+
+      await service.getLocationComparison(
+        'f-1',
+        FOUNDER,
+        { from: '2026-10-01', to: '2026-10-31', compare: 'prev' },
+        FRI,
+      );
+
+      const prev = plans().find((c) => c[1].from === '2026-08-31')!;
+      expect(prev[1].to).toBe('2026-09-22');
+      expect(prev[2].rolled).not.toContain('2026-09-22');
+      expect(prev[2].rolled.at(-1)).toBe('2026-09-21');
+      expect(prev[2].live.at(-1)).toMatchObject({
+        from: '2026-09-22',
+        end: new Date('2026-09-22T08:30:00Z'),
+      });
+    });
+
+    it('today vs the same weekday last week: a rolled last day becomes one live run cut at now − 7 days', async () => {
+      allRolled();
+      const { service } = mumbaiOnly();
+
+      const c = await service.getLocationComparison('f-1', FOUNDER, {}, FRI);
+
+      expect(c.mode).toBe('same_weekday');
+      expect(c.partial).toBe(true);
+      const prev = plans().find((x) => x[1].from === '2026-10-16')!;
+      expect(prev[2].rolled).toEqual([]);
+      expect(prev[2].live).toEqual([
+        {
+          from: '2026-10-16',
+          to: '2026-10-16',
+          start: new Date('2026-10-15T18:30:00Z'),
+          end: new Date('2026-10-16T08:30:00Z'),
+        },
+      ]);
+    });
+
+    it('a range entirely in the future reads an empty window', async () => {
+      const { service } = mumbaiOnly();
+      await service.getAggregatedAnalytics(
+        'f-1',
+        FOUNDER,
+        { from: '2026-11-01', to: '2026-11-02' },
+        FRI,
+      );
+      const [call] = plans();
+      expect(call[2].rolled).toEqual([]);
+      expect(call[2].live).toEqual([
+        expect.objectContaining({ start: call[2].live[0].end }),
+      ]);
+      expect(rollupPlan).not.toHaveBeenCalled();
+    });
+
+    it('one mode for every outlet even when the date is today on one clock and tomorrow on another', async () => {
+      const { service, prisma } = makeService([owner(FOUNDER)]);
+      prisma.restaurant.findMany.mockResolvedValue([
+        outlets[0],
+        {
+          id: 'b-uk',
+          name: 'London',
+          currency: 'INR',
+          timezone: 'Europe/London',
+        },
+      ]);
+      net['b-uk'] = 10;
+
+      // 20:00Z on the 23rd: the 24th is today in Mumbai, tomorrow in London.
+      const c = await service.getLocationComparison(
+        'f-1',
+        FOUNDER,
+        { from: '2026-10-24', to: '2026-10-24' },
+        NOW,
+      );
+
+      expect(c.mode).toBe('same_weekday');
+      const rows = c.currencies[0].outlets;
+      const london = rows.find((o) => o.businessId === 'b-uk')!;
+      const mumbai = rows.find((o) => o.businessId === 'b-in')!;
+      expect(mumbai).toMatchObject({
+        previousFrom: '2026-10-17',
+        partial: true,
+      });
+      // Same rule (a week earlier), not "the previous period" (the 23rd).
+      expect(london).toMatchObject({
+        previousFrom: '2026-10-17',
+        partial: false,
+      });
+      expect(c.partial).toBe(true);
+    });
+  });
+
   it('compare=week refuses ranges over 7 days', async () => {
     const { service } = setup();
     await expect(
@@ -681,7 +840,7 @@ describe('B5 — the activity view is PII-free', () => {
       expect.objectContaining({
         where: {
           restaurantId: { in: ['b-2'] },
-          resource: 'order',
+          resource: { in: ['order'] },
           action: 'order.cancelled',
         },
         take: 100,
@@ -689,6 +848,39 @@ describe('B5 — the activity view is PII-free', () => {
       }),
     );
     expect(r).toMatchObject({ limit: 100, offset: 0 });
+  });
+
+  it('guest activity never reaches HQ: only operational resources are read', async () => {
+    const { service, prisma } = makeService([owner(FOUNDER)]);
+    prisma.restaurant.findMany.mockResolvedValue([
+      { id: 'b-1', name: 'Mumbai' },
+    ]);
+
+    await service.getAuditTrail('f-1', FOUNDER);
+    const [[q]] = prisma.auditLog.findMany.mock.calls as [
+      [{ where: { resource: { in: string[] } } }],
+    ];
+    expect(q.where.resource.in).toEqual([...HQ_AUDIT_RESOURCES]);
+    for (const guest of [
+      'customer',
+      'privacy_request',
+      'reservation',
+      'loyalty',
+      'business_review',
+      'menu_item_review',
+      'campaign',
+      'delivery',
+    ]) {
+      expect(q.where.resource.in).not.toContain(guest);
+    }
+
+    // Asking for a guest resource by name reads nothing at all.
+    prisma.auditLog.findMany.mockClear();
+    const r = await service.getAuditTrail('f-1', FOUNDER, {
+      resource: 'customer',
+    });
+    expect(r.logs).toEqual([]);
+    expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
   });
 
   it('a businessId outside the franchise reads nothing', async () => {

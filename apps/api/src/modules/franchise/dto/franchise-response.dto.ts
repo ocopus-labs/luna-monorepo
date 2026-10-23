@@ -101,6 +101,8 @@ export class FranchiseCompareOutletDto {
   sharePct: number | null;
   /** 1 = highest net sales in its currency (orders without money). */
   rank: number;
+  /** The range is still open on this outlet's clock: both sides stop at now's time of day. */
+  partial: boolean;
 }
 
 export class FranchiseCompareCurrencyDto {
@@ -116,7 +118,7 @@ export class FranchiseCompareDto {
   money: boolean;
   /** `same_weekday`, `previous_week` or `previous_period` (lib/reporting). */
   mode: 'same_weekday' | 'previous_week' | 'previous_period';
-  /** True when the range is still open and both sides stop at now's time of day. */
+  /** True when the range is still open on any outlet's clock (see each outlet's `partial`). */
   partial: boolean;
   currencies: FranchiseCompareCurrencyDto[];
 }

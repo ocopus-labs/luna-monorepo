@@ -419,8 +419,9 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
           dto,
           ctx.userId,
         );
+        // Ids, never the email (compliance PR-1).
         await ctx.audit('franchise.invite_staff', 'franchise', franchiseId, {
-          email,
+          invitedUserId: result.userId,
           role,
         });
         return {

@@ -33,6 +33,7 @@ jest.mock('better-auth/node', () => ({
 import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { FranchiseService } from 'src/modules/franchise';
+import { recomputeSalesDay } from 'src/lib/reporting';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
 
 const url = process.env.DATABASE_URL ?? '';
@@ -216,6 +217,25 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
         status: 'completed',
       } as never,
     });
+    // Last week, for the open-range comparison: 2 Mar (120, rolled up),
+    // 3 Mar at 10:30 IST (80) and at 19:30 IST (999, after the cut), 4 Mar
+    // (777, a whole day after the cut).
+    for (const [total, at] of [
+      [120, '2026-03-02T06:00:00Z'],
+      [80, '2026-03-03T05:00:00Z'],
+      [999, '2026-03-03T14:00:00Z'],
+      [777, '2026-03-04T06:00:00Z'],
+    ] as const) {
+      await order({
+        restaurantId: mumbai,
+        currency: 'INR',
+        total,
+        status: 'completed',
+        paymentStatus: 'paid',
+        createdAt: at,
+        invoicedAt: at,
+      });
+    }
     // Dubai, 10 Mar GST (+04): one invoice of 300 AED.
     await order({
       restaurantId: dubai,
@@ -231,6 +251,17 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
   afterAll(async () => {
     if (!prisma) return;
     await deleteTestAuditRows(prisma, businesses);
+    for (const table of [
+      'sales_daily_items',
+      'sales_daily',
+      'sales_daily_days',
+      'sales_daily_events',
+    ]) {
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM "${table}" WHERE restaurant_id = ANY($1::text[])`,
+        businesses,
+      );
+    }
     await prisma.refund.deleteMany({
       where: { restaurantId: { in: businesses } },
     });
@@ -347,6 +378,48 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
         NOW,
       ),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_RANGE_INVALID' } });
+  });
+
+  it('an open range ("this week") reads rolled-up days + live up to now, and last week stops at the same time', async () => {
+    // 2 and 9 Mar are closed and rolled up: the reads use sales_daily.
+    await prisma.$transaction(async (tx) => {
+      await recomputeSalesDay(tx, mumbai, '2026-03-02', 'Asia/Kolkata');
+      await recomputeSalesDay(tx, mumbai, '2026-03-09', 'Asia/Kolkata');
+    });
+    const days = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT COUNT(*)::int AS n FROM sales_daily_days
+      WHERE restaurant_id = ${mumbai}`;
+    expect(days[0].n).toBe(2);
+
+    // Tue 10 Mar 18:00 IST; the range runs to Sun 15 Mar.
+    const open = new Date('2026-03-10T12:30:00Z');
+    const c = await service.getLocationComparison(
+      franchiseId,
+      ownerId,
+      { from: '2026-03-09', to: '2026-03-15', compare: 'week' },
+      open,
+    );
+
+    expect(c.mode).toBe('previous_week');
+    const inr = c.currencies.find((x) => x.currency === 'INR')!;
+    const m = inr.outlets[0];
+    expect(m.partial).toBe(true);
+    // Now: 9 Mar (400, rolled) + 10 Mar up to 18:00 IST (50; the credit
+    // note of 100 at 17:30 IST; the 23:30 IST invoice hasn't happened yet).
+    expect(m.sales).toMatchObject({
+      grossSales: 450,
+      refunds: 100,
+      netSales: 350,
+      bills: 2,
+    });
+    // Last week, up to Tue 3 Mar 18:00 IST: 120 (rolled) + 80. Not the 999
+    // at 19:30 IST, not the 777 on 4 Mar.
+    expect(m.change!.netSales).toEqual({
+      previous: 200,
+      change: 150,
+      changePct: 75,
+    });
+    expect(m.change!.bills.previous).toBe(2);
   });
 
   it('deleting the franchise unlinks its outlets, audits them, and frees them to join another', async () => {
