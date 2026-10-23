@@ -17,6 +17,7 @@ import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 const makeServiceMock = () => ({
   getProfile: jest.fn(),
   getLoyalty: jest.fn(),
+  getLoyaltyNotCollecting: jest.fn().mockResolvedValue([]),
   assertNoticeAccepted: jest.fn().mockResolvedValue(undefined),
   hasDeclaredAdult: jest.fn().mockResolvedValue(false),
   recordUnderAgeRefusal: jest.fn().mockResolvedValue(undefined),
@@ -91,7 +92,11 @@ describe('CustomerMeController', () => {
       service.getLoyalty.mockResolvedValue([{ customerId: 'c-1' }]);
       const result = await controller.loyalty({ id: 'ec-1' });
       expect(service.getLoyalty).toHaveBeenCalledWith('ec-1', {});
-      expect(result).toEqual({ loyalty: [{ customerId: 'c-1' }] });
+      expect(result).toEqual({
+        loyalty: [{ customerId: 'c-1' }],
+        notCollecting: [],
+      });
+      expect(service.getLoyaltyNotCollecting).toHaveBeenCalledWith('ec-1', {});
     });
 
     it('passes one business slug through (the guest page points line)', async () => {

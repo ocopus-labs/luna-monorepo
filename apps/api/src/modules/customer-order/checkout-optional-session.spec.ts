@@ -76,7 +76,10 @@ jest.mock('src/lib/common', () => ({
   phoneKey: (p: string) => p,
 }));
 
-import { ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
 
@@ -99,7 +102,10 @@ const MENU_ITEM = {
   categoryId: 'c-1',
 };
 
-function world(authEnabled: boolean) {
+function world(
+  authEnabled: boolean,
+  coupons: Record<string, jest.Mock> | undefined = undefined,
+) {
   const { store } = createFakeOrderStore({
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({
@@ -131,6 +137,7 @@ function world(authEnabled: boolean) {
       findFirst: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
       findUnique: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
       create: jest.fn(),
+      update: jest.fn(),
     },
   });
   const linker = { findOrLinkCustomer: jest.fn() };
@@ -149,7 +156,7 @@ function world(authEnabled: boolean) {
     none,
     none,
     linker as never,
-    none,
+    (coupons ?? none) as never,
     none,
     undefined,
     { emit: jest.fn() } as never,
@@ -168,12 +175,13 @@ const body = () =>
     idempotencyKey: `chk-opt-${seq}`,
   }) as never;
 
-// The guard attaches an optional session only with a verified phone.
+// A phone sign-in: a verified number (Better Auth's session user).
 const session = {
   id: 'ec-1',
   name: 'Asha',
   email: null,
   phoneNumber: '+919800000099',
+  phoneNumberVerified: true,
 };
 
 /** The `customerInfo` JSON written on the one order (phone sealed; ids readable). */
@@ -241,9 +249,12 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
 
     expect(result).toBeTruthy();
     const order = placed(store);
+    // The guest record isn't linked (it belongs to another account)…
     expect(order.customerId).toBe('cust-phone');
-    // Not this account's order: its history and tracker link stay empty.
-    expect(order.customerInfo.endCustomerId).toBeNull();
+    expect(store.client.customer.update).not.toHaveBeenCalled();
+    // …but the order is this account's (QA-6 P1-3): it placed it.
+    expect(order.endCustomerId).toBe('ec-1');
+    expect(order.customerInfo.endCustomerId).toBe('ec-1');
   });
 
   it('sign-in on: the same conflict still refuses the checkout', async () => {
@@ -326,5 +337,154 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
       });
       expect(store.orders).toHaveLength(1);
     });
+  });
+});
+
+/**
+ * QA-6 P1-3: every signed-in checkout is stored for its account
+ * (`orders.end_customer_id`), whatever the sign-in and the phone. With
+ * sign-in at checkout off, only a verified phone links the per-business
+ * guest record and counts for customer-limited coupons (the CX4 rule); with
+ * it on, the session is linked as before.
+ */
+describe('QA-6: signed-in orders join the account by id', () => {
+  const accounts = {
+    // A Google sign-in: no phone on the account.
+    'Google, no phone': {
+      id: 'ec-g',
+      name: 'Gita',
+      email: 'gita@example.com',
+      emailVerified: true,
+      phoneNumber: null,
+      phoneNumberVerified: false,
+    },
+    // A Google account whose number is on it but never verified.
+    'Google, unverified phone': {
+      id: 'ec-gu',
+      name: 'Gita',
+      email: 'gita@example.com',
+      emailVerified: true,
+      phoneNumber: '+919800000055',
+      phoneNumberVerified: false,
+    },
+    // A Google account that verified a phone (OTP) later.
+    'Google, verified phone': {
+      id: 'ec-gv',
+      name: 'Gita',
+      email: 'gita@example.com',
+      emailVerified: true,
+      phoneNumber: '+919800000056',
+      phoneNumberVerified: true,
+    },
+    // A phone sign-in: verified by the OTP it signed in with.
+    'phone sign-in': {
+      id: 'ec-p',
+      name: 'Pia',
+      email: null,
+      phoneNumber: '+919800000057',
+      phoneNumberVerified: true,
+    },
+  } as const;
+  const verified = (a: { phoneNumberVerified: boolean }) =>
+    a.phoneNumberVerified;
+
+  for (const authEnabled of [false, true]) {
+    for (const [label, account] of Object.entries(accounts)) {
+      const links = authEnabled || verified(account);
+      it(`sign-in ${authEnabled ? 'on' : 'off'} · ${label}: order for the account; guest record ${links ? 'linked' : 'never linked'}`, async () => {
+        const { store, linker, online } = world(authEnabled);
+        linker.findOrLinkCustomer.mockResolvedValue({ id: 'cust-linked' });
+
+        await online.checkout(
+          'shop',
+          body(),
+          { ...account },
+          {
+            optionalSession: !authEnabled,
+            signInOptional: !authEnabled,
+          },
+        );
+
+        const order = placed(store);
+        // Always the placing account: orders, hub, reviews, reorder, email.
+        expect(order.endCustomerId).toBe(account.id);
+        expect(order.customerInfo.endCustomerId).toBe(account.id);
+        if (links) {
+          expect(linker.findOrLinkCustomer).toHaveBeenCalledTimes(1);
+          expect(order.customerId).toBe('cust-linked');
+        } else {
+          // CX4 kept: a typed phone never links (nor creates a linked) record.
+          expect(linker.findOrLinkCustomer).not.toHaveBeenCalled();
+          expect(order.customerId).toBe('cust-phone');
+          expect(store.client.customer.update).not.toHaveBeenCalled();
+          for (const [args] of store.client.customer.create.mock.calls) {
+            expect(
+              (args as { data: { endCustomerId?: unknown } }).data
+                .endCustomerId ?? null,
+            ).toBeNull();
+          }
+        }
+      });
+
+      it(`sign-in ${authEnabled ? 'on' : 'off'} · ${label}: coupon identity ${links ? 'is the account' : 'is a guest (verify phone)'}`, async () => {
+        const coupons = {
+          validateAndCompute: jest
+            .fn()
+            .mockRejectedValue(new UnprocessableEntityException('stop')),
+          recordRedemption: jest.fn(),
+        };
+        const { store, linker, online } = world(authEnabled, coupons);
+        linker.findOrLinkCustomer.mockResolvedValue({ id: 'cust-linked' });
+
+        await expect(
+          online.checkout(
+            'shop',
+            { ...(body() as object), couponCode: 'FIRST50' } as never,
+            { ...account },
+            { optionalSession: !authEnabled, signInOptional: !authEnabled },
+          ),
+        ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+        const ctx = coupons.validateAndCompute.mock.calls[0][2] as {
+          endCustomerId?: string;
+          accountUnverified?: boolean;
+        };
+        if (links) {
+          expect(ctx.endCustomerId).toBe(account.id);
+          expect(ctx.accountUnverified).toBe(false);
+        } else {
+          // A throwaway Google account is no identity for first-order /
+          // per-customer coupons: they ask for a verified phone instead.
+          expect(ctx.endCustomerId).toBeUndefined();
+          expect(ctx.accountUnverified).toBe(true);
+        }
+        expect(store.orders).toHaveLength(0);
+      });
+    }
+  }
+
+  it('a typed phone matching a walk-in with points never claims it (sign-in off, Google)', async () => {
+    const { store, linker, online } = world(false);
+    // The typed number is an existing walk-in's (unlinked, with loyalty).
+    store.client.customer.findFirst.mockResolvedValue({
+      id: 'cust-walkin',
+      endCustomerId: null,
+    });
+
+    await online.checkout(
+      'shop',
+      body(),
+      { ...accounts['Google, no phone'] },
+      { optionalSession: true, signInOptional: true },
+    );
+
+    const order = placed(store);
+    // The restaurant's record for that phone gets the order (as signed out)…
+    expect(order.customerId).toBe('cust-walkin');
+    // …but is never linked to the account, so its points and history never
+    // show there; only this one order does, by account id.
+    expect(linker.findOrLinkCustomer).not.toHaveBeenCalled();
+    expect(store.client.customer.update).not.toHaveBeenCalled();
+    expect(order.endCustomerId).toBe('ec-g');
   });
 });

@@ -292,7 +292,7 @@ describe('CheckoutAuthGuard', () => {
       expect(reqOf(ctx).checkoutSignIn).toBe('optional');
     });
 
-    it('a Google-only account (no phone) orders as a guest: its account is never linked by a typed number', async () => {
+    it('QA-6: a Google-only account (no phone) is attached: its order joins the account', async () => {
       const prisma = makePrisma({ settings: off });
       const guard = new CheckoutAuthGuard(
         prisma as any,
@@ -300,13 +300,15 @@ describe('CheckoutAuthGuard', () => {
       );
       const ctx = makeContext({ slug: 'my-restaurant' });
       await expect(guard.canActivate(ctx)).resolves.toBe(true);
-      expect(reqOf(ctx).endCustomer).toBeUndefined();
-      expect(reqOf(ctx).endCustomerOptional).toBeUndefined();
+      // Attached for the account id; the checkout decides what it may link
+      // (checkoutIdentity: a typed phone never links the guest record).
+      expect(reqOf(ctx).endCustomer).toMatchObject({ id: 'ec-1' });
+      expect(reqOf(ctx).endCustomerOptional).toBe(true);
       expect(reqOf(ctx).checkoutSignIn).toBe('optional');
-      expect(prisma.endCustomer.findUnique).not.toHaveBeenCalled();
+      expect(prisma.endCustomer.findUnique).toHaveBeenCalled();
     });
 
-    it('an unverified phone orders as a guest too', async () => {
+    it('QA-6: an unverified phone is attached too', async () => {
       const prisma = makePrisma({ settings: off });
       const guard = new CheckoutAuthGuard(
         prisma as any,
@@ -314,7 +316,8 @@ describe('CheckoutAuthGuard', () => {
       );
       const ctx = makeContext({ slug: 'my-restaurant' });
       await expect(guard.canActivate(ctx)).resolves.toBe(true);
-      expect(reqOf(ctx).endCustomer).toBeUndefined();
+      expect(reqOf(ctx).endCustomer).toMatchObject({ id: verified.id });
+      expect(reqOf(ctx).endCustomerOptional).toBe(true);
     });
 
     it('never asks for a verified phone or refuses, even when the store would with sign-in on', async () => {

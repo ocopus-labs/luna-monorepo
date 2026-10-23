@@ -301,6 +301,16 @@ describe('tracker review: the one write (plan §12.2)', () => {
     ).toBe('ec-9');
   });
 
+  it('QA-6: the account that placed it owns the review, even on a profile linked elsewhere or none', async () => {
+    const { prisma, service } = setup({
+      order: orderRow({ endCustomerId: 'ec-g', customer: null }),
+    });
+    await service.submitTrackerReview('tok', { rating: 5 }, {}, NOW);
+    expect(
+      prisma.businessReview.create.mock.calls[0][0].data.endCustomerId,
+    ).toBe('ec-g');
+  });
+
   it('a guest who was not signed in rates dishes without an account', async () => {
     const { prisma, service } = setup({ order: orderRow({ customer: null }) });
     await service.submitTrackerReview(

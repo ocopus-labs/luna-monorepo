@@ -58,14 +58,17 @@ describe('EndCustomerDataExportService.generateExport', () => {
     expect(sel.ipAddress).toBe(true);
   });
 
-  it('skips the order query when there are no business profiles', async () => {
+  it('QA-6: with no business profiles, exports the orders the account placed', async () => {
     const { service, prisma } = makeService();
     prisma.endCustomer.findUnique.mockResolvedValue(profile);
     prisma.customer.findMany.mockResolvedValue([]);
+    prisma.order.findMany.mockResolvedValue([]);
 
     const result = await service.generateExport('ec-1');
 
-    expect(prisma.order.findMany).not.toHaveBeenCalled();
+    expect(prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { endCustomerId: 'ec-1' } }),
+    );
     expect(result.orders).toEqual({ count: 0, records: [] });
   });
 
@@ -87,7 +90,12 @@ describe('EndCustomerDataExportService.generateExport', () => {
 
     expect(prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { customerId: { in: ['c-1', 'c-2'] } },
+        where: {
+          OR: [
+            { customerId: { in: ['c-1', 'c-2'] } },
+            { endCustomerId: 'ec-1' },
+          ],
+        },
       }),
     );
     expect(result.profile).toEqual(profile);

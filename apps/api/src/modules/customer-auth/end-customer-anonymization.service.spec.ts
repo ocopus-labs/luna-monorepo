@@ -55,7 +55,9 @@ const makeService = (
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    guestPushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    guestPushSubscription: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     // The ledger (compliance PR-4).
     dataSubjectRequest: {
@@ -201,8 +203,12 @@ describe('EndCustomerAnonymizationService', () => {
       expect(sql[0].values).toContain('ec-1');
 
       // Order copies of the linked profiles redacted too.
+      // …and every order the account placed itself (QA-6 P1-3).
       expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
-        customer: { endCustomerId: 'ec-1' },
+        OR: [
+          { customer: { endCustomerId: 'ec-1' } },
+          { endCustomerId: 'ec-1' },
+        ],
       });
 
       // Saved addresses are the account's own PII.
