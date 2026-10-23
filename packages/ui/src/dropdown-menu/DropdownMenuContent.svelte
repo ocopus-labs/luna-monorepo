@@ -15,7 +15,7 @@
     bind:ref
     {sideOffset}
     class={cn(
-      'z-50 max-h-(--bits-dropdown-menu-content-available-height) min-w-48 overflow-y-auto',
+      'z-[1000] max-h-(--bits-dropdown-menu-content-available-height) min-w-48 overflow-y-auto',
       'rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg outline-none',
       'data-[state=open]:animate-fade-in',
       className as string,

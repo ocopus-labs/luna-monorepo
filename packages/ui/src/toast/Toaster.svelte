@@ -35,7 +35,7 @@
 <section
   aria-label={label ?? m.ui_toaster_label()}
   class={cn(
-    'pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-60 flex flex-col items-center gap-2 px-4',
+    'pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[1100] flex flex-col items-center gap-2 px-4',
     'md:inset-x-auto md:right-4 md:bottom-4 md:items-end',
     top && 'max-md:top-[calc(0.75rem+env(safe-area-inset-top))] max-md:bottom-auto',
     className,

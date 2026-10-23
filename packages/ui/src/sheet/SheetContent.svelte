@@ -4,6 +4,7 @@
   import { Dialog as DialogPrimitive } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
+  import { acquireLayer, releaseLayer } from '../overlay-layer';
 
   type Side = 'left' | 'right' | 'bottom';
   type Props = Omit<DialogPrimitive.ContentProps, 'child'> & {
@@ -20,8 +21,25 @@
     closeLabel,
     showClose = true,
     children,
+    style,
     ...rest
   }: Props = $props();
+
+  // The latest open surface paints on top (see overlay-layer.ts).
+  let layer = $state<number | null>(null);
+  $effect(() => {
+    if (!ref) return;
+    layer = acquireLayer();
+    return () => {
+      releaseLayer();
+      layer = null;
+    };
+  });
+  const layerStyle = $derived(layer === null ? undefined : `z-index: ${layer}`);
+  const contentStyle = $derived(
+    [layerStyle ?? '', typeof style === 'string' ? style : ''].filter(Boolean).join('; ') ||
+      undefined,
+  );
 
   const sideClass: Record<Side, string> = {
     left: 'inset-y-0 left-0 h-dvh w-[min(22rem,100%-3rem)] border-r data-[state=open]:animate-sheet-in-left',
@@ -35,6 +53,7 @@
 <DialogPrimitive.Portal>
   <DialogPrimitive.Overlay
     class="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
+    style={layerStyle}
   />
   <DialogPrimitive.Content
     bind:ref
@@ -44,6 +63,7 @@
       sideClass[side],
       className as string,
     )}
+    style={contentStyle}
     {...rest}
   >
     {@render children?.()}

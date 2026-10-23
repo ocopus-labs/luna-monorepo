@@ -96,7 +96,7 @@
     <SelectPrimitive.Content
       sideOffset={6}
       class={cn(
-        'z-50 max-h-(--bits-select-content-available-height) w-(--bits-select-anchor-width) min-w-48',
+        'z-[1000] max-h-(--bits-select-content-available-height) w-(--bits-select-anchor-width) min-w-48',
         'overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg outline-none',
         'data-[state=open]:animate-fade-in',
       )}
