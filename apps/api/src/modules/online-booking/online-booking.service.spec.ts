@@ -680,6 +680,28 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
     expect(body).not.toContain(TOKEN);
   });
 
+  it('QA-8 P3-7: the .ics LOCATION carries the address unless the owner hides it', async () => {
+    const address = {
+      street: '12 MG Road',
+      city: 'Pune',
+      state: 'MH',
+      postalCode: '411001',
+    };
+    const shown = makePrisma({ business: business({ address }) });
+    const a = await service(shown.prisma).ics(TOKEN, NOW);
+    // Commas are escaped per RFC 5545 §3.3.11.
+    expect(a.body.replace(/\r\n /g, '')).toContain(
+      'LOCATION:Cafe Luna\\, 12 MG Road\\, Pune\\, MH 411001\r\n',
+    );
+    const b0 = business({ address });
+    (b0.settings as any).storefront = {
+      contactVisibility: { address: false },
+    };
+    const hidden = makePrisma({ business: b0 });
+    const b = await service(hidden.prisma).ics(TOKEN, NOW);
+    expect(b.body).toContain('LOCATION:Cafe Luna\r\n');
+  });
+
   it('no .ics for a cancelled booking', async () => {
     const { prisma } = makePrisma({
       byToken: booking({ status: 'cancelled' }),
