@@ -277,7 +277,7 @@
     "approvalAlerts": false,
     "serviceCalls": null,
     "clock": {
-      "enabled": true,
+      "enabled": false,
       "history": true
     },
     "assistant": {
@@ -824,7 +824,7 @@
     "attendance": false,
     "correct": false,
     "clock": {
-      "enabled": true,
+      "enabled": false,
       "history": true
     },
     "schedule": {

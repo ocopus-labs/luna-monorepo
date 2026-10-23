@@ -25,6 +25,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { STOREFRONT_EDITOR_ROLES } from '@ocopus/domain';
 import { BusinessRoles, UserSession } from 'src/lib/common';
+import type { GuestFeatureState } from 'src/lib/billing';
 import {
   ImageFileInterceptor,
   UploadedImageResponseDto,
@@ -40,7 +41,13 @@ import {
 interface StorefrontRequest {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
+  /** BusinessAccessGuard: the business's cached access state (tier, grants). */
+  businessUser?: { restaurant?: unknown };
 }
+
+/** The plan inputs BusinessAccessGuard cached for this business. */
+const accessOf = (req: StorefrontRequest) =>
+  (req.businessUser?.restaurant ?? null) as GuestFeatureState | null;
 
 /**
  * Settings › Guest pages (guest-customization-plan §6.1): the look, links,
@@ -72,8 +79,9 @@ export class StorefrontSettingsController {
   @ApiOkResponse({ type: StorefrontSettingsResponseDto })
   get(
     @Param('businessId') businessId: string,
+    @Req() req: StorefrontRequest,
   ): Promise<StorefrontSettingsResponseDto> {
-    return this.storefront.get(businessId);
+    return this.storefront.get(businessId, accessOf(req));
   }
 
   @Put('settings')
@@ -87,11 +95,16 @@ export class StorefrontSettingsController {
     @Req() req: StorefrontRequest,
   ): Promise<StorefrontSettingsResponseDto> {
     const agent = req.headers?.['user-agent'];
-    return this.storefront.update(businessId, dto, {
-      userId: session.user.id,
-      ipAddress: req.ip,
-      userAgent: Array.isArray(agent) ? agent[0] : agent,
-    });
+    return this.storefront.update(
+      businessId,
+      dto,
+      {
+        userId: session.user.id,
+        ipAddress: req.ip,
+        userAgent: Array.isArray(agent) ? agent[0] : agent,
+      },
+      accessOf(req),
+    );
   }
 
   /**

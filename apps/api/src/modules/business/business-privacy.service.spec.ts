@@ -1,6 +1,21 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 import { NotFoundException } from '@nestjs/common';
 import { GUEST_NOTICE_VERSION } from '@ocopus/domain';
 import { BusinessPrivacyService } from './business-privacy.service';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 /**
  * The per-restaurant guest notice (compliance PR-5): only what the restaurant
@@ -87,6 +102,8 @@ describe('BusinessPrivacyService.guestNotice', () => {
       [
         'address',
         'enabledFeatures',
+        // Pricing v3: the id keys the plan read (theme gate).
+        'id',
         'name',
         'settings',
         'slug',

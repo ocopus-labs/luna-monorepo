@@ -124,6 +124,8 @@ export class PurchaseOrderController {
   }
 
   @Get('auto-reorder/rules')
+  // Pricing v3 §3.11: PRO (plan-only, depends on `inventory`).
+  @RequireBusinessFeature('inventory-automation')
   @BusinessRoles(...MANAGERS)
   @ApiOkResponse({ type: AutoReorderRuleListResponseDto })
   async getAutoReorderRules(
@@ -135,6 +137,7 @@ export class PurchaseOrderController {
   }
 
   @Post('auto-reorder/rules')
+  @RequireBusinessFeature('inventory-automation')
   @BusinessRoles(...MANAGERS)
   @ApiCreatedResponse({ type: AutoReorderRuleResponseDto })
   async createAutoReorderRule(

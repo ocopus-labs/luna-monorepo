@@ -18,6 +18,11 @@ import {
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
+  assertStaffPlanFeature,
+  loadGuestFeatureState,
+  type GuestFeatureState,
+} from 'src/lib/billing';
+import {
   assertWithinExportLimit,
   invoiceWindowWhere,
   orderTaxableValue,
@@ -42,6 +47,20 @@ import { QuickBooksProvider } from './providers/quickbooks.provider';
 import { TallyProvider } from './providers/tally.provider';
 import { XeroProvider } from './providers/xero.provider';
 import { ZohoProvider } from './providers/zoho.provider';
+
+/**
+ * Pricing v3 §3.10: the generic CSV is on every plan; a provider file
+ * (Tally, Zoho Books, QuickBooks, Xero) needs `accounting-integrations`
+ * (PRO, plan-only). A body-dependent check, so not the decorator; exports
+ * already made stay downloadable.
+ */
+export function assertAccountingProviderAllowed(
+  access: GuestFeatureState | null | undefined,
+  provider: string,
+): void {
+  if (provider === 'generic') return;
+  assertStaffPlanFeature(access, 'accounting-integrations', { provider });
+}
 
 /** The providers the API builds files for (`ACCOUNTING_PROVIDERS` in @ocopus/domain). */
 export const SUPPORTED_PROVIDERS = ACCOUNTING_PROVIDER_IDS;
@@ -124,6 +143,13 @@ export class AccountingService {
         details: { supported: [...SUPPORTED_PROVIDERS] },
       });
     }
+    // Pricing v3 §3.10: REST and the assistant / MCP tool both land here.
+    assertAccountingProviderAllowed(
+      providerName === 'generic'
+        ? null
+        : await loadGuestFeatureState(null, this.prisma, businessId),
+      providerName,
+    );
     const context = await businessFinanceContext(this.prisma, businessId);
     const range = parseFinanceRange(from, to, context.timeZone);
     const provider = this.providers.get(providerName);

@@ -68,6 +68,8 @@ export class AccountingController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<CreateAccountingExportResponseDto> {
+    // Pricing v3 §3.10: the provider's plan check is in the service, so the
+    // assistant / MCP path gets it too.
     const exportRecord = await this.accountingService.createExport(
       businessId,
       dto.provider,

@@ -76,6 +76,8 @@ export function pauseReason(c: CampaignView, timezone: string): string {
       return at ? m.campaigns_pause_window_at({ time: at }) : m.campaigns_pause_window();
     case 'MAIL_QUOTA_PAUSED':
       return at ? m.campaigns_pause_quota_at({ time: at }) : m.campaigns_pause_quota();
+    case 'CAMPAIGN_ALLOWANCE_EXHAUSTED':
+      return at ? m.campaigns_pause_allowance_at({ time: at }) : m.campaigns_pause_allowance();
     default:
       return m.campaigns_pause_other();
   }

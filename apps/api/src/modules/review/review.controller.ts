@@ -21,6 +21,7 @@ import type { Request } from 'express';
 import {
   AllowAnonymous,
   BusinessRoles,
+  RequireBusinessFeature,
   type UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -314,6 +315,8 @@ export class ReviewController {
   /** Dish ratings (stars and thumbs), newest first. */
   @Get('business/:businessId/reviews')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @ApiOkResponse({ type: DishReviewListResponseDto })
   adminList(
     @Param('businessId') businessId: string,
@@ -325,6 +328,8 @@ export class ReviewController {
   /** Visit reviews (public and private), newest first, with filters. */
   @Get('business/:businessId/reviews/visits')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @ApiOkResponse({ type: VisitFeedbackListResponseDto })
   visitFeedback(
     @Param('businessId') businessId: string,
@@ -335,6 +340,8 @@ export class ReviewController {
 
   @Get('business/:businessId/reviews/summary')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @ApiOkResponse({ type: ReviewSummaryResponseDto })
   summary(@Param('businessId') businessId: string) {
     return this.visits.staffSummary(businessId);
@@ -353,6 +360,8 @@ export class ReviewController {
 
   @Put('business/:businessId/reviews/visits/:reviewId/reply')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @ApiOkResponse({ type: ReviewReplyResultDto })
   reply(
     @Param('businessId') businessId: string,
@@ -371,6 +380,8 @@ export class ReviewController {
 
   @Delete('business/:businessId/reviews/visits/:reviewId/reply')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @ApiOkResponse({ type: ReviewReplyResultDto })
   removeReply(
     @Param('businessId') businessId: string,
@@ -383,6 +394,8 @@ export class ReviewController {
 
   @Post('business/:businessId/reviews/visits/:reviewId/hide')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ReviewModerationResultDto })
   hideVisit(
@@ -402,6 +415,8 @@ export class ReviewController {
 
   @Post('business/:businessId/reviews/visits/:reviewId/unhide')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ReviewModerationResultDto })
   unhideVisit(
@@ -415,6 +430,8 @@ export class ReviewController {
 
   @Post('business/:businessId/reviews/dishes/:reviewId/hide')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ReviewModerationResultDto })
   hideDish(
@@ -434,6 +451,8 @@ export class ReviewController {
 
   @Post('business/:businessId/reviews/dishes/:reviewId/unhide')
   @BusinessRoles(...REVIEW_MANAGE_ROLES)
+  // Pricing v3 §3.4: STARTER (plan + toggle); reads stay open in grace.
+  @RequireBusinessFeature('reviews')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ReviewModerationResultDto })
   unhideDish(

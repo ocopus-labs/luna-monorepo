@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -80,11 +81,27 @@ jest.mock('src/lib/common', () => ({
 }));
 
 import { BadRequestException, Logger } from '@nestjs/common';
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import { grantedGuestAccess } from 'src/lib/billing/guest-feature.testing';
 import {
   OnlineOrderService,
   hasVerifiedPhone,
   mergeDeliverySettings,
 } from './online-order.service';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 const none = {} as never;
 
@@ -1034,6 +1051,12 @@ describe('CX5 checkDelivery (address sheet live check)', () => {
 
   it('without the `delivery` feature: not serviceable, ORDER_TYPE_NOT_ACCEPTED', async () => {
     const h = harness(business(undefined, {}, { enabledFeatures: [] }));
+    // The plan gate reads the cached access state: no delivery toggle.
+    jest
+      .mocked(loadGuestFeatureState)
+      .mockResolvedValueOnce(
+        grantedGuestAccess({ enabledFeatures: ['menu', 'online-ordering'] }),
+      );
     const res = await h.online.checkDelivery('cafe', {
       ...INSIDE,
       subtotal: 100,

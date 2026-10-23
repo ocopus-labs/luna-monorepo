@@ -201,6 +201,9 @@ export class OnlineBookingSettingsController {
   }
 
   @Put('settings')
+  // Pricing v3 §3.3: saving needs `online-bookings` (plan + toggle); the
+  // GET stays on `reservations` so the page can show what it would unlock.
+  @RequireBusinessFeature('online-bookings')
   @Throttle({ long: { ttl: 60000, limit: 20 } })
   @ApiOkResponse({ type: OnlineBookingSettingsResponseDto })
   update(

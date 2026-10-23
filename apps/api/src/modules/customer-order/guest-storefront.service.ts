@@ -1,5 +1,17 @@
 import { publicReviewSummary } from 'src/lib/reviews';
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import {
+  businessFeatureGranted,
+  loadGuestFeatureState,
+  storefrontPlanOf,
+} from 'src/lib/billing';
 import {
   resolveBusinessPalette,
   resolveHomeActions,
@@ -40,6 +52,7 @@ export class GuestStorefrontService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly stockGate?: StockAvailabilityService,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
 
   /** `GET public/business/:slug/home`: one query (the business row). */
@@ -68,15 +81,32 @@ export class GuestStorefrontService {
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = (restaurant.settings ?? {}) as Record<string, unknown>;
+    // Pricing v3 §3.1/3.3/3.4: the guest channels need the plan (or a grant)
+    // and their toggle. Without them the home is view-only: the menu, the
+    // contact and the hours, never an order, booking or review action.
+    const access = await loadGuestFeatureState(
+      this.cache,
+      this.prisma,
+      restaurant.id,
+    );
     const online = onlineOrderingConfigOf(settings);
-    const ordering = online.enabled === true;
+    const ordering =
+      online.enabled === true &&
+      businessFeatureGranted(access, 'online-ordering');
+    const reviewsOn = businessFeatureGranted(access, 'reviews');
     const store = storeOpenState(
       (settings.businessHours as BusinessHours | undefined) ?? null,
       restaurant.timezone,
       now,
     );
-    const storefront = publicStorefront(restaurant, 'online', now);
+    const storefront = publicStorefront(
+      restaurant,
+      'online',
+      storefrontPlanOf(access),
+      now,
+    );
     const section = resolveStorefrontSettings(settings.storefront);
+    const publicReviews = reviewsOn && section.reviews.public;
     // The weekly hours follow the online config's rule: hidden (GC4) means
     // left out of the payload; open/closed comes from `store` either way.
     const businessHours =
@@ -116,18 +146,19 @@ export class GuestStorefrontService {
           // `reservations` feature on and Settings › Online bookings on.
           onlineBookings:
             (restaurant.enabledFeatures ?? []).includes('reservations') &&
+            businessFeatureGranted(access, 'online-bookings') &&
             resolveOnlineBookingSettings(settings.onlineBooking).enabled,
-          publicReviews: section.reviews.public,
+          publicReviews,
           phone: !!storefront.contact.phone,
           location: !!(storefront.contact.address || storefront.contact.map),
         }),
       },
       reviews: {
-        public: section.reviews.public,
-        dishRatings: section.reviews.public && section.reviews.dishReviews,
+        public: publicReviews,
+        dishRatings: publicReviews && section.reviews.dishReviews,
         // CX8: the rating line ("4.6 · 132 verified visits"), public reviews
         // only, memoised 60 s; null while the owner keeps reviews private.
-        summary: section.reviews.public
+        summary: publicReviews
           ? await publicReviewSummary(this.prisma, restaurant.id)
           : null,
       },

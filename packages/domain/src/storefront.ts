@@ -43,18 +43,48 @@ export const STOREFRONT_TAKEDOWN_REASONS = [
 export type StorefrontTakedownReason = (typeof STOREFRONT_TAKEDOWN_REASONS)[number];
 
 /**
- * Plan policy (decision 2026-10-18 Q1): every V1 option is on every plan,
- * Free included, so no feature gate guards the endpoints (`requiredFeature`
- * null). "Powered by Luna" stays visible; removing it would later be the
- * registry slug `poweredByRemovalFeature` (`white-label`, PRO since
- * pricing v3), but nothing enforces it yet (`poweredByRemovable`; pricing v3
- * P4 points it at `featureGranted(tier, 'white-label')`).
+ * Plan policy. Since pricing v3 (P4) the guest page beyond basic identity is
+ * a plan feature: the theme (palette, accent, mode, font), the announcement
+ * banner, the featured row and the extra links need `guest-page-themes`
+ * (STARTER); removing "Powered by Luna" needs `white-label` (PRO) and the
+ * owner's `poweredBy: false`. Basic identity (logo, cover, about, contact,
+ * hours, social links) stays on every plan. Saved values are kept when the
+ * plan lapses: the projection leaves them out ({@link StorefrontPlan}) and
+ * they return on upgrade.
  */
 export const STOREFRONT_PLAN_POLICY = {
   requiredFeature: null as string | null,
+  themesFeature: 'guest-page-themes',
   poweredByRemovalFeature: 'white-label',
-  poweredByRemovable: false,
 } as const;
+
+/** The `settings.storefront` keys that need `guest-page-themes` to publish. */
+export const STOREFRONT_THEMED_KEYS = ['theme', 'announcement', 'featured', 'links'] as const;
+export type StorefrontThemedKey = (typeof STOREFRONT_THEMED_KEYS)[number];
+
+/** What the business's plan lets its guest pages show (the API resolves it). */
+export interface StorefrontPlan {
+  /** `guest-page-themes` granted: theme, announcement, featured row, links. */
+  readonly themes: boolean;
+  /** `white-label` granted: the owner may hide "Powered by Luna". */
+  readonly poweredByRemovable: boolean;
+}
+
+/**
+ * The plan the staff preview assumes until the paywall UX (pricing v3 P5)
+ * passes the real one: everything the owner set, with the mark. Guest
+ * payloads never use it; the API always passes the business's plan.
+ */
+export const STOREFRONT_PREVIEW_PLAN: StorefrontPlan = Object.freeze({
+  themes: true,
+  poweredByRemovable: false,
+});
+
+/** Basic identity only, with the mark: a plan that grants neither feature. */
+export const STOREFRONT_BASIC_PLAN: StorefrontPlan = Object.freeze({
+  themes: false,
+  poweredByRemovable: false,
+});
 
 /**
  * Hosts a guest page may never link to (decision 2026-10-18 Q3): food
@@ -247,6 +277,12 @@ export interface StorefrontSettings {
   readonly home: StorefrontHome;
   /** Public reviews (consumer-pages-plan v2, CX1; off until the owner turns them on). */
   readonly reviews: StorefrontReviews;
+  /**
+   * Show "Powered by Luna" in the guest footer (pricing v3 §3.6). Only a
+   * business with `white-label` (PRO) may turn it off; below that the mark
+   * shows whatever this says.
+   */
+  readonly poweredBy: boolean;
 }
 
 /**
@@ -271,6 +307,7 @@ export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = Object.freeze({
   languages: Object.freeze({ offered: Object.freeze(['en']), default: 'en' }),
   home: Object.freeze({ landing: 'auto', hidden: Object.freeze([]) }),
   reviews: Object.freeze({ public: false, dishReviews: true }),
+  poweredBy: true,
 }) as StorefrontSettings;
 
 // ── Text ──────────────────────────────────────────────────────────────────
@@ -733,6 +770,7 @@ export function resolveStorefrontSettings(raw: unknown): StorefrontSettings {
     languages: resolveStorefrontLanguages(r.languages),
     home: resolveStorefrontHome(r.home),
     reviews: resolveStorefrontReviews(r.reviews),
+    poweredBy: boolOr(r.poweredBy, d.poweredBy),
   };
 }
 
@@ -902,9 +940,21 @@ export function projectStorefront(
   surface: StorefrontSurface,
   now: Date,
   accentFor: (hex: string, base: BusinessPalette) => AccentTokens | null,
+  plan: StorefrontPlan = STOREFRONT_PREVIEW_PLAN,
 ): PublicStorefront {
   const settings = obj(business.settings);
-  const s = resolveStorefrontSettings(settings.storefront);
+  const saved = resolveStorefrontSettings(settings.storefront);
+  // Pricing v3: without `guest-page-themes` the themed keys publish as their
+  // defaults (basic identity); the saved values stay for an upgrade.
+  const s: StorefrontSettings = plan.themes
+    ? saved
+    : {
+        ...saved,
+        theme: DEFAULT_STOREFRONT_SETTINGS.theme,
+        announcement: null,
+        featured: DEFAULT_STOREFRONT_SETTINGS.featured,
+        links: [],
+      };
   const basePalette = s.theme.basePalette ?? resolveBusinessPalette(settings.palette);
   const toggles = s.surfaces[surface];
 
@@ -969,7 +1019,7 @@ export function projectStorefront(
         : null,
     recommended: toggles.featured,
     quickActions: toggles.quickActions,
-    poweredBy: !STOREFRONT_PLAN_POLICY.poweredByRemovable,
+    poweredBy: !(plan.poweredByRemovable && s.poweredBy === false),
     configured: !!settings.storefront && typeof settings.storefront === 'object' && !Array.isArray(settings.storefront),
     languages: s.languages,
   };
@@ -979,7 +1029,8 @@ export function projectStorefront(
 export function projectStorefrontTheme(
   business: StorefrontBusinessSource,
   accentFor: (hex: string, base: BusinessPalette) => AccentTokens | null,
+  plan: StorefrontPlan = STOREFRONT_PREVIEW_PLAN,
 ): Pick<PublicStorefront, 'theme' | 'languages'> {
-  const p = projectStorefront(business, 'online', new Date(0), accentFor);
+  const p = projectStorefront(business, 'online', new Date(0), accentFor, plan);
   return { theme: p.theme, languages: p.languages };
 }

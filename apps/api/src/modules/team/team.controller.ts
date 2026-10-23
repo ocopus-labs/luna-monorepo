@@ -288,8 +288,13 @@ export class TeamController {
 
   // ==================== TIME CLOCK ====================
 
-  /** Clock in (BE-TEAM-12). Works in grace read-only: attendance isn't a paid write. */
+  /**
+   * Clock in (BE-TEAM-12). Works in grace read-only: attendance isn't a paid
+   * write. Pricing v3 §3.7: `attendance` (GROWTH, plan-only); once the plan
+   * no longer grants it nobody starts a new shift here.
+   */
   @Post('shifts/clock-in')
+  @RequireBusinessFeature('attendance')
   @HttpCode(HttpStatus.OK)
   @AllowGraceWrites()
   @Throttle({ short: { ttl: 1000, limit: 3 } })
@@ -308,8 +313,14 @@ export class TeamController {
     return { message: 'Clocked in', shift };
   }
 
+  /**
+   * Clock out. Pricing v3 §3.7: `attendance`, but still allowed while the
+   * grace window is open after the plan lapsed, so a downgrade never leaves
+   * anyone clocked in.
+   */
   @Post('shifts/clock-out')
-  @AllowGraceWrites()
+  @RequireBusinessFeature('attendance')
+  @AllowGraceWrites({ afterLapse: true })
   @HttpCode(HttpStatus.OK)
   @ApiBody({ type: ClockOutDto, required: false })
   @Throttle({ short: { ttl: 1000, limit: 3 } })

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { BillingBanner } from '@ocopus/client-core';
-  import { Button, Icon } from '@ocopus/ui';
+  import { Button, Icon, IconButton } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
 
   /**
@@ -12,9 +12,11 @@
   interface Props {
     banner: BillingBanner;
     href: string | null;
+    /** The grant notice only (pricing v3 P3): the owner may hide it. */
+    ondismiss?: () => void;
   }
 
-  let { banner, href }: Props = $props();
+  let { banner, href, ondismiss }: Props = $props();
 
   const tone = $derived(
     banner.tone === 'destructive'
@@ -41,5 +43,14 @@
   </p>
   {#if href}
     <Button size="sm" variant="outline" {href}>{banner.action}</Button>
+  {/if}
+  {#if ondismiss}
+    <IconButton
+      label={m.billing_grant_banner_dismiss()}
+      icon="close"
+      size="sm"
+      class="shrink-0"
+      onclick={ondismiss}
+    />
   {/if}
 </section>

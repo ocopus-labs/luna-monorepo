@@ -406,6 +406,8 @@ export class ScheduleController {
   // ============ OVERTIME REPORT ============
 
   @Get('overtime')
+  // Pricing v3 §3.7: overtime is attendance (GROWTH, plan-only).
+  @RequireBusinessFeature('attendance')
   @ApiOkResponse({ type: OvertimeReportResponseDto })
   @BusinessRoles(...MANAGERS)
   async getOvertimeReport(

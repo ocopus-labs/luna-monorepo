@@ -74,6 +74,11 @@ export const CAMPAIGN_PAUSE_REASONS = [
   'CAMPAIGN_OUTSIDE_SEND_WINDOW',
   /** The mail provider reported its quota exhausted; resumes when it resets. */
   'MAIL_QUOTA_PAUSED',
+  /**
+   * Pricing v3 §3.14: the plan's campaign emails for this business-local
+   * month are used up (Pro 2,000); resumes when the next month starts.
+   */
+  'CAMPAIGN_ALLOWANCE_EXHAUSTED',
 ] as const;
 export type CampaignPauseReason = (typeof CAMPAIGN_PAUSE_REASONS)[number];
 

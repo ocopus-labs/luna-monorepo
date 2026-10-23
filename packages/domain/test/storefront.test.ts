@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_SETTINGS,
   SETTINGS_SECTIONS,
+  STOREFRONT_BASIC_PLAN,
   STOREFRONT_BLOCKED_LINK_HOSTS,
   STOREFRONT_EDITOR_ROLES,
   STOREFRONT_PLAN_POLICY,
+  STOREFRONT_THEMED_KEYS,
   USER_ROLES,
   announcementId,
   cleanGuestText,
@@ -34,9 +36,10 @@ describe('decisions (one constant each)', () => {
     ]);
   });
 
-  it('no plan gate in V1; "Powered by" stays, removal is a real registry slug', () => {
+  it('no route-level plan gate; theme and "Powered by" removal are real registry slugs', () => {
     expect(STOREFRONT_PLAN_POLICY.requiredFeature).toBeNull();
-    expect(STOREFRONT_PLAN_POLICY.poweredByRemovable).toBe(false);
+    // Pricing v3: removing the mark is the `white-label` plan feature (PRO).
+    expect(STOREFRONT_PLAN_POLICY).not.toHaveProperty('poweredByRemovable');
     expect(getFeatureBySlug(STOREFRONT_PLAN_POLICY.poweredByRemovalFeature)).toBeDefined();
   });
 
@@ -374,5 +377,77 @@ describe('storefrontMapPoint (GC2)', () => {
     );
     expect(off.recommended).toBe(false);
     expect(off.featured).toBeNull();
+  });
+});
+
+describe('pricing v3 §3.5–3.6: what the plan lets the guest page show', () => {
+  const now = new Date('2026-10-18T06:00:00Z');
+  const noAccent = () => null;
+  const styled = {
+    description: 'Bistro',
+    timezone: 'Asia/Kolkata',
+    contact: { phone: '+919876543210' },
+    settings: {
+      palette: 'graphite',
+      storefront: {
+        theme: { basePalette: 'stone', mode: 'dark', font: 'serif' },
+        cover: { url: null },
+        announcement: { text: 'Diwali thali', surfaces: ['online', 'table'] },
+        featured: { title: 'Top', itemIds: ['i1'] },
+        links: [{ label: 'Menu PDF', url: 'https://cafe.in/menu.pdf', kind: 'menu' }],
+        social: { instagram: 'https://instagram.com/bistro' },
+        contactVisibility: { phone: true },
+        about: 'Our story',
+        poweredBy: false,
+      },
+    },
+  };
+
+  it('basic identity only without guest-page-themes; saved identity still shows', () => {
+    const p = projectStorefront(styled, 'online', now, noAccent, STOREFRONT_BASIC_PLAN);
+    expect(p.theme).toEqual({ mode: 'auto', font: 'default', basePalette: 'graphite', accent: null });
+    expect(p.announcement).toBeNull();
+    expect(p.featured).toBeNull();
+    expect(p.links).toEqual([]);
+    // Identity is on every plan.
+    expect(p.about).toBe('Our story');
+    expect(p.contact.phone).toBe('+919876543210');
+    expect(p.social).toEqual([{ platform: 'instagram', url: 'https://www.instagram.com/bistro/' }]);
+    // The mark stays below white-label, whatever the owner chose.
+    expect(p.poweredBy).toBe(true);
+  });
+
+  it('everything with themes; the owner hides the mark only with white-label', () => {
+    const starter = projectStorefront(styled, 'online', now, noAccent, {
+      themes: true,
+      poweredByRemovable: false,
+    });
+    expect(starter.theme).toMatchObject({ mode: 'dark', font: 'serif', basePalette: 'stone' });
+    expect(starter.announcement?.text).toBe('Diwali thali');
+    expect(starter.links).toHaveLength(1);
+    expect(starter.poweredBy).toBe(true);
+    const pro = projectStorefront(styled, 'online', now, noAccent, {
+      themes: true,
+      poweredByRemovable: true,
+    });
+    expect(pro.poweredBy).toBe(false);
+  });
+
+  it('the mark shows on Pro until the owner switches it off (default on)', () => {
+    const p = projectStorefront(
+      { ...styled, settings: { storefront: { about: 'x' } } },
+      'online',
+      now,
+      noAccent,
+      { themes: true, poweredByRemovable: true },
+    );
+    expect(p.poweredBy).toBe(true);
+    expect(DEFAULT_STOREFRONT_SETTINGS.poweredBy).toBe(true);
+  });
+
+  it('the policy names the features', () => {
+    expect(getFeatureBySlug(STOREFRONT_PLAN_POLICY.themesFeature)?.minimumTier).toBe('STARTER');
+    expect(getFeatureBySlug(STOREFRONT_PLAN_POLICY.poweredByRemovalFeature)?.minimumTier).toBe('PRO');
+    expect([...STOREFRONT_THEMED_KEYS]).toEqual(['theme', 'announcement', 'featured', 'links']);
   });
 });

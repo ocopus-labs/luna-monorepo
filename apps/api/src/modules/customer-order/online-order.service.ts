@@ -3,11 +3,21 @@ import { publicStorefront } from 'src/lib/storefront';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
-import { consumeOrderQuota } from 'src/lib/billing';
+import {
+  assertBusinessFeatureGranted,
+  businessFeatureGranted,
+  consumeOrderQuota,
+  loadGuestFeatureState,
+  storefrontPlanOf,
+  type GuestFeatureState,
+} from 'src/lib/billing';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { assertQrOrderPayable } from './qr-order-guard';
 import { projectPublicMenu } from './public-menu';
 import {
+  Inject,
   Injectable,
   Logger,
   Optional,
@@ -250,9 +260,19 @@ export class OnlineOrderService {
     private readonly razorpaySettlement: RazorpaySettlementService,
     @Optional() private readonly stockGate?: StockAvailabilityService,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
 
   // ==================== Helpers ====================
+
+  /**
+   * The business's cached access state (tier, grants, toggles, grace) for
+   * the guest plan gates (pricing v3 §3.1–3.2). The same `biz-features`
+   * entry the staff guard reads, so a downgrade reaches both at once.
+   */
+  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  }
 
   /** Open / closed / opens-at, from the outlet's hours in its own zone. */
   private storeState(restaurant: {
@@ -338,20 +358,19 @@ export class OnlineOrderService {
   /**
    * The online config as guests get it: delivery rides the `delivery`
    * business feature (plan §4.21), like the trackers and the board, so a
-   * business with the feature off takes no delivery orders whatever its
+   * business without it takes no delivery orders whatever its
    * `acceptsDelivery` says (config, delivery check, quote and checkout).
+   * Pricing v3 §3.2: "has it" is the plan check too (`featureGranted` with
+   * the grants), so a downgrade takes effect without waiting for the trim.
    */
-  private publicOnlineConfig(restaurant: {
-    settings: unknown;
-    enabledFeatures?: string[] | null;
-  }): OnlineOrderingConfig {
+  private publicOnlineConfig(
+    restaurant: { settings: unknown },
+    access: GuestFeatureState,
+  ): OnlineOrderingConfig {
     const config = this.getOnlineOrderingConfig(
       (restaurant.settings ?? {}) as Record<string, unknown>,
     );
-    if (
-      Array.isArray(restaurant.enabledFeatures) &&
-      !restaurant.enabledFeatures.includes('delivery')
-    ) {
+    if (!businessFeatureGranted(access, 'delivery')) {
       config.acceptsDelivery = false;
     }
     return config;
@@ -406,9 +425,14 @@ export class OnlineOrderService {
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
-    const onlineConfig = this.publicOnlineConfig(restaurant);
+    const access = await this.featureAccess(restaurant.id);
+    const onlineConfig = this.publicOnlineConfig(restaurant, access);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    // Pricing v3 §3.1: without `online-ordering` the page renders the menu
+    // view-only (Free) instead of failing; quote and checkout refuse.
+    const acceptsOrders = businessFeatureGranted(access, 'online-ordering');
+    if (!acceptsOrders) onlineConfig.acceptsDelivery = false;
 
     // Server-computed open / closed / opens-at (BE-24, Q2): the storefront
     // shows this and never evaluates `businessHours` itself.
@@ -487,7 +511,12 @@ export class OnlineOrderService {
       : { enabled: false, keyId: null, mode: 'test' as const };
 
     // Guest page look and links (GC1), from the row above: no extra query.
-    const storefront = publicStorefront(restaurant, 'online', now);
+    const storefront = publicStorefront(
+      restaurant,
+      'online',
+      storefrontPlanOf(access),
+      now,
+    );
     // The weekly hours only feed the About sheet: open/closed and "opens at"
     // come from `store` above, computed here. So "Hide hours" (GC4) leaves
     // them out of the payload too. A business that never set Guest pages up
@@ -519,8 +548,10 @@ export class OnlineOrderService {
       },
       onlineOrdering: {
         enabled: onlineConfig.enabled,
+        // Pricing v3 §3.1: false = browse only (no cart, quote or checkout).
+        acceptsOrders,
         acceptsDelivery: onlineConfig.acceptsDelivery,
-        acceptsTakeaway: onlineConfig.acceptsTakeaway,
+        acceptsTakeaway: acceptsOrders && onlineConfig.acceptsTakeaway,
         minOrderAmount: onlineConfig.minOrderAmount,
         acceptedPaymentMethods: onlineConfig.acceptedPaymentMethods,
         estimatedPrepTime: onlineConfig.estimatedPrepTime,
@@ -621,6 +652,9 @@ export class OnlineOrderService {
       select: { status: true, id: true, settings: true },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
+    // Pricing v3 §3.1: not plan-gated on purpose. The order exists (placed
+    // while the plan allowed it); refusing its payment would only strand a
+    // guest's order. New orders are gated at quote and checkout.
 
     // Verify the order belongs to this business and still has money due
     const order = await this.prisma.order.findFirst({
@@ -676,6 +710,8 @@ export class OnlineOrderService {
       select: { status: true, id: true, settings: true },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
+    // Pricing v3 §3.1: not plan-gated, like the Stripe intent (an existing
+    // order is always payable).
 
     // Verify the order belongs to this business and is still pending
     const order = await this.prisma.order.findFirst({
@@ -869,7 +905,8 @@ export class OnlineOrderService {
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const onlineConfig = this.publicOnlineConfig(restaurant);
+    const access = await this.featureAccess(restaurant.id);
+    const onlineConfig = this.publicOnlineConfig(restaurant, access);
 
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
@@ -899,6 +936,12 @@ export class OnlineOrderService {
       );
       if (replay) return replay;
     }
+
+    // Pricing v3 §3.1: no new online order without `online-ordering` (plan
+    // or grant, toggle on), grace included: a new order is a write. After
+    // the replay, so a retry of an order already placed still returns it;
+    // before any pricing, stock or customer work.
+    assertBusinessFeatureGranted(access, 'online-ordering');
 
     // Closed stores take no orders (BE-24, ONL-FR-09). Checked after the
     // replay: a retry of an order placed just before closing returns it.
@@ -1435,8 +1478,10 @@ export class OnlineOrderService {
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
-    const onlineConfig = this.publicOnlineConfig(restaurant);
+    const access = await this.featureAccess(restaurant.id);
+    const onlineConfig = this.publicOnlineConfig(restaurant, access);
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    assertBusinessFeatureGranted(access, 'online-ordering');
     const rules = deliverySettingsFrom(onlineConfig);
     const outlet = storefrontMapPoint(restaurant.address);
     // To 0.1 km: enough for "Pickup is 2.4 km away", too coarse to place
@@ -1573,8 +1618,12 @@ export class OnlineOrderService {
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const onlineConfig = this.publicOnlineConfig(restaurant);
+    const access = await this.featureAccess(restaurant.id);
+    const onlineConfig = this.publicOnlineConfig(restaurant, access);
     if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    // Pricing v3 §3.1: no price for an order the outlet can't take (the
+    // same rule as checkout; nothing the client sends changes it).
+    assertBusinessFeatureGranted(access, 'online-ordering');
     const deliveryRules = deliverySettingsFrom(onlineConfig);
 
     const blockers: OrderBlocker[] = [];
@@ -1851,6 +1900,11 @@ export class OnlineOrderService {
       select: { status: true, id: true, settings: true },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
+    // Pricing v3 §3.1: a coupon only previews where checkout would run.
+    assertBusinessFeatureGranted(
+      await this.featureAccess(restaurant.id),
+      'online-ordering',
+    );
 
     // QA-6: the same identity the checkout will key the coupon on.
     const settings = (restaurant.settings ?? {}) as {

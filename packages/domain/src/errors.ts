@@ -1095,6 +1095,24 @@ export const ERROR_CODES = {
     description:
       "The business has online ordering switched off (storefront config, menu, quote, checkout).",
   },
+  ONLINE_ORDERING_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "Guest-safe plan refusal (pricing v3 §3.1): the business's plan doesn't include `online-ordering` (or its toggle is off), so the guest page is view-only. Quote, coupon preview, delivery check, checkout and payment starts. Never plan language.",
+  },
+  ONLINE_BOOKINGS_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "Guest-safe plan refusal (pricing v3 §3.3): the business's plan doesn't include `online-bookings`; the booking page says the outlet takes bookings by phone.",
+  },
+  REVIEWS_UNAVAILABLE: {
+    httpStatus: 404,
+    area: "customer",
+    description:
+      "Guest-safe plan refusal (pricing v3 §3.4): the business's plan doesn't include `reviews`, so a new or edited review is refused (deleting one's own review still works).",
+  },
   SELF_ORDER_DISABLED: {
     httpStatus: 400,
     area: "orders",
@@ -2702,6 +2720,12 @@ export const ERROR_CODES = {
     description:
       "The schedule time is not a valid future business-time wall clock (`YYYY-MM-DDTHH:mm`, at most 90 days ahead).",
   },
+  CAMPAIGN_ALLOWANCE_EXHAUSTED: {
+    httpStatus: null,
+    area: "customer",
+    description:
+      "Pause reason (pricing v3 §3.14): the plan's campaign emails for this business-local month are used up; sending resumes when the next month starts.",
+  },
   CAMPAIGN_DAILY_CAP_REACHED: {
     httpStatus: null,
     area: "customer",
@@ -2787,6 +2811,12 @@ export const ERROR_CODES = {
     area: "devices",
     description:
       "The public key is not a base64 SPKI key of the stated algorithm (`ed25519` or `p256`).",
+  },
+  DEVICE_LIMIT: {
+    httpStatus: 409,
+    area: "devices",
+    description:
+      "The business is at its plan's paired-device limit (pricing v3 §3.12: Free 1, Starter 3, Growth+ unlimited). `details.used`, `details.limit`. Existing devices are never revoked; remove one or upgrade.",
   },
   DEVICE_LIMIT_REACHED: {
     httpStatus: 409,

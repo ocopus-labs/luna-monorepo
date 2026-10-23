@@ -20,7 +20,7 @@ function makeCtx(req: any): ExecutionContext {
 
 function guardRequiring(
   feature: string | string[] | undefined,
-  graceWrites = false,
+  graceWrites: boolean | 'after-lapse' = false,
 ): FeatureAccessGuard {
   const reflector = {
     getAllAndOverride: jest.fn((key: string) =>
@@ -432,6 +432,74 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
       await expect(
         guard.canActivate(makeCtx(req({ grants: ['kds'] }))),
       ).rejects.toMatchObject({ response: { code: 'FEATURE_DISABLED' } });
+    });
+  });
+
+  describe('pricing v3 §3.7: attendance and @AllowGraceWrites({ afterLapse })', () => {
+    const lapsed = (grace: string | null) => ({
+      method: 'POST',
+      businessUser: {
+        restaurant: {
+          tier: 'STARTER',
+          grants: [],
+          enabledFeatures: ['team'],
+          featureGraceExpiresAt: grace,
+        },
+      },
+    });
+
+    it('clock-out (after-lapse) finishes while the grace window is open, even plan-only', async () => {
+      const guard = guardRequiring('attendance', 'after-lapse');
+      await expect(
+        guard.canActivate(makeCtx(lapsed(inFuture()))),
+      ).resolves.toBe(true);
+    });
+
+    it('clock-out is refused FEATURE_NOT_IN_PLAN once the window has closed', async () => {
+      const guard = guardRequiring('attendance', 'after-lapse');
+      await expect(
+        guard.canActivate(makeCtx(lapsed(inPast()))),
+      ).rejects.toMatchObject({
+        response: { code: 'FEATURE_NOT_IN_PLAN', requiredTier: 'GROWTH' },
+      });
+    });
+
+    it('clock-in (plain grace writes) is refused below GROWTH, grace or not', async () => {
+      const guard = guardRequiring('attendance', true);
+      await expect(
+        guard.canActivate(makeCtx(lapsed(inFuture()))),
+      ).rejects.toMatchObject({
+        response: { code: 'FEATURE_NOT_IN_PLAN' },
+      });
+    });
+
+    it('a grandfather grant keeps clocking open on Starter', async () => {
+      const guard = guardRequiring('attendance', true);
+      const req = lapsed(null);
+      req.businessUser.restaurant.grants = ['attendance'] as never;
+      await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
+    });
+
+    it('a planDecides toggle below its tier: reads pass in grace, writes are read-only', async () => {
+      const req = {
+        method: 'GET',
+        businessUser: {
+          restaurant: {
+            tier: 'FREE',
+            grants: [],
+            enabledFeatures: ['reviews'],
+            featureGraceExpiresAt: inFuture(),
+          },
+        },
+      };
+      await expect(
+        guardRequiring('reviews').canActivate(makeCtx(req)),
+      ).resolves.toBe(true);
+      await expect(
+        guardRequiring('reviews').canActivate(
+          makeCtx({ ...req, method: 'POST' }),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_GRACE_READONLY' } });
     });
   });
 });

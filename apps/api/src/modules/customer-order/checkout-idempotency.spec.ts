@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -80,6 +81,25 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
 
 const none = {} as never;
 const MENU_ITEM = {
@@ -830,5 +850,52 @@ describe('guest checkout language and translated names (i18n PR 4)', () => {
     expect((store.orders[0] as any).items[0]).not.toHaveProperty(
       'translations',
     );
+  });
+});
+
+/**
+ * Pricing v3 §3.1–3.2 (money path): a retry of an order placed before a
+ * downgrade replays it; a new order after the downgrade is refused.
+ */
+describe('pricing v3 P4: replay before the plan gate', () => {
+  const mockedAccess = jest.mocked(loadGuestFeatureState);
+  afterEach(() => {
+    mockedAccess.mockReset();
+    mockedAccess.mockImplementation(() =>
+      Promise.resolve(grantedGuestAccess()),
+    );
+  });
+
+  it('online: the same key after the plan dropped returns the order; a new key is refused', async () => {
+    const { online, store } = world();
+    const first = await online.checkout('shop', onlineBody());
+    mockedAccess.mockResolvedValue(freeGuestAccess());
+    const retry = await online.checkout('shop', onlineBody());
+    expect(retry.order.id).toBe(first.order.id);
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    await expect(
+      online.checkout('shop', {
+        ...(onlineBody() as object),
+        idempotencyKey: 'chk-new-1',
+      } as never),
+    ).rejects.toMatchObject({
+      response: { code: 'ONLINE_ORDERING_UNAVAILABLE' },
+    });
+    expect(store.orders).toHaveLength(1);
+  });
+
+  it('QR: the same key after the plan dropped returns the order; a new key is refused', async () => {
+    const { qr, store } = world();
+    const first = await qr.placeCustomerOrder('shop', qrBody());
+    mockedAccess.mockResolvedValue(freeGuestAccess());
+    const retry = await qr.placeCustomerOrder('shop', qrBody());
+    expect(retry.order.id).toBe(first.order.id);
+    await expect(
+      qr.placeCustomerOrder('shop', {
+        ...(qrBody() as object),
+        idempotencyKey: 'qr-new-01',
+      } as never),
+    ).rejects.toMatchObject({ response: { code: 'SELF_ORDER_DISABLED' } });
+    expect(store.orders).toHaveLength(1);
   });
 });

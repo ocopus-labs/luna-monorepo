@@ -66,8 +66,12 @@ describe('StorefrontSettingsController: delegation', () => {
       update: jest.fn().mockResolvedValue('saved'),
     };
     const c = new StorefrontSettingsController(service as never);
-    await expect(c.get('b-1')).resolves.toBe('view');
-    expect(service.get).toHaveBeenCalledWith('b-1');
+    // Pricing v3 §3.5: the guard's cached access state rides along.
+    const access = { tier: 'STARTER', enabledFeatures: [], grants: [] };
+    await expect(
+      c.get('b-1', { businessUser: { restaurant: access } }),
+    ).resolves.toBe('view');
+    expect(service.get).toHaveBeenCalledWith('b-1', access);
     await c.update(
       'b-1',
       { about: 'x' } as never,
@@ -75,12 +79,14 @@ describe('StorefrontSettingsController: delegation', () => {
       {
         ip: '1.2.3.4',
         headers: { 'user-agent': 'ua' },
+        businessUser: { restaurant: access },
       },
     );
     expect(service.update).toHaveBeenCalledWith(
       'b-1',
       { about: 'x' },
       { userId: 'u-1', ipAddress: '1.2.3.4', userAgent: 'ua' },
+      access,
     );
   });
 });

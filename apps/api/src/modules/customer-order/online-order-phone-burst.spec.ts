@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -78,6 +79,20 @@ jest.mock('src/lib/common', () => ({
 import { HttpException } from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 const none = {} as never;
 

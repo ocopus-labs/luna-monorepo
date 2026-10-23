@@ -1,12 +1,10 @@
 import {
-  FEATURE_TIERS,
   featureGranted,
   getDependencies,
   getFeatureBySlug,
   getFeatureTypeConfig,
   resolveStorefrontSettings,
   tierGrantSlug,
-  tierRank,
   tierWithGrants,
   type FeatureGrantSource,
   type FeatureTier,
@@ -25,10 +23,14 @@ import { PLANS_V3_LIMITS } from './plans-v3';
  *
  * 1. reads what the business is **using** today that v3 moves above its
  *    plan (usage signals, below);
- * 2. plans a `grandfather` grant per such feature for 90 days, a
- *    `tier:<TIER>` grandfather grant when it has more paired devices than its
- *    tier's new limit, and a 6-month `comp` `tier:PRO` grant for the
- *    businesses the operator names;
+ * 2. plans a `grandfather` grant per such feature for 90 days and a 6-month
+ *    `comp` `tier:PRO` grant for the businesses the operator names. User
+ *    decisions 2026-10-24: a business on a **trial** gets no grandfather
+ *    grant (a trial ending is the normal moment to pick a plan), and more
+ *    paired devices than the tier's v3 limit gets **no** grant either: the
+ *    devices keep working and are never revoked, new pairing is refused
+ *    (`DEVICE_LIMIT`, P4) until the owner upgrades. Those businesses are
+ *    listed in the report (`devicesOverLimit`), report-only;
  * 3. switches the guest channels it was already running (online ordering,
  *    reviews, online bookings) on in `enabledFeatures`, so the P4 gates,
  *    which read the toggle too, don't refuse an existing user.
@@ -139,19 +141,6 @@ export function settingsSignals(settings: unknown): Pick<
   };
 }
 
-/** The lowest tier whose v3 device limit covers `devices`; null when none. */
-export function tierForDevices(
-  devices: number,
-  above: FeatureTier,
-): FeatureTier | null {
-  for (const tier of FEATURE_TIERS) {
-    if (tierRank(tier) <= tierRank(above)) continue;
-    const limit = deviceLimitOf(tier);
-    if (limit === -1 || devices <= limit) return tier;
-  }
-  return null;
-}
-
 /** The v3 device limit of a tier (-1 unlimited). */
 export function deviceLimitOf(tier: FeatureTier): number {
   return PLANS_V3_LIMITS[tier.toLowerCase()]?.maxDevices ?? -1;
@@ -164,6 +153,8 @@ export interface BusinessSnapshot {
   enabledFeatures: string[];
   /** The tier the business keeps without grants (a trial counts as FREE). */
   baseTier: FeatureTier;
+  /** On an app-side trial now: no grandfather grants (decision 2026-10-24). */
+  trial?: boolean;
   /** Its live grant slugs now (feature and `tier:` slugs). */
   liveGrants: string[];
   /** Every grant row it has, ended ones included: (slug, source). */
@@ -185,7 +176,13 @@ export interface SkippedGrant {
     | 'covered' // the plan or a live grant already gives it
     | 'exists' // a row for (slug, source) exists (maybe ended)
     | 'not-offered' // the business type doesn't offer it
-    | 'no-tier'; // no tier covers the device count
+    | 'trial'; // on a trial: it picks a plan when the trial ends
+}
+
+/** More paired devices than the tier allows: reported, never granted. */
+export interface DevicesOverLimit {
+  used: number;
+  limit: number;
 }
 
 export interface BusinessPlan {
@@ -198,6 +195,8 @@ export interface BusinessPlan {
   enable: string[];
   /** Channels in use but left off (a dependency is off). */
   enableSkipped: Array<{ slug: string; reason: 'dependency-off' }>;
+  /** Report-only: over the v3 device limit (pairing new ones is refused). */
+  devicesOverLimit: DevicesOverLimit | null;
 }
 
 export interface PlanOptions {
@@ -235,9 +234,9 @@ function offered(type: string, slug: string): boolean {
 /**
  * Pure: what the run would do for one business. Comp first (it covers
  * everything up to Pro, so a comped business gets no grandfather grant for
- * those), then the device tier grant, then one grant per feature in use that
- * the plan, a live grant or the comp doesn't cover (the device tier grant
- * doesn't count as covering).
+ * those), then one grant per feature in use that the plan, a live grant or
+ * the comp doesn't cover. A trial gets no grandfather grant. Devices over
+ * the limit are only reported.
  */
 export function planBusiness(
   b: BusinessSnapshot,
@@ -245,10 +244,7 @@ export function planBusiness(
 ): BusinessPlan {
   const hasRow = (slug: string, source: string) =>
     b.grantRows.some((r) => r.slug === slug && r.source === source);
-  // What already covers a feature: the live grants and the comp. A device
-  // tier grant is not counted, so the features in use get their own rows
-  // and the owner's notice names them (and they outlive a revoked device
-  // grant).
+  // What already covers a feature: the live grants and the comp.
   const pool = new Set(b.liveGrants);
   const grandfatherEnds = new Date(
     opts.now.getTime() + GRANDFATHER_DAYS * DAY_MS,
@@ -261,6 +257,7 @@ export function planBusiness(
     skipped: [],
     enable: [],
     enableSkipped: [],
+    devicesOverLimit: null,
   };
   const grant = (
     slug: string,
@@ -269,7 +266,7 @@ export function planBusiness(
     because: string,
   ) => {
     out.grants.push({ slug, source, expiresAt, because });
-    if (!because.startsWith('devices:')) pool.add(slug);
+    pool.add(slug);
   };
 
   // 1. The comp (an explicit operator list).
@@ -279,29 +276,16 @@ export function planBusiness(
     else grant(slug, 'comp', addMonths(opts.now, COMP_MONTHS), 'comp');
   }
 
-  // 2. Devices over the tier's new limit: a tier grant (grants are per
-  // slug, and a limit isn't a slug) to the lowest tier that covers them.
+  // 2. Devices over the tier's v3 limit (the comp's tier counts): reported
+  // only. They keep working; pairing another is refused until an upgrade.
   const effective = tierWithGrants(b.baseTier, [...pool]);
   const limit = deviceLimitOf(effective);
   if (limit !== -1 && b.signals.activeDevices > limit) {
-    const tier = tierForDevices(b.signals.activeDevices, effective);
-    if (!tier) {
-      out.skipped.push({ slug: 'devices', reason: 'no-tier' });
-    } else {
-      const slug = tierGrantSlug(tier);
-      if (hasRow(slug, 'grandfather'))
-        out.skipped.push({ slug, reason: 'exists' });
-      else
-        grant(
-          slug,
-          'grandfather',
-          grandfatherEnds,
-          `devices:${b.signals.activeDevices}`,
-        );
-    }
+    out.devicesOverLimit = { used: b.signals.activeDevices, limit };
   }
 
   // 3. Every feature in use that the plan and the grants above don't cover.
+  // A trial gets none: its end is the moment to pick a plan.
   for (const [signal, slug] of SIGNAL_SLUGS) {
     if (!b.signals[signal]) continue;
     if (!offered(b.type, slug)) {
@@ -310,6 +294,10 @@ export function planBusiness(
     }
     if (featureGranted(b.baseTier, slug, b.enabledFeatures, [...pool])) {
       out.skipped.push({ slug, reason: 'covered' });
+      continue;
+    }
+    if (b.trial) {
+      out.skipped.push({ slug, reason: 'trial' });
       continue;
     }
     if (hasRow(slug, 'grandfather')) {
@@ -463,7 +451,8 @@ export async function loadSnapshots(
       b.id,
       now,
     );
-    const baseTier: FeatureTier = ent.entitled === 'trial' ? 'FREE' : ent.tier;
+    const trial = ent.entitled === 'trial';
+    const baseTier: FeatureTier = trial ? 'FREE' : ent.tier;
     const rows = grants.filter((g) => g.restaurantId === b.id);
     const live = liveGrantsOf(
       rows.filter((g) => !g.endedAt && (!g.expiresAt || g.expiresAt > now)),
@@ -475,6 +464,7 @@ export async function loadSnapshots(
       type: b.type,
       enabledFeatures: b.enabledFeatures,
       baseTier,
+      trial,
       liveGrants: live.slugs,
       grantRows: rows.map((g) => ({ slug: g.slug, source: g.source })),
       signals: {
@@ -614,6 +604,12 @@ export interface GrandfatherReport {
   enableCounts: Record<string, number>;
   /** Comp ids the operator passed that matched no business. */
   unknownCompIds: string[];
+  /**
+   * Report-only (decision 2026-10-24): businesses with more paired devices
+   * than their tier's v3 limit. No grant; their devices keep working and
+   * new pairing is refused until they upgrade.
+   */
+  devicesOverLimit: Array<{ businessId: string; used: number; limit: number }>;
   perBusiness: Array<{
     businessId: string;
     slug: string;
@@ -659,6 +655,7 @@ export async function runGrandfather(
     grantCounts: {},
     enableCounts: {},
     unknownCompIds: [...compIds].filter((id) => !known.has(id)),
+    devicesOverLimit: [],
     perBusiness: [],
     inserted: 0,
     enabled: 0,
@@ -673,6 +670,12 @@ export async function runGrandfather(
       compIds,
       enableChannels: opts.enableChannels,
     });
+    if (plan.devicesOverLimit) {
+      report.devicesOverLimit.push({
+        businessId: plan.businessId,
+        ...plan.devicesOverLimit,
+      });
+    }
     const nothing =
       plan.grants.length === 0 &&
       plan.enable.length === 0 &&

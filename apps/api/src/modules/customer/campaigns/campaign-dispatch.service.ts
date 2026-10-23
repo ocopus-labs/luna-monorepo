@@ -7,6 +7,7 @@ import {
   type CampaignPauseReason,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { businessMonthRange, resolveEntitlement } from 'src/lib/billing';
 import { MailQuotaPausedError, MailService } from 'src/modules/mail';
 import {
   decryptField,
@@ -51,9 +52,11 @@ export const AUTO_RESUME_REASONS = [
   'CAMPAIGN_DAILY_CAP_REACHED',
   'CAMPAIGN_OUTSIDE_SEND_WINDOW',
   'MAIL_QUOTA_PAUSED',
+  'CAMPAIGN_ALLOWANCE_EXHAUSTED',
 ] as const;
 
 class DailyCapReached extends Error {}
+class AllowanceExhausted extends Error {}
 
 type ClaimOutcome =
   | { kind: 'skipped' }
@@ -66,6 +69,8 @@ export type DispatchOutcome =
   | 'excluded'
   | 'skipped'
   | 'daily_cap'
+  /** Pricing v3 §3.14: the plan's campaign emails this month are used up. */
+  | 'allowance'
   | { quotaUntil: Date };
 
 export type RunResult =
@@ -73,6 +78,7 @@ export type RunResult =
   | 'feature_off'
   | 'paused_window'
   | 'paused_daily_cap'
+  | 'paused_allowance'
   | 'paused_quota'
   | 'stopped'
   | 'in_progress'
@@ -325,6 +331,12 @@ export class CampaignDispatchService {
       return 'paused_window';
     }
 
+    // Pricing v3 §3.14: the plan's campaign emails per business-local month
+    // (-1 unlimited, 0 none; Pro 2,000), read once per run and checked per
+    // send against the month's counters. Credits (later) will top it up.
+    const allowance = (await resolveEntitlement(this.prisma, businessId)).limits
+      .campaignEmails;
+
     for (;;) {
       const live = await this.prisma.campaign.findFirst({
         where: { id: campaign.id, restaurantId: businessId },
@@ -354,7 +366,23 @@ export class CampaignDispatchService {
           );
           return 'paused_window';
         }
-        const outcome = await this.dispatchOne(campaign, r, ctx);
+        const outcome = await this.dispatchOne(campaign, r, ctx, allowance);
+        if (outcome === 'allowance') {
+          // Resumes by itself when the next business-local month starts
+          // (the allowance renews), inside the send window.
+          await this.pause(
+            campaign.id,
+            businessId,
+            { code: 'CAMPAIGN_ALLOWANCE_EXHAUSTED' },
+            nextSendWindowStart(
+              businessMonthRange(at, ctx.timezone).end,
+              ctx.timezone,
+              ctx.settings.sendWindow,
+            ),
+            ['sending'],
+          );
+          return 'paused_allowance';
+        }
         if (outcome === 'daily_cap') {
           const tomorrow = startOfDayInTz(
             addDaysInTz(at, 1, ctx.timezone),
@@ -412,6 +440,11 @@ export class CampaignDispatchService {
     },
     recipient: { id: string; customerId: string },
     ctx: CampaignBusinessContext,
+    /**
+     * Pricing v3 §3.14: campaign emails the plan allows this business-local
+     * month (`limits.campaignEmails`: -1 unlimited, 0 none).
+     */
+    monthlyAllowance: number,
   ): Promise<DispatchOutcome> {
     const now = new Date();
     const day = sendDayKey(now, ctx.timezone);
@@ -495,6 +528,22 @@ export class CampaignDispatchService {
           });
           return { kind: 'excluded', reason } as const;
         }
+        if (monthlyAllowance !== -1) {
+          // One business's sends queue here so the month's sum and this
+          // send's count agree (two campaigns can't both take the last one).
+          await tx.$executeRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`campaign-allowance:${ctx.restaurantId}`}, 0))`,
+          );
+          const month = `${day.slice(0, 7)}-01`;
+          const [row] = await tx.$queryRaw<Array<{ sent: number | null }>>(
+            Prisma.sql`SELECT COALESCE(SUM(sent), 0)::int AS sent FROM marketing_send_counters
+              WHERE restaurant_id = ${ctx.restaurantId} AND channel = 'email'
+                AND day >= ${month}::date AND day < (${month}::date + interval '1 month')`,
+          );
+          if (Number(row?.sent ?? 0) >= monthlyAllowance) {
+            throw new AllowanceExhausted();
+          }
+        }
         const counted = await tx.$queryRaw<Array<{ sent: number }>>(Prisma.sql`
           INSERT INTO marketing_send_counters (restaurant_id, day, channel, sent, updated_at)
           VALUES (${ctx.restaurantId}, ${day}::date, 'email', 1, now())
@@ -507,6 +556,8 @@ export class CampaignDispatchService {
       });
     } catch (e) {
       if (e instanceof DailyCapReached) return 'daily_cap';
+      // The claim rolled back: the recipient stays pending for next month.
+      if (e instanceof AllowanceExhausted) return 'allowance';
       throw e;
     }
     if (claim.kind === 'skipped') return 'skipped';

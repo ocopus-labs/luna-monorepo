@@ -78,7 +78,7 @@ describe('devices/keys (the outlet trust list)', () => {
         revokedAt: new Date('2026-11-20T00:00:00Z'),
       }),
     ]);
-    const out = await service.keys(BIZ, NOW);
+    const out = await service.keys(BIZ, NOW, { hubAllowed: true });
     const where = prisma.device.findMany.mock.calls[0][0].where;
     // Tenant-scoped and shared-only: personal phones never join the hub.
     expect(where).toMatchObject({ restaurantId: BIZ, kind: 'shared' });
@@ -114,7 +114,7 @@ describe('devices/keys (the outlet trust list)', () => {
 
   it('keeps recently removed devices listed so the hub refuses them by name', async () => {
     const { prisma, service } = setup();
-    await service.keys(BIZ, NOW);
+    await service.keys(BIZ, NOW, { hubAllowed: true });
     const where = prisma.device.findMany.mock.calls[0][0].where;
     expect(where.OR[0]).toEqual({ revokedAt: null });
     expect(where.OR[1].revokedAt.gte.getTime()).toBe(
@@ -122,9 +122,23 @@ describe('devices/keys (the outlet trust list)', () => {
     );
   });
 
+  it('pricing v3 §3.8: without lan-hub no device is listed as the hub (keys stay)', async () => {
+    const { prisma, service } = setup();
+    prisma.device.findMany.mockResolvedValueOnce([
+      deviceRow({ id: 'hub', isHub: true, publicKey: 'pk-hub' }),
+      deviceRow({ id: 'till', mode: 'counter', publicKey: 'pk-till' }),
+    ]);
+    const out = await service.keys(BIZ, NOW, { hubAllowed: false });
+    expect(out.hubDeviceId).toBeNull();
+    expect(out.devices.map((d) => [d.id, d.isHub, d.publicKey])).toEqual([
+      ['hub', false, 'pk-hub'],
+      ['till', false, 'pk-till'],
+    ]);
+  });
+
   it('answers no hub when none is designated', async () => {
     const { service } = setup();
-    const out = await service.keys(BIZ, NOW);
+    const out = await service.keys(BIZ, NOW, { hubAllowed: true });
     expect(out).toEqual({
       devices: [],
       hubDeviceId: null,

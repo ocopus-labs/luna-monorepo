@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // BE-PUB-07 (tracker fields, suspended check) and BE-PUB-08 (30-day
 // retention) on the real CustomerOrderService with plain mocks.
 jest.mock('src/modules/prisma/prisma.service', () => ({
@@ -33,6 +34,20 @@ import {
   orderTrackingExpired,
 } from './customer-order.service';
 import { publicOrderDiscounts } from './customer-cart-pricing';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
 
 const NOW = new Date('2026-10-11T12:00:00.000Z');
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);

@@ -72,6 +72,13 @@ function print(r: GrandfatherReport) {
       `comp ids matching no business: ${r.unknownCompIds.join(', ')}`,
     );
   }
+  // Report-only (decision 2026-10-24): no grant; devices keep working,
+  // new pairing is refused (DEVICE_LIMIT) until the owner upgrades.
+  console.log(
+    `over the v3 device limit (report only): ${r.devicesOverLimit.length}`,
+  );
+  for (const d of r.devicesOverLimit)
+    console.log(`  ${d.businessId}: ${d.used} paired, limit ${d.limit}`);
   console.log('per business:');
   for (const b of r.perBusiness) {
     console.log(`  ${b.businessId} (${b.slug}) base=${b.baseTier}`);

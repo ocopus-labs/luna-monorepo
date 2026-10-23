@@ -78,6 +78,15 @@ function setup() {
     user: { findMany: jest.fn(async () => []) },
     auditLog: { create: jest.fn() },
     platformAuditLog: { create: jest.fn() },
+    // Pricing v3 §3.12: the device lock and the plan read (no subscription
+    // row = Free, 1 device; count 0 above, so pairing is allowed).
+    $executeRaw: jest.fn(async () => 1),
+    subscription: { findMany: jest.fn(async () => []) },
+    subscriptionPlan: {
+      findUnique: jest.fn(async () => null),
+      findFirst: jest.fn(async () => null),
+    },
+    businessFeatureGrant: { findMany: jest.fn(async () => []) },
     $transaction: jest.fn(async (cb: (tx: unknown) => unknown) => cb(prisma)),
   };
   const events = { emit: jest.fn() };
@@ -134,6 +143,22 @@ describe('pairing codes', () => {
     expect(prisma.devicePairingCode.count).toHaveBeenCalledWith({
       where: expect.objectContaining({ restaurantId: BIZ, usedAt: null }),
     });
+  });
+
+  it('pricing v3 §3.12: a Free business with its 1 device gets DEVICE_LIMIT, under the device lock', async () => {
+    const { prisma, service } = setup();
+    prisma.device.count.mockResolvedValue(1);
+    await expect(
+      service.createPairingCode(BIZ, 'mgr', { mode: 'counter' }),
+    ).rejects.toMatchObject({
+      response: { code: 'DEVICE_LIMIT', used: 1, limit: 1 },
+    });
+    expect(prisma.devicePairingCode.create).not.toHaveBeenCalled();
+    const lock = prisma.$executeRaw.mock.calls[0] as unknown as [
+      string[],
+      string,
+    ];
+    expect(lock[1]).toBe(`devices:${BIZ}`);
   });
 
   it('refuses a code when the business is at the device cap', async () => {

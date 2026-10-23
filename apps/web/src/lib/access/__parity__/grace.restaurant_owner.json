@@ -443,7 +443,7 @@
       "manage": false
     },
     "clock": {
-      "enabled": true,
+      "enabled": false,
       "history": false
     },
     "assistant": {
@@ -842,7 +842,7 @@
       "online-ordering": {
         "read": true,
         "reason": null,
-        "write": true
+        "write": false
       },
       "delivery": {
         "read": true,
@@ -994,7 +994,7 @@
     "attendance": true,
     "correct": false,
     "clock": {
-      "enabled": true,
+      "enabled": false,
       "history": false
     },
     "schedule": {

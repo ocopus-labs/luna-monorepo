@@ -106,19 +106,6 @@
             },
             "visibility": "shown",
             "href": "/restaurant/spice-route/customers"
-          },
-          {
-            "id": "reviews",
-            "group": "customers",
-            "label": "Reviews",
-            "path": "/reviews",
-            "icon": "Star",
-            "route": {
-              "method": "GET",
-              "path": "/api/v1/business/:businessId/reviews"
-            },
-            "visibility": "shown",
-            "href": "/restaurant/spice-route/reviews"
           }
         ]
       },
@@ -630,7 +617,7 @@
       "online-ordering": {
         "read": true,
         "reason": null,
-        "write": true
+        "write": false
       },
       "delivery": {
         "read": false,

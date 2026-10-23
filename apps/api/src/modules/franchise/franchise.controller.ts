@@ -34,6 +34,10 @@ import {
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Sanitize, UserSession } from 'src/lib/common';
 
+// TODO(pricing v3 §3.9): franchise routes have no :businessId, so the
+// `franchise` plan gate (ENTERPRISE) lands with `Franchise.contractTier`,
+// checked in validateFranchiseAccess, in the franchise plan's F4 PR
+// (tmp-inv/franchise-plan.md). Not gated in P4 on purpose.
 @Controller('franchise')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()

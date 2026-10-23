@@ -36,7 +36,11 @@ import {
   type DeviceAuthResolver,
   type RequestDevice,
 } from 'src/lib/auth/device-auth';
-import { writePlatformAudit } from 'src/lib/billing';
+import {
+  assertDeviceLimit,
+  lockBusinessDevices,
+  writePlatformAudit,
+} from 'src/lib/billing';
 import { isBusinessBlocked, isUniqueViolation } from 'src/lib/common';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { setSocketDeviceResolver } from 'src/lib/common/utils/socket-session.util';
@@ -178,6 +182,8 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    // Cheap early answer outside the transaction; the authoritative checks
+    // (registry cap, plan limit) run again under the device lock below.
     await this.assertBelowCap(this.prisma, businessId);
 
     const expiresAt = new Date(
@@ -187,6 +193,12 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       const code = generatePairingCode();
       try {
         const row = await this.prisma.$transaction(async (tx) => {
+          // Pricing v3 §3.12: no code while the business is at its plan's
+          // device limit (409 DEVICE_LIMIT {used, limit}). Under the lock
+          // the claim takes too, so the count can't move under us.
+          await lockBusinessDevices(tx, businessId);
+          await this.assertBelowCap(tx, businessId);
+          await assertDeviceLimit(tx, businessId);
           const created = await tx.devicePairingCode.create({
             data: {
               codeHash: hashPairingCode(code),
@@ -322,7 +334,14 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       // A suspended or deleted business can't take new devices; same answer.
       if (!business || isBusinessBlocked(business.status))
         throw PAIRING_INVALID();
+      // Pricing v3 §3.12: two devices claiming codes at once queue on the
+      // business's device lock; the second sees the first's row and gets
+      // DEVICE_LIMIT when it was the last place. The code is consumed only
+      // if this transaction commits, so a refused device can retry after
+      // an upgrade with the same code (until it expires).
+      await lockBusinessDevices(tx, business.id);
       await this.assertBelowCap(tx, business.id);
+      await assertDeviceLimit(tx, business.id);
 
       const device = await tx.device.create({
         data: {
@@ -682,7 +701,15 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
    */
   async keys(
     businessId: string,
-    now: Date = new Date(),
+    now: Date,
+    /**
+     * Pricing v3 §3.8: the business's plan grants `lan-hub`. When it doesn't,
+     * no device is listed as the hub, so tills stop following it and fall
+     * back to the cloud and their own offline outbox (the flag itself is
+     * cleared by the grace trim; relays of commands a hub already holds are
+     * still accepted, see `SyncService.assertHub`).
+     */
+    opts: { hubAllowed: boolean },
   ): Promise<DeviceKeysResponseDto> {
     const since = new Date(
       now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
@@ -717,7 +744,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       platform: r.platform as DevicePlatform,
       publicKey: r.publicKey,
       keyAlgorithm: r.keyAlgorithm as DeviceKeyAlgorithm,
-      isHub: r.isHub && !r.revokedAt,
+      isHub: opts.hubAllowed && r.isHub && !r.revokedAt,
       revoked: !!r.revokedAt,
     }));
     return {

@@ -1,3 +1,4 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
 jest.mock('src/lib/billing/order-quota', () => ({
@@ -75,6 +76,25 @@ import { resolveBusinessPalette } from '@ocopus/domain';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 import { blindIndex } from 'src/lib/crypto';
+
+// Pricing v3 P4: the guest plan gates read the cached access state; these
+// fixtures have no subscription tables, so every feature is granted here.
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
+import { loadGuestFeatureState } from 'src/lib/billing/guest-feature';
+import {
+  freeGuestAccess,
+  grantedGuestAccess,
+} from 'src/lib/billing/guest-feature.testing';
 
 const none = {} as never;
 
@@ -286,6 +306,48 @@ describe('BE-43: public menus embed each item’s attached modifier groups', () 
     );
     const res = await service.getPublicMenu('cafe');
     expect(groupNames(res)).toEqual([['Cheese', 'Sauces'], []]);
+  });
+});
+
+describe('pricing v3 §3.1: paying for an existing online order is never plan-gated', () => {
+  it('a Free business (plan dropped after the order) still gets its Stripe intent', async () => {
+    jest.mocked(loadGuestFeatureState).mockClear();
+    jest.mocked(loadGuestFeatureState).mockResolvedValue(freeGuestAccess());
+    try {
+      const stripe = {
+        createPaymentIntentForBusiness: jest
+          .fn()
+          .mockResolvedValue({ intentId: 'pi_1', clientSecret: 'cs_1' }),
+      };
+      const locked = lockedTx();
+      const service = onlineService(
+        {
+          restaurant: {
+            findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+          },
+          order: {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'o-1',
+              status: 'pending_approval',
+              paymentStatus: 'pending',
+              balanceDue: 2000,
+              currency: 'INR',
+              pricing: { total: 2000 },
+            }),
+          },
+          $transaction: locked.$transaction,
+        },
+        { stripe },
+      );
+      await expect(
+        service.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+      ).resolves.toMatchObject({ amount: 2000 });
+      expect(loadGuestFeatureState).not.toHaveBeenCalled();
+    } finally {
+      jest
+        .mocked(loadGuestFeatureState)
+        .mockImplementation(() => Promise.resolve(grantedGuestAccess()));
+    }
   });
 });
 

@@ -1,9 +1,19 @@
 import {
+  Inject,
   Injectable,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import {
+  assertBusinessFeatureGranted,
+  businessFeatureGranted,
+  loadGuestFeatureState,
+  type GuestFeatureState,
+} from 'src/lib/billing';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
 import {
@@ -20,7 +30,15 @@ export interface RatingAggregate {
 
 @Injectable()
 export class ReviewService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
+  ) {}
+
+  /** The business's cached access state for the `reviews` plan gate (pricing v3 §3.4). */
+  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  }
 
   /** Resolve a public slug to a restaurant id (customer/public routes). */
   /**
@@ -29,6 +47,11 @@ export class ReviewService {
    * menu's "liked %".
    */
   async dishReviewsPublic(restaurantId: string): Promise<boolean> {
+    // Pricing v3 §3.4: no public reviews without `reviews` (plan + toggle).
+    if (
+      !businessFeatureGranted(await this.featureAccess(restaurantId), 'reviews')
+    )
+      return false;
     const r = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       select: { settings: true },
@@ -61,6 +84,11 @@ export class ReviewService {
     endCustomerId: string,
     dto: SubmitReviewDto,
   ) {
+    // Pricing v3 §3.4: a new review needs `reviews`; guest-safe 404.
+    assertBusinessFeatureGranted(
+      await this.featureAccess(restaurantId),
+      'reviews',
+    );
     const order = await this.prisma.order.findFirst({
       where: { id: dto.orderId, restaurantId, status: 'completed' },
       select: {

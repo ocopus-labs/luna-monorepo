@@ -25,7 +25,7 @@ import {
   GUEST_QUOTE_THROTTLE,
   qrPlaceHourlyLimit,
 } from 'src/lib/common';
-import { BusinessRoles } from 'src/lib/common';
+import { BusinessRoles, RequireBusinessFeature } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OnlineOrderService } from './online-order.service';
 import {
@@ -265,6 +265,9 @@ export class OnlineOrderController {
   }
 
   @Put('business/:businessId/online-ordering/settings')
+  // Pricing v3 §3.1: saving needs the plan (STARTER) and the toggle; the
+  // GET above stays open so the page can show what the plan would unlock.
+  @RequireBusinessFeature('online-ordering')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   GoneException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -37,6 +38,14 @@ import {
   type Thumbs,
 } from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import {
+  assertBusinessFeatureGranted,
+  businessFeatureGranted,
+  loadGuestFeatureState,
+  type GuestFeatureState,
+} from 'src/lib/billing';
 import { orderTrackingExpired } from 'src/lib/common/utils/order-tracking-retention.util';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
@@ -275,7 +284,32 @@ export class BusinessReviewService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly events?: EventEmitter2,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
+
+  /**
+   * The business's cached access state for the `reviews` plan gate (pricing
+   * v3 §3.4). Guest writes refuse with the guest-safe `REVIEWS_UNAVAILABLE`;
+   * guest reads answer as if the owner kept reviews private. Deleting one's
+   * own review always works.
+   */
+  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  }
+
+  private async reviewsOn(restaurantId: string): Promise<boolean> {
+    return businessFeatureGranted(
+      await this.featureAccess(restaurantId),
+      'reviews',
+    );
+  }
+
+  private async assertReviewsOn(restaurantId: string): Promise<void> {
+    assertBusinessFeatureGranted(
+      await this.featureAccess(restaurantId),
+      'reviews',
+    );
+  }
 
   // ==================== Tracker (token holder = author) ====================
 
@@ -414,8 +448,10 @@ export class BusinessReviewService {
       { ...order, deliveryStatus: order.delivery?.status ?? null },
       now,
     );
+    const reviewsOn = await this.reviewsOn(order.restaurantId);
     return {
-      canReview: eligibility === 'ok',
+      // Pricing v3 §3.4: no review sheet without `reviews`.
+      canReview: eligibility === 'ok' && reviewsOn,
       eligibility,
       windowEndsAt: reviewWindowEndsAt(order.createdAt).toISOString(),
       review: review ? ownReview(review) : null,
@@ -451,6 +487,7 @@ export class BusinessReviewService {
     );
     if (eligibility !== 'ok')
       BusinessReviewService.eligibilityError(eligibility);
+    await this.assertReviewsOn(order.restaurantId);
     if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
       throw new BadRequestException(
         'Rating must be a whole number from 1 to 5',
@@ -720,8 +757,10 @@ export class BusinessReviewService {
       select: OWN_REVIEW_SELECT,
     });
     const eligibility = bookingReviewEligibility(booking, now);
+    const reviewsOn = await this.reviewsOn(booking.restaurantId);
     return {
-      canReview: eligibility === 'ok',
+      // Pricing v3 §3.4: no review sheet without `reviews`.
+      canReview: eligibility === 'ok' && reviewsOn,
       eligibility,
       windowEndsAt: bookingReviewWindowEndsAt(booking.startsAt).toISOString(),
       review: review ? ownReview(review) : null,
@@ -746,6 +785,7 @@ export class BusinessReviewService {
     const eligibility = bookingReviewEligibility(booking, now);
     if (eligibility !== 'ok')
       BusinessReviewService.eligibilityError(eligibility);
+    await this.assertReviewsOn(booking.restaurantId);
     if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
       throw new BadRequestException(
         'Rating must be a whole number from 1 to 5',
@@ -892,6 +932,8 @@ export class BusinessReviewService {
     now: Date = new Date(),
   ) {
     const row = await this.myReview(endCustomerId, id, now);
+    // Pricing v3 §3.4: editing is a review write; deleting stays open.
+    await this.assertReviewsOn(row.restaurantId);
     await this.assertNotInsider(row.restaurantId, [endCustomerId]);
     const text = guestText(dto.text, 1000, true);
     const visibility = dto.visibility ?? DEFAULT_REVIEW_VISIBILITY;
@@ -959,7 +1001,13 @@ export class BusinessReviewService {
     });
     assertBusinessPubliclyUsable(business?.status);
     const settings = (business.settings ?? {}) as { storefront?: unknown };
-    if (!resolveStorefrontSettings(settings.storefront).reviews.public) {
+    // Pricing v3 §3.4: without `reviews` the page answers as if the owner
+    // kept reviews private (the guest page shows no reviews; never a plan
+    // message). The rows stay for an upgrade.
+    if (
+      !resolveStorefrontSettings(settings.storefront).reviews.public ||
+      !(await this.reviewsOn(business.id))
+    ) {
       return { public: false, summary: null, total: 0, reviews: [] };
     }
     const base = {

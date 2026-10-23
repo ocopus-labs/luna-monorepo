@@ -16,6 +16,12 @@
   import { navCodeTargets, preloadNavCode } from '$lib/perf/preload-nav';
   import type { PlanBanner } from '$lib/tenant/shell-data';
   import BillingBanner from '$lib/billing/BillingBanner.svelte';
+  import { browserStorage } from '@ocopus/client-core';
+  import {
+    readDismissedGrantBanners,
+    rememberDismissedGrantBanner,
+  } from '$lib/billing/grant-banner';
+  import { browser } from '$app/environment';
   import BusinessMark from './BusinessMark.svelte';
   import BusinessSwitcher from './BusinessSwitcher.svelte';
   import MoreSheet from './MoreSheet.svelte';
@@ -97,6 +103,22 @@
   const pendingDeletion = $derived(effectiveDeletion(deletion));
   // The billing page says it in full; the banner would repeat it.
   const showPlanBanner = $derived(!page.url.pathname.endsWith('/settings/billing'));
+  // Pricing v3 P3 follow-up (decision 2026-10-24): the owner may hide the
+  // grant notice; per business and milestone, kept on this device.
+  const bannerStorage = browser ? browserStorage() : null;
+  let hiddenGrantBanners = $state(
+    new Set<string>(bannerStorage ? readDismissedGrantBanners(bannerStorage) : []),
+  );
+  const planBannerHidden = $derived(
+    !!planBanner?.dismissKey && hiddenGrantBanners.has(planBanner.dismissKey),
+  );
+  function hideGrantBanner() {
+    const key = planBanner?.dismissKey;
+    if (!key) return;
+    hiddenGrantBanners = new Set(
+      bannerStorage ? rememberDismissedGrantBanner(bannerStorage, key) : [...hiddenGrantBanners, key],
+    );
+  }
 
   const business = $derived({
     id: context.business.id,
@@ -167,9 +189,10 @@
   <OfflineBanner />
   <PlatformNotice {watchMaintenance} display={!till} initial={page.data.maintenance ?? null} />
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
-  {#if showPlanBanner && planBanner}<BillingBanner
+  {#if showPlanBanner && planBanner && !planBannerHidden}<BillingBanner
       banner={planBanner.banner}
       href={planBanner.href}
+      ondismiss={planBanner.dismissKey ? hideGrantBanner : undefined}
     />{/if}
 {/snippet}
 
