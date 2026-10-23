@@ -57,6 +57,17 @@ const FEATURES: Readonly<Record<string, { default: Message } & Partial<Record<st
     'ai-assistant': { default: m.settings_feature_ai_assistant },
     api: { default: m.settings_feature_api },
     'white-label': { default: m.settings_feature_white_label },
+    'online-ordering': { default: m.settings_feature_online_ordering },
+    'online-bookings': { default: m.settings_feature_online_bookings },
+    reviews: { default: m.settings_feature_reviews },
+    'guest-page-themes': { default: m.settings_feature_guest_page_themes },
+    attendance: { default: m.settings_feature_attendance },
+    'lan-hub': { default: m.settings_feature_lan_hub },
+    'accounting-integrations': { default: m.settings_feature_accounting_integrations },
+    'inventory-automation': { default: m.settings_feature_inventory_automation },
+    'priority-support': { default: m.settings_feature_priority_support },
+    franchise: { default: m.settings_feature_franchise },
+    'custom-domain': { default: m.settings_feature_custom_domain },
   };
 
 const DESCRIPTIONS: Readonly<Record<string, Message>> = {
@@ -82,6 +93,17 @@ const DESCRIPTIONS: Readonly<Record<string, Message>> = {
   'ai-assistant': m.settings_feature_desc_ai_assistant,
   api: m.settings_feature_desc_api,
   'white-label': m.settings_feature_desc_white_label,
+  'online-ordering': m.settings_feature_desc_online_ordering,
+  'online-bookings': m.settings_feature_desc_online_bookings,
+  reviews: m.settings_feature_desc_reviews,
+  'guest-page-themes': m.settings_feature_desc_guest_page_themes,
+  attendance: m.settings_feature_desc_attendance,
+  'lan-hub': m.settings_feature_desc_lan_hub,
+  'accounting-integrations': m.settings_feature_desc_accounting_integrations,
+  'inventory-automation': m.settings_feature_desc_inventory_automation,
+  'priority-support': m.settings_feature_desc_priority_support,
+  franchise: m.settings_feature_desc_franchise,
+  'custom-domain': m.settings_feature_desc_custom_domain,
 };
 
 const TYPES: Readonly<Record<string, Message>> = {

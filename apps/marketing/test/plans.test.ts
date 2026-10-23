@@ -117,7 +117,9 @@ describe('pricing view', () => {
     expect(availability('starter', row('kds'))).toBe('no');
     expect(availability('growth', row('kds'))).toBe('included');
     expect(availability('growth', row('inventory'))).toBe('included');
-    expect(availability('growth', row('ai-assistant'))).toBe('no');
+    // Pricing v3: the assistant taster is on Growth.
+    expect(availability('starter', row('ai-assistant'))).toBe('no');
+    expect(availability('growth', row('ai-assistant'))).toBe('included');
     expect(availability('pro', row('ai-assistant'))).toBe('included');
     expect(availability('pro-v3', row('campaigns'))).toBe('included');
     expect(availability('mystery', row('kds'))).toBe('no'); // unknown slugs fail closed to FREE
@@ -133,8 +135,9 @@ describe('plan summaries (registry tiers)', () => {
     const { planSummary } = await import('../src/lib/pricing');
     expect(planSummary('free')).toMatch(/^For a small counter/);
     expect(planSummary('starter')).toBe('Adds reservations, QR table ordering, expenses, coupons and staff rotas.');
-    expect(planSummary('growth')).toBe('Adds inventory with recipes, loyalty points, full reports and the kitchen display.');
-    expect(planSummary('pro')).toBe('Adds email campaigns and the assistant.');
+    // Pricing v3 moved the assistant to Growth; the Pro copy is P7's.
+    expect(planSummary('growth')).toBe('Adds inventory with recipes, loyalty points, full reports, the kitchen display and the assistant.');
+    expect(planSummary('pro')).toBe('Adds email campaigns.');
     expect(planSummary('enterprise', true)).toMatch(/priced with you/);
   });
 });

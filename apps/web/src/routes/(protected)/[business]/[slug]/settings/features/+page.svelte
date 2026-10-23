@@ -91,7 +91,10 @@
     (view?.available ?? []).filter((f) => !f.isCore && !HIDDEN.has(f.slug)),
   );
   // Plan-only features (full analytics) have no switch: the plan grants them.
-  const planOnly = FEATURE_REGISTRY.filter((f) => f.planOnly && !HIDDEN.has(f.slug));
+  // Unbuilt ones (`backed: false`, custom domain) aren't listed at all.
+  const planOnly = FEATURE_REGISTRY.filter(
+    (f) => f.planOnly && f.backed !== false && !HIDDEN.has(f.slug),
+  );
   const included = $derived(
     view ? planOnly.filter((f) => featureGranted(view.tier, f.slug)).map((f) => f.slug) : [],
   );

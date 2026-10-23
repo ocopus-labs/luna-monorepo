@@ -447,6 +447,9 @@
         "classes",
         "reservations",
         "qr-ordering",
+        "online-ordering",
+        "online-bookings",
+        "reviews",
         "inventory",
         "expenses",
         "loyalty",
@@ -458,8 +461,7 @@
         "scheduling",
         "kds",
         "ai-assistant",
-        "api",
-        "white-label"
+        "api"
       ]
     }
   },
@@ -932,6 +934,9 @@
       "classes",
       "reservations",
       "qr-ordering",
+      "online-ordering",
+      "online-bookings",
+      "reviews",
       "inventory",
       "expenses",
       "loyalty",
@@ -943,8 +948,7 @@
       "scheduling",
       "kds",
       "ai-assistant",
-      "api",
-      "white-label"
+      "api"
     ]
   },
   "team": {
