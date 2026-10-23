@@ -119,6 +119,43 @@ async function seedSuperAdmin() {
 // page says upgrades open soon. The seed never overwrites a product id an
 // admin set later.
 async function seedSubscriptionPlans() {
+  // Pricing v3 (§2.3). The seed stays self-contained (it is compiled on its
+  // own), so these repeat `PLANS_V3_LIMITS` / `PLANS_V3_DESCRIPTIONS` in
+  // src/lib/billing/plans-v3.ts, which `plans:v3-sync` applies to existing
+  // databases; `plans-v3.spec.ts` fails when the two drift.
+  const V3: Record<
+    string,
+    { description: string; maxDevices: number; campaignEmailsPerPeriod: number }
+  > = {
+    free: {
+      description:
+        'Run the counter: billing, KOT, tables and GST on one device',
+      maxDevices: 1,
+      campaignEmailsPerPeriod: 0,
+    },
+    starter: {
+      description: 'Take orders from every table and online',
+      maxDevices: 3,
+      campaignEmailsPerPeriod: 0,
+    },
+    growth: {
+      description: 'Run the kitchen, the stock and the regulars',
+      maxDevices: -1,
+      campaignEmailsPerPeriod: 0,
+    },
+    pro: {
+      description: 'Automate, own the brand, never stop',
+      maxDevices: -1,
+      campaignEmailsPerPeriod: 2000,
+    },
+    enterprise: {
+      description: 'Run a chain',
+      maxDevices: -1,
+      campaignEmailsPerPeriod: -1,
+    },
+  };
+  const v3 = (slug: string) => V3[slug];
+
   console.log('🌱 Starting subscription plan seeding...');
 
   const legacy = (o: Record<string, boolean | string>) => ({
@@ -136,10 +173,9 @@ async function seedSubscriptionPlans() {
       name: 'FREE',
       slug: 'free',
       displayName: 'Free',
-      description: 'Billing, KOT, tables and menu for one outlet',
+      ...v3('free'),
       priceMonthly: 0,
       priceYearly: null,
-      maxLocations: 1,
       maxTeamMembers: 2,
       maxOrdersPerMonth: 300,
       aiMessagesPerPeriod: 0,
@@ -151,10 +187,9 @@ async function seedSubscriptionPlans() {
       name: 'STARTER',
       slug: 'starter',
       displayName: 'Starter',
-      description: 'QR ordering, coupons, expenses and reservations',
+      ...v3('starter'),
       priceMonthly: 299,
       priceYearly: 2990,
-      maxLocations: -1,
       maxTeamMembers: -1,
       maxOrdersPerMonth: -1,
       aiMessagesPerPeriod: 0,
@@ -166,10 +201,9 @@ async function seedSubscriptionPlans() {
       name: 'GROWTH',
       slug: 'growth',
       displayName: 'Growth',
-      description: 'Kitchen display, inventory, loyalty and full analytics',
+      ...v3('growth'),
       priceMonthly: 699,
       priceYearly: 6990,
-      maxLocations: -1,
       maxTeamMembers: -1,
       maxOrdersPerMonth: -1,
       // Pricing v3 (PLANS §10): the assistant taster, 50 messages a month.
@@ -187,10 +221,9 @@ async function seedSubscriptionPlans() {
       name: 'PRO',
       slug: 'pro',
       displayName: 'Pro',
-      description: 'Email campaigns and the assistant',
+      ...v3('pro'),
       priceMonthly: 1199,
       priceYearly: 11990,
-      maxLocations: -1,
       maxTeamMembers: -1,
       maxOrdersPerMonth: -1,
       // Small-model allowance (RECOMMENDATION §4.5); the Pro trial gets 150.
@@ -208,11 +241,10 @@ async function seedSubscriptionPlans() {
       name: 'ENTERPRISE',
       slug: 'enterprise',
       displayName: 'Enterprise',
-      description: 'API access, white label and franchises',
+      ...v3('enterprise'),
       // Custom pricing: no self-serve price, the card says "Contact us".
       priceMonthly: 0,
       priceYearly: null,
-      maxLocations: -1,
       maxTeamMembers: -1,
       maxOrdersPerMonth: -1,
       aiMessagesPerPeriod: 5000,

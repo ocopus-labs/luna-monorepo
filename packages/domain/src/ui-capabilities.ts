@@ -506,6 +506,8 @@ export function uiCapabilityDefinitions(): ReadonlyArray<
 export interface UiCapabilityOptions {
   /** The business's resolved tier, for `explainPlan` ids. */
   readonly tier: string;
+  /** The business's live feature grants (pricing v3 §2.2). */
+  readonly grants?: readonly string[];
 }
 
 /**
@@ -519,12 +521,13 @@ export interface UiCapabilityOptions {
 export function planAwareResult(
   tier: string,
   result: CapabilityResult,
+  grants?: readonly string[],
 ): CapabilityResult {
   if (
     !result.allowed &&
     result.reason === 'feature_disabled' &&
     result.feature &&
-    !featureGranted(tier, result.feature, [result.feature])
+    !featureGranted(tier, result.feature, [result.feature], grants)
   ) {
     return { allowed: false, reason: 'plan', feature: result.feature };
   }
@@ -545,7 +548,9 @@ export function evaluateUiCapabilities(
   const denied: UiCapabilityDenials = {};
   for (const [id, def] of uiCapabilityDefinitions()) {
     const raw = can(ctx, def);
-    const result = def.explainPlan ? planAwareResult(options.tier, raw) : raw;
+    const result = def.explainPlan
+      ? planAwareResult(options.tier, raw, options.grants)
+      : raw;
     if (result.allowed) allowed.push(id);
     else if (result.reason !== 'role') denied[id] = result.reason;
   }

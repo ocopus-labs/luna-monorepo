@@ -27,7 +27,10 @@ import { AdminService, type AdminContext } from './admin.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { BULK_STEP_UP_THRESHOLD } from 'src/lib/auth/step-up';
 import { streamCsv, UserSession } from 'src/lib/common';
-import { BusinessBillingService } from 'src/modules/subscription';
+import {
+  BusinessBillingService,
+  FeatureGrantService,
+} from 'src/modules/subscription';
 import {
   MaintenanceService,
   MaintenanceStatusDto,
@@ -52,7 +55,11 @@ import {
   AdminCancelSubscriptionDto,
   AdminChangePlanDto,
   AdminCompDto,
+  AdminCreateFeatureGrantDto,
   AdminExtendTrialDto,
+  AdminFeatureGrantDto,
+  AdminFeatureGrantListDto,
+  AdminRevokeFeatureGrantDto,
   AdminUpdateRoleDto,
   CreatePlanVersionDto,
   PlatformAuditListDto,
@@ -125,6 +132,7 @@ export class AdminController {
     private readonly stepUp: AdminStepUpService,
     private readonly impersonation: AdminImpersonationService,
     private readonly maintenance: MaintenanceService,
+    private readonly featureGrants: FeatureGrantService,
   ) {}
 
   /** The acting admin and request origin, for the platform audit row. */
@@ -841,6 +849,64 @@ export class AdminController {
       compUntil: r.compUntil,
       subscriptionId: r.subscriptionId,
     };
+  }
+
+  // ==================== FEATURE GRANTS (pricing v3 §2.2) ====================
+
+  /** A business's feature grants (grandfather / comp / add-on), live first. */
+  @Get('businesses/:id/feature-grants')
+  @ApiOkResponse({ type: AdminFeatureGrantListDto })
+  async listFeatureGrants(
+    @Param('id') id: string,
+  ): Promise<AdminFeatureGrantListDto> {
+    return { grants: await this.featureGrants.list(id) };
+  }
+
+  /**
+   * Grant a feature or a whole tier (`tier:PRO`) to one business until a
+   * date; granting the same slug and source again renews it. Step-up, like
+   * a comp; audited.
+   */
+  @Post('businesses/:id/feature-grants')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOkResponse({ type: AdminFeatureGrantDto })
+  async createFeatureGrant(
+    @Param('id') id: string,
+    @Body() dto: AdminCreateFeatureGrantDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminFeatureGrantDto> {
+    await this.stepUp.require(session.session?.id, 'billing.feature_grant');
+    return this.featureGrants.grant(
+      id,
+      {
+        slug: dto.slug,
+        source: dto.source,
+        expiresAt: dto.expiresAt ?? null,
+        reason: dto.reason,
+      },
+      this.ctx(session, req),
+    );
+  }
+
+  /** End a live grant now (read-only grace on what it gave). Step-up. */
+  @Post('businesses/:id/feature-grants/:grantId/revoke')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminFeatureGrantDto })
+  async revokeFeatureGrant(
+    @Param('id') id: string,
+    @Param('grantId') grantId: string,
+    @Body() dto: AdminRevokeFeatureGrantDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminFeatureGrantDto> {
+    await this.stepUp.require(session.session?.id, 'billing.feature_grant');
+    return this.featureGrants.revoke(
+      id,
+      grantId,
+      dto.reason,
+      this.ctx(session, req),
+    );
   }
 
   /**

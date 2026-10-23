@@ -386,4 +386,52 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
       code: 'FEATURE_DISABLED',
     });
   });
+
+  describe('per-business grants (pricing v3 §2.2)', () => {
+    const req = (restaurant: Record<string, unknown>, method = 'POST') => ({
+      method,
+      businessUser: {
+        restaurant: {
+          enabledFeatures: ['pos', 'orders', 'inventory'],
+          featureGraceExpiresAt: null,
+          tier: 'FREE',
+          ...restaurant,
+        },
+      },
+    });
+
+    it('a feature grant opens a toggle the tier does not grant', async () => {
+      const guard = guardRequiring('inventory');
+      await expect(guard.canActivate(makeCtx(req({})))).rejects.toMatchObject({
+        response: { code: 'FEATURE_NOT_IN_PLAN' },
+      });
+      await expect(
+        guard.canActivate(makeCtx(req({ grants: ['inventory'] }))),
+      ).resolves.toBe(true);
+    });
+
+    it('a tier grant opens a plan-only feature (no toggle needed)', async () => {
+      const guard = guardRequiring('lan-hub');
+      await expect(
+        guard.canActivate(makeCtx(req({ grants: ['tier:PRO'] }))),
+      ).resolves.toBe(true);
+      await expect(
+        guard.canActivate(makeCtx(req({ grants: ['tier:GROWTH'] }))),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_NOT_IN_PLAN' } });
+    });
+
+    it('a grant for another feature opens nothing', async () => {
+      const guard = guardRequiring('inventory');
+      await expect(
+        guard.canActivate(makeCtx(req({ grants: ['attendance'] }))),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_NOT_IN_PLAN' } });
+    });
+
+    it('a grant does not switch a toggle on: FEATURE_DISABLED still applies', async () => {
+      const guard = guardRequiring('kds');
+      await expect(
+        guard.canActivate(makeCtx(req({ grants: ['kds'] }))),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_DISABLED' } });
+    });
+  });
 });

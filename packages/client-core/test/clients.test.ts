@@ -240,6 +240,9 @@ describe('business context (§3)', () => {
       pendingPlanName: null,
       pendingPlanEffectiveAt: null,
       graceExpiresAt: null,
+      grants: [] as string[],
+      grantedTier: null,
+      grantsValidUntil: null,
     } as const,
   };
 

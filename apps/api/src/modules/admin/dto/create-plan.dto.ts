@@ -50,11 +50,6 @@ export class CreatePlanDto {
   @IsCurrencyCode()
   currency?: string = 'INR';
 
-  /** Deprecated (D6): read by nothing. Defaults to -1. */
-  @IsOptional()
-  @IsInt()
-  maxLocations?: number;
-
   /** Per business; -1 = unlimited, 0 = not included. */
   @IsInt()
   @Min(-1)
@@ -79,6 +74,35 @@ export class CreatePlanDto {
   @IsInt()
   @Min(-1)
   aiTrialMessages?: number;
+
+  /**
+   * Paired (not revoked) shared devices per business (pricing v3); -1 =
+   * unlimited. Frozen on a plan with subscribers like the other limits
+   * (D22): a change is a new version. Defaults to -1.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  maxDevices?: number;
+
+  /**
+   * Campaign emails per business-local month; -1 = unlimited, 0 = none. A
+   * planning number, not frozen. Defaults to 0.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  campaignEmailsPerPeriod?: number;
+
+  /**
+   * Message credits (paise) granted each month once the credit ledger ships
+   * (pricing v3 §6); -1 = unlimited. A planning number, not frozen.
+   * Defaults to 0.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  includedCreditsPaise?: number;
 
   /** Display-only (D7: the registry decides access). Defaults to {}. */
   @IsOptional()

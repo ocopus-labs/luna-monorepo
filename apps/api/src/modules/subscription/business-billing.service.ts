@@ -92,6 +92,8 @@ export function planRefDto(plan: PlanRef): BillingPlanRefDto {
     maxTeamMembers: limitForApi(plan.maxTeamMembers),
     maxOrdersPerMonth: limitForApi(plan.maxOrdersPerMonth),
     aiMessagesPerPeriod: limitForApi(plan.aiMessagesPerPeriod),
+    maxDevices: limitForApi(plan.maxDevices),
+    campaignEmailsPerPeriod: limitForApi(plan.campaignEmailsPerPeriod),
   };
 }
 
@@ -252,6 +254,9 @@ export class BusinessBillingService {
       plan: planRefDto(e.plan),
       billedPlan: planRefDto(e.rowPlan),
       tier: e.tier,
+      grants: e.grants,
+      grantedTier: e.grantedTier,
+      grantsValidUntil: e.grantsValidUntil,
       entitled: e.entitled,
       status: e.status,
       source: e.source,

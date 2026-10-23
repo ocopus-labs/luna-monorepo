@@ -34,6 +34,7 @@ const TABLES = [
   'noticeDelivery',
   'auditLog',
   'businessUser',
+  'businessFeatureGrant',
 ] as const;
 type Table = (typeof TABLES)[number];
 
@@ -65,6 +66,7 @@ const UNIQUES: Partial<Record<Table, string[][]>> = {
   // Unique per provider (BE-RZP-07).
   webhookEvent: [['id'], ['provider', 'eventId']],
   noticeDelivery: [['id'], ['noticeKey', 'userId']],
+  businessFeatureGrant: [['id'], ['restaurantId', 'slug', 'source']],
 };
 
 const INCLUDES: Record<string, { table: Table; key: string }> = {
@@ -178,7 +180,8 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         key === 'restaurantId_periodStart' ||
         key === 'noticeKey_userId' ||
         key === 'provider_eventId' ||
-        key === 'gateway_gatewayPaymentId'
+        key === 'gateway_gatewayPaymentId' ||
+        key === 'restaurantId_slug_source'
       ) {
         if (!matches(table, row, cond as Row)) return false;
         continue;
@@ -318,6 +321,14 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         restaurantId: null,
         gatewaySubscriptionId: null,
         dodoSubscriptionId: null,
+      });
+    if (table === 'businessFeatureGrant')
+      Object.assign(base, {
+        expiresAt: null,
+        createdBy: null,
+        endedAt: null,
+        endReason: null,
+        endedBy: null,
       });
     if (table === 'trialGrant')
       Object.assign(base, {

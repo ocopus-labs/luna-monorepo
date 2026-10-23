@@ -290,7 +290,7 @@ describe('BusinessService.update — type change busts the guard feature cache (
 
     await service.update('b-1', { type: 'salon' }, 'u-1');
 
-    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v2:b-1');
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v3:b-1');
   });
 });
 

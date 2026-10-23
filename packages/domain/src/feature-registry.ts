@@ -857,12 +857,75 @@ export function grantedFreePicks(
   return out;
 }
 
+// ── Per-business grants (pricing v3 §2.2) ─────────────────────────────
+
+/** Where a `BusinessFeatureGrant` came from. */
+export const FEATURE_GRANT_SOURCES = ['grandfather', 'comp', 'addon'] as const;
+export type FeatureGrantSource = (typeof FEATURE_GRANT_SOURCES)[number];
+
+/**
+ * A grant slug that names a whole tier: `tier:PRO` is "Pro, with Pro's limits,
+ * until the grant ends" (the 6-month comp). Any other grant slug is one
+ * registry feature. `resolveEntitlement` folds a tier grant into the resolved
+ * tier, so every tier reader (guard, toggles, trim, `can()`, plan limits)
+ * honours it without knowing grants exist; feature grants ride next to the
+ * tier as `grants` and are honoured by `featureGranted`.
+ */
+export const TIER_GRANT_PREFIX = 'tier:';
+
+/** `tier:PRO` for a tier. */
+export function tierGrantSlug(tier: FeatureTier): string {
+  return `${TIER_GRANT_PREFIX}${tier}`;
+}
+
+/** The tier a `tier:<TIER>` grant slug names; null for a feature slug. */
+export function grantSlugTier(slug: string): FeatureTier | null {
+  if (!slug.startsWith(TIER_GRANT_PREFIX)) return null;
+  const tier = slug.slice(TIER_GRANT_PREFIX.length) as FeatureTier;
+  return (FEATURE_TIERS as readonly string[]).includes(tier) ? tier : null;
+}
+
+/** The highest tier among `tier:` grants; null when there is none. */
+export function highestGrantedTier(
+  grants: readonly string[] | null | undefined,
+): FeatureTier | null {
+  let best: FeatureTier | null = null;
+  for (const slug of grants ?? []) {
+    const tier = grantSlugTier(slug);
+    if (tier && (!best || TIER_ORDER[tier] > TIER_ORDER[best])) best = tier;
+  }
+  return best;
+}
+
+/** `tier` raised by any `tier:` grant (never lowered). */
+export function tierWithGrants(
+  tier: string | null | undefined,
+  grants: readonly string[] | null | undefined,
+): FeatureTier {
+  const base: FeatureTier = FEATURE_TIERS[tierRank(tier)];
+  const granted = highestGrantedTier(grants);
+  return granted && TIER_ORDER[granted] > TIER_ORDER[base] ? granted : base;
+}
+
+/**
+ * Whether a slug may be granted: a registry feature, or a paid tier
+ * (`tier:STARTER` … `tier:ENTERPRISE`; `tier:FREE` grants nothing).
+ */
+export function isValidGrantSlug(slug: string): boolean {
+  const tier = grantSlugTier(slug);
+  if (tier) return tier !== 'FREE';
+  return !slug.startsWith(TIER_GRANT_PREFIX) && isValidFeature(slug);
+}
+
 /**
  * Whether the plan grants a registry feature: **a plan grants, a toggle
  * enables** (D7). The tier must reach the feature's `minimumTier`, except
  * that on FREE an enabled `freePick` feature within the first
  * `FREE_PICK_LIMIT` picks is granted. Pass `enabledFeatures` to evaluate
  * picks; without it a pick on FREE is not granted. Unknown slug: false.
+ *
+ * `grants` are the business's live per-business grants (pricing v3 §2.2): a
+ * feature slug grants that feature, a `tier:<TIER>` slug raises the tier.
  *
  * The API's FeatureAccessGuard, the feature toggles, the expiry trim and the
  * web's `can()` all answer through this, so they can't disagree.
@@ -871,13 +934,16 @@ export function featureGranted(
   tier: string | null | undefined,
   slug: string,
   enabledFeatures?: readonly string[],
+  grants?: readonly string[],
 ): boolean {
   const def = FEATURE_REGISTRY.find((f) => f.slug === slug);
   if (!def) return false;
-  if (tierAtLeast(tier, def.minimumTier)) return true;
+  if (grants?.includes(slug)) return true;
+  const effective = tierWithGrants(tier, grants);
+  if (tierAtLeast(effective, def.minimumTier)) return true;
   return (
     !!def.freePick &&
-    tierRank(tier) === 0 &&
+    tierRank(effective) === 0 &&
     !!enabledFeatures &&
     grantedFreePicks(enabledFeatures).includes(slug)
   );
@@ -885,17 +951,19 @@ export function featureGranted(
 
 /**
  * Every registry feature the plan grants, by slug: the tier, plus the Free
- * picks among the enabled features (`featureGranted`, the rule the API's
- * FeatureAccessGuard applies). This is `CapabilityContext.planFeatures`, so
- * the web's business context and the API's capability endpoint build the
- * same context from the same tier.
+ * picks among the enabled features, plus the business's grants
+ * (`featureGranted`, the rule the API's FeatureAccessGuard applies). This is
+ * `CapabilityContext.planFeatures`, so the web's business context and the
+ * API's capability endpoint build the same context from the same inputs.
  */
 export function planFeaturesForTier(
   tier: FeatureTier,
   enabledFeatures: readonly string[] = [],
+  grants: readonly string[] = [],
 ): Record<string, boolean> {
   const out: Record<string, boolean> = {};
-  for (const f of FEATURE_REGISTRY) out[f.slug] = featureGranted(tier, f.slug, enabledFeatures);
+  for (const f of FEATURE_REGISTRY)
+    out[f.slug] = featureGranted(tier, f.slug, enabledFeatures, grants);
   return out;
 }
 
@@ -989,19 +1057,24 @@ export function getDefaultFeatures(businessType: string): string[] {
 export function getAvailableFeatures(
   tier: string,
   businessType: string,
+  grants: readonly string[] = [],
 ): FeatureDefinition[] {
   const config = getFeatureTypeConfig(businessType);
   const allSlugs = new Set([
     ...config.coreFeatures,
     ...config.availableFeatures,
   ]);
-  const free = tierRank(tier) === 0;
+  const effective = tierWithGrants(tier, grants);
+  const free = tierRank(effective) === 0;
 
-  // What the tier can switch on: its own features, plus the picks on FREE.
+  // What the tier can switch on: its own features, the picks on FREE, and
+  // the features granted to this business (pricing v3 §2.2).
   return FEATURE_REGISTRY.filter(
     (f) =>
       allSlugs.has(f.slug) &&
-      (tierAtLeast(tier, f.minimumTier) || (free && !!f.freePick)),
+      (tierAtLeast(effective, f.minimumTier) ||
+        (free && !!f.freePick) ||
+        grants.includes(f.slug)),
   );
 }
 

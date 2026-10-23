@@ -11,15 +11,15 @@ import {
 import { LimitCheckResult } from './interfaces';
 
 export interface BusinessUsage {
-  metric: 'teamMembers' | 'ordersPerMonth';
+  metric: 'teamMembers' | 'ordersPerMonth' | 'devices';
   used: number;
   /** null = unlimited, 0 = not included. */
   limit: number | null;
 }
 
 /**
- * Plan limits, per business (platform-admin brief §3.4, D6): team members and
- * bills per business-local calendar month. There is no location limit any more: every
+ * Plan limits, per business (platform-admin brief §3.4, D6): team members,
+ * bills per business-local calendar month and (pricing v3) paired devices. There is no location limit any more: every
  * business pays for itself.
  *
  * Orders are *counted* inside the order transaction (`consumeOrderQuota` in
@@ -37,6 +37,44 @@ export class UsageTrackingService {
     return db.businessUser.count({
       where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
     });
+  }
+
+  private countDevices(
+    db: Pick<Prisma.TransactionClient, 'device'>,
+    restaurantId: string,
+  ) {
+    // Shared devices paired to this business and not revoked. Personal
+    // devices belong to a person (restaurantId null) and don't count. An
+    // empty id would drop the filter and count every tenant's devices.
+    if (!restaurantId) {
+      throw new Error('countDevices needs a business id');
+    }
+    return db.device.count({ where: { restaurantId, revokedAt: null } });
+  }
+
+  /**
+   * Device check (pricing v3: Free 1, Starter 3, Growth+ unlimited). Read
+   * only for now: P4 calls it before issuing a pairing code and on claim,
+   * inside the transaction that holds the pairing advisory lock (pass `db`).
+   */
+  async checkDeviceLimit(
+    restaurantId: string,
+    db?: Prisma.TransactionClient,
+  ): Promise<LimitCheckResult> {
+    const client = db ?? this.prisma;
+    const entitlement = await resolveEntitlement(client, restaurantId);
+    const limit = entitlement.limits.devices;
+    const current = await this.countDevices(client, restaurantId);
+    if (limit === -1) return { allowed: true, current, limit: -1 };
+    const allowed = current < limit;
+    return {
+      allowed,
+      current,
+      limit,
+      message: allowed
+        ? undefined
+        : `This business has paired its ${limit} ${limit === 1 ? 'device' : 'devices'} on the ${entitlement.plan.displayName} plan. The owner can upgrade to add more.`,
+    };
   }
 
   /**
@@ -105,10 +143,11 @@ export class UsageTrackingService {
     usage: BusinessUsage[];
   }> {
     const { start, end } = await this.monthRangeOf(restaurantId, now);
-    const [entitlement, seats, orders] = await Promise.all([
+    const [entitlement, seats, orders, devices] = await Promise.all([
       resolveEntitlement(this.prisma, restaurantId, now),
       this.countSeats(this.prisma, restaurantId),
       this.ordersThisMonth(restaurantId, now),
+      this.countDevices(this.prisma, restaurantId),
     ]);
     return {
       periodStart: start,
@@ -123,6 +162,11 @@ export class UsageTrackingService {
           metric: 'ordersPerMonth',
           used: orders,
           limit: limitForApi(entitlement.limits.ordersPerMonth),
+        },
+        {
+          metric: 'devices',
+          used: devices,
+          limit: limitForApi(entitlement.limits.devices),
         },
       ],
     };

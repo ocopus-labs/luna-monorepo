@@ -440,7 +440,13 @@ describe('consumeOrderQuota: one-statement fast path (perf PR 2)', () => {
 describe('orderQuotaHintOf / usableOrderQuotaLimit', () => {
   const now = new Date('2026-10-20T10:00:00Z');
   const base = {
-    limits: { ordersPerMonth: 300, teamMembers: 2, aiMessages: 0 },
+    limits: {
+      ordersPerMonth: 300,
+      teamMembers: 2,
+      aiMessages: 0,
+      devices: 1,
+      campaignEmails: 0,
+    },
     trialEndsAt: null,
     compUntil: null,
     pastDueEndsAt: null,

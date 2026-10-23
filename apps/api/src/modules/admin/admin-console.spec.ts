@@ -26,9 +26,11 @@ const pro = {
   priceYearly: null,
   currency: 'INR',
   dodoProductId: 'pdt_pro',
-  maxLocations: 5,
   maxTeamMembers: 15,
   maxOrdersPerMonth: -1,
+  maxDevices: -1,
+  campaignEmailsPerPeriod: 2000,
+  includedCreditsPaise: 0,
   features: {},
   isPublic: true,
   sortOrder: 1,
@@ -167,6 +169,46 @@ describe('plan versioning (D22)', () => {
       },
     });
     expect(t.tx.subscriptionPlan.update).not.toHaveBeenCalled();
+  });
+
+  it('pricing v3: maxDevices is frozen like seats; campaign emails and credits are not (D22)', async () => {
+    const t = service();
+    t.prisma.subscription.count.mockResolvedValue(3);
+    await expect(
+      t.svc.updatePlan('plan-pro', { maxDevices: 3 } as never, CTX),
+    ).rejects.toMatchObject({
+      response: { code: 'PLAN_FROZEN', details: { fields: ['maxDevices'] } },
+    });
+    await t.svc.updatePlan(
+      'plan-pro',
+      { campaignEmailsPerPeriod: 5000, includedCreditsPaise: 10000 } as never,
+      CTX,
+    );
+    expect(t.tx.subscriptionPlan.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          campaignEmailsPerPeriod: 5000,
+          includedCreditsPaise: 10000,
+        }),
+      }),
+    );
+  });
+
+  it('createPlanVersion carries maxDevices (or the new value)', async () => {
+    const t = service();
+    await t.svc.createPlanVersion(
+      'plan-pro',
+      { dodoProductId: 'pdt_pro_v2', maxDevices: 10, reason: 'Device cap' },
+      CTX,
+    );
+    expect(t.tx.subscriptionPlan.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        maxDevices: 10,
+        campaignEmailsPerPeriod: 2000,
+      }),
+    });
+    const created = t.tx.subscriptionPlan.create.mock.calls[0][0].data;
+    expect(created).not.toHaveProperty('maxLocations');
   });
 
   it('scheduled subscribers count too', async () => {

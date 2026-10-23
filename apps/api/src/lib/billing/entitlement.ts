@@ -1,4 +1,9 @@
-import { planSlugToTier, type FeatureTier } from '@ocopus/domain';
+import {
+  highestGrantedTier,
+  planSlugToTier,
+  tierRank,
+  type FeatureTier,
+} from '@ocopus/domain';
 import type { Prisma, Subscription, SubscriptionPlan } from '@prisma/client';
 import { conversionKeepsTrial } from './rzp-billing';
 import {
@@ -6,6 +11,12 @@ import {
   hasGatewaySubscription,
   isDodoRow,
 } from './gateway-billed';
+import {
+  loadLiveGrants,
+  NO_GRANTS,
+  type FeatureGrantPrisma,
+  type LiveGrants,
+} from './feature-grants';
 
 /**
  * The one plan resolver (platform-admin brief §3.1). Every reader of "what may
@@ -63,6 +74,8 @@ export const FREE_PLAN_FALLBACK = {
   maxOrdersPerMonth: 300,
   aiMessagesPerPeriod: 0,
   aiTrialMessages: 0,
+  maxDevices: 1,
+  campaignEmailsPerPeriod: 0,
 } as const;
 
 export interface PlanRef {
@@ -75,6 +88,10 @@ export interface PlanRef {
   aiMessagesPerPeriod: number;
   /** Assistant messages for the whole app-side trial on this plan. */
   aiTrialMessages: number;
+  /** Paired (not revoked) shared devices; -1 unlimited (pricing v3). */
+  maxDevices: number;
+  /** Campaign emails per business-local month; -1 unlimited, 0 none. */
+  campaignEmailsPerPeriod: number;
 }
 
 export interface Entitlement {
@@ -108,7 +125,30 @@ export interface Entitlement {
    * `aiMessages` is the assistant allowance for the current period: the
    * plan's trial allowance while trialling, its monthly one otherwise.
    */
-  limits: { teamMembers: number; ordersPerMonth: number; aiMessages: number };
+  limits: EntitlementLimits;
+  /**
+   * Live per-business grants (pricing v3 §2.2): registry slugs and
+   * `tier:<TIER>` slugs, sorted. Pass to `featureGranted(…, grants)`.
+   */
+  grants: string[];
+  /**
+   * Set when a `tier:` grant raised the business above its subscription:
+   * then `tier`, `plan` and `limits` are the granted tier's (`rowPlan` and
+   * `entitled` still describe the subscription).
+   */
+  grantedTier: FeatureTier | null;
+  /** The earliest end among the live grants; null when none ends. */
+  grantsValidUntil: Date | null;
+}
+
+export interface EntitlementLimits {
+  teamMembers: number;
+  ordersPerMonth: number;
+  aiMessages: number;
+  /** Paired shared devices (-1 unlimited). Exposed only until P4 enforces it. */
+  devices: number;
+  /** Campaign emails per business-local month (-1 unlimited, 0 none). */
+  campaignEmails: number;
 }
 
 export type SubscriptionWithPlans = Subscription & {
@@ -126,7 +166,8 @@ export function toPlanRef(
     | 'maxOrdersPerMonth'
     | 'aiMessagesPerPeriod'
     | 'aiTrialMessages'
-  >,
+  > &
+    Partial<Pick<SubscriptionPlan, 'maxDevices' | 'campaignEmailsPerPeriod'>>,
 ): PlanRef {
   return {
     id: plan.id,
@@ -138,6 +179,21 @@ export function toPlanRef(
     // allowance is the fail-closed answer.
     aiMessagesPerPeriod: plan.aiMessagesPerPeriod ?? 0,
     aiTrialMessages: plan.aiTrialMessages ?? 0,
+    // A row read without the v3 columns: unlimited devices is the column
+    // default, no campaign emails the fail-closed answer.
+    maxDevices: plan.maxDevices ?? -1,
+    campaignEmailsPerPeriod: plan.campaignEmailsPerPeriod ?? 0,
+  };
+}
+
+/** The limits a plan gives (`aiMessages`: the trial allowance while trialling). */
+export function limitsOf(plan: PlanRef, trial = false): EntitlementLimits {
+  return {
+    teamMembers: plan.maxTeamMembers,
+    ordersPerMonth: plan.maxOrdersPerMonth,
+    aiMessages: trial ? plan.aiTrialMessages : plan.aiMessagesPerPeriod,
+    devices: plan.maxDevices,
+    campaignEmails: plan.campaignEmailsPerPeriod,
   };
 }
 
@@ -236,11 +292,10 @@ export function entitlementFromRow(
       hasDodoSubscription: false,
       dodoCustomerId: null,
       billingUserId: null,
-      limits: {
-        teamMembers: freePlan.maxTeamMembers,
-        ordersPerMonth: freePlan.maxOrdersPerMonth,
-        aiMessages: freePlan.aiMessagesPerPeriod,
-      },
+      limits: limitsOf(freePlan),
+      grants: [],
+      grantedTier: null,
+      grantsValidUntil: null,
     };
   }
   const entitled = entitlementKindOf(row, now);
@@ -267,13 +322,38 @@ export function entitlementFromRow(
     hasDodoSubscription: isDodoRow(row),
     dodoCustomerId: row.dodoCustomerId,
     billingUserId: row.billingUserId,
-    limits: {
-      teamMembers: plan.maxTeamMembers,
-      ordersPerMonth: plan.maxOrdersPerMonth,
-      aiMessages:
-        entitled === 'trial' ? plan.aiTrialMessages : plan.aiMessagesPerPeriod,
-    },
+    limits: limitsOf(plan, entitled === 'trial'),
+    grants: [],
+    grantedTier: null,
+    grantsValidUntil: null,
   };
+}
+
+/**
+ * Pure: fold the business's live grants into an entitlement. Feature grants
+ * only ride along (`grants`); a `tier:` grant above the resolved tier raises
+ * `tier`, and `plan`/`limits` become the granted tier's plan (`grantPlan`;
+ * without one only the tier moves). Never lowers anything.
+ */
+export function applyGrants(
+  base: Entitlement,
+  grants: LiveGrants,
+  grantPlan: PlanRef | null,
+): Entitlement {
+  const out: Entitlement = {
+    ...base,
+    grants: grants.slugs,
+    grantsValidUntil: grants.validUntil,
+  };
+  const granted = highestGrantedTier(grants.slugs);
+  if (!granted || tierRank(granted) <= tierRank(base.tier)) return out;
+  out.tier = granted;
+  out.grantedTier = granted;
+  if (grantPlan) {
+    out.plan = grantPlan;
+    out.limits = limitsOf(grantPlan);
+  }
+  return out;
 }
 
 export type EntitlementPrisma = {
@@ -281,8 +361,31 @@ export type EntitlementPrisma = {
   subscriptionPlan: Pick<
     Prisma.TransactionClient['subscriptionPlan'],
     'findUnique'
-  >;
+  > &
+    Partial<Pick<Prisma.TransactionClient['subscriptionPlan'], 'findFirst'>>;
+  /** Optional so narrow stubs type-check; a real client always has it. */
+  businessFeatureGrant?: FeatureGrantPrisma['businessFeatureGrant'];
 };
+
+/**
+ * The plan a `tier:` grant lends its limits from: the tier family's active
+ * plan, the public (current) version first, else the newest.
+ */
+export async function loadTierPlanRef(
+  prisma: EntitlementPrisma,
+  tier: FeatureTier,
+): Promise<PlanRef | null> {
+  if (!prisma.subscriptionPlan.findFirst) return null;
+  const family = tier.toLowerCase();
+  const plan = await prisma.subscriptionPlan.findFirst({
+    where: {
+      status: 'active',
+      OR: [{ slug: family }, { slug: { startsWith: `${family}-v` } }],
+    },
+    orderBy: [{ isPublic: 'desc' }, { version: 'desc' }],
+  });
+  return plan ? toPlanRef(plan) : null;
+}
 
 export async function loadFreePlanRef(
   prisma: EntitlementPrisma,
@@ -335,20 +438,28 @@ export async function resolveEntitlement(
   restaurantId: string,
   now: Date = new Date(),
 ): Promise<Entitlement> {
-  const [row, freePlan] = await Promise.all([
+  const [row, freePlan, grants] = await Promise.all([
     loadEntitlementRow(prisma, restaurantId, now),
     loadFreePlanRef(prisma),
+    prisma.businessFeatureGrant
+      ? loadLiveGrants(prisma, restaurantId, now)
+      : Promise.resolve(NO_GRANTS),
   ]);
   // A cancelled row's plan outlives it only while paid for; a live Free row
   // and a lapsed one both answer Free.
-  if (
+  const base =
     row &&
     !(LIVE_STATUSES as readonly string[]).includes(row.status) &&
     entitlementKindOf(row, now) === 'free'
-  ) {
-    return entitlementFromRow(restaurantId, null, freePlan, now);
-  }
-  return entitlementFromRow(restaurantId, row, freePlan, now);
+      ? entitlementFromRow(restaurantId, null, freePlan, now)
+      : entitlementFromRow(restaurantId, row, freePlan, now);
+  if (grants.slugs.length === 0) return base;
+  const granted = highestGrantedTier(grants.slugs);
+  const grantPlan =
+    granted && tierRank(granted) > tierRank(base.tier)
+      ? await loadTierPlanRef(prisma, granted)
+      : null;
+  return applyGrants(base, grants, grantPlan);
 }
 
 /** `-1` → `null` (unlimited); otherwise the number (0 = not included). */

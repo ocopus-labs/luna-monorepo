@@ -209,7 +209,8 @@ export const FROZEN_PLAN_FIELDS = [
   'dodoProductId',
   'maxTeamMembers',
   'maxOrdersPerMonth',
-  'maxLocations',
+  // Pricing v3: devices are a limit like seats and bills (D22).
+  'maxDevices',
 ] as const;
 
 /** Fields of `dto` whose value differs from the stored plan. */
@@ -2077,9 +2078,11 @@ export class AdminService {
           priceMonthly: dto.priceMonthly,
           priceYearly: dto.priceYearly ?? null,
           currency: dto.currency || 'INR',
-          maxLocations: dto.maxLocations ?? -1,
           maxTeamMembers: dto.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth,
+          maxDevices: dto.maxDevices ?? -1,
+          campaignEmailsPerPeriod: dto.campaignEmailsPerPeriod ?? 0,
+          includedCreditsPaise: dto.includedCreditsPaise ?? 0,
           aiMessagesPerPeriod: dto.aiMessagesPerPeriod ?? 0,
           aiTrialMessages: dto.aiTrialMessages ?? 0,
           features: dto.features ?? {},
@@ -2103,6 +2106,9 @@ export class AdminService {
           currency: created.currency,
           maxTeamMembers: created.maxTeamMembers,
           maxOrdersPerMonth: created.maxOrdersPerMonth,
+          maxDevices: created.maxDevices,
+          campaignEmailsPerPeriod: created.campaignEmailsPerPeriod,
+          includedCreditsPaise: created.includedCreditsPaise,
           aiMessagesPerPeriod: created.aiMessagesPerPeriod,
           aiTrialMessages: created.aiTrialMessages,
           isPublic: created.isPublic,
@@ -2225,8 +2231,14 @@ export class AdminService {
             priceYearly: dto.priceYearly,
           }),
           ...(dto.currency !== undefined && { currency: dto.currency }),
-          ...(dto.maxLocations !== undefined && {
-            maxLocations: dto.maxLocations,
+          ...(dto.maxDevices !== undefined && {
+            maxDevices: dto.maxDevices,
+          }),
+          ...(dto.campaignEmailsPerPeriod !== undefined && {
+            campaignEmailsPerPeriod: dto.campaignEmailsPerPeriod,
+          }),
+          ...(dto.includedCreditsPaise !== undefined && {
+            includedCreditsPaise: dto.includedCreditsPaise,
           }),
           ...(dto.maxTeamMembers !== undefined && {
             maxTeamMembers: dto.maxTeamMembers,
@@ -2265,6 +2277,9 @@ export class AdminService {
           dodoProductId: existing.dodoProductId ?? null,
           maxTeamMembers: existing.maxTeamMembers,
           maxOrdersPerMonth: existing.maxOrdersPerMonth,
+          maxDevices: existing.maxDevices,
+          campaignEmailsPerPeriod: existing.campaignEmailsPerPeriod,
+          includedCreditsPaise: existing.includedCreditsPaise,
           aiMessagesPerPeriod: existing.aiMessagesPerPeriod,
           aiTrialMessages: existing.aiTrialMessages,
           isPublic: existing.isPublic,
@@ -2279,6 +2294,9 @@ export class AdminService {
           dodoProductId: updated.dodoProductId ?? null,
           maxTeamMembers: updated.maxTeamMembers,
           maxOrdersPerMonth: updated.maxOrdersPerMonth,
+          maxDevices: updated.maxDevices,
+          campaignEmailsPerPeriod: updated.campaignEmailsPerPeriod,
+          includedCreditsPaise: updated.includedCreditsPaise,
           aiMessagesPerPeriod: updated.aiMessagesPerPeriod,
           aiTrialMessages: updated.aiTrialMessages,
           isPublic: updated.isPublic,
@@ -3769,6 +3787,7 @@ export class AdminService {
       dodoProductId: string;
       maxTeamMembers?: number;
       maxOrdersPerMonth?: number;
+      maxDevices?: number;
       displayName?: string;
       reason: string;
     },
@@ -3822,9 +3841,11 @@ export class AdminService {
           // Yearly is hidden at launch (D10); the value carries over.
           priceYearly: keepYearly ? current.priceYearly : null,
           currency: current.currency,
-          maxLocations: current.maxLocations,
           maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth ?? current.maxOrdersPerMonth,
+          maxDevices: dto.maxDevices ?? current.maxDevices,
+          campaignEmailsPerPeriod: current.campaignEmailsPerPeriod,
+          includedCreditsPaise: current.includedCreditsPaise,
           aiMessagesPerPeriod: current.aiMessagesPerPeriod,
           aiTrialMessages: current.aiTrialMessages,
           features: current.features as Prisma.InputJsonValue,
@@ -3854,6 +3875,7 @@ export class AdminService {
           dodoProductId: current.dodoProductId ?? null,
           maxTeamMembers: current.maxTeamMembers,
           maxOrdersPerMonth: current.maxOrdersPerMonth,
+          maxDevices: current.maxDevices,
         },
         after: {
           slug: plan.slug,
@@ -3862,6 +3884,7 @@ export class AdminService {
           dodoProductId: plan.dodoProductId ?? null,
           maxTeamMembers: plan.maxTeamMembers,
           maxOrdersPerMonth: plan.maxOrdersPerMonth,
+          maxDevices: plan.maxDevices,
         },
       });
       return plan;

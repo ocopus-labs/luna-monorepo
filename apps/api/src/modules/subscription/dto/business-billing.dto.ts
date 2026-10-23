@@ -66,6 +66,10 @@ export class BillingPlanRefDto {
   maxOrdersPerMonth: number | null;
   /** Assistant messages per business-local month. null = unlimited, 0 = none. */
   aiMessagesPerPeriod: number | null;
+  /** Paired shared devices (pricing v3). null = unlimited. */
+  maxDevices: number | null;
+  /** Campaign emails per business-local month. null = unlimited, 0 = none. */
+  campaignEmailsPerPeriod: number | null;
 }
 
 export class BusinessBillingStateDto {
@@ -77,6 +81,19 @@ export class BusinessBillingStateDto {
   billedPlan: BillingPlanRefDto;
   @ApiProperty({ enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'] })
   tier: FeatureTier;
+  /**
+   * Live per-business feature grants (pricing v3 §2.2): registry slugs and
+   * `tier:<TIER>` slugs.
+   */
+  grants: string[];
+  /** The tier a `tier:` grant raised `tier` to (then `plan` is its plan). */
+  @ApiProperty({
+    enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'],
+    nullable: true,
+  })
+  grantedTier: FeatureTier | null;
+  /** The earliest end among the live grants; null when none ends. */
+  grantsValidUntil: Date | null;
   @ApiProperty({ enum: ENTITLEMENT_KINDS })
   entitled: (typeof ENTITLEMENT_KINDS)[number];
   @ApiProperty({ enum: BILLING_STATUSES })
@@ -149,8 +166,8 @@ export class BusinessBillingStateResponseDto {
 }
 
 export class BusinessUsageItemDto {
-  @ApiProperty({ enum: ['teamMembers', 'ordersPerMonth'] })
-  metric: 'teamMembers' | 'ordersPerMonth';
+  @ApiProperty({ enum: ['teamMembers', 'ordersPerMonth', 'devices'] })
+  metric: 'teamMembers' | 'ordersPerMonth' | 'devices';
   used: number;
   /** null = unlimited, 0 = not included. */
   limit: number | null;

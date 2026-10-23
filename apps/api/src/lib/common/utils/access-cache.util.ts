@@ -59,7 +59,8 @@ export const accessCacheKeys = {
   planFeature: (feature: string, businessId: string) =>
     `biz-plan:${feature}:${businessId}`,
   // v2: carries the plan `tier` (a plan grants, a toggle enables, D7).
-  businessFeatures: (businessId: string) => `biz-features:v2:${businessId}`,
+  // v3: carries the business's feature `grants` (pricing v3 §2.2).
+  businessFeatures: (businessId: string) => `biz-features:v3:${businessId}`,
   // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
   // v3: business VIEWER removed; franchise viewers' locations are not listed.
   userBusinesses: (userId: string) => `user-businesses:v3:${userId}`,
@@ -343,6 +344,13 @@ export interface BusinessAccessState {
    */
   tier?: FeatureTier;
   /**
+   * Pricing v3 §2.2: the business's live feature grants (registry slugs and
+   * `tier:<TIER>`), resolved with the tier; `tier` already includes a tier
+   * grant. Pass both to `featureGranted`. Same invalidation as `tier`
+   * (`invalidateBusinessBilling`, called on every grant write).
+   */
+  grants?: string[];
+  /**
    * Compliance PR-3: deleted, inside its closing period, guest data not yet
    * erased. Routes marked `@AllowClosingBusiness()` (exports, cancel) run.
    */
@@ -510,6 +518,7 @@ export async function loadBusinessAccessState(
       featureGraceExpiresAt: null,
       status: MISSING_BUSINESS_STATUS,
       tier: 'FREE',
+      grants: [],
     };
   }
   const entitlement = await resolveEntitlement(prisma, businessId);
@@ -518,6 +527,7 @@ export async function loadBusinessAccessState(
     featureGraceExpiresAt: restaurant.featureGraceExpiresAt ?? null,
     status: restaurant.status ?? 'active',
     tier: entitlement.tier,
+    grants: entitlement.grants,
     orderQuota: orderQuotaHintOf(entitlement),
     type: restaurant.type,
     ...(isBusinessClosing(restaurant) && { closing: true }),

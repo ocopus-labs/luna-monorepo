@@ -175,8 +175,9 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
 export function featuresForTier(
   tier: FeatureTier,
   enabledFeatures: readonly string[] = [],
+  grants: readonly string[] = [],
 ): Record<string, boolean> {
-  return planFeaturesForTier(tier, enabledFeatures);
+  return planFeaturesForTier(tier, enabledFeatures, grants);
 }
 
 function toSubscription(
@@ -190,7 +191,9 @@ function toSubscription(
     currentPeriodEnd: raw.currentPeriodEnd ?? null,
     planSlug: raw.planSlug,
     planName: raw.planName,
-    planFeatures: featuresForTier(tier, enabledFeatures),
+    // Pricing v3 §2.2: the business's feature grants (`tier` already holds
+    // a tier grant), exactly as the API's guard and capability set use them.
+    planFeatures: featuresForTier(tier, enabledFeatures, raw.grants ?? []),
   };
 }
 

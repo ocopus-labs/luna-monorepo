@@ -204,9 +204,36 @@ export const zAdminCompDto = z.object({
     until: z.iso.datetime()
 });
 
+export const zAdminCreateFeatureGrantDto = z.object({
+    expiresAt: z.iso.datetime().optional(),
+    reason: z.string().min(3).max(500),
+    slug: z.string().max(80),
+    source: z.enum([
+        'comp',
+        'grandfather',
+        'addon'
+    ])
+});
+
 export const zAdminExtendTrialDto = z.object({
     days: z.number().gte(1).lte(16),
     reason: z.string().min(3).max(500)
+});
+
+export const zAdminFeatureGrantDto = z.object({
+    createdAt: z.iso.datetime(),
+    createdBy: z.string().nullable(),
+    endReason: z.string().nullable(),
+    endedAt: z.iso.datetime().nullable(),
+    expiresAt: z.iso.datetime().nullable(),
+    id: z.string(),
+    live: z.boolean(),
+    slug: z.string(),
+    source: z.string()
+});
+
+export const zAdminFeatureGrantListDto = z.object({
+    grants: z.array(zAdminFeatureGrantDto)
 });
 
 export const zAdminHealthDatabaseDto = z.object({
@@ -366,6 +393,7 @@ export const zAdminBusinessListDto = z.object({
 export const zAdminPlanDto = z.object({
     aiMessagesPerPeriod: z.number(),
     aiTrialMessages: z.number(),
+    campaignEmailsPerPeriod: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -373,8 +401,10 @@ export const zAdminPlanDto = z.object({
     dodoProductId: z.string().nullable(),
     frozen: z.boolean(),
     id: z.string(),
+    includedCreditsPaise: z.number(),
     isPublic: z.boolean(),
     liveSubscribers: z.number(),
+    maxDevices: z.number(),
     maxOrdersPerMonth: z.number(),
     maxTeamMembers: z.number(),
     name: z.string(),
@@ -403,6 +433,7 @@ export const zAdminPlanVersionRefDto = z.object({
 export const zAdminPlanDetailDto = z.object({
     aiMessagesPerPeriod: z.number(),
     aiTrialMessages: z.number(),
+    campaignEmailsPerPeriod: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -411,8 +442,10 @@ export const zAdminPlanDetailDto = z.object({
     frozen: z.boolean(),
     frozenFields: z.array(z.string()),
     id: z.string(),
+    includedCreditsPaise: z.number(),
     isPublic: z.boolean(),
     liveSubscribers: z.number(),
+    maxDevices: z.number(),
     maxOrdersPerMonth: z.number(),
     maxTeamMembers: z.number(),
     name: z.string(),
@@ -534,6 +567,10 @@ export const zAdminResetStorefrontDto = z.object({
 export const zAdminResetStorefrontResponseDto = z.object({
     clearedKeys: z.array(z.string()),
     version: z.number()
+});
+
+export const zAdminRevokeFeatureGrantDto = z.object({
+    reason: z.string().min(3).max(500)
 });
 
 export const zAdminSubscriptionBillingDetailsDto = z.object({
@@ -1327,8 +1364,10 @@ export const zBillingDriftListDto = z.object({
 
 export const zBillingPlanRefDto = z.object({
     aiMessagesPerPeriod: z.number().nullable(),
+    campaignEmailsPerPeriod: z.number().nullable(),
     displayName: z.string(),
     id: z.string().nullable(),
+    maxDevices: z.number().nullable(),
     maxOrdersPerMonth: z.number().nullable(),
     maxTeamMembers: z.number().nullable(),
     slug: z.string()
@@ -1597,6 +1636,15 @@ export const zBusinessPlanSummaryDto = z.object({
         'free'
     ]),
     graceExpiresAt: z.iso.datetime().nullable(),
+    grantedTier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    grants: z.array(z.string()),
+    grantsValidUntil: z.iso.datetime().nullable(),
     pastDueEndsAt: z.iso.datetime().nullable(),
     pendingPlanEffectiveAt: z.iso.datetime().nullable(),
     pendingPlanName: z.string().nullable(),
@@ -1722,7 +1770,11 @@ export const zBusinessListResponseDto = z.object({
 
 export const zBusinessUsageItemDto = z.object({
     limit: z.number().nullable(),
-    metric: z.enum(['teamMembers', 'ordersPerMonth']),
+    metric: z.enum([
+        'teamMembers',
+        'ordersPerMonth',
+        'devices'
+    ]),
     used: z.number()
 });
 
@@ -2637,13 +2689,15 @@ export const zCreatePaymentCheckoutDto = z.object({
 export const zCreatePlanDto = z.object({
     aiMessagesPerPeriod: z.number().gte(-1).optional(),
     aiTrialMessages: z.number().gte(-1).optional(),
+    campaignEmailsPerPeriod: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100),
     dodoProductId: z.string().max(200).optional(),
     features: z.record(z.string(), z.boolean()).optional(),
+    includedCreditsPaise: z.number().gte(-1).optional(),
     isPublic: z.boolean().optional(),
-    maxLocations: z.number().optional(),
+    maxDevices: z.number().gte(-1).optional(),
     maxOrdersPerMonth: z.number().gte(-1),
     maxTeamMembers: z.number().gte(-1),
     name: z.string().max(50),
@@ -2656,6 +2710,7 @@ export const zCreatePlanDto = z.object({
 export const zCreatePlanVersionDto = z.object({
     displayName: z.string().max(100).optional(),
     dodoProductId: z.string().max(200).regex(/^\S+$/),
+    maxDevices: z.number().gte(-1).optional(),
     maxOrdersPerMonth: z.number().gte(-1).optional(),
     maxTeamMembers: z.number().gte(-1).optional(),
     priceMonthly: z.number().gte(0).lte(999999.99).optional(),
@@ -8054,6 +8109,15 @@ export const zBusinessBillingStateDto = z.object({
     ]),
     gateway: z.enum(['dodo', 'razorpay']),
     graceExpiresAt: z.iso.datetime().nullable(),
+    grantedTier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    grants: z.array(z.string()),
+    grantsValidUntil: z.iso.datetime().nullable(),
     hasBillingAccount: z.boolean(),
     hasPaidSubscription: z.boolean(),
     ownInvoicesRequired: z.boolean(),
@@ -10287,6 +10351,7 @@ export const zSubmitReviewDto = z.object({
 export const zSubscriptionPlanDto = z.object({
     aiMessagesPerPeriod: z.number().nullable(),
     aiTrialMessages: z.number().nullable(),
+    campaignEmailsPerPeriod: z.number().nullable(),
     contactSales: z.boolean(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -10294,7 +10359,7 @@ export const zSubscriptionPlanDto = z.object({
     features: zPlanFeaturesDto,
     id: z.string(),
     listPriceYearly: z.string().nullable(),
-    maxLocations: z.number().nullable(),
+    maxDevices: z.number().nullable(),
     maxOrdersPerMonth: z.number().nullable(),
     maxTeamMembers: z.number().nullable(),
     name: z.string(),
@@ -11925,13 +11990,15 @@ export const zUpdateOrderingSettingsDto = z.object({
 export const zUpdatePlanDto = z.object({
     aiMessagesPerPeriod: z.number().gte(-1).optional(),
     aiTrialMessages: z.number().gte(-1).optional(),
+    campaignEmailsPerPeriod: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100).optional(),
     dodoProductId: z.string().max(200).optional(),
     features: z.record(z.string(), z.boolean()).optional(),
+    includedCreditsPaise: z.number().gte(-1).optional(),
     isPublic: z.boolean().optional(),
-    maxLocations: z.number().optional(),
+    maxDevices: z.number().gte(-1).optional(),
     maxOrdersPerMonth: z.number().gte(-1).optional(),
     maxTeamMembers: z.number().gte(-1).optional(),
     name: z.string().max(50).optional(),
@@ -13118,6 +13185,29 @@ export const zAdminControllerGetBusinessAuditLogsQuery = z.object({
 });
 
 export const zAdminControllerGetBusinessAuditLogsResponse = zAdminTenantAuditListDto;
+
+export const zAdminControllerListFeatureGrantsPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerListFeatureGrantsResponse = zAdminFeatureGrantListDto;
+
+export const zAdminControllerCreateFeatureGrantBody = zAdminCreateFeatureGrantDto;
+
+export const zAdminControllerCreateFeatureGrantPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerCreateFeatureGrantResponse = zAdminFeatureGrantDto;
+
+export const zAdminControllerRevokeFeatureGrantBody = zAdminRevokeFeatureGrantDto;
+
+export const zAdminControllerRevokeFeatureGrantPath = z.object({
+    id: z.string(),
+    grantId: z.string()
+});
+
+export const zAdminControllerRevokeFeatureGrantResponse = zAdminFeatureGrantDto;
 
 export const zAdminLegalHoldControllerSetLegalHoldBody = zSetLegalHoldDto;
 

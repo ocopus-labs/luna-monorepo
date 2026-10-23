@@ -96,7 +96,11 @@
     (f) => f.planOnly && f.backed !== false && !HIDDEN.has(f.slug),
   );
   const included = $derived(
-    view ? planOnly.filter((f) => featureGranted(view.tier, f.slug)).map((f) => f.slug) : [],
+    view
+      ? planOnly
+          .filter((f) => featureGranted(view.tier, f.slug, undefined, view.grants))
+          .map((f) => f.slug)
+      : [],
   );
   const locked = $derived.by(() => {
     if (!view) return [];

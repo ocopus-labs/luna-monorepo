@@ -14,9 +14,9 @@ export interface PlanFeatures {
 }
 
 export interface SubscriptionLimits {
-  maxLocations: number;
   maxTeamMembers: number;
   maxOrdersPerMonth: number;
+  maxDevices: number;
 }
 
 export interface LimitCheckResult {

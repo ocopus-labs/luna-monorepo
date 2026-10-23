@@ -64,6 +64,8 @@ const ref = (slug: string, name = slug[0]!.toUpperCase() + slug.slice(1)) => ({
   maxTeamMembers: null,
   maxOrdersPerMonth: null,
   aiMessagesPerPeriod: null,
+  maxDevices: null,
+  campaignEmailsPerPeriod: null,
 });
 
 function b(over: Partial<BusinessBilling> = {}): BusinessBilling {
@@ -73,6 +75,9 @@ function b(over: Partial<BusinessBilling> = {}): BusinessBilling {
     plan: ref('free'),
     billedPlan: ref('free'),
     tier: 'FREE',
+    grants: [],
+    grantedTier: null,
+    grantsValidUntil: null,
     entitled: 'free',
     status: 'active',
     source: 'free',

@@ -79,6 +79,12 @@ export interface BusinessPlanSummary {
   pendingPlanName: string | null;
   pendingPlanEffectiveAt: Date | null;
   graceExpiresAt: Date | null;
+  /** Live per-business feature grants (pricing v3 §2.2). */
+  grants: string[];
+  /** The tier a `tier:` grant raised `tier` to; null when none did. */
+  grantedTier: FeatureTier | null;
+  /** The earliest end among the live grants. */
+  grantsValidUntil: Date | null;
 }
 
 /** `GET /business/slug/:slug/context` before the controller shapes it. */

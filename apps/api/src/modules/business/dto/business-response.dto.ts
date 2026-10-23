@@ -139,6 +139,20 @@ export class BusinessPlanSummaryDto {
   pendingPlanName: string | null;
   pendingPlanEffectiveAt: Date | null;
   graceExpiresAt: Date | null;
+  /**
+   * Live per-business feature grants (pricing v3 §2.2): registry slugs and
+   * `tier:<TIER>` slugs. `tier` already includes a tier grant; pass both to
+   * `planFeaturesForTier(tier, enabledFeatures, grants)`.
+   */
+  grants: string[];
+  /** The tier a `tier:` grant raised `tier` to; null when none did. */
+  @ApiProperty({
+    enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'],
+    nullable: true,
+  })
+  grantedTier: FeatureTier | null;
+  /** The earliest end among the live grants; null when none ends. */
+  grantsValidUntil: Date | null;
 }
 
 /** Present while an admin is impersonating the signed-in user (BE-08). */

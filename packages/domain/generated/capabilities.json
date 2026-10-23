@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 841,
+  "routeCount": 844,
   "routes": [
     {
       "method": "GET",
@@ -1031,6 +1031,75 @@
       "routePath": "/admin/businesses/:id/audit-logs",
       "controller": "AdminController",
       "handler": "getBusinessAuditLogs",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/businesses/:id/feature-grants",
+      "routePath": "/admin/businesses/:id/feature-grants",
+      "controller": "AdminController",
+      "handler": "listFeatureGrants",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/businesses/:id/feature-grants",
+      "routePath": "/admin/businesses/:id/feature-grants",
+      "controller": "AdminController",
+      "handler": "createFeatureGrant",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/businesses/:id/feature-grants/:grantId/revoke",
+      "routePath": "/admin/businesses/:id/feature-grants/:grantId/revoke",
+      "controller": "AdminController",
+      "handler": "revokeFeatureGrant",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,

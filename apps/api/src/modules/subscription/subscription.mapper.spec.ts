@@ -35,6 +35,9 @@ const PRO = {
   maxLocations: 5,
   maxTeamMembers: 0,
   maxOrdersPerMonth: -1,
+  maxDevices: -1,
+  campaignEmailsPerPeriod: 2000,
+  includedCreditsPaise: 0,
   aiMessagesPerPeriod: 1000,
   aiTrialMessages: 150,
   features: { kitchenDisplay: true, analytics: 'advanced', extra: 'x' },
@@ -79,8 +82,10 @@ describe('toPlanDto', () => {
       contactSales: false,
       currency: 'INR',
       purchasable: true,
-      maxLocations: 5,
       maxTeamMembers: 0,
+      // Pricing v3: devices and campaign emails (null = unlimited).
+      maxDevices: null,
+      campaignEmailsPerPeriod: 2000,
       maxOrdersPerMonth: null,
       // The plan cards state the assistant allowance (BE-AI-05).
       aiMessagesPerPeriod: 1000,
