@@ -488,3 +488,85 @@ describe('QA-6: signed-in orders join the account by id', () => {
     expect(order.endCustomerId).toBe('ec-g');
   });
 });
+
+describe('QA-6: coupons on an account-attached order (money path)', () => {
+  const google = {
+    id: 'ec-g',
+    name: 'Gita',
+    email: 'gita@example.com',
+    phoneNumber: null,
+    phoneNumberVerified: false,
+  };
+  const OPEN_COUPON = {
+    coupon: { id: 'cp-open', code: 'SAVE10', discountType: 'fixed' },
+    discountAmount: 10,
+    freeDelivery: false,
+  };
+
+  it('sign-in off, unverified account, open coupon: redeemed as a guest, order still the account’s', async () => {
+    const coupons = {
+      validateAndCompute: jest.fn().mockResolvedValue(OPEN_COUPON),
+      recordRedemption: jest.fn().mockResolvedValue(undefined),
+    };
+    const { store, linker, online } = world(false, coupons);
+
+    await online.checkout(
+      'shop',
+      { ...(body() as object), couponCode: 'SAVE10' } as never,
+      { ...google },
+      { optionalSession: true, signInOptional: true },
+    );
+
+    const order = placed(store);
+    expect(order.endCustomerId).toBe('ec-g');
+    expect(order.customerId).toBe('cust-phone');
+    expect(linker.findOrLinkCustomer).not.toHaveBeenCalled();
+    // In the order transaction, keyed on the typed phone's record only.
+    expect(coupons.recordRedemption).toHaveBeenCalledTimes(1);
+    const [, input] = coupons.recordRedemption.mock.calls[0] as [
+      unknown,
+      { endCustomerId: string | null; customerId: string; orderId: string },
+    ];
+    expect(input.endCustomerId).toBeNull();
+    expect(input.customerId).toBe('cust-phone');
+    expect(input.orderId).toBe(order.id);
+  });
+
+  it('sign-in off, verified account whose number is linked elsewhere: guest record and coupon as a guest, order the account’s', async () => {
+    const coupons = {
+      validateAndCompute: jest
+        .fn()
+        .mockRejectedValue(new UnprocessableEntityException('stop')),
+      recordRedemption: jest.fn(),
+    };
+    const { store, linker, online } = world(false, coupons);
+    linker.findOrLinkCustomer.mockRejectedValue(
+      new ConflictException(
+        'Customer record already linked to another end-customer',
+      ),
+    );
+
+    await expect(
+      online.checkout(
+        'shop',
+        { ...(body() as object), couponCode: 'FIRST50' } as never,
+        session,
+        { optionalSession: true, signInOptional: true },
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const ctx = coupons.validateAndCompute.mock.calls[0][2] as {
+      endCustomerId?: string;
+    };
+    expect(ctx.endCustomerId).toBeUndefined();
+
+    // Without the coupon, the same order goes through for the account.
+    coupons.validateAndCompute.mockReset();
+    await online.checkout('shop', body(), session, {
+      optionalSession: true,
+      signInOptional: true,
+    });
+    const order = placed(store);
+    expect(order.customerId).toBe('cust-phone');
+    expect(order.endCustomerId).toBe('ec-1');
+  });
+});

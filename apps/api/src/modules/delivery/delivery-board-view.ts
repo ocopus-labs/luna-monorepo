@@ -27,7 +27,8 @@ export function staffCollectAmount(item: DeliveryBoardItemDto): string | null {
   if (item.needsAction || item.dispatchBlock !== null) return null;
   if (!isPayAtDoorMethod(item.order.paymentMethod)) return null;
   const due = Number(item.order.balanceDue ?? 0);
-  return Number.isFinite(due) && due > 0 ? item.order.balanceDue : null;
+  // The same half-paisa threshold as deliveryDispatchBlock (@ocopus/domain).
+  return Number.isFinite(due) && due > 0.004 ? item.order.balanceDue : null;
 }
 
 /**

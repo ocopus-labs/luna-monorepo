@@ -71,7 +71,11 @@ jest.mock('src/lib/common', () => ({
   requestFingerprint: () => 'fp',
 }));
 
-import { BadRequestException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 
@@ -754,5 +758,62 @@ describe('i18n PR 4: the guest menus carry the names in Hindi and Marathi', () =
         'translations',
       );
     }
+  });
+});
+
+describe('QA-6: the quote keys a coupon on the same identity checkout will', () => {
+  const unverified = {
+    id: 'ec-g',
+    phoneNumber: null,
+    phoneNumberVerified: false,
+  };
+  const verified = {
+    id: 'ec-p',
+    phoneNumber: '+919800000057',
+    phoneNumberVerified: true,
+  };
+  const cases: Array<[boolean, string, Record<string, unknown>, boolean]> = [
+    [false, 'unverified', unverified, false],
+    [false, 'verified', verified, true],
+    [true, 'unverified', unverified, true],
+    [true, 'verified', verified, true],
+  ];
+  it.each(cases)(
+    'sign-in at checkout %s · %s account → identity %s',
+    async (authEnabled, _label, account, isIdentity) => {
+      const { online, coupons } = harness(business({}, { authEnabled }));
+      await online.quote(
+        'cafe',
+        { orderType: 'takeaway', items: [tea], couponCode: 'SAVE50' } as never,
+        account,
+      );
+      const ctx = coupons.validateAndCompute.mock.calls[0][2] as {
+        endCustomerId?: string;
+        accountUnverified?: boolean;
+      };
+      expect(ctx.endCustomerId).toBe(isIdentity ? account.id : undefined);
+      expect(ctx.accountUnverified).toBe(!isIdentity);
+    },
+  );
+
+  it('a refusal for an unverified account is a quote line with the verify-phone reason', async () => {
+    const { online, coupons } = harness();
+    coupons.validateAndCompute.mockRejectedValueOnce(
+      new UnprocessableEntityException({
+        code: 'COUPON_PHONE_VERIFICATION_REQUIRED',
+        message: 'Verify your phone number to use this coupon.',
+      }),
+    );
+    const quote = await online.quote(
+      'cafe',
+      { orderType: 'takeaway', items: [tea], couponCode: 'FIRST50' } as never,
+      unverified,
+    );
+    expect(quote.coupon).toEqual({
+      code: 'FIRST50',
+      applied: false,
+      reason: 'Verify your phone number to use this coupon.',
+    });
+    expect(quote.pricing.discountAmount).toBe(0);
   });
 });

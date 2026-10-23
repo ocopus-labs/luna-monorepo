@@ -159,9 +159,10 @@
           </Button>
         {:else if item.customerPhoneMasked}
           <!-- QA-6: STAFF see the last four only (the rider link has the number). -->
-          <span class="text-[0.875rem] text-muted-foreground tabular-nums" data-testid="delivery-phone-masked"
-            >{item.customerPhoneMasked}</span
-          >
+          <span class="text-sm text-muted-foreground tabular-nums" data-testid="delivery-phone-masked">
+            <span aria-hidden="true">{item.customerPhoneMasked}</span>
+            <span class="sr-only">{m.dlv_phone_ending({ last4: item.customerPhoneMasked.slice(-4) })}</span>
+          </span>
         {/if}
       </dd>
     </div>
