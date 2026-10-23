@@ -1,0 +1,668 @@
+// FND-0a pricing-parity net (tmp-inv/foundations-plan.md §1). One corpus,
+// four pricers that must agree:
+//
+//   (a) the API's own `priceSubmittedLines` wrapper
+//       (apps/api/src/modules/order/order-line-pricing.ts: the 400
+//       `ORDER_ITEM_INVALID` shape the POS create / quote / add-items use),
+//   (b) the domain `priceSubmittedLines` (what devices run),
+//   (c) the offline reducer (`applyCommand` of an `order.create`),
+//   (d) the committed QuickJS hub bundle (apps/desktop/src-tauri/src/hub/
+//       hub-runtime.js), run as a plain script like the Rust hub embeds it.
+//
+// Plus the order-level price the server would put on a till order (the
+// `priceOrder` composition `OrderService.createOrder` uses: lines from (a),
+// per-line tax from `lineTaxInfo`, the business's service charge on dine-in)
+// against the reducer's and the hub's order pricing, under a flat-tax kit and
+// GST (intra-state CGST/SGST and inter-state IGST).
+//
+// Corpus: every onboarding template (apps/api/src/modules/menu/config/
+// menu-templates.ts), the seed menu (apps/api/prisma/seed.ts, read from its
+// source), and a hand-built contract menu with sizes, add-ons, spice levels,
+// library modifier groups, combos, unavailable items/options, stale prices
+// and unknown items.
+//
+// The goldens freeze TODAY's outputs (per-line GST rounding is statutory: a
+// change here is a regression, never a "fix"). They live under the
+// `pricingParity` key of fixtures/hub-runtime-parity.json (the Rust hub reads
+// only `menu`/`kit`/`commands`/`steps`). Regenerate deliberately with
+// UPDATE_PRICING_PARITY=1.
+//
+// Known, intended differences, frozen per case rather than hidden:
+// - Offline captures sell what the kitchen may already have made: the reducer
+//   prices with `allowUnavailable` and ignores the submitted `basePrice`, so
+//   an unavailable item, a combo with an 86'd component, an unavailable
+//   option, a stale item price or a missing group minimum that the API
+//   refuses (400) is priced offline from the menu.
+// - A line the reducer cannot price at all (unknown item/option, stale option
+//   price, duplicate, group maximum) leaves the reducer state unchanged; the
+//   hub then still shows the kitchen the order, priced from the payload
+//   (`capturedUnitPrices`, else `basePrice`): `hub.fallback` in the golden.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  applyCommand,
+  createHubRuntime,
+  hubApply,
+  hubMenuProjection,
+  hubOrderDto,
+  isOrderItemInvalidError,
+  lineTaxInfo,
+  priceOrder,
+  priceSubmittedLines,
+  reducerContextFrom,
+  toPricingLines,
+  type LocalOrder,
+  type OfflineCommand,
+  type PricedLine,
+  type PricingMenu,
+  type ReducerContext,
+  type ReducerPricingKit,
+  type SubmittedLine,
+} from '../src';
+import { MENU_TEMPLATES } from '../../../apps/api/src/modules/menu/config/menu-templates';
+// @ts-expect-error -- a plain .mjs build script without types
+import { OUT } from '../scripts/build-hub-runtime.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FIXTURE = resolve(here, 'fixtures/hub-runtime-parity.json');
+const API_ROOT = resolve(here, '../../../apps/api');
+const UPDATE = process.env.UPDATE_PRICING_PARITY === '1';
+
+// ── The API leg ───────────────────────────────────────────────────────────
+// Loaded at runtime (not a static import) so this package's `tsc` never
+// type-checks API sources; vitest.config.ts points the API's `@ocopus/domain`
+// at this package's sources.
+type ApiPricer = (
+  menu: PricingMenu,
+  lines: ReadonlyArray<SubmittedLine>,
+  options?: { allowUnavailable?: boolean },
+) => PricedLine[];
+let apiPriceSubmittedLines: ApiPricer;
+
+// ── Menus ─────────────────────────────────────────────────────────────────
+
+type Json = Record<string, unknown>;
+type Menu = { revision: number; items: Json[]; categories: Json[]; modifierGroups?: Json[] };
+
+/** The fields pricing, tax and kitchen routing read (images/copy dropped). */
+const ITEM_FIELDS = [
+  'id',
+  'name',
+  'price',
+  'categoryId',
+  'isAvailable',
+  'requiresKitchen',
+  'modifiers',
+  'modifierGroupIds',
+  'isCombo',
+  'comboComponents',
+  'taxCode',
+  'customTaxRate',
+] as const;
+const pickItem = (raw: Json): Json =>
+  Object.fromEntries(ITEM_FIELDS.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]));
+const pickCategory = (raw: Json): Json =>
+  Object.fromEntries(
+    (['id', 'name', 'requiresKitchen'] as const).filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]),
+  );
+
+/** A template as `MenuService.seedTemplate` lays it out, with stable ids. */
+function templateMenu(key: string): Menu {
+  const t = MENU_TEMPLATES[key]!;
+  const categories: Json[] = [];
+  const items: Json[] = [];
+  t.categories.forEach((c, ci) => {
+    const categoryId = `c-${key}-${ci + 1}`;
+    categories.push({ id: categoryId, name: c.name });
+    c.items.forEach((it, ii) => {
+      items.push(pickItem({ id: `m-${key}-${ci + 1}-${ii + 1}`, name: it.name, price: it.price, categoryId, isAvailable: true }));
+    });
+  });
+  return { revision: 1, items, categories };
+}
+
+/**
+ * The seed menu, evaluated from the seed script's own source (the
+ * `const categories = [` … `// Upsert the menu` block) with deterministic
+ * ids, so a seed change shows up here.
+ */
+function seedMenu(): Menu {
+  const src = readFileSync(resolve(API_ROOT, 'prisma/seed.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const nowAt = src.indexOf('const now = new Date().toISOString();');
+  const start = src.indexOf('const categories = [', nowAt);
+  const end = src.indexOf('// Upsert the menu', start);
+  if (nowAt < 0 || start < 0 || end < 0) throw new Error('seed menu block not found in prisma/seed.ts');
+  let n = 0;
+  const uuidv4 = () => `seed-${String(++n).padStart(4, '0')}`;
+  const images = new Proxy({}, { get: () => new Proxy({}, { get: () => '' }) });
+  const run = vm.runInNewContext(
+    `(function (uuidv4, images, now) {\n${src.slice(start, end)}\nreturn { categories, items };\n})`,
+    {},
+  ) as (u: () => string, i: unknown, now: string) => { categories: Json[]; items: Json[] };
+  const out = run(uuidv4, images, '2026-01-01T00:00:00.000Z');
+  return { revision: 1, items: out.items.map(pickItem), categories: out.categories.map(pickCategory) };
+}
+
+/** The contract menu: every option/group/combo/availability rule in one place. */
+const CONTRACT: Menu = {
+  revision: 12,
+  categories: [
+    { id: 'c-food', name: 'Food', requiresKitchen: true },
+    { id: 'c-bev', name: 'Drinks', requiresKitchen: false },
+  ],
+  items: [
+    {
+      id: 'm-pizza',
+      name: 'Margherita',
+      price: 300,
+      categoryId: 'c-food',
+      taxCode: '996331',
+      modifiers: {
+        sizes: [
+          { id: 's-reg', name: 'Regular', price: 0 },
+          { id: 's-lg', name: 'Large', price: 120 },
+          { id: 's-xl', name: 'Party', price: 200, isAvailable: false },
+        ],
+        addOns: [
+          { id: 'a-cheese', name: 'Extra cheese', price: 40 },
+          { id: 'a-olive', name: 'Olives', price: 25 },
+        ],
+      },
+      modifierGroupIds: ['g-crust', 'g-dips'],
+    },
+    {
+      id: 'm-burger',
+      name: 'Veg burger',
+      price: 180,
+      categoryId: 'c-food',
+      modifiers: {
+        spiceLevels: [
+          { id: 'sp-mild', name: 'Mild', price: 0 },
+          { id: 'sp-hot', name: 'Hot', price: 10 },
+        ],
+      },
+      modifierGroupIds: ['g-side'],
+    },
+    { id: 'm-cola', name: 'Cola', price: 60, categoryId: 'c-bev', taxCode: '2202', customTaxRate: 18 },
+    { id: 'm-fries', name: 'Fries', price: 90, categoryId: 'c-food' },
+    { id: 'm-cake', name: 'Brownie', price: 33.33, categoryId: 'c-food', customTaxRate: 12 },
+    { id: 'm-shake', name: 'Mango shake', price: 150, categoryId: 'c-bev', isAvailable: false },
+    {
+      id: 'm-combo',
+      name: 'Burger meal',
+      price: 299,
+      categoryId: 'c-food',
+      isCombo: true,
+      comboComponents: [
+        { menuItemId: 'm-burger', name: 'Veg burger', quantity: 1 },
+        { menuItemId: 'm-fries', name: 'Fries', quantity: 1 },
+        { menuItemId: 'm-cola', name: 'Cola', quantity: 1 },
+      ],
+    },
+    {
+      id: 'm-combo-86',
+      name: 'Shake meal',
+      price: 279,
+      categoryId: 'c-food',
+      isCombo: true,
+      comboComponents: [
+        { menuItemId: 'm-burger', name: 'Veg burger', quantity: 1 },
+        { menuItemId: 'm-shake', name: 'Mango shake', quantity: 1 },
+      ],
+    },
+  ],
+  modifierGroups: [
+    {
+      id: 'g-crust',
+      name: 'Crust',
+      required: true,
+      options: [
+        { id: 'o-thin', name: 'Thin', price: 0 },
+        { id: 'o-stuffed', name: 'Cheese burst', price: 60 },
+      ],
+    },
+    {
+      id: 'g-dips',
+      name: 'Dips',
+      multiSelect: true,
+      maxSelections: 2,
+      options: [
+        { id: 'o-garlic', name: 'Garlic', price: 20 },
+        { id: 'o-salsa', name: 'Salsa', price: 15 },
+        { id: 'o-mayo', name: 'Mayo', price: 15 },
+      ],
+    },
+    {
+      id: 'g-side',
+      name: 'Side',
+      minSelections: 0,
+      options: [
+        { id: 'o-slaw', name: 'Slaw', price: 30, isAvailable: false },
+        { id: 'o-salad', name: 'Salad', price: 45 },
+      ],
+    },
+    { id: 'g-unattached', name: 'Not on any item', options: [{ id: 'o-gold', name: 'Gold leaf', price: 999 }] },
+  ],
+};
+
+// ── Pricing kits (`GET …/sync/pricing`, `OrderService.offlinePricingKit`) ──
+
+const KITS: Record<string, ReducerPricingKit> = {
+  flat5sc10: { tax: { mode: 'flat' }, regimeDefaultRate: 5, flatRate: 5, serviceChargeRate: 10 },
+  gstIntra: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27' },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 10,
+  },
+  gstInter: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27', placeOfSupply: '29' },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 7.5,
+  },
+};
+
+// ── Cases ─────────────────────────────────────────────────────────────────
+
+interface Case {
+  id: string;
+  menu: string;
+  kit: keyof typeof KITS;
+  orderType: string;
+  lines: SubmittedLine[];
+  discount?: { type: 'percentage' | 'fixed'; value: number };
+}
+
+type Opt = { id: string; name?: string; price: number };
+const fresh = (o: Opt) => ({ id: o.id, ...(o.name && { name: o.name }), price: o.price });
+
+/** One of every item, quantities 1–3, prices as on the menu. */
+function everyItem(menu: Menu, withOptions: boolean): SubmittedLine[] {
+  return menu.items.map((raw, i) => {
+    const it = raw as { id: string; name: string; price: number; modifiers?: Record<string, Opt[] | undefined> };
+    const line: SubmittedLine = { menuItemId: it.id, name: it.name, quantity: (i % 3) + 1, basePrice: it.price };
+    if (withOptions && it.modifiers) {
+      const sizes = (it.modifiers.sizes ?? []).filter((o) => (o as { isAvailable?: boolean }).isAvailable !== false);
+      const spice = (it.modifiers.spiceLevels ?? []).filter((o) => (o as { isAvailable?: boolean }).isAvailable !== false);
+      const addOns = (it.modifiers.addOns ?? []).filter((o) => (o as { isAvailable?: boolean }).isAvailable !== false);
+      const mods: Record<string, unknown> = {};
+      if (sizes.length) mods.size = fresh(sizes[sizes.length - 1]!);
+      if (spice.length) mods.spiceLevel = fresh(spice[spice.length - 1]!);
+      if (addOns.length) mods.addOns = addOns.slice(0, 2).map(fresh);
+      if (Object.keys(mods).length) line.modifiers = mods;
+    }
+    return line;
+  });
+}
+
+const L = (menuItemId: string, quantity: number, basePrice?: number, modifiers?: SubmittedLine['modifiers']): SubmittedLine => ({
+  menuItemId,
+  quantity,
+  ...(basePrice !== undefined && { basePrice }),
+  ...(modifiers && { modifiers }),
+});
+const crustThin = { id: 'o-thin', price: 0 };
+
+const CONTRACT_CASES: Omit<Case, 'menu'>[] = [
+  {
+    id: 'size-and-add-ons',
+    kit: 'gstIntra',
+    orderType: 'dine_in',
+    lines: [
+      L('m-pizza', 2, 300, {
+        size: { id: 's-lg', price: 120 },
+        addOns: [
+          { id: 'a-cheese', price: 40 },
+          { id: 'a-olive', price: 25 },
+          crustThin,
+        ],
+      }),
+    ],
+  },
+  {
+    id: 'library-groups',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [
+      L('m-pizza', 1, 300, {
+        size: { id: 's-reg', price: 0 },
+        addOns: [
+          { id: 'o-stuffed', price: 60 },
+          { id: 'o-garlic', price: 20 },
+          { id: 'o-salsa', price: 15 },
+        ],
+      }),
+      L('m-burger', 3, 180, { spiceLevel: { id: 'sp-hot', price: 10 }, addOns: [{ id: 'o-salad', price: 45 }] }),
+    ],
+  },
+  { id: 'combo', kit: 'flat5sc10', orderType: 'dine_in', lines: [L('m-combo', 2, 299)] },
+  {
+    id: 'mixed-gst-rates-intra',
+    kit: 'gstIntra',
+    orderType: 'dine_in',
+    lines: [L('m-cola', 3, 60), L('m-cake', 3, 33.33), L('m-fries', 1, 90)],
+  },
+  {
+    id: 'mixed-gst-rates-inter',
+    kit: 'gstInter',
+    orderType: 'dine_in',
+    lines: [L('m-cola', 3, 60), L('m-cake', 3, 33.33), L('m-fries', 1, 90)],
+  },
+  {
+    id: 'discount-and-service-charge',
+    kit: 'flat5sc10',
+    orderType: 'dine_in',
+    discount: { type: 'percentage', value: 10 },
+    lines: [L('m-cake', 7, 33.33), L('m-burger', 1, 180)],
+  },
+  // Refused by the API (400), priced offline (allowUnavailable / basePrice ignored).
+  { id: 'unavailable-item', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-shake', 1, 150)] },
+  { id: 'combo-component-unavailable', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-combo-86', 1, 279)] },
+  { id: 'stale-item-price', kit: 'flat5sc10', orderType: 'dine_in', lines: [L('m-fries', 2, 80)] },
+  {
+    id: 'unavailable-option',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [L('m-pizza', 1, 300, { size: { id: 's-xl', price: 200 }, addOns: [crustThin] })],
+  },
+  { id: 'group-min-missing', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-pizza', 1, 300)] },
+  {
+    id: 'unavailable-group-option',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [L('m-burger', 1, 180, { addOns: [{ id: 'o-slaw', price: 30 }] })],
+  },
+  // Refused by every pricer: the hub falls back to the payload.
+  { id: 'unknown-item', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-fries', 1, 90), L('m-ghost', 2, 50)] },
+  {
+    id: 'stale-option-price',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [L('m-pizza', 1, 300, { size: { id: 's-lg', price: 100 }, addOns: [crustThin] })],
+  },
+  {
+    id: 'unknown-option',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [L('m-pizza', 1, 300, { addOns: [crustThin, { id: 'o-gold', price: 999 }] })],
+  },
+  {
+    id: 'duplicate-option',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [
+      L('m-pizza', 1, 300, {
+        addOns: [crustThin, { id: 'o-garlic', price: 20 }, { id: 'o-garlic', price: 20 }],
+      }),
+    ],
+  },
+  {
+    id: 'group-max-exceeded',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [
+      L('m-pizza', 1, 300, {
+        addOns: [crustThin, { id: 'o-garlic', price: 20 }, { id: 'o-salsa', price: 15 }, { id: 'o-mayo', price: 15 }],
+      }),
+    ],
+  },
+];
+
+function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
+  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu() };
+  const cases: Case[] = [];
+  for (const key of Object.keys(MENU_TEMPLATES)) {
+    const m = templateMenu(key);
+    menus[`template:${key}`] = m;
+    cases.push(
+      { id: `template:${key}:dine-in-flat`, menu: `template:${key}`, kit: 'flat5sc10', orderType: 'dine_in', lines: everyItem(m, false) },
+      { id: `template:${key}:takeaway-gst`, menu: `template:${key}`, kit: 'gstIntra', orderType: 'takeaway', lines: everyItem(m, false) },
+    );
+  }
+  const seed = menus.seed!;
+  const seedLines = everyItem(seed, true);
+  cases.push(
+    { id: 'seed:dine-in-gst-with-options', menu: 'seed', kit: 'gstIntra', orderType: 'dine_in', lines: seedLines },
+    { id: 'seed:takeaway-flat-with-options', menu: 'seed', kit: 'flat5sc10', orderType: 'takeaway', lines: seedLines },
+    {
+      id: 'seed:stale-price',
+      menu: 'seed',
+      kit: 'gstIntra',
+      orderType: 'dine_in',
+      lines: seedLines.map((l, i) => (i === 1 ? { ...l, basePrice: Number(l.basePrice) - 1 } : l)),
+    },
+  );
+  for (const c of CONTRACT_CASES) cases.push({ ...c, menu: 'contract' });
+  return { menus, cases };
+}
+
+// ── Running a case through each pricer ──────────────────────────────────
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const uid = (prefix: string, n: number) => `0192f3a1-7c00-7abc-8def-${prefix}${String(n).padStart(10, '0')}`;
+
+function commandFor(c: Case, n: number, revision: number): OfflineCommand {
+  const capturedUnitPrices = c.lines.map((l) =>
+    round2(
+      Number(l.basePrice ?? 0) +
+        [l.modifiers?.size, l.modifiers?.spiceLevel, ...(l.modifiers?.addOns ?? [])].reduce(
+          (s, o) => s + Number(o?.price ?? 0),
+          0,
+        ),
+    ),
+  );
+  return {
+    v: 1,
+    id: uid('c1', n),
+    businessId: 'biz-parity',
+    deviceId: 'till-a',
+    seq: n,
+    prevHash: '',
+    actorUserId: 'u-1',
+    capturedAt: '2026-10-24T09:00:00.000Z',
+    clock: { skewMs: 0, highWater: '2026-10-24T09:00:00.000Z' },
+    grantId: 'g-1',
+    menuRevision: revision,
+    kind: 'order.create',
+    dependsOn: [],
+    payload: {
+      orderType: c.orderType,
+      items: c.lines,
+      ...(c.discount && { discount: c.discount }),
+      offline: {
+        orderId: uid('a1', n),
+        lineIds: c.lines.map((_, i) => uid('d1', n * 100 + i)),
+        capturedUnitPrices,
+      },
+    },
+    sig: 'x',
+  };
+}
+
+type ErrorOut = { code: string; reason: string; lineIndex?: number; menuItemId?: string; optionId?: string; groupId?: string };
+
+function compactLines(lines: PricedLine[]) {
+  return lines.map((p) => ({
+    menuItemId: p.menuItem.id,
+    name: p.name,
+    quantity: p.quantity,
+    basePrice: p.basePrice,
+    modifierUnitPrice: p.modifierUnitPrice,
+    totalPrice: p.totalPrice,
+    ...(p.modifiers && { modifiers: p.modifiers }),
+  }));
+}
+
+function viaApi(menu: Menu, lines: SubmittedLine[]): { lines: ReturnType<typeof compactLines> } | { error: ErrorOut & { status: number } } {
+  try {
+    return { lines: compactLines(apiPriceSubmittedLines(menu as unknown as PricingMenu, lines)) };
+  } catch (e) {
+    const http = e as { getStatus?: () => number; getResponse?: () => { code: string; details: Omit<ErrorOut, 'code'> } };
+    if (!http.getResponse || !http.getStatus) throw e;
+    const r = http.getResponse();
+    return { error: { status: http.getStatus(), code: r.code, ...r.details } };
+  }
+}
+
+function viaDomain(menu: Menu, lines: SubmittedLine[]): { lines: ReturnType<typeof compactLines> } | { error: ErrorOut } {
+  try {
+    return { lines: compactLines(priceSubmittedLines(menu as unknown as PricingMenu, lines)) };
+  } catch (e) {
+    if (!isOrderItemInvalidError(e)) throw e;
+    return { error: { code: e.code, ...e.details } };
+  }
+}
+
+/** What `OrderService.createOrder` prices a till order at (no customer, no promos but a manual discount). */
+function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, lineIds: string[]) {
+  const items = lines.map((p, i) => {
+    const tax = lineTaxInfo(ctx.tax, p.menuItem as { taxCode?: string; customTaxRate?: number }, ctx.taxDefaults);
+    return { id: lineIds[i]!, name: p.name, totalPrice: p.totalPrice, taxRate: tax.taxRate, ...(tax.taxCode && { taxCode: tax.taxCode }) };
+  });
+  return priceOrder({
+    lines: toPricingLines(items),
+    ...(c.discount && { discount: c.discount }),
+    ...(ctx.serviceChargeRate != null && { serviceChargeRate: ctx.serviceChargeRate }),
+    orderType: c.orderType,
+    tax: ctx.tax,
+  });
+}
+
+/** The order fields the golden keeps (ids/timestamps are fixed inputs, not outputs). */
+function orderGolden(o: Record<string, unknown>) {
+  const items = (o.items as Json[]).map((i) => ({
+    menuItemId: i.menuItemId,
+    name: i.name,
+    quantity: i.quantity,
+    basePrice: i.basePrice,
+    ...(i.modifierUnitPrice !== undefined && { modifierUnitPrice: i.modifierUnitPrice }),
+    totalPrice: i.totalPrice,
+    ...(i.modifiers !== undefined && { modifiers: i.modifiers }),
+    status: i.status,
+    ...(i.taxRate !== undefined && { taxRate: i.taxRate }),
+    ...(i.taxCode !== undefined && { taxCode: i.taxCode }),
+  }));
+  return { status: o.status, items, pricing: o.pricing, balanceDue: o.balanceDue, paymentStatus: o.paymentStatus };
+}
+
+let bundle: ReturnType<typeof createHubRuntime>;
+const json = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function runCase(c: Case, n: number, menus: Record<string, Menu>) {
+  const menu = menus[c.menu]!;
+  const kit = KITS[c.kit]!;
+  const api = viaApi(menu, c.lines);
+  const domain = viaDomain(menu, c.lines);
+  const ctx = reducerContextFrom(menu, kit)!;
+  const cmd = commandFor(c, n, menu.revision);
+  const orderId = uid('a1', n);
+  const reduced = applyCommand({}, cmd, ctx)[orderId] as LocalOrder | undefined;
+
+  // The hub: the module over the STAFF projection, and the committed bundle.
+  const hubCtx = reducerContextFrom(hubMenuProjection(menu), kit);
+  const hubModule = json(hubApply({}, cmd, hubCtx).orders[orderId]);
+  bundle.setContext(JSON.stringify(menu), JSON.stringify(kit));
+  const hubBundle = (JSON.parse(bundle.apply('{}', JSON.stringify(cmd))) as { orders: Record<string, unknown> }).orders[orderId];
+
+  return {
+    api,
+    domain,
+    serverPricing: 'lines' in api ? json(serverOrderPricing(apiPriceSubmittedLines(menu as unknown as PricingMenu, c.lines), c, ctx, (cmd.payload.offline as { lineIds: string[] }).lineIds)) : null,
+    reduced: reduced ? json(reduced) : null,
+    hubModule,
+    hubBundle,
+  };
+}
+
+// ── The fixture key ─────────────────────────────────────────────────────
+
+function readFixture(): Record<string, unknown> {
+  return JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, unknown>;
+}
+
+describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle', () => {
+  const { menus, cases } = buildCorpus();
+  const results = new Map<string, ReturnType<typeof runCase>>();
+
+  beforeAll(async () => {
+    const href = pathToFileURL(resolve(API_ROOT, 'src/modules/order/order-line-pricing.ts')).href;
+    const mod = (await import(/* @vite-ignore */ href)) as { priceSubmittedLines: ApiPricer };
+    apiPriceSubmittedLines = mod.priceSubmittedLines;
+    const sandbox: Record<string, unknown> = {};
+    vm.createContext(sandbox);
+    vm.runInContext(readFileSync(OUT as string, 'utf8'), sandbox);
+    bundle = sandbox.LunaHub as ReturnType<typeof createHubRuntime>;
+    cases.forEach((c, i) => results.set(c.id, runCase(c, i + 1, menus)));
+  });
+
+  it('covers every template, the seed menu and the contract cases', () => {
+    const templates = Object.keys(MENU_TEMPLATES);
+    expect(templates.length).toBeGreaterThanOrEqual(8);
+    for (const t of templates) expect(cases.some((c) => c.menu === `template:${t}`)).toBe(true);
+    const seed = menus.seed!;
+    expect(seed.items.length).toBeGreaterThan(20);
+    // The seed carries sizes and add-ons, so the options path is exercised.
+    expect(seed.items.some((i) => (i.modifiers as Json | undefined)?.sizes)).toBe(true);
+    expect(seed.items.some((i) => (i.modifiers as Json | undefined)?.addOns)).toBe(true);
+  });
+
+  for (const c of buildCorpus().cases) {
+    it(`${c.id}: API wrapper = domain; reducer, hub module and hub bundle agree`, () => {
+      const r = results.get(c.id)!;
+      // (a) = (b): same lines, or the same 400 ORDER_ITEM_INVALID.
+      if ('error' in r.api) {
+        const { status, ...rest } = r.api.error;
+        expect(status).toBe(400);
+        expect(r.domain).toEqual({ error: rest });
+      } else {
+        expect(r.domain).toEqual(r.api);
+      }
+      // (d) the committed bundle answers exactly like the module.
+      expect(r.hubBundle).toEqual(r.hubModule);
+      if (r.reduced) {
+        // The hub prices from the same reducer: same DTO.
+        expect(r.hubModule).toEqual(json(hubOrderDto(r.reduced as LocalOrder)));
+      }
+      if ('lines' in r.api) {
+        // (c) where the API accepts the cart, the reducer charges the same
+        // lines and the same order price as the server's till composition.
+        expect(r.reduced).not.toBeNull();
+        expect(r.reduced!.items.map((i) => i.totalPrice)).toEqual(r.api.lines.map((l) => l.totalPrice));
+        expect(r.reduced!.pricing).toEqual(r.serverPricing);
+      }
+    });
+  }
+
+  it('matches the frozen goldens (UPDATE_PRICING_PARITY=1 rewrites them)', () => {
+    const golden = {
+      $comment:
+        'FND-0a pricing parity (generated by packages/domain/test/pricing-parity.test.ts): API priceSubmittedLines = domain = offline reducer = hub bundle. Frozen outputs of today; regenerate only on purpose (UPDATE_PRICING_PARITY=1).',
+      kits: KITS,
+      menus,
+      cases: cases.map((c) => {
+        const r = results.get(c.id)!;
+        const hub = r.hubModule as Record<string, unknown> | undefined;
+        return {
+          ...c,
+          api: r.api,
+          reducer: r.reduced ? orderGolden(r.reduced as unknown as Record<string, unknown>) : null,
+          // Equal to the reducer's order (asserted above), else the hub's
+          // payload-priced fallback (what the kitchen sees), or nothing.
+          hub: r.reduced ? 'same-as-reducer' : hub ? { fallback: orderGolden(hub) } : null,
+        };
+      }),
+    };
+    const fixture = readFixture();
+    const expected = JSON.parse(JSON.stringify(golden)) as unknown;
+    if (UPDATE || !('pricingParity' in fixture)) {
+      fixture.pricingParity = expected;
+      writeFileSync(FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
+    }
+    expect(existsSync(FIXTURE)).toBe(true);
+    expect(readFixture().pricingParity).toEqual(expected);
+  });
+});

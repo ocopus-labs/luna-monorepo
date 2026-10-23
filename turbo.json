@@ -228,6 +228,19 @@
         "TENANT_ISOLATION_ENFORCE"
       ]
     },
+    "@ocopus/domain#test": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!.env*",
+        "$TURBO_ROOT$/apps/api/src/modules/menu/config/menu-templates.ts",
+        "$TURBO_ROOT$/apps/api/prisma/seed.ts",
+        "$TURBO_ROOT$/apps/api/src/modules/order/order-line-pricing.ts",
+        "$TURBO_ROOT$/apps/api/src/modules/order/order-modifier-validation.ts",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/src/hub/hub-runtime.js"
+      ],
+      "outputs": []
+    },
     "test:e2e": {
       "dependsOn": ["^build", "db:generate"],
       "cache": false,
