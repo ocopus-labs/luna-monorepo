@@ -1572,6 +1572,40 @@
         ],
         "type": "object"
       },
+      "AdminCreateFeatureGrantDto": {
+        "properties": {
+          "expiresAt": {
+            "description": "When the grant ends (future, at most two years away). Omit only for an\n`addon`, which ends with its billing.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
+          "slug": {
+            "description": "A registry feature slug (`attendance`) or a whole paid tier\n(`tier:PRO`: the tier and its limits while the grant lasts).",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "comp",
+              "grandfather",
+              "addon"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "slug",
+          "source"
+        ],
+        "type": "object"
+      },
       "AdminExtendTrialDto": {
         "properties": {
           "days": {
@@ -1589,6 +1623,74 @@
         "required": [
           "reason",
           "days"
+        ],
+        "type": "object"
+      },
+      "AdminFeatureGrantDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "endReason": {
+            "description": "revoked | expired",
+            "nullable": true,
+            "type": "string"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "live": {
+            "description": "Counts now: not ended and not past `expiresAt`.",
+            "type": "boolean"
+          },
+          "slug": {
+            "description": "A registry slug or `tier:<TIER>`.",
+            "type": "string"
+          },
+          "source": {
+            "description": "grandfather | comp | addon",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "source",
+          "expiresAt",
+          "createdBy",
+          "createdAt",
+          "endedAt",
+          "endReason",
+          "live"
+        ],
+        "type": "object"
+      },
+      "AdminFeatureGrantListDto": {
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/AdminFeatureGrantDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grants"
         ],
         "type": "object"
       },
@@ -2042,6 +2144,10 @@
             "description": "Assistant messages for the whole trial.",
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month; -1 = unlimited, 0 = none.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2073,10 +2179,18 @@
           "id": {
             "type": "string"
           },
+          "includedCreditsPaise": {
+            "description": "Message credits (paise) per month once the credit ledger ships.",
+            "type": "number"
+          },
           "isPublic": {
             "type": "boolean"
           },
           "liveSubscribers": {
+            "type": "number"
+          },
+          "maxDevices": {
+            "description": "Paired devices per business; -1 = unlimited (pricing v3, frozen, D22).",
             "type": "number"
           },
           "maxOrdersPerMonth": {
@@ -2160,6 +2274,9 @@
           "maxOrdersPerMonth",
           "aiMessagesPerPeriod",
           "aiTrialMessages",
+          "maxDevices",
+          "campaignEmailsPerPeriod",
+          "includedCreditsPaise",
           "isPublic",
           "sortOrder",
           "status",
@@ -2199,6 +2316,10 @@
             "description": "Assistant messages for the whole trial.",
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month; -1 = unlimited, 0 = none.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2224,10 +2345,18 @@
           "id": {
             "type": "string"
           },
+          "includedCreditsPaise": {
+            "description": "Message credits (paise) per month once the credit ledger ships.",
+            "type": "number"
+          },
           "isPublic": {
             "type": "boolean"
           },
           "liveSubscribers": {
+            "type": "number"
+          },
+          "maxDevices": {
+            "description": "Paired devices per business; -1 = unlimited (pricing v3, frozen, D22).",
             "type": "number"
           },
           "maxOrdersPerMonth": {
@@ -2287,6 +2416,9 @@
           "maxOrdersPerMonth",
           "aiMessagesPerPeriod",
           "aiTrialMessages",
+          "maxDevices",
+          "campaignEmailsPerPeriod",
+          "includedCreditsPaise",
           "isPublic",
           "sortOrder",
           "status",
@@ -2748,6 +2880,20 @@
           "business",
           "restoredAt",
           "hiddenNow"
+        ],
+        "type": "object"
+      },
+      "AdminRevokeFeatureGrantDto": {
+        "properties": {
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -6205,6 +6351,11 @@
             "nullable": true,
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month. null = unlimited, 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
           "displayName": {
             "type": "string"
           },
@@ -6212,6 +6363,11 @@
             "description": "null only when the database has no Free plan row (built-in limits).",
             "nullable": true,
             "type": "string"
+          },
+          "maxDevices": {
+            "description": "Paired shared devices (pricing v3). null = unlimited.",
+            "nullable": true,
+            "type": "number"
           },
           "maxOrdersPerMonth": {
             "description": "Bills per business-local calendar month. null = unlimited.",
@@ -6233,7 +6389,9 @@
           "displayName",
           "maxTeamMembers",
           "maxOrdersPerMonth",
-          "aiMessagesPerPeriod"
+          "aiMessagesPerPeriod",
+          "maxDevices",
+          "campaignEmailsPerPeriod"
         ],
         "type": "object"
       },
@@ -6982,6 +7140,31 @@
             "nullable": true,
             "type": "string"
           },
+          "grantedTier": {
+            "description": "The tier a `tier:` grant raised `tier` to (then `plan` is its plan).",
+            "enum": [
+              "FREE",
+              "STARTER",
+              "GROWTH",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "grants": {
+            "description": "Live per-business feature grants (pricing v3 §2.2): registry slugs and\n`tier:<TIER>` slugs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grantsValidUntil": {
+            "description": "The earliest end among the live grants; null when none ends.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "hasBillingAccount": {
             "description": "Dodo's hosted billing portal can open (false for Razorpay rows: there is none).",
             "type": "boolean"
@@ -7099,6 +7282,7 @@
         },
         "required": [
           "tier",
+          "grantedTier",
           "entitled",
           "status",
           "source",
@@ -7108,6 +7292,8 @@
           "subscriptionId",
           "plan",
           "billedPlan",
+          "grants",
+          "grantsValidUntil",
           "currentPeriodStart",
           "currentPeriodEnd",
           "cancelAtPeriodEnd",
@@ -7584,6 +7770,31 @@
             "nullable": true,
             "type": "string"
           },
+          "grantedTier": {
+            "description": "The tier a `tier:` grant raised `tier` to; null when none did.",
+            "enum": [
+              "FREE",
+              "STARTER",
+              "GROWTH",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "grants": {
+            "description": "Live per-business feature grants (pricing v3 §2.2): registry slugs and\n`tier:<TIER>` slugs. `tier` already includes a tier grant; pass both to\n`planFeaturesForTier(tier, enabledFeatures, grants)`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grantsValidUntil": {
+            "description": "The earliest end among the live grants; null when none ends.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "pastDueEndsAt": {
             "format": "date-time",
             "nullable": true,
@@ -7631,6 +7842,7 @@
         "required": [
           "tier",
           "entitled",
+          "grantedTier",
           "planSlug",
           "planName",
           "status",
@@ -7642,7 +7854,9 @@
           "pastDueEndsAt",
           "pendingPlanName",
           "pendingPlanEffectiveAt",
-          "graceExpiresAt"
+          "graceExpiresAt",
+          "grants",
+          "grantsValidUntil"
         ],
         "type": "object"
       },
@@ -7844,7 +8058,8 @@
           "metric": {
             "enum": [
               "teamMembers",
-              "ordersPerMonth"
+              "ordersPerMonth",
+              "devices"
             ],
             "type": "string"
           },
@@ -12067,6 +12282,11 @@
             "minimum": -1,
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month; -1 = unlimited, 0 = none. A\nplanning number, not frozen. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -12091,11 +12311,17 @@
             "description": "Display-only (D7: the registry decides access). Defaults to {}.",
             "type": "object"
           },
+          "includedCreditsPaise": {
+            "description": "Message credits (paise) granted each month once the credit ledger ships\n(pricing v3 §6); -1 = unlimited. A planning number, not frozen.\nDefaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "isPublic": {
             "type": "boolean"
           },
-          "maxLocations": {
-            "description": "Deprecated (D6): read by nothing. Defaults to -1.",
+          "maxDevices": {
+            "description": "Paired (not revoked) shared devices per business (pricing v3); -1 =\nunlimited. Frozen on a plan with subscribers like the other limits\n(D22): a change is a new version. Defaults to -1.",
+            "minimum": -1,
             "type": "number"
           },
           "maxOrdersPerMonth": {
@@ -12151,6 +12377,11 @@
             "maxLength": 200,
             "pattern": "^\\S+$",
             "type": "string"
+          },
+          "maxDevices": {
+            "description": "Paired devices per business (pricing v3); -1 = unlimited.",
+            "minimum": -1,
+            "type": "number"
           },
           "maxOrdersPerMonth": {
             "minimum": -1,
@@ -37945,6 +38176,11 @@
             "nullable": true,
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month. null = unlimited, 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
           "contactSales": {
             "description": "No self-serve price: the card says \"Contact us\" (Enterprise). A paid\ntier whose monthly price is zero.",
             "type": "boolean"
@@ -37971,8 +38207,8 @@
             "nullable": true,
             "type": "string"
           },
-          "maxLocations": {
-            "description": "Deprecated (D6): there is no location limit; always ignored.",
+          "maxDevices": {
+            "description": "Paired devices per business (pricing v3). null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -38035,8 +38271,9 @@
           "contactSales",
           "currency",
           "purchasable",
-          "maxLocations",
           "maxTeamMembers",
+          "maxDevices",
+          "campaignEmailsPerPeriod",
           "maxOrdersPerMonth",
           "aiMessagesPerPeriod",
           "aiTrialMessages",
@@ -42933,6 +43170,11 @@
             "minimum": -1,
             "type": "number"
           },
+          "campaignEmailsPerPeriod": {
+            "description": "Campaign emails per business-local month; -1 = unlimited, 0 = none. A\nplanning number, not frozen. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -42957,11 +43199,17 @@
             "description": "Display-only (D7: the registry decides access). Defaults to {}.",
             "type": "object"
           },
+          "includedCreditsPaise": {
+            "description": "Message credits (paise) granted each month once the credit ledger ships\n(pricing v3 §6); -1 = unlimited. A planning number, not frozen.\nDefaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "isPublic": {
             "type": "boolean"
           },
-          "maxLocations": {
-            "description": "Deprecated (D6): read by nothing. Defaults to -1.",
+          "maxDevices": {
+            "description": "Paired (not revoked) shared devices per business (pricing v3); -1 =\nunlimited. Frozen on a plan with subscribers like the other limits\n(D22): a change is a new version. Defaults to -1.",
+            "minimum": -1,
             "type": "number"
           },
           "maxOrdersPerMonth": {
@@ -47560,6 +47808,124 @@
             "description": ""
           }
         },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/businesses/{id}/feature-grants": {
+      "get": {
+        "operationId": "AdminController_listFeatureGrants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureGrantListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_createFeatureGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreateFeatureGrantDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureGrantDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Grant a feature or a whole tier (`tier:PRO`) to one business until a\ndate; granting the same slug and source again renews it. Step-up, like\na comp; audited.",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/businesses/{id}/feature-grants/{grantId}/revoke": {
+      "post": {
+        "operationId": "AdminController_revokeFeatureGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "grantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRevokeFeatureGrantDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureGrantDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "End a live grant now (read-only grace on what it gave). Step-up.",
         "tags": [
           "Admin"
         ]

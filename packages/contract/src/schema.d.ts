@@ -725,6 +725,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/businesses/{id}/feature-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminController_listFeatureGrants"];
+        put?: never;
+        /**
+         * Grant a feature or a whole tier (`tier:PRO`) to one business until a
+         *     date; granting the same slug and source again renews it. Step-up, like
+         *     a comp; audited.
+         */
+        post: operations["AdminController_createFeatureGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/businesses/{id}/feature-grants/{grantId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a live grant now (read-only grace on what it gave). Step-up. */
+        post: operations["AdminController_revokeFeatureGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/businesses/{id}/legal-hold": {
         parameters: {
             query?: never;
@@ -12233,10 +12271,48 @@ export interface components {
              */
             until: string;
         };
+        AdminCreateFeatureGrantDto: {
+            /**
+             * Format: date-time
+             * @description When the grant ends (future, at most two years away). Omit only for an
+             *     `addon`, which ends with its billing.
+             */
+            expiresAt?: string;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
+            /**
+             * @description A registry feature slug (`attendance`) or a whole paid tier
+             *     (`tier:PRO`: the tier and its limits while the grant lasts).
+             */
+            slug: string;
+            /** @enum {string} */
+            source: "comp" | "grandfather" | "addon";
+        };
         AdminExtendTrialDto: {
             days: number;
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
+        };
+        AdminFeatureGrantDto: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string | null;
+            /** @description revoked | expired */
+            endReason: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            /** @description Counts now: not ended and not past `expiresAt`. */
+            live: boolean;
+            /** @description A registry slug or `tier:<TIER>`. */
+            slug: string;
+            /** @description grandfather | comp | addon */
+            source: string;
+        };
+        AdminFeatureGrantListDto: {
+            grants: components["schemas"]["AdminFeatureGrantDto"][];
         };
         AdminHealthDatabaseDto: {
             connected: boolean;
@@ -12360,6 +12436,8 @@ export interface components {
             aiMessagesPerPeriod: number;
             /** @description Assistant messages for the whole trial. */
             aiTrialMessages: number;
+            /** @description Campaign emails per business-local month; -1 = unlimited, 0 = none. */
+            campaignEmailsPerPeriod: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -12370,8 +12448,12 @@ export interface components {
             frozen: boolean;
             frozenFields: string[];
             id: string;
+            /** @description Message credits (paise) per month once the credit ledger ships. */
+            includedCreditsPaise: number;
             isPublic: boolean;
             liveSubscribers: number;
+            /** @description Paired devices per business; -1 = unlimited (pricing v3, frozen, D22). */
+            maxDevices: number;
             maxOrdersPerMonth: number;
             /** @description -1 = unlimited, 0 = not included. */
             maxTeamMembers: number;
@@ -12401,6 +12483,8 @@ export interface components {
             aiMessagesPerPeriod: number;
             /** @description Assistant messages for the whole trial. */
             aiTrialMessages: number;
+            /** @description Campaign emails per business-local month; -1 = unlimited, 0 = none. */
+            campaignEmailsPerPeriod: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -12410,8 +12494,12 @@ export interface components {
             /** @description D22: price, product and limits can't be edited. */
             frozen: boolean;
             id: string;
+            /** @description Message credits (paise) per month once the credit ledger ships. */
+            includedCreditsPaise: number;
             isPublic: boolean;
             liveSubscribers: number;
+            /** @description Paired devices per business; -1 = unlimited (pricing v3, frozen, D22). */
+            maxDevices: number;
             maxOrdersPerMonth: number;
             /** @description -1 = unlimited, 0 = not included. */
             maxTeamMembers: number;
@@ -12552,6 +12640,10 @@ export interface components {
             /** @description The staff user id who restored it. */
             restoredBy: string | null;
             text: string | null;
+        };
+        AdminRevokeFeatureGrantDto: {
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         AdminSubscriptionBillingDetailsDto: {
             /** @description First two and last characters only. */
@@ -13565,9 +13657,13 @@ export interface components {
         BillingPlanRefDto: {
             /** @description Assistant messages per business-local month. null = unlimited, 0 = none. */
             aiMessagesPerPeriod: number | null;
+            /** @description Campaign emails per business-local month. null = unlimited, 0 = none. */
+            campaignEmailsPerPeriod: number | null;
             displayName: string;
             /** @description null only when the database has no Free plan row (built-in limits). */
             id: string | null;
+            /** @description Paired shared devices (pricing v3). null = unlimited. */
+            maxDevices: number | null;
             /** @description Bills per business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description null = unlimited. */
@@ -13784,6 +13880,21 @@ export interface components {
              * @description Read-only window for extras after a downgrade, on hold or trial end.
              */
             graceExpiresAt: string | null;
+            /**
+             * @description The tier a `tier:` grant raised `tier` to (then `plan` is its plan).
+             * @enum {string|null}
+             */
+            grantedTier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE" | null;
+            /**
+             * @description Live per-business feature grants (pricing v3 §2.2): registry slugs and
+             *     `tier:<TIER>` slugs.
+             */
+            grants: string[];
+            /**
+             * Format: date-time
+             * @description The earliest end among the live grants; null when none ends.
+             */
+            grantsValidUntil: string | null;
             /** @description Dodo's hosted billing portal can open (false for Razorpay rows: there is none). */
             hasBillingAccount: boolean;
             /** @description A gateway subscription (Dodo or Razorpay) backs this row. */
@@ -13989,6 +14100,22 @@ export interface components {
             entitled: "paid" | "comp" | "trial" | "grace" | "free";
             /** Format: date-time */
             graceExpiresAt: string | null;
+            /**
+             * @description The tier a `tier:` grant raised `tier` to; null when none did.
+             * @enum {string|null}
+             */
+            grantedTier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE" | null;
+            /**
+             * @description Live per-business feature grants (pricing v3 §2.2): registry slugs and
+             *     `tier:<TIER>` slugs. `tier` already includes a tier grant; pass both to
+             *     `planFeaturesForTier(tier, enabledFeatures, grants)`.
+             */
+            grants: string[];
+            /**
+             * Format: date-time
+             * @description The earliest end among the live grants; null when none ends.
+             */
+            grantsValidUntil: string | null;
             /** Format: date-time */
             pastDueEndsAt: string | null;
             /** Format: date-time */
@@ -14082,7 +14209,7 @@ export interface components {
             /** @description null = unlimited, 0 = not included. */
             limit: number | null;
             /** @enum {string} */
-            metric: "teamMembers" | "ordersPerMonth";
+            metric: "teamMembers" | "ordersPerMonth" | "devices";
             used: number;
         };
         BusinessUsageResponseDto: {
@@ -15415,6 +15542,11 @@ export interface components {
             /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
             aiTrialMessages?: number;
             /**
+             * @description Campaign emails per business-local month; -1 = unlimited, 0 = none. A
+             *     planning number, not frozen. Defaults to 0.
+             */
+            campaignEmailsPerPeriod?: number;
+            /**
              * @description ISO 4217, upper case.
              * @default INR
              */
@@ -15426,9 +15558,19 @@ export interface components {
             features?: {
                 [key: string]: boolean;
             };
+            /**
+             * @description Message credits (paise) granted each month once the credit ledger ships
+             *     (pricing v3 §6); -1 = unlimited. A planning number, not frozen.
+             *     Defaults to 0.
+             */
+            includedCreditsPaise?: number;
             isPublic?: boolean;
-            /** @description Deprecated (D6): read by nothing. Defaults to -1. */
-            maxLocations?: number;
+            /**
+             * @description Paired (not revoked) shared devices per business (pricing v3); -1 =
+             *     unlimited. Frozen on a plan with subscribers like the other limits
+             *     (D22): a change is a new version. Defaults to -1.
+             */
+            maxDevices?: number;
             maxOrdersPerMonth: number;
             /** @description Per business; -1 = unlimited, 0 = not included. */
             maxTeamMembers: number;
@@ -15442,6 +15584,8 @@ export interface components {
             displayName?: string;
             /** @description The new Dodo product (each version is its own product). */
             dodoProductId: string;
+            /** @description Paired devices per business (pricing v3); -1 = unlimited. */
+            maxDevices?: number;
             maxOrdersPerMonth?: number;
             /** @description -1 = unlimited, 0 = not included. */
             maxTeamMembers?: number;
@@ -23018,6 +23162,8 @@ export interface components {
             aiMessagesPerPeriod: number | null;
             /** @description The same allowance for the whole app-side trial on this plan. */
             aiTrialMessages: number | null;
+            /** @description Campaign emails per business-local month. null = unlimited, 0 = none. */
+            campaignEmailsPerPeriod: number | null;
             /**
              * @description No self-serve price: the card says "Contact us" (Enterprise). A paid
              *     tier whose monthly price is zero.
@@ -23034,8 +23180,8 @@ export interface components {
              *     shown even while yearly checkout is closed. Never a checkout amount.
              */
             listPriceYearly: string | null;
-            /** @description Deprecated (D6): there is no location limit; always ignored. */
-            maxLocations: number | null;
+            /** @description Paired devices per business (pricing v3). null = unlimited. */
+            maxDevices: number | null;
             /** @description Bills per business and business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description Per business. null = unlimited, 0 = not included. */
@@ -24564,6 +24710,11 @@ export interface components {
             /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
             aiTrialMessages?: number;
             /**
+             * @description Campaign emails per business-local month; -1 = unlimited, 0 = none. A
+             *     planning number, not frozen. Defaults to 0.
+             */
+            campaignEmailsPerPeriod?: number;
+            /**
              * @description ISO 4217, upper case.
              * @default INR
              */
@@ -24575,9 +24726,19 @@ export interface components {
             features?: {
                 [key: string]: boolean;
             };
+            /**
+             * @description Message credits (paise) granted each month once the credit ledger ships
+             *     (pricing v3 §6); -1 = unlimited. A planning number, not frozen.
+             *     Defaults to 0.
+             */
+            includedCreditsPaise?: number;
             isPublic?: boolean;
-            /** @description Deprecated (D6): read by nothing. Defaults to -1. */
-            maxLocations?: number;
+            /**
+             * @description Paired (not revoked) shared devices per business (pricing v3); -1 =
+             *     unlimited. Frozen on a plan with subscribers like the other limits
+             *     (D22): a change is a new version. Defaults to -1.
+             */
+            maxDevices?: number;
             maxOrdersPerMonth?: number;
             /** @description Per business; -1 = unlimited, 0 = not included. */
             maxTeamMembers?: number;
@@ -26471,6 +26632,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminTenantAuditListDto"];
+                };
+            };
+        };
+    };
+    AdminController_listFeatureGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureGrantListDto"];
+                };
+            };
+        };
+    };
+    AdminController_createFeatureGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCreateFeatureGrantDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureGrantDto"];
+                };
+            };
+        };
+    };
+    AdminController_revokeFeatureGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                grantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRevokeFeatureGrantDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureGrantDto"];
                 };
             };
         };
