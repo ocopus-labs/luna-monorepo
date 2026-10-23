@@ -46,7 +46,7 @@ describe('feature registry and vertical configs agree', () => {
    * list** — the test will then fail until the verticals are updated, which is
    * exactly the failure that was missing when the assistant shipped.
    */
-  const DORMANT_SLUGS = ['api', 'white-label'];
+  const DORMANT_SLUGS = ['api'];
 
   it('offers every enforceable registered feature to at least one vertical', () => {
     const offered = new Set(
@@ -130,16 +130,21 @@ describe('ai-assistant reachability', () => {
     );
   });
 
-  it.each(types)('is listed at PRO for %s', (type) => {
-    const listed = getAvailableFeatures('PRO', type).map((f) => f.slug);
-    expect(listed).toContain('ai-assistant');
+  it.each(types)('is listed at GROWTH and PRO for %s', (type) => {
+    // Pricing v3: Growth gets a 50-message taster, Pro 1,000.
+    for (const tier of ['GROWTH', 'PRO']) {
+      const listed = getAvailableFeatures(tier, type).map((f) => f.slug);
+      expect(listed).toContain('ai-assistant');
+    }
   });
 
-  it.each(types)('is withheld at FREE for %s', (type) => {
-    // PRO-tier: every message costs the platform provider tokens, so a FREE
+  it.each(types)('is withheld at FREE and STARTER for %s', (type) => {
+    // Every message costs the platform provider tokens, so a FREE or STARTER
     // business must not be able to switch it on.
-    const listed = getAvailableFeatures('FREE', type).map((f) => f.slug);
-    expect(listed).not.toContain('ai-assistant');
+    for (const tier of ['FREE', 'STARTER']) {
+      const listed = getAvailableFeatures(tier, type).map((f) => f.slug);
+      expect(listed).not.toContain('ai-assistant');
+    }
   });
 
   it('is not on by default anywhere', () => {
@@ -251,4 +256,105 @@ describe('dine-in follows enabled features, not the type (PRD 05 TBL-FR-01)', ()
       );
     },
   );
+});
+
+/**
+ * Pricing v3 P1: the new slugs, their tiers and how they reach (or never
+ * reach) `enabledFeatures`. No gate reads them yet; P4 adds the gates.
+ */
+describe('pricing v3 registry', () => {
+  const tierOf = (slug: string) => getFeatureBySlug(slug)?.minimumTier;
+  const FOOD = ['restaurant', 'cafe', 'bar', 'food_truck'];
+
+  it('puts every new and moved slug on its approved tier', () => {
+    expect({
+      'online-ordering': tierOf('online-ordering'),
+      'online-bookings': tierOf('online-bookings'),
+      reviews: tierOf('reviews'),
+      'guest-page-themes': tierOf('guest-page-themes'),
+      attendance: tierOf('attendance'),
+      'ai-assistant': tierOf('ai-assistant'),
+      'white-label': tierOf('white-label'),
+      'lan-hub': tierOf('lan-hub'),
+      'accounting-integrations': tierOf('accounting-integrations'),
+      'inventory-automation': tierOf('inventory-automation'),
+      'priority-support': tierOf('priority-support'),
+      franchise: tierOf('franchise'),
+      'custom-domain': tierOf('custom-domain'),
+      api: tierOf('api'),
+      delivery: tierOf('delivery'),
+    }).toEqual({
+      'online-ordering': 'STARTER',
+      'online-bookings': 'STARTER',
+      reviews: 'STARTER',
+      'guest-page-themes': 'STARTER',
+      attendance: 'GROWTH',
+      'ai-assistant': 'GROWTH',
+      'white-label': 'PRO',
+      'lan-hub': 'PRO',
+      'accounting-integrations': 'PRO',
+      'inventory-automation': 'PRO',
+      'priority-support': 'PRO',
+      franchise: 'ENTERPRISE',
+      'custom-domain': 'ENTERPRISE',
+      api: 'ENTERPRISE',
+      delivery: 'GROWTH',
+    });
+  });
+
+  it('never lets a vertical offer, default or list a plan-only slug', () => {
+    // A plan-only feature has no toggle: it is never in `enabledFeatures`,
+    // so the expiry trim and `enableFeature` never see one.
+    const planOnly = FEATURE_REGISTRY.filter((f) => f.planOnly).map(
+      (f) => f.slug,
+    );
+    for (const [, config] of Object.entries(BUSINESS_TYPE_CONFIGS)) {
+      const listed = [
+        ...config.coreFeatures,
+        ...config.availableFeatures,
+        ...config.defaultExtras,
+      ];
+      expect(listed.filter((s) => planOnly.includes(s))).toEqual([]);
+    }
+    for (const tier of ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE']) {
+      for (const type of Object.keys(BUSINESS_TYPE_CONFIGS)) {
+        const listed = getAvailableFeatures(tier, type).map((f) => f.slug);
+        expect(listed.filter((s) => planOnly.includes(s))).toEqual([]);
+      }
+    }
+  });
+
+  it.each(FOOD)(
+    'offers the guest channels to %s from STARTER, not on FREE',
+    (type) => {
+      const starter = getAvailableFeatures('STARTER', type).map((f) => f.slug);
+      expect(starter).toEqual(
+        expect.arrayContaining([
+          'online-ordering',
+          'online-bookings',
+          'reviews',
+        ]),
+      );
+      const free = getAvailableFeatures('FREE', type).map((f) => f.slug);
+      expect(free).not.toContain('online-ordering');
+      expect(free).not.toContain('reviews');
+    },
+  );
+
+  it.each(['restaurant', 'cafe', 'food_truck'])(
+    'starts a new %s with online ordering and reviews on',
+    (type) => {
+      expect(getFeatureTypeConfig(type).defaultExtras).toEqual(
+        expect.arrayContaining(['online-ordering', 'reviews']),
+      );
+    },
+  );
+
+  it('marks the guest channels planDecides (kept by the trim below tier)', () => {
+    expect(
+      FEATURE_REGISTRY.filter((f) => f.planDecides)
+        .map((f) => f.slug)
+        .sort(),
+    ).toEqual(['online-bookings', 'online-ordering', 'reviews']);
+  });
 });

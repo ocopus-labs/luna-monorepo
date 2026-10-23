@@ -28771,6 +28771,10 @@
       },
       "PlanFeaturesDto": {
         "properties": {
+          "accountingIntegrations": {
+            "description": "Tally, Zoho Books, QuickBooks and Xero export files (PRO).",
+            "type": "boolean"
+          },
           "analytics": {
             "enum": [
               "basic",
@@ -28784,13 +28788,34 @@
           "expenses": {
             "type": "boolean"
           },
+          "franchise": {
+            "description": "Franchise and HQ tools (ENTERPRISE).",
+            "type": "boolean"
+          },
           "inventory": {
             "type": "boolean"
           },
           "kitchenDisplay": {
             "type": "boolean"
           },
+          "lanHub": {
+            "description": "The outlet LAN hub with failover (PRO).",
+            "type": "boolean"
+          },
+          "onlineOrdering": {
+            "description": "Online pickup ordering on the guest page (STARTER).",
+            "type": "boolean"
+          },
+          "prioritySupport": {
+            "description": "Priority support (PRO).",
+            "type": "boolean"
+          },
+          "reviews": {
+            "description": "Guest reviews and the public reviews page (STARTER).",
+            "type": "boolean"
+          },
           "whiteLabel": {
+            "description": "Removes the \"Powered by Luna\" mark (pricing v3: PRO).",
             "type": "boolean"
           }
         },
@@ -28800,7 +28825,13 @@
           "inventory",
           "expenses",
           "api",
-          "whiteLabel"
+          "whiteLabel",
+          "onlineOrdering",
+          "reviews",
+          "lanHub",
+          "accountingIntegrations",
+          "prioritySupport",
+          "franchise"
         ],
         "type": "object"
       },
@@ -58135,6 +58166,9 @@
                       "classes",
                       "reservations",
                       "qr-ordering",
+                      "online-ordering",
+                      "online-bookings",
+                      "reviews",
                       "inventory",
                       "expenses",
                       "loyalty",
@@ -58146,8 +58180,7 @@
                       "scheduling",
                       "kds",
                       "ai-assistant",
-                      "api",
-                      "white-label"
+                      "api"
                     ],
                     "type": "string"
                   }
@@ -58203,6 +58236,9 @@
                       "classes",
                       "reservations",
                       "qr-ordering",
+                      "online-ordering",
+                      "online-bookings",
+                      "reviews",
                       "inventory",
                       "expenses",
                       "loyalty",
@@ -58214,8 +58250,7 @@
                       "scheduling",
                       "kds",
                       "ai-assistant",
-                      "api",
-                      "white-label"
+                      "api"
                     ],
                     "type": "string"
                   }

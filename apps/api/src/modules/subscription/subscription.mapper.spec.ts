@@ -92,7 +92,15 @@ describe('toPlanDto', () => {
         inventory: true,
         expenses: true,
         api: false,
-        whiteLabel: false,
+        // Pricing v3: branding removal, hub, accounting files and priority
+        // support are Pro; franchise stays Enterprise.
+        whiteLabel: true,
+        onlineOrdering: true,
+        reviews: true,
+        lanHub: true,
+        accountingIntegrations: true,
+        prioritySupport: true,
+        franchise: false,
       },
       sortOrder: 1,
     });
@@ -185,7 +193,7 @@ describe('toPlanDto: plans v2 ladder', () => {
     expect(dto.listPriceYearly).toBeNull();
   });
 
-  it('display flags follow the v2 tiers', () => {
+  it('display flags follow the v3 tiers', () => {
     expect(toPlanDto(row({ slug: 'free' })).features).toEqual({
       kitchenDisplay: false,
       analytics: 'basic',
@@ -194,22 +202,43 @@ describe('toPlanDto: plans v2 ladder', () => {
       expenses: false,
       api: false,
       whiteLabel: false,
+      // View-only guest page on Free (PLANS §10).
+      onlineOrdering: false,
+      reviews: false,
+      lanHub: false,
+      accountingIntegrations: false,
+      prioritySupport: false,
+      franchise: false,
     });
     expect(toPlanDto(row({ slug: 'starter' })).features).toMatchObject({
       kitchenDisplay: false,
       analytics: 'basic',
       inventory: false,
       expenses: true,
+      onlineOrdering: true,
+      reviews: true,
+      whiteLabel: false,
     });
     expect(toPlanDto(row({ slug: 'growth' })).features).toMatchObject({
       kitchenDisplay: true,
       analytics: 'advanced',
       inventory: true,
       api: false,
+      whiteLabel: false,
+      lanHub: false,
+    });
+    expect(toPlanDto(row({ slug: 'pro' })).features).toMatchObject({
+      whiteLabel: true,
+      lanHub: true,
+      accountingIntegrations: true,
+      prioritySupport: true,
+      api: false,
+      franchise: false,
     });
     expect(toPlanDto(row({ slug: 'enterprise' })).features).toMatchObject({
       api: true,
       whiteLabel: true,
+      franchise: true,
     });
   });
 });

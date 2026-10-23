@@ -52,6 +52,12 @@ export function featuresForPlan(slug: string): PlanFeaturesDto {
     expenses: has('expenses'),
     api: has('api'),
     whiteLabel: has('white-label'),
+    onlineOrdering: has('online-ordering'),
+    reviews: has('reviews'),
+    lanHub: has('lan-hub'),
+    accountingIntegrations: has('accounting-integrations'),
+    prioritySupport: has('priority-support'),
+    franchise: has('franchise'),
   };
 }
 

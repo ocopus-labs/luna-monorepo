@@ -5,6 +5,12 @@ export interface PlanFeatures {
   expenses: boolean;
   api: boolean;
   whiteLabel: boolean;
+  onlineOrdering: boolean;
+  reviews: boolean;
+  lanHub: boolean;
+  accountingIntegrations: boolean;
+  prioritySupport: boolean;
+  franchise: boolean;
 }
 
 export interface SubscriptionLimits {

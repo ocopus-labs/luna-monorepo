@@ -485,3 +485,76 @@ describe('plans v2: the Free plan’s two module picks', () => {
     );
   });
 });
+
+/**
+ * Pricing v3 P1: online ordering and reviews are default extras for a
+ * restaurant although they are STARTER (`planDecides`). On Free they sit
+ * switched on without using a pick slot, and nothing about the existing
+ * toggles changes.
+ */
+describe('pricing v3 default-on guest channels', () => {
+  const FREE_RESTAURANT = [
+    ...CORE,
+    'tables',
+    'menu',
+    'online-ordering',
+    'reviews',
+  ];
+
+  it('a new restaurant starts with them on', () => {
+    expect(getFeatureTypeConfig('restaurant').defaultExtras).toEqual(
+      expect.arrayContaining(['online-ordering', 'reviews']),
+    );
+  });
+
+  it('they use no Free pick slot: two picks still fit', async () => {
+    const m = makeMocks([...FREE_RESTAURANT, 'coupons'], { plan: 'free' });
+    await m.service.enableFeature('biz-1', 'u-1', 'expenses');
+    expect(writtenFeatures(m.tx)).toEqual([
+      ...FREE_RESTAURANT,
+      'coupons',
+      'expenses',
+    ]);
+  });
+
+  it('Free may switch one off, but not back on (STARTER)', async () => {
+    const off = makeMocks(FREE_RESTAURANT, { plan: 'free' });
+    await off.service.disableFeature('biz-1', 'u-1', 'online-ordering');
+    expect(writtenFeatures(off.tx)).not.toContain('online-ordering');
+
+    const on = makeMocks(
+      FREE_RESTAURANT.filter((s) => s !== 'online-ordering'),
+      { plan: 'free' },
+    );
+    const { err, body } = await codeOf(
+      on.service.enableFeature('biz-1', 'u-1', 'online-ordering'),
+    );
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect(body).toMatchObject({
+      code: 'PLAN_FEATURE_REQUIRED',
+      details: { feature: 'online-ordering', minimumTier: 'STARTER' },
+    });
+    expectNothingWritten(on);
+  });
+
+  it('Starter switches online bookings on with its reservations dependency', async () => {
+    const m = makeMocks([...CORE, 'tables', 'menu'], { plan: 'starter' });
+    await m.service.enableFeature('biz-1', 'u-1', 'online-bookings');
+    expect(writtenFeatures(m.tx)).toEqual([
+      ...CORE,
+      'tables',
+      'menu',
+      'online-bookings',
+      'reservations',
+    ]);
+  });
+
+  it('a plan-only slug can never be switched on', async () => {
+    const m = makeMocks([...CORE], { plan: 'enterprise' });
+    const { body } = await codeOf(
+      m.service.enableFeature('biz-1', 'u-1', 'white-label'),
+    );
+    expect(body.code).toBe('FEATURE_UNAVAILABLE_FOR_TYPE');
+    expectNothingWritten(m);
+  });
+});

@@ -172,7 +172,8 @@ async function seedSubscriptionPlans() {
       maxLocations: -1,
       maxTeamMembers: -1,
       maxOrdersPerMonth: -1,
-      aiMessagesPerPeriod: 0,
+      // Pricing v3 (PLANS §10): the assistant taster, 50 messages a month.
+      aiMessagesPerPeriod: 50,
       aiTrialMessages: 0,
       features: legacy({
         kitchenDisplay: true,
