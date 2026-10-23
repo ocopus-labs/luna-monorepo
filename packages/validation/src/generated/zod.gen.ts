@@ -209,8 +209,8 @@ export const zAdminCreateFeatureGrantDto = z.object({
     reason: z.string().min(3).max(500),
     slug: z.string().max(80),
     source: z.enum([
-        'comp',
         'grandfather',
+        'comp',
         'addon'
     ])
 });
@@ -1622,44 +1622,6 @@ export const zBusinessPerformanceDto = z.object({
 
 export const zBusinessPlanSlugDto = z.object({
     planSlug: z.string().max(64)
-});
-
-export const zBusinessPlanSummaryDto = z.object({
-    cancelAtPeriodEnd: z.boolean(),
-    compUntil: z.iso.datetime().nullable(),
-    currentPeriodEnd: z.iso.datetime().nullable(),
-    entitled: z.enum([
-        'paid',
-        'comp',
-        'trial',
-        'grace',
-        'free'
-    ]),
-    graceExpiresAt: z.iso.datetime().nullable(),
-    grantedTier: z.enum([
-        'FREE',
-        'STARTER',
-        'GROWTH',
-        'PRO',
-        'ENTERPRISE'
-    ]),
-    grants: z.array(z.string()),
-    grantsValidUntil: z.iso.datetime().nullable(),
-    pastDueEndsAt: z.iso.datetime().nullable(),
-    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
-    pendingPlanName: z.string().nullable(),
-    planName: z.string(),
-    planSlug: z.string(),
-    source: z.string(),
-    status: z.string(),
-    tier: z.enum([
-        'FREE',
-        'STARTER',
-        'GROWTH',
-        'PRO',
-        'ENTERPRISE'
-    ]),
-    trialEndsAt: z.iso.datetime().nullable()
 });
 
 export const zBusinessPortalResponseDto = z.object({
@@ -3786,6 +3748,52 @@ export const zEndTableSessionDto = z.object({
     notes: z.string().max(500).optional()
 });
 
+export const zEndingGrantDto = z.object({
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+    slug: z.string(),
+    source: z.enum(['grandfather', 'comp'])
+});
+
+export const zBusinessPlanSummaryDto = z.object({
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    endingGrants: z.array(zEndingGrantDto),
+    entitled: z.enum([
+        'paid',
+        'comp',
+        'trial',
+        'grace',
+        'free'
+    ]),
+    graceExpiresAt: z.iso.datetime().nullable(),
+    grantedTier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    grants: z.array(z.string()),
+    grantsValidUntil: z.iso.datetime().nullable(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
+    pendingPlanName: z.string().nullable(),
+    planName: z.string(),
+    planSlug: z.string(),
+    source: z.string(),
+    status: z.string(),
+    tier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    trialEndsAt: z.iso.datetime().nullable()
+});
+
 export const zEraseCustomerDto = z.object({
     confirmName: z.string().max(255),
     requestId: z.uuid().optional()
@@ -5142,8 +5150,8 @@ export const zInviteTeamMemberDto = z.object({
     email: z.email().max(254),
     message: z.string().max(500).optional(),
     role: z.enum([
-        'manager',
         'staff',
+        'manager',
         'accountant'
     ])
 });
@@ -9739,7 +9747,7 @@ export const zReportHubResponseDto = z.object({
     sources: z.array(zReportSourceRowDto).nullable(),
     staff: z.array(zStaffSalesRowDto).nullable(),
     summary: zReportSummaryDto,
-    view: z.enum(['full', 'summary'])
+    view: z.enum(['summary', 'full'])
 });
 
 export const zStaffSalesResponseDto = z.object({
@@ -11841,8 +11849,8 @@ export const zUpdateMemberPermissionsDto = z.object({
 
 export const zUpdateMemberRoleDto = z.object({
     role: z.enum([
-        'manager',
         'staff',
+        'manager',
         'accountant'
     ])
 });
@@ -12258,8 +12266,8 @@ export const zUpdateTableStatusDto = z.object({
 export const zUpdateTeamMemberDto = z.object({
     permissions: z.array(z.string()).min(1).max(100).optional(),
     role: z.enum([
-        'manager',
         'staff',
+        'manager',
         'accountant'
     ]).optional(),
     status: z.enum([
@@ -13368,8 +13376,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'open',
         'completed',
+        'open',
         'pending_verification',
         'in_progress',
         'rejected',
@@ -13561,8 +13569,8 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
         'free',
         'dodo',
         'razorpay',
-        'trial',
-        'comp'
+        'comp',
+        'trial'
     ]).optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
@@ -13597,8 +13605,8 @@ export const zAdminControllerExportSubscriptionsQuery = z.object({
         'free',
         'dodo',
         'razorpay',
-        'trial',
-        'comp'
+        'comp',
+        'trial'
     ]).optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
@@ -17150,8 +17158,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'open',
         'completed',
+        'open',
         'pending_verification',
         'in_progress',
         'rejected',
