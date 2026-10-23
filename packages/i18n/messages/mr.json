@@ -11626,7 +11626,7 @@
   "store_dlv_fee": "{amount} डिलिव्हरी",
   "store_dlv_finish_address": "या पत्त्यात घर किंवा फ्लॅट, शहर आणि 6 अंकी पिनकोड जोडा.",
   "store_dlv_free_delivery": "मोफत डिलिव्हरी",
-  "store_dlv_free_hint": "मोफत डिलिव्हरीसाठी आणखी {amount} जोडा",
+  "store_dlv_free_hint": "मोफत डिलिव्हरीसाठी आणखी {amount} जोडा (ऑफर वजा केल्यानंतर मोजले जाते)",
   "store_dlv_min_short": "इथे डिलिव्हरीसाठी आणखी {amount} जोडा",
   "store_dlv_move_map": "नकाशा तुमच्या दारापर्यंत हलवा, किंवा तुमचे लोकेशन वापरा.",
   "store_dlv_not_here": "इथे डिलिव्हरी उपलब्ध नाही",

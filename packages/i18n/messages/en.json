@@ -11696,7 +11696,7 @@
   "store_dlv_fee": "{amount} delivery",
   "store_dlv_finish_address": "Add the house or flat, city and 6-digit pincode to this address.",
   "store_dlv_free_delivery": "Free delivery",
-  "store_dlv_free_hint": "Add {amount} more for free delivery",
+  "store_dlv_free_hint": "Add {amount} more for free delivery (counted after offers)",
   "store_dlv_min_short": "Add {amount} more to order delivery here",
   "store_dlv_move_map": "Move the map to your door, or use your location.",
   "store_dlv_not_here": "Delivery isn’t available here",

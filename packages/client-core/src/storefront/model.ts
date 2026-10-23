@@ -615,7 +615,11 @@ export interface StoreQuote {
 /**
  * "Add ₹X more for free delivery" (plan §6.1): how much more the items
  * (after the coupon) need to reach the free-delivery threshold, or null when
- * there is none, it's already free, or the fee is nothing anyway.
+ * there is none, it's already free, or the fee is nothing anyway. Measured
+ * exactly as the quote's free-above rule is (`subtotal − discountAmount`),
+ * and the words say so ("counted after offers", QA-8 P3-2). The delivery
+ * check's `freeDelivery` only shows before a quote exists, when there is no
+ * discount yet (`deliveryFeeShown`).
  */
 export function freeDeliveryShortBy(quote: StoreQuote | null): number | null {
   const d = quote?.delivery;

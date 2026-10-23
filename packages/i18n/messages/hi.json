@@ -11626,7 +11626,7 @@
   "store_dlv_fee": "{amount} डिलीवरी",
   "store_dlv_finish_address": "इस पते में घर या फ़्लैट, शहर और 6 अंकों का पिनकोड जोड़ें।",
   "store_dlv_free_delivery": "मुफ़्त डिलीवरी",
-  "store_dlv_free_hint": "मुफ़्त डिलीवरी के लिए {amount} और जोड़ें",
+  "store_dlv_free_hint": "मुफ़्त डिलीवरी के लिए {amount} और जोड़ें (ऑफ़र घटाने के बाद गिना जाता है)",
   "store_dlv_min_short": "यहाँ डिलीवरी के लिए {amount} और जोड़ें",
   "store_dlv_move_map": "नक्शे को अपने दरवाज़े तक खिसकाएँ, या अपनी लोकेशन लें।",
   "store_dlv_not_here": "यहाँ डिलीवरी उपलब्ध नहीं है",
