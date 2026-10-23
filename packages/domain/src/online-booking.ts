@@ -151,6 +151,43 @@ export function resolveOnlineBookingSettings(raw: unknown): OnlineBookingSetting
   };
 }
 
+/**
+ * The settings a guest actually books against, clamped to what the floor can
+ * seat (QA-8 P2-1): a business with three 2-seat tables must never confirm a
+ * party of 8.
+ *
+ * `tableSeats` is each bookable table's capacity (the API passes every table
+ * that isn't out of service). With no tables set up nothing is
+ * clamped: the business takes bookings without a floor plan.
+ *
+ * - Party: an explicit owner maximum stays authoritative but can't pass the
+ *   seats on the whole floor (tables can be pushed together, so not the
+ *   largest table); with no explicit maximum the default becomes the largest
+ *   table, never more than the default.
+ * - Covers per slot: an explicit cap is clamped to the floor's seats; no cap
+ *   becomes the floor's seats.
+ * - A minimum above the clamped maximum takes the maximum.
+ */
+export function bookingSettingsForSeating(
+  settings: OnlineBookingSettings,
+  raw: unknown,
+  tableSeats: readonly number[],
+): OnlineBookingSettings {
+  const seats = tableSeats.filter((c) => Number.isInteger(c) && c > 0);
+  if (seats.length === 0) return settings;
+  const total = seats.reduce((n, c) => n + c, 0);
+  const largest = Math.max(...seats);
+  const r = obj(raw);
+  const explicitParty = typeof r.maxPartySize === 'number' && settings.maxPartySize === r.maxPartySize;
+  const maxPartySize = Math.max(1, explicitParty ? Math.min(settings.maxPartySize, total) : Math.min(settings.maxPartySize, largest));
+  return {
+    ...settings,
+    maxPartySize,
+    minPartySize: Math.min(settings.minPartySize, maxPartySize),
+    maxCoversPerSlot: settings.maxCoversPerSlot === null ? total : Math.min(settings.maxCoversPerSlot, total),
+  };
+}
+
 // ── Dates and times ─────────────────────────────────────────────────────
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

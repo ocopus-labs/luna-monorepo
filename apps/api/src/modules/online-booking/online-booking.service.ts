@@ -21,6 +21,7 @@ import {
   bookingDateRange,
   bookingDaysBetween,
   bookingReviewEligibility,
+  bookingSettingsForSeating,
   bookingSlots,
   bookingTimeToMinutes,
   cleanGuestText,
@@ -195,8 +196,21 @@ export class OnlineBookingService {
     if (!(business.enabledFeatures ?? []).includes('reservations'))
       throw notAvailable();
     const raw = (business.settings ?? {}) as { onlineBooking?: unknown };
-    const settings = resolveOnlineBookingSettings(raw.onlineBooking);
-    if (!settings.enabled) throw notAvailable();
+    const stored = resolveOnlineBookingSettings(raw.onlineBooking);
+    if (!stored.enabled) throw notAvailable();
+    // QA-8 P2-1: party and cover caps never pass what the floor can seat.
+    const tables = await this.prisma.table.findMany({
+      where: {
+        restaurantId: business.id,
+        status: { not: 'out_of_service' },
+      },
+      select: { capacity: true },
+    });
+    const settings = bookingSettingsForSeating(
+      stored,
+      raw.onlineBooking,
+      tables.map((t) => t.capacity),
+    );
     return { business, settings, tz: publicTimeZone(business.timezone) };
   }
 

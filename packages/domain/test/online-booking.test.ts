@@ -6,6 +6,7 @@ import {
   addBookingDays,
   bookingCancelDeadline,
   bookingCancelProblem,
+  bookingSettingsForSeating,
   bookingDateProblem,
   bookingDateRange,
   bookingDaysBetween,
@@ -209,5 +210,40 @@ describe('cancel window and review', () => {
     expect(bookingReviewEligibility({ status: 'completed', startsAt }, new Date('2026-10-25T00:00:00Z'))).toBe('ok');
     const closed = new Date(startsAt.getTime() + REVIEW_WINDOW_DAYS * 86_400_000);
     expect(bookingReviewEligibility({ status: 'seated', startsAt }, closed)).toBe('window_closed');
+  });
+});
+
+describe('settings clamped to the floor (QA-8 P2-1)', () => {
+  const on = (raw: Record<string, unknown>) => resolveOnlineBookingSettings({ enabled: true, ...raw });
+
+  it('three 2-seat tables: defaults cap a party at 2 and covers at 6', () => {
+    const s = bookingSettingsForSeating(on({}), { enabled: true }, [2, 2, 2]);
+    expect(s.maxPartySize).toBe(2);
+    expect(s.maxCoversPerSlot).toBe(6);
+  });
+
+  it('an explicit maximum stays but cannot pass the whole floor', () => {
+    expect(bookingSettingsForSeating(on({ maxPartySize: 5 }), { maxPartySize: 5 }, [2, 2, 2]).maxPartySize).toBe(5);
+    expect(bookingSettingsForSeating(on({ maxPartySize: 12 }), { maxPartySize: 12 }, [2, 2, 2]).maxPartySize).toBe(6);
+  });
+
+  it('an explicit cover cap is clamped to the seats', () => {
+    expect(bookingSettingsForSeating(on({ maxCoversPerSlot: 4 }), { maxCoversPerSlot: 4 }, [4, 4]).maxCoversPerSlot).toBe(4);
+    expect(bookingSettingsForSeating(on({ maxCoversPerSlot: 40 }), { maxCoversPerSlot: 40 }, [4, 4]).maxCoversPerSlot).toBe(8);
+  });
+
+  it('a minimum above the clamped maximum takes the maximum', () => {
+    const s = bookingSettingsForSeating(on({ minPartySize: 4 }), { minPartySize: 4 }, [2, 2]);
+    expect(s.maxPartySize).toBe(2);
+    expect(s.minPartySize).toBe(2);
+  });
+
+  it('no tables set up: nothing changes', () => {
+    const s = on({});
+    expect(bookingSettingsForSeating(s, {}, [])).toBe(s);
+  });
+
+  it('the default never grows past the default maximum', () => {
+    expect(bookingSettingsForSeating(on({}), {}, [20]).maxPartySize).toBe(DEFAULT_ONLINE_BOOKING_SETTINGS.maxPartySize);
   });
 });
