@@ -136,7 +136,7 @@
               </span>
             </div>
             {#if r.text}<p class="mt-2 text-[0.9375rem] leading-6 break-words whitespace-pre-line">{r.text}</p>{/if}
-            {#if r.hidden}<p class="mt-2 text-sm text-muted-foreground">{m.store_review_hidden_note({ business: r.business.name })}</p>{/if}
+            {#if r.held}<p class="mt-2 text-sm text-muted-foreground">{m.store_review_held_note({ business: r.business.name })}</p>{:else if r.hidden}<p class="mt-2 text-sm text-muted-foreground">{m.store_review_hidden_note({ business: r.business.name })}</p>{/if}
             {#if r.reply}
               <div class="mt-3 border-l-2 border-border pl-3">
                 <p class="text-xs font-medium text-muted-foreground">{m.store_reviews_reply_from({ business: r.business.name })}</p>

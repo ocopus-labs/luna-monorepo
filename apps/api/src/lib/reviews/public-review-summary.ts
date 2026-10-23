@@ -38,6 +38,16 @@ export async function publicReviewSummary(
   return value;
 }
 
+/** Prime the memo with a summary just computed elsewhere (the public reviews list). */
+export function rememberPublicReviewSummary(
+  restaurantId: string,
+  value: PublicReviewSummary,
+  now: number = Date.now(),
+): void {
+  if (memo.size >= MAX_ENTRIES) memo.clear();
+  memo.set(restaurantId, { at: now, value });
+}
+
 /** Drop a business's memoised summary (a review was written, hidden or restored). */
 export function forgetPublicReviewSummary(restaurantId: string): void {
   memo.delete(restaurantId);

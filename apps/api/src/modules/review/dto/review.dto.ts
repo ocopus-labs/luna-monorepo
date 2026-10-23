@@ -333,6 +333,11 @@ export class OwnReviewDto {
   repliedAt: string | null;
   /** Hidden by the business (with a listed reason); the author still sees it. */
   hidden: boolean;
+  /**
+   * Held off the public page because its text has a phone number or an
+   * email (QA-8 P2-3). Editing them out (or making it private) lifts it.
+   */
+  held: boolean;
 }
 
 export class ReviewDishNameDto {
@@ -654,4 +659,56 @@ export class AdminHiddenReviewRowDto {
 export class AdminHiddenReviewListResponseDto {
   total: number;
   items: AdminHiddenReviewRowDto[];
+}
+
+// ── QA-8 P3-10: reviews a business restored ───────────────────────────────
+
+export class AdminRestoredReviewQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  businessId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  skip?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  take?: number;
+}
+
+export class AdminRestoredReviewRowDto {
+  /** The audit row of the un-hide. */
+  auditId: string;
+  /** The review (null once its author deleted it). */
+  @ApiProperty({ nullable: true, type: String })
+  id: string | null;
+  @ApiProperty({ enum: ['visit', 'dish'] })
+  kind: 'visit' | 'dish';
+  business: MyReviewBusinessDto;
+  @ApiProperty({ nullable: true, type: Number })
+  rating: number | null;
+  @ApiProperty({ nullable: true, type: String })
+  text: string | null;
+  /** Why it had been hidden. */
+  @ApiProperty({ enum: REVIEW_HIDE_REASONS, nullable: true })
+  previousReason: ReviewHideReason | null;
+  restoredAt: string;
+  /** The staff user id who restored it. */
+  @ApiProperty({ nullable: true, type: String })
+  restoredBy: string | null;
+  /** Hidden again since (by anyone). */
+  hiddenNow: boolean;
+}
+
+export class AdminRestoredReviewListResponseDto {
+  total: number;
+  items: AdminRestoredReviewRowDto[];
 }

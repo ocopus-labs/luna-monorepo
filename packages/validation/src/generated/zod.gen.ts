@@ -5957,12 +5957,38 @@ export const zAdminHiddenReviewListResponseDto = z.object({
     total: z.number()
 });
 
+export const zAdminRestoredReviewRowDto = z.object({
+    auditId: z.string(),
+    business: zMyReviewBusinessDto,
+    hiddenNow: z.boolean(),
+    id: z.string().nullable(),
+    kind: z.enum(['visit', 'dish']),
+    previousReason: z.enum([
+        'spam',
+        'abusive',
+        'personal_data',
+        'off_topic',
+        'conflict_of_interest',
+        'illegal'
+    ]),
+    rating: z.number().nullable(),
+    restoredAt: z.string(),
+    restoredBy: z.string().nullable(),
+    text: z.string().nullable()
+});
+
+export const zAdminRestoredReviewListResponseDto = z.object({
+    items: z.array(zAdminRestoredReviewRowDto),
+    total: z.number()
+});
+
 export const zMyReviewRowDto = z.object({
     business: zMyReviewBusinessDto,
     canEdit: z.boolean(),
     createdAt: z.string(),
     displayName: z.string().nullable(),
     editedAt: z.string().nullable(),
+    held: z.boolean(),
     hidden: z.boolean(),
     id: z.string(),
     orderNumber: z.string().nullable(),
@@ -6952,6 +6978,7 @@ export const zOwnReviewDto = z.object({
     createdAt: z.string(),
     displayName: z.string().nullable(),
     editedAt: z.string().nullable(),
+    held: z.boolean(),
     hidden: z.boolean(),
     id: z.string(),
     rating: z.number(),
@@ -13325,6 +13352,14 @@ export const zAdminReviewsControllerHiddenQuery = z.object({
 });
 
 export const zAdminReviewsControllerHiddenResponse = zAdminHiddenReviewListResponseDto;
+
+export const zAdminReviewsControllerRestoredByBusinessQuery = z.object({
+    businessId: z.string().max(64).optional(),
+    skip: z.number().gte(0).lte(100000).optional(),
+    take: z.number().gte(1).lte(100).optional()
+});
+
+export const zAdminReviewsControllerRestoredByBusinessResponse = zAdminRestoredReviewListResponseDto;
 
 export const zAdminReviewsControllerRestoreBody = zRestoreReviewDto;
 

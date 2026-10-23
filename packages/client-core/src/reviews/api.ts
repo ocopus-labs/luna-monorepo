@@ -347,7 +347,38 @@ export const adminReviewKeys = {
   all: ['admin', 'reviews'] as const,
   hidden: (f: AdminHiddenReviewFilter) =>
     ['admin', 'reviews', 'hidden', f.kind ?? 'all', f.businessId ?? 'all', f.reason ?? 'all', f.skip ?? 0] as const,
+  restored: (f: AdminRestoredReviewFilter) =>
+    ['admin', 'reviews', 'restored', f.businessId ?? 'all', f.skip ?? 0] as const,
 } as const;
+
+// QA-8 P3-10: reviews a business un-hid (the last 90 days).
+export type AdminRestoredReviewList = Schema<'AdminRestoredReviewListResponseDto'>;
+export type AdminRestoredReviewRow = Schema<'AdminRestoredReviewRowDto'>;
+
+export interface AdminRestoredReviewFilter {
+  readonly businessId?: string | null;
+  readonly skip?: number;
+  readonly take?: number;
+}
+
+export const ADMIN_RESTORED_REVIEWS_PAGE = 10;
+
+export async function fetchRestoredReviews(
+  client: PolicyClient,
+  f: AdminRestoredReviewFilter = {},
+): Promise<AdminRestoredReviewList> {
+  return unwrap(
+    client.api.GET('/api/v1/admin/reviews/restored', {
+      params: {
+        query: {
+          ...(f.businessId ? { businessId: f.businessId } : {}),
+          ...(f.skip ? { skip: f.skip } : {}),
+          take: f.take ?? ADMIN_RESTORED_REVIEWS_PAGE,
+        },
+      },
+    }),
+  );
+}
 
 export async function fetchHiddenReviews(
   client: PolicyClient,

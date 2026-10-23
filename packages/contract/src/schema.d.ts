@@ -1156,6 +1156,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reviews/restored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reviews a business un-hid in the last 90 days (QA-8 P3-10), so a
+         *     hide-then-restore stays visible after it leaves the hidden queue.
+         */
+        get: operations["AdminReviewsController_restoredByBusiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reviews/{kind}/{id}/restore": {
         parameters: {
             query?: never;
@@ -10494,7 +10514,9 @@ export interface paths {
         /**
          * CX5 (plan §12.2): can this pin get a delivery, for how much and when
          *     (the address sheet's live check). Writes nothing; never echoes the pin.
-         *     5 / 2 s per guest device, 30 / min per IP.
+         *     QA-7: a guest read (5 / 2 s per guest device, 600 / min per IP + store,
+         *     1,800 / min per IP); it was 30 / min per IP across every business, which
+         *     refused guests on one Wi-Fi or carrier NAT.
          */
         post: operations["OnlineOrderController_checkDelivery"];
         delete?: never;
@@ -12505,6 +12527,31 @@ export interface components {
             clearedKeys: string[];
             /** @description The `storefront` section version after the reset. */
             version: number;
+        };
+        AdminRestoredReviewListResponseDto: {
+            items: components["schemas"]["AdminRestoredReviewRowDto"][];
+            total: number;
+        };
+        AdminRestoredReviewRowDto: {
+            /** @description The audit row of the un-hide. */
+            auditId: string;
+            business: components["schemas"]["MyReviewBusinessDto"];
+            /** @description Hidden again since (by anyone). */
+            hiddenNow: boolean;
+            /** @description The review (null once its author deleted it). */
+            id: string | null;
+            /** @enum {string} */
+            kind: "visit" | "dish";
+            /**
+             * @description Why it had been hidden.
+             * @enum {string|null}
+             */
+            previousReason: "spam" | "abusive" | "personal_data" | "off_topic" | "conflict_of_interest" | "illegal" | null;
+            rating: number | null;
+            restoredAt: string;
+            /** @description The staff user id who restored it. */
+            restoredBy: string | null;
+            text: string | null;
         };
         AdminSubscriptionBillingDetailsDto: {
             /** @description First two and last characters only. */
@@ -18970,6 +19017,11 @@ export interface components {
             createdAt: string;
             displayName: string | null;
             editedAt: string | null;
+            /**
+             * @description Held off the public page because its text has a phone number or an
+             *     email (QA-8 P2-3). Editing them out (or making it private) lifts it.
+             */
+            held: boolean;
             /** @description Hidden by the business (with a listed reason); the author still sees it. */
             hidden: boolean;
             id: string;
@@ -20000,6 +20052,11 @@ export interface components {
             createdAt: string;
             displayName: string | null;
             editedAt: string | null;
+            /**
+             * @description Held off the public page because its text has a phone number or an
+             *     email (QA-8 P2-3). Editing them out (or making it private) lifts it.
+             */
+            held: boolean;
             /** @description Hidden by the business (with a listed reason); the author still sees it. */
             hidden: boolean;
             id: string;
@@ -27123,6 +27180,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminHiddenReviewListResponseDto"];
+                };
+            };
+        };
+    };
+    AdminReviewsController_restoredByBusiness: {
+        parameters: {
+            query?: {
+                businessId?: string;
+                skip?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRestoredReviewListResponseDto"];
                 };
             };
         };

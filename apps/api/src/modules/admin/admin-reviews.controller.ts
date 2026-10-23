@@ -23,6 +23,8 @@ import { scrubContactDetails, type UserSession } from 'src/lib/common';
 import {
   AdminHiddenReviewListResponseDto,
   AdminHiddenReviewQueryDto,
+  AdminRestoredReviewListResponseDto,
+  AdminRestoredReviewQueryDto,
   BusinessReviewService,
   ReviewModerationResultDto,
   RestoreReviewDto,
@@ -55,6 +57,18 @@ export class AdminReviewsController {
     @Query() query: AdminHiddenReviewQueryDto,
   ): Promise<AdminHiddenReviewListResponseDto> {
     return this.reviews.adminHidden(query);
+  }
+
+  /**
+   * Reviews a business un-hid in the last 90 days (QA-8 P3-10), so a
+   * hide-then-restore stays visible after it leaves the hidden queue.
+   */
+  @Get('restored')
+  @ApiOkResponse({ type: AdminRestoredReviewListResponseDto })
+  restoredByBusiness(
+    @Query() query: AdminRestoredReviewQueryDto,
+  ): Promise<AdminRestoredReviewListResponseDto> {
+    return this.reviews.adminRestoredByBusiness(query);
   }
 
   /** Restore a hidden review; the platform audit row commits with it. */

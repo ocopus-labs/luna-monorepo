@@ -1,8 +1,10 @@
 <script lang="ts">
   import {
     ADMIN_HIDDEN_REVIEWS_PAGE,
+    ADMIN_RESTORED_REVIEWS_PAGE,
     adminReviewKeys,
     fetchHiddenReviews,
+    fetchRestoredReviews,
     restoreReview,
     toPresentedError,
     type AdminHiddenReviewFilter,
@@ -41,6 +43,11 @@
    * rating); a platform admin can restore one with an optional note, which
    * goes on the platform audit log with contact details scrubbed. Filters
    * and the page live in the URL. Admin is English-only.
+   *
+   * QA-8: a review held automatically (its public text had a phone number
+   * or an email; no person hid it) says so, and "Restored by the business"
+   * lists what owners and managers un-hid in the last 90 days, so a
+   * hide-then-restore stays visible after it leaves the queue.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -98,6 +105,34 @@
     ...REVIEW_HIDE_REASONS.map((r) => ({ value: r, label: REASON_LABELS[r] })),
   ];
   const fmt = new Intl.NumberFormat('en-IN');
+
+  // ── Restored by the business (QA-8 P3-10) ──
+  const restoredPage = $derived(Math.max(1, Number(page.url.searchParams.get('rpage')) || 1));
+  const restoredFilter = $derived({
+    businessId,
+    skip: (restoredPage - 1) * ADMIN_RESTORED_REVIEWS_PAGE,
+    take: ADMIN_RESTORED_REVIEWS_PAGE,
+  });
+  const restored = createQuery(() => ({
+    queryKey: adminReviewKeys.restored(restoredFilter),
+    queryFn: () => fetchRestoredReviews(client, restoredFilter),
+    placeholderData: (previous) => previous,
+  }));
+  const restoredSection = sectionState(
+    () => restored,
+    () => ({ isEmpty: (r) => r.items.length === 0 && restoredPage === 1 }),
+  );
+  const restoredPages = $derived(
+    Math.max(1, Math.ceil((restored.data?.total ?? 0) / ADMIN_RESTORED_REVIEWS_PAGE)),
+  );
+  const ratingText = (k: 'visit' | 'dish', rating: number | null) =>
+    rating === null
+      ? '—'
+      : k === 'dish' && (rating === 5 || rating === 1)
+        ? rating === 5
+          ? 'Liked'
+          : 'Didn’t like'
+        : `${rating} of 5`;
 
   // ── Restore ──
   let target = $state<AdminHiddenReviewRow | null>(null);
@@ -256,7 +291,14 @@
                   <span class="text-muted-foreground">No text</span>
                 {/if}
               </Table.Cell>
-              <Table.Cell><Badge tone="neutral">{REASON_LABELS[r.hiddenReason]}</Badge></Table.Cell>
+              <Table.Cell>
+                <Badge tone="neutral">{REASON_LABELS[r.hiddenReason]}</Badge>
+                {#if !r.hiddenBy && r.hiddenReason === 'personal_data'}
+                  <p class="mt-1 text-xs text-muted-foreground" data-testid="held-automatically">
+                    Held automatically: phone number or email in the text
+                  </p>
+                {/if}
+              </Table.Cell>
               <Table.Cell class="text-sm text-muted-foreground tabular-nums"
                 >{formatWhen(r.hiddenAt)}</Table.Cell
               >
@@ -282,6 +324,96 @@
       onPage={(p) => setUrlParams(page.url, { page: p > 1 ? String(p) : null }, true)}
     />
   {/if}
+
+  <section class="mt-10 border-t pt-6" aria-labelledby="restored-title">
+    <h2 id="restored-title" class="text-lg font-semibold">Restored by the business</h2>
+    <p class="mt-1 max-w-prose text-sm text-muted-foreground">
+      Reviews an owner or manager hid and then showed again, in the last 90 days. A hide moves the
+      business’s rating at once; check the pattern here.
+    </p>
+    <div class="mt-4">
+      {#if restoredSection.current.status === 'loading'}
+        <TableSkeleton
+          label="Loading restored reviews"
+          headers={['Business', 'Kind', 'Rating', 'Text', 'Was hidden as', 'Restored', 'Now']}
+        />
+      {:else if restoredSection.current.status === 'error'}
+        <ErrorState
+          level={3}
+          title="Couldn’t load the restored reviews"
+          message={restoredSection.current.error.message}
+          onRetry={() => restored.refetch()}
+          retrying={restored.isFetching}
+        />
+      {:else if restoredSection.current.status === 'empty'}
+        <EmptyState
+          align="start"
+          level={3}
+          icon="reviews"
+          title="Nothing restored lately"
+          description="When a business shows a hidden review again it shows here for 90 days."
+        />
+      {:else if restored.data}
+        <div
+          data-testid="restored-reviews-table"
+          class={restored.isPlaceholderData ? 'opacity-70' : ''}
+        >
+          <Table.Root label="Reviews restored by the business">
+            <Table.Header>
+              <tr class="border-b">
+                <Table.Head>Business</Table.Head>
+                <Table.Head>Kind</Table.Head>
+                <Table.Head>Rating</Table.Head>
+                <Table.Head>Text</Table.Head>
+                <Table.Head>Was hidden as</Table.Head>
+                <Table.Head>Restored</Table.Head>
+                <Table.Head>Now</Table.Head>
+              </tr>
+            </Table.Header>
+            <Table.Body>
+              {#each restored.data.items as r (r.auditId)}
+                <Table.Row data-testid="restored-review-row">
+                  <Table.Cell class="h-14 py-2">
+                    <a
+                      href="/admin/businesses/{r.business.id}"
+                      class="font-medium underline-offset-2 hover:underline">{r.business.name}</a
+                    >
+                  </Table.Cell>
+                  <Table.Cell class="text-sm">{r.kind === 'visit' ? 'Visit' : 'Dish'}</Table.Cell>
+                  <Table.Cell class="text-sm tabular-nums">{ratingText(r.kind, r.rating)}</Table.Cell>
+                  <Table.Cell class="max-w-[22rem] text-sm">
+                    {#if r.id === null}
+                      <span class="text-muted-foreground">Deleted by the guest</span>
+                    {:else if r.text}
+                      <span class="line-clamp-2 break-words" title={r.text}>{r.text}</span>
+                    {:else}
+                      <span class="text-muted-foreground">No text</span>
+                    {/if}
+                  </Table.Cell>
+                  <Table.Cell>
+                    {#if r.previousReason}
+                      <Badge tone="neutral">{REASON_LABELS[r.previousReason]}</Badge>
+                    {:else}
+                      <span class="text-sm text-muted-foreground">—</span>
+                    {/if}
+                  </Table.Cell>
+                  <Table.Cell class="text-sm text-muted-foreground tabular-nums"
+                    >{formatWhen(r.restoredAt)}</Table.Cell
+                  >
+                  <Table.Cell class="text-sm">{r.hiddenNow ? 'Hidden again' : 'Shown'}</Table.Cell>
+                </Table.Row>
+              {/each}
+            </Table.Body>
+          </Table.Root>
+        </div>
+        <Pager
+          page={restoredPage}
+          totalPages={restoredPages}
+          onPage={(p) => setUrlParams(page.url, { rpage: p > 1 ? String(p) : null }, true)}
+        />
+      {/if}
+    </div>
+  </section>
 </div>
 
 <Dialog.Root bind:open onOpenChange={(next) => !next && close()}>

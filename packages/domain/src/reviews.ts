@@ -146,9 +146,96 @@ export function averageStars(sum: number, count: number): number | null {
  * web's words), and dish ratings carry no name at all (guest notice 1.2:
  * "Dish ratings are counted on the menu without your name").
  */
-export function publicReviewerName(displayName: string | null | undefined): string | null {
+export function publicReviewerName(
+  displayName: string | null | undefined,
+  businessName?: string | null,
+): string | null {
   const t = typeof displayName === 'string' ? displayName.trim().slice(0, REVIEW_LIMITS.displayNameMax).trim() : '';
-  return t ? t : null;
+  if (!t) return null;
+  // A name written before the write-time check (QA-8 P2-3) still never shows
+  // as the business: it reads "Verified guest" instead.
+  if (businessName !== undefined && reviewNameImpersonates(t, businessName)) return null;
+  return t;
+}
+
+// ── Public text and names (QA-8 P2-3) ───────────────────────────────────
+
+/** Lower-case letters and digits of any script, each run separated by one space. */
+function nameWords(v: string): string {
+  return v
+    .normalize('NFKC')
+    .toLocaleLowerCase('en')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * Words that make a public review name read as the business speaking
+ * ("Spice Route Official", "Owner", "Management"). Whole words only, so
+ * "Teamster" or "Ownership" don't trip it.
+ */
+const BUSINESS_VOICE_WORDS = new Set([
+  'official',
+  'officials',
+  'owner',
+  'owners',
+  'management',
+  'manager',
+  'admin',
+  'administrator',
+  'staff',
+  'team',
+  'restaurant',
+  'verified',
+]);
+
+/**
+ * Does a public review name impersonate the business? True when it contains
+ * the business's own name (ignoring case, spacing and punctuation; names of
+ * 3+ characters) or a word from the business-voice list. The API refuses
+ * such a name (`REVIEW_NAME_NOT_ALLOWED`) and {@link publicReviewerName}
+ * hides an older one.
+ */
+export function reviewNameImpersonates(displayName: string, businessName: string | null | undefined): boolean {
+  const name = nameWords(displayName);
+  if (!name) return false;
+  if (name.split(' ').some((w) => BUSINESS_VOICE_WORDS.has(w))) return true;
+  const biz = nameWords(businessName ?? '');
+  const bizJoined = biz.replace(/ /g, '');
+  if (bizJoined.length < 3) return false;
+  if (` ${name} `.includes(` ${biz} `)) return true;
+  // "SpiceRoute fan" too, but only for longer names ("Tea" must not catch "Teagan").
+  return bizJoined.length >= 6 && name.replace(/ /g, '').includes(bizJoined);
+}
+
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+\s*(?:@|\(at\)|\[at\])\s*[\p{L}\p{N}-]+(?:\s*(?:\.|\(dot\)|\[dot\])\s*[\p{L}\p{N}-]+)+/iu;
+/** A run of 10+ digits with only spaces, dots, dashes, slashes or brackets between them. */
+const DIGIT_RUN_RE = /\+?\d(?:[\s().\/-]{0,3}\d){9,}/g;
+
+/**
+ * A digit run that reads as a phone number: 10–13 digits and either written
+ * with `+` or a leading 0 (STD / trunk prefix) or ending in a 10-digit Indian
+ * mobile (6–9 first). So "2026-10-22 20:00" (a date and time) isn't one.
+ */
+function looksLikePhone(run: string): boolean {
+  const digits = run.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 13) return false;
+  return run.startsWith('+') || digits.startsWith('0') || /^[6-9]/.test(digits.slice(-10));
+}
+
+/**
+ * Does public review text carry contact details (a phone number or an
+ * email)? Such a public review is **held** (QA-8 P2-3): stored as written,
+ * hidden from the public page with the reason `personal_data` until the
+ * author edits them out (the hold lifts by itself) or the owner or a
+ * platform admin restores it. Never edited silently. Indian (Devanagari)
+ * digits count as digits.
+ */
+export function reviewTextHasContactDetails(text: string | null | undefined): boolean {
+  if (typeof text !== 'string' || !text) return false;
+  const t = text.normalize('NFKC').replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  if (EMAIL_RE.test(t)) return true;
+  return (t.match(DIGIT_RUN_RE) ?? []).some(looksLikePhone);
 }
 
 /**

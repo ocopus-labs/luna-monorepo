@@ -499,7 +499,9 @@
               >
                 {own.text}
               </p>{/if}
-            {#if own.hidden}<p class="mt-2 text-sm text-muted-foreground">
+            {#if own.held}<p class="mt-2 text-sm text-muted-foreground" data-testid="review-held">
+                {m.store_review_held_note({ business: name })}
+              </p>{:else if own.hidden}<p class="mt-2 text-sm text-muted-foreground">
                 {m.store_review_hidden_note({ business: name })}
               </p>{/if}
             {#if own.reply}
