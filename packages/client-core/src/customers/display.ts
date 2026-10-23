@@ -55,11 +55,15 @@ export function customerInitials(name: string): string {
 }
 
 /**
- * A phone for reading: Indian E.164 grouped as `+91 98765 43210`; anything
- * else is returned unchanged (masked forms, other countries).
+ * A phone for reading: an Indian mobile grouped as `+91 98765 43210`, from
+ * E.164 or as owners type it (`9876543210`, `+91 98765-43210`;
+ * QA-8 P3-8); anything else is returned unchanged (masked forms, other
+ * countries, landlines and 0-prefixed numbers: `080…` can't be told apart
+ * from a mobile written with a trunk 0).
  */
 export function formatPhone(value: string | null | undefined): string | null {
   if (!value) return null;
-  const m = /^\+91(\d{5})(\d{5})$/.exec(value);
+  const compact = value.trim().replace(/[\s().-]/g, '');
+  const m = /^(?:\+91|91)?([6-9]\d{4})(\d{5})$/.exec(compact);
   return m ? `+91 ${m[1]} ${m[2]}` : value;
 }

@@ -7,6 +7,7 @@
     PublicStorefront,
     StoreHomeAction,
   } from '@ocopus/client-core';
+  import { formatPhone } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { i18n } from '$lib/i18n/locale.svelte';
@@ -282,7 +283,7 @@
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{m.store_home_call()}</span>
                     <span class="block text-sm text-muted-foreground tabular-nums"
-                      >{contact.phone}</span
+                      >{formatPhone(contact.phone)}</span
                     >
                   </span>
                   <Icon name="chevron-right" size={16} class="text-muted-foreground" />
@@ -468,7 +469,7 @@
                   <li>
                     <a class={row} href={telHref(contact.phone)}>
                       <Icon name="phone" size={20} class="text-muted-foreground" />
-                      <span class="tabular-nums">{contact.phone}</span>
+                      <span class="tabular-nums">{formatPhone(contact.phone)}</span>
                     </a>
                   </li>
                 {/if}

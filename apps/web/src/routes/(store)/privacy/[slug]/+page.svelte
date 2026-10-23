@@ -4,6 +4,7 @@
   import { m } from '@ocopus/i18n/messages';
   import HubLink from '$lib/store/HubLink.svelte';
   import { EmptyState, ErrorState } from '@ocopus/ui';
+  import { formatPhone } from '@ocopus/client-core';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -185,7 +186,7 @@
               {@const phone = notice.contact.phone}
               <li>
                 <RichText text={m.store_privacy_phone({ phone: slot('phone') })}>
-                  {#snippet part()}<a class={link} href={telHref(phone)}>{phone}</a>{/snippet}
+                  {#snippet part()}<a class={link} href={telHref(phone)}>{formatPhone(phone)}</a>{/snippet}
                 </RichText>
               </li>
             {/if}

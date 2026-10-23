@@ -11549,7 +11549,6 @@
   "store_cart_empty_body": "Add something from the menu first.",
   "store_cart_empty_menu": "Add something from the menu to get started.",
   "store_cart_items": "Items in your cart",
-  "store_cart_label": "Cart",
   "store_cart_label_count": [
     {
       "declarations": [

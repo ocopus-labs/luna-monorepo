@@ -22,7 +22,8 @@ export const STORAGE_KEYS = {
   /**
    * The online storefront cart, one per slug (PRD 06 ONL-FR-02): menu item
    * and option ids, quantities, the order type and a coupon code. No contact
-   * details. Survives the Google sign-in round trip; 7 days.
+   * details. Survives the Google sign-in round trip; 7 days. Cleared on
+   * customer sign-out (`forgetCarts`, QA-8 P3-4).
    */
   storeCart: {
     name: 'store-cart',
