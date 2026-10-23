@@ -37,12 +37,14 @@ import {
   invalidateFranchiseAccess,
 } from 'src/lib/common/utils';
 import {
+  addDaysInTz,
   formatDateOnlyInTz,
   isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
 import {
   changeOf,
   compareWindows,
+  dayKeys,
   isToday,
   resolveAnalyticsRange,
   rollupPlan,
@@ -1011,7 +1013,18 @@ export class FranchiseService {
     // week, anything else vs the previous period.
     const mode: CompareMode =
       query.compare ?? (ranges.some((r) => isToday(r, now)) ? 'week' : 'prev');
-    const cmps = ranges.map((r) => compareWindows(r, mode, now));
+    const cmps = ranges.map((r) => {
+      const cmp = compareWindows(r, mode, now);
+      // `compareWindows` cuts the previous side only when the range holds
+      // now. A range not started yet on this clock (today elsewhere) must
+      // still stop at now − shift, or an empty day is set against a whole one.
+      const shift = mode === 'week' ? 7 : dayKeys(r.from, r.to).length;
+      const cap = addDaysInTz(now, -shift, r.timeZone);
+      if (cmp.previous.end > cap) {
+        cmp.previous.end = cap < cmp.previous.start ? cmp.previous.start : cap;
+      }
+      return cmp;
+    });
     const head =
       cmps[0] ??
       compareWindows(resolveAnalyticsRange(query, 'UTC', now), mode, now);

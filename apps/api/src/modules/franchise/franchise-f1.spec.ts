@@ -752,6 +752,22 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
         partial: false,
       });
       expect(c.partial).toBe(true);
+      // London hasn't started the 24th, so its previous side (the 17th)
+      // stops at now − 7 days, before the 17th began there: empty, never a
+      // whole day against nothing.
+      type Call = [
+        unknown,
+        { restaurantId: string; from: string },
+        { live: { start: Date; end: Date }[] },
+      ];
+      const prevLondon = (
+        (rolledSalesFigures as jest.Mock).mock.calls as Call[]
+      ).find(
+        (x) => x[1].restaurantId === 'b-uk' && x[1].from === '2026-10-17',
+      )!;
+      expect(prevLondon[2].live).toEqual([
+        expect.objectContaining({ end: prevLondon[2].live[0].start }),
+      ]);
     });
   });
 
