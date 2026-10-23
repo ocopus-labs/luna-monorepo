@@ -4,5 +4,21 @@ export { AddBusinessToFranchiseDto } from './add-business-to-franchise.dto';
 export {
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
+  GRANTABLE_FRANCHISE_ROLES,
 } from './invite-franchise-user.dto';
 export { SyncMenuDto } from './sync-menu.dto';
+export {
+  FranchiseSettingsDto,
+  FRANCHISE_SETTINGS_KEYS,
+  franchiseSettingsOf,
+} from './franchise-settings.dto';
+export {
+  FranchiseAnalyticsQueryDto,
+  FranchiseCompareQueryDto,
+  FranchiseAuditQueryDto,
+} from './franchise-query.dto';
+export {
+  FranchiseAnalyticsResponseDto,
+  FranchiseCompareResponseDto,
+  FranchiseAuditTrailResponseDto,
+} from './franchise-response.dto';

@@ -2569,14 +2569,6 @@ export const zCreateFloorFixtureDto = z.object({
     y: z.number().gte(0)
 });
 
-export const zCreateFranchiseDto = z.object({
-    branding: z.record(z.string(), z.unknown()).optional(),
-    description: z.string().max(500).optional(),
-    logo: z.string().optional(),
-    name: z.string().min(2).max(100),
-    settings: z.record(z.string(), z.unknown()).optional()
-});
-
 export const zCreateGroupDto = z.object({
     color: z.string().optional(),
     description: z.string().max(500).optional(),
@@ -4095,6 +4087,151 @@ export const zFloorLayoutFixtureDto = z.object({
 
 export const zFloorPlanMessageDto = z.object({
     message: z.string()
+});
+
+export const zFranchiseAuditActorDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zFranchiseAuditEntryDto = z.object({
+    action: z.string(),
+    actor: zFranchiseAuditActorDto.nullable(),
+    businessId: z.string(),
+    businessName: z.string(),
+    createdAt: z.string(),
+    id: z.string(),
+    resource: z.string(),
+    resourceId: z.string().nullable()
+});
+
+export const zFranchiseAuditTrailResponseDto = z.object({
+    limit: z.number(),
+    logs: z.array(zFranchiseAuditEntryDto),
+    offset: z.number(),
+    total: z.number()
+});
+
+export const zFranchiseChangeDto = z.object({
+    change: z.number(),
+    changePct: z.number().nullable(),
+    previous: z.number()
+});
+
+export const zFranchiseExcludedDto = z.object({
+    count: z.number(),
+    currencies: z.array(z.string())
+});
+
+export const zFranchiseSalesChangeDto = z.object({
+    averageBill: zFranchiseChangeDto.nullable(),
+    bills: zFranchiseChangeDto,
+    grossSales: zFranchiseChangeDto,
+    netSales: zFranchiseChangeDto,
+    refunds: zFranchiseChangeDto
+});
+
+export const zFranchiseSalesFiguresDto = z.object({
+    averageBill: z.number().nullable(),
+    bills: z.number(),
+    creditNotes: z.number(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    refunds: z.number(),
+    tax: z.number()
+});
+
+export const zFranchiseCompareOutletDto = z.object({
+    businessId: z.string(),
+    change: zFranchiseSalesChangeDto.nullable(),
+    from: z.string(),
+    name: z.string(),
+    orders: z.number(),
+    ordersChange: zFranchiseChangeDto,
+    partial: z.boolean(),
+    previousFrom: z.string(),
+    previousTo: z.string(),
+    rank: z.number(),
+    sales: zFranchiseSalesFiguresDto.nullable(),
+    sharePct: z.number().nullable(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zFranchiseCompareCurrencyDto = z.object({
+    change: zFranchiseSalesChangeDto.nullable(),
+    currency: z.string(),
+    outlets: z.array(zFranchiseCompareOutletDto),
+    sales: zFranchiseSalesFiguresDto.nullable()
+});
+
+export const zFranchiseCompareDto = z.object({
+    asOf: z.string(),
+    currencies: z.array(zFranchiseCompareCurrencyDto),
+    mode: z.enum([
+        'same_weekday',
+        'previous_week',
+        'previous_period'
+    ]),
+    money: z.boolean(),
+    partial: z.boolean()
+});
+
+export const zFranchiseCompareResponseDto = z.object({
+    comparison: zFranchiseCompareDto
+});
+
+export const zFranchiseCurrencyTotalDto = z.object({
+    currency: z.string(),
+    outlets: z.number(),
+    sales: zFranchiseSalesFiguresDto
+});
+
+export const zFranchiseOutletAnalyticsDto = z.object({
+    businessId: z.string(),
+    currency: z.string(),
+    excluded: zFranchiseExcludedDto.nullable(),
+    from: z.string(),
+    name: z.string(),
+    orders: z.number(),
+    sales: zFranchiseSalesFiguresDto.nullable(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zFranchiseAnalyticsDto = z.object({
+    asOf: z.string(),
+    byCurrency: z.array(zFranchiseCurrencyTotalDto),
+    money: z.boolean(),
+    outlets: z.array(zFranchiseOutletAnalyticsDto),
+    totalLocations: z.number(),
+    totalOrders: z.number(),
+    totalStaff: z.number()
+});
+
+export const zFranchiseAnalyticsResponseDto = z.object({
+    analytics: zFranchiseAnalyticsDto
+});
+
+export const zFranchiseSettingsDto = z.object({
+    defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
+    palette: z.enum([
+        'luna',
+        'ledger',
+        'graphite',
+        'stone'
+    ]).optional(),
+    receiptFooter: z.string().max(500).optional(),
+    receiptHeader: z.string().max(200).optional(),
+    serviceCharge: z.number().gte(0).lte(100).nullish()
+});
+
+export const zCreateFranchiseDto = z.object({
+    branding: z.record(z.string(), z.unknown()).optional(),
+    description: z.string().max(500).optional(),
+    logo: z.string().optional(),
+    name: z.string().min(2).max(100),
+    settings: zFranchiseSettingsDto.optional()
 });
 
 export const zGatewayAttemptClearResponseDto = z.object({
@@ -11487,7 +11624,7 @@ export const zUpdateFranchiseDto = z.object({
     description: z.string().max(500).optional(),
     logo: z.string().optional(),
     name: z.string().min(2).max(100).optional(),
-    settings: z.record(z.string(), z.unknown()).optional(),
+    settings: zFranchiseSettingsDto.optional(),
     status: z.string().optional()
 });
 
@@ -18216,27 +18353,43 @@ export const zFranchiseControllerGetAnalyticsPath = z.object({
 });
 
 export const zFranchiseControllerGetAnalyticsQuery = z.object({
-    startDate: z.string(),
-    endDate: z.string()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
 });
+
+export const zFranchiseControllerGetAnalyticsResponse = zFranchiseAnalyticsResponseDto;
 
 export const zFranchiseControllerGetLocationComparisonPath = z.object({
     id: z.string()
 });
 
 export const zFranchiseControllerGetLocationComparisonQuery = z.object({
-    startDate: z.string(),
-    endDate: z.string()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional()
 });
+
+export const zFranchiseControllerGetLocationComparisonResponse = zFranchiseCompareResponseDto;
 
 export const zFranchiseControllerGetAuditTrailPath = z.object({
     id: z.string()
 });
 
 export const zFranchiseControllerGetAuditTrailQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).lte(10000).optional(),
+    businessId: z.uuid().optional(),
+    resource: z.string().regex(/^[a-z][a-z0-9_.:-]{0,63}$/).optional(),
+    action: z.string().regex(/^[a-z][a-z0-9_.:-]{0,63}$/).optional()
 });
+
+export const zFranchiseControllerGetAuditTrailResponse = zFranchiseAuditTrailResponseDto;
 
 export const zFranchiseControllerGetBusinessesPath = z.object({
     id: z.string()
@@ -18262,6 +18415,8 @@ export const zFranchiseControllerRemoveBusinessPath = z.object({
 export const zFranchiseControllerUpdateMenuTemplatePath = z.object({
     id: z.string()
 });
+
+export const zFranchiseControllerUpdateSettingsBody = zFranchiseSettingsDto;
 
 export const zFranchiseControllerUpdateSettingsPath = z.object({
     id: z.string()

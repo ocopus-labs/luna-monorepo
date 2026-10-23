@@ -23,7 +23,15 @@ import {
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
   SyncMenuDto,
+  FranchiseSettingsDto,
+  FranchiseAnalyticsQueryDto,
+  FranchiseCompareQueryDto,
+  FranchiseAuditQueryDto,
+  FranchiseAnalyticsResponseDto,
+  FranchiseCompareResponseDto,
+  FranchiseAuditTrailResponseDto,
 } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Sanitize, UserSession } from 'src/lib/common';
 
 @Controller('franchise')
@@ -93,8 +101,11 @@ export class FranchiseController {
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   async delete(@Param('id') id: string, @Session() session: UserSession) {
-    await this.franchiseService.delete(id, session.user.id);
-    return { message: 'Franchise deleted successfully' };
+    const { unlinked } = await this.franchiseService.delete(
+      id,
+      session.user.id,
+    );
+    return { message: 'Franchise deleted successfully', unlinked };
   }
 
   // ==================== Business Management ====================
@@ -209,121 +220,98 @@ export class FranchiseController {
 
   // ==================== Analytics ====================
 
+  /**
+   * Sales per outlet on its own clock and currency, and totals per currency
+   * (B4). `from`/`to` are local `YYYY-MM-DD` dates, ≤ 366 days.
+   */
   @Get(':id/analytics')
+  @ApiOkResponse({ type: FranchiseAnalyticsResponseDto })
   async getAnalytics(
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const dateRange =
-      startDate && endDate
-        ? { start: new Date(startDate), end: new Date(endDate) }
-        : undefined;
-
+    @Query() query: FranchiseAnalyticsQueryDto,
+  ): Promise<FranchiseAnalyticsResponseDto> {
     const analytics = await this.franchiseService.getAggregatedAnalytics(
       id,
       session.user.id,
-      dateRange,
+      query,
     );
     return { analytics };
   }
 
+  /** Outlets compared with the previous period, per currency (B4). */
   @Get(':id/analytics/compare')
+  @ApiOkResponse({ type: FranchiseCompareResponseDto })
   async getLocationComparison(
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const dateRange =
-      startDate && endDate
-        ? { start: new Date(startDate), end: new Date(endDate) }
-        : undefined;
-
+    @Query() query: FranchiseCompareQueryDto,
+  ): Promise<FranchiseCompareResponseDto> {
     const comparison = await this.franchiseService.getLocationComparison(
       id,
       session.user.id,
-      dateRange,
+      query,
     );
     return { comparison };
   }
 
   // ==================== Settings ====================
 
+  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B3). */
   @Patch(':id/settings')
   async updateSettings(
     @Param('id') id: string,
-    @Body() settings: Record<string, unknown>,
+    @Body() settings: FranchiseSettingsDto,
     @Session() session: UserSession,
-  ) {
-    const franchise = await this.franchiseService.updateSettings(
-      id,
-      settings,
-      session.user.id,
-    );
-    return { message: 'Settings updated', franchise };
+  ): Promise<never> {
+    return this.franchiseService.updateSettings(id, settings, session.user.id);
   }
 
+  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
   @Patch(':id/menu-template')
   async updateMenuTemplate(
     @Param('id') id: string,
-    @Body() template: Record<string, unknown>,
     @Session() session: UserSession,
-  ) {
-    const franchise = await this.franchiseService.updateMenuTemplate(
+  ): Promise<never> {
+    return this.franchiseService.updateMenuTemplate(
       id,
-      template,
+      undefined,
       session.user.id,
     );
-    return { message: 'Menu template updated', franchise };
   }
 
+  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B3). */
   @Post(':id/sync-settings')
-  async syncSettings(@Param('id') id: string, @Session() session: UserSession) {
-    const result = await this.franchiseService.syncSettingsToLocations(
-      id,
-      session.user.id,
-    );
-    return {
-      message: `Settings synced to ${result.synced} locations`,
-      ...result,
-    };
+  async syncSettings(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ): Promise<never> {
+    return this.franchiseService.syncSettingsToLocations(id, session.user.id);
   }
 
   // ==================== Audit Trail ====================
 
+  /** HQ activity (B5): allowlisted fields only, paged and filtered. */
   @Get(':id/audit-trail')
+  @ApiOkResponse({ type: FranchiseAuditTrailResponseDto })
   async getAuditTrail(
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-  ) {
-    const result = await this.franchiseService.getAuditTrail(
-      id,
-      session.user.id,
-      {
-        limit: limit ? parseInt(limit, 10) : undefined,
-        offset: offset ? parseInt(offset, 10) : undefined,
-      },
-    );
-    return result;
+    @Query() query: FranchiseAuditQueryDto,
+  ): Promise<FranchiseAuditTrailResponseDto> {
+    return this.franchiseService.getAuditTrail(id, session.user.id, query);
   }
 
   // ==================== Menu Sync ====================
 
+  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
   @Post(':id/sync-menu')
   async syncMenu(
     @Param('id') id: string,
-    @Body() dto: SyncMenuDto,
+    // Still validated, so the route keeps its contract for F7; unused (B2).
+    @Body() _dto: SyncMenuDto,
     @Session() session: UserSession,
-  ) {
-    const result = await this.franchiseService.pushMenuToLocations(
-      id,
-      session.user.id,
-      dto.locationIds,
-    );
-    return result;
+  ): Promise<never> {
+    return this.franchiseService.pushMenuToLocations(id, session.user.id);
   }
 }

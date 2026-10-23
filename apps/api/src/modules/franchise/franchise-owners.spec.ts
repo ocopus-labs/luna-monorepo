@@ -89,7 +89,10 @@ const makeService = (
         .mockResolvedValue({ slug: 'loc-1', franchiseId: 'f-1' }),
       findFirst: jest.fn().mockResolvedValue({ id: 'b-1', franchiseId: 'f-1' }),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    auditLog: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    $transaction: jest.fn(),
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       findUnique: jest
@@ -97,6 +100,10 @@ const makeService = (
         .mockResolvedValue({ id: 'u-new', email: 'n@x.test' }),
     },
   };
+  // Interactive transactions run the callback on the same client.
+  prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+    cb(prisma),
+  );
   const service = new FranchiseService(
     prisma as never,
     {} as never,
@@ -128,7 +135,7 @@ describe('FranchiseService — co-owners (IDT-14 / L7)', () => {
   it('the founding owner can demote a co-owner', async () => {
     const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
 
-    await service.updateStaff('f-1', 'u-2', { role: 'manager' }, 'u-1');
+    await service.updateStaff('f-1', 'u-2', { role: 'viewer' }, 'u-1');
     expect(prisma.franchiseUser.update).toHaveBeenCalled();
   });
 

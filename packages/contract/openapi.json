@@ -11106,8 +11106,12 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": true,
-            "type": "object"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSettingsDto"
+              }
+            ],
+            "description": "Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3)."
           }
         },
         "required": [
@@ -17728,6 +17732,552 @@
         "required": [
           "message"
         ],
+        "type": "object"
+      },
+      "FranchiseAnalyticsDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "byCurrency": {
+            "description": "One row per currency; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/FranchiseCurrencyTotalDto"
+            },
+            "type": "array"
+          },
+          "money": {
+            "description": "Whether the caller's franchise role sees revenue.",
+            "type": "boolean"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseOutletAnalyticsDto"
+            },
+            "type": "array"
+          },
+          "totalLocations": {
+            "type": "number"
+          },
+          "totalOrders": {
+            "description": "Σ orders placed across outlets (a count: safe to add).",
+            "type": "number"
+          },
+          "totalStaff": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "totalLocations",
+          "totalStaff",
+          "totalOrders",
+          "byCurrency",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "FranchiseAnalyticsResponseDto": {
+        "properties": {
+          "analytics": {
+            "$ref": "#/components/schemas/FranchiseAnalyticsDto"
+          }
+        },
+        "required": [
+          "analytics"
+        ],
+        "type": "object"
+      },
+      "FranchiseAuditActorDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FranchiseAuditEntryDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseAuditActorDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "resourceId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "businessId",
+          "businessName",
+          "action",
+          "resource",
+          "resourceId",
+          "actor"
+        ],
+        "type": "object"
+      },
+      "FranchiseAuditTrailResponseDto": {
+        "properties": {
+          "limit": {
+            "type": "number"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseAuditEntryDto"
+            },
+            "type": "array"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "logs",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "FranchiseChangeDto": {
+        "properties": {
+          "change": {
+            "type": "number"
+          },
+          "changePct": {
+            "description": "One decimal; null when the base is 0 (\"new\").",
+            "nullable": true,
+            "type": "number"
+          },
+          "previous": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "previous",
+          "change",
+          "changePct"
+        ],
+        "type": "object"
+      },
+      "FranchiseCompareCurrencyDto": {
+        "properties": {
+          "change": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSalesChangeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseCompareOutletDto"
+            },
+            "type": "array"
+          },
+          "sales": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSalesFiguresDto"
+              }
+            ],
+            "description": "Null without revenue visibility.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "currency",
+          "sales",
+          "change",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "FranchiseCompareDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseCompareCurrencyDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "`same_weekday`, `previous_week` or `previous_period` (lib/reporting).",
+            "enum": [
+              "same_weekday",
+              "previous_week",
+              "previous_period"
+            ],
+            "type": "string"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "partial": {
+            "description": "True when the range is still open on any outlet's clock (see each outlet's `partial`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "mode",
+          "partial",
+          "currencies"
+        ],
+        "type": "object"
+      },
+      "FranchiseCompareOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "change": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSalesChangeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "from": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "ordersChange": {
+            "$ref": "#/components/schemas/FranchiseChangeDto"
+          },
+          "partial": {
+            "description": "The range is still open on this outlet's clock: both sides stop at now's time of day.",
+            "type": "boolean"
+          },
+          "previousFrom": {
+            "description": "The comparison window on this outlet's clock.",
+            "type": "string"
+          },
+          "previousTo": {
+            "type": "string"
+          },
+          "rank": {
+            "description": "1 = highest net sales in its currency (orders without money).",
+            "type": "number"
+          },
+          "sales": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSalesFiguresDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "sharePct": {
+            "description": "Share of this currency's net sales, one decimal; null without money or with no sales.",
+            "nullable": true,
+            "type": "number"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "timeZone",
+          "from",
+          "to",
+          "previousFrom",
+          "previousTo",
+          "orders",
+          "ordersChange",
+          "sales",
+          "change",
+          "sharePct",
+          "rank",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "FranchiseCompareResponseDto": {
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/FranchiseCompareDto"
+          }
+        },
+        "required": [
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "FranchiseCurrencyTotalDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "outlets": {
+            "description": "Outlets that bill in this currency.",
+            "type": "number"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/FranchiseSalesFiguresDto"
+          }
+        },
+        "required": [
+          "currency",
+          "outlets",
+          "sales"
+        ],
+        "type": "object"
+      },
+      "FranchiseExcludedDto": {
+        "properties": {
+          "count": {
+            "description": "Invoices and credit notes in another currency than the outlet's.",
+            "type": "number"
+          },
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "currencies"
+        ],
+        "type": "object"
+      },
+      "FranchiseOutletAnalyticsDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseExcludedDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "from": {
+            "description": "The range on this outlet's own clock, `YYYY-MM-DD` inclusive.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "description": "Orders placed (not cancelled) in the range: a count, always shown.",
+            "type": "number"
+          },
+          "sales": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSalesFiguresDto"
+              }
+            ],
+            "description": "Null without revenue visibility.",
+            "nullable": true,
+            "type": "object"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "currency",
+          "timeZone",
+          "from",
+          "to",
+          "orders",
+          "sales",
+          "excluded"
+        ],
+        "type": "object"
+      },
+      "FranchiseSalesChangeDto": {
+        "properties": {
+          "averageBill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseChangeDto"
+              }
+            ],
+            "description": "Null when either side has no bills.",
+            "nullable": true,
+            "type": "object"
+          },
+          "bills": {
+            "$ref": "#/components/schemas/FranchiseChangeDto"
+          },
+          "grossSales": {
+            "$ref": "#/components/schemas/FranchiseChangeDto"
+          },
+          "netSales": {
+            "$ref": "#/components/schemas/FranchiseChangeDto"
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/FranchiseChangeDto"
+          }
+        },
+        "required": [
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills",
+          "averageBill"
+        ],
+        "type": "object"
+      },
+      "FranchiseSalesFiguresDto": {
+        "properties": {
+          "averageBill": {
+            "description": "Gross ÷ bills; null with no bills.",
+            "nullable": true,
+            "type": "number"
+          },
+          "bills": {
+            "description": "Invoices in the window.",
+            "type": "number"
+          },
+          "creditNotes": {
+            "description": "Credit notes in the window.",
+            "type": "number"
+          },
+          "grossSales": {
+            "description": "Σ invoice value.",
+            "type": "number"
+          },
+          "netSales": {
+            "description": "Gross − refunds.",
+            "type": "number"
+          },
+          "refunds": {
+            "description": "Σ credit-note value (refunds in the window).",
+            "type": "number"
+          },
+          "tax": {
+            "description": "Tax, net of credit notes.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "netSales",
+          "grossSales",
+          "refunds",
+          "tax",
+          "bills",
+          "creditNotes",
+          "averageBill"
+        ],
+        "type": "object"
+      },
+      "FranchiseSettingsDto": {
+        "properties": {
+          "defaultOrderType": {
+            "description": "The order type a new sale starts as; null = by business type.",
+            "enum": [
+              "dine_in",
+              "takeaway"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "palette": {
+            "description": "Web app palette for the brand's outlets.",
+            "enum": [
+              "luna",
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "receiptFooter": {
+            "description": "Printed under the bill (1–500 characters).",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "receiptHeader": {
+            "description": "Printed above the bill (1–200 characters).",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "serviceCharge": {
+            "description": "Service charge, percent (0–100, two decimals); 0 or null = none.",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "GatewayAttemptCheckResponseDto": {
@@ -41310,8 +41860,12 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": true,
-            "type": "object"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseSettingsDto"
+              }
+            ],
+            "description": "Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3)."
           },
           "status": {
             "type": "string"
@@ -73962,16 +74516,45 @@
           },
           {
             "in": "query",
-            "name": "startDate",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
             "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -73979,6 +74562,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FranchiseAnalyticsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -74001,26 +74591,76 @@
           },
           {
             "in": "query",
-            "name": "startDate",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "endDate",
-            "required": true,
+            "name": "to",
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FranchiseCompareResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Outlets compared with the previous period, per currency (B4).",
         "tags": [
           "Franchise"
         ]
@@ -74041,22 +74681,63 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "One outlet of the franchise; another business id returns nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact resource (`order`, `menu`, `business`, …).",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_.:-]{0,63}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact action (`order.cancelled`, …).",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_.:-]{0,63}$",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FranchiseAuditTrailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -74202,6 +74883,7 @@
             "description": ""
           }
         },
+        "summary": "409 FEATURE_UNAVAILABLE until the central menu (F7, B2).",
         "tags": [
           "Franchise"
         ]
@@ -74220,6 +74902,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FranchiseSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -74405,6 +75097,7 @@
             "description": ""
           }
         },
+        "summary": "409 FEATURE_UNAVAILABLE until the central menu (F7, B3).",
         "tags": [
           "Franchise"
         ]

@@ -5,7 +5,10 @@ import {
   MaxLength,
   IsObject,
   IsIn,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { FranchiseSettingsDto } from './franchise-settings.dto';
 import { FRANCHISE_STATUSES } from '@ocopus/domain';
 
 export class UpdateFranchiseDto {
@@ -29,9 +32,12 @@ export class UpdateFranchiseDto {
   @IsIn(FRANCHISE_STATUSES)
   status?: string;
 
-  @IsObject()
+  /** Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
   @IsOptional()
-  settings?: Record<string, unknown>;
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FranchiseSettingsDto)
+  settings?: FranchiseSettingsDto;
 
   @IsObject()
   @IsOptional()

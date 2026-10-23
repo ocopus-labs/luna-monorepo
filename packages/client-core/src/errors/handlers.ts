@@ -106,6 +106,7 @@ export const ERROR_HANDLERS = {
     message: m.err_founding_owner_protected,
   },
   FRANCHISE_INACTIVE: { kind: 'franchise-inactive' },
+  FEATURE_UNAVAILABLE: { kind: 'conflict', message: m.err_feature_unavailable },
   // API keys (BE-KEY-03/14). Shown in the create dialog where it happened.
   API_KEY_LIMIT_REACHED: { kind: 'inline' },
   API_KEY_SCOPE_NOT_GRANTABLE: { kind: 'inline' },

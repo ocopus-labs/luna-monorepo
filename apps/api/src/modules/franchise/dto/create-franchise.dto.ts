@@ -5,7 +5,10 @@ import {
   MinLength,
   MaxLength,
   IsObject,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { FranchiseSettingsDto } from './franchise-settings.dto';
 
 export class CreateFranchiseDto {
   @IsString()
@@ -23,9 +26,12 @@ export class CreateFranchiseDto {
   @IsOptional()
   logo?: string;
 
-  @IsObject()
+  /** Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
   @IsOptional()
-  settings?: Record<string, unknown>;
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FranchiseSettingsDto)
+  settings?: FranchiseSettingsDto;
 
   @IsObject()
   @IsOptional()

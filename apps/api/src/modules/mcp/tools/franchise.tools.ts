@@ -9,7 +9,20 @@ import {
   AddBusinessToFranchiseDto,
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
+  GRANTABLE_FRANCHISE_ROLES,
 } from 'src/modules/franchise/dto';
+import { BUSINESS_PALETTES, POS_DEFAULT_ORDER_TYPES } from '@ocopus/domain';
+
+/** The `FranchiseSettingsDto` allowlist as a tool schema (B3); nothing else passes. */
+const franchiseSettingsSchema = z
+  .object({
+    receiptFooter: z.string().max(500).optional(),
+    receiptHeader: z.string().max(200).optional(),
+    defaultOrderType: z.enum(POS_DEFAULT_ORDER_TYPES).nullable().optional(),
+    serviceCharge: z.number().min(0).max(100).nullable().optional(),
+    palette: z.enum(BUSINESS_PALETTES).optional(),
+  })
+  .strict();
 
 /** Same wording whether the franchise is absent or simply not yours. */
 const NOT_FOUND_MESSAGE = 'Franchise not found';
@@ -196,32 +209,30 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('franchise:view_franchise_analytics')) {
     server.tool(
       'get-franchise-analytics',
-      'Get analytics aggregated across every location in a franchise, optionally for a date range',
+      'Get sales per location (each on its own local dates and in its own currency) and totals per currency for a franchise. Never adds different currencies together.',
       {
         franchiseId: z.string().describe('The franchise UUID'),
-        startDate: z
+        from: z
           .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional()
-          .describe('Range start as an ISO date string'),
-        endDate: z
+          .describe('First local date, YYYY-MM-DD (with `to`; ≤ 366 days)'),
+        to: z
           .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional()
-          .describe('Range end as an ISO date string'),
+          .describe('Last local date, YYYY-MM-DD, inclusive'),
       },
-      async ({ franchiseId, startDate, endDate }) => {
+      async ({ franchiseId, from, to }) => {
         await requireFranchiseAccess(ctx, franchiseId);
-        const dateRange =
-          startDate && endDate
-            ? { start: new Date(startDate), end: new Date(endDate) }
-            : undefined;
         const result = await ctx.franchiseService.getAggregatedAnalytics(
           franchiseId,
           ctx.userId,
-          dateRange,
+          { from, to },
         );
         await ctx.audit('franchise.analytics', 'franchise', franchiseId, {
-          startDate,
-          endDate,
+          from,
+          to,
         });
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -273,10 +284,11 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
           .enum(['active', 'suspended'])
           .optional()
           .describe('Franchise status'),
-        settings: z
-          .record(z.string(), z.unknown())
+        settings: franchiseSettingsSchema
           .optional()
-          .describe('Settings object (merged server-side)'),
+          .describe(
+            'Brand defaults (receipt header/footer, default order type, service charge, palette); replaces the stored ones',
+          ),
         branding: z
           .record(z.string(), z.unknown())
           .optional()
@@ -299,12 +311,10 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'update-franchise-settings',
-      'Merge a raw settings object into the franchise-level settings',
+      'Unavailable until the central brand menu ships (answers FEATURE_UNAVAILABLE). Use update-franchise to store brand defaults.',
       {
         franchiseId: z.string().describe('The franchise UUID'),
-        settings: z
-          .record(z.string(), z.unknown())
-          .describe('Raw settings key/value object to merge'),
+        settings: franchiseSettingsSchema.describe('Brand defaults'),
       },
       async ({ franchiseId, settings }) => {
         await requireFranchiseAccess(ctx, franchiseId);
@@ -327,7 +337,7 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'update-franchise-menu-template',
-      'Replace the franchise-level menu template with a raw template object. This stores the template only; it does not push anything to locations.',
+      'Unavailable until the central brand menu ships (answers FEATURE_UNAVAILABLE).',
       {
         franchiseId: z.string().describe('The franchise UUID'),
         template: z
@@ -387,13 +397,15 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('franchise:manage_franchise_staff')) {
     server.tool(
       'invite-franchise-staff',
-      'Invite a user (by email) to a franchise with a role and optional permissions',
+      'Invite a user (by email) to a franchise as a viewer, or (founding owner only) as a franchise owner',
       {
         franchiseId: z.string().describe('The franchise UUID'),
         email: z.string().email().describe('Email of the user to invite'),
         role: z
-          .enum(['franchise_owner', 'manager', 'viewer'])
-          .describe('Franchise role to grant'),
+          .enum(GRANTABLE_FRANCHISE_ROLES)
+          .describe(
+            'Franchise role to grant; franchise_owner only by the founding owner',
+          ),
         permissions: z
           .array(z.string())
           .optional()
@@ -407,8 +419,9 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
           dto,
           ctx.userId,
         );
+        // Ids, never the email (compliance PR-1).
         await ctx.audit('franchise.invite_staff', 'franchise', franchiseId, {
-          email,
+          invitedUserId: result.userId,
           role,
         });
         return {
@@ -426,9 +439,11 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
           .string()
           .describe('UUID of the staff member being updated'),
         role: z
-          .enum(['franchise_owner', 'manager', 'viewer'])
+          .enum(GRANTABLE_FRANCHISE_ROLES)
           .optional()
-          .describe('New franchise role'),
+          .describe(
+            'New franchise role; promotion to franchise_owner only by the founding owner',
+          ),
         permissions: z
           .array(z.string())
           .optional()
@@ -506,7 +521,7 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
   if (ctx.canDestruct() && ctx.hasPermission('franchise:update')) {
     server.tool(
       'sync-franchise-settings-to-locations',
-      'Push the franchise-level settings down to every location. DESTRUCTIVE: overwrites per-location settings.',
+      'Unavailable until the central brand menu ships (answers FEATURE_UNAVAILABLE).',
       { franchiseId: z.string().describe('The franchise UUID') },
       async ({ franchiseId }) => {
         await requireFranchiseAccess(ctx, franchiseId);
