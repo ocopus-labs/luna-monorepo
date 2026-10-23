@@ -3859,6 +3859,8 @@
   "dlv_board_refresh": "Refresh",
   "dlv_board_refresh_failed": "Couldn't refresh. Showing the last board we had.",
   "dlv_board_stages": "Delivery stages",
+  "dlv_board_scroll_next": "Show later stages",
+  "dlv_board_scroll_prev": "Show earlier stages",
   "dlv_board_summary": "{count} active · {pending} waiting for a driver",
   "dlv_choose_driver": "Choose a driver",
   "dlv_column_done_hint": "Last 12 h",

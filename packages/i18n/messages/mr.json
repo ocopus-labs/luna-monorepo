@@ -3859,6 +3859,8 @@
   "dlv_board_refresh": "रिफ्रेश करा",
   "dlv_board_refresh_failed": "रिफ्रेश झाले नाही. शेवटचा बोर्ड दाखवत आहोत.",
   "dlv_board_stages": "डिलिव्हरी टप्पे",
+  "dlv_board_scroll_next": "पुढचे टप्पे दाखवा",
+  "dlv_board_scroll_prev": "मागचे टप्पे दाखवा",
   "dlv_board_summary": "{count} सक्रिय · {pending} ड्रायव्हरच्या प्रतीक्षेत",
   "dlv_choose_driver": "ड्रायव्हर निवडा",
   "dlv_column_done_hint": "मागील 12 तास",

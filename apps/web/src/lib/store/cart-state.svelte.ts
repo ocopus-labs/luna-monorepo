@@ -37,6 +37,7 @@ export interface LatLng {
  * Nothing here computes a total the customer pays.
  */
 /** Carts alive on this page, so sign-out can empty them (QA-8 P3-4). */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a registry, never rendered
 const liveCarts = new Set<WeakRef<CartState>>();
 
 /** Empty every cart open on this page (and its saved copy). */
