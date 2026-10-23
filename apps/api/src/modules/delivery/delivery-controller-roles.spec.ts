@@ -26,7 +26,9 @@ const row = () =>
 
 function controller() {
   const service = {
-    getBoard: jest.fn().mockResolvedValue({ deliveries: [row()], recent: [row()] }),
+    getBoard: jest
+      .fn()
+      .mockResolvedValue({ deliveries: [row()], recent: [row()] }),
     updateDeliveryStatus: jest.fn().mockResolvedValue(row()),
   };
   return new DeliveryController(service as never, {} as never);

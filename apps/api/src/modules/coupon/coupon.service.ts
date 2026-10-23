@@ -54,6 +54,12 @@ export interface CouponContext {
   /** Whether this is the customer's first order (for firstOrderOnly coupons). */
   isFirstOrder?: boolean;
   /**
+   * QA-6: signed in, but not as an identity a customer-limited coupon can be
+   * keyed on (sign-in at checkout off, phone not verified). Such a code is
+   * refused with `COUPON_PHONE_VERIFICATION_REQUIRED` instead of "sign in".
+   */
+  accountUnverified?: boolean;
+  /**
    * Phone typed at checkout. Lets a guest (no `endCustomerId`) be held to the
    * per-customer limit; keyed by the normalized `phoneKey`, never stored raw.
    */
@@ -80,7 +86,8 @@ type Refusal = {
     | 'COUPON_MIN_ORDER_NOT_MET'
     | 'COUPON_CHANNEL_UNAVAILABLE'
     | 'COUPON_CUSTOMER_REQUIRED'
-    | 'COUPON_SIGN_IN_REQUIRED';
+    | 'COUPON_SIGN_IN_REQUIRED'
+    | 'COUPON_PHONE_VERIFICATION_REQUIRED';
   message: string;
   extra?: Record<string, unknown>;
 };
@@ -89,6 +96,7 @@ type Refusal = {
 const PUBLIC_REFUSALS = new Set<Refusal['code']>([
   'COUPON_INVALID',
   'COUPON_SIGN_IN_REQUIRED',
+  'COUPON_PHONE_VERIFICATION_REQUIRED',
 ]);
 
 function refuse(r: Refusal, audience: 'public' | 'staff' = 'staff'): never {
@@ -612,6 +620,15 @@ export class CouponService {
           {
             code: 'COUPON_CUSTOMER_REQUIRED',
             message: 'Attach the customer to the order to use this coupon.',
+          },
+          audience,
+        );
+      }
+      if (channel !== 'pos' && !ctx.endCustomerId && ctx.accountUnverified) {
+        refuse(
+          {
+            code: 'COUPON_PHONE_VERIFICATION_REQUIRED',
+            message: 'Verify your phone number to use this coupon.',
           },
           audience,
         );

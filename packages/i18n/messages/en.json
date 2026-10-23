@@ -4163,6 +4163,7 @@
   "err_coupon_not_started": "This coupon can't be used yet.",
   "err_coupon_one_per_order": "This order already has a coupon. Remove it first.",
   "err_coupon_sign_in_required": "Sign in to use this coupon.",
+  "err_coupon_phone_verification_required": "Verify your phone number to use this coupon.",
   "err_credential_key_invalid": "This key doesn't belong in this field. Check you pasted the right key.",
   "err_credential_mode_mismatch": "The test or live mode doesn't match these keys.",
   "err_customer_erased": "This customer's data was erased, so the record can't be changed.",

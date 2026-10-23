@@ -93,24 +93,28 @@ export class EndCustomerDataExportService {
       });
 
       const customerIds = profiles.map((p) => p.id);
-      const orders = customerIds.length
-        ? await this.prisma.order.findMany({
-            where: { customerId: { in: customerIds } },
-            select: {
-              id: true,
-              orderNumber: true,
-              status: true,
-              paymentStatus: true,
-              orderChannel: true,
-              items: true,
-              pricing: true,
-              restaurantId: true,
-              createdAt: true,
-            },
-            take: 10000,
-            orderBy: { createdAt: 'desc' },
-          })
-        : [];
+      // Their profiles' orders and every order the account placed itself
+      // (QA-6 P1-3, `orders.end_customer_id`).
+      const orders = await this.prisma.order.findMany({
+        where: customerIds.length
+          ? {
+              OR: [{ customerId: { in: customerIds } }, { endCustomerId }],
+            }
+          : { endCustomerId },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          paymentStatus: true,
+          orderChannel: true,
+          items: true,
+          pricing: true,
+          restaurantId: true,
+          createdAt: true,
+        },
+        take: 10000,
+        orderBy: { createdAt: 'desc' },
+      });
 
       // Coupon uses made signed in (never the keyed phone hash).
       const couponUses = await this.prisma.couponRedemption.findMany({

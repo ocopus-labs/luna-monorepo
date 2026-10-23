@@ -110,7 +110,10 @@ describe('presentDeliveryBoardItem (QA-6 P1-2)', () => {
   });
 
   it.each([
-    ['an online order', { order: { ...item().order, paymentMethod: 'razorpay' } }],
+    [
+      'an online order',
+      { order: { ...item().order, paymentMethod: 'razorpay' } },
+    ],
     ['a delivered one', { status: 'delivered' }],
     ['a failed one waiting for staff', { status: 'failed', needsAction: true }],
     ['a blocked one', { dispatchBlock: 'not_accepted' }],
@@ -136,10 +139,14 @@ describe('presentDeliveryBoardItem (QA-6 P1-2)', () => {
     expect(staffCollectAmount(item())).toBe('540.00');
     // No method (a till order) is paid in person, as the rider page says.
     expect(
-      staffCollectAmount(item({ order: { ...item().order, paymentMethod: null } })),
+      staffCollectAmount(
+        item({ order: { ...item().order, paymentMethod: null } }),
+      ),
     ).toBe('540.00');
     expect(
-      staffCollectAmount(item({ order: { ...item().order, paymentMethod: 'online' } })),
+      staffCollectAmount(
+        item({ order: { ...item().order, paymentMethod: 'online' } }),
+      ),
     ).toBeNull();
   });
 

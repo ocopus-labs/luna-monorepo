@@ -66,13 +66,18 @@ export class ReviewService {
       select: {
         id: true,
         items: true,
+        endCustomerId: true,
         customer: { select: { endCustomerId: true } },
       },
     });
     if (!order) {
       throw new NotFoundException('Order not found or not yet completed');
     }
-    if (order.customer?.endCustomerId !== endCustomerId) {
+    // The account that placed it (QA-6 P1-3), or the owner of its profile.
+    if (
+      order.endCustomerId !== endCustomerId &&
+      order.customer?.endCustomerId !== endCustomerId
+    ) {
       throw new ForbiddenException('You can only review your own orders');
     }
     const items = (order.items as unknown as { menuItemId?: string }[]) || [];

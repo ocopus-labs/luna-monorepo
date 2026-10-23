@@ -123,7 +123,14 @@ export async function redactCustomerCopies(
     // Every guest copy of those (deleted) businesses, linked or walk-in.
     orderWhere = { restaurantId: { in: scope.restaurantIds } };
   } else {
-    orderWhere = { customer: { endCustomerId: scope.endCustomerId } };
+    // Their profiles' orders, and every order the account placed itself
+    // (QA-6 P1-3), whatever profile a typed phone sent it to.
+    orderWhere = {
+      OR: [
+        { customer: { endCustomerId: scope.endCustomerId } },
+        { endCustomerId: scope.endCustomerId },
+      ],
+    };
   }
   if (!('restaurantIds' in scope)) {
     // Walk-in orders: the till typed the phone without linking the customer.
@@ -188,6 +195,19 @@ export async function redactCustomerCopies(
         },
       })
     : { count: 0 };
+  // A business erasing its guest (or a deleted business) also drops the link
+  // to the guest's global account, as for bookings; erasing the account
+  // itself keeps the link to its own, anonymised orders (QA-6 P1-3).
+  if (!('endCustomerId' in scope)) {
+    await tx.order.updateMany({
+      where: {
+        id: { in: allOrderIds },
+        restaurantId: { in: restaurantIds },
+        endCustomerId: { not: null },
+      },
+      data: { endCustomerId: null },
+    });
+  }
   const payments = orderIds.length
     ? await tx.payment.updateMany({
         where: {

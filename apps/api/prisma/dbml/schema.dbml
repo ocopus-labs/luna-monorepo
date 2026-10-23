@@ -827,6 +827,7 @@ only the ones turned off are stored, `{}` = everything on.']
   businessReviews business_reviews [not null]
   reservations reservations [not null]
   guestPushSubscriptions guest_push_subscriptions [not null]
+  orders orders [not null]
 }
 
 Table end_customer_addresses {
@@ -1093,6 +1094,10 @@ sale). Tax summaries and sales reports bucket by
 `COALESCE(supplied_at, invoiced_at)`.']
   restaurantId String [not null]
   customerId String
+  endCustomerId String [note: 'QA-6 P1-3: the guest account that placed it online (a signed-in
+customer session), whatever per-business `customer_id` it went to. The
+account\'s orders, hub, reviews and reorder read this; it never links
+the per-business `Customer` (a typed phone claims nothing).']
   tableId String
   tableNumber String
   staffId String
@@ -1169,6 +1174,7 @@ a later command adds re-opens it.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
+  endCustomer end_customers
   restaurant restaurants [not null]
   staff users
   table tables
@@ -4014,6 +4020,8 @@ Ref: end_customer_sessions.endCustomerId > end_customers.id [delete: Cascade]
 Ref: end_customer_accounts.endCustomerId > end_customers.id [delete: Cascade]
 
 Ref: orders.customerId > customers.id
+
+Ref: orders.endCustomerId > end_customers.id [delete: Set Null]
 
 Ref: orders.restaurantId > restaurants.id [delete: Cascade]
 

@@ -169,6 +169,7 @@ export class GuestNotifyService {
         trackingToken: true,
         timestamps: true,
         customerInfo: true,
+        endCustomerId: true,
       },
     });
     const none: GuestNotifyResult = { email: 'skipped', push: 0 };
@@ -192,8 +193,11 @@ export class GuestNotifyService {
       locale?: unknown;
       endCustomerId?: unknown;
     };
+    // The placing account (QA-6 P1-3: the column, set for every signed-in
+    // checkout, Google sign-ins included; the JSON copy for older orders).
     const endCustomerId =
-      typeof info.endCustomerId === 'string' ? info.endCustomerId : null;
+      order.endCustomerId ??
+      (typeof info.endCustomerId === 'string' ? info.endCustomerId : null);
     const locale = guestLocale(info.locale, business.settings);
     const prefs = await this.prefsOf(endCustomerId);
     const label = orderLabel(order);

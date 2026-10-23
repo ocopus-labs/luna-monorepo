@@ -4163,6 +4163,7 @@
   "err_coupon_not_started": "यह कूपन अभी इस्तेमाल नहीं किया जा सकता।",
   "err_coupon_one_per_order": "इस ऑर्डर पर पहले से एक कूपन है। पहले उसे हटाएँ।",
   "err_coupon_sign_in_required": "यह कूपन इस्तेमाल करने के लिए साइन इन करें।",
+  "err_coupon_phone_verification_required": "यह कूपन इस्तेमाल करने के लिए अपना फ़ोन नंबर सत्यापित करें।",
   "err_credential_key_invalid": "यह की इस फ़ील्ड की नहीं है। देखें कि आपने सही की पेस्ट की है।",
   "err_credential_mode_mismatch": "टेस्ट या लाइव मोड इन कीज़ से मेल नहीं खाता।",
   "err_customer_erased": "इस ग्राहक का डेटा मिटा दिया गया है, इसलिए रिकॉर्ड बदला नहीं जा सकता।",

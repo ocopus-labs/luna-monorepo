@@ -444,6 +444,7 @@ export const ERROR_MESSAGES = {
   COUPON_CHANNEL_UNAVAILABLE: m.err_coupon_channel_unavailable,
   COUPON_CUSTOMER_REQUIRED: m.err_coupon_customer_required,
   COUPON_SIGN_IN_REQUIRED: m.err_coupon_sign_in_required,
+  COUPON_PHONE_VERIFICATION_REQUIRED: m.err_coupon_phone_verification_required,
   COUPON_CHANGED: m.err_coupon_changed,
   COUPON_ONE_PER_ORDER: m.err_coupon_one_per_order,
   COUPON_CODE_EXISTS: m.err_coupon_code_exists,
