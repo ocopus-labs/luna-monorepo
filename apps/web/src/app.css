@@ -151,3 +151,20 @@ html:has(main[data-till]) {
     margin: 4mm;
   }
 }
+
+/*
+ * QA-8 P3-9: map tiles follow dark mode. The tile source
+ * (`PUBLIC_MAP_TILE_URL`, OpenStreetMap by default) only serves a light
+ * style, so in dark mode every Leaflet map (guest tracker, location picker,
+ * delivery board and zones) shows its tiles inverted and hue-rotated back,
+ * which keeps water blue and parks green on a dark ground. Markers, zone
+ * outlines and controls are in other panes and keep their token colours.
+ * A map whose tiles are already dark opts out with `data-map-tiles="dark"`.
+ */
+.dark .leaflet-container:not([data-map-tiles='dark']) .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+}
+/* Leaflet's own grey ground (#ddd) flashes light before tiles land. */
+.dark .leaflet-container {
+  background: var(--muted);
+}
