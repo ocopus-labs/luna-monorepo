@@ -9891,6 +9891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Outlets compared with the previous period, per currency (B4). */
         get: operations["FranchiseController_getLocationComparison"];
         put?: never;
         post?: never;
@@ -9985,6 +9986,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
         patch: operations["FranchiseController_updateMenuTemplate"];
         trace?: never;
     };
@@ -10061,6 +10063,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B3). */
         post: operations["FranchiseController_syncSettings"];
         delete?: never;
         options?: never;
@@ -15034,9 +15037,8 @@ export interface components {
             description?: string;
             logo?: string;
             name: string;
-            settings?: {
-                [key: string]: unknown;
-            };
+            /** @description Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
+            settings?: components["schemas"]["FranchiseSettingsDto"];
         };
         CreateGroupDto: {
             /** @description `#rgb` or `#rrggbb`. */
@@ -17036,6 +17038,156 @@ export interface components {
         };
         FloorPlanMessageDto: {
             message: string;
+        };
+        FranchiseAnalyticsDto: {
+            asOf: string;
+            /** @description One row per currency; empty without revenue visibility. */
+            byCurrency: components["schemas"]["FranchiseCurrencyTotalDto"][];
+            /** @description Whether the caller's franchise role sees revenue. */
+            money: boolean;
+            outlets: components["schemas"]["FranchiseOutletAnalyticsDto"][];
+            totalLocations: number;
+            /** @description Σ orders placed across outlets (a count: safe to add). */
+            totalOrders: number;
+            totalStaff: number;
+        };
+        FranchiseAnalyticsResponseDto: {
+            analytics: components["schemas"]["FranchiseAnalyticsDto"];
+        };
+        FranchiseAuditActorDto: {
+            id: string;
+            name: string | null;
+        };
+        FranchiseAuditEntryDto: {
+            action: string;
+            actor: components["schemas"]["FranchiseAuditActorDto"] | null;
+            businessId: string;
+            businessName: string;
+            createdAt: string;
+            id: string;
+            resource: string;
+            resourceId: string | null;
+        };
+        FranchiseAuditTrailResponseDto: {
+            limit: number;
+            logs: components["schemas"]["FranchiseAuditEntryDto"][];
+            offset: number;
+            total: number;
+        };
+        FranchiseChangeDto: {
+            change: number;
+            /** @description One decimal; null when the base is 0 ("new"). */
+            changePct: number | null;
+            previous: number;
+        };
+        FranchiseCompareCurrencyDto: {
+            change: components["schemas"]["FranchiseSalesChangeDto"] | null;
+            currency: string;
+            outlets: components["schemas"]["FranchiseCompareOutletDto"][];
+            /** @description Null without revenue visibility. */
+            sales: components["schemas"]["FranchiseSalesFiguresDto"] | null;
+        };
+        FranchiseCompareDto: {
+            asOf: string;
+            currencies: components["schemas"]["FranchiseCompareCurrencyDto"][];
+            /**
+             * @description `same_weekday`, `previous_week` or `previous_period` (lib/reporting).
+             * @enum {string}
+             */
+            mode: "same_weekday" | "previous_week" | "previous_period";
+            money: boolean;
+            /** @description True when the range is still open on any outlet's clock (see each outlet's `partial`). */
+            partial: boolean;
+        };
+        FranchiseCompareOutletDto: {
+            businessId: string;
+            change: components["schemas"]["FranchiseSalesChangeDto"] | null;
+            from: string;
+            name: string;
+            orders: number;
+            ordersChange: components["schemas"]["FranchiseChangeDto"];
+            /** @description The range is still open on this outlet's clock: both sides stop at now's time of day. */
+            partial: boolean;
+            /** @description The comparison window on this outlet's clock. */
+            previousFrom: string;
+            previousTo: string;
+            /** @description 1 = highest net sales in its currency (orders without money). */
+            rank: number;
+            sales: components["schemas"]["FranchiseSalesFiguresDto"] | null;
+            /** @description Share of this currency's net sales, one decimal; null without money or with no sales. */
+            sharePct: number | null;
+            timeZone: string;
+            to: string;
+        };
+        FranchiseCompareResponseDto: {
+            comparison: components["schemas"]["FranchiseCompareDto"];
+        };
+        FranchiseCurrencyTotalDto: {
+            currency: string;
+            /** @description Outlets that bill in this currency. */
+            outlets: number;
+            sales: components["schemas"]["FranchiseSalesFiguresDto"];
+        };
+        FranchiseExcludedDto: {
+            /** @description Invoices and credit notes in another currency than the outlet's. */
+            count: number;
+            currencies: string[];
+        };
+        FranchiseOutletAnalyticsDto: {
+            businessId: string;
+            currency: string;
+            excluded: components["schemas"]["FranchiseExcludedDto"] | null;
+            /** @description The range on this outlet's own clock, `YYYY-MM-DD` inclusive. */
+            from: string;
+            name: string;
+            /** @description Orders placed (not cancelled) in the range: a count, always shown. */
+            orders: number;
+            /** @description Null without revenue visibility. */
+            sales: components["schemas"]["FranchiseSalesFiguresDto"] | null;
+            timeZone: string;
+            to: string;
+        };
+        FranchiseSalesChangeDto: {
+            /** @description Null when either side has no bills. */
+            averageBill: components["schemas"]["FranchiseChangeDto"] | null;
+            bills: components["schemas"]["FranchiseChangeDto"];
+            grossSales: components["schemas"]["FranchiseChangeDto"];
+            netSales: components["schemas"]["FranchiseChangeDto"];
+            refunds: components["schemas"]["FranchiseChangeDto"];
+        };
+        FranchiseSalesFiguresDto: {
+            /** @description Gross ÷ bills; null with no bills. */
+            averageBill: number | null;
+            /** @description Invoices in the window. */
+            bills: number;
+            /** @description Credit notes in the window. */
+            creditNotes: number;
+            /** @description Σ invoice value. */
+            grossSales: number;
+            /** @description Gross − refunds. */
+            netSales: number;
+            /** @description Σ credit-note value (refunds in the window). */
+            refunds: number;
+            /** @description Tax, net of credit notes. */
+            tax: number;
+        };
+        FranchiseSettingsDto: {
+            /**
+             * @description The order type a new sale starts as; null = by business type.
+             * @enum {string|null}
+             */
+            defaultOrderType?: "dine_in" | "takeaway" | null;
+            /**
+             * @description Web app palette for the brand's outlets.
+             * @enum {string}
+             */
+            palette?: "luna" | "ledger" | "graphite" | "stone";
+            /** @description Printed under the bill (1–500 characters). */
+            receiptFooter?: string;
+            /** @description Printed above the bill (1–200 characters). */
+            receiptHeader?: string;
+            /** @description Service charge, percent (0–100, two decimals); 0 or null = none. */
+            serviceCharge?: number | null;
         };
         GatewayAttemptCheckResponseDto: {
             alreadyRecorded?: boolean;
@@ -24014,9 +24166,8 @@ export interface components {
             description?: string;
             logo?: string;
             name?: string;
-            settings?: {
-                [key: string]: unknown;
-            };
+            /** @description Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
+            settings?: components["schemas"]["FranchiseSettingsDto"];
             status?: string;
         };
         UpdateFranchiseUserDto: {
@@ -41746,9 +41897,15 @@ export interface operations {
     };
     FranchiseController_getAnalytics: {
         parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
             };
             header?: never;
             path: {
@@ -41762,15 +41919,29 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FranchiseAnalyticsResponseDto"];
+                };
             };
         };
     };
     FranchiseController_getLocationComparison: {
         parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /**
+                 * @description `prev`: the range of the same length just before; `week`: the same days
+                 *     a week earlier (ranges of up to 7 days). Default: today vs the same
+                 *     weekday last week, any other range vs the previous period.
+                 */
+                compare?: "week" | "prev";
             };
             header?: never;
             path: {
@@ -41784,15 +41955,23 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FranchiseCompareResponseDto"];
+                };
             };
         };
     };
     FranchiseController_getAuditTrail: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description One outlet of the franchise; another business id returns nothing. */
+                businessId?: string;
+                /** @description Exact resource (`order`, `menu`, `business`, …). */
+                resource?: string;
+                /** @description Exact action (`order.cancelled`, …). */
+                action?: string;
             };
             header?: never;
             path: {
@@ -41806,7 +41985,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FranchiseAuditTrailResponseDto"];
+                };
             };
         };
     };
@@ -41923,7 +42104,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FranchiseSettingsDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
