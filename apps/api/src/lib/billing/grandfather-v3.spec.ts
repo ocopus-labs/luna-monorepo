@@ -5,7 +5,6 @@ import {
   planBusiness,
   runGrandfather,
   settingsSignals,
-  tierForDevices,
   type BusinessSnapshot,
   type GrandfatherPrisma,
   type UsageSignals,
@@ -120,12 +119,10 @@ describe('settingsSignals', () => {
   });
 });
 
-describe('tierForDevices', () => {
-  it('picks the lowest tier above that covers the count', () => {
-    expect(tierForDevices(2, 'FREE')).toBe('STARTER');
-    expect(tierForDevices(3, 'FREE')).toBe('STARTER');
-    expect(tierForDevices(4, 'FREE')).toBe('GROWTH');
-    expect(tierForDevices(9, 'STARTER')).toBe('GROWTH');
+describe('removed: device tier grants (decision 2026-10-24)', () => {
+  it('the module no longer offers tierForDevices', async () => {
+    const mod = await import('./grandfather-v3');
+    expect(mod).not.toHaveProperty('tierForDevices');
   });
 });
 
@@ -213,8 +210,8 @@ describe('planBusiness: usage signals', () => {
   });
 });
 
-describe('planBusiness: devices', () => {
-  it('2 devices on Free: tier:STARTER grandfather, plus a row per feature in use (named in the notice)', () => {
+describe('planBusiness: devices (report only, decision 2026-10-24)', () => {
+  it('2 devices on Free: no tier grant, reported as over the limit; features in use still get rows', () => {
     const p = planBusiness(
       snap({
         signals: { activeDevices: 2, onlineOrdering: true, reviews: true },
@@ -222,12 +219,6 @@ describe('planBusiness: devices', () => {
       opts(),
     );
     expect(p.grants).toEqual([
-      {
-        slug: 'tier:STARTER',
-        source: 'grandfather',
-        expiresAt: IN_90,
-        because: 'devices:2',
-      },
       {
         slug: 'online-ordering',
         source: 'grandfather',
@@ -241,27 +232,81 @@ describe('planBusiness: devices', () => {
         because: 'reviews',
       },
     ]);
+    expect(p.grants.some((g) => g.slug.startsWith('tier:'))).toBe(false);
+    expect(p.devicesOverLimit).toEqual({ used: 2, limit: 1 });
     expect(p.skipped).toEqual([]);
   });
 
-  it('5 devices on Starter: tier:GROWTH', () => {
+  it('5 devices on Starter: no grant, over the limit of 3', () => {
     const p = planBusiness(
       snap({ baseTier: 'STARTER', signals: { activeDevices: 5 } }),
       opts(),
     );
-    expect(p.grants.map((g) => g.slug)).toEqual(['tier:GROWTH']);
+    expect(p.grants).toEqual([]);
+    expect(p.devicesOverLimit).toEqual({ used: 5, limit: 3 });
   });
 
-  it('within the limit: nothing', () => {
-    expect(
-      planBusiness(snap({ signals: { activeDevices: 1 } }), opts()).grants,
-    ).toEqual([]);
-    expect(
-      planBusiness(
-        snap({ baseTier: 'STARTER', signals: { activeDevices: 3 } }),
-        opts(),
-      ).grants,
-    ).toEqual([]);
+  it('within the limit (or Growth and up): nothing to report', () => {
+    for (const s of [
+      snap({ signals: { activeDevices: 1 } }),
+      snap({ baseTier: 'STARTER', signals: { activeDevices: 3 } }),
+      snap({ baseTier: 'GROWTH', signals: { activeDevices: 40 } }),
+    ]) {
+      const p = planBusiness(s, opts());
+      expect(p.grants).toEqual([]);
+      expect(p.devicesOverLimit).toBeNull();
+    }
+  });
+
+  it("a comp's tier covers the devices it allows", () => {
+    const p = planBusiness(
+      snap({ signals: { activeDevices: 6 } }),
+      opts(['biz-1']),
+    );
+    expect(p.devicesOverLimit).toBeNull();
+  });
+});
+
+describe('planBusiness: trials (decision 2026-10-24)', () => {
+  it('a trial gets no grandfather grant: the trial ending is when it picks a plan', () => {
+    const p = planBusiness(
+      snap({
+        trial: true,
+        signals: {
+          onlineOrdering: true,
+          reviews: true,
+          guestTheme: true,
+          recentClockIns: true,
+          activeDevices: 2,
+        },
+      }),
+      opts(),
+    );
+    expect(p.grants).toEqual([]);
+    expect(p.skipped).toEqual(
+      expect.arrayContaining([
+        { slug: 'online-ordering', reason: 'trial' },
+        { slug: 'reviews', reason: 'trial' },
+        { slug: 'guest-page-themes', reason: 'trial' },
+        { slug: 'attendance', reason: 'trial' },
+      ]),
+    );
+    // Over-limit devices are still reported.
+    expect(p.devicesOverLimit).toEqual({ used: 2, limit: 1 });
+    // The channel toggles still go on, so an upgrade lights them up.
+    expect(p.enable).toEqual(
+      expect.arrayContaining(['online-ordering', 'reviews']),
+    );
+  });
+
+  it('an operator comp still applies to a business on a trial', () => {
+    const p = planBusiness(
+      snap({ trial: true, signals: { reviews: true } }),
+      opts(['biz-1']),
+    );
+    expect(p.grants.map((g) => `${g.slug}|${g.source}`)).toEqual([
+      'tier:PRO|comp',
+    ]);
   });
 });
 
@@ -288,6 +333,7 @@ describe('planBusiness: comp precedence', () => {
       },
     ]);
     expect(p.skipped.every((s) => s.reason === 'covered')).toBe(true);
+    expect(p.devicesOverLimit).toBeNull();
   });
 
   it('only the listed businesses are comped', () => {
@@ -303,10 +349,9 @@ describe('planBusiness: idempotency', () => {
   it('an existing row (even ended) for (slug, source) is never inserted again', () => {
     const p = planBusiness(
       snap({
-        signals: { reviews: true, activeDevices: 2 },
+        signals: { reviews: true },
         grantRows: [
           { slug: 'reviews', source: 'grandfather' },
-          { slug: 'tier:STARTER', source: 'grandfather' },
           { slug: 'tier:PRO', source: 'comp' },
         ],
       }),
@@ -316,7 +361,6 @@ describe('planBusiness: idempotency', () => {
     expect(p.skipped).toEqual(
       expect.arrayContaining([
         { slug: 'tier:PRO', reason: 'exists' },
-        { slug: 'tier:STARTER', reason: 'exists' },
         { slug: 'reviews', reason: 'exists' },
       ]),
     );
@@ -595,7 +639,25 @@ describe('runGrandfather', () => {
     expect(after).toHaveBeenCalledTimes(1);
   });
 
-  it('a trial is judged against Free (it ends on Free)', async () => {
+  it('dry run lists businesses over the device limit (report only, no grant)', async () => {
+    const { prisma, tx } = fakeDb();
+    tx.device.groupBy.mockResolvedValue([
+      { restaurantId: 'biz-1', _count: { _all: 3 } },
+    ]);
+    const r = await runGrandfather(prisma, {
+      apply: false,
+      compIds: [],
+      now: NOW,
+    });
+    expect(r.devicesOverLimit).toEqual([
+      { businessId: 'biz-1', used: 3, limit: 1 },
+    ]);
+    expect(Object.keys(r.grantCounts).some((k) => k.startsWith('tier:'))).toBe(
+      false,
+    );
+  });
+
+  it('a trial gets no grandfather grants (decision 2026-10-24)', async () => {
     const { prisma, tx } = fakeDb();
     tx.subscription.findMany.mockResolvedValue([
       {
@@ -621,6 +683,9 @@ describe('runGrandfather', () => {
       now: NOW,
     });
     expect(r.perBusiness[0].baseTier).toBe('FREE');
-    expect(r.grantCounts['reviews|grandfather']).toBe(1);
+    expect(r.grantCounts).toEqual({});
+    expect(r.perBusiness[0].skipped).toEqual(
+      expect.arrayContaining([{ slug: 'reviews', reason: 'trial' }]),
+    );
   });
 });

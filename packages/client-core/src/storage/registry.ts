@@ -117,6 +117,22 @@ export const STORAGE_KEYS = {
     maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   },
   /**
+   * Pricing v3 P3 follow-up (decision 2026-10-24): the owner hid the
+   * grandfather / comp grant notice in the tenant shell. One key per
+   * business, grant end and milestone (`<businessId>|<source>|<end>|<stage>`),
+   * newest last, at most 20: hiding it in the 30-day window lasts until the
+   * 7-day mark, which shows once more, and the last day shows again. Ids and
+   * dates only; 120 days.
+   */
+  grantBannerDismissed: {
+    name: 'grant-banner-dismissed',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 120 * 24 * 60 * 60 * 1000,
+  },
+  /**
    * CX7: the guest's "Deliver to" spot, one per slug: the map pin and the
    * address lines they typed (their own address, on their own device), so
    * the menu, cart and checkout agree and a reload keeps it. Cleared on

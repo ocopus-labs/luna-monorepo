@@ -1,7 +1,7 @@
 import { billingBanner, type BillingBanner, type BusinessContext } from '@ocopus/client-core';
 import { OWNER_ROLES, getRoleDisplayName, type UserRole } from '@ocopus/domain/browser';
 import { tenantBase } from './paths';
-import { grantBanner } from '$lib/billing/grant-banner';
+import { grantBannerView } from '$lib/billing/grant-banner';
 
 /**
  * Shell facts derived from the business context on the server, so the browser
@@ -13,6 +13,13 @@ export interface PlanBanner {
   readonly banner: BillingBanner;
   /** The business's billing page, for whoever may act on it; null = text only. */
   readonly href: string | null;
+  /**
+   * Set only for the grant notice (pricing v3 P3, decision 2026-10-24): the
+   * owner may hide it; the key is per business and milestone, so it comes
+   * back once at 7 days before the end and again on the last day. Billing
+   * states are never dismissible.
+   */
+  readonly dismissKey?: string | null;
 }
 
 export function roleLabel(role: string): string {
@@ -38,14 +45,18 @@ export function planBadge(ctx: BusinessContext): string | null {
 export function planBanner(ctx: BusinessContext, now: Date = new Date()): PlanBanner | null {
   // Pricing v3 P3: the grandfather / comp grant notice is the owners' alone,
   // and any billing state outranks it.
-  const banner =
-    billingBanner(ctx.billing, now) ??
-    (isOwner(ctx.role) ? grantBanner(ctx.billing, ctx.business.type, now) : null);
+  const billing = billingBanner(ctx.billing, now);
+  const grant =
+    !billing && isOwner(ctx.role)
+      ? grantBannerView(ctx.billing, ctx.business.type, ctx.business.id, now)
+      : null;
+  const banner = billing ?? grant?.banner ?? null;
   if (!banner) return null;
   return {
     banner,
     href: isOwner(ctx.role)
       ? `${tenantBase(ctx.business.type, ctx.business.slug)}/settings/billing`
       : null,
+    dismissKey: grant?.dismissKey ?? null,
   };
 }
