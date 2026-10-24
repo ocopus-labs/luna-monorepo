@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 866,
+  "routeCount": 868,
   "routes": [
     {
       "method": "GET",
