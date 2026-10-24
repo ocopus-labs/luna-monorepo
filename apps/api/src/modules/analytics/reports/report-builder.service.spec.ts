@@ -17,6 +17,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
+import {
+  createCatalogTables,
+  seedCatalog,
+} from '../../../../test/helpers/pglite-catalog';
 import type { Prisma } from '@prisma/client';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { salesFigures } from 'src/lib/reporting';
@@ -113,13 +117,9 @@ beforeAll(async () => {
       settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}', verification text);
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
-      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
-  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
-    R,
-    JSON.stringify({ categories: [{ id: 'cat-main', name: 'Mains' }] }),
-  ]);
+  await createCatalogTables(db);
+  await seedCatalog(db, R, { categories: [{ id: 'cat-main', name: 'Mains' }] });
   // A split bill: ₹300 cash + ₹700 card.
   await order('split', '2026-10-03 13:00', 1000, {
     staff: 'u-asha',

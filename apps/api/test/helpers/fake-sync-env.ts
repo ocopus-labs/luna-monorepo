@@ -28,6 +28,11 @@ import { SyncService } from 'src/modules/sync/sync.service';
 import { priceBookOf } from 'src/lib/sync/price-book';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import { createFakeMoneyDb, type FakeMoneyDb } from './fake-money-db';
+import {
+  isCatalogRead,
+  scopedBusinessId,
+  staleCatalogRow,
+} from './fake-catalog-raw';
 
 type Row = Record<string, any>;
 
@@ -480,7 +485,19 @@ export function createSyncEnv(
     }
     return origExec(first, ...values);
   };
-  client.$queryRaw = () => Promise.resolve([{ xmin: '100' }]);
+  // CAT-6: a catalog read statement (stock consumption's pricing menu)
+  // answers from the env's menu as the reader answers stale rows (the
+  // compat copy); anything else is the xmin probe.
+  client.$queryRaw = (q: unknown) =>
+    Promise.resolve(
+      isCatalogRead(q)
+        ? staleCatalogRow(
+            scopedBusinessId(q) === BIZ
+              ? { categories: clone(menu), revision: menu.revision }
+              : null,
+          )
+        : [{ xmin: '100' }],
+    );
 
   const origOrderCreate = client.order.create;
   void origOrderCreate;
@@ -560,7 +577,6 @@ export function createSyncEnv(
   client.table.findFirst = ({ where }: { where: Row }) =>
     Promise.resolve(clone(db.tables.find((t) => matchWhere(t, where)) ?? null));
   client.customer = { findFirst: jest.fn().mockResolvedValue(null) };
-  client.menuItem = { findFirst: jest.fn().mockResolvedValue(null) };
   client.orderItem = { createMany: jest.fn().mockResolvedValue({ count: 0 }) };
   client.outboxEvent = { create: jest.fn().mockResolvedValue({}) };
   client.staffCommission = { createMany: jest.fn() };
@@ -599,8 +615,7 @@ export function createSyncEnv(
       return Promise.resolve(
         clone(
           side.menuRevisions.find(
-            (r) =>
-              r.businessId === k.businessId && r.revision === k.revision,
+            (r) => r.businessId === k.businessId && r.revision === k.revision,
           ) ?? null,
         ),
       );
@@ -640,8 +655,7 @@ export function createSyncEnv(
       return Promise.resolve(
         clone(
           side.syncCommands.find(
-            (r) =>
-              r.businessId === k.businessId && r.commandId === k.commandId,
+            (r) => r.businessId === k.businessId && r.commandId === k.commandId,
           ) ?? null,
         ),
       );
@@ -658,8 +672,7 @@ export function createSyncEnv(
       if (
         side.syncCommands.some(
           (r) =>
-            r.businessId === data.businessId &&
-            r.commandId === data.commandId,
+            r.businessId === data.businessId && r.commandId === data.commandId,
         )
       ) {
         throw unique('(business_id, command_id)');

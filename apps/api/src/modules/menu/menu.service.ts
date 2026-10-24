@@ -213,13 +213,22 @@ export class MenuService {
    * create the head inside their own transaction).
    */
   private async getOrCreateMenuRecord(businessId: string) {
+    // The head's numbers only: never the compat copy (CAT-6).
+    const select = {
+      id: true,
+      menuVersion: true,
+      revision: true,
+      lastPublished: true,
+    } as const;
     let menuRecord = await this.prisma.menuItem.findFirst({
       where: { businessId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select,
     });
 
     if (!menuRecord) {
       menuRecord = await this.prisma.menuItem.create({
+        select,
         data: {
           businessId,
           categories: {

@@ -773,6 +773,8 @@ export class OrderService {
     staffId: string | null,
     removed: readonly OrderItem[] = [],
     knownFlags?: InventoryFlags,
+    /** CAT-6: the lines' pricing menu items, already read in this request. */
+    knownMenuItems?: MenuResponse['items'],
   ): Promise<CatalogStockStateChange[]> {
     const result = await this.orderConsumption.reconcile(
       tx,
@@ -781,6 +783,7 @@ export class OrderService {
       { userId: staffId, name: null },
       removed as unknown as ConsumableLine[],
       knownFlags,
+      knownMenuItems,
     );
     return result.stockStates;
   }
@@ -2889,6 +2892,7 @@ export class OrderService {
       order = await this.createOrderTx({
         initialStatus,
         stock,
+        ...(!lenient && { stockMenuItems: menuForCategories.items }),
         tableSeat,
         seatTable: seatTable && !unseatable,
         ...(offline && { offline }),
@@ -3120,6 +3124,13 @@ export class OrderService {
     tableSeat?: { outcome?: TableSeatOutcome };
     /** Filled in with the availability changes the sale caused (BE-INV-08). */
     stock?: { states: CatalogStockStateChange[] };
+    /**
+     * CAT-6: the catalog items the lines were priced from (today's pricing
+     * menu), so stock consumption pins recipes without a catalog read inside
+     * the transaction. Absent for an offline replay priced from an older
+     * price book: consumption then reads today's items, as before.
+     */
+    stockMenuItems?: MenuResponse['items'];
     /** The business has the `tables` feature on. */
     seatTable?: boolean;
     /** `ready` when every line is ready to serve; else `active`. */
@@ -3466,6 +3477,7 @@ export class OrderService {
           staffId,
           [],
           p.inventory,
+          p.stockMenuItems,
         );
       }
 
@@ -4139,12 +4151,7 @@ export class OrderService {
       []) as OrderDiscount[];
     if (prev.coupon && !data.pricing.coupon) {
       data.discountsApplied = lines.filter((d) => !d.couponId);
-      await releaseCouponsForOrderTx(
-        tx,
-        order.businessId,
-        order.id,
-        'removed',
-      );
+      await releaseCouponsForOrderTx(tx, order.businessId, order.id, 'removed');
       data.auditTrail.push({
         action: 'order.coupon_dropped',
         performedBy: 'system',

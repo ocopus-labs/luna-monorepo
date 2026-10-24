@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { STANDARD_UNITS } from '@ocopus/domain';
+import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
 
 /** Days of recipe usage a reorder suggestion averages over. */
 const USAGE_WINDOW_DAYS = 14;
@@ -301,10 +302,12 @@ export class PredictionService {
         },
         _sum: { qtyBase: true },
       }),
-      this.prisma.menuItem.findFirst({
-        where: { businessId },
-        orderBy: { createdAt: 'asc' },
-        select: { categories: true },
+      // The dishes' names: their live catalog items (CAT-6), one statement.
+      readCatalogItems(this.prisma, businessId, {
+        ids: lines.flatMap((l) =>
+          l.recipe.menuItemId ? [l.recipe.menuItemId] : [],
+        ),
+        source: catalogReadSource(),
       }),
     ]);
     const used = new Map(
@@ -314,13 +317,9 @@ export class PredictionService {
       ]),
     );
     const menuNames = new Map<string, string>(
-      (
-        ((
-          menu?.categories as {
-            items?: Array<{ id?: string; name?: string }>;
-          } | null
-        )?.items ?? []) as Array<{ id?: string; name?: string }>
-      ).flatMap((mi) => (mi.id && mi.name ? [[mi.id, mi.name] as const] : [])),
+      menu.items.flatMap((mi) =>
+        mi.id && mi.name ? [[mi.id, mi.name] as const] : [],
+      ),
     );
     const dishesOf = new Map<string, Set<string>>();
     for (const l of lines) {

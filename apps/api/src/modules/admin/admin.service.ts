@@ -43,6 +43,7 @@ import {
 } from 'src/modules/subscription';
 import { decryptField } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { catalogReadSource, countCatalogItems } from 'src/modules/catalog';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { invalidateBusinessAccess, invalidateUserAccess } from 'src/lib/common';
@@ -500,7 +501,6 @@ export class AdminService {
             orders: true,
             payments: true,
             tables: true,
-            menuItems: true,
             inventoryItems: true,
             expenses: true,
             businessUsers: true,
@@ -513,7 +513,7 @@ export class AdminService {
       return null;
     }
 
-    const [recentOrders, revenue] = await Promise.all([
+    const [recentOrders, revenue, menuItems] = await Promise.all([
       this.prisma.order.findMany({
         where: { businessId: id },
         orderBy: { createdAt: 'desc' },
@@ -533,6 +533,9 @@ export class AdminService {
         where: { businessId: id, status: 'completed', deletedAt: null },
         _sum: { amount: true },
       }),
+      // "Menu items": the live items of its catalog (CAT-6). `_count` of
+      // the `menuItems` relation counted catalog heads (one per business).
+      countCatalogItems(this.prisma, id, { source: catalogReadSource() }),
     ]);
 
     await this.audit(this.prisma, ctx, {
@@ -547,6 +550,7 @@ export class AdminService {
     );
     return {
       ...business,
+      _count: { ...business._count, menuItems },
       businessUsers: business.businessUsers.map((m) => ({
         ...m,
         user: m.user
@@ -1603,9 +1607,7 @@ export class AdminService {
           ...r,
           // deprecated wire name until FND-3 (AdminWebhookRowDto)
           restaurantId: r.businessId,
-          businessName: r.businessId
-            ? (names.get(r.businessId) ?? null)
-            : null,
+          businessName: r.businessId ? (names.get(r.businessId) ?? null) : null,
         })),
         total,
         p,
@@ -3321,9 +3323,7 @@ export class AdminService {
         id: `wh:${w.id}`,
         label: `${w.eventType} ${w.status === 'failed' ? 'failed' : 'needs attention'}`,
         businessId: w.businessId,
-        businessName: w.businessId
-          ? (names.get(w.businessId) ?? null)
-          : null,
+        businessName: w.businessId ? (names.get(w.businessId) ?? null) : null,
         at: w.createdAt,
         targetId: w.id,
       })),
@@ -3332,9 +3332,7 @@ export class AdminService {
         id: `drift:${d.id}`,
         label: `Dodo disagrees: ${DRIFT_LABEL[d.field] ?? d.field}`,
         businessId: d.businessId,
-        businessName: d.businessId
-          ? (names.get(d.businessId) ?? null)
-          : null,
+        businessName: d.businessId ? (names.get(d.businessId) ?? null) : null,
         at: d.lastSeenAt,
         targetId: d.subscriptionId ?? d.id,
       })),

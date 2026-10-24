@@ -15,6 +15,11 @@ import {
   type StockSnapshot,
 } from 'src/lib/inventory';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
+import {
+  PRICING_COMBO_DEPTH,
+  catalogReadSource,
+  readPricingMenu,
+} from 'src/modules/catalog';
 import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import { loadCatalogRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
@@ -23,7 +28,7 @@ import {
   type SellableLine,
   type SellableMenuItem,
 } from './stock-availability.service';
-import type { AvailabilityChannel } from '@ocopus/domain';
+import { MAX_RECIPE_DEPTH, type AvailabilityChannel } from '@ocopus/domain';
 
 /** The fields of an order line (OrderItem JSON) consumption reads/writes. */
 export interface ConsumableLine {
@@ -47,6 +52,29 @@ export interface ReconcileResult {
   posted: number;
   /** Availability changes to emit after commit. */
   stockStates: CatalogStockStateChange[];
+}
+
+/**
+ * `map` holds every item the recipe walk below can visit from these lines:
+ * the lines' items and their combo components down to the walk's depth
+ * (`MAX_RECIPE_DEPTH`). A set read shallower (or missing a part, e.g. an
+ * archived component) is not trusted; the caller reads the lines instead.
+ */
+function coversWalk(
+  map: ReadonlyMap<string, ConsumptionMenuItem>,
+  lineItemIds: readonly string[],
+): boolean {
+  const seen = new Set<string>();
+  const covered = (id: string, depth: number): boolean => {
+    if (seen.has(id) || depth > MAX_RECIPE_DEPTH) return true;
+    seen.add(id);
+    const mi = map.get(id);
+    if (!mi) return false;
+    return (mi.comboComponents ?? []).every((c) =>
+      covered(c.menuItemId, depth + 1),
+    );
+  };
+  return lineItemIds.every((id) => covered(id, 0));
 }
 
 const NOTHING: ReconcileResult = { snapshotted: 0, posted: 0, stockStates: [] };
@@ -78,6 +106,36 @@ export class OrderConsumptionService {
   }
 
   /**
+   * The catalog items lines to pin need: `known` when it covers every line
+   * (CAT-6, no statement), else the lines' pricing menu from the catalog
+   * rows (their items and combo components, `PRICING_COMBO_DEPTH` deep:
+   * deeper than the walk below; one statement; the compat copy with stale
+   * rows or `CATALOG_READS=json`). Deleted (archived) and hidden items are
+   * absent either way, as they were from the copy.
+   */
+  private static async menuItemsFor(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    lineItemIds: readonly string[],
+    known?: readonly ConsumptionMenuItem[],
+  ): Promise<Map<string, ConsumptionMenuItem>> {
+    if (known) {
+      const map = new Map(known.map((mi) => [mi.id, mi]));
+      if (coversWalk(map, lineItemIds)) return map;
+    }
+    const menu = await readPricingMenu(
+      tx,
+      businessId,
+      lineItemIds,
+      PRICING_COMBO_DEPTH,
+      { source: catalogReadSource() },
+    );
+    return new Map(
+      (menu.items as unknown as ConsumptionMenuItem[]).map((mi) => [mi.id, mi]),
+    );
+  }
+
+  /**
    * `removed`: lines deleted from the order by this write (their consumption
    * is reversed, or turned into waste when they had been started).
    */
@@ -92,6 +150,14 @@ export class OrderConsumptionService {
      * request (perf PR 2: the order create reads the restaurant once).
      */
     knownFlags?: InventoryFlags,
+    /**
+     * CAT-6: the catalog items the caller already read for these lines in
+     * the same request (the order create's pricing menu: the lines' items
+     * and their combo components), so pinning needs no catalog read inside
+     * the transaction. Used only when it holds every line to pin; else the
+     * lines' pricing menu is read here (one statement, as before).
+     */
+    knownMenuItems?: readonly ConsumptionMenuItem[],
   ): Promise<ReconcileResult> {
     const flags = knownFlags ?? (await loadInventoryFlags(tx, businessId));
     const order = await tx.order.findFirst({
@@ -126,16 +192,11 @@ export class OrderConsumptionService {
         (l) => !l.stock && l.status !== 'cancelled' && l.menuItemId,
       );
       if (toPin.length) {
-        const menu = await tx.menuItem.findFirst({
-          where: { businessId },
-          orderBy: { createdAt: 'asc' },
-          select: { categories: true },
-        });
-        const menuItems = new Map<string, ConsumptionMenuItem>(
-          (
-            ((menu?.categories as { items?: ConsumptionMenuItem[] } | null)
-              ?.items ?? []) as ConsumptionMenuItem[]
-          ).map((mi) => [mi.id, mi]),
+        const menuItems = await OrderConsumptionService.menuItemsFor(
+          tx,
+          businessId,
+          toPin.map((l) => l.menuItemId),
+          knownMenuItems,
         );
         // Combo components are recipe owners too.
         const ids = new Set<string>();

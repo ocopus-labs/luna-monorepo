@@ -1,8 +1,13 @@
 import { Prisma } from '@prisma/client';
+import {
+  isCatalogRead,
+  scopedBusinessId,
+  staleCatalogRow,
+} from './fake-catalog-raw';
 
 /**
  * An in-memory stand-in for the slice of Prisma the stock path uses
- * (inventory items, the ledger, recipes, orders, the menu blob, business
+ * (inventory items, the ledger, recipes, orders, the menu (catalog reads), business
  * settings). It applies the ledger's atomic UPDATE by reading the constant
  * parameter row the SQL puts first (id, restaurant, qty, cost, floor,
  * keep_last), with Decimal arithmetic, so specs assert on the resulting stock
@@ -72,7 +77,8 @@ function cmp(a: unknown, b: unknown): number | null {
 
 function same(a: unknown, b: unknown): boolean {
   if (b === null) return a == null;
-  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (a instanceof Date && b instanceof Date)
+    return a.getTime() === b.getTime();
   if (a instanceof Prisma.Decimal || b instanceof Prisma.Decimal) {
     return cmp(a, b) === 0;
   }
@@ -95,14 +101,21 @@ export function matches(
       !(v instanceof Prisma.Decimal)
     ) {
       if ('in' in v) return (v.in as unknown[]).some((x) => same(row[k], x));
-      if ('notIn' in v) return !(v.notIn as unknown[]).some((x) => same(row[k], x));
+      if ('notIn' in v)
+        return !(v.notIn as unknown[]).some((x) => same(row[k], x));
       const ops = RANGE_OPS.filter((op) => op in v);
       if ('not' in v || ops.length) {
         if ('not' in v && same(row[k], v.not)) return false;
         return ops.every((op) => {
           const c = cmp(row[k], v[op]);
           if (c === null) return false;
-          return op === 'gt' ? c > 0 : op === 'gte' ? c >= 0 : op === 'lt' ? c < 0 : c <= 0;
+          return op === 'gt'
+            ? c > 0
+            : op === 'gte'
+              ? c >= 0
+              : op === 'lt'
+                ? c < 0
+                : c <= 0;
         });
       }
       // Relation filters and string ops (contains, …) are not modelled.
@@ -289,6 +302,15 @@ export function createFakeStockDb(seed: {
   };
 
   const queryRaw = async (first: any, ...rest: any[]) => {
+    // CAT-6: a catalog read statement (consumption's pricing menu, the
+    // recipe screens) answers from `menus` as the reader answers stale rows:
+    // the compat copy. The rows path: catalog-analytics-reads e2e.
+    if (isCatalogRead(first)) {
+      const businessId = scopedBusinessId(first);
+      return staleCatalogRow(
+        menus.find((m) => m.businessId === businessId) ?? null,
+      );
+    }
     const strings: readonly string[] = Array.isArray(first)
       ? first
       : first.strings;
@@ -423,12 +445,6 @@ export function createFakeStockDb(seed: {
         if (o) Object.assign(o, JSON.parse(JSON.stringify(data)));
         return { count: o ? 1 : 0 };
       }),
-    },
-    menuItem: {
-      findFirst: jest.fn(
-        async ({ where }: any) =>
-          menus.find((m) => m.businessId === where.businessId) ?? null,
-      ),
     },
     recipe: {
       findMany: jest.fn(async ({ where }: any) =>
@@ -566,14 +582,12 @@ export function createFakeStockDb(seed: {
     },
     businessUser: {
       count: jest.fn(
-        async ({ where }: any) =>
-          team.filter((m) => matches(m, where)).length,
+        async ({ where }: any) => team.filter((m) => matches(m, where)).length,
       ),
     },
     user: {
       findUnique: jest.fn(
-        async ({ where }: any) =>
-          users.find((u) => u.id === where.id) ?? null,
+        async ({ where }: any) => users.find((u) => u.id === where.id) ?? null,
       ),
     },
   };

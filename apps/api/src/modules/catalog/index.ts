@@ -23,7 +23,10 @@ export {
   CatalogReader,
   MenuCache,
   PRICING_COMBO_DEPTH,
+  catalogCategoryNamesSql,
+  catalogItemImagesSql,
   catalogReadSource,
+  countCatalogItems,
   emptyMenuResponse,
   guestMenu,
   guestMenuCache,
@@ -41,6 +44,7 @@ export {
   type ReadOptions,
 } from './catalog-reader';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
+export { seedCatalogMenu, type CatalogSeedOutcome } from './catalog-seed';
 export * from './catalog-shape';
 export * from './catalog-normalise';
 export * from './catalog-pricing-parity';

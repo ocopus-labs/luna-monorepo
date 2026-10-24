@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ForbiddenException, PayloadTooLargeException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
+import { createCatalogTables } from '../../../../test/helpers/pglite-catalog';
 import { asRenamedByFnd1b } from '../../../../test/helpers/fnd1b-history';
 import type { Prisma } from '@prisma/client';
 import { FINANCE_EXPORT_MAX_ROWS, USER_ROLES } from '@ocopus/domain';
@@ -123,8 +124,6 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
-      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
   await db.exec(
     asRenamedByFnd1b(
@@ -138,6 +137,7 @@ beforeAll(async () => {
     ),
   );
   await db.query(`INSERT INTO businesses VALUES ($1, $2)`, [R, TZ]);
+  await createCatalogTables(db);
   const line = (name: string, total: number) => ({
     menuItemId: `mi-${name}`,
     name,

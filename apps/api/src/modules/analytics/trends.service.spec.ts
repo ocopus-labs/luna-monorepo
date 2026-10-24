@@ -20,6 +20,10 @@
  *     recomputes.
  */
 import { PGlite } from '@electric-sql/pglite';
+import {
+  createCatalogTables,
+  seedCatalog,
+} from '../../../test/helpers/pglite-catalog';
 import type { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import { buildGstReturn } from 'src/modules/tax/utils/gst-return';
@@ -155,16 +159,9 @@ beforeAll(async () => {
     CREATE TABLE stock_transactions (id text PRIMARY KEY, business_id text NOT NULL, kind text NOT NULL,
       qty_base numeric(14,3) NOT NULL DEFAULT 0, unit_cost_base numeric(14,6),
       value numeric(14,2), performed_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
-      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
-  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
-    R,
-    JSON.stringify({
-      categories: [{ id: 'cat-main', name: 'Mains' }],
-      items: [],
-    }),
-  ]);
+  await createCatalogTables(db);
+  await seedCatalog(db, R, { categories: [{ id: 'cat-main', name: 'Mains' }] });
 
   // October: GST-shaped bills across sources and staff, paisa rounding.
   const g1 = await order({

@@ -26,6 +26,10 @@ import {
   salesFiguresBy,
   type ReportingClient,
 } from './index';
+import {
+  createCatalogTables,
+  seedCatalog,
+} from '../../../test/helpers/pglite-catalog';
 
 const TZ = 'Asia/Kolkata';
 const R = 'r-1';
@@ -172,32 +176,37 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
-      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
-  // The real menu document shape ({categories, items, ...}); a second, older
-  // row and a repeated id must never multiply a category's sales (M1).
-  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
-    R,
-    JSON.stringify({
-      categories: [
-        { id: 'cat-main', name: 'Mains' },
-        { id: 'cat-main', name: 'Mains' },
-      ],
-      items: [
-        { id: 'mi-Dosa', name: 'Dosa', image: 'https://img.test/dosa.jpg' },
-        { id: 'mi-Lassi', name: 'Lassi', image: null },
-      ],
-    }),
-  ]);
+  // The catalog rows (CAT-6): categories and items keyed per catalog, so a
+  // repeated id can't exist and a second, newer head row (G5) is never read
+  // (M1: nothing multiplies a category's sales). A deleted item keeps its
+  // row (archived) but loses its photo, as it left the menu.
+  await createCatalogTables(db);
+  await seedCatalog(db, R, {
+    categories: [{ id: 'cat-main', name: 'Mains' }],
+    items: [
+      {
+        id: 'mi-Dosa',
+        name: 'Dosa',
+        categoryId: 'cat-main',
+        image: 'https://img.test/dosa.jpg',
+      },
+      { id: 'mi-Lassi', name: 'Lassi', categoryId: 'cat-main', image: null },
+      {
+        id: 'mi-Gone',
+        name: 'Gone',
+        categoryId: 'cat-main',
+        image: 'https://img.test/gone.jpg',
+        archived: true,
+      },
+    ],
+  });
   await db.query(
-    `INSERT INTO menu_items VALUES ('m0', $1, $2, now() - interval '1 day')`,
+    `INSERT INTO menu_items (id, business_id, categories, created_at)
+     VALUES ('m-newer', $1, $2, now() + interval '1 day')`,
     [
       R,
-      JSON.stringify({
-        categories: [{ id: 'cat-main', name: 'Old mains' }],
-        items: [],
-      }),
+      JSON.stringify({ categories: [{ id: 'cat-main', name: 'Old mains' }] }),
     ],
   );
 

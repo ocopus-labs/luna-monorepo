@@ -144,7 +144,7 @@ function seedBlob(): Json {
   );
   const nowAt = src.indexOf('const now = new Date().toISOString();');
   const start = src.indexOf('const categories = [', nowAt);
-  const end = src.indexOf('// Upsert the menu', start);
+  const end = src.indexOf('// End of the demo menu', start);
   if (nowAt < 0 || start < 0 || end < 0)
     throw new Error('seed menu block not found');
   let n = 0;

@@ -19,6 +19,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import {
+  createCatalogTables,
+  seedCatalog,
+} from '../../../test/helpers/pglite-catalog';
 import { asRenamedByFnd1b } from '../../../test/helpers/fnd1b-history';
 import type { Prisma } from '@prisma/client';
 import { buildGstReturn } from 'src/modules/tax/utils/gst-return';
@@ -204,8 +208,6 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
-      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
   // The real migration, so the spec breaks if the table shapes drift.
   await db.exec(
@@ -223,13 +225,8 @@ beforeAll(async () => {
     `INSERT INTO businesses VALUES ($1, $2), ($3, $2), ('r-bad', 'Not/AZone')`,
     [R, TZ, OTHER],
   );
-  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
-    R,
-    JSON.stringify({
-      categories: [{ id: 'cat-main', name: 'Mains' }],
-      items: [],
-    }),
-  ]);
+  await createCatalogTables(db);
+  await seedCatalog(db, R, { categories: [{ id: 'cat-main', name: 'Mains' }] });
 
   // §3 worked set: sale ₹1,000 on 4 Oct, refund ₹300 on 5 Oct, an unpaid
   // open order, a cancelled order and a USD order.

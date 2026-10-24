@@ -1,4 +1,9 @@
 import { Prisma } from '@prisma/client';
+import {
+  catalogCategoryNamesSql,
+  catalogItemImagesSql,
+  catalogReadSource,
+} from 'src/modules/catalog';
 import type { ReportingClient } from './sales';
 import { money } from './sales';
 import {
@@ -151,9 +156,7 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
       FROM orders o
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
       WHERE (${Prisma.join(
-        windows.map(
-          (w) => Prisma.sql`(${invoiceWindowSql(q.businessId, w)})`,
-        ),
+        windows.map((w) => Prisma.sql`(${invoiceWindowSql(q.businessId, w)})`),
         ' OR ',
       )})
         AND o.currency = ${q.currency}
@@ -270,45 +273,23 @@ export async function itemSales(
 }
 
 /**
- * The business's current menu categories, one row per id (`id`, `name`):
- * read from the menu document's `categories` array (`menu_items.categories`
- * holds `{categories, items, …}`), deduplicated so a second menu row or a
- * repeated id can never multiply a sum it is joined to. Tenant-scoped.
+ * The business's current menu categories, one row per id (`id`, `name`; a
+ * hidden placeholder's name is NULL): keyed on the catalog rows
+ * (`catalog_categories`, CAT-6), so a sum it is joined to can never be
+ * multiplied. Tenant-scoped through the catalog scope. Stale rows (or
+ * `CATALOG_READS=json`) read the compat copy in the same statement.
  */
 export function menuCategoriesSql(businessId: string): Prisma.Sql {
-  return Prisma.sql`
-    SELECT DISTINCT ON (c->>'id') c->>'id' AS id, c->>'name' AS name
-    FROM menu_items m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE
-        WHEN jsonb_typeof(m.categories->'categories') = 'array' THEN m.categories->'categories'
-        WHEN jsonb_typeof(m.categories) = 'array' THEN m.categories
-        ELSE '[]'::jsonb
-      END) c
-    WHERE m.business_id = ${businessId}
-      AND c->>'id' IS NOT NULL
-    ORDER BY c->>'id', m.updated_at DESC`;
+  return catalogCategoryNamesSql(businessId, { source: catalogReadSource() });
 }
 
 /**
- * The business's current menu item photos, one row per item id (`id`,
- * `image`), from the menu document's `items` array; items without a photo
- * are left out. Tenant-scoped, deduplicated like `menuCategoriesSql`.
+ * The business's current menu item photos, one row per live item id
+ * (`id`, `image`); items without a photo, and deleted ones, are left out.
+ * From `catalog_items` (CAT-6), tenant-scoped like `menuCategoriesSql`.
  */
 export function menuItemImagesSql(businessId: string): Prisma.Sql {
-  return Prisma.sql`
-    SELECT DISTINCT ON (it->>'id') it->>'id' AS id, it->>'image' AS image
-    FROM menu_items m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE
-        WHEN jsonb_typeof(m.categories->'items') = 'array' THEN m.categories->'items'
-        ELSE '[]'::jsonb
-      END) it
-    WHERE m.business_id = ${businessId}
-      AND it->>'id' IS NOT NULL
-      AND jsonb_typeof(it->'image') = 'string'
-      AND it->>'image' <> ''
-    ORDER BY it->>'id', m.updated_at DESC`;
+  return catalogItemImagesSql(businessId, { source: catalogReadSource() });
 }
 
 /** Category id → current name, for labelling rows that carry a stamped id. */

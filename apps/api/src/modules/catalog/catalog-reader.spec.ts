@@ -2,7 +2,10 @@ import { Prisma } from '@prisma/client';
 import {
   CatalogReader,
   MenuCache,
+  catalogCategoryNamesSql,
+  catalogItemImagesSql,
   catalogReadSource,
+  countCatalogItems,
   emptyMenuResponse,
   readCategories,
   readItemByCode,
@@ -309,5 +312,48 @@ describe('CatalogReader.menu keeps businesses apart', () => {
       expect((await reader.menu('biz-a')).items).toHaveLength(2);
       expect((await reader.menu('biz-b')).items).toHaveLength(0);
     }
+  });
+});
+
+describe('CAT-6 reporting fragments and the admin count', () => {
+  const text = (q: Prisma.Sql) => q.text.replace(/\s+/g, ' ');
+
+  it('category names and item photos are scoped statements over the own catalog, keyed (no DISTINCT ON on the rows)', () => {
+    for (const q of [catalogCategoryNamesSql(BIZ), catalogItemImagesSql(BIZ)]) {
+      expect(isCatalogScoped(q, BIZ)).toBe(true);
+      expect(isCatalogScoped(q, 'biz-2')).toBe(false);
+      const t = text(q);
+      const at = t.search(/FROM catalog_(categories|items) t /);
+      const rows = t.slice(at, t.indexOf('UNION ALL', at));
+      expect(rows).toMatch(
+        /JOIN catalog_scope s ON s\.id = t\.catalog_id AND s\.id = \(SELECT oc\.id FROM catalogs oc WHERE oc\.business_id = \$\d+\)/,
+      );
+      expect(rows).not.toMatch(/DISTINCT ON/);
+      // The rows branch only while the head says they are current.
+      expect(rows).toMatch(
+        /WHERE EXISTS \(SELECT 1 FROM catalog_rhead WHERE NOT stale\)/,
+      );
+      // Every bound value is the business (no other tenant can be named).
+      expect(new Set(q.values)).toEqual(new Set([BIZ]));
+    }
+    expect(text(catalogItemImagesSql(BIZ))).toMatch(/t\.archived_at IS NULL/);
+  });
+
+  it('the kill switch marks the rows stale in the same statement', () => {
+    expect(text(catalogCategoryNamesSql(BIZ, { source: 'json' }))).toMatch(
+      /TRUE AS stale/,
+    );
+    expect(text(catalogCategoryNamesSql(BIZ))).not.toMatch(/TRUE AS stale/);
+  });
+
+  it('countCatalogItems: one scoped statement, live items only', async () => {
+    const db = { $queryRaw: jest.fn().mockResolvedValue([{ n: 7 }]) };
+    expect(await countCatalogItems(db as never, BIZ)).toBe(7);
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+    const q = db.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+    expect(isCatalogScoped(q, BIZ)).toBe(true);
+    expect(text(q)).toMatch(/t\.archived_at IS NULL/);
+    db.$queryRaw.mockResolvedValue([]);
+    expect(await countCatalogItems(db as never, BIZ)).toBe(0);
   });
 });

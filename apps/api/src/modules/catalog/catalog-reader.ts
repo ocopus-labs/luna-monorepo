@@ -122,13 +122,17 @@ const STAMP = Prisma.sql`concat_ws('|', h.id, h.revision, h.rows_revision, h.cat
  * it stale unconditionally, so the statement returns the compat copy and
  * never touches the rows: the pre-CAT-5 read, at the same statement count.
  */
-function headCte(businessId: string, compatCopy = false): Prisma.Sql {
-  const stale = compatCopy
+function staleSql(businessId: string, compatCopy: boolean): Prisma.Sql {
+  return compatCopy
     ? Prisma.sql`TRUE`
     : Prisma.sql`(h.catalog_id IS NULL
              OR h.rows_revision IS DISTINCT FROM h.revision
              OR NOT EXISTS (SELECT 1 FROM catalogs c
                              WHERE c.id = h.catalog_id AND c.business_id = ${businessId}))`;
+}
+
+function headCte(businessId: string, compatCopy = false): Prisma.Sql {
+  const stale = staleSql(businessId, compatCopy);
   return Prisma.sql`catalog_head AS (
     SELECT h.revision, h.menu_version::text AS "menuVersion",
            to_char(h.last_published, ${Prisma.raw(ISO)}) AS "lastPublished",
@@ -352,8 +356,9 @@ export interface ReadOptions {
 
 /** `GET …/menu` from rows: one statement. */
 export async function readMenu(
-  db: RawDb,
+  db: Pick<RawDb, '$queryRaw'>,
   businessId: string,
+  opts: ReadOptions = {},
 ): Promise<MenuResponse> {
   const selects = rowSelects({
     scope: 'catalog_scope',
@@ -368,7 +373,7 @@ export async function readMenu(
       Prisma.sql`SELECT ${HEAD_COLUMNS},
         CASE WHEN ${FRESH} THEN ${rowsJsonSql(selects, keys)} END AS rows,
         CASE WHEN ${FRESH} THEN ${overridesJson(businessId)} END AS overrides`,
-      [headCte(businessId)],
+      [headCte(businessId, opts.source === 'json')],
     ),
   );
   const read = interpret(row);
@@ -389,7 +394,7 @@ export async function readMenu(
  * with stale rows it is the whole compat copy.
  */
 export async function readPricingMenu(
-  db: RawDb,
+  db: Pick<RawDb, '$queryRaw'>,
   businessId: string,
   itemIds: readonly string[],
   depth = PRICING_COMBO_DEPTH,
@@ -703,6 +708,115 @@ export async function readCatalogItems(
   if (read.kind === 'none') return emptyMenuResponse();
   if (read.kind === 'json') return fromJson(read);
   return assembleMenu(read.rows, read.overrides);
+}
+
+// ── Reporting, inventory and admin reads (CAT-6) ────────────────────────
+
+/**
+ * `catalog_rhead`: the business's head row (oldest, as every read picks it)
+ * and whether its rows are stale, without the compat copy (the JSON branch
+ * re-reads it by id only when it is needed).
+ */
+function reportHeadCte(businessId: string, compatCopy: boolean): Prisma.Sql {
+  return Prisma.sql`catalog_rhead AS (
+    SELECT h.id, ${staleSql(businessId, compatCopy)} AS stale
+      FROM menu_items h
+     WHERE h.business_id = ${businessId}
+     ORDER BY h.created_at ASC, h.id ASC
+     LIMIT 1
+  )`;
+}
+
+/** The compat copy's `key` array (`categories` / `items`), when stale. */
+function compatArraySql(key: 'categories' | 'items'): Prisma.Sql {
+  const k = Prisma.raw(`'${key}'`);
+  return Prisma.sql`catalog_rhead r JOIN menu_items m ON m.id = r.id
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(m.categories->${k}) = 'array' THEN m.categories->${k}
+           ELSE '[]'::jsonb END) e
+   WHERE r.stale AND e->>'id' IS NOT NULL`;
+}
+
+/**
+ * The business's categories as `(id, name)` rows, one per id (CAT-6:
+ * reporting labels a line's stamped `categoryId` with it), as a complete
+ * scoped statement usable as a CTE body (`cats AS (${…})`). From the own
+ * catalog's `catalog_categories` keyed on `(catalog_id, id)`: no
+ * `DISTINCT ON`. A hidden placeholder (a dangling `categoryId`, CAT-2 G3)
+ * has an empty name, which callers treat as "no category", exactly as the
+ * copy, which doesn't list it at all. Stale rows or `source: 'json'` read
+ * the compat copy's `categories` array in the same statement.
+ */
+export function catalogCategoryNamesSql(
+  businessId: string,
+  opts: ReadOptions = {},
+): Prisma.Sql {
+  return withCatalogScope(
+    businessId,
+    Prisma.sql`SELECT t.id, NULLIF(t.name, '') AS name
+        FROM catalog_categories t
+        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+       WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
+      UNION ALL
+      SELECT j.id, j.name FROM (
+        SELECT DISTINCT ON (e->>'id') e->>'id' AS id, e->>'name' AS name
+          FROM ${compatArraySql('categories')}
+         ORDER BY e->>'id') j`,
+    [reportHeadCte(businessId, opts.source === 'json')],
+  );
+}
+
+/**
+ * The live items' photos as `(id, image)` rows, items without one left
+ * out (CAT-6: item sales show the current photo), as a complete scoped
+ * statement usable as a CTE body. Archived (deleted) items are absent, as
+ * from the copy. Stale rows or `source: 'json'` read the copy's `items`.
+ */
+export function catalogItemImagesSql(
+  businessId: string,
+  opts: ReadOptions = {},
+): Prisma.Sql {
+  return withCatalogScope(
+    businessId,
+    Prisma.sql`SELECT t.id, t.image
+        FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+       WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
+         AND t.archived_at IS NULL AND t.image IS NOT NULL AND t.image <> ''
+      UNION ALL
+      SELECT j.id, j.image FROM (
+        SELECT DISTINCT ON (e->>'id') e->>'id' AS id, e->>'image' AS image
+          FROM ${compatArraySql('items')}
+           AND jsonb_typeof(e->'image') = 'string' AND e->>'image' <> ''
+         ORDER BY e->>'id') j`,
+    [reportHeadCte(businessId, opts.source === 'json')],
+  );
+}
+
+/**
+ * How many live items the business's catalog has (the admin console's
+ * "Menu items"), one statement: archived items and placeholders don't
+ * count. Stale rows or `source: 'json'` count the copy's items. 0 without
+ * a head.
+ */
+export async function countCatalogItems(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+  opts: ReadOptions = {},
+): Promise<number> {
+  const [row] = await db.$queryRaw<{ n: number }[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT (
+          SELECT count(*) FROM catalog_items t
+            JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+           WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
+             AND t.archived_at IS NULL)::int
+        + (SELECT count(*) FROM ${compatArraySql('items')})::int AS n`,
+      [reportHeadCte(businessId, opts.source === 'json')],
+    ),
+  );
+  return Number(row?.n ?? 0);
 }
 
 // ── The full-menu cache ─────────────────────────────────────────────────

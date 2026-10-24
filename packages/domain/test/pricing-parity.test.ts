@@ -127,14 +127,14 @@ function templateMenu(key: string): Menu {
 
 /**
  * The seed menu, evaluated from the seed script's own source (the
- * `const categories = [` … `// Upsert the menu` block) with deterministic
+ * `const categories = [` … `// End of the demo menu` block) with deterministic
  * ids, so a seed change shows up here.
  */
 function seedMenu(): Menu {
   const src = readFileSync(resolve(API_ROOT, 'prisma/seed.ts'), 'utf8').replace(/\r\n/g, '\n');
   const nowAt = src.indexOf('const now = new Date().toISOString();');
   const start = src.indexOf('const categories = [', nowAt);
-  const end = src.indexOf('// Upsert the menu', start);
+  const end = src.indexOf('// End of the demo menu', start);
   if (nowAt < 0 || start < 0 || end < 0) throw new Error('seed menu block not found in prisma/seed.ts');
   let n = 0;
   const uuidv4 = () => `seed-${String(++n).padStart(4, '0')}`;

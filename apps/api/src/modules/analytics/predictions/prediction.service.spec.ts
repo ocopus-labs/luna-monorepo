@@ -10,7 +10,12 @@ jest.mock('src/lib/locks', () => ({
 }));
 
 import { Prisma } from '@prisma/client';
+import { isCatalogScoped } from 'src/modules/catalog';
 import { PredictionService } from './prediction.service';
+import {
+  isCatalogRead,
+  withStaleCatalogReads,
+} from '../../../../test/helpers/fake-catalog-raw';
 
 const D = (v: string) => new Prisma.Decimal(v);
 const NOW = new Date('2026-10-09T10:00:00Z');
@@ -103,8 +108,15 @@ function setup() {
       }),
     },
   };
+  // CAT-6: the dish names come from one catalog statement; this fake
+  // answers it as the reader answers stale rows (the copy above). The rows
+  // path is the catalog-analytics-reads e2e on pos_test.
+  withStaleCatalogReads(prisma);
   const service = new PredictionService(prisma as any);
-  return { service, prisma };
+  return {
+    service,
+    prisma: prisma as typeof prisma & { $queryRaw: jest.Mock },
+  };
 }
 
 beforeEach(() => {
@@ -144,8 +156,14 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
         },
       }),
     );
-    expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { businessId: 'r-1' } }),
+    // One catalog read, scoped to the business, naming the recipes' dishes.
+    const reads = prisma.$queryRaw.mock.calls
+      .map(([q]) => q as Prisma.Sql)
+      .filter(isCatalogRead);
+    expect(reads).toHaveLength(1);
+    expect(isCatalogScoped(reads[0], 'r-1')).toBe(true);
+    expect(reads[0].values).toContainEqual(
+      expect.arrayContaining(['m-paratha', 'm-naan', 'm-gone', 'm-chai']),
     );
   });
 
