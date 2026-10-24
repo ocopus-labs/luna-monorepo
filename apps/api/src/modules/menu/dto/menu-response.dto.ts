@@ -120,6 +120,8 @@ export class CatalogItem implements MenuItem {
   createdAt: string;
   /** ISO timestamp. */
   updatedAt: string;
+  /** CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+  version?: number;
 }
 
 export class CatalogCategory implements MenuCategory {
@@ -134,6 +136,8 @@ export class CatalogCategory implements MenuCategory {
   requiresKitchen?: boolean;
   createdAt: string;
   updatedAt: string;
+  /** CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+  version?: number;
 }
 
 export class CatalogModifierGroupOption implements ModifierGroupOption {
@@ -160,6 +164,8 @@ export class CatalogModifierGroup implements ModifierGroup {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+  version?: number;
 }
 
 /** A POS quick group (a hand-picked set of items shown as a POS tab). */
@@ -174,6 +180,8 @@ export class CatalogQuickGroup implements MenuGroup {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /** CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+  version?: number;
 }
 
 export class CatalogPosTab implements POSTab {

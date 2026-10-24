@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { withCatalogScope } from './catalog-scope';
+import { withCatalogScope, withCatalogWriteScope } from './catalog-scope';
 import {
   canonDecimal,
   emptyRowSet,
@@ -83,6 +83,146 @@ const dec = (v: unknown): string | undefined =>
 const int = (v: unknown): number | undefined =>
   v === null || v === undefined ? undefined : Number(v);
 
+/** The RowSet arrays (everything but `head`). */
+export type RowKey = Exclude<keyof RowSet, 'head'>;
+
+/** Tables whose rows carry an optimistic `version` (§3.5). */
+export const VERSIONED_KEYS = [
+  'categories',
+  'items',
+  'optionGroups',
+  'options',
+  'groups',
+] as const satisfies readonly RowKey[];
+
+/**
+ * One SELECT per RowSet table, joined on `scope` (`catalog_scope` for reads,
+ * `catalog_write_scope` for the CAT-3 writer). `only` narrows to one catalog
+ * of the scope; `withVersion` adds the row `version` on versioned tables.
+ */
+function rowSelects(opts: {
+  scope: 'catalog_scope' | 'catalog_write_scope';
+  businessId: string;
+  only?: string;
+  withVersion?: boolean;
+}): Record<RowKey, Prisma.Sql> {
+  const join = Prisma.raw(`JOIN ${opts.scope} s ON s.id = t.catalog_id`);
+  const only = opts.only ? Prisma.sql` AND s.id = ${opts.only}` : Prisma.empty;
+  const v = opts.withVersion ? Prisma.raw(', t.version') : Prisma.empty;
+  const own = Prisma.sql` WHERE t.business_id = ${opts.businessId}`;
+  return {
+    categories: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.translations,
+             t.image, t.sort_order AS "sortOrder", t.is_active AS "isActive",
+             t.requires_kitchen AS "requiresKitchen",
+             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
+        FROM catalog_categories t ${join}${only}`,
+    items: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.category_id AS "categoryId", t.name,
+             t.description, t.translations, t.image, t.price::text AS price,
+             t.mrp::text AS mrp, t.is_available AS "isAvailable", t.is_combo AS "isCombo",
+             t.requires_kitchen AS "requiresKitchen", t.tax_code AS "taxCode",
+             t.tax_category AS "taxCategory", t.custom_tax_rate::text AS "customTaxRate",
+             t.barcode, t.barcode_format AS "barcodeFormat", t.sku, t.style_code AS "styleCode",
+             t.sort_order AS "sortOrder", ${iso('t.archived_at')} AS "archivedAt",
+             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
+        FROM catalog_items t ${join}${only}`,
+    food: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
+             t.is_vegetarian AS "isVegetarian", t.is_vegan AS "isVegan",
+             t.is_gluten_free AS "isGlutenFree", t.preparation_time AS "preparationTime",
+             t.food_cost::text AS "foodCost", t.preparation, t.removals
+        FROM catalog_item_food t ${join}${only}`,
+    service: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
+             t.duration_minutes AS "durationMinutes",
+             t.buffer_before_minutes AS "bufferBeforeMinutes",
+             t.buffer_after_minutes AS "bufferAfterMinutes",
+             t.requires_resource AS "requiresResource",
+             t.commission_type AS "commissionType",
+             t.commission_value::text AS "commissionValue"
+        FROM catalog_item_service t ${join}${only}`,
+    serviceStaff: Prisma.sql`
+      SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
+             t.item_id AS "itemId", t.business_user_id AS "businessUserId"
+        FROM catalog_item_service_staff t ${join}${only}${own}`,
+    serviceResources: Prisma.sql`
+      SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
+             t.item_id AS "itemId", t.resource_id AS "resourceId"
+        FROM catalog_item_service_resources t ${join}${only}${own}`,
+    comboComponents: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.combo_item_id AS "comboItemId", t.position,
+             t.component_item_id AS "componentItemId", t.quantity::text AS quantity, t.name
+        FROM catalog_combo_components t ${join}${only}`,
+    optionGroups: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.owner_item_id AS "ownerItemId",
+             t.legacy_slot AS "legacySlot", t.name, t.translations, t.required,
+             t.multi_select AS "multiSelect", t.min_selections AS "minSelections",
+             t.max_selections AS "maxSelections", t.sort_order AS "sortOrder",
+             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
+        FROM catalog_option_groups t ${join}${only}`,
+    options: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.group_id AS "groupId", t.name,
+             t.translations, t.price::text AS price, t.is_default AS "isDefault",
+             t.is_available AS "isAvailable", t.sort_order AS "sortOrder"${v}
+        FROM catalog_options t ${join}${only}`,
+    itemOptionGroups: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId", t.group_id AS "groupId", t.position
+        FROM catalog_item_option_groups t ${join}${only}`,
+    groups: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.icon, t.color,
+             t.sort_order AS "sortOrder", t.is_active AS "isActive",
+             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
+        FROM catalog_groups t ${join}${only}`,
+    groupItems: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.group_id AS "groupId", t.item_id AS "itemId", t.position
+        FROM catalog_group_items t ${join}${only}`,
+    posTabs: Prisma.sql`
+      SELECT t.business_id AS "businessId", t.id, t.catalog_id AS "catalogId", t.type,
+             t.reference_id AS "referenceId", t.sort_order AS "sortOrder"
+        FROM catalog_pos_tabs t ${join}${only}${own}`,
+    codes: Prisma.sql`
+      SELECT t.scope_key AS "scopeKey", t.kind, t.code, t.catalog_id AS "catalogId",
+             t.target_kind AS "targetKind", t.target_id AS "targetId"
+        FROM catalog_codes t ${join}${only}`,
+  };
+}
+
+/** Database values → the `RowSet` shapes `explodeMenu` produces. */
+function shapeRows(key: RowKey, list: Loose[]): unknown[] {
+  switch (key) {
+    case 'items':
+      return list.map((r) =>
+        compactRow({
+          ...r,
+          price: dec(r.price),
+          mrp: dec(r.mrp),
+          customTaxRate: dec(r.customTaxRate),
+        }),
+      );
+    case 'food':
+      return list.map((r) => compactRow({ ...r, foodCost: dec(r.foodCost) }));
+    case 'service':
+      return list.map((r) =>
+        compactRow({ ...r, commissionValue: dec(r.commissionValue) }),
+      );
+    case 'options':
+      return list.map((r) => compactRow({ ...r, price: dec(r.price) }));
+    case 'comboComponents':
+      return list.map((r) => ({ ...r, quantity: dec(r.quantity) }));
+    case 'categories':
+    case 'optionGroups':
+    case 'groups':
+      return list.map((r) => compactRow(r));
+    default:
+      return list;
+  }
+}
+
+const ROW_KEYS = Object.keys(
+  rowSelects({ scope: 'catalog_scope', businessId: 'x' }),
+) as RowKey[];
+
 /**
  * The rows of every catalog `businessId` may read (its own + its brand's),
  * in the `RowSet` shape `explodeMenu` produces. `head` comes from the
@@ -94,133 +234,53 @@ export async function loadCatalogRows(
   head: CatalogHeadInfo,
   opts: { onlyCatalogId?: string } = {},
 ): Promise<RowSet> {
-  // Optionally narrowed to one catalog of the scope (the backfill's own,
-  // when it reads back what it wrote).
-  const only = opts.onlyCatalogId
-    ? Prisma.sql` AND s.id = ${opts.onlyCatalogId}`
-    : Prisma.empty;
-  const q = (sql: Prisma.Sql) =>
-    db.$queryRaw<Loose[]>(withCatalogScope(businessId, sql));
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: opts.onlyCatalogId,
+  });
   const rows = emptyRowSet(head);
+  for (const key of ROW_KEYS) {
+    const list = await db.$queryRaw<Loose[]>(
+      withCatalogScope(businessId, selects[key]),
+    );
+    (rows as unknown as Record<RowKey, unknown[]>)[key] = shapeRows(key, list);
+  }
+  return rows;
+}
 
-  rows.categories = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.translations,
-             t.image, t.sort_order AS "sortOrder", t.is_active AS "isActive",
-             t.requires_kitchen AS "requiresKitchen",
-             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"
-        FROM catalog_categories t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => compactRow(r) as never);
-
-  rows.items = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.id, t.category_id AS "categoryId", t.name,
-             t.description, t.translations, t.image, t.price::text AS price,
-             t.mrp::text AS mrp, t.is_available AS "isAvailable", t.is_combo AS "isCombo",
-             t.requires_kitchen AS "requiresKitchen", t.tax_code AS "taxCode",
-             t.tax_category AS "taxCategory", t.custom_tax_rate::text AS "customTaxRate",
-             t.barcode, t.barcode_format AS "barcodeFormat", t.sku, t.style_code AS "styleCode",
-             t.sort_order AS "sortOrder", ${iso('t.archived_at')} AS "archivedAt",
-             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"
-        FROM catalog_items t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map(
-    (r) =>
-      compactRow({
-        ...r,
-        price: dec(r.price),
-        mrp: dec(r.mrp),
-        customTaxRate: dec(r.customTaxRate),
-      }) as never,
+/**
+ * CAT-3: the rows of the business's **own** catalog (the write scope, never
+ * the brand's), with their `version`s, in ONE statement (`json_agg` per
+ * table), for the writer inside its transaction.
+ */
+export async function loadWritableCatalogRows(
+  db: RawDb,
+  businessId: string,
+  head: CatalogHeadInfo,
+): Promise<RowSet> {
+  const selects = rowSelects({
+    scope: 'catalog_write_scope',
+    businessId,
+    withVersion: true,
+  });
+  const parts = ROW_KEYS.map(
+    (key) =>
+      Prisma.sql`${Prisma.raw(`'${key}'`)}, (SELECT COALESCE(json_agg(x), '[]'::json) FROM (${selects[key]}) x)`,
   );
-
-  rows.food = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
-             t.is_vegetarian AS "isVegetarian", t.is_vegan AS "isVegan",
-             t.is_gluten_free AS "isGlutenFree", t.preparation_time AS "preparationTime",
-             t.food_cost::text AS "foodCost", t.preparation, t.removals
-        FROM catalog_item_food t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => compactRow({ ...r, foodCost: dec(r.foodCost) }) as never);
-
-  rows.service = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
-             t.duration_minutes AS "durationMinutes",
-             t.buffer_before_minutes AS "bufferBeforeMinutes",
-             t.buffer_after_minutes AS "bufferAfterMinutes",
-             t.requires_resource AS "requiresResource",
-             t.commission_type AS "commissionType",
-             t.commission_value::text AS "commissionValue"
-        FROM catalog_item_service t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map(
-    (r) =>
-      compactRow({ ...r, commissionValue: dec(r.commissionValue) }) as never,
+  const [row] = await db.$queryRaw<{ rows: Record<RowKey, Loose[]> }[]>(
+    withCatalogWriteScope(
+      businessId,
+      Prisma.sql`SELECT json_build_object(${Prisma.join(parts)}) AS rows`,
+    ),
   );
-
-  rows.serviceStaff = (await q(Prisma.sql`
-      SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
-             t.item_id AS "itemId", t.business_user_id AS "businessUserId"
-        FROM catalog_item_service_staff t JOIN catalog_scope s ON s.id = t.catalog_id${only}
-       WHERE t.business_id = ${businessId}`)) as never;
-
-  rows.serviceResources = (await q(Prisma.sql`
-      SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
-             t.item_id AS "itemId", t.resource_id AS "resourceId"
-        FROM catalog_item_service_resources t JOIN catalog_scope s ON s.id = t.catalog_id${only}
-       WHERE t.business_id = ${businessId}`)) as never;
-
-  rows.comboComponents = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.combo_item_id AS "comboItemId", t.position,
-             t.component_item_id AS "componentItemId", t.quantity::text AS quantity, t.name
-        FROM catalog_combo_components t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => ({ ...r, quantity: dec(r.quantity) }) as never);
-
-  rows.optionGroups = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.id, t.owner_item_id AS "ownerItemId",
-             t.legacy_slot AS "legacySlot", t.name, t.translations, t.required,
-             t.multi_select AS "multiSelect", t.min_selections AS "minSelections",
-             t.max_selections AS "maxSelections", t.sort_order AS "sortOrder",
-             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"
-        FROM catalog_option_groups t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => compactRow(r) as never);
-
-  rows.options = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.id, t.group_id AS "groupId", t.name,
-             t.translations, t.price::text AS price, t.is_default AS "isDefault",
-             t.is_available AS "isAvailable", t.sort_order AS "sortOrder"
-        FROM catalog_options t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => compactRow({ ...r, price: dec(r.price) }) as never);
-
-  rows.itemOptionGroups = (await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId", t.group_id AS "groupId", t.position
-        FROM catalog_item_option_groups t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)) as never;
-
-  rows.groups = (
-    await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.icon, t.color,
-             t.sort_order AS "sortOrder", t.is_active AS "isActive",
-             ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"
-        FROM catalog_groups t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)
-  ).map((r) => compactRow(r) as never);
-
-  rows.groupItems = (await q(Prisma.sql`
-      SELECT t.catalog_id AS "catalogId", t.group_id AS "groupId", t.item_id AS "itemId", t.position
-        FROM catalog_group_items t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)) as never;
-
-  rows.posTabs = (await q(Prisma.sql`
-      SELECT t.business_id AS "businessId", t.id, t.catalog_id AS "catalogId", t.type,
-             t.reference_id AS "referenceId", t.sort_order AS "sortOrder"
-        FROM catalog_pos_tabs t JOIN catalog_scope s ON s.id = t.catalog_id${only}
-       WHERE t.business_id = ${businessId}`)) as never;
-
-  rows.codes = (await q(Prisma.sql`
-      SELECT t.scope_key AS "scopeKey", t.kind, t.code, t.catalog_id AS "catalogId",
-             t.target_kind AS "targetKind", t.target_id AS "targetId"
-        FROM catalog_codes t JOIN catalog_scope s ON s.id = t.catalog_id${only}`)) as never;
-
+  const rows = emptyRowSet(head);
+  for (const key of ROW_KEYS) {
+    (rows as unknown as Record<RowKey, unknown[]>)[key] = shapeRows(
+      key,
+      row?.rows?.[key] ?? [],
+    );
+  }
   return rows;
 }
 
@@ -253,16 +313,27 @@ export async function loadOverrides(
 
 // ── Writes ──────────────────────────────────────────────────────────────
 
+/**
+ * How a bound value is written: an SQL cast, or
+ * - `jsonb`: JSON.stringify'd then `::jsonb`;
+ * - `jsonb-text`: already JSON text, `::jsonb`;
+ * - `text[]`: a string list (NULL when absent; `{}` when empty: absent ≠
+ *   empty on the wire), bound as JSON and unpacked in SQL;
+ * - `scope-of-catalog`: `catalog_codes.scope_key`, derived in SQL from the
+ *   owner of the catalog named by the bound id (`b:<businessId>` for a
+ *   local catalog, `f:<franchiseId>` for a brand one), never from input.
+ */
+type Cast = string;
+
 interface Col<T> {
   name: string;
-  /** SQL type the bound value is cast to (`jsonb-text`: already JSON text). */
-  cast: string;
+  cast: Cast;
   get: (row: T) => unknown;
 }
 
 const col = <T>(
   name: string,
-  cast: string,
+  cast: Cast,
   get: (row: T) => unknown,
 ): Col<T> => ({
   name,
@@ -273,94 +344,94 @@ const col = <T>(
 /** Postgres binds at most 65,535 parameters per statement. */
 const MAX_PARAMS = 30_000;
 
+function bind<T>(c: Col<T>, row: T): Prisma.Sql {
+  const v = c.get(row);
+  if (c.cast === 'scope-of-catalog') {
+    return Prisma.sql`(SELECT CASE WHEN o.business_id IS NOT NULL THEN 'b:' || o.business_id ELSE 'f:' || o.franchise_id END FROM catalogs o WHERE o.id = ${v}::text)`;
+  }
+  if (v === undefined || v === null) {
+    return c.cast === 'jsonb-text' || c.cast === 'jsonb'
+      ? Prisma.sql`NULL::jsonb`
+      : c.cast === 'text[]'
+        ? Prisma.sql`NULL::text[]`
+        : Prisma.sql`NULL::${Prisma.raw(c.cast)}`;
+  }
+  if (c.cast === 'jsonb-text') return Prisma.sql`${v}::jsonb`;
+  if (c.cast === 'jsonb') return Prisma.sql`${JSON.stringify(v)}::jsonb`;
+  if (c.cast === 'text[]') {
+    return Prisma.sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(v)}::jsonb))::text[]`;
+  }
+  return Prisma.sql`${v}::${Prisma.raw(c.cast)}`;
+}
+
+/** A guarded insert: rows land only if `catalogId` is in the write scope. */
+interface InsertGuard {
+  businessId: string;
+  catalogId: string;
+  /** Every row must be written (false for `ON CONFLICT DO NOTHING`). */
+  exact: boolean;
+}
+
 async function insertRows<T>(
   db: RawDb,
   table: string,
   cols: Col<T>[],
   rows: readonly T[],
+  suffix: Prisma.Sql = Prisma.empty,
+  guard?: InsertGuard,
 ): Promise<void> {
   if (!rows.length) return;
   const names = Prisma.raw(cols.map((c) => `"${c.name}"`).join(', '));
   const per = Math.max(1, Math.floor(MAX_PARAMS / cols.length));
   for (let i = 0; i < rows.length; i += per) {
-    const values = rows.slice(i, i + per).map(
-      (row) =>
-        Prisma.sql`(${Prisma.join(
-          cols.map((c) => {
-            const v = c.get(row);
-            if (v === undefined || v === null) return Prisma.sql`NULL`;
-            if (c.cast === 'jsonb-text') return Prisma.sql`${v}::jsonb`;
-            const bound = c.cast === 'jsonb' ? JSON.stringify(v) : v;
-            return Prisma.sql`${bound}::${Prisma.raw(c.cast)}`;
-          }),
-        )})`,
+    const chunk = rows.slice(i, i + per);
+    const values = chunk.map(
+      (row) => Prisma.sql`(${Prisma.join(cols.map((c) => bind(c, row)))})`,
     );
-    await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}`;
+    if (!guard) {
+      await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}${suffix}`;
+      continue;
+    }
+    // CAT-3: the rows land only when `catalogId` is the business's own
+    // catalog (the local-only write scope), in the same statement.
+    const n = await db.$executeRaw(
+      withCatalogWriteScope(
+        guard.businessId,
+        Prisma.sql`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names})
+          SELECT * FROM (VALUES ${Prisma.join(values)}) AS v(${names})
+           WHERE EXISTS (SELECT 1 FROM catalog_write_scope s WHERE s.id = ${guard.catalogId})${suffix}`,
+      ),
+    );
+    if (n === 0 || (guard.exact && n !== chunk.length)) {
+      throw new Error('catalog is not the business own catalog');
+    }
   }
 }
 
 type R<K extends keyof RowSet> = RowSet[K] extends (infer U)[] ? U : never;
 
-/**
- * Refuse unless `catalogId` is `businessId`'s own (local) catalog. A brand
- * (franchise) catalog has `business_id` NULL, so it never passes.
- */
-export async function assertOwnCatalog(
-  db: RawDb,
-  businessId: string,
-  catalogId: string,
-): Promise<void> {
-  const rows = await db.$queryRaw<{ ok: number }[]>`
-    SELECT 1 AS ok FROM catalogs WHERE id = ${catalogId} AND business_id = ${businessId}`;
-  if (rows.length !== 1) {
-    throw new Error('catalog is not the business own catalog');
-  }
+/** One RowSet table: its columns, primary key and whether it is versioned. */
+export interface TableSpec<T> {
+  table: string;
+  cols: Col<T>[];
+  /** Primary-key columns (database names), a subset of `cols`. */
+  key: string[];
+  /** Carries `version` (optimistic concurrency, §3.5). */
+  versioned: boolean;
 }
 
-/** Every row names `catalogId` (and, on outlet rows, `businessId`). */
-function assertRowsBelong(
-  rows: RowSet,
-  businessId: string,
-  catalogId: string,
-): void {
-  for (const [key, list] of Object.entries(rows)) {
-    if (!Array.isArray(list)) continue;
-    for (const r of list as Array<{
-      catalogId?: string;
-      businessId?: string;
-    }>) {
-      if (
-        r.catalogId !== catalogId ||
-        (r.businessId !== undefined && r.businessId !== businessId)
-      ) {
-        throw new Error(`a ${key} row names another catalog or business`);
-      }
-    }
-  }
-  for (const c of rows.codes) {
-    if (c.scopeKey !== `b:${businessId}`)
-      throw new Error('a code row has another scope');
-  }
-}
+const ts = 'timestamp(3)';
 
 /**
- * Insert a RowSet into the business's own catalog `catalogId` (checked:
- * the catalog is the business's, every row names it). Order follows
- * the foreign keys. `updated_at` columns take the row's own value.
+ * Every RowSet table, in foreign-key order (parents first): inserts run in
+ * this order, deletes in reverse.
  */
-export async function insertRowSet(
-  db: RawDb,
-  businessId: string,
-  catalogId: string,
-  rows: RowSet,
-): Promise<void> {
-  assertRowsBelong(rows, businessId, catalogId);
-  await assertOwnCatalog(db, businessId, catalogId);
-  const ts = 'timestamp(3)';
-  await insertRows<R<'categories'>>(
-    db,
-    'catalog_categories',
-    [
+export const TABLES: { [K in RowKey]: TableSpec<R<K>> } = {
+  categories: {
+    table: 'catalog_categories',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('id', 'text', (r) => r.id),
       col('name', 'text', (r) => r.name),
@@ -373,12 +444,12 @@ export async function insertRowSet(
       col('created_at', ts, (r) => r.createdAt),
       col('updated_at', ts, (r) => r.updatedAt),
     ],
-    rows.categories,
-  );
-  await insertRows<R<'items'>>(
-    db,
-    'catalog_items',
-    [
+  },
+  items: {
+    table: 'catalog_items',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('id', 'text', (r) => r.id),
       col('category_id', 'text', (r) => r.categoryId),
@@ -403,13 +474,28 @@ export async function insertRowSet(
       col('created_at', ts, (r) => r.createdAt),
       col('updated_at', ts, (r) => r.updatedAt),
     ],
-    rows.items,
-  );
-  await insertFood(db, rows.food);
-  await insertRows<R<'service'>>(
-    db,
-    'catalog_item_service',
-    [
+  },
+  food: {
+    table: 'catalog_item_food',
+    key: ['catalog_id', 'item_id'],
+    versioned: false,
+    cols: [
+      col('catalog_id', 'text', (r) => r.catalogId),
+      col('item_id', 'text', (r) => r.itemId),
+      col('is_vegetarian', 'boolean', (r) => r.isVegetarian),
+      col('is_vegan', 'boolean', (r) => r.isVegan),
+      col('is_gluten_free', 'boolean', (r) => r.isGlutenFree),
+      col('preparation_time', 'int', (r) => r.preparationTime),
+      col('food_cost', 'numeric', (r) => r.foodCost),
+      col('preparation', 'text[]', (r) => r.preparation),
+      col('removals', 'text[]', (r) => r.removals),
+    ],
+  },
+  service: {
+    table: 'catalog_item_service',
+    key: ['catalog_id', 'item_id'],
+    versioned: false,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('item_id', 'text', (r) => r.itemId),
       col('duration_minutes', 'int', (r) => r.durationMinutes),
@@ -419,34 +505,34 @@ export async function insertRowSet(
       col('commission_type', 'text', (r) => r.commissionType),
       col('commission_value', 'numeric', (r) => r.commissionValue),
     ],
-    rows.service,
-  );
-  await insertRows<R<'serviceStaff'>>(
-    db,
-    'catalog_item_service_staff',
-    [
+  },
+  serviceStaff: {
+    table: 'catalog_item_service_staff',
+    key: ['business_id', 'catalog_id', 'item_id', 'business_user_id'],
+    versioned: false,
+    cols: [
       col('business_id', 'text', (r) => r.businessId),
       col('catalog_id', 'text', (r) => r.catalogId),
       col('item_id', 'text', (r) => r.itemId),
       col('business_user_id', 'text', (r) => r.businessUserId),
     ],
-    rows.serviceStaff,
-  );
-  await insertRows<R<'serviceResources'>>(
-    db,
-    'catalog_item_service_resources',
-    [
+  },
+  serviceResources: {
+    table: 'catalog_item_service_resources',
+    key: ['business_id', 'catalog_id', 'item_id', 'resource_id'],
+    versioned: false,
+    cols: [
       col('business_id', 'text', (r) => r.businessId),
       col('catalog_id', 'text', (r) => r.catalogId),
       col('item_id', 'text', (r) => r.itemId),
       col('resource_id', 'text', (r) => r.resourceId),
     ],
-    rows.serviceResources,
-  );
-  await insertRows<R<'comboComponents'>>(
-    db,
-    'catalog_combo_components',
-    [
+  },
+  comboComponents: {
+    table: 'catalog_combo_components',
+    key: ['catalog_id', 'combo_item_id', 'position'],
+    versioned: false,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('combo_item_id', 'text', (r) => r.comboItemId),
       col('position', 'int', (r) => r.position),
@@ -454,12 +540,12 @@ export async function insertRowSet(
       col('quantity', 'numeric', (r) => r.quantity),
       col('name', 'text', (r) => r.name),
     ],
-    rows.comboComponents,
-  );
-  await insertRows<R<'optionGroups'>>(
-    db,
-    'catalog_option_groups',
-    [
+  },
+  optionGroups: {
+    table: 'catalog_option_groups',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('id', 'text', (r) => r.id),
       col('owner_item_id', 'text', (r) => r.ownerItemId),
@@ -474,12 +560,12 @@ export async function insertRowSet(
       col('created_at', ts, (r) => r.createdAt),
       col('updated_at', ts, (r) => r.updatedAt),
     ],
-    rows.optionGroups,
-  );
-  await insertRows<R<'options'>>(
-    db,
-    'catalog_options',
-    [
+  },
+  options: {
+    table: 'catalog_options',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('id', 'text', (r) => r.id),
       col('group_id', 'text', (r) => r.groupId),
@@ -490,23 +576,23 @@ export async function insertRowSet(
       col('is_available', 'boolean', (r) => r.isAvailable),
       col('sort_order', 'int', (r) => r.sortOrder),
     ],
-    rows.options,
-  );
-  await insertRows<R<'itemOptionGroups'>>(
-    db,
-    'catalog_item_option_groups',
-    [
+  },
+  itemOptionGroups: {
+    table: 'catalog_item_option_groups',
+    key: ['catalog_id', 'item_id', 'group_id'],
+    versioned: false,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('item_id', 'text', (r) => r.itemId),
       col('group_id', 'text', (r) => r.groupId),
       col('position', 'int', (r) => r.position),
     ],
-    rows.itemOptionGroups,
-  );
-  await insertRows<R<'groups'>>(
-    db,
-    'catalog_groups',
-    [
+  },
+  groups: {
+    table: 'catalog_groups',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('id', 'text', (r) => r.id),
       col('name', 'text', (r) => r.name),
@@ -518,23 +604,23 @@ export async function insertRowSet(
       col('created_at', ts, (r) => r.createdAt),
       col('updated_at', ts, (r) => r.updatedAt),
     ],
-    rows.groups,
-  );
-  await insertRows<R<'groupItems'>>(
-    db,
-    'catalog_group_items',
-    [
+  },
+  groupItems: {
+    table: 'catalog_group_items',
+    key: ['catalog_id', 'group_id', 'item_id'],
+    versioned: false,
+    cols: [
       col('catalog_id', 'text', (r) => r.catalogId),
       col('group_id', 'text', (r) => r.groupId),
       col('item_id', 'text', (r) => r.itemId),
       col('position', 'int', (r) => r.position),
     ],
-    rows.groupItems,
-  );
-  await insertRows<R<'posTabs'>>(
-    db,
-    'catalog_pos_tabs',
-    [
+  },
+  posTabs: {
+    table: 'catalog_pos_tabs',
+    key: ['business_id', 'id'],
+    versioned: false,
+    cols: [
       col('business_id', 'text', (r) => r.businessId),
       col('id', 'text', (r) => r.id),
       col('catalog_id', 'text', (r) => r.catalogId),
@@ -542,49 +628,283 @@ export async function insertRowSet(
       col('reference_id', 'text', (r) => r.referenceId),
       col('sort_order', 'int', (r) => r.sortOrder),
     ],
-    rows.posTabs,
-  );
-  await insertRows<R<'codes'>>(
-    db,
-    'catalog_codes',
-    [
-      col('scope_key', 'text', (r) => r.scopeKey),
+  },
+  codes: {
+    table: 'catalog_codes',
+    key: ['scope_key', 'kind', 'code'],
+    versioned: false,
+    cols: [
+      // Derived from the catalog's owner in SQL, never from the row.
+      col('scope_key', 'scope-of-catalog', (r) => r.catalogId),
       col('kind', 'text', (r) => r.kind),
       col('code', 'text', (r) => r.code),
       col('catalog_id', 'text', (r) => r.catalogId),
       col('target_kind', 'text', (r) => r.targetKind),
       col('target_id', 'text', (r) => r.targetId),
     ],
-    rows.codes,
-  );
+  },
+};
+
+/** The RowSet tables in foreign-key order (parents first). */
+export const TABLE_ORDER = Object.keys(TABLES) as RowKey[];
+
+/**
+ * Refuse unless `catalogId` is `businessId`'s own (local) catalog. A brand
+ * (franchise) catalog has `business_id` NULL, so it never passes.
+ */
+export async function assertOwnCatalog(
+  db: RawDb,
+  businessId: string,
+  catalogId: string,
+): Promise<void> {
+  const rows = await db.$queryRaw<{ ok: number }[]>`
+    SELECT 1 AS ok FROM catalogs WHERE id = ${catalogId} AND business_id = ${businessId}`;
+  if (rows.length !== 1) {
+    throw new Error('catalog is not the business own catalog');
+  }
 }
 
 /**
- * Food rows: the text[] columns default to '{}', so NULL must be written
- * explicitly and an empty list as '{}' (absent ≠ empty on the wire).
+ * Every row names `catalogId` (and, on outlet rows, `businessId`; the
+ * compound keys of outlet rows come from the session's business, never the
+ * body). Code rows must carry the local scope key (the written value is
+ * derived from the catalog's owner anyway).
  */
-async function insertFood(db: RawDb, food: RowSet['food']): Promise<void> {
-  if (!food.length) return;
-  const per = Math.floor(MAX_PARAMS / 9);
-  for (let i = 0; i < food.length; i += per) {
-    const values = food.slice(i, i + per).map((r) => {
-      const arr = (v?: string[]) =>
-        v === undefined
-          ? Prisma.sql`NULL`
-          : Prisma.sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(v)}::jsonb))::text[]`;
-      const opt = (v: unknown, cast: string) =>
-        v === undefined
-          ? Prisma.sql`NULL`
-          : Prisma.sql`${v}::${Prisma.raw(cast)}`;
-      return Prisma.sql`(${r.catalogId}, ${r.itemId}, ${opt(r.isVegetarian, 'boolean')},
-        ${opt(r.isVegan, 'boolean')}, ${opt(r.isGlutenFree, 'boolean')},
-        ${opt(r.preparationTime, 'int')}, ${opt(r.foodCost, 'numeric')},
-        ${arr(r.preparation)}, ${arr(r.removals)})`;
+export function assertRowsBelong(
+  rows: Partial<Record<RowKey, readonly unknown[]>>,
+  businessId: string,
+  catalogId: string,
+): void {
+  for (const [key, list] of Object.entries(rows)) {
+    if (!Array.isArray(list)) continue;
+    for (const r of list as Array<{
+      catalogId?: string;
+      businessId?: string;
+      scopeKey?: string;
+    }>) {
+      if (
+        r.catalogId !== catalogId ||
+        (r.businessId !== undefined && r.businessId !== businessId) ||
+        (key === 'codes' && r.scopeKey !== `b:${businessId}`)
+      ) {
+        throw new Error(`a ${key} row names another catalog or business`);
+      }
+    }
+  }
+}
+
+/**
+ * Insert a RowSet into the business's own catalog `catalogId` (checked:
+ * the catalog is the business's, every row names it). Order follows
+ * the foreign keys. `updated_at` columns take the row's own value.
+ */
+export async function insertRowSet(
+  db: RawDb,
+  businessId: string,
+  catalogId: string,
+  rows: RowSet,
+): Promise<void> {
+  assertRowsBelong(rows, businessId, catalogId);
+  await assertOwnCatalog(db, businessId, catalogId);
+  for (const key of TABLE_ORDER) {
+    const spec = TABLES[key] as TableSpec<unknown>;
+    await insertRows(db, spec.table, spec.cols, rows[key] as unknown[]);
+  }
+}
+
+// ── Row diffs (CAT-3 writer) ────────────────────────────────────────────
+
+/** A versioned row to update: its new values and the version it was read at. */
+export interface VersionedUpdate<T> {
+  row: T;
+  version: number;
+}
+
+/** What one catalog write changes, per table. */
+export type RowDiff = {
+  [K in RowKey]: {
+    insert: R<K>[];
+    /** Versioned tables: UPDATE … WHERE version = read version. */
+    update: VersionedUpdate<R<K>>[];
+    /** Unversioned tables: INSERT … ON CONFLICT (pk) DO UPDATE. */
+    upsert: R<K>[];
+    delete: R<K>[];
+  };
+};
+
+export const emptyRowDiff = (): RowDiff =>
+  Object.fromEntries(
+    TABLE_ORDER.map((k) => [
+      k,
+      { insert: [], update: [], upsert: [], delete: [] },
+    ]),
+  ) as unknown as RowDiff;
+
+export function rowDiffSize(diff: RowDiff): number {
+  let n = 0;
+  for (const k of TABLE_ORDER) {
+    const d = diff[k];
+    n += d.insert.length + d.update.length + d.upsert.length + d.delete.length;
+  }
+  return n;
+}
+
+/** A versioned UPDATE touched fewer rows than asked: someone moved a row. */
+export class CatalogRowVersionError extends Error {
+  override name = 'CatalogRowVersionError';
+  constructor(readonly table: string) {
+    super(`a ${table} row changed since it was read`);
+  }
+}
+
+const keyTuple = (spec: TableSpec<unknown>, row: unknown) =>
+  Prisma.sql`(${Prisma.join(
+    spec.key.map((k) => {
+      const c = spec.cols.find((x) => x.name === k);
+      return bind(c, row);
+    }),
+  )})`;
+
+async function deleteRows(
+  db: RawDb,
+  businessId: string,
+  catalogId: string,
+  spec: TableSpec<unknown>,
+  rows: readonly unknown[],
+): Promise<void> {
+  if (!rows.length) return;
+  const keys = Prisma.raw(spec.key.map((k) => `t."${k}"`).join(', '));
+  const outlet = spec.key.includes('business_id')
+    ? Prisma.sql` AND t.business_id = ${businessId}`
+    : Prisma.empty;
+  // `scope_key` is derived from the owner, so a code row is matched by the
+  // derived value too (and the catalog filter below keeps it local).
+  const per = Math.max(1, Math.floor(MAX_PARAMS / (spec.key.length + 1)));
+  for (let i = 0; i < rows.length; i += per) {
+    const tuples = rows.slice(i, i + per).map((r) => keyTuple(spec, r));
+    await db.$executeRaw(
+      withCatalogWriteScope(
+        businessId,
+        Prisma.sql`DELETE FROM ${Prisma.raw(`"${spec.table}"`)} t
+          USING catalog_write_scope s
+          WHERE s.id = t.catalog_id AND t.catalog_id = ${catalogId}${outlet}
+            AND (${keys}) IN (${Prisma.join(tuples)})`,
+      ),
+    );
+  }
+}
+
+async function updateVersioned(
+  db: RawDb,
+  businessId: string,
+  catalogId: string,
+  spec: TableSpec<unknown>,
+  updates: readonly VersionedUpdate<unknown>[],
+): Promise<void> {
+  if (!updates.length) return;
+  const cols = spec.cols;
+  const vNames = Prisma.raw(
+    [...cols.map((c) => `"${c.name}"`), '"__v"'].join(', '),
+  );
+  const sets = Prisma.raw(
+    [
+      ...cols
+        .filter((c) => !spec.key.includes(c.name))
+        .map((c) => `"${c.name}" = v."${c.name}"`),
+      'version = t.version + 1',
+    ].join(', '),
+  );
+  const match = Prisma.raw(
+    spec.key.map((k) => `t."${k}" = v."${k}"`).join(' AND '),
+  );
+  const per = Math.max(1, Math.floor(MAX_PARAMS / (cols.length + 1)));
+  for (let i = 0; i < updates.length; i += per) {
+    const chunk = updates.slice(i, i + per);
+    const values = chunk.map(
+      (u) =>
+        Prisma.sql`(${Prisma.join([
+          ...cols.map((c) => bind(c, u.row)),
+          Prisma.sql`${u.version}::int`,
+        ])})`,
+    );
+    const n = await db.$executeRaw(
+      withCatalogWriteScope(
+        businessId,
+        Prisma.sql`UPDATE ${Prisma.raw(`"${spec.table}"`)} t SET ${sets}
+          FROM (VALUES ${Prisma.join(values)}) AS v(${vNames}), catalog_write_scope s
+          WHERE ${match} AND t.version = v."__v"
+            AND s.id = t.catalog_id AND t.catalog_id = ${catalogId}`,
+      ),
+    );
+    if (n !== chunk.length) throw new CatalogRowVersionError(spec.table);
+  }
+}
+
+async function upsertRows(
+  db: RawDb,
+  spec: TableSpec<unknown>,
+  rows: readonly unknown[],
+  guard: Omit<InsertGuard, 'exact'>,
+): Promise<void> {
+  const rest = spec.cols.filter((c) => !spec.key.includes(c.name));
+  const pk = Prisma.raw(spec.key.map((k) => `"${k}"`).join(', '));
+  const suffix = rest.length
+    ? Prisma.sql` ON CONFLICT (${pk}) DO UPDATE SET ${Prisma.raw(
+        rest.map((c) => `"${c.name}" = EXCLUDED."${c.name}"`).join(', '),
+      )}`
+    : Prisma.sql` ON CONFLICT (${pk}) DO NOTHING`;
+  await insertRows(db, spec.table, spec.cols, rows, suffix, {
+    ...guard,
+    exact: rest.length > 0,
+  });
+}
+
+/**
+ * Apply a row diff to the business's own catalog `catalogId`, which the
+ * caller has already checked is the business's (under the head-row lock).
+ * Every row must name it; deletes and updates also join the local-only
+ * write scope. Deletes run children first, then inserts / updates /
+ * upserts parents first. One statement per (table, kind) at most.
+ */
+export async function applyRowDiff(
+  db: RawDb,
+  businessId: string,
+  catalogId: string,
+  diff: RowDiff,
+): Promise<void> {
+  const touched: Partial<Record<RowKey, unknown[]>> = {};
+  for (const k of TABLE_ORDER) {
+    const d = diff[k] as {
+      insert: unknown[];
+      upsert: unknown[];
+      delete: unknown[];
+      update: VersionedUpdate<unknown>[];
+    };
+    touched[k] = [
+      ...d.insert,
+      ...d.upsert,
+      ...d.delete,
+      ...d.update.map((u) => u.row),
+    ];
+  }
+  assertRowsBelong(touched, businessId, catalogId);
+  for (const k of [...TABLE_ORDER].reverse()) {
+    await deleteRows(db, businessId, catalogId, TABLES[k], diff[k].delete);
+  }
+  for (const k of TABLE_ORDER) {
+    const spec = TABLES[k] as TableSpec<unknown>;
+    const d = diff[k] as {
+      insert: unknown[];
+      upsert: unknown[];
+      update: VersionedUpdate<unknown>[];
+    };
+    await updateVersioned(db, businessId, catalogId, spec, d.update);
+    const guard = { businessId, catalogId };
+    await insertRows(db, spec.table, spec.cols, d.insert, Prisma.empty, {
+      ...guard,
+      exact: true,
     });
-    await db.$executeRaw`INSERT INTO catalog_item_food
-      (catalog_id, item_id, is_vegetarian, is_vegan, is_gluten_free, preparation_time,
-       food_cost, preparation, removals)
-      VALUES ${Prisma.join(values)}`;
+    await upsertRows(db, spec, d.upsert, guard);
   }
 }
 

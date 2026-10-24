@@ -7,6 +7,7 @@ import {
   diffValues,
   menuDiff,
   stableStringify,
+  withCanonicalRemovals,
   type ValueDiff,
 } from './catalog-normalise';
 import {
@@ -168,11 +169,14 @@ export interface MenuParity {
  * and option, and per-item tax. Pure.
  */
 export function menuParity(
-  menuData: unknown,
+  rawMenuData: unknown,
   head: CatalogHeadInfo,
   rows: RowSet,
   overrides: readonly OverrideRow[] = [],
 ): MenuParity {
+  // Legacy object removals are served as their names from rows (a visible
+  // fix, not a regression): compare against that.
+  const menuData = withCanonicalRemovals(rawMenuData);
   const expected = menuResponseOf(menuData, head);
   const actual = assembleMenu(rows, overrides);
   const menuDiffs = menuDiff(expected, actual);
@@ -372,15 +376,35 @@ export async function runBackfill(
   return report;
 }
 
+export class PurgeRefusedError extends Error {
+  override name = 'PurgeRefusedError';
+}
+
 /**
- * Rollback (`--purge`): delete the backfill's catalogs (business-owned; the
- * rows cascade), its leftovers, and clear `menu_items.catalog_id` /
+ * Rollback (`--purge`): delete the business catalogs (business-owned; the
+ * rows cascade), their leftovers, and clear `menu_items.catalog_id` /
  * `rows_revision`. Brand (franchise) catalogs are never touched.
+ *
+ * Since CAT-3 the rows are the source of truth and the JSON is their compat
+ * copy, so a purge is only safe while that copy says exactly what the rows
+ * say (the next write then rebuilds the rows from it). Guarded:
+ * - `confirm` must be set (`--confirm-purge`);
+ * - every targeted business's heads are locked, and a business whose rows
+ *   are behind its revision, or whose JSON doesn't match its rows under
+ *   the parity normaliser (menu, price book, pricing, tax), refuses the
+ *   whole purge, naming it. Nothing is deleted then.
+ * Row versions and archived item rows do not survive a purge (they aren't
+ * in the JSON); the self-heal recreates the live rows at version 1.
  */
 export async function runPurge(
   prisma: PrismaClient,
-  opts: { only?: string[] },
+  opts: { only?: string[]; confirm?: boolean },
 ): Promise<{ catalogs: number; leftovers: number; heads: number }> {
+  if (!opts.confirm) {
+    throw new PurgeRefusedError(
+      'rows are the catalog source of truth since CAT-3: pass --confirm-purge to delete them',
+    );
+  }
   const only = opts.only?.length ? opts.only : undefined;
   const scope = (col: string) =>
     only
@@ -388,14 +412,40 @@ export async function runPurge(
       : Prisma.sql`${Prisma.raw(col)} IS NOT NULL`;
   return prisma.$transaction(
     async (tx) => {
-      const heads = await tx.$executeRaw`
+      // Lock every targeted head first: no catalog write can land between
+      // the check and the delete.
+      // Every business that owns a catalog here is checked (its heads
+      // locked), whatever its head row names.
+      const owners = await tx.$queryRaw<{ businessId: string }[]>`
+        SELECT business_id AS "businessId" FROM catalogs
+         WHERE business_id IS NOT NULL AND ${scope('business_id')}
+         ORDER BY business_id`;
+      const unsafe: string[] = [];
+      for (const { businessId } of owners) {
+        await tx.$queryRaw`
+          SELECT id FROM menu_items WHERE business_id = ${businessId}
+           ORDER BY id FOR UPDATE`;
+        const p = await parityOne(tx, businessId);
+        if (p.missing || !p.ok || p.stale) unsafe.push(businessId);
+      }
+      if (unsafe.length) {
+        throw new PurgeRefusedError(
+          `refused: the menu JSON of ${unsafe.length} business(es) does not match their rows, so purging would lose catalog data: ${unsafe.slice(0, 20).join(', ')}${unsafe.length > 20 ? ', …' : ''}`,
+        );
+      }
+      const cleared = await tx.$executeRaw`
       UPDATE menu_items SET catalog_id = NULL, rows_revision = NULL
        WHERE ${scope('business_id')} AND (catalog_id IS NOT NULL OR rows_revision IS NOT NULL)`;
+      // Combo rows first: their NO ACTION component FK can fire before the
+      // cascade from catalogs reaches them.
+      await tx.$executeRaw`
+      DELETE FROM catalog_combo_components
+       WHERE catalog_id IN (SELECT id FROM catalogs WHERE business_id IS NOT NULL AND ${scope('business_id')})`;
       const leftovers = await tx.$executeRaw`
       DELETE FROM catalog_backfill_leftovers WHERE ${scope('business_id')}`;
       const catalogs = await tx.$executeRaw`
       DELETE FROM catalogs WHERE business_id IS NOT NULL AND ${scope('business_id')}`;
-      return { catalogs, leftovers, heads };
+      return { catalogs, leftovers, heads: cleared };
     },
     { timeout: 600_000 },
   );
@@ -462,8 +512,18 @@ export async function parityOne(
       orderDrift: { items: false, categories: false },
     };
   }
-  const rows = await loadCatalogRows(db, businessId, headInfo(head));
-  const overrides = await loadOverrides(db, businessId);
+  // The compat JSON is the business's own catalog (CAT-3 writes only the
+  // own catalog; brand rows join the effective menu in LOC-1), so compare
+  // against the own rows, never a franchise brand catalog's.
+  const [own] = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM catalogs WHERE business_id = ${businessId}`;
+  const ownId = own?.id ?? '';
+  const rows = await loadCatalogRows(db, businessId, headInfo(head), {
+    onlyCatalogId: ownId,
+  });
+  const overrides = (await loadOverrides(db, businessId)).filter(
+    (o) => o.catalogId === ownId,
+  );
   const actual = assembleMenu(rows, overrides);
   const parity = menuParity(head.categories, headInfo(head), rows, overrides);
   const raw = (head.categories ?? {}) as Record<string, unknown>;

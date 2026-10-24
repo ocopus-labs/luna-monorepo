@@ -3,8 +3,11 @@ import {
   CATALOG_SCOPE,
   CatalogScope,
   catalogScopeCte,
+  catalogWriteScopeCte,
   isCatalogScoped,
+  isCatalogWriteScoped,
   withCatalogScope,
+  withCatalogWriteScope,
 } from './catalog-scope';
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -111,5 +114,39 @@ describe('CatalogScope (CAT-1, foundations plan §3.4)', () => {
     expect(CatalogScope.cte).toBe(catalogScopeCte);
     expect(CatalogScope.wrap).toBe(withCatalogScope);
     expect(CatalogScope.isScoped).toBe(isCatalogScoped);
+  });
+});
+
+describe('CatalogScope write scope (CAT-3)', () => {
+  it('is the business own catalog only (never a brand catalog)', () => {
+    const cte = catalogWriteScopeCte('biz-1');
+    expect(norm(cte.sql)).toBe(
+      'catalog_write_scope AS ( SELECT c.id FROM catalogs c WHERE c.business_id = ? )',
+    );
+    expect(cte.sql).not.toContain('franchise');
+    expect(cte.values).toEqual(['biz-1']);
+  });
+
+  it('wraps a statement that names it, and refuses one that does not', () => {
+    const q = withCatalogWriteScope(
+      'biz-1',
+      Prisma.sql`UPDATE catalog_items t SET name = ${'x'}
+        FROM catalog_write_scope s WHERE s.id = t.catalog_id`,
+    );
+    expect(isCatalogWriteScoped(q, 'biz-1')).toBe(true);
+    expect(isCatalogWriteScoped(q, 'biz-2')).toBe(false);
+    expect(isCatalogScoped(q)).toBe(false);
+    expect(() =>
+      withCatalogWriteScope(
+        'biz-1',
+        Prisma.sql`UPDATE catalog_items SET name = 'x'`,
+      ),
+    ).toThrow(/catalog_write_scope/);
+    // A read-scoped statement is not a write-scoped one.
+    const read = withCatalogScope(
+      'biz-1',
+      Prisma.sql`SELECT 1 FROM catalog_items i JOIN catalog_scope s ON s.id = i.catalog_id`,
+    );
+    expect(isCatalogWriteScoped(read)).toBe(false);
   });
 });

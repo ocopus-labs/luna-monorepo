@@ -5,10 +5,11 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-2.** The tables exist and the backfill fills them from the JSON
-(`catalog:backfill`), but nothing in the running app reads or writes them
-yet. The JSON stays the only source of truth until CAT-3 (writes go to rows,
-the JSON becomes a compat copy) and CAT-4/5/6 (reads move to rows).
+**Status: CAT-3.** Every catalog write goes to the rows
+(`CatalogRepository`, below); the rows are the source of truth and
+`menu_items.categories` is their **compat copy**, regenerated from the rows
+in the same transaction. Readers still read the compat copy until CAT-4/5/6
+move them to rows; because the copy is written with the rows, they agree.
 
 ## Scope: branch = business, brand = franchise
 
@@ -72,23 +73,95 @@ format) and the three partial UNIQUE indexes.
 - Brand-catalog writes go only through franchise HQ routes
   (`validateFranchiseAccess`, `hqScope`; CAT-8).
 
-### Before the first reader/writer lands (CAT-3), from the CAT-1 tenant audit
+### Tenant-audit prerequisites (closed in CAT-3)
 
-- **Separate read and write scopes.** `catalog_scope` (local + brand) is a
-  *read* scope. An outlet's writes must use a local-only scope, or any member
-  outlet's manager could edit the brand catalog.
-- **Guard the catalog_id-keyed model delegates.** `prisma.catalogItem.*` and
-  friends pass through the tenant extension untouched; add a lint rule or an
-  extension that refuses them outside the catalog repository, and don't
-  traverse `catalog*` relations with `include` from tenant rows.
-- **Validate `catalog_id` on outlet rows** (`catalog_outlet_overrides`,
-  service staff/resources, `catalog_pos_tabs`, `menu_items`) against the
-  business's scope in the writing transaction (overrides: brand catalog
-  only), and still join `catalog_scope` when reading from them.
-- **Derive `catalog_codes.scope_key` from the catalog's owner**, never from
-  input.
-- Build compound keys of outlet rows from the session's business
-  (`req.businessUser`), never from the request body.
+- **Separate read and write scopes.** `catalog_scope` (local + brand) is the
+  *read* scope; writes use `catalog_write_scope` (`withCatalogWriteScope`,
+  the business's own catalog only, never a brand one). The writer reads its
+  rows through the write scope too, so a member outlet's edit of a brand item
+  is a 404 and `applyRowDiff` refuses rows naming another catalog.
+- **The catalog_id-keyed model delegates are guarded** by an ESLint rule
+  (`apps/api/eslint.config.mjs`, `no-restricted-syntax`): outside
+  `src/modules/catalog`, no `prisma|tx|db.catalogItem…` delegate and no
+  `include`/`select` traversal into `catalog` (or from outlet rows into
+  `item`/`catalog`). Tests may still build fixtures with them.
+- **`catalog_id` on outlet rows is checked in the writing transaction:**
+  every written row must name the business's own catalog and (outlet rows)
+  the session's business (`assertRowsBelong`); a head row naming another
+  catalog is never trusted (the rows are rebuilt into the own catalog and the
+  head repointed).
+- **`catalog_codes.scope_key` is derived in SQL from the catalog's owner**
+  (`b:<businessId>` / `f:<franchiseId>`), never taken from the row or input.
+- **`--purge` is guarded** now that rows are the truth: it needs
+  `--confirm-purge`, locks the heads, and refuses (deleting nothing) when any
+  targeted business's JSON doesn't match its rows.
+- Overrides (`catalog_outlet_overrides`) are still unused (CAT-8): when they
+  arrive, their writes must check the brand catalog is in the read scope.
+
+## Writes (CAT-3)
+
+`apps/api/src/modules/catalog/catalog.repository.ts`, used by every
+`MenuService` write (categories, items, modifier groups, quick groups,
+attach/detach, bulk price and availability, reorder, CSV import, template
+seed, default categories, POS layout). One transaction per write
+(foundations plan §3.5):
+
+1. lock the business's head row (`menu_items`, oldest, `FOR UPDATE`);
+2. **self-heal**: when the rows are missing or behind the head
+   (`rows_revision < revision`: a legacy JSON-only writer ran during a
+   rolling deploy or after a rollback), explode the JSON and write the
+   difference first (refused with `CATALOG_REPAIR_REQUIRED` when the backfill
+   would block the menu);
+3. read the own rows in **one** statement (`loadWritableCatalogRows`) and
+   check `expectedVersion` (409 `CATALOG_VERSION_CONFLICT`,
+   `details.currentVersion`);
+4. apply the mutation to the menu assembled from those rows, explode it, plan
+   the row diff (`planRowWrite`) and apply it (`applyRowDiff`): versioned
+   rows `UPDATE … WHERE version = <read version>`, new rows `INSERT`,
+   unversioned rows upsert, removed rows deleted, one statement per table and
+   kind;
+5. `UPDATE menu_items SET categories = assembleMenu(rows), revision + 1,
+   rows_revision = revision`;
+6. `change_log` and the price book of the new revision (from the assembled
+   menu).
+
+**Money is stored exactly or refused.** Float noise from a client's
+arithmetic (`0.1 + 0.2`) is canonicalised to the 4-decimal value it stands
+for; a value the rows can't hold (more than 4 decimals, beyond
+numeric(14,4)) is a 400 and a duplicate barcode/SKU a 409, never dropped or
+stored as 0. Before the head update, `priceBookOf(edited menu)` must equal
+`priceBookOf(compat copy)` (a backstop; a mismatch rolls the write back).
+Every row statement is bound to the write scope: updates and deletes join
+it, inserts and upserts are `INSERT … SELECT … WHERE EXISTS (catalog_write_scope)`
+and fail when the catalog isn't the business's own.
+
+An item edit is 8 statements (BEGIN, lock, read, UPDATE item, head, change
+log, price book, COMMIT). `catalog:changed` goes out after commit, image
+uploads happen before. Two concurrent edits of different rows both survive
+(CAT-04); a no-op (e.g. attaching an attached group) writes nothing.
+
+**Versions.** `GET …/menu` (and item/category/group responses) carry each
+row's `version`; the item, category, modifier-group and quick-group update
+DTOs take an optional `expectedVersion`. Without it the edit is last writer
+wins *per row* (older clients). The web editors send it and show a calm
+"Someone else saved this" state (Reload / Keep my edit).
+
+**Deletes never remove a row something can still point at.** A deleted item
+is archived (`archived_at`; combos, history and recipes keep resolving its
+id; pricing treats it as not found), its option lists, extensions, codes and
+links are deleted; a deleted category still holding archived items becomes a
+hidden placeholder.
+
+**Defaults.** A new category's `requiresKitchen` follows the business type
+(`requiresKitchenByDefault`: restaurant, cafe, bar, food truck true; others
+false; unknown true). Existing data is unchanged.
+
+**Known schema issue (CAT-1).** `catalog_combo_components` → `catalog_items`
+(component) is `ON DELETE NO ACTION`; Postgres can check it before the
+cascade from `catalogs` reaches the combo rows, so deleting a business (or
+catalog) that has combo rows fails in one statement. Delete the combo rows
+first (the purge and the e2e cleanup do); a later migration should make the
+FK `DEFERRABLE INITIALLY DEFERRED`.
 
 ## Explode / assemble (CAT-2)
 
@@ -115,6 +188,12 @@ Shape mapping:
 | item `barcode` / `sku` | `catalog_codes` (`b:<businessId>`) |
 | unknown keys, `ingredients`, duplicate copies | `catalog_backfill_leftovers` (`path` = `<reason>:<where>`) |
 
+Legacy `modifiers.removals` stored as option objects (`{ id, name, price:
+0, … }`, from an older editor) become the list of their names (a list of
+strings and/or objects with a non-empty string `name`); anything else is
+still G7. Parity reads the JSON side the same way (`withCanonicalRemovals`),
+so those removals now show on the till.
+
 Every id is kept. Repairs that keep today's behaviour: a dangling
 `categoryId` gets a hidden placeholder category (empty name, inactive, never
 on the wire); an item without `categoryId` goes under the hidden `__none__`
@@ -137,10 +216,14 @@ moved to leftovers dropped. Everything else is exact.
 dry run by default (read-only transactions, gate report G1–G7 + counts per
 business). `--apply` writes one business per transaction behind the head-row
 lock, sets `menu_items.catalog_id` and `rows_revision = revision`, reads the
-rows back and compares; a business already at its revision is skipped. G2
-(duplicate option ids) blocks the business (the fallback key needs a
-migration). `--purge` deletes the business catalogs (rows cascade), the
-leftovers and the head columns. **Parity**: `pnpm --filter api
+rows back and compares; a business already at its revision is skipped
+(`--force` rewrites it from the JSON, resetting row versions to 1, so open
+editors get a 409 on their next save). G2 (duplicate option ids) blocks the
+business (the fallback key needs a migration). `--purge --confirm-purge`
+deletes the business catalogs (rows cascade), the leftovers and the head
+columns, only while every targeted business's JSON matches its rows. Parity
+compares the JSON with the business's **own** catalog rows (the compat copy's
+scope until LOC-1). **Parity**: `pnpm --filter api
 catalog:parity --db <name>` (menu, price book, order pricing over generated
 carts and the FND-0a corpus; non-zero exit on any mismatch). Both take the
 database from `DATABASE_URL` only and refuse unless `--db` names it.

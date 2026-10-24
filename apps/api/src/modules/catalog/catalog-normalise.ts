@@ -1,4 +1,4 @@
-import { KNOWN_KEYS, toTimestamp } from './catalog-shape';
+import { KNOWN_KEYS, removalNames, toTimestamp } from './catalog-shape';
 
 /**
  * The parity normaliser (CAT-2, foundations plan §3.8): what "the rows
@@ -38,6 +38,9 @@ import { KNOWN_KEYS, toTimestamp } from './catalog-shape';
  *     only test membership, and the outlet rows have no position. Repeated
  *     entries in `modifierGroupIds` / `itemIds` (G1 leftovers) compare
  *     de-duplicated.
+ *  7a. Legacy `modifiers.removals` stored as option objects
+ *     (`{ id, name, price: 0, … }`) ≡ the list of their names
+ *     (`removalNames`), which is what the rows store and every client reads.
  *  8. Keys the backfill moves to `catalog_backfill_leftovers` (unknown keys,
  *     the superseded `ingredients`) are dropped from both sides.
  */
@@ -142,6 +145,9 @@ function canonItem(raw: unknown): Loose {
     for (const slot of ['sizes', 'spiceLevels', 'addOns']) {
       if (Array.isArray(m[slot])) m[slot] = canonOptions(m[slot]);
     }
+    // Legacy object removals ≡ their names (the rows store the names).
+    const removals = removalNames(m.removals);
+    if (removals) m.removals = removals;
     if (Object.keys(m).length) o.modifiers = m;
     else delete o.modifiers;
   } else if (o.modifiers !== undefined && !isObj(o.modifiers)) {
@@ -313,4 +319,26 @@ export function menuDiff(
   limit = 50,
 ): ValueDiff[] {
   return diffValues(canonicalMenu(left), canonicalMenu(right), limit);
+}
+
+/**
+ * The menu blob with legacy object `modifiers.removals` replaced by their
+ * names (`removalNames`), so the pricing and price-book comparisons see what
+ * the rows will serve. Everything else is untouched (returns the same object
+ * when nothing changes).
+ */
+export function withCanonicalRemovals(menuData: unknown): unknown {
+  if (!isObj(menuData) || !Array.isArray(menuData.items)) return menuData;
+  let changed = false;
+  const items = (menuData.items as unknown[]).map((item) => {
+    if (!isObj(item) || !isObj(item.modifiers)) return item;
+    const raw = item.modifiers.removals;
+    if (!Array.isArray(raw) || raw.every((e) => typeof e === 'string'))
+      return item;
+    const names = removalNames(raw);
+    if (!names) return item;
+    changed = true;
+    return { ...item, modifiers: { ...item.modifiers, removals: names } };
+  });
+  return changed ? { ...menuData, items } : menuData;
 }

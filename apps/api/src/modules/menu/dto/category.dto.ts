@@ -11,6 +11,8 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   ValidateNested,
+  IsInt,
+  Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { MenuTextTranslationsDto } from './menu-translations.dto';
@@ -102,6 +104,16 @@ export class UpdateCategoryDto {
   @Type(() => MenuTextTranslationsDto)
   @IsOptional()
   translations?: MenuTextTranslationsDto | null;
+
+  /**
+   * CAT-3: the `version` the editor loaded. A newer stored version is a 409
+   * `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+   * wins for this row (older clients).
+   */
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  expectedVersion?: number;
 }
 
 /**

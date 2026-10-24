@@ -42,6 +42,8 @@ export interface CatalogAccess {
 export interface CatalogPage {
   readonly businessId: string;
   readonly businessName: string;
+  /** The business type (`restaurant`, `salon`, …): new categories' kitchen default (CAT-3). */
+  readonly businessType?: string;
   /** `/{type}/{slug}` */
   readonly tenant: string;
   /** `/{type}/{slug}/menu` */
@@ -64,6 +66,7 @@ export function catalogPage(data: {
   return {
     businessId: b.id,
     businessName: b.name,
+    businessType: b.type,
     tenant,
     base: `${tenant}/menu`,
     currency: b.currency,

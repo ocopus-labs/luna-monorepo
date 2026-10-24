@@ -76,6 +76,8 @@ export interface CategoryRow {
   requiresKitchen?: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-concurrency version (CAT-3); loaded only by the writer. */
+  version?: number;
 }
 
 export interface ItemRow {
@@ -103,6 +105,8 @@ export interface ItemRow {
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-concurrency version (CAT-3); loaded only by the writer. */
+  version?: number;
 }
 
 export interface FoodRow {
@@ -166,6 +170,8 @@ export interface OptionGroupRow {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-concurrency version (CAT-3); loaded only by the writer. */
+  version?: number;
 }
 
 export interface OptionRow {
@@ -178,6 +184,7 @@ export interface OptionRow {
   isDefault?: boolean;
   isAvailable?: boolean;
   sortOrder: number;
+  version?: number;
 }
 
 export interface ItemOptionGroupRow {
@@ -198,6 +205,8 @@ export interface GroupRow {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-concurrency version (CAT-3); loaded only by the writer. */
+  version?: number;
 }
 
 export interface GroupItemRow {
@@ -395,6 +404,13 @@ const ITEM_KEYS = new Set([
   'createdAt',
   'updatedAt',
 ]);
+/**
+ * Wire-only concurrency tokens (CAT-3): `GET menu` (and so the JSON compat
+ * copy) carries each row's `version`; it is not menu content, so explode
+ * neither stores it nor treats it as an unknown key, and the parity
+ * normaliser drops it.
+ */
+export const ROW_TOKEN_KEYS: ReadonlySet<string> = new Set(['version']);
 /** Superseded by `recipes` (inventory-brief §6.3); no reader left. */
 const ITEM_SUPERSEDED = new Set(['ingredients']);
 const MODIFIER_KEYS = new Set([
@@ -609,7 +625,7 @@ function readers(c: Ctx, base: string, raw: Loose) {
     },
     unknownKeys(known: ReadonlySet<string>, superseded?: ReadonlySet<string>) {
       for (const key of Object.keys(raw)) {
-        if (known.has(key)) continue;
+        if (known.has(key) || ROW_TOKEN_KEYS.has(key)) continue;
         leftover(
           c,
           `${base}/${key}`,
@@ -619,6 +635,26 @@ function readers(c: Ctx, base: string, raw: Loose) {
       }
     },
   };
+}
+
+/**
+ * `modifiers.removals` as the canonical `string[]`. An older editor stored
+ * each removal as an option object (`{ id, name: 'No Onion', price: 0,
+ * isDefault, sortOrder }`); its name is the removal, so a list of strings
+ * and/or objects with a non-empty string `name` becomes the names, in
+ * order. Anything else (not a list, an entry without a name) is
+ * `undefined`, which the caller reports as G7.
+ */
+export function removalNames(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: string[] = [];
+  for (const e of v) {
+    if (typeof e === 'string') out.push(e);
+    else if (isObj(e) && typeof e.name === 'string' && e.name.trim() !== '')
+      out.push(e.name);
+    else return undefined;
+  }
+  return out;
 }
 
 /** `{a: undefined}` → `{}`: rows keep NULLs as absent keys. */
@@ -885,7 +921,9 @@ export function explodeMenu(
           );
         });
         preparation = mr.strings('preparation');
-        removals = mr.strings('removals');
+        // Legacy editors stored removals as option objects ({ id, name,
+        // price: 0, … }); the list is their names (`removalNames`).
+        removals = removalNames(mods.removals) ?? mr.strings('removals');
       }
     }
 
@@ -1362,6 +1400,7 @@ export function assembleMenu(
           requiresKitchen: cat.requiresKitchen,
           createdAt: ts(cat.createdAt),
           updatedAt: ts(cat.updatedAt),
+          version: cat.version,
         }) as MenuCategory,
     );
 
@@ -1448,6 +1487,7 @@ export function assembleMenu(
           : undefined,
         createdAt: ts(i.createdAt),
         updatedAt: ts(i.updatedAt),
+        version: i.version,
       }) as unknown as MenuItem;
     });
 
@@ -1474,6 +1514,7 @@ export function assembleMenu(
           sortOrder: g.sortOrder,
           createdAt: ts(g.createdAt),
           updatedAt: ts(g.updatedAt),
+          version: g.version,
         }) as ModifierGroup,
     );
 
@@ -1500,6 +1541,7 @@ export function assembleMenu(
           isActive: g.isActive,
           createdAt: ts(g.createdAt),
           updatedAt: ts(g.updatedAt),
+          version: g.version,
         }) as MenuGroup,
     );
 

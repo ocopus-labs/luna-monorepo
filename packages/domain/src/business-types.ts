@@ -125,3 +125,25 @@ export function isValidBusinessType(type: string): type is BusinessType {
 export function getBusinessTypeConfig(type: BusinessType) {
   return BUSINESS_TYPE_CONFIG[type];
 }
+
+/**
+ * Food businesses: their items go to a kitchen (KOT / KDS) by default.
+ * Restaurant, cafe, bar and food truck (foundations plan §9 Q15).
+ */
+export const KITCHEN_BUSINESS_TYPES: ReadonlySet<BusinessType> = new Set([
+  BUSINESS_TYPES.RESTAURANT,
+  BUSINESS_TYPES.CAFE,
+  BUSINESS_TYPES.BAR,
+  BUSINESS_TYPES.FOOD_TRUCK,
+]);
+
+/**
+ * CAT-3: the default `requiresKitchen` of a new category. True for food
+ * businesses, false for every other type (a salon's services never go to a
+ * kitchen). An unknown or missing type keeps the old default, true.
+ */
+export function requiresKitchenByDefault(type: string | null | undefined): boolean {
+  const t = (type ?? '').toLowerCase();
+  if (!isValidBusinessType(t)) return true;
+  return KITCHEN_BUSINESS_TYPES.has(t);
+}

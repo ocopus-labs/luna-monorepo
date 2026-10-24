@@ -5,21 +5,26 @@
     categoryBody,
     categoryDraft,
     categoryPatch,
+    conflictVersion,
     createCatalogCategory,
     fetchStationRows,
     invalidateCatalog,
+    isCatalogVersionConflict,
     routeCategoryToStation,
     settingsKeys,
     toPresentedError,
     updateCatalogCategory,
+    withExpectedVersion,
     type CatalogCategory,
   } from '@ocopus/client-core';
+  import { requiresKitchenByDefault } from '@ocopus/domain/browser';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { categoryDraftSchema, type CategoryDraft } from '@ocopus/validation';
   import { Button, Field, Input, Select, Sheet, Switch, Textarea, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
+  import ConflictAlert from './ConflictAlert.svelte';
   import { DraftForm } from './form.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -71,7 +76,15 @@
 
   // A fresh form each time the sheet opens on a record.
   const form = $derived(
-    open ? new DraftForm<CategoryDraft>(categoryDraft(category), categoryDraftSchema) : null,
+    open
+      ? new DraftForm<CategoryDraft>(
+          // A new category's kitchen setting follows the business type (CAT-3).
+          categoryDraft(category, {
+            requiresKitchen: requiresKitchenByDefault(catalog.businessType),
+          }),
+          categoryDraftSchema,
+        )
+      : null,
   );
   // The picker's choice; `null` = untouched (follows the server).
   let pickedStation = $state<string | null>(null);
@@ -81,12 +94,34 @@
   const station = $derived(pickedStation ?? currentStation);
   let formRef = $state<HTMLFormElement | null>(null);
 
-  async function save() {
+  // CAT-3: someone else saved this category since the sheet opened (409).
+  let conflict = $state<{ currentVersion: number | null } | null>(null);
+  $effect(() => {
+    if (open) conflict = null;
+  });
+
+  /** Their version: close the sheet and refresh the list behind it. */
+  async function reloadLatest() {
+    conflict = null;
+    open = false;
+    await invalidateCatalog(queryClient, catalog.businessId);
+  }
+
+  /** Save this edit over theirs on purpose (at the version the server reported). */
+  function keepMyEdit() {
+    const version = conflict?.currentVersion ?? null;
+    conflict = null;
+    void save(version);
+  }
+
+  /** `overVersion`: save over a newer category on purpose; absent: the version it opened at. */
+  async function save(overVersion?: number | null) {
     // The sheet closes on success and drops its form; keep this one.
     const f = form;
     if (!f || !f.validate(formRef)) return;
     f.busy = true;
     f.formError = null;
+    conflict = null;
     try {
       const draft = f.snapshot();
       const saved = category
@@ -94,7 +129,10 @@
             client,
             catalog.businessId,
             category.id,
-            categoryPatch(f.original, draft),
+            withExpectedVersion(
+              categoryPatch(f.original, draft),
+              overVersion === undefined ? category.version : overVersion,
+            ),
           )
         : await createCatalogCategory(client, catalog.businessId, categoryBody(draft));
       const routeTo = pickedStation;
@@ -120,6 +158,10 @@
       open = false;
       onSaved?.(saved);
     } catch (failure) {
+      if (isCatalogVersionConflict(failure)) {
+        conflict = { currentVersion: conflictVersion(failure) };
+        return;
+      }
       f.formError = toPresentedError(failure).message;
     } finally {
       f.busy = false;
@@ -155,6 +197,14 @@
           )}
       >
         <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-6">
+          {#if conflict}
+            <ConflictAlert
+              closesOnReload
+              busy={form.busy}
+              onReload={() => void reloadLatest()}
+              onKeep={keepMyEdit}
+            />
+          {/if}
           <FormAlert message={form.formError} />
           <Field.Root required invalid={!!errors.name} data-field="name">
             <Field.Label>{m.common_name()}</Field.Label>

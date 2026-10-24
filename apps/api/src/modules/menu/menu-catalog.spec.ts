@@ -21,6 +21,7 @@ import { MenuService } from './menu.service';
 import type { MenuData, MenuItem } from './interfaces';
 import type { CreateMenuItemDto, UpdateMenuItemDto } from './dto';
 import { ITEM_PLAIN_FIELDS, ITEM_RESOLVED_FIELDS } from './menu-catalog.util';
+import { FakeCatalogRepository } from '../../../test/helpers/fake-catalog-repository';
 
 /**
  * Catalog service behaviour for the rebuild (PRD 08): every item field
@@ -109,31 +110,32 @@ const blob = (): MenuData =>
   }) as unknown as MenuData;
 
 function makeService(seed: MenuData = blob()) {
-  const db = { categories: structuredClone(seed) };
-  const tx = {
-    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    // OFF-02a: change_log + menu_revisions rows in the same transaction.
-    $executeRaw: jest.fn().mockResolvedValue(1),
-    menuItem: {
-      findUnique: jest.fn(() => ({
-        categories: structuredClone(db.categories),
-      })),
-      update: jest.fn(({ data }: { data: { categories: MenuData } }) => {
-        db.categories = structuredClone(data.categories);
-        return { businessId: BIZ, revision: 1 };
-      }),
+  const db = { categories: structuredClone(seed), revision: 1 };
+  // CAT-3: writes go through the catalog repository (rows); this in-memory
+  // twin runs the same explode → diff → assemble pipeline and stores the
+  // compat copy where getMenu reads it.
+  const catalog = new FakeCatalogRepository(
+    () => ({ blob: db.categories, revision: db.revision }),
+    (next, revision) => {
+      db.categories = next;
+      db.revision = revision;
     },
-  };
+    { businessId: BIZ, catalogId: 'cat-biz-1' },
+  );
   const prisma = {
     menuItem: {
       findFirst: jest.fn(() => ({
         id: 'menu-1',
         businessId: BIZ,
         menuVersion: 1,
+        revision: db.revision,
         lastPublished: null,
         categories: structuredClone(db.categories),
       })),
       update: jest.fn(),
+    },
+    business: {
+      findUnique: jest.fn().mockResolvedValue({ type: 'restaurant' }),
     },
     inventoryItem: {
       findMany: jest.fn().mockResolvedValue([
@@ -167,11 +169,6 @@ function makeService(seed: MenuData = blob()) {
       })),
     },
     $queryRaw: jest.fn(),
-    $transaction: jest.fn((arg: unknown) =>
-      typeof arg === 'function'
-        ? (arg as (client: typeof tx) => unknown)(tx)
-        : Promise.all(arg as unknown[]),
-    ),
   };
   const audit = { create: jest.fn().mockResolvedValue(undefined) };
   const cloudinary = {
@@ -188,10 +185,11 @@ function makeService(seed: MenuData = blob()) {
     recipes as any,
     audit as any,
     { emit: jest.fn() } as any,
+    catalog as any,
   );
   const stored = () => db.categories;
   const storedItem = (id: string) => stored().items.find((i) => i.id === id);
-  return { service, prisma, audit, stored, storedItem, recipes };
+  return { service, prisma, audit, stored, storedItem, recipes, catalog, db };
 }
 
 /** Every optional field the editor can send, set to a non-default value. */
@@ -714,7 +712,8 @@ describe('MenuService categories, groups, layout, favorites', () => {
   it('deleting a category drops its POS tab', async () => {
     const { service, stored } = makeService();
     await service.deleteCategory(BIZ, 'cat-3', 'u-1');
-    expect(stored().posLayout).toEqual({ tabs: [] });
+    // CAT-3: a layout with no tabs left is absent (≡ empty on every reader).
+    expect(stored().posLayout?.tabs ?? []).toEqual([]);
   });
 
   it('deleting an item removes it from quick groups and favorites', async () => {
