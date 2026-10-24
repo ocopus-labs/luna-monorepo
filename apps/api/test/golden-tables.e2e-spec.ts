@@ -91,6 +91,9 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
   const ownerId = randomUUID();
   const businessId = randomUUID();
   const t = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  // Another tenant and its table (ORD-11: never usable from this business).
+  const otherBusinessId = randomUUID();
+  const foreignTableId = randomUUID();
   const counted: Record<string, number> = {};
 
   let orderA = '';
@@ -174,6 +177,34 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
         },
       });
     }
+    await prisma.business.create({
+      data: {
+        id: otherBusinessId,
+        name: `Golden Other ${run}`,
+        slug: `golden-t2-${run}`,
+        type: 'restaurant',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        ownerId,
+        address: { country: 'IN' },
+        contact: {},
+        businessInfo: {},
+        enabledFeatures: ['pos', 'orders', 'tables'],
+        settings: {},
+      },
+    });
+    await prisma.table.create({
+      data: {
+        id: foreignTableId,
+        businessId: otherBusinessId,
+        tableNumber: 'X1',
+        displayName: 'Other 1',
+        capacity: 2,
+        position: { x: 0, y: 0 },
+        settings: {},
+        qrToken: `qr${run}x1`,
+      },
+    });
     // Warm-up: the day counter's first insert takes another path.
     await s.orders.createOrder(businessId, ownerId, 'Owner', {
       orderType: 'takeaway',
@@ -188,9 +219,9 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
     process.stdout.write(
       `ORD-2 table query counts: ${JSON.stringify(counted)}\n`,
     );
-    await purgeBusinesses(prisma, [businessId]);
+    await purgeBusinesses(prisma, [businessId, otherBusinessId]);
     await prisma.user.deleteMany({ where: { id: ownerId } });
-    expect(await rowsLeft(prisma, [businessId])).toEqual({});
+    expect(await rowsLeft(prisma, [businessId, otherBusinessId])).toEqual({});
     await prisma.$disconnect();
   });
 
@@ -657,6 +688,66 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
       status: 'available',
       currentSession: null,
     });
+  });
+
+  it('13. another tenant’s table is refused, with the table pack and without any pack (ORD-11)', async () => {
+    const orders = s.orders as unknown as { lifecycle: OrderLifecycleHooks };
+    const real = orders.lifecycle;
+    const attempt = (key: string) =>
+      s.orders.createOrder(
+        businessId,
+        ownerId,
+        'Owner',
+        dineIn(foreignTableId, key),
+        { actorRole: 'restaurant_owner' },
+      );
+    await expect(attempt('x-pack')).rejects.toThrow('Table not found');
+    await expect(
+      s.orders.transferOrder(businessId, orderA, ownerId, {
+        targetTableId: foreignTableId,
+      }),
+    ).rejects.toThrow(`Table with ID ${foreignTableId} not found`);
+    // The core alone (no pack registered) fails closed too.
+    orders.lifecycle = OrderLifecycleHooks.of([]);
+    try {
+      await expect(attempt('x-none')).rejects.toThrow('Table not found');
+      await expect(
+        s.orders.transferOrder(businessId, orderA, ownerId, {
+          targetTableId: t[0],
+        }),
+      ).rejects.toThrow(`Table with ID ${t[0]} not found`);
+      const row = await prisma.order.findFirstOrThrow({
+        where: { id: orderA },
+      });
+      const line = (row.items as Array<{ id: string }>)[0];
+      await expect(
+        s.orders.splitOrder(businessId, orderA, ownerId, 'Owner', {
+          itemIds: [line.id],
+          targetTableId: t[0],
+        }),
+      ).rejects.toThrow(`Table with ID ${t[0]} not found`);
+    } finally {
+      orders.lifecycle = real;
+    }
+    expect(
+      await prisma.order.count({
+        where: {
+          idempotencyKey: {
+            in: [`golden-t-${run}-x-pack`, `golden-t-${run}-x-none`],
+          },
+        },
+      }),
+    ).toBe(0);
+    expect(await table(t[0])).toEqual({
+      status: 'available',
+      currentSession: null,
+    });
+    expect(
+      await prisma.table.findFirstOrThrow({
+        where: { id: foreignTableId, businessId: otherBusinessId },
+        select: { status: true, currentSession: true },
+      }),
+    ).toEqual({ status: 'available', currentSession: null });
   });
 
   it('issues exactly the statements it did before ORD-2', () => {

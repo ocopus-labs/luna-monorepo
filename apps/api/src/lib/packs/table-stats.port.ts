@@ -26,18 +26,18 @@ export interface TableStatsReader {
 }
 
 /**
- * The consumer side: looks the pack's reader up on each call (it may be
- * instantiated after the consumer). Null figures when no pack provides one.
+ * The consumer side: looks the pack's reader up on first use (it may be
+ * instantiated after the consumer) and keeps it once found (it is an app
+ * singleton with no per-business state). Null figures while no pack
+ * provides one.
  */
 export function tableStatsPort(
   discovery: Pick<DiscoveryService, 'getProviders'>,
 ): TableStatsReader {
+  let reader: TableStatsReader | null = null;
   return {
     getTableStats(businessId: string) {
-      const reader = findPackPort<TableStatsReader>(
-        discovery,
-        TABLE_STATS_READER,
-      );
+      reader ??= findPackPort<TableStatsReader>(discovery, TABLE_STATS_READER);
       return reader ? reader.getTableStats(businessId) : Promise.resolve(null);
     },
   };
