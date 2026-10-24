@@ -193,7 +193,11 @@ export function taxRuleSupplyDate(
 
 const digits = (s: string | undefined) => (s ?? '').replace(/\D/g, '');
 
-function matches(rule: TaxRule, line: TaxRuleLine): boolean {
+/** Whether a rule's match (HSN prefix or category) covers the line, whatever its value. */
+export function matchesTaxRule(
+  rule: TaxRule,
+  line: Pick<TaxRuleLine, 'hsn' | 'taxCategory'>,
+): boolean {
   const m = rule.match;
   if (m.hsnPrefix) {
     const hsn = digits(line.hsn);
@@ -229,7 +233,7 @@ export function evaluateTaxRules(
   for (const rule of set.rules) {
     if (supplyDate < rule.effectiveFrom) continue;
     if (rule.effectiveTo && supplyDate > rule.effectiveTo) continue;
-    if (!matches(rule, line)) continue;
+    if (!matchesTaxRule(rule, line)) continue;
     const cond = rule.perUnitTaxable;
     if (cond?.lte !== undefined && !(unit <= cond.lte)) continue;
     if (cond?.gt !== undefined && !(unit > cond.gt)) continue;

@@ -11,6 +11,11 @@ export class OfflineTaxContextDto {
   regime?: string;
   @ApiPropertyOptional() regionCode?: string;
   @ApiPropertyOptional() placeOfSupply?: string;
+  @ApiPropertyOptional({
+    description:
+      'TAX-2: item prices include the tax (back-calculated; the customer pays the price). Absent = they exclude it.',
+  })
+  pricesIncludeTax?: boolean;
 }
 
 /**
@@ -41,4 +46,11 @@ export class OfflinePricingKitDto {
       'OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured.',
   })
   trackingBase: string | null;
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'boolean' },
+    description:
+      'TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none.',
+  })
+  priceInclusion?: Record<string, boolean>;
 }

@@ -3,6 +3,9 @@
 // (prisma, taxService); the sibling services and barrels are stubbed as in
 // order-money.spec.ts.
 jest.mock('src/modules/inventory', () => ({
+  // The pure flag reader the order service reads through the barrel.
+  inventoryFlagsOf: jest.requireActual('src/modules/inventory/inventory-flags')
+    .inventoryFlagsOf,
   RefundRestockService: class RefundRestockService {},
 }));
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
@@ -18,7 +21,15 @@ jest.mock('src/modules/loyalty/loyalty.service', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
-jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+  // The pure helpers the order service reads through the barrel.
+  resolvePlaceOfSupply: jest.requireActual(
+    'src/modules/tax/utils/place-of-supply',
+  ).resolvePlaceOfSupply,
+  resolveTaxSettings: jest.requireActual('src/modules/tax/utils/tax-settings')
+    .resolveTaxSettings,
+}));
 jest.mock('src/modules/inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},
 }));
@@ -29,6 +40,8 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 jest.mock('src/lib/common', () => ({
+  // The real exports first (decorators the barrels' controllers use), then the stubs.
+  ...jest.requireActual('src/lib/common'),
   generateOrderNumber: () => 'ORD-1',
   generatePaymentNumber: () => 'PAY-1',
   generateReceiptNumber: () => 'RCPT',

@@ -6362,12 +6362,14 @@ export const zOfflineSettingsResponseDto = z.object({
 export const zOfflineTaxContextDto = z.object({
     mode: z.enum(['regime', 'flat']),
     placeOfSupply: z.string().optional(),
+    pricesIncludeTax: z.boolean().optional(),
     regime: z.string().optional(),
     regionCode: z.string().optional()
 });
 
 export const zOfflinePricingKitDto = z.object({
     flatRate: z.number(),
+    priceInclusion: z.record(z.string(), z.boolean()).optional(),
     regimeDefaultRate: z.number(),
     serviceChargeRate: z.number().nullish(),
     tax: zOfflineTaxContextDto,
@@ -6858,6 +6860,12 @@ export const zOrderReceiptPaymentDto = z.object({
     transactionReference: z.string().optional()
 });
 
+export const zOrderReceiptTaxInclusiveDto = z.object({
+    taxAdded: z.number(),
+    taxIncluded: z.number(),
+    taxableValue: z.number()
+});
+
 export const zOrderReceiptTaxLineDto = z.object({
     amount: z.number(),
     name: z.string()
@@ -6872,6 +6880,7 @@ export const zOrderReceiptPricingDto = z.object({
     serviceCharge: z.number(),
     subtotal: z.number(),
     taxAmount: z.number(),
+    taxInclusive: zOrderReceiptTaxInclusiveDto.nullish(),
     taxLines: z.array(zOrderReceiptTaxLineDto),
     taxNote: z.string().nullish(),
     total: z.number()
@@ -6951,6 +6960,8 @@ export const zOrderPricingDto = z.object({
     subtotal: z.number(),
     taxAmount: z.number(),
     taxBreakdown: zOrderTaxBreakdownDto.optional(),
+    taxIncluded: z.number().optional(),
+    taxInclusive: z.boolean().optional(),
     taxRate: z.number(),
     total: z.number()
 });
@@ -9295,9 +9306,9 @@ export const zRiderStatusDto = z.object({
     reason: z.enum([
         'other',
         'refused',
+        'closed',
         'unreachable',
-        'wrong_address',
-        'closed'
+        'wrong_address'
     ]).optional(),
     status: z.enum([
         'failed',
@@ -12882,7 +12893,9 @@ export const zTaxSettingsViewDto = z.object({
     financialYearStart: z.number(),
     gstConfig: zGstConfigDto.optional(),
     invoicePrefix: z.string(),
+    itemPriceInclusion: z.record(z.string(), z.boolean()).optional(),
     legalName: z.string(),
+    pricesIncludeTax: z.boolean().optional(),
     regime: z.enum([
         'gst_india',
         'vat_eu',
@@ -12909,7 +12922,9 @@ export const zUpdateTaxSettingsDto = z.object({
     financialYearStart: z.number().gte(1).lte(12).optional(),
     gstConfig: zGstConfigDto.optional(),
     invoicePrefix: z.string().max(4).regex(/^[A-Za-z1-9][A-Za-z0-9]{0,3}$/).optional(),
+    itemPriceInclusion: z.record(z.string(), z.boolean()).optional(),
     legalName: z.string().max(255).optional(),
+    pricesIncludeTax: z.boolean().optional(),
     regime: z.enum([
         'gst_india',
         'vat_eu',
@@ -13686,8 +13701,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
     status: z.enum([
         'open',
         'completed',
-        'pending_verification',
         'rejected',
+        'pending_verification',
         'in_progress',
         'withdrawn'
     ]).optional(),
@@ -17488,8 +17503,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
     status: z.enum([
         'open',
         'completed',
-        'pending_verification',
         'rejected',
+        'pending_verification',
         'in_progress',
         'withdrawn'
     ]).optional(),

@@ -5,26 +5,26 @@ import {
   readPricingMenu,
   type RawDb,
 } from 'src/modules/catalog';
-import type { TaxService } from 'src/modules/tax/tax.service';
+import type { TaxService } from 'src/modules/tax';
 import {
+  asHttpOrderItemErrors,
   orderItemInvalid,
   resolveLineModifiers,
   type ModifierMenuGroup,
-} from 'src/modules/order/order-modifier-validation';
-import {
   assertComboSellable,
   type PricingMenuItem,
-} from 'src/modules/order/order-line-pricing';
+} from 'src/modules/order';
 import {
   businessPricingSettings,
   lineTaxInfo,
   withTaxRules,
   type TaxContext,
-} from 'src/modules/tax/utils/order-pricing';
+} from '@ocopus/domain';
 import { roundMoney } from 'src/lib/payments';
-import type { OrderItem } from 'src/modules/order/interfaces';
+import type { OrderItem } from 'src/modules/order';
 import {
   inventorySettingsOf,
+  assertLineWithinMrp,
   menuNameTranslations,
   resolveReadyToServe,
 } from '@ocopus/domain';
@@ -32,7 +32,7 @@ import { stockStateKey } from 'src/lib/inventory';
 import type {
   StockAvailabilityService,
   StockStateEntry,
-} from 'src/modules/inventory/stock-availability.service';
+} from 'src/modules/inventory';
 
 /**
  * The one way a customer cart (online storefront or QR table) becomes priced
@@ -211,6 +211,7 @@ export async function applyCartTax(
 ): Promise<TaxContext> {
   let taxContext: TaxContext = { mode: 'flat' };
   let regimeDefaultRate = 0;
+  let priceInclusion: Record<string, boolean> | null = null;
   const flatRate = businessPricingSettings(restaurant.settings).taxRate;
   try {
     const taxSettings = await deps.taxService.getSettings(restaurant.id);
@@ -219,20 +220,40 @@ export async function applyCartTax(
         mode: 'regime',
         regime: taxSettings.regime,
         regionCode: taxSettings.regionCode,
+        // TAX-2: the guest pays the menu price when prices include the tax.
+        ...(taxSettings.pricesIncludeTax === true && {
+          pricesIncludeTax: true as const,
+        }),
       };
       regimeDefaultRate = taxSettings.defaultTaxRate;
+      priceInclusion = taxSettings.itemPriceInclusion ?? null;
     }
   } catch (err) {
     deps.logger.warn(`Tax calculation skipped: ${err}`);
   }
-  for (const item of orderItems) {
+  for (const [lineIndex, item] of orderItems.entries()) {
     // Same rate source as POS: the regime when set, else settings.taxRate.
     const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
       regimeDefaultRate,
       flatRate,
+      priceInclusion,
     });
     item.taxRate = info.taxRate;
     if (info.taxCode) item.taxCode = info.taxCode;
+    if (info.taxInclusive !== undefined) item.taxInclusive = info.taxInclusive;
+    // TAX-2: a line sold at the tag never above its MRP, as on POS.
+    asHttpOrderItemErrors(() =>
+      assertLineWithinMrp(
+        {
+          menuItemId: item.menuItemId,
+          name: item.name,
+          unitPrice: item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+          lineIndex,
+        },
+        menuItemMap.get(item.menuItemId)?.mrp,
+        info.taxInclusive,
+      ),
+    );
   }
   return withTaxRules(taxContext, now);
 }
@@ -490,6 +511,8 @@ export function publicOrderPricing(pricing: unknown): Record<string, unknown> {
     // CX5: the GST on the delivery fee (already inside taxAmount).
     deliveryFeeTax: finite(p.deliveryFeeTax),
     deliveryFeeTaxRate: finite(p.deliveryFeeTaxRate),
+    // TAX-2: the GST already inside the menu prices (part of taxAmount).
+    taxIncluded: p.taxInclusive === true ? finite(p.taxIncluded) : undefined,
     total: finite(p.total),
     coupon: coupon ? { code: coupon } : undefined,
   });

@@ -54,6 +54,12 @@ export interface OrderItem {
    * which every GST report, receipt and invoice must read.
    */
   taxRate?: number;
+  /**
+   * TAX-2: the line's price includes its tax (`true`) or not (`false`),
+   * written when the business prices tax-inclusive or the item has its own
+   * setting. Absent = the order's `taxContext.pricesIncludeTax`.
+   */
+  taxInclusive?: boolean;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
   /**
@@ -120,13 +126,13 @@ export interface OrderPricing {
   /** CX5: the rate the delivery fee was taxed at, percent. */
   deliveryFeeTaxRate?: number;
   total: number;
-  taxBreakdown?: import('src/modules/tax/interfaces').TaxBreakdown;
+  taxBreakdown?: import('src/modules/tax').TaxBreakdown;
   /**
    * How tax was computed (regime + region + place of supply, or a flat rate),
    * so a re-price rebuilds the per-line breakdown. Absent on orders priced
    * before per-line tax: those re-price at their stored blended `taxRate`.
    */
-  taxContext?: import('src/modules/tax/utils/order-pricing').TaxContext;
+  taxContext?: import('@ocopus/domain').TaxContext;
   /**
    * TAX-1: the rate-rule set, version and supply date that re-rated at least
    * one line (the apparel slab); those lines name the rule in
@@ -134,6 +140,12 @@ export interface OrderPricing {
    * `taxContext.taxRules`.
    */
   taxRules?: import('@ocopus/domain').AppliedTaxRules;
+  /**
+   * TAX-2: some line's price included its tax; `taxIncluded` is the tax
+   * already inside the line prices (part of `taxAmount`).
+   */
+  taxInclusive?: true;
+  taxIncluded?: number;
   /**
    * The coupon on the order (BE-CUS-28): its terms, so every re-price
    * recomputes the discount and re-checks the minimum. Server-written only.
@@ -143,7 +155,7 @@ export interface OrderPricing {
    * Points paid on the bill (BE-CUS-01): a discount line after the coupon /
    * manual discount and before service charge and tax (D6). Server-written.
    */
-  loyaltyRedemption?: import('src/modules/loyalty/interfaces').OrderLoyaltyRedemption;
+  loyaltyRedemption?: import('src/modules/loyalty').OrderLoyaltyRedemption;
 }
 
 export interface OrderTimestamps {

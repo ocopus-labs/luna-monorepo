@@ -12,12 +12,65 @@ interface TaxableItem {
   taxCode?: string;
   taxCategory?: string;
   customTaxRate?: number;
+  /** The taxable value reported on the line (and summed in the rate summary). */
   taxableValue: number;
+  /**
+   * TAX-2: the value each tax head is computed on, when it differs from the
+   * reported `taxableValue`. A tax-inclusive line back-calculates its taxable
+   * value from the inclusive price; when no paisa value makes taxable + tax
+   * land exactly on that price, the heads are computed on the back-calculated
+   * value and the reported taxable value absorbs the residual
+   * (`pricing-tax-inclusive.ts`). Absent = `taxableValue` (every
+   * tax-exclusive line).
+   */
+  taxBase?: number;
+  /** TAX-2: the line's price includes the tax (carried onto the breakdown). */
+  taxInclusive?: boolean;
 }
 
 function roundTo2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/**
+ * One tax head on a base, rounded to the paisa on its own (CGST and SGST are
+ * each rounded, never their sum). Every calculator below and the TAX-2
+ * inclusive back-calculation use this one expression, so they agree to the
+ * last float bit.
+ */
+export function taxHeadAmount(base: number, headRate: number): number {
+  return roundTo2((base * headRate) / 100);
+}
+
+/**
+ * The head rates a line at `rate` is split into under these settings: CGST +
+ * SGST (half each) intra-state under GST India, IGST inter-state, one head
+ * for every other regime. TAX-2 reads it to back-calculate an inclusive line
+ * exactly as the calculator will tax it.
+ */
+export function taxHeadRates(
+  settings: Pick<TaxSettings, 'regime' | 'regionCode'>,
+  customerRegionCode: string | undefined,
+  rate: number,
+): number[] {
+  if (settings.regime !== 'gst_india') return [rate];
+  const businessState = settings.regionCode;
+  const customerState = customerRegionCode || businessState;
+  return businessState !== customerState ? [rate] : [rate / 2, rate / 2];
+}
+
+/** The reported fields every calculator copies from a taxable item. */
+function itemOf(item: TaxableItem) {
+  return {
+    itemId: item.id,
+    itemName: item.name,
+    taxCode: item.taxCode,
+    taxableValue: item.taxableValue,
+    ...(item.taxInclusive === true && { taxInclusive: true as const }),
+  };
+}
+
+const baseOf = (item: TaxableItem) => item.taxBase ?? item.taxableValue;
 
 function calculateGstIndia(
   items: TaxableItem[],
@@ -32,36 +85,23 @@ function calculateGstIndia(
 
   for (const item of items) {
     const rate = item.customTaxRate ?? settings.defaultTaxRate;
-    const taxableValue = item.taxableValue;
+    const base = baseOf(item);
     let components: TaxComponent[];
 
     if (isInterState) {
-      components = [
-        { name: 'IGST', rate, amount: roundTo2((taxableValue * rate) / 100) },
-      ];
+      components = [{ name: 'IGST', rate, amount: taxHeadAmount(base, rate) }];
     } else {
       const halfRate = rate / 2;
       components = [
-        {
-          name: 'CGST',
-          rate: halfRate,
-          amount: roundTo2((taxableValue * halfRate) / 100),
-        },
-        {
-          name: 'SGST',
-          rate: halfRate,
-          amount: roundTo2((taxableValue * halfRate) / 100),
-        },
+        { name: 'CGST', rate: halfRate, amount: taxHeadAmount(base, halfRate) },
+        { name: 'SGST', rate: halfRate, amount: taxHeadAmount(base, halfRate) },
       ];
     }
 
     const totalTax = components.reduce((sum, c) => sum + c.amount, 0);
 
     itemBreakdowns.push({
-      itemId: item.id,
-      itemName: item.name,
-      taxCode: item.taxCode,
-      taxableValue,
+      ...itemOf(item),
       taxRate: rate,
       components,
       totalTax,
@@ -83,18 +123,14 @@ function calculateVat(
 
   for (const item of items) {
     const rate = item.customTaxRate ?? settings.defaultTaxRate;
-    const taxableValue = item.taxableValue;
-    const vatAmount = roundTo2((taxableValue * rate) / 100);
+    const vatAmount = taxHeadAmount(baseOf(item), rate);
 
     const components: TaxComponent[] = [
       { name: 'VAT', rate, amount: vatAmount },
     ];
 
     itemBreakdowns.push({
-      itemId: item.id,
-      itemName: item.name,
-      taxCode: item.taxCode,
-      taxableValue,
+      ...itemOf(item),
       taxRate: rate,
       components,
       totalTax: vatAmount,
@@ -115,8 +151,7 @@ function calculateSalesTax(
 
   for (const item of items) {
     const rate = item.customTaxRate ?? settings.defaultTaxRate;
-    const taxableValue = item.taxableValue;
-    const taxAmount = roundTo2((taxableValue * rate) / 100);
+    const taxAmount = taxHeadAmount(baseOf(item), rate);
 
     // For US, the default rate is the combined rate (state + local)
     // We report it as a single "State Tax" component for simplicity
@@ -125,10 +160,7 @@ function calculateSalesTax(
     ];
 
     itemBreakdowns.push({
-      itemId: item.id,
-      itemName: item.name,
-      taxCode: item.taxCode,
-      taxableValue,
+      ...itemOf(item),
       taxRate: rate,
       components,
       totalTax: taxAmount,
@@ -148,18 +180,14 @@ function calculateCustomTax(
 
   for (const item of items) {
     const rate = item.customTaxRate ?? settings.defaultTaxRate;
-    const taxableValue = item.taxableValue;
-    const taxAmount = roundTo2((taxableValue * rate) / 100);
+    const taxAmount = taxHeadAmount(baseOf(item), rate);
 
     const components: TaxComponent[] = [
       { name: 'Tax', rate, amount: taxAmount },
     ];
 
     itemBreakdowns.push({
-      itemId: item.id,
-      itemName: item.name,
-      taxCode: item.taxCode,
-      taxableValue,
+      ...itemOf(item),
       taxRate: rate,
       components,
       totalTax: taxAmount,

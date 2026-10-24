@@ -32,3 +32,5 @@ export {
   assertWithinExportLimit,
 } from './utils/return-data';
 export { validateRegistrationNumber } from './utils/tax-validators';
+export { resolvePlaceOfSupply } from './utils/place-of-supply';
+export { resolveTaxSettings } from './utils/tax-settings';

@@ -102,6 +102,7 @@ const ITEM_FIELDS = [
   'comboComponents',
   'taxCode',
   'customTaxRate',
+  'mrp',
 ] as const;
 const pickItem = (raw: Json): Json =>
   Object.fromEntries(ITEM_FIELDS.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]));
@@ -264,6 +265,20 @@ const KITS: Record<string, ReducerPricingKit> = {
     regimeDefaultRate: 5,
     flatRate: 0,
     serviceChargeRate: 7.5,
+  },
+  // TAX-2: a shop whose prices include GST (Settings › Tax), one item excepted.
+  gstIntraIncl: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27', pricesIncludeTax: true },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 10,
+    priceInclusion: { 'r-alter': false },
+  },
+  gstInterIncl: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27', placeOfSupply: '29', pricesIncludeTax: true },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 10,
   },
 };
 
@@ -484,8 +499,72 @@ const SLAB_CASES: Omit<Case, 'menu'>[] = [
   { id: 'slab:flat-kit-no-rules', kit: 'flat5sc10', orderType: 'takeaway', lines: [L('m-jacket', 1, 3200)] },
 ];
 
+/**
+ * TAX-2: a retail shop pricing at the MRP on the tag (GST inside). The slab
+ * is tested on the value back-calculated from the inclusive price (5% up to
+ * ₹2,625 inclusive a piece, 18% above ₹2,950, 18% in between: the fixed
+ * point, docs/tax/gst-rate-rules.md §5). The MRP cap is checked by the
+ * server's order composition with the tax setting (`assertLineWithinMrp`),
+ * not by these pricers; see pricing-tax-inclusive.test.ts.
+ */
+const RETAIL: Menu = {
+  revision: 4,
+  categories: [{ id: 'c-shop', name: 'Shop', requiresKitchen: false }],
+  items: [
+    { id: 'r-tee', name: 'Cotton tee', price: 999, mrp: 999, categoryId: 'c-shop', taxCode: '61091000', customTaxRate: 5 },
+    { id: 'r-blazer', name: 'Linen blazer', price: 3000, mrp: 3299, categoryId: 'c-shop', taxCode: '620333', customTaxRate: 5 },
+    { id: 'r-kurta', name: 'Kurta (at the line)', price: 2625, mrp: 2625, categoryId: 'c-shop', taxCode: '6211', customTaxRate: 5 },
+    { id: 'r-gap', name: 'Saree (between the lines)', price: 2800, mrp: 2800, categoryId: 'c-shop', taxCode: '6211', customTaxRate: 5 },
+    { id: 'r-odd', name: 'Scarf (rounding residual)', price: 1049.37, categoryId: 'c-shop', taxCode: '6117', customTaxRate: 5 },
+    { id: 'r-cola', name: 'Cola (no rule)', price: 40, mrp: 40, categoryId: 'c-shop', taxCode: '2202', customTaxRate: 18 },
+    { id: 'r-alter', name: 'Alteration (priced ex-tax)', price: 200, categoryId: 'c-shop', taxCode: '998821', customTaxRate: 18 },
+  ],
+};
+
+const INCLUSIVE_CASES: Omit<Case, 'menu'>[] = [
+  { id: 'incl:no-rule', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-cola', 3, 40)] },
+  { id: 'incl:slab-below', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-tee', 2, 999)] },
+  { id: 'incl:slab-above', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-blazer', 1, 3000)] },
+  // ₹3,000 less 15% = ₹2,550 inclusive = ₹2,428.57 taxable at 5%: the discount takes it to 5%.
+  {
+    id: 'incl:discount-crosses-down',
+    kit: 'gstIntraIncl',
+    orderType: 'takeaway',
+    discount: { type: 'percentage', value: 15 },
+    lines: [L('r-blazer', 1, 3000)],
+  },
+  // A fixed ₹300 off ₹3,000 + ₹999, pro rata: the blazer keeps about ₹2,775 (between the lines: 18%).
+  {
+    id: 'incl:fixed-discount-allocated',
+    kit: 'gstIntraIncl',
+    orderType: 'takeaway',
+    discount: { type: 'fixed', value: 300 },
+    lines: [L('r-blazer', 1, 3000), L('r-tee', 1, 999)],
+  },
+  { id: 'incl:qty-at-the-line', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-kurta', 3, 2625)] },
+  { id: 'incl:between-the-lines', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-gap', 1, 2800)] },
+  { id: 'incl:per-head-residual', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-odd', 1, 1049.37)] },
+  // The excepted item adds its GST on top; the rest cost their price.
+  {
+    id: 'incl:mixed-with-exception',
+    kit: 'gstIntraIncl',
+    orderType: 'takeaway',
+    lines: [L('r-tee', 1, 999), L('r-alter', 1, 200)],
+  },
+  { id: 'incl:service-charge', kit: 'gstIntraIncl', orderType: 'dine_in', lines: [L('r-cola', 2, 40), L('r-tee', 1, 999)] },
+  {
+    id: 'incl:inter-state-igst',
+    kit: 'gstInterIncl',
+    orderType: 'takeaway',
+    discount: { type: 'percentage', value: 10 },
+    lines: [L('r-blazer', 1, 3000), L('r-tee', 2, 999), L('r-odd', 1, 1049.37)],
+  },
+  // The same menu on a tax-exclusive business: tax on top, as before TAX-2.
+  { id: 'incl:exclusive-business', kit: 'gstIntra', orderType: 'takeaway', lines: [L('r-tee', 2, 999), L('r-blazer', 1, 3000)] },
+];
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
-  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu(), apparel: APPAREL };
+  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu(), apparel: APPAREL, retail: RETAIL };
   const cases: Case[] = [];
   for (const key of Object.keys(MENU_TEMPLATES)) {
     const m = templateMenu(key);
@@ -510,6 +589,7 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   );
   for (const c of CONTRACT_CASES) cases.push({ ...c, menu: 'contract' });
   for (const c of SLAB_CASES) cases.push({ ...c, menu: 'apparel' });
+  for (const c of INCLUSIVE_CASES) cases.push({ ...c, menu: 'retail' });
   return { menus, cases };
 }
 
@@ -599,7 +679,7 @@ function viaDomain(menu: Menu, lines: SubmittedLine[]): { lines: ReturnType<type
  */
 function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, lineIds: string[], capturedAt: string, stamped = false) {
   const items = lines.map((p, i) => {
-    const tax = lineTaxInfo(ctx.tax, p.menuItem as { taxCode?: string; customTaxRate?: number }, ctx.taxDefaults);
+    const tax = lineTaxInfo(ctx.tax, p.menuItem as { id: string; taxCode?: string; customTaxRate?: number }, ctx.taxDefaults);
     return {
       id: lineIds[i]!,
       name: p.name,
@@ -607,6 +687,7 @@ function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, l
       totalPrice: p.totalPrice,
       taxRate: tax.taxRate,
       ...(tax.taxCode && { taxCode: tax.taxCode }),
+      ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
     };
   });
   return priceOrder({
@@ -638,6 +719,7 @@ function orderGolden(o: Record<string, unknown>) {
     status: i.status,
     ...(i.taxRate !== undefined && { taxRate: i.taxRate }),
     ...(i.taxCode !== undefined && { taxCode: i.taxCode }),
+    ...(i.taxInclusive !== undefined && { taxInclusive: i.taxInclusive }),
   }));
   return { status: o.status, items, pricing: o.pricing, balanceDue: o.balanceDue, paymentStatus: o.paymentStatus };
 }
@@ -782,6 +864,66 @@ describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle',
       }
     });
   }
+
+  // TAX-2: inclusive cases charge exactly the inclusive amount (after the
+  // discount; plus GST on tax-exclusive lines and the service charge's own
+  // share), with the slab tested on the back-calculated per-unit value.
+  const INCL_EXPECT: Record<string, { total: number; rates: Array<[number, string | undefined]> }> = {
+    'incl:no-rule': { total: 120, rates: [[18, undefined]] },
+    'incl:slab-below': { total: 1998, rates: [[5, 'in-apparel-61-lte']] },
+    'incl:slab-above': { total: 3000, rates: [[18, 'in-apparel-62-gt']] },
+    'incl:discount-crosses-down': { total: 2550, rates: [[5, 'in-apparel-62-lte']] },
+    'incl:fixed-discount-allocated': {
+      total: 3699,
+      rates: [
+        [18, 'in-apparel-62-gt'],
+        [5, 'in-apparel-61-lte'],
+      ],
+    },
+    'incl:qty-at-the-line': { total: 7875, rates: [[5, 'in-apparel-62-lte']] },
+    'incl:between-the-lines': { total: 2800, rates: [[18, 'in-apparel-62-gt']] },
+    'incl:per-head-residual': { total: 1049.37, rates: [[5, 'in-apparel-61-lte']] },
+    'incl:mixed-with-exception': {
+      total: 1235,
+      rates: [
+        [5, 'in-apparel-61-lte'],
+        [18, undefined],
+      ],
+    },
+    'incl:service-charge': {
+      total: 1186.9,
+      rates: [
+        [18, undefined],
+        [5, 'in-apparel-61-lte'],
+      ],
+    },
+  };
+  for (const [id, expected] of Object.entries(INCL_EXPECT)) {
+    it(`${id}: the customer pays the inclusive price; slab on the back-calculated value`, () => {
+      const r = results.get(id)!;
+      for (const pricing of [r.reduced!.pricing, r.serverPricing, r.serverStamped] as Array<{
+        total: number;
+        taxInclusive?: true;
+        taxBreakdown?: { items: Array<{ taxRate: number; taxRule?: string }> };
+      }>) {
+        expect(pricing.total).toBe(expected.total);
+        expect(pricing.taxInclusive).toBe(true);
+        expect(pricing.taxBreakdown!.items.map((i) => [i.taxRate, i.taxRule])).toEqual(expected.rates);
+      }
+    });
+  }
+
+  it('incl:per-head-residual: CGST and SGST rounded one by one; the taxable value absorbs the paisa', () => {
+    const item = results.get('incl:per-head-residual')!.reduced!.pricing.taxBreakdown!.items[0]!;
+    expect(item.components.map((c) => c.amount)).toEqual([24.99, 24.99]);
+    expect(item.taxableValue).toBe(999.39);
+  });
+
+  it('incl:exclusive-business: the same items add GST on top on a tax-exclusive business', () => {
+    const p = results.get('incl:exclusive-business')!.reduced!.pricing;
+    expect(p.taxInclusive).toBeUndefined();
+    expect(p.total).toBe(Math.round((p.subtotal + p.taxAmount) * 100) / 100);
+  });
 
   it('slab:flat-kit-no-rules: a flat-rate business keeps its one rate', () => {
     const p = results.get('slab:flat-kit-no-rules')!.reduced!.pricing;

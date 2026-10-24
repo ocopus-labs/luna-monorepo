@@ -5,7 +5,7 @@ import {
   DrawerWarningDto,
   LateCashDto,
   PaymentDto,
-} from 'src/modules/payment/dto/payment-response.dto';
+} from 'src/modules/payment';
 import type {
   AggregatorChannel,
   OrderTaxRegime,
@@ -75,6 +75,16 @@ export class OrderPricingDto {
   coupon?: OrderCouponTermsDto;
   /** Points paid on the bill, when any. */
   loyaltyRedemption?: OrderLoyaltyRedemptionDto;
+  /**
+   * TAX-2: some line prices included their GST (tax-inclusive / MRP
+   * pricing). Absent when every price excluded it.
+   */
+  taxInclusive?: boolean;
+  /**
+   * TAX-2: the part of `taxAmount` already inside the line prices; only
+   * `taxAmount − taxIncluded` is added on top.
+   */
+  taxIncluded?: number;
 }
 
 /** What the till may offer in points for the attached customer (quote only). */
@@ -517,6 +527,16 @@ export class OrderReceiptTaxLineDto {
   amount: number;
 }
 
+/** TAX-2: the tax inside a bill's prices. */
+export class OrderReceiptTaxInclusiveDto {
+  /** Σ taxable value of the lines (and a taxed delivery fee). */
+  taxableValue: number;
+  /** Tax already inside the line prices. */
+  taxIncluded: number;
+  /** Tax added on top of the prices (tax-exclusive lines, a taxed fee). */
+  taxAdded: number;
+}
+
 export class OrderReceiptPricingDto {
   subtotal: number;
   discountAmount: number;
@@ -537,6 +557,17 @@ export class OrderReceiptPricingDto {
    * Wording is a placeholder for the CA to confirm.
    */
   taxNote?: string | null;
+  /**
+   * TAX-2: some line prices included their GST. Show the taxable value and
+   * `taxLines` as what the total contains, and only `taxAdded` on top.
+   * Null when every price excluded the tax.
+   */
+  @ApiProperty({
+    type: OrderReceiptTaxInclusiveDto,
+    nullable: true,
+    required: false,
+  })
+  taxInclusive?: OrderReceiptTaxInclusiveDto | null;
   total: number;
 }
 

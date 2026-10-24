@@ -21,7 +21,15 @@ jest.mock('src/modules/loyalty/loyalty.service', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
-jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+  // The pure helpers the order service reads through the barrel.
+  resolvePlaceOfSupply: jest.requireActual(
+    'src/modules/tax/utils/place-of-supply',
+  ).resolvePlaceOfSupply,
+  resolveTaxSettings: jest.requireActual('src/modules/tax/utils/tax-settings')
+    .resolveTaxSettings,
+}));
 jest.mock('src/modules/inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},
 }));
@@ -32,6 +40,8 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 jest.mock('src/lib/common', () => ({
+  // The real exports first (decorators the barrels' controllers use), then the stubs.
+  ...jest.requireActual('src/lib/common'),
   generateOrderNumber: () => `ORD-${Math.random().toString(36).slice(2, 7)}`,
   generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
   PrintService: class PrintService {},

@@ -135,6 +135,13 @@ export function receiptDataFromPosReceipt(
       ? []
       : r.taxLines.map((t) => ({ name: t.label, amount: m(t.amountMinor) })),
     ...(r.taxNote && { taxNote: r.taxNote }),
+    ...(r.taxInclusive &&
+      !r.taxNote && {
+        taxInclusive: {
+          taxableValue: m(r.taxInclusive.taxableValueMinor),
+          taxAdded: m(r.taxInclusive.taxAddedMinor),
+        },
+      }),
     discounts,
     total: m(r.totalMinor),
     paymentMethod: methods.length ? methods.join(' + ') : 'unpaid',

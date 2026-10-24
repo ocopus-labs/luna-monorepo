@@ -67,6 +67,13 @@ export interface SplitShare {
   readonly deliveryFee: number;
   readonly taxLines: readonly SplitTaxLine[];
   readonly taxAmount: number;
+  /**
+   * TAX-2: the part of `taxAmount` already inside this share's line prices
+   * (tax-inclusive / MRP pricing), so `total` = subtotal − discount +
+   * service charge + (taxAmount − taxIncluded) + delivery fee. Absent on a
+   * tax-exclusive bill.
+   */
+  readonly taxIncluded?: number;
   readonly total: number;
   /** This split completes the bill. */
   readonly final: boolean;
@@ -89,9 +96,14 @@ export interface SplitOrderInput {
     readonly deliveryFee?: number;
     readonly taxAmount?: number;
     readonly total?: number;
+    /** TAX-2: some line prices included their tax (`taxIncluded` of it). */
+    readonly taxInclusive?: boolean;
+    readonly taxIncluded?: number;
     readonly taxBreakdown?: {
       readonly items?: readonly {
         readonly itemId: string;
+        /** TAX-2: this line's price included its tax. */
+        readonly taxInclusive?: boolean;
         readonly components: readonly {
           readonly name: string;
           readonly amount: number;
@@ -192,6 +204,8 @@ interface Totals {
   serviceCharge: number;
   deliveryFee: number;
   tax: Map<string, number>;
+  /** TAX-2: tax inside the line prices; null on a tax-exclusive bill. */
+  taxIncluded: number | null;
 }
 
 function orderTotals(order: SplitOrderInput): Totals {
@@ -203,6 +217,10 @@ function orderTotals(order: SplitOrderInput): Totals {
     serviceCharge: r2(num(order.pricing.serviceCharge)),
     deliveryFee: r2(num(order.pricing.deliveryFee)),
     tax: new Map(orderTaxComponents(order).map((t) => [t.name, t.amount])),
+    taxIncluded:
+      order.pricing.taxInclusive === true
+        ? r2(num(order.pricing.taxIncluded))
+        : null,
   };
 }
 
@@ -214,8 +232,11 @@ function priorTotals(prior: readonly SplitShare[]): Totals {
     serviceCharge: 0,
     deliveryFee: 0,
     tax: new Map(),
+    taxIncluded: null,
   };
   for (const s of prior) {
+    if (typeof s.taxIncluded === "number")
+      t.taxIncluded = r2((t.taxIncluded ?? 0) + s.taxIncluded);
     t.subtotal = r2(t.subtotal + s.subtotal);
     t.discount = r2(t.discount + s.discount);
     t.serviceCharge = r2(t.serviceCharge + s.serviceCharge);
@@ -227,18 +248,24 @@ function priorTotals(prior: readonly SplitShare[]): Totals {
 }
 
 function build(
-  base: Omit<SplitShare, "taxAmount" | "total" | "taxLines"> & {
+  base: Omit<SplitShare, "taxAmount" | "total" | "taxLines" | "taxIncluded"> & {
     taxLines: SplitTaxLine[];
   },
+  taxIncluded: number | null = null,
 ): SplitShare {
   const taxAmount = r2(base.taxLines.reduce((s, t) => s + t.amount, 0));
+  // TAX-2: tax already inside the line prices is not added again.
+  const added = taxIncluded === null ? taxAmount : r2(taxAmount - taxIncluded);
   const total = r2(
-    Math.max(
-      0,
-      base.subtotal - base.discount + base.serviceCharge + taxAmount,
-    ) + base.deliveryFee,
+    Math.max(0, base.subtotal - base.discount + base.serviceCharge + added) +
+      base.deliveryFee,
   );
-  return { ...base, taxAmount, total };
+  return {
+    ...base,
+    taxAmount,
+    ...(taxIncluded !== null && { taxIncluded }),
+    total,
+  };
 }
 
 /** The remainder of every component after the earlier splits: the split that completes the bill. */
@@ -260,7 +287,7 @@ function remainderShare(
       amount: r2(amount - (done.tax.get(name) ?? 0)),
     })),
     final: true,
-  });
+  }, all.taxIncluded === null ? null : r2(all.taxIncluded - (done.taxIncluded ?? 0)));
 }
 
 /** Units of each line earlier by-item splits paid. */
@@ -361,7 +388,7 @@ function equalShare(
         amount: each(amount),
       })),
       final: false,
-    }),
+    }, all.taxIncluded === null ? null : each(all.taxIncluded)),
   };
 }
 
@@ -420,6 +447,15 @@ function itemShare(
       (i) => [i.itemId, i.components] as const,
     ),
   );
+  // TAX-2: lines whose price included their tax.
+  const inclusiveItems = new Set(
+    (order.pricing.taxBreakdown?.items ?? [])
+      .filter((i) => i.taxInclusive === true)
+      .map((i) => i.itemId),
+  );
+  // Tax added on top, per component (the exclusive lines and the fee); the
+  // share's included tax is the rest, so an inclusive line costs its price.
+  const addedTax = new Map<string, number>();
   const subtotalAll = all.subtotal;
   let subtotal = 0;
   let discount = 0;
@@ -438,8 +474,11 @@ function itemShare(
     const comps = taxItems.get(l.id);
     if (comps) {
       // Per line, per component (CGST and SGST each on their own).
-      for (const c of comps)
+      for (const c of comps) {
         tax.set(c.name, (tax.get(c.name) ?? 0) + num(c.amount) * f);
+        if (!inclusiveItems.has(l.id))
+          addedTax.set(c.name, (addedTax.get(c.name) ?? 0) + num(c.amount) * f);
+      }
     }
   });
   if (taxItems.size === 0 && taxableAll > 0) {
@@ -451,9 +490,25 @@ function itemShare(
   // CX5: the delivery fee's GST travels with the fee (same fraction).
   const feeComps = taxItems.get(DELIVERY_FEE_TAX_LINE_ID);
   if (feeComps) {
-    for (const c of feeComps)
+    for (const c of feeComps) {
       tax.set(c.name, (tax.get(c.name) ?? 0) + num(c.amount) * fraction);
+      addedTax.set(
+        c.name,
+        (addedTax.get(c.name) ?? 0) + num(c.amount) * fraction,
+      );
+    }
   }
+  const taxLines = [...tax].map(([name, amount]) => ({
+    name,
+    amount: r2(amount),
+  }));
+  const taxIncluded =
+    all.taxIncluded === null
+      ? null
+      : r2(
+          taxLines.reduce((s, t) => s + t.amount, 0) -
+            [...addedTax.values()].reduce((s, v) => s + r2(v), 0),
+        );
   return {
     ok: true,
     share: build({
@@ -462,12 +517,9 @@ function itemShare(
       discount: r2(discount),
       serviceCharge: r2(serviceCharge),
       deliveryFee: r2(all.deliveryFee * fraction),
-      taxLines: [...tax].map(([name, amount]) => ({
-        name,
-        amount: r2(amount),
-      })),
+      taxLines,
       final: false,
-    }),
+    }, taxIncluded),
   };
 }
 

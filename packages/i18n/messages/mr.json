@@ -4526,10 +4526,10 @@
   "err_cancel_scheduled": "हा प्लान रद्द होणार आहे. बदलण्यापूर्वी तो पुन्हा सुरू करा.",
   "err_cash_drawer_closed": "कोणताही कॅश ड्रॉवर उघडा नाही. ड्रॉवर उघडा, मग रोख घ्या.",
   "err_cash_not_in_drawer": "रोख नोंदवली, पण कोणताही कॅश ड्रॉवर उघडा नाही, त्यामुळे ती कोणत्याही ड्रॉवरच्या मोजणीत नाही.",
+  "err_catalog_adopt_refused": "हा आयटम अजून ब्रँड मेन्यूमध्ये हलवता येत नाही. दाखवलेली कारणे पाहा आणि पुन्हा प्रयत्न करा.",
   "err_catalog_id_collision": "हा आयडी तुमच्या ब्रँड मेन्यूमध्ये आधीच वापरला आहे. दुसरा आयडी वापरा.",
   "err_catalog_override_locked": "तुमच्या ब्रँडने ही सेटिंग लॉक केली आहे, त्यामुळे हे आउटलेट ती बदलू शकत नाही.",
   "err_catalog_price_out_of_band": "ही किंमत तुमच्या ब्रँडने ठरवलेल्या मर्यादेबाहेर आहे.",
-  "err_catalog_adopt_refused": "हा आयटम अजून ब्रँड मेन्यूमध्ये हलवता येत नाही. दाखवलेली कारणे पाहा आणि पुन्हा प्रयत्न करा.",
   "err_catalog_version_conflict": "दुसऱ्या कोणीतरी हे आधी सेव्ह केले. त्यांचे बदल पाहण्यासाठी रीलोड करा.",
   "err_changes_cursor_expired": "हे डिव्हाइस खूप वेळ दूर होते. ते आपला सर्व डेटा रीलोड करेल.",
   "err_changes_cursor_invalid": "या डिव्हाइसला डेटाची नवी प्रत हवी आहे. ते ती रीलोड करेल.",
@@ -9219,6 +9219,7 @@
       }
     }
   ],
+  "pos_line_price_above_mrp": "ही किंमत आयटमच्या MRP पेक्षा जास्त आहे. कॅटलॉगमध्ये किंमत किंवा MRP बदला.",
   "pos_line_price_changed": [
     {
       "declarations": [
@@ -9773,6 +9774,8 @@
   "pos_ticket_discount_value": "सूट · {value}",
   "pos_ticket_empty": "सुरू करण्यासाठी आयटम दाबा किंवा स्कॅन करा",
   "pos_ticket_fix_lines": "खाली खूण केलेल्या ओळी दुरुस्त करा",
+  "pos_ticket_gst_added": "जोडलेला GST",
+  "pos_ticket_gst_included": "GST समाविष्ट",
   "pos_ticket_leave_out": "वगळा",
   "pos_ticket_lines": "ऑर्डरमधील आयटम",
   "pos_ticket_mark_paid_to": "{app} ला पेमेंट नोंदवा",
@@ -11942,6 +11945,8 @@
   "settings_tax_prefix_limit": "GST इनव्हॉइस क्रमांक जास्तीत जास्त {max} अक्षरांचा असू शकतो.",
   "settings_tax_prefix_next_fy": "{fy} पासून नवीन इनव्हॉइसमध्ये {stored} ऐवजी {derived} वापरले जाईल, उदा. {example}.",
   "settings_tax_prefix_this_year": "या आर्थिक वर्षात ते {example} असे दिसतील.",
+  "settings_tax_prices_include": "किमतींमध्ये GST समाविष्ट आहे",
+  "settings_tax_prices_include_hint": "ग्राहक टॅगवरील किंमत (MRP) देतात. GST त्यातूनच काढला जातो आणि बिलावर दिसतो. उघड्या ऑर्डर जुन्या सेटिंगवर राहतात.",
   "settings_tax_rate_flat": "फ्लॅट दर {rate}",
   "settings_tax_rate_in_effect": "लागू दर:",
   "settings_tax_rate_none": "कर लागत नाही",
@@ -12294,8 +12299,11 @@
   "store_bill_discount_code": "सूट ({code})",
   "store_bill_free": "मोफत",
   "store_bill_item_total": "आयटमची एकूण रक्कम",
+  "store_bill_prices_include_gst": "किमतींमध्ये GST समाविष्ट आहे",
   "store_bill_service_charge": "सर्व्हिस चार्ज",
   "store_bill_tax": "GST आणि कर",
+  "store_bill_tax_included": "GST समाविष्ट",
+  "store_bill_taxable_value": "करपात्र मूल्य",
   "store_bill_title": "बिलाचा तपशील",
   "store_bill_to_pay": "भरायची रक्कम",
   "store_bill_unavailable": "एकूण रक्कम आत्ता उपलब्ध नाही",

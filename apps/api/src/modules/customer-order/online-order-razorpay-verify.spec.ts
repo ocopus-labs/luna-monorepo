@@ -45,6 +45,8 @@ jest.mock('src/lib/crypto', () => ({
   customerPhoneIndex: jest.fn(),
 }));
 jest.mock('src/lib/common', () => ({
+  // The real exports first (decorators the barrels' controllers use), then the stubs.
+  ...jest.requireActual('src/lib/common'),
   assertBusinessPubliclyUsable: jest.requireActual(
     'src/lib/common/utils/access-cache.util',
   ).assertBusinessPubliclyUsable,

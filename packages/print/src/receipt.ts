@@ -57,6 +57,18 @@ export interface ReceiptData {
   taxBreakdown?: Array<{ name: string; amount: number }>;
   /** AG-03: the s.9(5) line printed in place of GST on an app order. */
   taxNote?: string;
+  /**
+   * TAX-2: some line prices included their GST. `taxBreakdown` is then
+   * printed under the total as what the bill contains (taxable value first),
+   * and only the GST added on top (`taxAdded`, tax-exclusive lines of a
+   * mixed bill) is printed before the total.
+   */
+  taxInclusive?: {
+    /** Σ taxable value of the bill's lines (and a taxed delivery fee). */
+    taxableValue: number;
+    /** GST added on top of the prices (0 when every price included it). */
+    taxAdded: number;
+  };
   discount?: { label: string; amount: number };
   /** Several discount lines (coupon, manual, points); used instead of `discount`. */
   discounts?: Array<{ label: string; amount: number }>;
@@ -150,7 +162,11 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
 
   doc.pair('Subtotal', money(data.subtotal));
   for (const c of data.charges ?? []) doc.pair(c.label, money(c.amount));
-  for (const tax of data.taxBreakdown ?? []) doc.pair(tax.name, money(tax.amount));
+  if (data.taxInclusive) {
+    if (data.taxInclusive.taxAdded > 0) doc.pair('GST added', money(data.taxInclusive.taxAdded));
+  } else {
+    for (const tax of data.taxBreakdown ?? []) doc.pair(tax.name, money(tax.amount));
+  }
   if (data.taxNote) doc.line(data.taxNote);
   const discounts = data.discounts ?? (data.discount ? [data.discount] : []);
   for (const d of discounts) doc.pair(d.label, `-${money(d.amount)}`);
@@ -165,6 +181,13 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.tips && data.tips > 0) doc.pair('Tips', money(data.tips));
   if (data.balanceDue && data.balanceDue > 0) {
     doc.bold(true).pair('Balance due', money(data.balanceDue)).bold(false);
+  }
+  if (data.taxInclusive) {
+    // TAX-2: the tax inside the prices, as CGST Rule 46 wants it on the
+    // invoice: taxable value, then each head.
+    doc.rule().line('Prices include GST');
+    doc.pair('Taxable value', money(data.taxInclusive.taxableValue));
+    for (const tax of data.taxBreakdown ?? []) doc.pair(tax.name, money(tax.amount));
   }
 
   if (data.provisional) {

@@ -1,12 +1,12 @@
-import { section95BillLine } from '@ocopus/domain';
+import { inclusiveTaxSummary, section95BillLine } from '@ocopus/domain';
 import {
   Injectable,
   Logger,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { MailService } from 'src/modules/mail/mail.service';
+import { PrismaService } from 'src/modules/prisma';
+import { MailService } from 'src/modules/mail';
 import {
   PdfService,
   InvoicePdfData,
@@ -319,5 +319,17 @@ export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
     ...(order.taxRegime === 'ecom_9_5' && {
       taxNote: section95BillLine(order.channel),
     }),
+    // TAX-2: the GST inside tag prices, under the totals.
+    ...(() => {
+      const incl = inclusiveTaxSummary(order.pricing);
+      return incl
+        ? {
+            taxInclusive: {
+              taxableValue: incl.taxableValue,
+              taxIncluded: incl.taxIncluded,
+            },
+          }
+        : {};
+    })(),
   };
 }

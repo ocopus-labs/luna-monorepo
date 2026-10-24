@@ -58,6 +58,8 @@ jest.mock('src/modules/coupon', () => ({
   CouponService: class CouponService {},
 }));
 jest.mock('src/lib/common', () => ({
+  // The real exports first (decorators the barrels' controllers use), then the stubs.
+  ...jest.requireActual('src/lib/common'),
   assertBusinessPubliclyUsable: jest.requireActual(
     'src/lib/common/utils/access-cache.util',
   ).assertBusinessPubliclyUsable,

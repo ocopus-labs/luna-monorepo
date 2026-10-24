@@ -53,6 +53,10 @@ import {
   settingsVersionOf,
   tillTrackingToken,
   OFFLINE_FLAGS,
+  assertLineWithinMrp,
+  carryPriceInclusion,
+  inclusiveTaxSummary,
+  linePriceInclusion,
   orderActionApproval,
   type OrderApprovalAction,
   counterSaleRule,
@@ -101,7 +105,7 @@ import {
   UnprocessableEntityException,
   PayloadTooLargeException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -143,7 +147,7 @@ import {
   discountAmountOn,
   findUsableManagerApproval,
   type ApprovalGrant,
-} from 'src/modules/manager-approval/manager-approval.tokens';
+} from 'src/modules/manager-approval';
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
@@ -153,16 +157,16 @@ import {
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { tableHasAcceptedPartyLocked } from 'src/lib/tables/table-release.util';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
-import type { OrderLoyaltyRedemption } from 'src/modules/loyalty/interfaces';
-// From their files, not the barrel: the barrel loads the coupon controller,
-// and specs stub 'src/lib/common'.
-import { CouponService } from 'src/modules/coupon/coupon.service';
+import { UsageTrackingService } from 'src/modules/subscription';
 import {
+  LoyaltyService,
+  type OrderLoyaltyRedemption,
+} from 'src/modules/loyalty';
+import {
+  CouponService,
   releaseCouponsForOrderTx,
   syncCouponRedemptionAmountTx,
-} from 'src/modules/coupon/coupon-release';
+} from 'src/modules/coupon';
 import {
   couponDiscount,
   meetsCouponMinimum,
@@ -170,7 +174,11 @@ import {
   redemptionValue,
   type OrderCouponTerms,
 } from 'src/lib/loyalty';
-import { TaxService } from 'src/modules/tax/tax.service';
+import {
+  TaxService,
+  resolvePlaceOfSupply,
+  resolveTaxSettings,
+} from 'src/modules/tax';
 import {
   businessPricingSettings,
   lineTaxInfo,
@@ -179,9 +187,7 @@ import {
   withTaxRules,
   type PricingDiscount,
   type TaxContext,
-} from 'src/modules/tax/utils/order-pricing';
-import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
-import { resolveTaxSettings } from 'src/modules/tax/utils/tax-settings';
+} from '@ocopus/domain';
 import {
   isPriceBookRevisionVerified,
   priceLinesForSync,
@@ -205,18 +211,16 @@ import {
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
   OrderConsumptionService,
-  type ConsumableLine,
-} from 'src/modules/inventory/order-consumption.service';
-import { optionIdsOf } from 'src/lib/inventory';
-import {
   inventoryFlagsOf,
+  type ConsumableLine,
   type InventoryFlags,
-} from 'src/modules/inventory/inventory-flags';
+} from 'src/modules/inventory';
+import { optionIdsOf } from 'src/lib/inventory';
 import {
   emitCatalogStockState,
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
-import { MenuService } from 'src/modules/menu/menu.service';
+import { MenuService, type MenuResponse } from 'src/modules/menu';
 import {
   assertSameRequest,
   generateOrderNumber,
@@ -226,12 +230,11 @@ import {
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
 import { receiptInvoiceDates } from '@ocopus/print';
-import type { MenuResponse } from 'src/modules/menu/interfaces';
 import {
   calculateCommissions,
   type CommissionEarning,
   type CommissionRate,
-} from 'src/modules/commission/commission.calculator';
+} from 'src/lib/commission';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
   OrderCreatedEvent,
@@ -1186,13 +1189,20 @@ export class OrderService {
     context: TaxContext;
     /** The regime's default rate (0 under a flat rate). */
     regimeDefaultRate: number;
-    rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
+    rateFor: (menuItemId: string) => {
+      taxRate: number;
+      taxCode?: string;
+      taxInclusive?: boolean;
+    };
+    /** TAX-2: the business's per-item tax-inclusive exceptions. */
+    priceInclusion: Record<string, boolean> | null;
   }> {
     let context: TaxContext = { mode: 'flat' };
     let regimeDefaultRate = 0;
+    let priceInclusion: Record<string, boolean> | null = null;
     let menuTax = new Map<
       string,
-      { taxCode?: string; customTaxRate?: number }
+      { id?: string; taxCode?: string; customTaxRate?: number }
     >();
     try {
       const taxSettings = atCapture
@@ -1243,6 +1253,11 @@ export class OrderService {
           }),
         };
         regimeDefaultRate = taxSettings.defaultTaxRate;
+        // TAX-2: tax-inclusive prices, stamped on the order's context.
+        if (taxSettings.pricesIncludeTax === true) {
+          context.pricesIncludeTax = true;
+        }
+        priceInclusion = taxSettings.itemPriceInclusion ?? null;
       }
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
@@ -1259,7 +1274,9 @@ export class OrderService {
         lineTaxInfo(context, menuTax.get(menuItemId), {
           regimeDefaultRate,
           flatRate,
+          priceInclusion,
         }),
+      priceInclusion,
     };
   }
 
@@ -1279,6 +1296,7 @@ export class OrderService {
     serviceChargeRate: number | null;
     taxVersion: number;
     trackingBase: string | null;
+    priceInclusion?: Record<string, boolean>;
   }> {
     const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -1303,6 +1321,12 @@ export class OrderService {
       trackingBase: process.env.FRONTEND_URL
         ? `${primaryFrontendUrl()}/order/track/`
         : null,
+      // TAX-2: per-item tax-inclusive exceptions (the business-wide setting
+      // rides on `tax.pricesIncludeTax`).
+      ...(tax.priceInclusion &&
+        Object.keys(tax.priceInclusion).length > 0 && {
+          priceInclusion: tax.priceInclusion,
+        }),
     };
   }
 
@@ -2195,6 +2219,19 @@ export class OrderService {
 
     const lines = priced.map((line, i) => {
       const info = tax.rateFor(line.menuItem.id);
+      // TAX-2: a line sold at the tag never above its MRP.
+      asHttpOrderItemErrors(() =>
+        assertLineWithinMrp(
+          {
+            menuItemId: line.menuItem.id,
+            name: line.name,
+            unitPrice: line.basePrice + line.modifierUnitPrice,
+            lineIndex: i,
+          },
+          line.menuItem.mrp,
+          info.taxInclusive,
+        ),
+      );
       return {
         id: `line-${i}`,
         name: line.name,
@@ -2202,6 +2239,9 @@ export class OrderService {
         totalPrice: line.totalPrice,
         taxRate: info.taxRate,
         ...(info.taxCode && { taxCode: info.taxCode }),
+        ...(info.taxInclusive !== undefined && {
+          taxInclusive: info.taxInclusive,
+        }),
       };
     });
     const quoteLines: QuoteLine[] = priced.map((line, i) => ({
@@ -2614,10 +2654,34 @@ export class OrderService {
       atCapture,
       outlet,
     );
-    for (const item of orderItems) {
+    const mrpOf = new Map(
+      (menuForCategories.items as Array<{ id: string; mrp?: unknown }>).map(
+        (mi) => [mi.id, mi.mrp as number | string | null | undefined],
+      ),
+    );
+    for (const [lineIndex, item] of orderItems.entries()) {
       const info = tax.rateFor(item.menuItemId);
       item.taxRate = info.taxRate;
       if (info.taxCode) item.taxCode = info.taxCode;
+      if (info.taxInclusive !== undefined)
+        item.taxInclusive = info.taxInclusive;
+      // TAX-2: a line sold at the tag never above its MRP. A sale already
+      // taken offline is not refused at sync (the money was taken).
+      if (!offline) {
+        asHttpOrderItemErrors(() =>
+          assertLineWithinMrp(
+            {
+              menuItemId: item.menuItemId,
+              name: item.name,
+              unitPrice:
+                item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+              lineIndex,
+            },
+            mrpOf.get(item.menuItemId),
+            info.taxInclusive,
+          ),
+        );
+      }
     }
     // TAX-1: the rate rules in force when the sale happened: a trusted
     // offline capture, else now. Stamped on the context so every re-price
@@ -5765,6 +5829,39 @@ export class OrderService {
                 : { taxRate: Number(existingPricing.taxRate) || 0 };
             item.taxRate = info.taxRate;
             if ('taxCode' in info && info.taxCode) item.taxCode = info.taxCode;
+            // TAX-2: under the order's own (stamped) context, never today's
+            // setting: an item costs the same on the whole bill.
+            const inclusive = linePriceInclusion(
+              existingPricing.taxContext,
+              item.menuItemId,
+              tax.priceInclusion,
+            );
+            if (inclusive !== undefined) item.taxInclusive = inclusive;
+          }
+          // TAX-2: a line sold at the tag never above its MRP (online only).
+          if (!offline) {
+            const mrpOf = new Map(
+              (menu.items as Array<{ id: string; mrp?: unknown }>).map((mi) => [
+                mi.id,
+                mi.mrp as number | string | null | undefined,
+              ]),
+            );
+            newItems.forEach((item, lineIndex) =>
+              asHttpOrderItemErrors(() =>
+                assertLineWithinMrp(
+                  {
+                    menuItemId: item.menuItemId,
+                    name: item.name,
+                    unitPrice:
+                      item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+                    lineIndex,
+                  },
+                  mrpOf.get(item.menuItemId),
+                  item.taxInclusive ??
+                    existingPricing.taxContext?.pricesIncludeTax === true,
+                ),
+              ),
+            );
           }
         }
         const allItems = [...existingItems, ...newItems];
@@ -6871,7 +6968,12 @@ export class OrderService {
       await clearGatewayAttempts(tx, businessId, sourceOrder.id);
 
       const now = new Date().toISOString();
-      const sourceItems = sourceOrder.items as unknown as OrderItem[];
+      // TAX-2: a moved line keeps what its price meant (inclusive or not).
+      const sourceItems = carryPriceInclusion(
+        sourceOrder.items as unknown as OrderItem[],
+        (sourceOrder.pricing as unknown as OrderPricing | null)?.taxContext,
+        (targetOrder.pricing as unknown as OrderPricing | null)?.taxContext,
+      );
       const targetItems = targetOrder.items as unknown as OrderItem[];
       const mergedItems = [...targetItems, ...sourceItems];
       const newPricing = this.repriceFrom(
@@ -8408,6 +8510,18 @@ export class OrderService {
         pricing.discountAmount > 0
           ? { label: 'Discount', amount: pricing.discountAmount }
           : undefined,
+      // TAX-2: GST inside the prices prints under the total.
+      ...(() => {
+        const incl = inclusiveTaxSummary(pricing);
+        return incl
+          ? {
+              taxInclusive: {
+                taxableValue: incl.taxableValue,
+                taxAdded: incl.taxAdded,
+              },
+            }
+          : {};
+      })(),
       total: pricing.total,
       paymentMethod,
       amountPaid,

@@ -171,6 +171,8 @@ export interface TaxSettingsView {
   readonly defaultTaxRate: number;
   readonly invoicePrefix: string;
   readonly financialYearStart: number;
+  /** TAX-2: item prices include GST (MRP-style pricing). */
+  readonly pricesIncludeTax: boolean;
   readonly gstConfig: {
     readonly compositionScheme: boolean;
     readonly placeOfSupply: string;
@@ -197,6 +199,7 @@ export function parseTaxSettingsView(raw: unknown): TaxSettingsView {
     // The API always sends the resolved month; without one, the same rule
     // with the signal this body carries (GST → April).
     financialYearStart: financialYearStartFor(s.financialYearStart, { taxRegime: str(s.regime) }),
+    pricesIncludeTax: bool(s.pricesIncludeTax),
     gstConfig: {
       compositionScheme: bool(gst.compositionScheme),
       placeOfSupply: str(gst.placeOfSupply),

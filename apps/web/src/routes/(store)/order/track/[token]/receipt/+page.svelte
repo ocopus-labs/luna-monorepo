@@ -267,6 +267,14 @@
         {/if}
         {#if r.pricing.taxNote}
           <div><dd class="text-xs text-muted-foreground">{r.pricing.taxNote}</dd></div>
+        {:else if r.pricing.taxInclusive}
+          <!-- TAX-2: prices include GST; only GST on other lines is added here. -->
+          {#if r.pricing.taxInclusive.taxAdded > 0}
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
+              <dd class="tabular-nums">{fmt(r.pricing.taxInclusive.taxAdded)}</dd>
+            </div>
+          {/if}
         {:else if r.pricing.taxLines.length > 0}
           {#each r.pricing.taxLines as t (t.name)}
             <div class="flex justify-between gap-4">
@@ -285,6 +293,22 @@
           <dd class="tabular-nums" data-testid="receipt-total">{fmt(r.pricing.total)}</dd>
         </div>
       </dl>
+      {#if r.pricing.taxInclusive && !r.pricing.taxNote}
+        <!-- TAX-2: the GST inside the prices (CGST Rule 46: taxable value, then each head). -->
+        <dl class="mt-3 flex flex-col gap-1 border-t border-dashed border-border pt-3 text-xs" data-testid="receipt-tax-inclusive">
+          <p class="text-muted-foreground">{m.store_bill_prices_include_gst()}</p>
+          <div class="flex justify-between gap-4">
+            <dt class="text-muted-foreground">{m.store_bill_taxable_value()}</dt>
+            <dd class="tabular-nums">{fmt(r.pricing.taxInclusive.taxableValue)}</dd>
+          </div>
+          {#each r.pricing.taxLines as t (t.name)}
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted-foreground">{t.name}</dt>
+              <dd class="tabular-nums">{fmt(t.amount)}</dd>
+            </div>
+          {/each}
+        </dl>
+      {/if}
 
       {#if r.payments.length > 0 || r.totals.balanceDue > 0 || r.refund}
         <dl class="mt-3 flex flex-col gap-1 border-t border-dashed border-border pt-3 text-sm">

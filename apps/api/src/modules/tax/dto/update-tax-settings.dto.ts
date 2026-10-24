@@ -11,9 +11,12 @@ import {
   IsArray,
   IsIn,
   Matches,
+  ValidateBy,
   ValidateNested,
+  type ValidationOptions,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { TAX_REGIMES } from '@ocopus/domain';
 import type { TaxRegime } from '../interfaces';
 
@@ -85,6 +88,38 @@ export class SalesTaxConfigDto {
   @IsOptional()
   @IsString()
   taxExemptionId?: string;
+}
+
+/** TAX-2: most per-item tax-inclusive exceptions one business can store. */
+export const MAX_ITEM_PRICE_INCLUSION = 5000;
+
+/**
+ * TAX-2: `{ [menuItemId]: boolean }`, at most {@link MAX_ITEM_PRICE_INCLUSION}
+ * entries, ids 1–100 characters.
+ */
+export function isItemPriceInclusion(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return (
+    entries.length <= MAX_ITEM_PRICE_INCLUSION &&
+    entries.every(
+      ([k, v]) => k.length >= 1 && k.length <= 100 && typeof v === 'boolean',
+    )
+  );
+}
+
+function IsItemPriceInclusion(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isItemPriceInclusion',
+      validator: {
+        validate: (value: unknown) => isItemPriceInclusion(value),
+        defaultMessage: () =>
+          `itemPriceInclusion must map up to ${MAX_ITEM_PRICE_INCLUSION} item ids to true or false`,
+      },
+    },
+    options,
+  );
 }
 
 export class UpdateTaxSettingsDto {
@@ -164,6 +199,26 @@ export class UpdateTaxSettingsDto {
   @ValidateNested()
   @Type(() => SalesTaxConfigDto)
   salesTaxConfig?: SalesTaxConfigDto;
+
+  /**
+   * TAX-2: item prices include the tax (MRP-style retail pricing). Open
+   * orders keep the setting they were created with.
+   */
+  @IsOptional()
+  @IsBoolean()
+  pricesIncludeTax?: boolean;
+
+  /**
+   * TAX-2: per-item exceptions to `pricesIncludeTax`, by menu item id
+   * (`true` = includes the tax). Replaces the stored map when sent.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'boolean' },
+  })
+  @IsOptional()
+  @IsItemPriceInclusion()
+  itemPriceInclusion?: Record<string, boolean>;
 
   /**
    * The section version the form loaded (BE-SET-02); a stale one is 409

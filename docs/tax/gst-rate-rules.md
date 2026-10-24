@@ -86,7 +86,7 @@ This file covers the one rule set that ships today, India GST v1 (the apparel an
 **How the threshold works:**
 - "Not exceeding ₹2,500" means ≤ 2,500.00, so exactly ₹2,500 is 5% and ₹2,500.01 is 18%.
 - "Exceeding" means > 2,500.00. The 18% applies to the whole value, not just the part above ₹2,500.
-- The test uses the **pre-GST** value. Under CGST Act s.15, the value of supply excludes the tax itself. Today's prices are tax-exclusive, so the value is the line's taxable value. Tax-inclusive (MRP) pricing is TAX-2. Its back-calculation must work out the ex-tax value before the slab test, and that is circular at the boundary. TAX-2 owns that problem.
+- The test uses the **pre-GST** value. Under CGST Act s.15, the value of supply excludes the tax itself. For a tax-exclusive price, the value is the line's taxable value. For a tax-inclusive (MRP) price, the ex-tax value is back-calculated first; §5 explains how the circular boundary is resolved.
 
 **Discounts:**
 - A discount shown on the invoice at the time of supply reduces the transaction value (CGST Act s.15(3)(a)).
@@ -123,3 +123,119 @@ This file covers the one rule set that ships today, India GST v1 (the apparel an
 10. **Merging a pre-TAX-1 order with a stamped one.** A merge re-prices with the target order's context. An open order from before the deploy (no stamp) that absorbs a stamped order's apparel lines prices them at their configured rate, and the reverse also happens. This only applies while orders opened before the deploy are still open. A split gives the new order the source's stamp.
 11. **The rule wins over a configured rate.** An item with an apparel or footwear HSN is re-rated by the slab whatever its `customTaxRate` is (an old 12% included). From the deploy, new orders of an existing apparel catalogue change rate. Only a different HSN keeps an item off the rule.
 12. **Devices on older builds.** APKs, desktop builds and hub bundles from before TAX-1 price apparel offline at the configured rate. The server re-prices every synced command, so the invoice is right, but a provisional bill printed offline on an old build can differ until the device updates.
+
+## 5. Tax-inclusive (MRP) prices (TAX-2)
+
+Retail prints one price on the tag, "MRP ₹1,299.00 (incl. of all taxes)", and the customer pays exactly that. TAX-2 lets a business (or one item) price that way. Code: `packages/domain/src/pricing-tax-inclusive.ts`, called from `priceOrder` on the server, the offline reducer and the LAN hub (QuickJS bundle).
+
+### 5.1 Settings (no migration)
+
+- `settings.tax.pricesIncludeTax` (Settings › Tax › "Prices include GST"): every item price includes GST.
+- `settings.tax.itemPriceInclusion`: `{ [menuItemId]: boolean }`, per-item exceptions either way (API/MCP only for now).
+- **Stamped per order:** the business setting is stamped on each new order's `pricing.taxContext.pricesIncludeTax`. A later change of the setting never re-prices an open order.
+- **Stamped per line:** each new line carries `taxInclusive` when the business is inclusive or the item has an exception.
+- **Lines added to an open order** follow the order's stamped context, never today's setting (`linePriceInclusion`), so one item never has two prices on one bill.
+- **A merge** stamps the moved lines with the source order's setting when the two orders disagree (`carryPriceInclusion`, server and reducer), so a moved line keeps its price.
+- Only under a tax regime. A flat-rate business and s.9(5) app orders ignore it.
+- The offline pricing kit (`GET …/sync/pricing`) carries `tax.pricesIncludeTax` and `priceInclusion`, so a till prices offline like the server.
+
+### 5.2 Back-calculation and rounding
+
+The order of operations is unchanged (§1). Discounts, loyalty points and the service charge are spread across the lines first, on the **inclusive** amounts, so a 15% discount comes off the tag price. Then, for each inclusive line with inclusive amount G and rate R:
+
+1. `T0 = round2(G × 100 / (100 + R))`.
+2. Try `T0, T0 − 0.01, T0 + 0.01, T0 − 0.02, T0 + 0.02`, in that order. The first T with `T + Σ round2(T × head%) = G` exactly is the taxable value, and every head is computed on it.
+3. If none fits, each head is computed on T0 and the taxable value absorbs the residual: `T = G − Σ heads(T0)`.
+
+**Result:** taxable value + tax = G to the paisa, so the customer pays the price, ±0.
+
+**Heads:** CGST + SGST (each at R/2), IGST, or one VAT/sales-tax head. They come from the same `taxHeadRates` / `taxHeadAmount` the calculator uses.
+
+**The per-head rounding rule is unchanged.** Each head is rounded to the paisa on its own (`round2(base × head% / 100)`). Only the value reported as "taxable" can move, by at most 2 paise.
+
+Worked examples (intra-state):
+
+| Price (incl.) | Rate | T0 | Heads | Taxable reported | Note |
+|---|---|---|---|---|---|
+| ₹105.00 | 5% | 100.00 | 2.50 + 2.50 | 100.00 | exact |
+| ₹999.00 | 5% | 951.43 | 23.79 + 23.79 | 951.42 | T0 gives 999.01; 951.42 has the same heads and lands on 999.00 |
+| ₹1,049.37 | 5% | 999.40 | 24.99 + 24.99 | 999.39 | no paisa value fits (999.39…999.42 give 1,049.35/.38/.39/.40), so the residual sits in the taxable value |
+| ₹100.00 | 18% | 84.75 | 7.63 + 7.63 | 84.74 | 84.74 lands on 100.00 |
+
+**On the bill:**
+- The receipt (thermal, screen, provisional offline bill) prints the total first.
+- Under it come "Prices include GST", the taxable value and each head, as CGST Rule 46 (i)–(k) asks: taxable value, rate, amount of tax.
+- On a mixed bill, only the GST of the tax-exclusive lines is printed before the total ("GST added").
+- The pricing carries `taxInclusive: true` and `taxIncluded`, the tax inside the prices. `taxAmount` is still all the tax.
+
+**GST reports** (rate-wise summary, HSN summary, B2B/B2C, credit notes) read each breakdown line's `taxableValue` and components. Those are the back-calculated values, so the reports need no change and stay exact.
+
+### 5.3 The slab on an inclusive price (the fixed point)
+
+The slab tests the value of supply, which **excludes** the GST (CGST Act s.15(1)). On an inclusive price, that value depends on the very rate being decided: the test is circular. The engine resolves it with a fixed point:
+
+- A rate R is **consistent** when the rules, tested on the per-unit value back-calculated at R, give R.
+- Candidate rates are the rates of the rules in force that match the line (whatever their value condition), plus the item's configured rate. They are tried lowest first, and the first consistent one wins.
+
+What that gives for the apparel slab:
+- **Inclusive ≤ ₹2,625.00 a piece:** 5%. 2,625 / 1.05 = 2,500.00, which is "not exceeding" ₹2,500.
+- **Inclusive > ₹2,950.00 a piece:** 18%. At 18% the taxable value is above ₹2,500.
+- **Between the two, (₹2,625, ₹2,950] a piece:** no rate is consistent. At 5% the value is above ₹2,500, so the 5% entry's own condition fails; at 18% it would be at or below ₹2,500.
+  - The engine then tests the rules at the **lowest** rule rate (5%). That gives **18%**.
+  - This is the practitioners' method: "Back-calculate the pre-GST value first, then compare it to ₹2,500, then apply the slab". Accountune does it at the lower rate: "If your tag says ₹2,600 inclusive of GST … back-calculated at 5 per cent it is roughly ₹2,476, which is below the threshold".
+  - On the invoice, a line in this band shows a taxable value at or below ₹2,500 at 18%, with rule `…-gt`.
+  - Shops should avoid tag prices in this band. A price of ₹2,625 or below keeps 5%.
+- **Per unit,** as in §2: the line's back-calculated value divided by its quantity, to the paisa. 3 × ₹2,625 = ₹7,875 is ₹2,500.00 a piece, so 5%.
+- **A discount on the invoice moves the piece.** A ₹3,000 tag less 15% is ₹2,550 inclusive, ₹2,428.57 taxable, so 5%. Undiscounted, the same piece is 18%.
+
+### 5.4 MRP is a ceiling
+
+`catalog_items.mrp` (CAT-1) is the maximum retail price per unit, **inclusive of all taxes** (Legal Metrology (Packaged Commodities) Rules 2011, r.2(m)). No sale may be made above it (r.18(2)).
+
+- **Scope: tag (tax-inclusive) lines only.** The MRP is a tax-inclusive price, so the cap applies where the selling price is the figure it caps. A tax-exclusive menu is never refused: a restaurant may charge above MRP for what it serves on the premises (Supreme Court, FHRAI v. Union of India, 2018, as we read it).
+- **Who refuses:** the server, on online sales: POS create, quote and add-items, and guest carts (`assertLineWithinMrp`, after the line's tax setting is known). A device never refuses, and a sale already taken offline is not refused at sync (the money was taken).
+- **The error:** `ORDER_ITEM_INVALID` with `details.reason = 'price_above_mrp'`, plus `mrp` and `unitPrice`. The till shows it on the line in en/hi/mr (`pos_line_price_above_mrp`).
+- **Where the line is:** equal to the MRP is fine; a paisa over is refused. An item with no MRP (null) is never refused.
+- **Branch overrides:** a branch price override reaches the till through the effective catalog, so it is caught at the same point.
+
+### 5.5 Sources
+
+1. CGST Act 2017:
+   - s.15(1): the value of supply is the transaction value.
+   - s.15(2)(a): it excludes the CGST/SGST/IGST charged.
+   - s.15(3)(a): a discount shown on the invoice reduces the value.
+2. Notification 9/2025-CT(Rate) and the IGST twin (§3, source 1): "sale value not exceeding Rs 2500 per piece".
+3. Accountune, "GST on garments above ₹2,500": <https://accountune.com/gst-on-garments-above-2500>.
+   - On the threshold: "Before. The test is on the taxable value, which is the price excluding GST".
+   - MRP-inclusive tags are back-calculated before the slab test.
+   - "decide the slab on the ex-GST value, then compute the tax".
+4. TaxAj, "GST for apparel and footwear businesses after slab change": <https://www.taxaj.com/learn/gst-for-apparel-and-footwear-businesses-after-slab-change-pricing-impa/>.
+   - The slab follows the sale value, not the printed MRP; "Confusing MRP with sale value" is listed as a mistake.
+   - An inclusive price is divided by (1 + rate).
+5. Legal Metrology (Packaged Commodities) Rules 2011: <https://indiankanoon.org/doc/100694501/>, and the Maharashtra Legal Metrology copy <https://www.legalmetrologymh.in/public/temp/368/919d4d8be0fbda825b0d10da72f6e1e7.pdf>.
+   - r.2(m): the retail sale price is "inclusive of all taxes".
+   - r.18(2): no sale "at a price exceeding the retail sale price".
+6. TaxTMI, "Legal Metrology (Packaged Commodities) Rules, 2011 as amended": <https://www.taxtmi.com/article/detailed?id=17256>. Adding tax over an MRP that already includes all taxes is not allowed just because the bill shows the tax separately.
+
+### 5.6 Residual doubts (TAX-2)
+
+1. **The band between ₹2,625 and ₹2,950.**
+   - No source settles it. We charge 18%, because the 5% entry's condition fails at the price charged.
+   - A CA may prefer 5%, on the ground that the 18%-consistent value is ≤ ₹2,500.
+   - The fix would be a new rule-set version, or a change to the fallback in `evaluateTaxRulesInclusive`.
+2. **Reported taxable value off T0 by a paisa or two.**
+   - When no paisa value fits exactly, the heads are computed on T0 and the taxable value absorbs the residual.
+   - The invoice then shows a CGST that differs from round2(taxable × 2.5%) by a paisa.
+   - The IRP tolerates ±₹1 on tax amounts. A GSTR-1 HSN row can differ by paise from tax recomputed on its taxable value.
+3. **Service charge on an inclusive line.**
+   - The service charge is computed on the inclusive discounted amount. Its share is treated as tax-inclusive too, so the customer pays price + service charge with the GST inside.
+   - A business that wants GST added on top of the charge cannot express that yet.
+4. **MRP on a tax-exclusive item.**
+   - The cap is not applied to tax-exclusive lines at all, so an ex-tax price + GST can exceed the MRP without a refusal.
+   - A retail shop that keeps an ex-tax catalogue with MRPs would need the final rate (§5.3) in the check; left for later.
+   - Offline captures above the MRP are not refused at sync; they are not flagged for review yet either.
+5. **MRP at write time.**
+   - The cap is enforced at sale.
+   - The catalog editor has no MRP field yet, and saving a price or branch override above the MRP is not refused at save time.
+   - Both live in the catalog/menu write paths, which CAT-7a was reworking when TAX-2 was built. Follow-up.
+6. **Per-item exceptions.** They live in `settings.tax.itemPriceInclusion`, keyed by menu item id, and are set through the API/MCP only. A deleted item leaves a harmless dead entry.

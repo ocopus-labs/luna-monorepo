@@ -95,7 +95,9 @@ export type OrderItemInvalidReason =
   | 'option_price_changed'
   | 'option_duplicate'
   | 'group_min_selections'
-  | 'group_max_selections';
+  | 'group_max_selections'
+  /** TAX-2: the selling price (item + options, per unit) is above the item's MRP. */
+  | 'price_above_mrp';
 
 export interface OrderItemInvalidDetails {
   reason: OrderItemInvalidReason;
@@ -104,6 +106,9 @@ export interface OrderItemInvalidDetails {
   menuItemId?: string;
   optionId?: string;
   groupId?: string;
+  /** TAX-2 `price_above_mrp`: the item's MRP and the unit price asked. */
+  mrp?: number;
+  unitPrice?: number;
 }
 
 /**
