@@ -45,13 +45,18 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      # API module layers and barrel-only imports (BND-1,
-      # apps/api/.dependency-cruiser.cjs). Report-only against a baseline:
-      # fails only on a violation that is not in
-      # apps/api/.dependency-cruiser-known-violations.json. Needs no build, so
-      # it runs first and fails fast. Fix the import; don't regenerate the
-      # baseline to make this pass (docs/CODEBASE-GUIDE.md).
+      # API module layers and barrel-only imports (BND-1/BND-2,
+      # apps/api/.dependency-cruiser.cjs, apps/api/scripts/boundaries.mjs), a
+      # ratchet: fails on a violation not in
+      # apps/api/.dependency-cruiser-known-violations.json, on a deep (non-
+      # barrel) module import in any file this change touches, on a stale
+      # baseline (run `pnpm --filter api boundaries:ratchet`) and if the
+      # baseline grew. HEAD^1 is the PR merge commit's base side (or the
+      # previous commit on a push); fetch-depth 2 above provides it. Needs no
+      # build, so it runs first and fails fast (docs/CODEBASE-GUIDE.md).
       - name: API module boundaries
+        env:
+          BOUNDARIES_BASE_REF: HEAD^1
         run: pnpm turbo run boundaries --filter=api --cache-dir=.turbo/cache
 
       - name: Typecheck, test and build
