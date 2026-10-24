@@ -128,6 +128,7 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
     await prisma.businessUser.create({
       data: { businessId, userId: ownerId, role: 'restaurant_owner' },
     });
+    // Menu revision 1, its price book and the catalog rows.
     const menu = await prisma.menuItem.create({
       data: { businessId, categories: COUNTER_MENU, revision: 1 },
     });
@@ -184,6 +185,8 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
         openedById: ownerId,
         status: 'open',
         openingAmount: 1000,
+        // Opened before any capture this spec replays.
+        openedAt: new Date(Date.now() - 3600_000),
       },
     });
     const now = new Date();
@@ -377,7 +380,8 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
   });
 
   it('5. offline replay: create + payments applied atomically, invoiced at sync, supplied at capture', async () => {
-    const capturedAt = new Date(Date.now() - 20 * 60_000);
+    // Taken offline moments ago, while the drawer opened in beforeAll was open.
+    const capturedAt = new Date(Date.now() - 500);
     const commandId = randomUUID();
     const orderId = randomUUID();
     const paymentIds = [randomUUID(), randomUUID()];
@@ -394,6 +398,11 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
         grantId: randomUUID(),
         online: false,
         actor: { userId: ownerId, name: 'Owner', role: 'restaurant_owner' },
+        grant: {
+          claims: { limits: { cashPerPeriod: 100_000, upiPerTxn: 100_000 } },
+          issuedAt: new Date(Date.now() - 3600_000),
+          expiresAt: new Date(Date.now() + 3600_000),
+        },
         menuRevision: 1,
         fields: {
           orderId,
@@ -462,6 +471,7 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
         capAmount: true,
       },
     });
+    expect([...first.offline.flags]).toEqual([]);
     expect(sync).toMatchObject({
       outcome: 'applied',
       orderId,
@@ -490,16 +500,36 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
   });
 
   it('6. query count of the settle path (one cash tender)', async () => {
-    // Warm the day counter and caches with an ordinary sale first.
+    const measure = async (name: string, key: string) => {
+      const { count, statements } = await countQueries(() =>
+        sell(key, [{ method: 'cash', amount: TOTAL }]),
+      );
+      counted[name] = count;
+      return { count, statements };
+    };
+    // With stock consumption (a recipe line): the create's own stock work.
     await sell(`golden-c-${run}-6a`, [{ method: 'card', amount: TOTAL }]);
-    const { count, statements } = await countQueries(() =>
-      sell(`golden-c-${run}-6b`, [{ method: 'cash', amount: TOTAL }]),
+    await measure(
+      'POST orders (instant sale, cash, with stock)',
+      `golden-c-${run}-6b`,
     );
-    counted['POST orders (instant sale, 1 cash tender)'] = count;
-    const budget = 32;
+    // Shaped like the POST orders budget's business: no inventory.
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { enabledFeatures: ['pos', 'orders', 'menu'] },
+    });
+    const { count, statements } = await measure(
+      'POST orders (instant sale, cash, no stock)',
+      `golden-c-${run}-6c`,
+    );
+    // POST orders without settle is 12; the sale adds the drawer check and
+    // one tender's payment body (lock, read, payment, invoice number, supply
+    // time, order update, rollup, audit, drawer) and the close.
+    const budget = 30;
     if (count > budget) {
       throw new Error(
-        `instant sale: ${count} queries > ${budget}\n${describeStatements(statements)}`,
+        `instant sale: ${count} queries > ${budget}
+${describeStatements(statements)}`,
       );
     }
   });

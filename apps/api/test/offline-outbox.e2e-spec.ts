@@ -314,9 +314,34 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
       },
       ...by,
     });
+    // ORD-3: a counter sale paid as it is rung up: one command carrying its
+    // payment, at the server's own bill (its quote), so it settles exactly.
+    const quote = await owner<Json>('POST', `${base}/orders/quote`, {
+      orderType: 'counter',
+      items: [
+        {
+          menuItemId: coffee.id,
+          name: coffee.name,
+          quantity: 1,
+          basePrice: 50,
+        },
+      ],
+    });
+    const saleTotal = Number(quote.pricing?.total ?? quote.total);
+    const sale = await dev.outbox.capture({
+      kind: 'order.create',
+      payload: {
+        orderType: 'counter',
+        items: [{ menuItemId: coffee.id, quantity: 1 }],
+        settle: {
+          payments: [{ method: 'cash', amount: saleTotal, cashReceived: 100 }],
+        },
+      },
+      ...by,
+    });
     expect(
       (await dev.store.unfinished(businessId, 10)).map((r) => r.seq),
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([1, 2, 3, 4, 5]);
 
     // ── 4. Replay: killed after the server applied batch 1 ─────────────
     if (process.env.OUTBOX_E2E_TRACE) process.stdout.write(`step 4\n`);
@@ -335,10 +360,8 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     });
     await r1.kick();
     r1.dispose();
-    expect(
-      await prisma.syncCommand.count({ where: { businessId } }),
-    ).toBe(2);
-    expect((await dev.store.unfinished(businessId, 10)).length).toBe(4); // the device never heard
+    expect(await prisma.syncCommand.count({ where: { businessId } })).toBe(2);
+    expect((await dev.store.unfinished(businessId, 10)).length).toBe(5); // the device never heard
 
     // Restart: new process objects over the same database file.
     dev = boot();
@@ -354,12 +377,14 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
       round.commandId,
       kot.commandId,
       cash.commandId,
+      sale.commandId,
     ]) {
       const row = await dev.store.get(businessId, id);
       answers.set(id, row!.status);
     }
     r2.dispose();
     expect([...answers.values()]).toEqual([
+      'synced',
       'synced',
       'synced',
       'synced',
@@ -383,9 +408,29 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
       [2, 'order.addItems', 'ok'],
       [3, 'order.kot', 'ok'],
       [4, 'payment.record', 'ok'],
+      [5, 'order.create', 'ok'],
     ]);
+    // ORD-3: the counter sale, created + paid + invoiced + closed at once.
+    const counterSale = await prisma.order.findFirstOrThrow({
+      where: { businessId, id: sale.orderId! },
+    });
+    expect(counterSale).toMatchObject({
+      orderType: 'counter',
+      status: 'completed',
+      paymentStatus: 'paid',
+      idempotencyKey: sale.commandId,
+    });
+    expect(counterSale.suppliedAt).toBeInstanceOf(Date);
+    const salePayments = await prisma.payment.findMany({
+      where: { businessId, orderId: sale.orderId! },
+    });
+    expect(salePayments.map((p) => [p.method, Number(p.amount)])).toEqual([
+      ['cash', saleTotal],
+    ]);
+    const saleRow = rows.find((r) => r.commandId === sale.commandId)!;
+    expect(saleRow).toMatchObject({ orderId: sale.orderId, capBucket: 'cash' });
     const orders = await prisma.order.findMany({
-      where: { businessId },
+      where: { businessId, NOT: { id: sale.orderId! } },
     });
     expect(orders).toHaveLength(1);
     const o = orders[0]!;
@@ -395,7 +440,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     expect(lineIds).toEqual([...order.lineIds, ...round.lineIds].sort());
     expect((o.items as Json[]).every((i) => !!i.kotPrintedAt)).toBe(true);
     const payments = await prisma.payment.findMany({
-      where: { businessId },
+      where: { businessId, orderId: o.id },
     });
     expect(payments).toHaveLength(1);
     expect(payments[0]!.id).toBe(cash.paymentId);
@@ -412,7 +457,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     const chain = await prisma.deviceSyncState.findFirstOrThrow({
       where: { deviceId },
     });
-    expect(Number(chain.lastSeq)).toBe(4);
+    expect(Number(chain.lastSeq)).toBe(5);
     expect(chain.chainBrokenAt).toBeNull();
 
     // ── 6. The device: the server number is back on the projection ────
