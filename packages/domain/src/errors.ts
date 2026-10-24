@@ -2033,6 +2033,18 @@ export const ERROR_CODES = {
     description:
       "The business has tax turned off, so there is no tax return to export. An owner or manager turns it on in Settings → Tax.",
   },
+  EINVOICE_IRN_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "TAX-3: an IRN is the 64-character hexadecimal hash the e-invoice portal returns. Record the one the portal issued for this invoice.",
+  },
+  EINVOICE_NOT_B2B_INVOICE: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "TAX-3: an IRN can only be recorded on an issued invoice that is waiting for one (`einvoiceStatus` pending or failed); this order is not invoiced, already has an IRN, or needs no e-invoice.",
+  },
   GST_NOT_ENABLED: {
     httpStatus: 409,
     area: "finance",

@@ -4632,6 +4632,8 @@
   "err_drawer_note_required": "काय झाले ते सांगा: मोजणीत इतका फरक आहे की नोंद लिहावी लागेल",
   "err_driver_busy": "हा रायडर दुसऱ्या डिलिव्हरीवर आहे. दुसरा कोणी निवडा.",
   "err_driver_phone_invalid": "रायडरचा मोबाइल नंबर टाका.",
+  "err_einvoice_irn_invalid": "हा IRN नाही. ई-इनव्हॉइस पोर्टलवरून पूर्ण 64 अक्षरे कॉपी करा.",
+  "err_einvoice_not_b2b_invoice": "ही ऑर्डर IRN ची वाट पाहणारे बिल नाही.",
   "err_email_taken": "हा ईमेल आधीच दुसऱ्या अकाउंटमध्ये वापरला आहे.",
   "err_endpoint_removed": "हे फीचर बदलले आहे. नवीन व्हर्जनसाठी ॲप रीलोड करा.",
   "err_endpoint_retired": "हे फीचर बदलले आहे. नवीन व्हर्जनसाठी ॲप रीलोड करा.",
@@ -5187,6 +5189,51 @@
   "finance_drawer_title": "कॅश ड्रॉवर",
   "finance_drawer_updated": "{time} ला अपडेट",
   "finance_drawer_you_counted": "तुम्ही {amount} मोजले. मॅनेजर मोजणी तपासतील.",
+  "finance_einvoice_ack": "Acknowledgement क्रमांक (ऐच्छिक)",
+  "finance_einvoice_badge": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ला IRN हवा",
+        "countPlural=other": "{count} ना IRN हवा"
+      }
+    }
+  ],
+  "finance_einvoice_due": "{date} पर्यंत नोंदवा",
+  "finance_einvoice_due_today": "नोंदवण्याचा शेवटचा दिवस",
+  "finance_einvoice_irn": "IRN",
+  "finance_einvoice_irn_error": "हा IRN नाही. पोर्टलवरून पूर्ण 64 अक्षरे कॉपी करा.",
+  "finance_einvoice_irn_hint": "पोर्टलवरून कॉपी केलेली 64 अक्षरे आणि अंक.",
+  "finance_einvoice_lead": "IRN नसलेली B2B बिले. ई-इनव्हॉइस पोर्टल बिलाच्या तारखेपासून {days} दिवसांनंतर ते स्वीकारत नाही.",
+  "finance_einvoice_missed": "चुकले · शेवटचा दिवस {date} होता",
+  "finance_einvoice_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "आणखी {count} ची मुदत अजून आलेली नाही",
+        "countPlural=other": "आणखी {count} ची मुदत अजून आलेली नाही"
+      }
+    }
+  ],
+  "finance_einvoice_record": "IRN नोंदवा",
+  "finance_einvoice_record_desc": "ई-इनव्हॉइस पोर्टलने {invoice} साठी दिलेला IRN येथे टाका.",
+  "finance_einvoice_record_title": "IRN नोंदवा",
+  "finance_einvoice_save": "IRN सेव्ह करा",
+  "finance_einvoice_saved": "IRN नोंदवला",
+  "finance_einvoice_saving": "सेव्ह होत आहे…",
+  "finance_einvoice_title": "नोंदवायची ई-इनव्हॉइस",
   "finance_expected_in_drawer": "ड्रॉवरमध्ये असायला हवे",
   "finance_expense_approve": "मंजूर करा",
   "finance_expense_auto_generated": "आपोआप तयार",
@@ -7438,6 +7485,8 @@
   "offline_discount_type": "सूटचा प्रकार",
   "offline_discount_up_to": "ऑफलाइन {cap}% पर्यंत.",
   "offline_due": "बाकी",
+  "offline_einvoice_blocked": "या डिव्हाइसवर B2B विक्री थांबली आहे: एक विक्री {days} दिवस सिंक झालेली नाही. पुढे जाण्यासाठी इंटरनेटला जोडा.",
+  "offline_einvoice_warn": "एक B2B विक्री {days} दिवसांपासून सिंक होण्याची वाट पाहत आहे. लवकर इंटरनेटला जोडा म्हणजे तिचे ई-इनव्हॉइस वेळेत नोंदवता येईल.",
   "offline_fail_cancel": "ऑर्डर रद्द झाली नाही",
   "offline_fail_complete": "ऑर्डर पूर्ण झाली नाही",
   "offline_fail_discount": "सूट लागू झाली नाही",
@@ -11838,6 +11887,12 @@
   "settings_section_error_body": "{message} लोड होईपर्यंत सेव्ह बंद आहे.",
   "settings_section_error_title": "{what} लोड झाले नाही",
   "settings_see_plans": "प्लॅन पाहा",
+  "settings_tax_aato": "वार्षिक उलाढाल (AATO)",
+  "settings_tax_aato_10cr_plus": "₹10 कोटी किंवा जास्त",
+  "settings_tax_aato_5cr_to_10cr": "₹5 कोटी ते ₹10 कोटी",
+  "settings_tax_aato_hint": "₹10 कोटींपासून ई-इनव्हॉइस पोर्टल बिल फक्त 30 दिवस स्वीकारते. आम्ही 20 व्या दिवशी सांगतो.",
+  "settings_tax_aato_under_5cr": "₹5 कोटींपेक्षा कमी",
+  "settings_tax_aato_unset": "ठरवलेले नाही",
   "settings_tax_auto": "आपोआप तयार करा",
   "settings_tax_auto_hint": "B2B ऑर्डरचे पेमेंट झाल्यावर ई-इनव्हॉइस तयार करा.",
   "settings_tax_charge_gst": "GST लावा",

@@ -44,6 +44,19 @@ export interface EmailCopy {
     note: string | null;
     url: string;
   }) => NoticeCopy;
+  /**
+   * TAX-3: B2B invoices without an IRN, near or past the IRP's 30-day
+   * reporting limit. Counts and dates only: no buyer, GSTIN or amount.
+   */
+  einvoiceDeadline: (p: {
+    business: string;
+    warn: number;
+    expired: number;
+    /** The earliest last day of the `warn` ones, already formatted. */
+    lastDay: string | null;
+    deadlineDays: number;
+    url: string;
+  }) => NoticeCopy;
   exportReady: (p: {
     name: string | null;
     hours: number;
@@ -136,6 +149,35 @@ const en: EmailCopy = {
       ...(note ? [`"${note}"`] : []),
     ],
     actions: [{ label: 'Accept invitation', url }],
+  }),
+  einvoiceDeadline: ({
+    business,
+    warn,
+    expired,
+    lastDay,
+    deadlineDays,
+    url,
+  }) => ({
+    subject: `${business}: B2B invoices need an IRN`,
+    preheader:
+      warn > 0 && lastDay
+        ? `Report them on the e-invoice portal by ${lastDay}.`
+        : 'Some are past the reporting limit.',
+    heading: 'B2B invoices need an IRN',
+    paragraphs: [
+      ...(warn > 0
+        ? [
+            `${warn} B2B ${warn === 1 ? 'invoice of' : 'invoices of'} ${business} ${warn === 1 ? 'has' : 'have'} no IRN yet. The e-invoice portal refuses an invoice more than ${deadlineDays} days after its date${lastDay ? `; the first one can be reported until ${lastDay}` : ''}.`,
+          ]
+        : []),
+      ...(expired > 0
+        ? [
+            `${expired} ${expired === 1 ? 'invoice is' : 'invoices are'} already past the ${deadlineDays}-day limit. Talk to your accountant about how to correct them.`,
+          ]
+        : []),
+      'Once you have the IRN from the portal, record it on Finance › GST so this alert stops.',
+    ],
+    actions: [{ label: 'Open GST', url }],
   }),
   exportReady: ({ name, hours, until, url }) => ({
     subject: 'Your data export is ready',
@@ -278,6 +320,35 @@ const hi: EmailCopy = {
     ],
     actions: [{ label: 'न्योता स्वीकार करें', url }],
   }),
+  einvoiceDeadline: ({
+    business,
+    warn,
+    expired,
+    lastDay,
+    deadlineDays,
+    url,
+  }) => ({
+    subject: `${business}: B2B बिलों के लिए IRN चाहिए`,
+    preheader:
+      warn > 0 && lastDay
+        ? `इन्हें ${lastDay} तक ई-इनवॉइस पोर्टल पर दर्ज करें।`
+        : 'कुछ बिल रिपोर्ट करने की सीमा पार कर चुके हैं।',
+    heading: 'B2B बिलों के लिए IRN चाहिए',
+    paragraphs: [
+      ...(warn > 0
+        ? [
+            `${business} के ${warn} B2B बिलों का अभी तक IRN नहीं है। ई-इनवॉइस पोर्टल बिल की तारीख से ${deadlineDays} दिन बाद उसे नहीं लेता${lastDay ? `; पहला बिल ${lastDay} तक दर्ज हो सकता है` : ''}।`,
+          ]
+        : []),
+      ...(expired > 0
+        ? [
+            `${expired} बिल ${deadlineDays} दिन की सीमा पार कर चुके हैं। इन्हें ठीक करने के लिए अपने अकाउंटेंट से बात करें।`,
+          ]
+        : []),
+      'पोर्टल से IRN मिलने के बाद उसे Finance › GST पर दर्ज करें, फिर यह सूचना बंद हो जाएगी।',
+    ],
+    actions: [{ label: 'GST खोलें', url }],
+  }),
   exportReady: ({ name, hours, until, url }) => ({
     subject: 'आपका डेटा एक्सपोर्ट तैयार है',
     preheader: `डाउनलोड लिंक ${hours} घंटे तक चलेगा।`,
@@ -419,6 +490,35 @@ const mr: EmailCopy = {
       ...(note ? [`"${note}"`] : []),
     ],
     actions: [{ label: 'आमंत्रण स्वीकारा', url }],
+  }),
+  einvoiceDeadline: ({
+    business,
+    warn,
+    expired,
+    lastDay,
+    deadlineDays,
+    url,
+  }) => ({
+    subject: `${business}: B2B बिलांसाठी IRN हवा`,
+    preheader:
+      warn > 0 && lastDay
+        ? `ही बिले ${lastDay} पर्यंत ई-इनव्हॉइस पोर्टलवर नोंदवा.`
+        : 'काही बिलांनी नोंदणीची मुदत ओलांडली आहे.',
+    heading: 'B2B बिलांसाठी IRN हवा',
+    paragraphs: [
+      ...(warn > 0
+        ? [
+            `${business} च्या ${warn} B2B बिलांना अजून IRN नाही. ई-इनव्हॉइस पोर्टल बिलाच्या तारखेपासून ${deadlineDays} दिवसांनंतर ते स्वीकारत नाही${lastDay ? `; पहिले बिल ${lastDay} पर्यंत नोंदवता येईल` : ''}.`,
+          ]
+        : []),
+      ...(expired > 0
+        ? [
+            `${expired} बिलांनी ${deadlineDays} दिवसांची मुदत ओलांडली आहे. ती दुरुस्त करण्यासाठी तुमच्या अकाउंटंटशी बोला.`,
+          ]
+        : []),
+      'पोर्टलवरून IRN मिळाल्यावर तो Finance › GST वर नोंदवा, मग ही सूचना थांबेल.',
+    ],
+    actions: [{ label: 'GST उघडा', url }],
   }),
   exportReady: ({ name, hours, until, url }) => ({
     subject: 'तुमचा डेटा एक्सपोर्ट तयार आहे',

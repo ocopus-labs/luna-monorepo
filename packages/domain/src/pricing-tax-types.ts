@@ -1,10 +1,16 @@
-import type { TaxRegime } from './misc';
+import type { TaxRegime } from "./misc";
+import type { EinvoiceDeadlineConfig } from "./einvoice-deadline";
 
 export interface GstConfig {
   compositionScheme: boolean;
   placeOfSupply: string;
   eInvoiceEnabled: boolean;
   autoGenerateEinvoice?: boolean;
+  /**
+   * TAX-3: the AATO band and the IRN reporting deadline (`einvoice.*`);
+   * read through `einvoiceDeadlineSettingsOf`. `eInvoiceEnabled` is `einvoice.enabled`.
+   */
+  einvoice?: EinvoiceDeadlineConfig;
 }
 
 export interface VatConfig {
@@ -34,13 +40,13 @@ export interface TaxSettings {
 
 export const DEFAULT_TAX_SETTINGS: TaxSettings = {
   enabled: false,
-  regime: 'custom',
-  registrationNumber: '',
-  legalName: '',
-  regionCode: '',
-  regionName: '',
+  regime: "custom",
+  registrationNumber: "",
+  legalName: "",
+  regionCode: "",
+  regionName: "",
   defaultTaxRate: 0,
-  invoicePrefix: 'INV',
+  invoicePrefix: "INV",
   financialYearStart: 1,
 };
 

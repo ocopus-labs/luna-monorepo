@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     dateKey,
+    fetchEinvoiceDeadlines,
     fetchGstSummary,
     financialYearLabel,
     formatTime,
@@ -29,6 +30,7 @@
   import { financePage } from '$lib/finance/access';
   import { setQuery } from '$lib/finance/expenses/url';
   import GstReturn from '$lib/finance/gst/GstReturn.svelte';
+  import EinvoiceDeadlines from '$lib/finance/gst/EinvoiceDeadlines.svelte';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
 
@@ -58,6 +60,15 @@
     queryFn: () => fetchGstSummary(client, p!.businessId, from, to),
     enabled: ready,
   }));
+
+  // TAX-3: B2B invoices waiting for an IRN (not month-bound).
+  const deadlines = createQuery(() => ({
+    queryKey: taxKeys.einvoiceDeadlines(p?.businessId ?? ''),
+    queryFn: () => fetchEinvoiceDeadlines(client, p!.businessId),
+    enabled: !!p && !!access?.read && access.registered,
+  }));
+  const d = $derived(deadlines.data ?? null);
+  const showDeadlines = $derived(!!d && d.applies && d.warn + d.expired > 0);
 
   const s = $derived(summary.data ?? null);
   const cur = $derived(s?.currency ?? p?.currency ?? 'INR');
@@ -203,6 +214,16 @@
         {/if}
       </div>
     </header>
+
+    {#if showDeadlines && d && p}
+      <EinvoiceDeadlines
+        deadlines={d}
+        businessId={p.businessId}
+        tenant={p.tenant}
+        {client}
+        onRecorded={() => deadlines.refetch()}
+      />
+    {/if}
 
     {#if summary.isError && !summary.data}
       <ErrorState

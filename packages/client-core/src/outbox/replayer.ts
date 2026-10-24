@@ -2,7 +2,9 @@ import {
   HUB_HELD_CODE,
   OFFLINE_FLAGS,
   OFFLINE_SYNC_LIMITS,
+  einvoiceOfflineStage,
   isHubHeldAnswer,
+  type EinvoiceOfflineStage,
   type OfflineFlag,
 } from '@ocopus/domain/browser';
 import type { BridgeStep } from '../local/native-sql';
@@ -80,6 +82,13 @@ export interface OutboxStatusSnapshot {
    * was authority when they were sent). Counted on the last pass.
    */
   readonly held?: number;
+  /**
+   * TAX-3: device time of the oldest unsynced command on a B2B (e-invoice)
+   * order, or null; `einvoice` is its stage: `warn` from day 3, `block`
+   * (B2B sales refused offline) from day 20 (`EINVOICE_OFFLINE_POLICY`).
+   */
+  readonly oldestB2bPendingAt?: number | null;
+  readonly einvoice?: EinvoiceOfflineStage;
 }
 
 export interface Readable<T> {
@@ -114,7 +123,8 @@ export interface ReplayerLock {
 
 export interface ReplayerOptions {
   readonly store: OutboxStore;
-  readonly outbox: Pick<Outbox, 'businessId' | 'refreshOrders'>;
+  readonly outbox: Pick<Outbox, 'businessId' | 'refreshOrders'> &
+    Partial<Pick<Outbox, 'oldestUnsyncedB2b'>>;
   readonly transport: SyncTransport;
   readonly now?: () => number;
   readonly random?: () => number;
@@ -280,12 +290,18 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
     cursor: null,
   });
 
+  let lastB2b: number | null = null;
   async function publish(): Promise<void> {
     const counts = await db
       .counts(businessId)
       .catch(() => ({}) as Record<string, { count: number; oldest: number }>);
     const c = (s: OutboxStatus) => counts[s]?.count ?? 0;
     const oldest = [counts.pending?.oldest, counts.stuck?.oldest].filter((x): x is number => !!x);
+    const unsynced = c('pending') + c('stuck') + c('needs_review') + c('failed');
+    // TAX-3: the B2B age needs more reads; publish the counts at once with
+    // the last known age, then refine it (never delays the state above).
+    if (unsynced === 0) lastB2b = null;
+    const oldestB2b = lastB2b;
     status.set({
       state,
       pending: c('pending') + c('stuck'),
@@ -296,7 +312,18 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
       lastSyncAt,
       cursor,
       held: heldCount,
+      oldestB2bPendingAt: oldestB2b,
+      einvoice: einvoiceOfflineStage(oldestB2b, now()),
     });
+    if (unsynced > 0 && outbox.oldestUnsyncedB2b) {
+      const fresh = await outbox.oldestUnsyncedB2b().catch(() => lastB2b);
+      lastB2b = fresh;
+      const cur = status.get();
+      const einvoice = einvoiceOfflineStage(fresh, now());
+      if (cur.oldestB2bPendingAt !== fresh || cur.einvoice !== einvoice) {
+        status.set({ ...cur, oldestB2bPendingAt: fresh, einvoice });
+      }
+    }
   }
 
   const setState = (s: ReplayerState) => {
@@ -566,7 +593,13 @@ export function createReplayer(opts: ReplayerOptions): Replayer {
       setState({ kind: 'paused', reason: 'client_too_old' });
       return false;
     }
-    if (res.status === 202 && isHubHeldAnswer(res.body, batch.map((r) => r.id))) {
+    if (
+      res.status === 202 &&
+      isHubHeldAnswer(
+        res.body,
+        batch.map((r) => r.id),
+      )
+    ) {
       // LAN-02: the outlet hub is authority and holds them in its durable
       // outbox. Still pending here (not on the cloud): never synced, never
       // dropped; not sent again while the hub stays authority.

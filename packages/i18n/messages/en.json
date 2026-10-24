@@ -4632,6 +4632,8 @@
   "err_drawer_note_required": "Say what happened: the count is off by enough to need a note",
   "err_driver_busy": "This rider is on another delivery. Choose someone else.",
   "err_driver_phone_invalid": "Enter the rider’s mobile number.",
+  "err_einvoice_irn_invalid": "That isn't an IRN. Copy all 64 characters from the e-invoice portal.",
+  "err_einvoice_not_b2b_invoice": "This order is not an invoice waiting for an IRN.",
   "err_email_taken": "Another account already uses this email.",
   "err_endpoint_removed": "This feature has moved. Reload the app to get the latest version.",
   "err_endpoint_retired": "This feature has moved. Reload the app to get the latest version.",
@@ -5187,6 +5189,51 @@
   "finance_drawer_title": "Cash drawer",
   "finance_drawer_updated": "Updated {time}",
   "finance_drawer_you_counted": "You counted {amount}. A manager reviews the count.",
+  "finance_einvoice_ack": "Acknowledgement number (optional)",
+  "finance_einvoice_badge": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} needs an IRN",
+        "countPlural=other": "{count} need an IRN"
+      }
+    }
+  ],
+  "finance_einvoice_due": "Report by {date}",
+  "finance_einvoice_due_today": "Last day to report",
+  "finance_einvoice_irn": "IRN",
+  "finance_einvoice_irn_error": "That isn't an IRN. Copy all 64 characters from the portal.",
+  "finance_einvoice_irn_hint": "64 letters and numbers, copied from the portal.",
+  "finance_einvoice_lead": "B2B invoices without an IRN. The e-invoice portal refuses an invoice more than {days} days after its date.",
+  "finance_einvoice_missed": "Missed · last day was {date}",
+  "finance_einvoice_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} more is not due yet",
+        "countPlural=other": "{count} more are not due yet"
+      }
+    }
+  ],
+  "finance_einvoice_record": "Record IRN",
+  "finance_einvoice_record_desc": "Paste the IRN the e-invoice portal issued for {invoice}.",
+  "finance_einvoice_record_title": "Record the IRN",
+  "finance_einvoice_save": "Save IRN",
+  "finance_einvoice_saved": "IRN recorded",
+  "finance_einvoice_saving": "Saving…",
+  "finance_einvoice_title": "E-invoices to report",
   "finance_expected_in_drawer": "Expected in drawer",
   "finance_expense_approve": "Approve",
   "finance_expense_auto_generated": "Auto-generated",
@@ -7438,6 +7485,8 @@
   "offline_discount_type": "Discount type",
   "offline_discount_up_to": "Up to {cap}% offline.",
   "offline_due": "Due",
+  "offline_einvoice_blocked": "B2B sales are paused on this device: one has waited {days} days to sync. Connect to the internet to carry on.",
+  "offline_einvoice_warn": "A B2B sale has waited {days} days to sync. Connect soon so its e-invoice can still be reported.",
   "offline_fail_cancel": "Couldn't cancel the order",
   "offline_fail_complete": "Couldn't complete the order",
   "offline_fail_discount": "Couldn't apply the discount",
@@ -11866,6 +11915,12 @@
   "settings_section_error_body": "{message} Saving is off until it loads.",
   "settings_section_error_title": "Couldn't load {what}",
   "settings_see_plans": "See plans",
+  "settings_tax_aato": "Annual turnover (AATO)",
+  "settings_tax_aato_10cr_plus": "₹10 crore or more",
+  "settings_tax_aato_5cr_to_10cr": "₹5 crore to ₹10 crore",
+  "settings_tax_aato_hint": "From ₹10 crore the e-invoice portal takes an invoice only within 30 days. We alert you at day 20.",
+  "settings_tax_aato_under_5cr": "Under ₹5 crore",
+  "settings_tax_aato_unset": "Not set",
   "settings_tax_auto": "Generate automatically",
   "settings_tax_auto_hint": "Create the e-invoice when a B2B order is paid.",
   "settings_tax_charge_gst": "Charge GST",

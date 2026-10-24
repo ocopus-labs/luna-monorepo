@@ -3858,6 +3858,51 @@ export const zDuplicatePairsResponseDto = z.object({
     pairs: z.array(zDuplicatePairDto)
 });
 
+export const zEinvoiceConfigDto = z.object({
+    aatoBand: z.enum([
+        'under_5cr',
+        '5cr_to_10cr',
+        '10cr_plus'
+    ]).optional(),
+    reportingDeadlineDays: z.number().gte(2).lte(30).optional(),
+    warnAfterDays: z.number().gte(1).lte(29).optional()
+});
+
+export const zEinvoiceDeadlineInvoiceDto = z.object({
+    daysLeft: z.number(),
+    invoiceNumber: z.string().nullable(),
+    lastDay: z.string(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    stage: z.enum([
+        'ok',
+        'warn',
+        'expired'
+    ]),
+    status: z.enum(['pending', 'failed']),
+    taxDate: z.string()
+});
+
+export const zEinvoiceDeadlineSummaryDto = z.object({
+    aatoBand: z.enum([
+        'under_5cr',
+        '5cr_to_10cr',
+        '10cr_plus'
+    ]),
+    applies: z.boolean(),
+    expired: z.number(),
+    invoices: z.array(zEinvoiceDeadlineInvoiceDto),
+    pending: z.number(),
+    reportingDeadlineDays: z.number(),
+    today: z.string(),
+    warn: z.number(),
+    warnAfterDays: z.number()
+});
+
+export const zEinvoiceDeadlineResponseDto = z.object({
+    deadlines: zEinvoiceDeadlineSummaryDto
+});
+
 export const zEligibleRecipientMemberDto = z.object({
     isSelf: z.boolean(),
     maskedEmail: z.string(),
@@ -4524,6 +4569,7 @@ export const zGstConfigDto = z.object({
     autoGenerateEinvoice: z.boolean().optional(),
     compositionScheme: z.boolean().optional(),
     eInvoiceEnabled: z.boolean().optional(),
+    einvoice: zEinvoiceConfigDto.optional(),
     placeOfSupply: z.string().optional()
 });
 
@@ -8523,6 +8569,21 @@ export const zRecordCustomerConsentResponseDto = z.object({
     changed: z.boolean(),
     consents: z.array(zCustomerConsentStateDto),
     events: z.array(zCustomerConsentEventDto)
+});
+
+export const zRecordIrnDto = z.object({
+    ackNo: z.string().max(32).optional(),
+    irn: z.string().regex(/^\s*[0-9A-Fa-f]{64}\s*$/)
+});
+
+export const zRecordIrnResultDto = z.object({
+    einvoiceStatus: z.enum(['registered']),
+    id: z.string(),
+    irn: z.string()
+});
+
+export const zRecordIrnResponseDto = z.object({
+    einvoice: zRecordIrnResultDto
 });
 
 export const zReferralCustomerDto = z.object({
@@ -12917,10 +12978,10 @@ export const zWaitlistTrackEntryDto = z.object({
     seatedAt: z.string().nullable(),
     status: z.enum([
         'cancelled',
+        'notified',
         'seated',
         'no_show',
-        'waiting',
-        'notified'
+        'waiting'
     ])
 });
 
@@ -18249,6 +18310,12 @@ export const zServiceRequestControllerMutePath = z.object({
 
 export const zServiceRequestControllerMuteResponse = zTableCallsMuteResponseDto;
 
+export const zEinvoiceControllerGetDeadlinesPath = z.object({
+    businessId: z.string()
+});
+
+export const zEinvoiceControllerGetDeadlinesResponse = zEinvoiceDeadlineResponseDto;
+
 export const zEinvoiceControllerGenerateEwayBillPath = z.object({
     businessId: z.string(),
     orderId: z.string()
@@ -18258,6 +18325,15 @@ export const zEinvoiceControllerGenerateIrnPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zEinvoiceControllerRecordIrnBody = zRecordIrnDto;
+
+export const zEinvoiceControllerRecordIrnPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zEinvoiceControllerRecordIrnResponse = zRecordIrnResponseDto;
 
 export const zEinvoiceControllerGetStatusPath = z.object({
     businessId: z.string(),

@@ -91,6 +91,8 @@
     compositionScheme: boolean;
     eInvoiceEnabled: boolean;
     autoGenerateEinvoice: boolean;
+    /** TAX-3: '' = not set. */
+    aatoBand: string;
   }
 
   const toGst = (t: TaxSettingsView): Gst => ({
@@ -107,7 +109,17 @@
     compositionScheme: t.gstConfig.compositionScheme,
     eInvoiceEnabled: t.gstConfig.eInvoiceEnabled,
     autoGenerateEinvoice: t.gstConfig.autoGenerateEinvoice,
+    aatoBand: t.gstConfig.aatoBand ?? '',
   });
+
+  // TAX-3: the 30-day IRN reporting limit applies from ₹10 crore.
+  const aatoOptions = $derived([
+    { value: 'under_5cr', label: m.settings_tax_aato_under_5cr() },
+    { value: '5cr_to_10cr', label: m.settings_tax_aato_5cr_to_10cr() },
+    { value: '10cr_plus', label: m.settings_tax_aato_10cr_plus() },
+  ]);
+  const isAatoBand = (v: string): v is 'under_5cr' | '5cr_to_10cr' | '10cr_plus' =>
+    v === 'under_5cr' || v === '5cr_to_10cr' || v === '10cr_plus';
 
   /**
    * The prefix as stored. One saved before OFF-00 may be longer than 4
@@ -163,6 +175,7 @@
                   compositionScheme: d.compositionScheme,
                   eInvoiceEnabled: d.eInvoiceEnabled,
                   autoGenerateEinvoice: d.eInvoiceEnabled && d.autoGenerateEinvoice,
+                  ...(isAatoBand(d.aatoBand) && { einvoice: { aatoBand: d.aatoBand } }),
                 },
                 expectedVersion: version,
               }
@@ -522,6 +535,20 @@
             </Field.Root>
           </li>
           {#if d.eInvoiceEnabled}
+            <li class="py-4 sm:pl-6">
+              <Field.Root>
+                <Field.Label class="text-sm font-medium text-foreground"
+                  >{m.settings_tax_aato()}</Field.Label
+                >
+                <Select
+                  options={aatoOptions}
+                  placeholder={m.settings_tax_aato_unset()}
+                  bind:value={d.aatoBand}
+                  class="max-w-72"
+                />
+                <Field.Description>{m.settings_tax_aato_hint()}</Field.Description>
+              </Field.Root>
+            </li>
             <li class="py-4 sm:pl-6">
               <Field.Root
                 orientation="horizontal"

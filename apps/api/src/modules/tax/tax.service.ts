@@ -189,7 +189,18 @@ export class TaxService {
           financialYearStart,
           // Merge nested configs rather than replacing
           ...(updates.gstConfig && {
-            gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },
+            gstConfig: {
+              ...currentTax.gstConfig,
+              ...updates.gstConfig,
+              // TAX-3: one field of the deadline config keeps the others.
+              ...((currentTax.gstConfig?.einvoice ||
+                updates.gstConfig.einvoice) && {
+                einvoice: {
+                  ...currentTax.gstConfig?.einvoice,
+                  ...updates.gstConfig.einvoice,
+                },
+              }),
+            },
           }),
           ...(updates.vatConfig && {
             vatConfig: { ...currentTax.vatConfig, ...updates.vatConfig },

@@ -104,12 +104,18 @@ export class BillingNoticeService {
     const dayStart = startOfDayInTz(now, PLATFORM_TIME_ZONE);
     const [today, lastMinute] = await Promise.all([
       this.prisma.noticeDelivery.count({
-        where: { status: 'sent', updatedAt: { gte: dayStart } },
+        where: {
+          status: 'sent',
+          updatedAt: { gte: dayStart },
+          // TAX-3 e-invoice alerts share the table, not the billing caps.
+          NOT: { noticeKey: { startsWith: 'einvoice:' } },
+        },
       }),
       this.prisma.noticeDelivery.count({
         where: {
           status: 'sent',
           updatedAt: { gte: new Date(now.getTime() - 60_000) },
+          NOT: { noticeKey: { startsWith: 'einvoice:' } },
         },
       }),
     ]);

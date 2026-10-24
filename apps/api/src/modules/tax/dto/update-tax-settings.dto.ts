@@ -17,6 +17,32 @@ import { Type } from 'class-transformer';
 import { TAX_REGIMES } from '@ocopus/domain';
 import type { TaxRegime } from '../interfaces';
 
+/**
+ * TAX-3: e-invoice reporting deadline (`gstConfig.einvoice`). The 30-day
+ * IRP limit applies at AATO ₹10 crore or more (GSTN advisory 5 Nov 2024,
+ * from 1 Apr 2025); `eInvoiceEnabled` stays the on/off switch.
+ */
+export class EinvoiceConfigDto {
+  /** The owner's declared aggregate annual turnover band. */
+  @IsOptional()
+  @IsIn(['under_5cr', '5cr_to_10cr', '10cr_plus'])
+  aatoBand?: 'under_5cr' | '5cr_to_10cr' | '10cr_plus';
+
+  /** Days the IRP accepts a document for (day 1 = its date). Default 30. */
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(30)
+  reportingDeadlineDays?: number;
+
+  /** Alert the owner once an unreported B2B invoice is this many days old. Default 20. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(29)
+  warnAfterDays?: number;
+}
+
 export class GstConfigDto {
   @IsOptional()
   @IsBoolean()
@@ -33,6 +59,11 @@ export class GstConfigDto {
   @IsOptional()
   @IsBoolean()
   autoGenerateEinvoice?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => EinvoiceConfigDto)
+  einvoice?: EinvoiceConfigDto;
 }
 
 export class VatConfigDto {

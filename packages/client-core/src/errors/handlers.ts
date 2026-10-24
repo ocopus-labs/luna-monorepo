@@ -190,6 +190,8 @@ export const ERROR_HANDLERS = {
   EXPORT_TOO_LARGE: { kind: 'inline' },
   TAX_NOT_ENABLED: { kind: 'inline', message: m.err_tax_not_enabled },
   GST_NOT_ENABLED: { kind: 'inline', message: m.err_gst_not_enabled },
+  EINVOICE_IRN_INVALID: { kind: 'inline', message: m.err_einvoice_irn_invalid },
+  EINVOICE_NOT_B2B_INVOICE: { kind: 'conflict', message: m.err_einvoice_not_b2b_invoice },
   ACCOUNTING_PROVIDER_UNSUPPORTED: { kind: 'inline' },
   ACCOUNTING_EXPORT_NOT_READY: {
     kind: 'conflict',
