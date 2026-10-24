@@ -260,8 +260,17 @@ export function allocateReturnRefundPreferring(
 
 // ── The port ────────────────────────────────────────────────────────────
 
-/** How a return's money goes back. */
-export const RETURN_REFUND_METHODS = ['original', 'cash', 'other'] as const;
+/**
+ * How a return's value goes back. ORD-5 `exchange_credit`: no money out; the
+ * value becomes return credit on the return (credit notes still issued),
+ * spent on a new sale with the `return_credit` tender (`return-credit.ts`).
+ */
+export const RETURN_REFUND_METHODS = [
+  'original',
+  'cash',
+  'other',
+  'exchange_credit',
+] as const;
 export type ReturnRefundMethod = (typeof RETURN_REFUND_METHODS)[number];
 
 export const RETURN_REFUNDS = Symbol('RETURN_REFUNDS');
@@ -313,6 +322,12 @@ export interface ReturnRefundOutcome {
   /** How a non-cash payment handed back in cash was paid (QA P2-13), else null. */
   cashForNonCash: string | null;
   stockStates: CatalogStockStateChange[];
+  /**
+   * ORD-5: Σ the refunds given as return credit (`exchange_credit`), which
+   * the return holds as `credit_amount` / `credit_balance`. 0 when all of it
+   * went back as money.
+   */
+  creditAmount: number;
 }
 
 export interface ReturnRefunds {

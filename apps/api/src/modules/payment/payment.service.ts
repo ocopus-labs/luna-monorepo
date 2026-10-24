@@ -95,6 +95,12 @@ import {
   type ReturnRefundRequest,
   type ReturnRefunds,
 } from 'src/lib/orders/returns';
+import {
+  EXCHANGE_CREDIT_METHOD,
+  RETURN_CREDIT_TENDER,
+  assertCreditReference,
+  redeemReturnCreditTx,
+} from 'src/lib/orders/return-credit';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -707,6 +713,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     }
 
     PaymentService.assertManualMethod(dto.method);
+    PaymentService.assertCreditTender(dto, offline);
 
     // QA P0-5: the tip rides beside the payment, never in `amount`.
     const tip = tipFromRequest(dto.tipAmount);
@@ -1160,6 +1167,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const offlineCapture = !!offline && !offline.online;
     for (const t of settle.payments) {
       PaymentService.assertManualMethod(t.method);
+      PaymentService.assertCreditTender(t, offline);
       if (
         t.method === 'cash' &&
         t.cashReceived !== undefined &&
@@ -1235,6 +1243,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         ...(t.transactionReference && {
           transactionReference: t.transactionReference,
         }),
+        ...(t.returnCreditId && { returnCreditId: t.returnCreditId }),
         ...(settle.lateCash !== undefined && { lateCash: settle.lateCash }),
       };
       const tip = tipFromRequest(t.tipAmount);
@@ -1498,11 +1507,31 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             upiReference: tender.upiReference,
           }),
           ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
+          // ORD-5: the return credit this payment spent.
+          ...(dto.returnCreditId && { returnCreditId: dto.returnCreditId }),
           // QA P2-1: the share this payment covers (its own receipt).
           ...(split && { split: split as unknown as object }),
         },
       },
     });
+
+    // ORD-5: spend the return credit under its row lock, in this
+    // transaction (after the order's lock): refused here rolls the payment
+    // back. Credits are server-held, so never from a synced command.
+    let creditBalanceAfter: number | undefined;
+    if (dto.method === RETURN_CREDIT_TENDER) {
+      PaymentService.assertCreditTender(dto, offline);
+      const redeemed = await redeemReturnCreditTx(tx, {
+        businessId,
+        creditId: dto.returnCreditId!,
+        paymentId: payment.id,
+        orderId: dto.orderId,
+        amount: dto.amount,
+        currency: order.currency,
+        staffId,
+      });
+      creditBalanceAfter = redeemed.balanceAfter;
+    }
 
     // Invoice number when the order becomes fully paid (tax enabled),
     // inside this transaction.
@@ -1594,6 +1623,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           }),
           ...(tip > 0 && { tipAmount: tip }),
           ...(invoiceNumber && { invoiceNumber }),
+          ...(dto.returnCreditId && {
+            returnCreditId: dto.returnCreditId,
+            creditBalanceAfter,
+          }),
         },
         ipAddress: context?.ipAddress,
         userAgent: context?.userAgent,
@@ -1909,6 +1942,37 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   }
 
   /**
+   * ORD-5: a `return_credit` tender names its credit (and only it may), no
+   * tip or cash rides it, and it is never taken from a synced command:
+   * credits are held by the server (`OFFLINE_RETURN_CREDIT_NOT_ALLOWED`).
+   */
+  static assertCreditTender(
+    t: {
+      method: string;
+      returnCreditId?: string | null;
+      tipAmount?: number | null;
+      cashReceived?: number | null;
+    },
+    offline?: unknown,
+  ): void {
+    assertCreditReference(t.method, t.returnCreditId);
+    if (t.method !== RETURN_CREDIT_TENDER) return;
+    if (offline) {
+      throw new BadRequestException({
+        code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
+        message:
+          'Return credit is checked by the server. Take it once this device is online.',
+      });
+    }
+    if ((t.tipAmount ?? 0) > 0 || (t.cashReceived ?? 0) > 0) {
+      throw new BadRequestException({
+        code: 'RETURN_CREDIT_TENDER_INVALID',
+        message: 'A return-credit payment carries no tip or cash.',
+      });
+    }
+  }
+
+  /**
    * AG-02: money paid to the app goes back through the app (the app refunds
    * its customer and pays the restaurant less), so a refund of an
    * `aggregator` payment is method `aggregator`, never cash out of the
@@ -2057,6 +2121,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // Same per-row invariants as a single payment (ORD-18).
     for (const p of dto.payments) {
       PaymentService.assertManualMethod(p.method);
+      // ORD-5: return credit is spent one payment at a time (POST payments).
+      if (p.method === RETURN_CREDIT_TENDER) {
+        throw new BadRequestException({
+          code: 'RETURN_CREDIT_TENDER_INVALID',
+          message:
+            'Take return credit as its own payment, then split the rest.',
+        });
+      }
       if (p.amount < 0.01) {
         throw new BadRequestException(
           'Each split payment must be at least 0.01',
@@ -2647,6 +2719,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       });
     }
     PaymentService.assertRefundMethod(target.method, dto.refundMethod);
+    // ORD-5: return credit is given back only by a line return (which issues
+    // new credit); an amount refund would turn it into money.
+    if (
+      target.method === RETURN_CREDIT_TENDER ||
+      (dto.refundMethod as string) === RETURN_CREDIT_TENDER
+    ) {
+      throw PaymentService.creditRefundAsCredit();
+    }
     // QA P2-13: card / UPI money handed back in cash leaves the drawer for a
     // sale that never put cash in it. Allowed (refunds are MANAGER+), with a
     // reason on record, and the response warns.
@@ -2926,6 +3006,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         .filter((p) => PaymentService.gatewayFor(p, p.method))
         .map((p) => p.id),
     );
+    // ORD-5: a payment made with return credit can only give credit back.
+    // Back in cash or another way, money payments go first, so credit is
+    // only reached (and refused) when they can't cover the return.
+    const creditPaid = new Set(
+      payments
+        .filter((p) => p.method === RETURN_CREDIT_TENDER)
+        .map((p) => p.id),
+    );
     const allocation =
       req.refundMethod === 'original'
         ? allocateReturnRefundPreferring(
@@ -2933,7 +3021,13 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             held.filter((p) => !viaGateway.has(p.id)),
             held.filter((p) => viaGateway.has(p.id)),
           )
-        : allocateReturnRefund(req.amount, held);
+        : req.refundMethod === EXCHANGE_CREDIT_METHOD
+          ? allocateReturnRefund(req.amount, held)
+          : allocateReturnRefundPreferring(
+              req.amount,
+              held.filter((p) => !creditPaid.has(p.id)),
+              held.filter((p) => creditPaid.has(p.id)),
+            );
     if (!allocation) {
       throw new ConflictException({
         code: 'RETURN_EXCEEDS_REFUNDABLE',
@@ -2949,10 +3043,15 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const byId = new Map(payments.map((p) => [p.id, p]));
     const plan = allocation.map((a) => {
       const payment = byId.get(a.paymentId)!;
-      const method =
-        req.refundMethod === 'original' ? payment.method : req.refundMethod;
+      const method = PaymentService.returnRefundMethodFor(
+        payment.method,
+        req.refundMethod,
+      );
       PaymentService.assertRefundMethod(payment.method, method);
-      if (PaymentService.gatewayFor(payment, method)) {
+      if (
+        method !== EXCHANGE_CREDIT_METHOD &&
+        PaymentService.gatewayFor(payment, method)
+      ) {
         throw new UnprocessableEntityException({
           code: 'RETURN_GATEWAY_REFUND_UNSUPPORTED',
           message:
@@ -2985,6 +3084,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const refunds: ReturnRefundRecord[] = [];
     let drawerRecorded: boolean | undefined;
     let orderPaymentStatus = order.paymentStatus;
+    let creditAmount = 0;
     // The returned lines' taxable value and tax, split over the refunds in
     // proportion to their amounts (the last takes the remainder), so the
     // credit notes add up to exactly the tax charged on the returned goods.
@@ -3066,6 +3166,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         );
         drawerRecorded = (drawerRecorded ?? true) && recorded;
       }
+      if (step.method === EXCHANGE_CREDIT_METHOD) {
+        creditAmount = roundMoney(creditAmount + step.amount);
+      }
       orderPaymentStatus = applied.state.paymentStatus;
       refunds.push({
         refundId: entry.id,
@@ -3101,7 +3204,37 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       cashForNonCash:
         plan.find((p) => p.cashForNonCash)?.payment.method ?? null,
       stockStates,
+      creditAmount,
     };
+  }
+
+  /**
+   * ORD-5: the refund method one payment of a return takes. `original` gives
+   * a payment back its own method, except that return credit comes back as
+   * return credit (`exchange_credit`); `exchange_credit` is credit for every
+   * payment. Credit can never be turned into money: a `return_credit`
+   * payment refunded in cash or another way is 422
+   * `RETURN_CREDIT_REFUND_AS_CREDIT`.
+   */
+  static returnRefundMethodFor(
+    paymentMethod: string,
+    refundMethod: string,
+  ): string {
+    if (refundMethod === EXCHANGE_CREDIT_METHOD) return EXCHANGE_CREDIT_METHOD;
+    if (paymentMethod === RETURN_CREDIT_TENDER) {
+      if (refundMethod === 'original') return EXCHANGE_CREDIT_METHOD;
+      throw PaymentService.creditRefundAsCredit();
+    }
+    return refundMethod === 'original' ? paymentMethod : refundMethod;
+  }
+
+  /** ORD-5: return credit goes back as credit, never as money. */
+  static creditRefundAsCredit(): UnprocessableEntityException {
+    return new UnprocessableEntityException({
+      code: 'RETURN_CREDIT_REFUND_AS_CREDIT',
+      message:
+        'Part of this bill was paid with return credit. Give it back as return credit (a return to the original payment, or as exchange credit).',
+    });
   }
 
   /** After a return committed: order screens, stock, the drawer warning. */

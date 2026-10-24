@@ -21,8 +21,36 @@ export const ORDER_PAYMENT_METHODS = [
   // app's payout, never cash. Written only by the order create of an
   // `aggregator` order; staff can't record it, and it never reaches a drawer.
   'aggregator',
+  // ORD-5: paid with the credit an exchange return issued (`returnCreditId`
+  // names the `sales_returns` row). Not new money: never in a drawer, the
+  // money-received figures or the payment mix (`NON_MONEY_PAYMENT_METHODS`).
+  // Online only.
+  'return_credit',
 ] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
+
+/**
+ * ORD-5: payment methods that move no money (`return_credit`). They settle a
+ * bill and its invoice counts as a sale, but money-received figures, the
+ * payment mix and the cash drawer leave them out.
+ */
+export const NON_MONEY_PAYMENT_METHODS = ['return_credit'] as const satisfies readonly OrderPaymentMethod[];
+
+/**
+ * ORD-5: `Refund.method` of a return settled as credit instead of money
+ * (`exchange_credit`). The GST credit note is still issued; no money leaves,
+ * so refund figures in money terms leave it out.
+ */
+export const NON_MONEY_REFUND_METHODS = ['exchange_credit'] as const;
+
+/** ORD-5: true for a payment or refund method that moves no money. */
+export function isNonMoneyMethod(method: string | null | undefined): boolean {
+  return (
+    !!method &&
+    ((NON_MONEY_PAYMENT_METHODS as readonly string[]).includes(method) ||
+      (NON_MONEY_REFUND_METHODS as readonly string[]).includes(method))
+  );
+}
 
 /**
  * What a customer may report as already paid from the QR checkout or the

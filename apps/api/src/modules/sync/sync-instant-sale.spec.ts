@@ -774,4 +774,18 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
     expect(env.db.orders).toHaveLength(0);
     expect(env.db.payments).toHaveLength(0);
   });
+
+  it('ORD-5: a sale spending return credit is refused from a synced command (credits are server-held)', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const credit = offlineSale(env, [
+      { method: 'return_credit', amount: 84, returnCreditId: 'cr-1' } as never,
+    ]);
+    const res = await env.send([credit.command]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
+    });
+    expect(env.db.orders).toHaveLength(0);
+    expect(env.db.payments).toHaveLength(0);
+  });
 });

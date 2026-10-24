@@ -131,15 +131,21 @@ function setup(
             refundId: 'rf-1',
             paymentId: 'p-1',
             amount: req.amount,
-            method: 'cash',
+            method:
+              req.refundMethod === 'exchange_credit'
+                ? 'exchange_credit'
+                : 'cash',
             creditNoteNumber: 'INV2627/C000001',
             creditNoteFinancialYear: '2026-27',
           },
         ],
         orderPaymentStatus: 'partially_refunded',
-        drawerRecorded: true,
+        ...(req.refundMethod !== 'exchange_credit' && {
+          drawerRecorded: true,
+        }),
         cashForNonCash: null,
         stockStates: [],
+        creditAmount: req.refundMethod === 'exchange_credit' ? req.amount : 0,
       };
     }),
     afterReturn: jest.fn(async () => undefined),
@@ -438,5 +444,56 @@ describe('ReturnsService.priceReturn', () => {
       new Map(),
     );
     expect(priced).toMatchObject({ taxable: 200, tax: 23, total: 223 });
+  });
+});
+
+describe('ReturnsService exchange credit (ORD-5)', () => {
+  it('a return settled exchange_credit holds its whole value as credit on the return, credit note still issued', async () => {
+    const { service, port, created } = setup();
+    const res = await service.createReturn(
+      BIZ,
+      'mgr-1',
+      dto({ refundMethod: 'exchange_credit' }),
+    );
+    expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
+      refundMethod: 'exchange_credit',
+      amount: 945,
+    });
+    expect(created[0]).toMatchObject({
+      settlement: 'exchange_credit',
+      creditAmount: 945,
+      creditBalance: 945,
+    });
+    expect(res.salesReturn).toMatchObject({
+      settlement: 'exchange_credit',
+      creditAmount: '945.00',
+      creditBalance: '945.00',
+      creditExpiresAt: null,
+    });
+    expect(res.salesReturn.refunds[0]).toMatchObject({
+      method: 'exchange_credit',
+      creditNoteNumber: 'INV2627/C000001',
+    });
+    expect(res.drawerRecorded).toBeUndefined();
+  });
+
+  it('a money return carries no credit', async () => {
+    const { service, created } = setup();
+    const res = await service.createReturn(BIZ, 'mgr-1', dto());
+    expect(created[0].settlement).toBe('refund');
+    expect(created[0].creditAmount).toBeUndefined();
+    expect(res.salesReturn.creditBalance).toBeNull();
+  });
+
+  it('settlementOf: all credit, part credit, none', () => {
+    expect(ReturnsService.settlementOf(100, 100)).toBe('exchange_credit');
+    expect(ReturnsService.settlementOf(40, 100)).toBe('mixed');
+    expect(ReturnsService.settlementOf(0, 100)).toBe('refund');
+  });
+
+  it('the refund method is part of the idempotency fingerprint', () => {
+    expect(ReturnsService.fingerprint(dto())).not.toBe(
+      ReturnsService.fingerprint(dto({ refundMethod: 'exchange_credit' })),
+    );
   });
 });

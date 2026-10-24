@@ -1,6 +1,7 @@
 import {
   ORDER_PAYMENT_METHODS,
   RECEIVED_PAYMENT_STATUSES,
+  isNonMoneyMethod,
 } from '@ocopus/domain';
 import type { PaymentMethod, PaymentSummary } from './interfaces';
 
@@ -65,6 +66,9 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
   let settledCount = 0;
   let failedCount = 0;
   for (const g of input.payments) {
+    // ORD-5: a payment with return credit took no money (the credit note of
+    // the exchange return gave none back either): never money received.
+    if (isNonMoneyMethod(g.method)) continue;
     if ((RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(g.status)) {
       const b = m[bucketOf(g.method)];
       b.count += g.count;
@@ -82,6 +86,8 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
   let refunded = 0;
   let refundCount = 0;
   for (const r of input.refunds) {
+    // ORD-5: a return given as credit (`exchange_credit`) paid out no money.
+    if (isNonMoneyMethod(r.method)) continue;
     m[bucketOf(r.method)].refunds += r.amountMinor;
     refunded += r.amountMinor;
     refundCount += r.count;

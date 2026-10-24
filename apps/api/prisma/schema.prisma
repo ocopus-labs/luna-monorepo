@@ -93,6 +93,7 @@ model Business {
   refunds                 Refund[]
   salesReturns            SalesReturn[]
   salesReturnLines        SalesReturnLine[]
+  returnCreditRedemptions ReturnCreditRedemption[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
   reservations            Reservation[]
@@ -2182,7 +2183,8 @@ model SalesReturn {
   id              String            @id @default(uuid())
   businessId      String            @map("business_id")
   orderId         String            @map("order_id")
-  /// `refund` (money back to the payments). ORD-5 adds `exchange_credit`.
+  /// `refund` (money back to the payments), `exchange_credit` (all of it
+  /// issued as return credit, ORD-5) or `mixed` (part credit, part money).
   settlement      String            @default("refund")
   /// The order's currency, stamped at write time.
   currency        String
@@ -2201,9 +2203,18 @@ model SalesReturn {
   idempotencyHash String            @map("idempotency_hash")
   createdBy       String            @map("created_by")
   createdAt       DateTime          @default(now()) @map("created_at")
+  /// ORD-5: return credit this return issued (Σ its `exchange_credit`
+  /// refunds); null when it gave money back only.
+  creditAmount    Decimal?          @map("credit_amount") @db.Decimal(12, 2)
+  /// ORD-5: credit still unspent. Decremented under this row's lock by each
+  /// `return_credit` payment; a CHECK keeps it between 0 and credit_amount.
+  creditBalance   Decimal?          @map("credit_balance") @db.Decimal(12, 2)
+  /// ORD-5: after this the credit can't be spent. Null = never expires (default).
+  creditExpiresAt DateTime?         @map("credit_expires_at")
   business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   lines           SalesReturnLine[]
+  redemptions     ReturnCreditRedemption[]
 
   @@unique([businessId, idempotencyKey])
   @@index([businessId, orderId])
@@ -2242,6 +2253,29 @@ model SalesReturnLine {
   @@index([returnId])
   @@index([businessId, orderId, orderLineId])
   @@map("sales_return_lines")
+}
+
+/// ORD-5: one spend of a return credit: the `return_credit` payment that
+/// used it (one row per payment) and the balance it left.
+model ReturnCreditRedemption {
+  id           String      @id @default(uuid())
+  businessId   String      @map("business_id")
+  /// The `sales_returns` row whose credit was spent.
+  returnId     String      @map("return_id")
+  /// The `return_credit` payment (one redemption per payment).
+  paymentId    String      @unique @map("payment_id")
+  /// The order the credit paid for.
+  orderId      String      @map("order_id")
+  amount       Decimal     @db.Decimal(12, 2)
+  /// The credit's balance after this spend.
+  balanceAfter Decimal     @map("balance_after") @db.Decimal(12, 2)
+  createdBy    String?     @map("created_by")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  salesReturn  SalesReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  business     Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, returnId])
+  @@map("return_credit_redemptions")
 }
 
 model Table {

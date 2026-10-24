@@ -7985,6 +7985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/returns/credits/{creditId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ORD-5: a return credit's balance for the till (STAFF too: they take it as
+         *     a payment). This business only.
+         */
+        get: operations["ReturnsController_getCredit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/returns/returnable/{orderId}": {
         parameters: {
             query?: never;
@@ -16063,8 +16083,16 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             orderId: string;
+            /**
+             * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
+             *     return's id, `salesReturn.id`). Required for that method and refused with
+             *     any other. Spent under the credit's lock: at most its balance (the rest
+             *     stays on it); 409 `RETURN_CREDIT_INSUFFICIENT` / `RETURN_CREDIT_EXPIRED`,
+             *     404 `RETURN_CREDIT_NOT_FOUND`. Online only.
+             */
+            returnCreditId?: string;
             /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
             split?: components["schemas"]["BillSplitDto"];
             tipAmount?: number;
@@ -16273,9 +16301,16 @@ export interface components {
              *     bill wasn't paid in cash); `other` already handed back outside the app.
              *     A bill paid through an online gateway can't take an `original` return
              *     (422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).
+             *
+             *     ORD-5 `exchange_credit`: no money goes back. The credit notes are issued
+             *     as for a refund, and the value becomes return credit on this return
+             *     (`salesReturn.creditBalance`; the credit id is `salesReturn.id`), spent
+             *     on a new sale with the `return_credit` payment method. A payment made
+             *     with return credit always comes back as credit (`original` does that;
+             *     `cash`/`other` reaching it is 422 `RETURN_CREDIT_REFUND_AS_CREDIT`).
              * @enum {string}
              */
-            refundMethod?: "other" | "cash" | "original";
+            refundMethod?: "other" | "cash" | "original" | "exchange_credit";
         };
         CreateReturnLineDto: {
             /** @description The order line's id (`items[].id`). */
@@ -18799,7 +18834,12 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            /**
+             * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
+             *     return's id). Online only; at most the credit's balance.
+             */
+            returnCreditId?: string;
             /** @description QA P0-5: beside the bill, never in `amount`. */
             tipAmount?: number;
             transactionReference?: string;
@@ -21036,7 +21076,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -21548,7 +21588,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            refundMethod: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -22657,6 +22697,32 @@ export interface components {
         RetryDeliveryDto: {
             driverId: string;
         };
+        ReturnCreditRedemptionDto: {
+            amount: number;
+            /** @description The credit's balance after this spend. */
+            balanceAfter: number;
+            /** Format: date-time */
+            createdAt: string;
+            orderId: string;
+            paymentId: string;
+        };
+        ReturnCreditResponseDto: {
+            creditAmount: number;
+            creditBalance: number;
+            /** @description The exchange return's id: what a `return_credit` payment names. */
+            creditId: string;
+            currency: string;
+            /**
+             * Format: date-time
+             * @description Null = never expires (the default).
+             */
+            expiresAt: string | null;
+            /** @description The bill the goods came back from. */
+            orderId: string;
+            redemptions: components["schemas"]["ReturnCreditRedemptionDto"][];
+            /** @description Has a balance and hasn't expired. */
+            usable: boolean;
+        };
         ReturnDrawerWarningDto: {
             /** @enum {string} */
             code: "CASH_NOT_IN_DRAWER";
@@ -22994,6 +23060,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdBy: string;
+            /** @description ORD-5: return credit issued (decimal string), null when none. */
+            creditAmount: string | null;
+            /** @description ORD-5: return credit still unspent (decimal string), null when none. */
+            creditBalance: string | null;
+            /**
+             * Format: date-time
+             * @description ORD-5: when the credit expires; null = never (the default).
+             */
+            creditExpiresAt: string | null;
             currency: string;
             id: string;
             lines: components["schemas"]["SalesReturnLineDto"][];
@@ -23513,7 +23588,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -38464,7 +38539,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -38525,7 +38600,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -40045,6 +40120,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateReturnResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_getCredit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                creditId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnCreditResponseDto"];
                 };
             };
         };

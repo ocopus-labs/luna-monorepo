@@ -349,6 +349,15 @@ export class InstantSaleTenderDto {
   @IsString()
   @Matches(UPI_REFERENCE_PATTERN)
   upiReference?: string;
+
+  /**
+   * ORD-5: with method `return_credit`, the credit to spend (the exchange
+   * return's id). Online only; at most the credit's balance.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  returnCreditId?: string;
 }
 
 /**

@@ -14,6 +14,8 @@ export type ReturnableOrder = Schema<'ReturnableOrderResponseDto'>;
 export type SalesReturn = Schema<'SalesReturnDto'>;
 export type CreateReturnResult = Schema<'CreateReturnResponseDto'>;
 export type ReturnRefundMethod = NonNullable<Schema<'CreateReturnDto'>['refundMethod']>;
+/** ORD-5: a return credit (the exchange return's id is the credit id). */
+export type ReturnCredit = Schema<'ReturnCreditResponseDto'>;
 
 export interface ReturnLineInput {
   readonly orderLineId: string;
@@ -37,6 +39,8 @@ export const returnsKeys = {
     ['biz', businessId, 'returns', 'returnable', orderId] as const,
   list: (businessId: string, orderId?: string) =>
     ['biz', businessId, 'returns', 'list', orderId ?? null] as const,
+  credit: (businessId: string, creditId: string) =>
+    ['biz', businessId, 'returns', 'credit', creditId] as const,
 };
 
 /** `GET …/orders/by-invoice?number=`: the bill a printed invoice number names. */
@@ -103,6 +107,67 @@ export async function createReturn(
     client.api.POST('/api/v1/business/{businessId}/returns', {
       params: { path: { businessId } },
       body: returnBody(input),
+    }),
+  );
+}
+
+// ── ORD-5: exchanges and return credit ──────────────────────────────────
+//
+// An exchange is two calls: `createReturn` with `refundMethod:
+// 'exchange_credit'` (no money back; credit notes still issued; the credit id
+// is `salesReturn.id`), then the new sale paid with the `return_credit`
+// tender naming that id: an instant sale's `settle.payments[]`
+// (`returnCreditTender`) or `POST …/payments` (`recordReturnCreditPayment`).
+// A payment takes at most the credit's balance; what is left stays on the
+// credit. Online only: never captured into the offline outbox (the sync path
+// answers `OFFLINE_RETURN_CREDIT_NOT_ALLOWED`).
+
+/** The till's view of a return credit (balance, expiry, spends). STAFF may read it. */
+export async function fetchReturnCredit(
+  client: PolicyClient,
+  businessId: string,
+  creditId: string,
+): Promise<ReturnCredit> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/returns/credits/{creditId}', {
+      params: { path: { businessId, creditId: creditId.trim() } },
+    }),
+  );
+}
+
+/** One `settle.payments[]` tender spending return credit (decimal amount in the bill's currency). */
+export function returnCreditTender(
+  creditId: string,
+  amount: number,
+): Schema<'InstantSaleTenderDto'> {
+  return { method: 'return_credit', amount, returnCreditId: creditId.trim() };
+}
+
+/** `CreatePaymentDto` for a return-credit payment on an open bill. */
+export function returnCreditPaymentBody(input: {
+  readonly orderId: string;
+  readonly creditId: string;
+  readonly amount: number;
+  readonly idempotencyKey: string;
+}): Schema<'CreatePaymentDto'> {
+  return {
+    orderId: input.orderId,
+    method: 'return_credit',
+    amount: input.amount,
+    returnCreditId: input.creditId.trim(),
+    idempotencyKey: input.idempotencyKey,
+  };
+}
+
+export async function recordReturnCreditPayment(
+  client: PolicyClient,
+  businessId: string,
+  input: Parameters<typeof returnCreditPaymentBody>[0],
+) {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments', {
+      params: { path: { businessId } },
+      body: returnCreditPaymentBody(input),
     }),
   );
 }

@@ -22,6 +22,7 @@ import {
   CreateReturnResponseDto,
   ListReturnsQueryDto,
   ReturnableOrderResponseDto,
+  ReturnCreditResponseDto,
   SalesReturnDto,
   SalesReturnListResponseDto,
 } from './dto';
@@ -85,6 +86,26 @@ export class ReturnsController {
     @Param('orderId') orderId: string,
   ) {
     return this.returns.getReturnable(businessId, orderId);
+  }
+
+  /**
+   * ORD-5: a return credit's balance for the till (STAFF too: they take it as
+   * a payment). This business only.
+   */
+  @Get('credits/:creditId')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  @ApiOkResponse({ type: ReturnCreditResponseDto })
+  getCredit(
+    @Param('businessId') businessId: string,
+    @Param('creditId') creditId: string,
+  ) {
+    return this.returns.getCredit(businessId, creditId);
   }
 
   @Get(':returnId')

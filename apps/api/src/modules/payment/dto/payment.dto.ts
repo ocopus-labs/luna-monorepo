@@ -157,6 +157,18 @@ export class CreatePaymentDto {
   @IsIn(PAYMENT_METHODS)
   method: PaymentMethod;
 
+  /**
+   * ORD-5: with method `return_credit`, the credit to spend (the exchange
+   * return's id, `salesReturn.id`). Required for that method and refused with
+   * any other. Spent under the credit's lock: at most its balance (the rest
+   * stays on it); 409 `RETURN_CREDIT_INSUFFICIENT` / `RETURN_CREDIT_EXPIRED`,
+   * 404 `RETURN_CREDIT_NOT_FOUND`. Online only.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  returnCreditId?: string;
+
   @IsString()
   idempotencyKey: string;
 

@@ -12756,11 +12756,17 @@
               "aggregator",
               "stripe",
               "wallet",
+              "return_credit",
               "net_banking"
             ],
             "type": "string"
           },
           "orderId": {
+            "type": "string"
+          },
+          "returnCreditId": {
+            "description": "ORD-5: with method `return_credit`, the credit to spend (the exchange\nreturn's id, `salesReturn.id`). Required for that method and refused with\nany other. Spent under the credit's lock: at most its balance (the rest\nstays on it); 409 `RETURN_CREDIT_INSUFFICIENT` / `RETURN_CREDIT_EXPIRED`,\n404 `RETURN_CREDIT_NOT_FOUND`. Online only.",
+            "maxLength": 64,
             "type": "string"
           },
           "split": {
@@ -13292,11 +13298,12 @@
             "type": "string"
           },
           "refundMethod": {
-            "description": "Where the money goes: `original` (default) back to each payment's own\nmethod; `cash` out of the drawer (a reason is required when part of the\nbill wasn't paid in cash); `other` already handed back outside the app.\nA bill paid through an online gateway can't take an `original` return\n(422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).",
+            "description": "Where the money goes: `original` (default) back to each payment's own\nmethod; `cash` out of the drawer (a reason is required when part of the\nbill wasn't paid in cash); `other` already handed back outside the app.\nA bill paid through an online gateway can't take an `original` return\n(422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).\n\nORD-5 `exchange_credit`: no money goes back. The credit notes are issued\nas for a refund, and the value becomes return credit on this return\n(`salesReturn.creditBalance`; the credit id is `salesReturn.id`), spent\non a new sale with the `return_credit` payment method. A payment made\nwith return credit always comes back as credit (`original` does that;\n`cash`/`other` reaching it is 422 `RETURN_CREDIT_REFUND_AS_CREDIT`).",
             "enum": [
               "other",
               "cash",
-              "original"
+              "original",
+              "exchange_credit"
             ],
             "type": "string"
           }
@@ -22084,8 +22091,14 @@
               "aggregator",
               "stripe",
               "wallet",
+              "return_credit",
               "net_banking"
             ],
+            "type": "string"
+          },
+          "returnCreditId": {
+            "description": "ORD-5: with method `return_credit`, the credit to spend (the exchange\nreturn's id). Online only; at most the credit's balance.",
+            "maxLength": 64,
             "type": "string"
           },
           "tipAmount": {
@@ -29378,6 +29391,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -31058,6 +31072,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -34847,6 +34862,83 @@
         ],
         "type": "object"
       },
+      "ReturnCreditRedemptionDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "description": "The credit's balance after this spend.",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "orderId",
+          "amount",
+          "balanceAfter",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "ReturnCreditResponseDto": {
+        "properties": {
+          "creditAmount": {
+            "type": "number"
+          },
+          "creditBalance": {
+            "type": "number"
+          },
+          "creditId": {
+            "description": "The exchange return's id: what a `return_credit` payment names.",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Null = never expires (the default).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "description": "The bill the goods came back from.",
+            "type": "string"
+          },
+          "redemptions": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnCreditRedemptionDto"
+            },
+            "type": "array"
+          },
+          "usable": {
+            "description": "Has a balance and hasn't expired.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "creditId",
+          "orderId",
+          "currency",
+          "creditAmount",
+          "creditBalance",
+          "expiresAt",
+          "usable",
+          "redemptions"
+        ],
+        "type": "object"
+      },
       "ReturnDrawerWarningDto": {
         "properties": {
           "code": {
@@ -36090,6 +36182,22 @@
           "createdBy": {
             "type": "string"
           },
+          "creditAmount": {
+            "description": "ORD-5: return credit issued (decimal string), null when none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "creditBalance": {
+            "description": "ORD-5: return credit still unspent (decimal string), null when none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "creditExpiresAt": {
+            "description": "ORD-5: when the credit expires; null = never (the default).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "currency": {
             "type": "string"
           },
@@ -36144,6 +36252,9 @@
           "taxValue",
           "totalValue",
           "refundIds",
+          "creditAmount",
+          "creditBalance",
+          "creditExpiresAt",
           "reason",
           "createdBy",
           "createdAt",
@@ -37876,6 +37987,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -68667,6 +68779,7 @@
                 "aggregator",
                 "stripe",
                 "wallet",
+                "return_credit",
                 "net_banking"
               ],
               "type": "string"
@@ -68819,6 +68932,7 @@
                 "aggregator",
                 "stripe",
                 "wallet",
+                "return_credit",
                 "net_banking"
               ],
               "type": "string"
@@ -71581,6 +71695,45 @@
           }
         },
         "summary": "Return lines of a paid order. The value is computed by the server from\nthe order's stored pricing and refunded over the bill's payments\n(largest first), one GST credit note per payment touched.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns/credits/{creditId}": {
+      "get": {
+        "operationId": "ReturnsController_getCredit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "creditId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnCreditResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "ORD-5: a return credit's balance for the till (STAFF too: they take it as\na payment). This business only.",
         "tags": [
           "Returns"
         ]

@@ -2900,7 +2900,8 @@ export const zCreateReturnDto = z.object({
     refundMethod: z.enum([
         'other',
         'cash',
-        'original'
+        'original',
+        'exchange_credit'
     ]).optional()
 });
 
@@ -5201,8 +5202,10 @@ export const zInstantSaleTenderDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]),
+    returnCreditId: z.string().max(64).optional(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
     transactionReference: z.string().max(255).optional(),
     upiReference: z.string().optional()
@@ -7417,9 +7420,11 @@ export const zCreatePaymentDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]),
     orderId: z.string(),
+    returnCreditId: z.string().max(64).optional(),
     split: zBillSplitDto.optional(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
     transactionReference: z.string().max(255).optional()
@@ -7442,6 +7447,7 @@ export const zPaymentDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -8672,6 +8678,7 @@ export const zProcessRefundDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -9187,6 +9194,25 @@ export const zRetryDeliveryDto = z.object({
     driverId: z.string()
 });
 
+export const zReturnCreditRedemptionDto = z.object({
+    amount: z.number(),
+    balanceAfter: z.number(),
+    createdAt: z.iso.datetime(),
+    orderId: z.string(),
+    paymentId: z.string()
+});
+
+export const zReturnCreditResponseDto = z.object({
+    creditAmount: z.number(),
+    creditBalance: z.number(),
+    creditId: z.string(),
+    currency: z.string(),
+    expiresAt: z.iso.datetime().nullable(),
+    orderId: z.string(),
+    redemptions: z.array(zReturnCreditRedemptionDto),
+    usable: z.boolean()
+});
+
 export const zReturnDrawerWarningDto = z.object({
     code: z.enum(['CASH_NOT_IN_DRAWER']),
     message: z.string()
@@ -9543,6 +9569,9 @@ export const zSalesReturnDto = z.object({
     businessId: z.string(),
     createdAt: z.iso.datetime(),
     createdBy: z.string(),
+    creditAmount: z.string().nullable(),
+    creditBalance: z.string().nullable(),
+    creditExpiresAt: z.iso.datetime().nullable(),
     currency: z.string(),
     id: z.string(),
     lines: z.array(zSalesReturnLineDto),
@@ -10114,6 +10143,7 @@ export const zSplitPaymentItemDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -17409,6 +17439,7 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -17450,6 +17481,7 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'return_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -17987,6 +18019,13 @@ export const zReturnsControllerCreateReturnPath = z.object({
 });
 
 export const zReturnsControllerCreateReturnResponse = zCreateReturnResponseDto;
+
+export const zReturnsControllerGetCreditPath = z.object({
+    businessId: z.string(),
+    creditId: z.string()
+});
+
+export const zReturnsControllerGetCreditResponse = zReturnCreditResponseDto;
 
 export const zReturnsControllerGetReturnablePath = z.object({
     businessId: z.string(),

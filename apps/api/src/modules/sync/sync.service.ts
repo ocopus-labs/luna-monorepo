@@ -1554,6 +1554,10 @@ export class SyncService {
           SyncPaymentPayloadDto,
           cmd.payload,
         );
+        // ORD-5: credits are server-held; never spent from a synced command.
+        if ((dto.method as string) === 'return_credit') {
+          throw SyncService.returnCreditRefused();
+        }
         if (offline) {
           // OFF-06 (§8.1): cash, a card on a standalone terminal (last 4 +
           // approval code) or UPI on a static QR, and only a tender the
@@ -1797,6 +1801,15 @@ export class SyncService {
    * (last 4 + approval code) or UPI on the QR, only a tender the person's
    * grant lists, and never free text.
    */
+  /** ORD-5: a synced command spending return credit (online only). */
+  private static returnCreditRefused(): SyncRejection {
+    return new SyncRejection({
+      code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
+      message:
+        'Return credit is checked by the server. Take it again once this device is online.',
+    });
+  }
+
   private static assertInstantSaleTenders(
     settle: NonNullable<SyncCreateOrderPayloadDto['settle']>,
     fields: OfflineCommandFields,
@@ -1812,6 +1825,10 @@ export class SyncService {
     }
     if (settle.lateCash !== undefined) {
       throw invalid('Late cash is not sent with a synced sale.');
+    }
+    // ORD-5: credits are server-held; never spent from a synced command.
+    if (settle.payments.some((t) => (t.method as string) === 'return_credit')) {
+      throw SyncService.returnCreditRefused();
     }
     if (!offline) return;
     for (const t of settle.payments) {
