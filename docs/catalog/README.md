@@ -194,8 +194,21 @@ the domain net holds the reducer and the hub to, pass through the rows:
 `test/catalog-reads.e2e-spec.ts`). Downstream readers of the order's menu
 (tax, stock, kitchen ready-to-serve, commissions, target time) only look up
 the lines' items, their components and categories. An offline command citing
-an older revision still prices from `menu_revisions(R)` (unchanged).
+an older revision still prices from `menu_revisions(R)` (unchanged); lines
+priced from R carry R's copy of their item, so `priceLinesSync` reads back
+R's combo components and today's categories when today's pricing menu lacks
+them (`fillSyncMenuGaps`: the stock walk's `oversold` flag and the
+ready-to-serve stamp see what the full menu gave them; no re-pricing).
 sync-state and the offline grant keep reading the head row.
+
+**Two sources until CAT-5/6.** Staff orders price from the rows; guest/QR
+cart pricing (`customer-order`), stock consumption and the other CAT-5/6
+readers still read the compat copy. They agree because the copy is written
+with the rows in the same transaction and the CAT-3 writer refuses a write
+whose price book from the rows differs from the edit's (the drift
+backstop). The paged list matches assembled items by id, which is unique
+per business while reads are own-catalog only; LOC-1 must key it by
+`(catalog_id, id)`.
 
 **Own catalog only until LOC-1.** The reads join `catalog_scope` but narrow it
 to the business's own catalog (`ownCatalog` in the reader): the compat copy,

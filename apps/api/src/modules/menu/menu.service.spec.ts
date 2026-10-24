@@ -126,7 +126,9 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
     auditLogService as any,
     eventEmitter as any,
     catalog as any,
-    new FakeCatalogReader(() => prisma.menuItem.findFirst()) as any,
+    new FakeCatalogReader(
+      () => prisma.menuItem.findFirst() as Promise<{ categories: unknown }>,
+    ) as never,
   );
   return { service, prisma, db, eventEmitter, catalog };
 };

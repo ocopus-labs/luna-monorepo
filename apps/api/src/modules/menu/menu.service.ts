@@ -158,6 +158,8 @@ export class MenuService {
   /**
    * The live items with these ids (missing, archived or hidden ones are
    * absent), with their attached groups resolvable from `modifierGroups`.
+   * Combo components are NOT loaded: never price from this, price order
+   * lines with `getPricingMenu` (as `createOrder` does).
    */
   async getItemsByIds(
     businessId: string,
@@ -176,9 +178,10 @@ export class MenuService {
 
   /** The pre-CAT-4 read: the compat copy (`menu_items.categories`). */
   private async getMenuFromJson(businessId: string): Promise<MenuResponse> {
+    // Oldest head, ties by id: the row the writer and the rows read pick.
     const menuRecord = await this.prisma.menuItem.findFirst({
       where: { businessId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
     if (!menuRecord) return emptyMenuResponse();
@@ -650,6 +653,10 @@ export class MenuService {
     businessId: string,
     barcode: string,
   ): Promise<MenuItem> {
+    // A repeated query param arrives as an array: a 400, not a SQL error.
+    if (typeof barcode !== 'string') {
+      throw new BadRequestException('barcode must be a single value');
+    }
     const item = this.fromRows()
       ? await this.reader.itemByCode(businessId, 'barcode', barcode)
       : (await this.getMenu(businessId)).items.find(
@@ -667,6 +674,9 @@ export class MenuService {
 
   /** Look up a live menu item by SKU (CAT-4: an index probe on the rows). */
   async getItemBySku(businessId: string, sku: string): Promise<MenuItem> {
+    if (typeof sku !== 'string') {
+      throw new BadRequestException('sku must be a single value');
+    }
     const item = this.fromRows()
       ? await this.reader.itemByCode(businessId, 'sku', sku)
       : (await this.getMenu(businessId)).items.find((i) => i.sku === sku);

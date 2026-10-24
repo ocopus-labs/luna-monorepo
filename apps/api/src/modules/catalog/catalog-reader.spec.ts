@@ -11,7 +11,7 @@ import {
   readPricingMenu,
 } from './catalog-reader';
 import { isCatalogScoped } from './catalog-scope';
-import { explodeMenu, type RowSet } from './catalog-shape';
+import { explodeMenu } from './catalog-shape';
 
 /**
  * CAT-4 reader (foundations plan §3.6–3.8): one scoped statement per read,
@@ -47,7 +47,7 @@ function rowsJson(): Record<string, unknown[]> {
     now: '2026-10-24T00:00:00.000Z',
   });
   const out: Record<string, unknown[]> = {};
-  for (const [k, v] of Object.entries(ex.rows as RowSet)) {
+  for (const [k, v] of Object.entries(ex.rows)) {
     if (Array.isArray(v)) {
       out[k] = (v as Array<Record<string, unknown>>).map((r) => ({
         ...r,
@@ -290,5 +290,26 @@ describe('CatalogReader.menu (stamp, then rows on a miss)', () => {
     const reader = new CatalogReader(prisma as never);
     expect(await reader.menu(BIZ)).toEqual(emptyMenuResponse());
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CatalogReader.menu keeps businesses apart', () => {
+  it('alternating businesses each get their own menu, even with equal stamps', async () => {
+    const menus: Record<string, unknown> = {
+      'biz-a': fresh(),
+      'biz-b': fresh({ rows: { ...rowsJson(), items: [] } }),
+    };
+    const prisma = {
+      $queryRaw: jest.fn((sql: Prisma.Sql | TemplateStringsArray) => {
+        if (Array.isArray(sql)) return Promise.resolve([{ stamp: 'same' }]);
+        const biz = (sql as Prisma.Sql).values[0] as string;
+        return Promise.resolve([menus[biz]]);
+      }),
+    };
+    const reader = new CatalogReader(prisma as never);
+    for (let k = 0; k < 2; k++) {
+      expect((await reader.menu('biz-a')).items).toHaveLength(2);
+      expect((await reader.menu('biz-b')).items).toHaveLength(0);
+    }
   });
 });

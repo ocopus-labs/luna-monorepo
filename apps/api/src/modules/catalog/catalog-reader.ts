@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { MAX_RECIPE_DEPTH } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
-import type {
-  MenuCategory,
-  MenuItem,
-  MenuResponse,
-} from 'src/modules/menu';
+import type { MenuCategory, MenuItem, MenuResponse } from 'src/modules/menu';
 import { withCatalogScope } from './catalog-scope';
 import {
   rowSelects,
@@ -87,11 +84,12 @@ export function emptyMenuResponse(): MenuResponse {
 }
 
 /**
- * How deep combo components are followed for pricing: the stock walks
- * nested combos to `MAX_RECIPE_DEPTH` (3) levels below the line, so the
- * pricing menu carries one more.
+ * How deep combo components are followed for pricing: the stock walk
+ * (`checkTillStock` → `outHit`) and consumption follow nested combos to
+ * `MAX_RECIPE_DEPTH` levels below the line, so the pricing menu carries one
+ * more. Tied to it: raising the walk's depth deepens this read too.
  */
-export const PRICING_COMBO_DEPTH = 4;
+export const PRICING_COMBO_DEPTH = MAX_RECIPE_DEPTH + 1;
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 
@@ -616,7 +614,11 @@ export class CatalogReader {
    * it moved, the rows statement (≤ 2 queries); the result is frozen.
    */
   async menu(businessId: string): Promise<MenuResponse> {
-    if (!this.cache.enabled) return readMenu(this.prisma, businessId);
+    // Frozen either way, so a caller that mutated it would fail in every
+    // configuration, not only with the cache on.
+    if (!this.cache.enabled) {
+      return deepFreeze(await readMenu(this.prisma, businessId));
+    }
     const stamp = await readMenuStamp(this.prisma, businessId);
     if (stamp === null) return emptyMenuResponse();
     const hit = this.cache.get(businessId, stamp);

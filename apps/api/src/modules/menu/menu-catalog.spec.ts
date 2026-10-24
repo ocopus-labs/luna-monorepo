@@ -187,7 +187,7 @@ function makeService(seed: MenuData = blob()) {
     audit as any,
     { emit: jest.fn() } as any,
     catalog as any,
-    new FakeCatalogReader(() => prisma.menuItem.findFirst()) as any,
+    new FakeCatalogReader(() => prisma.menuItem.findFirst()) as never,
   );
   const stored = () => db.categories;
   const storedItem = (id: string) => stored().items.find((i) => i.id === id);

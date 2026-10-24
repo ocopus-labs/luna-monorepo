@@ -11,7 +11,7 @@ jest.mock('../inventory/inventory.service', () => ({
 }));
 jest.mock('uuid', () => ({ v4: () => 'uuid-1' }));
 
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MenuService } from './menu.service';
 
 /**
@@ -148,5 +148,16 @@ describe('MenuService reads (CAT-4)', () => {
     });
     const out = await service.getItemsByIds('b-1', ['i-1', 'gone']);
     expect(out.items.map((i) => i.id)).toEqual(['i-1']);
+  });
+
+  it('a repeated barcode/sku query param (an array) is a 400, never reaches SQL', async () => {
+    const { service, reader } = setup();
+    await expect(
+      service.getItemByBarcode('b-1', ['a', 'b'] as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.getItemBySku('b-1', ['a'] as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(reader.itemByCode).not.toHaveBeenCalled();
   });
 });

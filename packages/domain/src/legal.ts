@@ -384,6 +384,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'BILLING_',
   'BLIND_INDEX_',
   'BULLMQ_',
+  // The catalog read path and its menu cache (CAT-4).
+  'CATALOG_',
   'CUSTOMER_AUTH_BASE_URL',
   'CUSTOMER_AUTH_SECRET',
   // Phone sign-in is off at launch; only the console SMS sender exists.

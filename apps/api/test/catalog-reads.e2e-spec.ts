@@ -164,6 +164,34 @@ const CODES_MENU = {
   groups: [],
 };
 
+/**
+ * Another business whose catalog reuses the same ids and codes (ids are
+ * unique per catalog only), at other prices: isolation must come from the
+ * row filters, not from a missing head.
+ */
+const OTHER_MENU = {
+  categories: [{ id: 'c-a', name: 'Other A', sortOrder: 1, isActive: true }],
+  items: [
+    {
+      id: 'i-1',
+      categoryId: 'c-a',
+      name: 'Other tee',
+      price: 1100,
+      barcode: '890000000001',
+      sku: 'TEE-A',
+    },
+    {
+      id: 'i-2',
+      categoryId: 'c-a',
+      name: 'Other tee two',
+      price: 1120,
+      barcode: '890000000002',
+    },
+  ],
+  modifierGroups: [],
+  groups: [],
+};
+
 d('catalog reads on rows (CAT-4) on pos_test', () => {
   let prisma: PrismaService;
   let menu: MenuService;
@@ -214,14 +242,13 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       byMenu.set(name, id);
       heads.push([id, corpus.menus[name]]);
     }
-    heads.push([codesBiz, CODES_MENU]);
+    heads.push([codesBiz, CODES_MENU], [otherBiz, OTHER_MENU]);
     for (const [id, data] of heads) {
       await business(id);
       await prisma.menuItem.create({
         data: { businessId: id, categories: data as object, revision: 1 },
       });
     }
-    await business(otherBiz);
     const report = await runBackfill(prisma, {
       apply: true,
       only: heads.map(([id]) => id),
@@ -248,7 +275,7 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
   });
 
   const jsonOf = async (businessId: string) =>
-    (await prisma.menuItem.findFirst({ where: { businessId } }))!;
+    await prisma.menuItem.findFirst({ where: { businessId } });
 
   it('GET menu from rows equals the compat copy for every corpus menu', async () => {
     for (const [name, id] of byMenu) {
@@ -273,7 +300,7 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
   it('every FND-0a corpus cart over the pricing menu gives the frozen golden (API = reducer = hub)', async () => {
     let checked = 0;
     for (const c of corpus.cases) {
-      const id = byMenu.get(c.menu)!;
+      const id = byMenu.get(c.menu);
       const subset = await readPricingMenu(
         prisma,
         id,
@@ -374,10 +401,11 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     await expect(menu.getItemBySku(codesBiz, 'tee-a')).rejects.toThrow(
       /not found/,
     );
-    // Another business never sees these codes.
-    await expect(
-      menu.getItemByBarcode(otherBiz, '890000000001'),
-    ).rejects.toThrow(/not found/);
+    // Another business with the same codes finds only its own item.
+    expect((await menu.getItemByBarcode(otherBiz, '890000000001')).price).toBe(
+      1100,
+    );
+    expect((await menu.getItemBySku(otherBiz, 'TEE-A')).name).toBe('Other tee');
     await prisma.$executeRaw`
       UPDATE catalog_items SET archived_at = now()
        WHERE id = 'i-4' AND catalog_id = (SELECT id FROM catalogs WHERE business_id = ${codesBiz})`;
@@ -447,9 +475,9 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       );
       expect(count).toBe(2); // the head moved: a cache miss
       expect(result.revision).toBe(2);
-      expect(result.items.find((i) => i.id === 'i-1')!.price).toBe(111);
+      expect(result.items.find((i) => i.id === 'i-1').price).toBe(111);
       const priced = await menu.getPricingMenu(codesBiz, ['i-1']);
-      expect(priced.items.find((i) => i.id === 'i-1')!.price).toBe(111);
+      expect(priced.items.find((i) => i.id === 'i-1').price).toBe(111);
       expect(
         (await menu.getItemByBarcode(codesBiz, '890000000001')).price,
       ).toBe(111);
@@ -475,7 +503,7 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     reader.cache.clear();
     try {
       const m = await menu.getMenu(codesBiz);
-      expect(m.items.find((i) => i.id === 'i-1')!.price).toBe(95);
+      expect(m.items.find((i) => i.id === 'i-1').price).toBe(95);
       expect(m.items.some((i) => i.id === 'i-2')).toBe(false);
       const p = await menu.getPricingMenu(codesBiz, ['i-1', 'i-2']);
       expect(p.items.map((i) => [i.id, i.price])).toEqual([['i-1', 95]]);
@@ -484,17 +512,53 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       await expect(
         menu.getItemByBarcode(codesBiz, '890000000002'),
       ).rejects.toThrow(/not found/);
+      // The other business (same ids and codes) sees its own rows and none
+      // of these overrides, on every read.
+      const other = await menu.getMenu(otherBiz);
+      expect(other.items.map((i) => [i.id, i.price]).sort()).toEqual([
+        ['i-1', 1100],
+        ['i-2', 1120],
+      ]);
+      const otherPriced = await menu.getPricingMenu(otherBiz, [
+        'i-1',
+        'i-2',
+        'combo-outer',
+      ]);
+      expect(otherPriced.items.map((i) => [i.id, i.price]).sort()).toEqual([
+        ['i-1', 1100],
+        ['i-2', 1120],
+      ]);
+      expect((await menu.getItemById(otherBiz, 'i-1')).name).toBe('Other tee');
+      expect(
+        (await menu.getItemByBarcode(otherBiz, '890000000002')).price,
+      ).toBe(1120);
+      const otherPage = await menu.getItems(otherBiz, undefined, { q: 'tee' });
+      expect(otherPage.items.map((i) => [i.id, i.price])).toEqual([
+        ['i-1', 1100],
+        ['i-2', 1120],
+      ]);
+      expect((await menu.getCategories(otherBiz)).map((c) => c.name)).toEqual([
+        'Other A',
+      ]);
+      // And codesBiz never sees the other business's rows.
+      expect(
+        (await menu.getMenu(codesBiz)).items.some((i) => i.price >= 1000),
+      ).toBe(false);
     } finally {
       await prisma.$executeRaw`
         DELETE FROM catalog_outlet_overrides WHERE business_id = ${codesBiz}`;
       reader.cache.clear();
     }
-    const other = await menu.getPricingMenu(otherBiz, ['i-1', 'combo-outer']);
-    expect(other.items).toEqual([]);
-    expect((await menu.getMenu(otherBiz)).items).toEqual([]);
-    await expect(menu.getItemById(otherBiz, 'i-1')).rejects.toThrow(
-      /not found/,
-    );
+    // A business with no catalog at all reads nothing.
+    const none = randomUUID();
+    await business(none);
+    try {
+      expect((await menu.getPricingMenu(none, ['i-1'])).items).toEqual([]);
+      expect((await menu.getMenu(none)).items).toEqual([]);
+      await expect(menu.getItemById(none, 'i-1')).rejects.toThrow(/not found/);
+    } finally {
+      await purgeBusinesses(prisma, [none]);
+    }
   });
 
   it('CATALOG_READS=json is the pre-CAT-4 read path', async () => {
@@ -524,7 +588,7 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       const after = await countQueries(() => menu.getMenu(codesBiz));
       expect(after.count).toBe(2);
       expect(after.result.revision).toBe(before.revision + 1);
-      expect(after.result.items.find((i) => i.id === 'i-3')!.isAvailable).toBe(
+      expect(after.result.items.find((i) => i.id === 'i-3').isAvailable).toBe(
         true,
       );
       // Another reader (another API instance) sees it too: no shared state.
