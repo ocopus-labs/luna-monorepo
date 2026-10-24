@@ -91,9 +91,9 @@ async function issueGstNoteNumberInTx(
   // One statement, so two refunds can never read the same value: the second
   // waits on the first's row lock and increments after it commits.
   const rows = await tx.$queryRawUnsafe<Array<{ last_number: number }>>(
-    `INSERT INTO "gst_note_counters" ("restaurant_id", "financial_year", "kind", "last_number", "updated_at")
+    `INSERT INTO "gst_note_counters" ("business_id", "financial_year", "kind", "last_number", "updated_at")
      VALUES ($1, $2, $3, 1, CURRENT_TIMESTAMP)
-     ON CONFLICT ("restaurant_id", "financial_year", "kind")
+     ON CONFLICT ("business_id", "financial_year", "kind")
      DO UPDATE SET "last_number" = "gst_note_counters"."last_number" + 1, "updated_at" = CURRENT_TIMESTAMP
      RETURNING "last_number"`,
     businessId,

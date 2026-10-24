@@ -7,7 +7,7 @@
 
 -- Tenant FK on the stock-derived availability rows (inventory_core). The
 -- model has no relation field for it.
-ALTER TABLE "catalog_stock_state" DROP CONSTRAINT "catalog_stock_state_restaurant_id_fkey";
+ALTER TABLE "catalog_stock_state" DROP CONSTRAINT "catalog_stock_state_business_id_fkey";
 
 -- Same-tenant FK from a prep-item recipe to its inventory item (inventory_core).
 ALTER TABLE "recipes" DROP CONSTRAINT "recipes_prep_item_fkey";
@@ -21,16 +21,16 @@ DROP TABLE "_inventory_backfill_report";
 
 -- Call staff (service_requests): tenant and table FKs with no Prisma relation
 -- fields, so the shared Restaurant and Table models carry no back-relations.
-ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_restaurant_id_fkey";
+ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_business_id_fkey";
 
 ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_table_id_fkey";
 
 -- Device registry (devices, TAURI-03): tenant, owner and session FKs with no
 -- Prisma relation fields, so Restaurant, User and Session carry no
 -- back-relations.
-ALTER TABLE "device_pairing_codes" DROP CONSTRAINT "device_pairing_codes_restaurant_id_fkey";
+ALTER TABLE "device_pairing_codes" DROP CONSTRAINT "device_pairing_codes_business_id_fkey";
 
-ALTER TABLE "devices" DROP CONSTRAINT "devices_restaurant_id_fkey";
+ALTER TABLE "devices" DROP CONSTRAINT "devices_business_id_fkey";
 
 ALTER TABLE "devices" DROP CONSTRAINT "devices_user_id_fkey";
 
@@ -41,7 +41,7 @@ ALTER TABLE "session" DROP CONSTRAINT "session_deviceId_fkey";
 -- back-relations; and who accepted an order.
 ALTER TABLE "orders" DROP CONSTRAINT "orders_accepted_by_id_fkey";
 
-ALTER TABLE "push_subscription_businesses" DROP CONSTRAINT "push_subscription_businesses_restaurant_id_fkey";
+ALTER TABLE "push_subscription_businesses" DROP CONSTRAINT "push_subscription_businesses_business_id_fkey";
 
 ALTER TABLE "push_subscriptions" DROP CONSTRAINT "push_subscriptions_user_id_fkey";
 

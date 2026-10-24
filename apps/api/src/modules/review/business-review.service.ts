@@ -362,7 +362,7 @@ export class BusinessReviewService {
     scope: { businessId: string; orderId: string },
   ): Promise<number> {
     return tx.$executeRaw`UPDATE "orders" SET "feedback" = NULL
-      WHERE "id" = ${scope.orderId} AND "restaurant_id" = ${scope.businessId}
+      WHERE "id" = ${scope.orderId} AND "business_id" = ${scope.businessId}
         AND "feedback" IS NOT NULL`;
   }
 

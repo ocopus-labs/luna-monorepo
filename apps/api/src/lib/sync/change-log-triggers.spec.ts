@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 /**
  * OFF-02a: the capture side. The AFTER triggers of migration
  * `20261116100000_change_feed` write one `change_log` row per written row, in
- * the writer's transaction, and the `restaurants` trigger keeps the tax
+ * the writer's transaction, and the `businesses` trigger keeps the tax
  * inputs history. Runs against Postgres when `CHANGE_FEED_DB_TEST=1` (use
  * pos_test); it creates a throwaway user and business and deletes them.
  */
@@ -31,7 +31,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
   const since = async (mark: bigint) =>
     prisma.$queryRaw<LogRow[]>`
       SELECT "entity", "entity_id", "op", "version" FROM "change_log"
-      WHERE "restaurant_id" = ${bizId} AND "id" > ${mark} ORDER BY "id"`;
+      WHERE "business_id" = ${bizId} AND "id" > ${mark} ORDER BY "id"`;
   const mark = async () => {
     const [r] = await prisma.$queryRaw<{ m: bigint | null }[]>`
       SELECT max("id") AS "m" FROM "change_log"`;
@@ -39,7 +39,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
   };
   const taxRows = async () => {
     const [r] = await prisma.$queryRaw<{ n: number }[]>`
-      SELECT count(*)::int AS "n" FROM "tax_settings_history" WHERE "restaurant_id" = ${bizId}`;
+      SELECT count(*)::int AS "n" FROM "tax_settings_history" WHERE "business_id" = ${bizId}`;
     return r.n;
   };
 
@@ -54,7 +54,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
       INSERT INTO "users" ("id", "email", "updated_at")
       VALUES (${userId}, ${`${userId}@example.test`}, now())`;
     await prisma.$executeRaw`
-      INSERT INTO "restaurants" ("id", "name", "slug", "address", "contact", "owner_id",
+      INSERT INTO "businesses" ("id", "name", "slug", "address", "contact", "owner_id",
         "business_info", "settings", "updated_at")
       VALUES (${bizId}, 'Trigger test', ${bizId}, '{"country":"IN"}', '{}', ${userId},
         '{}', '{"versions":{"tax":1},"taxRate":"5","tax":{"regime":"gst","registrationNumber":"29ABCDE1234F1Z5","legalName":"Ravi Kumar"}}', now())`;
@@ -63,9 +63,9 @@ dbDescribe('change_log triggers (Postgres)', () => {
   afterAll(async () => {
     // Also proves a business delete cascades through the triggers (no FK on
     // change_log to trip over).
-    await prisma.$executeRaw`DELETE FROM "restaurants" WHERE "id" = ${bizId}`;
+    await prisma.$executeRaw`DELETE FROM "businesses" WHERE "id" = ${bizId}`;
     await prisma.$executeRaw`DELETE FROM "users" WHERE "id" = ${userId}`;
-    await prisma.$executeRaw`DELETE FROM "change_log" WHERE "restaurant_id" = ${bizId}`;
+    await prisma.$executeRaw`DELETE FROM "change_log" WHERE "business_id" = ${bizId}`;
     await prisma.$disconnect();
   });
 
@@ -73,7 +73,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
     const m = await mark();
     const id = randomUUID();
     await prisma.$executeRaw`
-      INSERT INTO "orders" ("id", "order_number", "restaurant_id", "order_type", "customer_info",
+      INSERT INTO "orders" ("id", "order_number", "business_id", "order_type", "customer_info",
         "items", "pricing", "timestamps", "updated_at", "staff_id", "staff_name")
       VALUES (${id}, ${`T-${id}`}, ${bizId}, 'takeaway', '{}', '[]', '{}', '{}', now(), ${userId}, 'x')`;
     await prisma.$executeRaw`UPDATE "orders" SET "status" = 'completed', "updated_at" = now() WHERE "id" = ${id}`;
@@ -98,10 +98,10 @@ dbDescribe('change_log triggers (Postgres)', () => {
     const area = randomUUID();
     const table = randomUUID();
     await prisma.$executeRaw`
-      INSERT INTO "floor_areas" ("id", "restaurant_id", "name", "layout_version", "updated_at")
+      INSERT INTO "floor_areas" ("id", "business_id", "name", "layout_version", "updated_at")
       VALUES (${area}, ${bizId}, 'Main', 3, now())`;
     await prisma.$executeRaw`
-      INSERT INTO "tables" ("id", "restaurant_id", "table_number", "display_name", "capacity",
+      INSERT INTO "tables" ("id", "business_id", "table_number", "display_name", "capacity",
         "position", "settings", "updated_at")
       VALUES (${table}, ${bizId}, ${`T${table.slice(0, 4)}`}, 'T1', 4, '{}', '{}', now())`;
     await prisma.$executeRaw`UPDATE "floor_areas" SET "layout_version" = 4 WHERE "id" = ${area}`;
@@ -120,10 +120,10 @@ dbDescribe('change_log triggers (Postgres)', () => {
   it('stock states: entity id is "<item>:<option>", the dish itself has an empty option', async () => {
     const m = await mark();
     await prisma.$executeRaw`
-      INSERT INTO "catalog_stock_state" ("restaurant_id", "menu_item_id", "option_id", "portions", "state", "updated_at")
+      INSERT INTO "catalog_stock_state" ("business_id", "menu_item_id", "option_id", "portions", "state", "updated_at")
       VALUES (${bizId}, 'dish-1', '', 3, 'low', now()), (${bizId}, 'dish-1', 'opt-2', 0, 'out', now())`;
     await prisma.$executeRaw`
-      DELETE FROM "catalog_stock_state" WHERE "restaurant_id" = ${bizId} AND "option_id" = 'opt-2'`;
+      DELETE FROM "catalog_stock_state" WHERE "business_id" = ${bizId} AND "option_id" = 'opt-2'`;
     const rows = await since(m);
     expect(rows.map((r) => [r.entity, r.entity_id, r.op])).toEqual([
       ['stock', 'dish-1:', 'upsert'],
@@ -136,7 +136,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
     const m = await mark();
     const bu = randomUUID();
     await prisma.$executeRaw`
-      INSERT INTO "business_users" ("id", "restaurant_id", "user_id", "role", "updated_at")
+      INSERT INTO "business_users" ("id", "business_id", "user_id", "role", "updated_at")
       VALUES (${bu}, ${bizId}, ${userId}, 'staff', now())`;
     await prisma.$executeRaw`UPDATE "business_users" SET "commission_type" = 'flat', "commission_value" = 10 WHERE "id" = ${bu}`;
     await prisma.$executeRaw`UPDATE "business_users" SET "role" = 'manager' WHERE "id" = ${bu}`;
@@ -156,11 +156,11 @@ dbDescribe('change_log triggers (Postgres)', () => {
   it('settings: one row per moved section; a save without a bump is one "*" row', async () => {
     const m = await mark();
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = "settings"
+      UPDATE "businesses" SET "settings" = "settings"
         || '{"versions":{"tax":1,"identity":2,"paymentMethods":5}}'::jsonb
       WHERE "id" = ${bizId}`;
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = "settings" || '{"display":{"x":1}}'::jsonb
+      UPDATE "businesses" SET "settings" = "settings" || '{"display":{"x":1}}'::jsonb
       WHERE "id" = ${bizId}`;
     const rows = await since(m);
     expect(
@@ -178,29 +178,29 @@ dbDescribe('change_log triggers (Postgres)', () => {
     const start = await taxRows();
     // Unrelated settings save.
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = "settings" || '{"display":{"y":2}}'::jsonb WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = "settings" || '{"display":{"y":2}}'::jsonb WHERE "id" = ${bizId}`;
     // Identity-only edits inside the tax section.
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = jsonb_set("settings", '{tax,legalName}', '"Ravi K"') WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = jsonb_set("settings", '{tax,legalName}', '"Ravi K"') WHERE "id" = ${bizId}`;
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = jsonb_set("settings", '{tax,registrationNumber}', '"29ABCDE1234F1Z6"') WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = jsonb_set("settings", '{tax,registrationNumber}', '"29ABCDE1234F1Z6"') WHERE "id" = ${bizId}`;
     expect(await taxRows()).toBe(start);
 
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = jsonb_set("settings", '{tax,regime}', '"vat"') WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = jsonb_set("settings", '{tax,regime}', '"vat"') WHERE "id" = ${bizId}`;
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = jsonb_set("settings", '{taxRate}', '"12"') WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = jsonb_set("settings", '{taxRate}', '"12"') WHERE "id" = ${bizId}`;
     await prisma.$executeRaw`
-      UPDATE "restaurants" SET "settings" = "settings" || '{"serviceCharge":{"enabled":true,"rate":10}}'::jsonb WHERE "id" = ${bizId}`;
-    await prisma.$executeRaw`UPDATE "restaurants" SET "currency" = 'USD' WHERE "id" = ${bizId}`;
-    await prisma.$executeRaw`UPDATE "restaurants" SET "address" = '{"country":"US"}' WHERE "id" = ${bizId}`;
-    await prisma.$executeRaw`UPDATE "restaurants" SET "type" = 'retail' WHERE "id" = ${bizId}`;
+      UPDATE "businesses" SET "settings" = "settings" || '{"serviceCharge":{"enabled":true,"rate":10}}'::jsonb WHERE "id" = ${bizId}`;
+    await prisma.$executeRaw`UPDATE "businesses" SET "currency" = 'USD' WHERE "id" = ${bizId}`;
+    await prisma.$executeRaw`UPDATE "businesses" SET "address" = '{"country":"US"}' WHERE "id" = ${bizId}`;
+    await prisma.$executeRaw`UPDATE "businesses" SET "type" = 'retail' WHERE "id" = ${bizId}`;
     expect(await taxRows()).toBe(start + 6);
 
     const [latest] = await prisma.$queryRaw<
       { settings: Record<string, unknown> }[]
     >`
-      SELECT "settings" FROM "tax_settings_history" WHERE "restaurant_id" = ${bizId}
+      SELECT "settings" FROM "tax_settings_history" WHERE "business_id" = ${bizId}
       ORDER BY "id" DESC LIMIT 1`;
     expect(latest.settings).toMatchObject({
       tax: { regime: 'vat' },
@@ -211,7 +211,7 @@ dbDescribe('change_log triggers (Postgres)', () => {
       type: 'retail',
     });
     const all = await prisma.$queryRaw<{ s: string }[]>`
-      SELECT "settings"::text AS "s" FROM "tax_settings_history" WHERE "restaurant_id" = ${bizId}`;
+      SELECT "settings"::text AS "s" FROM "tax_settings_history" WHERE "business_id" = ${bizId}`;
     for (const r of all) {
       expect(r.s).not.toContain('29ABCDE');
       expect(r.s).not.toContain('Ravi');

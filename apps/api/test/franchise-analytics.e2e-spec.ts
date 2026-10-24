@@ -258,7 +258,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       'sales_daily_events',
     ]) {
       await prisma.$executeRawUnsafe(
-        `DELETE FROM "${table}" WHERE restaurant_id = ANY($1::text[])`,
+        `DELETE FROM "${table}" WHERE business_id = ANY($1::text[])`,
         businesses,
       );
     }
@@ -388,7 +388,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     });
     const days = await prisma.$queryRaw<{ n: number }[]>`
       SELECT COUNT(*)::int AS n FROM sales_daily_days
-      WHERE restaurant_id = ${mumbai}`;
+      WHERE business_id = ${mumbai}`;
     expect(days[0].n).toBe(2);
 
     // Tue 10 Mar 18:00 IST; the range runs to Sun 15 Mar.

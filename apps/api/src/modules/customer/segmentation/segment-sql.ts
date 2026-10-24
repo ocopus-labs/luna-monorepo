@@ -144,7 +144,7 @@ export function segmentMembersSql(
   ctx: { timeZone: string; now: Date; extra?: Prisma.Sql },
 ): Prisma.Sql {
   const conds: Prisma.Sql[] = [
-    Prisma.sql`c.restaurant_id = ${businessId}`,
+    Prisma.sql`c.business_id = ${businessId}`,
     Prisma.sql`c.merged_into_id IS NULL`,
     Prisma.sql`c.erased_at IS NULL`,
     Prisma.sql`c.status = ${rules.status ?? 'active'}`,
@@ -169,7 +169,7 @@ export function segmentMembersSql(
   }
   const tierJoin = rules.tierId
     ? Prisma.sql`JOIN loyalty_accounts la ON la.customer_id = c.id
-        AND la.restaurant_id = ${businessId} AND la.tier_id = ${rules.tierId}`
+        AND la.business_id = ${businessId} AND la.tier_id = ${rules.tierId}`
     : Prisma.empty;
   if (ctx.extra) conds.push(ctx.extra);
   return Prisma.sql`

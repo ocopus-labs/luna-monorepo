@@ -29,7 +29,7 @@ export async function businessOnPro(businessId: string, days = 30): Promise<void
     c.query(
       `update subscriptions set plan_id = (select id from subscription_plans where slug = 'pro'),
          source = 'admin', comp_until = now() + ($2 || ' days')::interval
-       where restaurant_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
+       where business_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
       [businessId, String(days)],
     ),
   );
@@ -46,7 +46,7 @@ export async function setLiveRow(
   await db((c) =>
     c.query(
       `update subscriptions set ${assignments}
-       where restaurant_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
+       where business_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
       [businessId, ...cols.map((k) => set[k])],
     ),
   );
@@ -60,7 +60,7 @@ export async function liveRow(
     const r = await c.query(
       `select s.status, s.source, p.slug, s.cancel_at_period_end as cancel
          from subscriptions s join subscription_plans p on p.id = s.plan_id
-        where s.restaurant_id = $1 and s.status in ('trialing', 'active', 'past_due', 'on_hold')
+        where s.business_id = $1 and s.status in ('trialing', 'active', 'past_due', 'on_hold')
         order by s.created_at desc limit 1`,
       [businessId],
     );

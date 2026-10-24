@@ -241,7 +241,7 @@ export class NotificationRecipientService {
       .$transaction(async (tx) => {
         // Serialise adds per business so the cap can't be raced past.
         await tx.$queryRawUnsafe(
-          'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+          'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
           businessId,
         );
         const existing = await tx.notificationRecipient.findUnique({
@@ -861,7 +861,7 @@ export class NotificationRecipientService {
       DAILY_SUMMARY_RECIPIENT_CAPS.FREE;
     const { id, businessName } = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
-        'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+        'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
         businessId,
       );
       const existing = await tx.notificationRecipient.findFirst({

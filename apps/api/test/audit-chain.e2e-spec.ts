@@ -192,10 +192,10 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     // Restore it, then drop the newest row: the head no longer matches.
     const restore = async (r: Record<string, unknown>) =>
       asOwner(
-        `INSERT INTO "audit_logs" ("id","restaurant_id","user_id","action","resource","resource_id","details","ip_address","user_agent","created_at","chain_seq","prev_hash","hash")
+        `INSERT INTO "audit_logs" ("id","business_id","user_id","action","resource","resource_id","details","ip_address","user_agent","created_at","chain_seq","prev_hash","hash")
          VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13)`,
         r.id,
-        r.restaurant_id,
+        r.business_id,
         r.user_id,
         r.action,
         r.resource,
@@ -228,7 +228,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     // Changing created_at changes their hash, so re-seal from scratch first:
     // clear the chain, age, seal again.
     await asOwner(
-      `UPDATE "audit_logs" SET "chain_seq" = NULL, "prev_hash" = NULL, "hash" = NULL WHERE "restaurant_id" = $1`,
+      `UPDATE "audit_logs" SET "chain_seq" = NULL, "prev_hash" = NULL, "hash" = NULL WHERE "business_id" = $1`,
       businessId,
     );
     await asOwner(

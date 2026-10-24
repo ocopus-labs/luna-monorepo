@@ -442,8 +442,8 @@ describe('the auto-close sweep (D7)', () => {
   it('audits each shift it closed, as the system', async () => {
     const { service, prisma, audit } = setup();
     prisma.$queryRaw.mockResolvedValue([
-      { id: 'cs-1', restaurant_id: 'b-1', user_id: 'u-s' },
-      { id: 'cs-2', restaurant_id: 'b-2', user_id: 'u-t' },
+      { id: 'cs-1', business_id: 'b-1', user_id: 'u-s' },
+      { id: 'cs-2', business_id: 'b-2', user_id: 'u-t' },
     ]);
     await expect(service.sweepAllStale()).resolves.toBe(2);
     expect(audit.create).toHaveBeenCalledTimes(2);

@@ -111,13 +111,13 @@ export function audienceReasonsSql(
         ELSE NULL
       END AS reason
     FROM (${members}) m
-    JOIN customers c ON c.id = m.customer_id AND c.restaurant_id = ${businessId}
+    JOIN customers c ON c.id = m.customer_id AND c.business_id = ${businessId}
     LEFT JOIN customer_consents cc
-      ON cc.restaurant_id = ${businessId} AND cc.customer_id = m.customer_id
+      ON cc.business_id = ${businessId} AND cc.customer_id = m.customer_id
      AND cc.channel = 'email' AND cc.purpose = 'marketing'
     LEFT JOIN LATERAL (
       SELECT COUNT(*) AS n FROM campaign_recipients r
-      WHERE r.restaurant_id = ${businessId} AND r.customer_id = m.customer_id
+      WHERE r.business_id = ${businessId} AND r.customer_id = m.customer_id
         AND r.channel = 'email' ${notThis}
         AND ((r.status = 'sent' AND r.sent_at >= ${since}) OR r.status = 'sending')
     ) f ON TRUE`;

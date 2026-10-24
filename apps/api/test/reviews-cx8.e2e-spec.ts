@@ -310,9 +310,9 @@ d('CX8 reviews on pos_test', () => {
   it('retention: old reviews and delivery ratings go, recent ones stay', async () => {
     const old = new Date('2020-01-01T00:00:00Z');
     await prisma.$executeRaw`UPDATE "business_reviews" SET "created_at" = ${old}, "edited_at" = NULL
-      WHERE "restaurant_id" = ${businessId} AND "order_id" = ${ids.fb2}`;
+      WHERE "business_id" = ${businessId} AND "order_id" = ${ids.fb2}`;
     await prisma.$executeRaw`UPDATE "delivery_feedback" SET "created_at" = ${old}
-      WHERE "restaurant_id" = ${businessId}`;
+      WHERE "business_id" = ${businessId}`;
     const before = await prisma.businessReview.count({
       where: { businessId },
     });

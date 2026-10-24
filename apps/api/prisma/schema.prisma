@@ -157,7 +157,7 @@ model Business {
   @@index([createdAt])
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([franchiseId])
-  @@map("restaurants")
+  @@map("businesses")
 }
 
 model User {
@@ -244,7 +244,7 @@ model ConsentRecord {
 
 model BusinessUser {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   userId        String    @map("user_id")
   role          String
   status        String    @default("active")
@@ -304,7 +304,7 @@ model BusinessUser {
 /// lockout. Separate from BusinessUser so no member read returns the hash.
 model ManagerPin {
   id             String    @id @default(uuid())
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   businessUserId String    @unique @map("business_user_id")
   pinHash        String    @map("pin_hash")
   failedAttempts Int       @default(0) @map("failed_attempts")
@@ -329,7 +329,7 @@ model ManagerPin {
 /// a partial unique index in SQL.
 model TeamInvitation {
   id               String    @id @default(uuid())
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   email            String
   role             String
   permissions      String[]  @default([])
@@ -358,7 +358,7 @@ model TeamInvitation {
 /// requesting cashier and the exact discount.
 model ManagerApproval {
   id                String    @id @default(uuid())
-  businessId        String    @map("restaurant_id")
+  businessId        String    @map("business_id")
   approverMemberId  String    @map("approver_member_id")
   approverUserId    String    @map("approver_user_id")
   requestedByUserId String    @map("requested_by_user_id")
@@ -393,7 +393,7 @@ model ManagerApproval {
 /// PIN is stored here.
 model ManagerApprovalRequest {
   id                String    @id @default(uuid())
-  businessId        String    @map("restaurant_id")
+  businessId        String    @map("business_id")
   requestedByUserId String    @map("requested_by_user_id")
   /// `discount` (the only action manager approval covers today).
   action            String    @default("discount")
@@ -477,7 +477,7 @@ model FranchiseUser {
 
 model MenuItem {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   categories    Json
   menuVersion   Decimal   @default(1.0) @map("menu_version") @db.Decimal(4, 2)
   /// Catalog revision (BE-READ-02): bumped with every catalog write, in the
@@ -502,7 +502,7 @@ model MenuItem {
 /// whose triggers write here). Pruned after 7 days.
 model ChangeLog {
   id         BigInt              @id @default(autoincrement())
-  businessId String              @map("restaurant_id")
+  businessId String              @map("business_id")
   /// The writing transaction (`pg_current_xact_id()`).
   xid        Unsupported("xid8") @default(dbgenerated("pg_current_xact_id()"))
   /// order | table | floor | menu | stock | settings | member
@@ -531,7 +531,7 @@ model ChangeLogWatermark {
 /// catalog revision, written with the `menu_items.revision` bump. 30 days;
 /// the current revision is always kept.
 model MenuRevision {
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   revision    Int
   publishedAt DateTime @default(now()) @map("published_at")
   /// `PriceBook` (lib/sync/price-book.ts).
@@ -548,7 +548,7 @@ model MenuRevision {
 /// newest row is always kept.
 model TaxSettingsHistory {
   id          BigInt   @id @default(autoincrement())
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   version     Int
   effectiveAt DateTime @default(now()) @map("effective_at")
   settings    Json
@@ -560,7 +560,7 @@ model TaxSettingsHistory {
 
 model InventoryItem {
   id                String    @id @default(uuid())
-  businessId        String    @map("restaurant_id")
+  businessId        String    @map("business_id")
   name              String
   sku               String
   barcode           String?
@@ -633,7 +633,7 @@ model InventoryItem {
 /// A pack or kitchen measure of one item ("Bag" = 25000 g, "Cup" = 120 g).
 model InventoryItemUnit {
   id                String        @id @default(uuid())
-  businessId        String        @map("restaurant_id")
+  businessId        String        @map("business_id")
   inventoryItemId   String        @map("inventory_item_id")
   name              String
   factorBase        Decimal       @map("factor_base") @db.Decimal(14, 6)
@@ -650,7 +650,7 @@ model InventoryItemUnit {
 /// takes from stock. Replaces `MenuItem.ingredients[]` in the menu JSON.
 model Recipe {
   id              String       @id @default(uuid())
-  businessId      String       @map("restaurant_id")
+  businessId      String       @map("business_id")
   /// catalog_item, catalog_option, prep_item
   ownerType       String       @map("owner_type")
   /// Id inside the menu blob; null for a library modifier-group option.
@@ -680,7 +680,7 @@ model Recipe {
 
 model RecipeLine {
   id               String        @id @default(uuid())
-  businessId       String        @map("restaurant_id")
+  businessId       String        @map("business_id")
   recipeId         String        @map("recipe_id")
   inventoryItemId  String        @map("inventory_item_id")
   /// As entered, in `unit`.
@@ -701,7 +701,7 @@ model RecipeLine {
 /// Stock-derived availability of a dish or option (auto-86, brief 6.6). Kept
 /// in step inside every movement's transaction.
 model CatalogStockState {
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   menuItemId     String   @default("") @map("menu_item_id")
   optionId       String   @default("") @map("option_id")
   portions       Decimal  @db.Decimal(12, 3)
@@ -717,7 +717,7 @@ model CatalogStockState {
 /// A stock count (inventory-brief 6.5): full, cycle or spot.
 model StockCount {
   id             String           @id @default(uuid())
-  businessId     String           @map("restaurant_id")
+  businessId     String           @map("business_id")
   /// Per-business counter, shown as "Count 12".
   number         Int
   /// full, cycle, spot
@@ -764,7 +764,7 @@ model StockCount {
 /// figures are frozen at post.
 model StockCountLine {
   id              String        @id @default(uuid())
-  businessId      String        @map("restaurant_id")
+  businessId      String        @map("business_id")
   countId         String        @map("count_id")
   inventoryItemId String        @map("inventory_item_id")
   /// Null = not counted (left out of the post, never zero; D20).
@@ -798,7 +798,7 @@ model StockCountLine {
 model StockTransaction {
   id              String        @id @default(uuid())
   inventoryItemId String        @map("inventory_item_id")
-  businessId      String        @map("restaurant_id")
+  businessId      String        @map("business_id")
   /// Legacy (add, remove, waste, adjust); `kind` is the ledger kind.
   type            String
   /// Legacy: |qtyBase|.
@@ -846,7 +846,7 @@ model StockTransaction {
 
 model Customer {
   id               String   @id @default(uuid())
-  businessId       String   @map("restaurant_id")
+  businessId       String   @map("business_id")
   name             String
   phone            String
   email            String?
@@ -907,7 +907,7 @@ model Customer {
 /// by the API at launch; the column stays generic.
 model CustomerConsent {
   id            String   @id @default(uuid())
-  businessId    String   @map("restaurant_id")
+  businessId    String   @map("business_id")
   customerId    String   @map("customer_id")
   /// email | sms | whatsapp
   channel       String
@@ -935,7 +935,7 @@ model CustomerConsent {
 /// anonymised, so they no longer identify anyone).
 model CustomerConsentEvent {
   id              String   @id @default(uuid())
-  businessId      String   @map("restaurant_id")
+  businessId      String   @map("business_id")
   customerId      String   @map("customer_id")
   channel         String
   purpose         String
@@ -963,7 +963,7 @@ model CustomerConsentEvent {
 /// only, never values.
 model CustomerMerge {
   id             String   @id @default(uuid())
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   survivorId     String   @map("survivor_id")
   mergedId       String   @map("merged_id")
   moved          Json
@@ -1051,7 +1051,7 @@ model EndCustomerAddress {
 /// tracked in CouponRedemption for the per-customer + total-cap checks.
 model Coupon {
   id                   String    @id @default(uuid())
-  businessId           String    @map("restaurant_id")
+  businessId           String    @map("business_id")
   code                 String
   description          String?
   discountType         String    @map("discount_type") // flat | percent | free_delivery
@@ -1086,7 +1086,7 @@ model Coupon {
 model CouponRedemption {
   id             String    @id @default(uuid())
   couponId       String    @map("coupon_id")
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   endCustomerId  String?   @map("end_customer_id")
   /// The per-business customer the order was for (POS per-customer limits).
   customerId     String?   @map("customer_id")
@@ -1130,7 +1130,7 @@ model CouponRedemption {
 /// every public aggregate.
 model MenuItemReview {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   menuItemId    String    @map("menu_item_id")
   endCustomerId String?   @map("end_customer_id")
   orderId       String    @map("order_id")
@@ -1164,7 +1164,7 @@ model MenuItemReview {
 /// `source` `tracker` | `account` | `backfill` (from `orders.feedback`).
 model BusinessReview {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   /// One of `orderId` (a visit from an order) or `reservationId` (CX11: a
   /// visit from an online booking), never both (SQL CHECK).
   orderId       String?   @unique @map("order_id")
@@ -1202,7 +1202,7 @@ model BusinessReview {
 /// the business's managers see it (never public, never the rider's score).
 model DeliveryFeedback {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   orderId    String   @unique @map("order_id")
   deliveryId String?  @unique @map("delivery_id")
   driverId   String?  @map("driver_id")
@@ -1234,7 +1234,7 @@ model GuestPushSubscription {
   addressHash   String   @map("address_hash")
   endCustomerId String?  @map("end_customer_id")
   orderId       String?  @map("order_id")
-  businessId    String?  @map("restaurant_id")
+  businessId    String?  @map("business_id")
   endpoint      String
   p256dh        String
   auth          String
@@ -1327,7 +1327,7 @@ model Order {
   /// sale). Tax summaries and sales reports bucket by
   /// `COALESCE(supplied_at, invoiced_at)`.
   suppliedAt              DateTime?               @map("supplied_at")
-  businessId              String                  @map("restaurant_id")
+  businessId              String                  @map("business_id")
   customerId              String?                 @map("customer_id")
   /// QA-6 P1-3: the guest account that placed it online (a signed-in
   /// customer session), whatever per-business `customer_id` it went to. The
@@ -1479,7 +1479,7 @@ model Order {
 /// phone number.
 model QrBlock {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   /// `device` | `phone`
   kind       String
   valueHash  String   @map("value_hash")
@@ -1500,12 +1500,12 @@ model QrBlock {
 /// bill or water. `open → acknowledged → resolved`; `cancelled` by the guest;
 /// `expired` after 15 min with nobody acknowledging (a missed call). One live
 /// (open/acknowledged) request per type per table: a partial unique index in
-/// the migration, which Prisma can't model. The foreign keys to `restaurants`
+/// the migration, which Prisma can't model. The foreign keys to `businesses`
 /// and `tables` are SQL-only too (no relation fields, so the shared models
 /// stay untouched; listed in schema-drift-allowlist.sql).
 model ServiceRequest {
   id               String    @id @default(uuid())
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   tableId          String    @map("table_id")
   /// `waiter` | `bill` | `water` (`SERVICE_REQUEST_TYPES` in @ocopus/domain).
   type             String
@@ -1539,7 +1539,7 @@ model ServiceRequest {
 /// failure, full payment or cancellation; a MANAGER+ clear is audited.
 model PendingGatewayAttempt {
   id               String    @id @default(uuid())
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   orderId          String    @unique @map("order_id")
   gateway          String // stripe | razorpay
   /// Stripe PaymentIntent id, or the Razorpay order id.
@@ -1565,7 +1565,7 @@ model PendingGatewayAttempt {
 model OrderItem {
   id         String   @id @default(cuid())
   orderId    String   @map("order_id")
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   menuItemId String?  @map("menu_item_id")
   name       String
   quantity   Int      @default(1)
@@ -1588,7 +1588,7 @@ model OrderItem {
 
 model Payment {
   id                   String    @id @default(uuid())
-  businessId           String    @map("restaurant_id")
+  businessId           String    @map("business_id")
   orderId              String    @map("order_id")
   orderNumber          String    @map("order_number")
   paymentNumber        String    @unique @map("payment_number")
@@ -1663,7 +1663,7 @@ model Payment {
 model Refund {
   id                      String    @id @default(uuid())
   paymentId               String    @map("payment_id")
-  businessId              String    @map("restaurant_id")
+  businessId              String    @map("business_id")
   amount                  Decimal   @db.Decimal(10, 2)
   reason                  String
   method                  String // original, cash, store_credit, etc.
@@ -1728,7 +1728,7 @@ model Refund {
 
 model Table {
   id              String          @id @default(uuid())
-  businessId      String          @map("restaurant_id")
+  businessId      String          @map("business_id")
   tableNumber     String          @map("table_number")
   displayName     String          @map("display_name")
   capacity        Int
@@ -1780,7 +1780,7 @@ model Table {
 /// layout units; the background is an uploaded photo/blueprint to trace over.
 model FloorArea {
   id                 String   @id @default(uuid())
-  businessId         String   @map("restaurant_id")
+  businessId         String   @map("business_id")
   name               String
   sortOrder          Int      @default(0) @map("sort_order")
   width              Int      @default(1200)
@@ -1811,7 +1811,7 @@ model FloorArea {
 /// (`FLOOR_FIXTURE_KINDS`). `color` is a semantic token key, never a hex.
 model FloorFixture {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   areaId     String   @map("area_id")
   kind       String
   x          Int
@@ -1835,7 +1835,7 @@ model FloorFixture {
 
 model CashDrawerSession {
   id             String    @id @default(uuid())
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   openedById     String    @map("opened_by_id")
   closedById     String?   @map("closed_by_id")
   status         String    @default("open")
@@ -1857,7 +1857,7 @@ model CashDrawerSession {
   closedBy User?    @relation("DrawerClosedBy", fields: [closedById], references: [id])
 
   // One open session per business (BE-FIN-02): a partial unique index on
-  // (restaurant_id) WHERE status = 'open', in SQL only (migration
+  // (business_id) WHERE status = 'open', in SQL only (migration
   // 20261011100000_cash_drawer_one_open), because Prisma can't express
   // partial indexes. A concurrent open hits P2002 -> 409 DRAWER_ALREADY_OPEN.
   @@index([businessId, status])
@@ -1869,7 +1869,7 @@ model CashDrawerSession {
 
 model StaffShift {
   id                 String    @id @default(uuid())
-  businessId         String    @map("restaurant_id")
+  businessId         String    @map("business_id")
   userId             String    @map("user_id")
   status             String    @default("active") // active | completed
   clockInAt          DateTime  @default(now()) @map("clock_in_at")
@@ -1895,7 +1895,7 @@ model StaffShift {
   user     User     @relation(fields: [userId], references: [id])
 
   // One open shift per member: a partial unique index on
-  // (restaurant_id, user_id) WHERE status = 'active', in SQL only
+  // (business_id, user_id) WHERE status = 'active', in SQL only
   // (migration 20261010100000_team_invitations_clock), because Prisma can't
   // express partial indexes. A concurrent clock-in hits P2002 (BE-TEAM-12).
   @@index([businessId, userId, status])
@@ -1905,7 +1905,7 @@ model StaffShift {
 
 model KitchenStation {
   id           String   @id @default(uuid())
-  businessId   String   @map("restaurant_id")
+  businessId   String   @map("business_id")
   name         String
   displayColor String   @default("#6366f1") @map("display_color")
   categoryIds  String[] @default([]) @map("category_ids")
@@ -1924,7 +1924,7 @@ model KitchenStation {
 model StaffFavorite {
   id         String   @id @default(uuid())
   userId     String   @map("user_id")
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   menuItemId String   @map("menu_item_id")
   createdAt  DateTime @default(now()) @map("created_at")
 
@@ -1937,7 +1937,7 @@ model StaffFavorite {
 
 model Reservation {
   id                 String    @id @default(uuid())
-  businessId         String    @map("restaurant_id")
+  businessId         String    @map("business_id")
   tableId            String?   @map("table_id")
   customerName       String    @map("customer_name")
   customerPhone      String?   @map("customer_phone")
@@ -2008,7 +2008,7 @@ model Reservation {
 /// double-bookings on.
 model Appointment {
   id                String  @id @default(uuid())
-  businessId        String  @map("restaurant_id")
+  businessId        String  @map("business_id")
   appointmentNumber String  @unique @map("appointment_number")
   customerId        String? @map("customer_id")
   /// BusinessUser performing the service. Nullable so an unassigned booking can
@@ -2018,7 +2018,7 @@ model Appointment {
   /// staff member to this appointment's restaurant -- verified against the live
   /// database, which accepts tenant A's appointment assigned to tenant B's
   /// staff. Enforcing it here would mean a composite FK onto
-  /// `(id, restaurant_id)`, which makes `businessId` part of two relations
+  /// `(id, business_id)`, which makes `businessId` part of two relations
   /// and costs real Prisma ergonomics on every write. **The service must
   /// validate that staffId belongs to businessId**, with a test -- the
   /// schedule module omits exactly this check on `businessUserId` and is a live
@@ -2106,7 +2106,7 @@ model Appointment {
 /// `BusinessUser`.
 model Resource {
   id         String  @id @default(uuid())
-  businessId String  @map("restaurant_id")
+  businessId String  @map("business_id")
   name       String
   /// chair | room | equipment | other -- for grouping in the UI.
   type       String  @default("chair")
@@ -2140,7 +2140,7 @@ model Resource {
 /// every period they have ever worked.
 model StaffCommission {
   id             String  @id @default(uuid())
-  businessId     String  @map("restaurant_id")
+  businessId     String  @map("business_id")
   businessUserId String  @map("business_user_id")
   orderId        String  @map("order_id")
   /// Present when the order came from the diary. Null for anything rung up at
@@ -2189,7 +2189,7 @@ model StaffCommission {
 
 model AnalyticsDaily {
   id                String   @id @default(uuid())
-  businessId        String   @map("restaurant_id")
+  businessId        String   @map("business_id")
   date              DateTime @db.Date
   salesSummary      Json     @map("sales_summary")
   paymentMethods    Json     @map("payment_methods")
@@ -2216,7 +2216,7 @@ model AnalyticsDaily {
 /// `salesFigures` definition. Money is unconstrained `numeric` so a day's sum
 /// never rounds before the period total does (parity to the paisa).
 model SalesDaily {
-  businessId        String   @map("restaurant_id")
+  businessId        String   @map("business_id")
   businessDay       DateTime @map("business_day") @db.Date
   currency          String
   orderSource       String   @map("order_source")
@@ -2246,7 +2246,7 @@ model SalesDaily {
 /// day's invoices, per currency, item key (`menuItemId`, or `name:<name>`)
 /// and stamped category. `lastName`/`lastAt` let a range pick the latest name.
 model SalesDailyItem {
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   businessDay DateTime @map("business_day") @db.Date
   currency    String
   itemKey     String   @map("item_key")
@@ -2269,7 +2269,7 @@ model SalesDailyItem {
 /// before today, computed after it closed, on the business's current zone,
 /// and has no pending `sales_daily_events`.
 model SalesDailyDay {
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   businessDay DateTime @map("business_day") @db.Date
   /// The business clock the day was computed on (a changed zone reads live).
   timeZone    String   @default("UTC") @map("time_zone")
@@ -2288,7 +2288,7 @@ model SalesDailyDay {
 /// recomputes each day after a 30 s quiet period and deletes what it saw.
 model SalesDailyEvent {
   id          BigInt   @id @default(autoincrement())
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   businessDay DateTime @map("business_day") @db.Date
   createdAt   DateTime @default(now()) @map("created_at")
 
@@ -2301,7 +2301,7 @@ model SalesDailyEvent {
 
 model ExpenseCategory {
   id          String    @id @default(uuid())
-  businessId  String    @map("restaurant_id")
+  businessId  String    @map("business_id")
   name        String
   description String?
   color       String
@@ -2319,7 +2319,7 @@ model ExpenseCategory {
 
 model Expense {
   id                 String          @id @default(uuid())
-  businessId         String          @map("restaurant_id")
+  businessId         String          @map("business_id")
   categoryId         String          @map("category_id")
   title              String
   description        String?
@@ -2377,7 +2377,7 @@ model Expense {
 
 model AuditLog {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   userId     String?  @map("user_id")
   action     String
   resource   String
@@ -2434,12 +2434,12 @@ model Session {
 /// registered desktop or mobile app install. `shared` devices are paired to
 /// one business by a MANAGER+; `personal` devices enrol on their owner's
 /// sign-in and belong to the user. Holds no PII. Never deleted: revoked.
-/// Tenant (`restaurant_id`) and owner (`user_id`) FKs are SQL-only (listed in
+/// Tenant (`business_id`) and owner (`user_id`) FKs are SQL-only (listed in
 /// prisma/schema-drift-allowlist.sql) so the shared models stay untouched.
 model Device {
   id              String    @id @default(uuid())
   /// The business a shared device is paired to; null for a personal device.
-  businessId      String?   @map("restaurant_id")
+  businessId      String?   @map("business_id")
   /// The owner of a personal device; null for a shared device.
   userId          String?   @map("user_id")
   /// `shared` | `personal` (`DEVICE_KINDS` in @ocopus/domain).
@@ -2496,12 +2496,12 @@ model Device {
 /// OFF-02b (offline-write-brief §6.2, §6.5): THAT a person set a device PIN on
 /// a shared device. Never the PIN or a hash of it (that stays on the device).
 /// Only people listed here appear in the device's offline grant. SQL-only FKs
-/// to users and restaurants (ON DELETE CASCADE).
+/// to users and businesses (ON DELETE CASCADE).
 model DevicePinUser {
   deviceId   String   @map("device_id")
   userId     String   @map("user_id")
   /// The device's business when the PIN was set (tenant scope).
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   setAt      DateTime @default(now()) @map("set_at")
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
@@ -2514,10 +2514,10 @@ model DevicePinUser {
 /// OFF-02b: every offline grant issued (`id` = the signed `jti`), with the
 /// exact signed claims, so replay (OFF-03a) can check a command's grantId and
 /// its caps. Display names, roles, caps and limits only. Kept 30 days past
-/// expiry. SQL-only FK to restaurants (ON DELETE CASCADE).
+/// expiry. SQL-only FK to businesses (ON DELETE CASCADE).
 model OfflineGrant {
   id         String   @id
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   deviceId   String   @map("device_id")
   /// The signed-in user whose request fetched it (not necessarily in `claims.staff`).
   issuedTo   String   @map("issued_to")
@@ -2540,9 +2540,9 @@ model OfflineGrant {
 /// once. Deferred and retried commands are not stored. `hash` / `prevHash`
 /// keep the device's chain; `capBucket` / `capAmount` count the per-device,
 /// per-grant caps (cash, discounts above 20 %). No payload is kept. SQL-only
-/// FKs to restaurants and devices (ON DELETE CASCADE). Pruned after 30 days.
+/// FKs to businesses and devices (ON DELETE CASCADE). Pruned after 30 days.
 model SyncCommand {
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   commandId   String   @map("command_id")
   deviceId    String   @map("device_id")
   seq         Int
@@ -2575,7 +2575,7 @@ model SyncCommand {
 /// `prevHash` that doesn't match). SQL-only FK to devices.
 model DeviceSyncState {
   deviceId      String    @id @map("device_id")
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   lastSeq       Int       @map("last_seq")
   lastHash      String    @map("last_hash")
   chainBrokenAt DateTime? @map("chain_broken_at")
@@ -2587,9 +2587,9 @@ model DeviceSyncState {
 
 /// OFF-03a (offline-write-brief §3.7): server failures (5xx) per command, so a
 /// poison command is reported `stuck` after 3 while the rest flow. Cleared
-/// when the command finally applies. SQL-only FK to restaurants.
+/// when the command finally applies. SQL-only FK to businesses.
 model SyncCommandFailure {
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   commandId  String   @map("command_id")
   deviceId   String   @map("device_id")
   kind       String
@@ -2606,7 +2606,7 @@ model SyncCommandFailure {
 model DevicePairingCode {
   id         String    @id @default(uuid())
   codeHash   String    @unique @map("code_hash")
-  businessId String    @map("restaurant_id")
+  businessId String    @map("business_id")
   createdBy  String    @map("created_by")
   /// The mode the device opens as (`DEVICE_MODES`).
   mode       String
@@ -2687,7 +2687,7 @@ model PlatformSetting {
 
 model InvoiceCounter {
   id            String   @id @default(uuid())
-  businessId    String   @map("restaurant_id")
+  businessId    String   @map("business_id")
   financialYear String   @map("financial_year")
   lastNumber    Int      @default(0) @map("last_number")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -2704,7 +2704,7 @@ model InvoiceCounter {
 /// and gap-free (a rolled-back refund rolls the counter back too). Separate
 /// from `invoice_counters`: notes are their own series (CGST Rule 53).
 model GstNoteCounter {
-  businessId    String   @map("restaurant_id")
+  businessId    String   @map("business_id")
   financialYear String   @map("financial_year")
   kind          String
   lastNumber    Int      @default(0) @map("last_number")
@@ -2719,7 +2719,7 @@ model GstNoteCounter {
 /// Bumped inside each order-create transaction (INSERT … ON CONFLICT …
 /// RETURNING), so two orders can never get the same number.
 model OrderDayCounter {
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   day        String // YYYY-MM-DD in the business timezone
   lastNumber Int      @default(0) @map("last_number")
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
@@ -2734,7 +2734,7 @@ model OrderDayCounter {
 model LoyaltyAccount {
   id             String    @id @default(uuid())
   customerId     String    @unique @map("customer_id")
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   points         Int       @default(0)
   lifetimePoints Int       @default(0) @map("lifetime_points")
   /// Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.
@@ -2759,7 +2759,7 @@ model LoyaltyTransaction {
   id               String    @id @default(uuid())
   loyaltyAccountId String    @map("loyalty_account_id")
   /// Backfilled from the account (customers-brief §6.5).
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   /// earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
   /// merge_out | erase
   type             String
@@ -2793,7 +2793,7 @@ model LoyaltyTransaction {
 
 model LoyaltyTier {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   name       String // Bronze, Silver, Gold, Platinum
   minPoints  Int      @map("min_points")
   multiplier Decimal  @default(1) @db.Decimal(4, 2) // points multiplier, 0.01–10
@@ -2812,7 +2812,7 @@ model LoyaltyTier {
 
 model LoyaltyReferral {
   id                 String    @id @default(uuid())
-  businessId         String    @map("restaurant_id")
+  businessId         String    @map("business_id")
   referrerId         String    @map("referrer_id")
   referredCustomerId String?   @map("referred_customer_id")
   referralCode       String    @unique @map("referral_code")
@@ -2833,7 +2833,7 @@ model LoyaltyReferral {
 
 model LoyaltyPromotion {
   id          String   @id @default(uuid())
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   name        String
   type        String // bonus_points, multiplier, free_item
   conditions  Json? // {"minOrderAmount": 500}
@@ -3007,7 +3007,7 @@ model Subscription {
   id            String @id @default(uuid())
   /// The business this row bills (per-business billing, platform-admin brief
   /// §3.1). NOT NULL since 20261024100000_business_billing_not_null.
-  businessId    String @map("restaurant_id")
+  businessId    String @map("business_id")
   /// The payer: the owner at checkout. The Dodo customer is per payer.
   billingUserId String @map("billing_user_id")
   planId        String @map("plan_id")
@@ -3110,7 +3110,7 @@ model UsageRecord {
   id             String  @id @default(uuid())
   /// Legacy: the subscription the row was first counted under. Not a key.
   subscriptionId String? @map("subscription_id")
-  businessId     String  @map("restaurant_id")
+  businessId     String  @map("business_id")
 
   // Period: [periodStart, periodEnd), the IST calendar month.
   periodStart DateTime @map("period_start")
@@ -3133,7 +3133,7 @@ model UsageRecord {
 /// from trialling again on another account.
 model TrialGrant {
   ownerUserId String    @id @map("owner_user_id")
-  businessId  String?   @map("restaurant_id")
+  businessId  String?   @map("business_id")
   planId      String    @map("plan_id")
   startedAt   DateTime  @map("started_at")
   endsAt      DateTime  @map("ends_at")
@@ -3160,7 +3160,7 @@ model TrialGrant {
 /// One row per (business, slug, source): granting again revives the row.
 model BusinessFeatureGrant {
   id         String    @id @default(uuid())
-  businessId String    @map("restaurant_id")
+  businessId String    @map("business_id")
   /// A registry slug, or `tier:STARTER|GROWTH|PRO|ENTERPRISE`.
   slug       String
   /// `grandfather` | `comp` | `addon` (`FEATURE_GRANT_SOURCES`).
@@ -3191,7 +3191,7 @@ model BusinessFeatureGrant {
 model SubscriptionPayment {
   id               String    @id @default(uuid())
   dodoPaymentId    String    @unique @map("dodo_payment_id")
-  businessId       String?   @map("restaurant_id")
+  businessId       String?   @map("business_id")
   subscriptionId   String?   @map("subscription_id")
   /// succeeded | failed
   status           String
@@ -3241,7 +3241,7 @@ model SubscriptionRefund {
   dodoRefundId  String   @unique @map("dodo_refund_id")
   dodoPaymentId String   @map("dodo_payment_id")
   paymentId     String?  @map("payment_id")
-  businessId    String?  @map("restaurant_id")
+  businessId    String?  @map("business_id")
   amountPaise   Int      @map("amount_paise")
   currency      String   @default("INR")
   refundedAt    DateTime @map("refunded_at")
@@ -3277,7 +3277,7 @@ model PlatformInvoice {
   /// `2026-27`, the IST financial year of `issuedAt`.
   financialYear      String    @map("financial_year")
   originalInvoiceId  String?   @map("original_invoice_id")
-  businessId         String    @map("restaurant_id")
+  businessId         String    @map("business_id")
   subscriptionId     String?   @map("subscription_id")
   paymentId          String?   @map("payment_id")
   refundId           String?   @map("refund_id")
@@ -3354,7 +3354,7 @@ model PlatformInvoiceCounter {
 /// monthly-normalised recurring amount.
 model SubscriptionMrrEvent {
   id             String   @id @default(uuid())
-  businessId     String?  @map("restaurant_id")
+  businessId     String?  @map("business_id")
   subscriptionId String?  @map("subscription_id")
   /// new | expansion | contraction | churn | reactivation
   kind           String
@@ -3384,7 +3384,7 @@ model PlatformAuditLog {
   action                 String
   targetType             String   @map("target_type")
   targetId               String?  @map("target_id")
-  businessId             String?  @map("restaurant_id")
+  businessId             String?  @map("business_id")
   reason                 String?
   before                 Json?
   after                  Json?
@@ -3413,7 +3413,7 @@ model PlatformAuditLog {
 model BillingDrift {
   id                 String    @id @default(uuid())
   subscriptionId     String?   @map("subscription_id")
-  businessId         String?   @map("restaurant_id")
+  businessId         String?   @map("business_id")
   dodoSubscriptionId String?   @map("dodo_subscription_id")
   /// status | plan | amount | cancel_at_period_end | period_end |
   /// scheduled_change | ledger_mrr | missing_at_dodo
@@ -3441,7 +3441,7 @@ model NoticeDelivery {
   id         String   @id @default(uuid())
   noticeKey  String   @map("notice_key")
   userId     String   @map("user_id")
-  businessId String?  @map("restaurant_id")
+  businessId String?  @map("business_id")
   /// sent | suppressed | failed
   status     String
   error      String?
@@ -3473,7 +3473,7 @@ model WebhookEvent {
   /// The gateway's subscription id for any provider (Razorpay `sub_…`;
   /// Dodo rows are backfilled). `dodo_subscription_id` stays one release.
   gatewaySubscriptionId String?   @map("gateway_subscription_id")
-  businessId            String?   @map("restaurant_id")
+  businessId            String?   @map("business_id")
   nextAttemptAt         DateTime? @map("next_attempt_at")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -3603,7 +3603,7 @@ model ApiKey {
   keyPrefix      String    @map("key_prefix")
   keyHash        String    @unique @map("key_hash")
   userId         String    @map("user_id")
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   permissions    String[]  @default([])
   scopes         String[]  @default([])
   lastUsedAt     DateTime? @map("last_used_at")
@@ -3694,7 +3694,7 @@ model AiModel {
 /// on both.
 model AgentSession {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   userId        String    @map("user_id")
   /// Null until auto-titled from the first exchange.
   title         String?
@@ -3779,7 +3779,7 @@ model AgentToolCall {
   /// row stays as the audit record, without its payload.
   messageId  String? @map("message_id")
   sessionId  String? @map("session_id")
-  businessId String  @map("restaurant_id")
+  businessId String  @map("business_id")
   /// The AI SDK's call id, unique within a session's run.
   toolCallId String  @map("tool_call_id")
   toolName   String  @map("tool_name")
@@ -3844,7 +3844,7 @@ model AgentFeedback {
 /// is about what one business's data does.
 model AgentConsent {
   id             String   @id @default(uuid())
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   userId         String   @map("user_id")
   /// `ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`.
   version        String
@@ -3868,7 +3868,7 @@ model AgentConsent {
 /// growing table on the hot path of every send.
 model AgentUsageDaily {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   userId     String   @map("user_id")
   /// Business-local calendar day, not UTC — quotas reset on the operator's
   /// midnight, and the business timezone is on Business.
@@ -3900,7 +3900,7 @@ model AgentUsageDaily {
 /// the first provider call). -1 `planLimit` = unlimited.
 model AiAllowancePeriod {
   id          String    @id @default(uuid())
-  businessId  String    @map("restaurant_id")
+  businessId  String    @map("business_id")
   /// `YYYY-MM` (business-local calendar month) or `trial:<subscriptionId>`.
   periodKey   String    @map("period_key")
   periodStart DateTime  @map("period_start")
@@ -3926,7 +3926,7 @@ model AiAllowancePeriod {
 /// `AiAllowancePeriod` is the running total the hot path reads.
 model AiAllowanceLedger {
   id          String   @id @default(uuid())
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   periodKey   String   @map("period_key")
   /// grant | consume | release
   kind        String
@@ -3950,7 +3950,7 @@ model AiAllowanceLedger {
 model DeviceToken {
   id         String   @id @default(uuid())
   userId     String   @map("user_id")
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   /// Legacy FCM token, field-encrypted (compliance PR-2); `tokenHash`
   /// (SHA-256) is the lookup key. No client registers here any more
   /// (PUSH-01′ moved push to `push_subscriptions`).
@@ -4023,7 +4023,7 @@ model PushSubscription {
 /// missing key means the role default.
 model PushSubscriptionBusiness {
   subscriptionId String   @map("subscription_id")
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   enabled        Boolean  @default(true)
   events         Json     @default("{}")
   /// "22:00" in the business timezone; null = off (paired with quietEnd).
@@ -4041,7 +4041,7 @@ model PushSubscriptionBusiness {
 
 model NotificationLog {
   id          String    @id @default(uuid())
-  businessId  String    @map("restaurant_id")
+  businessId  String    @map("business_id")
   recipientId String?   @map("recipient_id")
   type        String // sms, push, email
   channel     String // twilio, firebase, resend
@@ -4071,7 +4071,7 @@ model NotificationLog {
 /// The member's role is re-checked every time a summary is sent.
 model NotificationRecipient {
   id                  String    @id @default(uuid())
-  businessId          String    @map("restaurant_id")
+  businessId          String    @map("business_id")
   /// The member it belongs to; their role is checked at send time.
   userId              String    @map("user_id")
   /// whatsapp | email
@@ -4119,7 +4119,7 @@ model NotificationRecipient {
 /// scheduled slot.
 model DailySummaryDelivery {
   id                String    @id @default(uuid())
-  businessId        String    @map("restaurant_id")
+  businessId        String    @map("business_id")
   recipientId       String    @map("recipient_id")
   businessDay       DateTime  @map("business_day") @db.Date
   /// scheduled | test
@@ -4148,7 +4148,7 @@ model DailySummaryDelivery {
 
 model ReceiptDelivery {
   id         String    @id @default(uuid())
-  businessId String    @map("restaurant_id")
+  businessId String    @map("business_id")
   orderId    String    @map("order_id")
   paymentId  String?   @map("payment_id")
   channel    String // email, whatsapp
@@ -4171,7 +4171,7 @@ model ReceiptDelivery {
 
 model ShiftTemplate {
   id           String   @id @default(uuid())
-  businessId   String   @map("restaurant_id")
+  businessId   String   @map("business_id")
   name         String
   startTime    String   @map("start_time")
   endTime      String   @map("end_time")
@@ -4189,7 +4189,7 @@ model ShiftTemplate {
 
 model Shift {
   id             String   @id @default(uuid())
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   businessUserId String   @map("business_user_id")
   templateId     String?  @map("template_id")
   date           DateTime @db.Date
@@ -4215,7 +4215,7 @@ model Shift {
 
 model LeaveRequest {
   id             String    @id @default(uuid())
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   businessUserId String    @map("business_user_id")
   type           String
   startDate      DateTime  @map("start_date") @db.Date
@@ -4237,7 +4237,7 @@ model LeaveRequest {
 
 model OvertimeLog {
   id             String   @id @default(uuid())
-  businessId     String   @map("restaurant_id")
+  businessId     String   @map("business_id")
   businessUserId String   @map("business_user_id")
   shiftId        String   @unique @map("shift_id")
   extraMinutes   Int      @map("extra_minutes")
@@ -4259,7 +4259,7 @@ model OvertimeLog {
 
 model WaitlistEntry {
   id                   String    @id @default(uuid())
-  businessId           String    @map("restaurant_id")
+  businessId           String    @map("business_id")
   customerName         String    @map("customer_name")
   /// Field-encrypted (compliance PR-2); `phoneIndex` is its blind index.
   customerPhone        String?   @map("customer_phone")
@@ -4293,7 +4293,7 @@ model WaitlistEntry {
 
 model DeliveryDriver {
   id          String   @id @default(uuid())
-  businessId  String   @map("restaurant_id")
+  businessId  String   @map("business_id")
   name        String
   phone       String
   vehicleType String?  @map("vehicle_type")
@@ -4312,7 +4312,7 @@ model DeliveryDriver {
 
 model DeliveryZone {
   id               String   @id @default(uuid())
-  businessId       String   @map("restaurant_id")
+  businessId       String   @map("business_id")
   name             String
   polygon          Json
   deliveryFee      Decimal  @map("delivery_fee") @db.Decimal(10, 2)
@@ -4336,7 +4336,7 @@ model DeliveryZone {
 /// `band_id`).
 model DeliveryBand {
   id           String   @id @default(uuid())
-  businessId   String   @map("restaurant_id")
+  businessId   String   @map("business_id")
   maxKm        Decimal  @map("max_km") @db.Decimal(5, 2)
   fee          Decimal  @default(0) @db.Decimal(10, 2)
   minOrder     Decimal  @default(0) @map("min_order") @db.Decimal(10, 2)
@@ -4355,7 +4355,7 @@ model DeliveryBand {
 
 model Delivery {
   id                  String    @id @default(uuid())
-  businessId          String    @map("restaurant_id")
+  businessId          String    @map("business_id")
   // One delivery per order (BE-14): created `pending` with the order
   // (BE-DLV-01); assigning a driver updates that row.
   orderId             String    @unique @map("order_id")
@@ -4420,7 +4420,7 @@ model Delivery {
 
 model PurchaseOrder {
   id             String    @id @default(uuid())
-  businessId     String    @map("restaurant_id")
+  businessId     String    @map("business_id")
   /// Null for an auto-reorder draft with no default supplier (Q22).
   supplierId     String?   @map("supplier_id")
   /// manual, auto_reorder
@@ -4462,7 +4462,7 @@ model PurchaseOrder {
 model PurchaseOrderItem {
   id               String    @id @default(uuid())
   /// Tenant of the line; composite FK to the item (BE-INV-02).
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   purchaseOrderId  String    @map("purchase_order_id")
   inventoryItemId  String    @map("inventory_item_id")
   /// In `unit` (the purchase unit: 4 bags).
@@ -4497,7 +4497,7 @@ model PurchaseOrderItem {
 /// One receive of a PO (BE-INV-01), keyed by the client's idempotency key.
 model PurchaseReceipt {
   id              String                @id @default(uuid())
-  businessId      String                @map("restaurant_id")
+  businessId      String                @map("business_id")
   purchaseOrderId String                @map("purchase_order_id")
   idempotencyKey  String?               @map("idempotency_key")
   requestHash     String?               @map("request_hash")
@@ -4516,7 +4516,7 @@ model PurchaseReceipt {
 /// One line of one receive, with its tolerance verdict (BE-INV-14).
 model PurchaseReceiptLine {
   id                  String            @id @default(uuid())
-  businessId          String            @map("restaurant_id")
+  businessId          String            @map("business_id")
   receiptId           String            @map("receipt_id")
   purchaseOrderItemId String            @map("purchase_order_item_id")
   inventoryItemId     String            @map("inventory_item_id")
@@ -4548,7 +4548,7 @@ model PurchaseReceiptLine {
 /// A supplier (BE-21). Contacts are business data, stored in plaintext.
 model Supplier {
   id            String   @id @default(uuid())
-  businessId    String   @map("restaurant_id")
+  businessId    String   @map("business_id")
   name          String
   /// Trimmed, whitespace collapsed, lower-cased: unique per business.
   nameKey       String   @map("name_key")
@@ -4580,7 +4580,7 @@ model Supplier {
 /// One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.
 model ProductionBatch {
   id               String        @id @default(uuid())
-  businessId       String        @map("restaurant_id")
+  businessId       String        @map("business_id")
   prepItemId       String        @map("prep_item_id")
   recipeId         String        @map("recipe_id")
   recipeVersion    Int           @map("recipe_version")
@@ -4606,7 +4606,7 @@ model ProductionBatch {
 
 model AutoReorderRule {
   id              String  @id @default(uuid())
-  businessId      String  @map("restaurant_id")
+  businessId      String  @map("business_id")
   inventoryItemId String  @map("inventory_item_id")
   reorderPoint    Decimal @map("reorder_point") @db.Decimal(10, 3)
   reorderQuantity Decimal @map("reorder_quantity") @db.Decimal(10, 3)
@@ -4626,7 +4626,7 @@ model AutoReorderRule {
 
 model AccountingExport {
   id            String    @id @default(uuid())
-  businessId    String    @map("restaurant_id")
+  businessId    String    @map("business_id")
   provider      String // quickbooks, tally, xero, zoho, generic
   format        String // csv, iif, xml, json
   startDate     DateTime  @map("start_date") @db.Date
@@ -4651,7 +4651,7 @@ model AccountingExport {
 
 model CustomerSegment {
   id                  String    @id @default(uuid())
-  businessId          String    @map("restaurant_id")
+  businessId          String    @map("business_id")
   name                String
   /// Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}
   rules               Json
@@ -4673,7 +4673,7 @@ model CustomerSegment {
 /// A marketing campaign (customers-brief §6.7). Email only at launch.
 model Campaign {
   id               String    @id @default(uuid())
-  businessId       String    @map("restaurant_id")
+  businessId       String    @map("business_id")
   segmentId        String?   @map("segment_id")
   /// all | segment. A `segment` campaign whose segment was deleted can't send.
   audience         String    @default("all")
@@ -4720,7 +4720,7 @@ model Campaign {
 /// and every retry deliver at most once (BE-CUS-07). No contact details here.
 model CampaignRecipient {
   id                String    @id @default(uuid())
-  businessId        String    @map("restaurant_id")
+  businessId        String    @map("business_id")
   campaignId        String    @map("campaign_id")
   customerId        String    @map("customer_id")
   channel           String    @default("email")
@@ -4748,7 +4748,7 @@ model CampaignRecipient {
 /// Emails sent per business per business-timezone day, for the daily cap
 /// (D14). Incremented in the transaction that claims a recipient.
 model MarketingSendCounter {
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   day        DateTime @db.Date
   channel    String
   sent       Int      @default(0)
@@ -4762,7 +4762,7 @@ model MarketingSendCounter {
 
 model SavedReport {
   id         String   @id @default(uuid())
-  businessId String   @map("restaurant_id")
+  businessId String   @map("business_id")
   name       String
   config     Json // {dimensions, metrics, filters, groupBy, sortBy}
   isShared   Boolean  @default(false) @map("is_shared")
@@ -4778,7 +4778,7 @@ model SavedReport {
 
 model SalesForecast {
   id               String   @id @default(uuid())
-  businessId       String   @map("restaurant_id")
+  businessId       String   @map("business_id")
   date             DateTime @db.Date
   predictedRevenue Decimal  @map("predicted_revenue") @db.Decimal(12, 2)
   predictedOrders  Int      @map("predicted_orders")
@@ -4861,7 +4861,7 @@ model SecurityIncident {
 model SecurityIncidentNotice {
   id         String           @id @default(uuid())
   incidentId String           @map("incident_id")
-  businessId String           @map("restaurant_id")
+  businessId String           @map("business_id")
   userId     String?          @map("user_id")
   kind       String           @default("tenant_owner")
   /// sent | suppressed (MAIL_DELIVERY=off or a drill) | failed | no_recipient
@@ -4890,7 +4890,7 @@ model DataSubjectRequest {
   /// users.id, end_customers.id or customers.id (by subject_kind); null for an unidentified requester.
   subjectId   String?               @map("subject_id")
   /// The restaurant answering as fiduciary (guest requests); null when Luna answers.
-  businessId  String?               @map("restaurant_id")
+  businessId  String?               @map("business_id")
   /// access | correction | erasure | grievance | nomination
   kind        String
   /// self_service | web_form | email | phone | in_person | admin
@@ -4934,7 +4934,7 @@ model PrivacyRequestIntake {
   emailIndex        String             @map("email_index")
   nameEnc           String?            @map("name_enc")
   messageEnc        String?            @map("message_enc")
-  /// The restaurant the person named, as typed (sealed); resolved into restaurant_id when it matches.
+  /// The restaurant the person named, as typed (sealed); resolved into business_id when it matches.
   restaurantHintEnc String?            @map("restaurant_hint_enc")
   /// HMAC of the 6-digit code; null once verified.
   codeHash          String?            @map("code_hash")

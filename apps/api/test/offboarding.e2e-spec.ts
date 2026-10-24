@@ -5,7 +5,7 @@
 // a shared till with an offline grant and PIN, recipients, an invitation, an
 // API key and assistant data is closed. Inside the closing period nothing
 // happens; after it the offboarding sweep runs. Then a scanner reads every
-// row of that business in every table with a `restaurant_id` (plus its own
+// row of that business in every table with a `business_id` (plus its own
 // row) and proves:
 //
 //   - no plaintext guest phone or email anywhere;
@@ -374,25 +374,25 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     await prisma.$disconnect();
   });
 
-  /** Every row of the business, as JSON text, from every table with restaurant_id. */
+  /** Every row of the business, as JSON text, from every table with business_id. */
   async function businessRows(
     id: string,
   ): Promise<{ table: string; json: string }[]> {
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND column_name = 'restaurant_id'
+      WHERE table_schema = 'public' AND column_name = 'business_id'
         AND table_name NOT IN ('audit_logs', 'platform_audit_logs')`;
     const out: { table: string; json: string }[] = [];
     for (const { table_name } of tables) {
       const rows = await prisma.$queryRawUnsafe<{ j: string }[]>(
-        `SELECT row_to_json(t)::text AS j FROM "${table_name.replace(/"/g, '')}" t WHERE t."restaurant_id" = $1`,
+        `SELECT row_to_json(t)::text AS j FROM "${table_name.replace(/"/g, '')}" t WHERE t."business_id" = $1`,
         id,
       );
       for (const r of rows) out.push({ table: table_name, json: r.j });
     }
     const self = await prisma.$queryRaw<{ j: string }[]>`
-      SELECT row_to_json(r)::text AS j FROM "restaurants" r WHERE r."id" = ${id}`;
-    out.push({ table: 'restaurants', json: self[0].j });
+      SELECT row_to_json(r)::text AS j FROM "businesses" r WHERE r."id" = ${id}`;
+    out.push({ table: 'businesses', json: self[0].j });
     return out;
   }
 

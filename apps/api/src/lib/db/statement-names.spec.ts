@@ -24,7 +24,7 @@ describe('createStatementNameGenerator', () => {
   it('names data statements (incl. CTEs and parenthesised selects)', () => {
     const gen = createStatementNameGenerator();
     const sqls = [
-      'SELECT "id" FROM "orders" WHERE "restaurant_id" = $1',
+      'SELECT "id" FROM "orders" WHERE "business_id" = $1',
       '  insert into "change_log" values ($1)',
       'UPDATE "outbox_events" SET "processed" = true WHERE "id" = $1',
       'DELETE FROM "x" WHERE "id" = $1',

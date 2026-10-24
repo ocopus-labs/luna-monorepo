@@ -379,7 +379,7 @@ test('admin: "Reset guest page branding" is super admin only, needs a reason cod
       after: { reasonCode: string; clearedKeys: string[] };
       actor_user_id: string;
     }>(
-      'select action, reason, after, actor_user_id from platform_audit_logs where restaurant_id = $1 and action = $2',
+      'select action, reason, after, actor_user_id from platform_audit_logs where business_id = $1 and action = $2',
       [themed.host.business.id, 'admin.storefront.reset'],
     ),
   );

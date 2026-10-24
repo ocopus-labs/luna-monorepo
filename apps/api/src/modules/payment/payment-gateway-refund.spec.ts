@@ -1185,13 +1185,13 @@ describe('invoice numbers are per business (phase C)', () => {
     expect(
       isConflict({
         code: 'P2002',
-        meta: { target: ['restaurant_id', 'idempotency_key'] },
+        meta: { target: ['business_id', 'idempotency_key'] },
       }),
     ).toBe(true);
     expect(
       isConflict({
         code: 'P2002',
-        meta: { target: ['restaurant_id', 'invoice_number'] },
+        meta: { target: ['business_id', 'invoice_number'] },
       }),
     ).toBe(false);
     expect(isConflict({ code: 'P2025' })).toBe(false);

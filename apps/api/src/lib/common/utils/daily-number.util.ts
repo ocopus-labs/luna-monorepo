@@ -9,7 +9,7 @@ import { formatDateOnlyInTz, isValidTimeZone } from './date.util';
  * and day is bumped with one `INSERT … ON CONFLICT … DO UPDATE … RETURNING`,
  * which takes the row lock until the transaction ends: concurrent creates for
  * the same business wait their turn, and a rolled-back create gives its
- * number back. `(restaurant_id, business_day, daily_number)` is also unique on
+ * number back. `(business_id, business_day, daily_number)` is also unique on
  * `orders` as a backstop.
  */
 export interface DailyNumber {
@@ -45,9 +45,9 @@ export async function assignDailyNumber(
   const tz = timezone && isValidTimeZone(timezone) ? timezone : 'UTC';
   const businessDay = formatDateOnlyInTz(now, tz);
   const rows = await tx.$queryRawUnsafe<Array<{ last_number: number }>>(
-    `INSERT INTO "order_day_counters" ("restaurant_id", "day", "last_number", "updated_at")
+    `INSERT INTO "order_day_counters" ("business_id", "day", "last_number", "updated_at")
      VALUES ($1, $2, 1, CURRENT_TIMESTAMP)
-     ON CONFLICT ("restaurant_id", "day")
+     ON CONFLICT ("business_id", "day")
      DO UPDATE SET "last_number" = "order_day_counters"."last_number" + 1, "updated_at" = CURRENT_TIMESTAMP
      RETURNING "last_number"`,
     businessId,

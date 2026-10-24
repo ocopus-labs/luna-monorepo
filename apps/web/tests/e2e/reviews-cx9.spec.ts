@@ -166,7 +166,7 @@ test.beforeAll(async () => {
   await consent(call);
   await db((c) =>
     c.query(
-      `insert into business_users (id, restaurant_id, user_id, role, status, updated_at)
+      `insert into business_users (id, business_id, user_id, role, status, updated_at)
        select $1, $2, id, 'staff', 'active', now() from users where email = $3`,
       [randomUUID(), seed.host.business.id, user.email],
     ),
@@ -262,7 +262,7 @@ test('public reviews: the page, the home rating line, liked % on the menu and th
   // A third dish rating (a signed-in star review) so "liked %" can show (3+).
   await db((c) =>
     c.query(
-      `insert into menu_item_reviews (id, restaurant_id, menu_item_id, order_id, rating, kind, updated_at)
+      `insert into menu_item_reviews (id, business_id, menu_item_id, order_id, rating, kind, updated_at)
        values ($1, $2, $3, $4, 5, 'stars', now())`,
       [randomUUID(), seed.host.business.id, seed.items.paneer, mine.orderId],
     ),
@@ -331,13 +331,13 @@ test('a delivery order adds the private delivery step; staff see it per rider, w
   const driverId = randomUUID();
   await db(async (c) => {
     await c.query(
-      `insert into delivery_drivers (id, restaurant_id, name, phone, status, is_active, updated_at)
+      `insert into delivery_drivers (id, business_id, name, phone, status, is_active, updated_at)
        values ($1, $2, 'Ravi Kumar', '9876500011', 'offline', true, now())`,
       [driverId, seed.host.business.id],
     );
     await c.query("update orders set order_type = 'delivery', status = 'completed', payment_status = 'paid' where id = $1", [o.orderId]);
     await c.query(
-      `insert into deliveries (id, restaurant_id, order_id, driver_id, status, customer_address, customer_phone, delivery_fee, tracking_token, updated_at)
+      `insert into deliveries (id, business_id, order_id, driver_id, status, customer_address, customer_phone, delivery_fee, tracking_token, updated_at)
        values ($1, $2, $3, $4, 'delivered', 'test', 'test', 30, $5, now())`,
       [randomUUID(), seed.host.business.id, o.orderId, driverId, randomUUID().replace(/-/g, '')],
     );

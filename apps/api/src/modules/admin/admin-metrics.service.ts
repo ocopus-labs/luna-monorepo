@@ -308,7 +308,7 @@ export class AdminMetricsService {
       SCOPE_CHUNK,
     )) {
       const rows = await this.raw.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-        SELECT COUNT(DISTINCT o.restaurant_id)::int AS n
+        SELECT COUNT(DISTINCT o.business_id)::int AS n
           FROM orders o
          WHERE ${invoiceWindowSql(ids, w)}`);
       n += Number(rows[0]?.n ?? 0);
@@ -832,7 +832,7 @@ export class AdminMetricsService {
         >(Prisma.sql`
         SELECT COUNT(*) FILTER (WHERE o.status <> 'cancelled')::int AS placed,
                COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled,
-               COUNT(DISTINCT o.restaurant_id) FILTER (WHERE o.status <> 'cancelled')::int AS businesses
+               COUNT(DISTINCT o.business_id) FILTER (WHERE o.status <> 'cancelled')::int AS businesses
           FROM orders o
          WHERE o.deleted_at IS NULL AND o.created_at >= ${day.start} AND o.created_at < ${day.end}`),
         this.raw.$queryRaw<Array<{ h: string; n: number }>>(Prisma.sql`

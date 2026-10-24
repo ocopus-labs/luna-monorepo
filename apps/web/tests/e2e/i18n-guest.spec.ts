@@ -308,7 +308,7 @@ test('a QR order end to end in Marathi: item, options, cart, checkout, tracker, 
   await db.connect();
   try {
     const row = await db.query<{ locale: string | null }>(
-      `select customer_info->>'locale' as locale from orders where id = $1 and restaurant_id = $2`,
+      `select customer_info->>'locale' as locale from orders where id = $1 and business_id = $2`,
       [tracked.order.id, seed.host.business.id],
     );
     expect(row.rows[0]?.locale).toBe('mr');

@@ -84,7 +84,7 @@ export async function recordChainVerdict(
   if (p.deviceWide) {
     await db.$executeRaw`
       INSERT INTO "device_sync_state"
-        ("device_id", "restaurant_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
+        ("device_id", "business_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
       VALUES (
         ${p.deviceId}, ${p.businessId}, ${p.seq}, ${p.hash},
         CASE WHEN ${p.broken} THEN CURRENT_TIMESTAMP ELSE NULL END,
@@ -93,8 +93,8 @@ export async function recordChainVerdict(
       ON CONFLICT ("device_id") DO UPDATE SET
         "last_hash" = CASE WHEN EXCLUDED."last_seq" > "device_sync_state"."last_seq"
                            THEN EXCLUDED."last_hash" ELSE "device_sync_state"."last_hash" END,
-        "restaurant_id" = CASE WHEN EXCLUDED."last_seq" > "device_sync_state"."last_seq"
-                           THEN EXCLUDED."restaurant_id" ELSE "device_sync_state"."restaurant_id" END,
+        "business_id" = CASE WHEN EXCLUDED."last_seq" > "device_sync_state"."last_seq"
+                           THEN EXCLUDED."business_id" ELSE "device_sync_state"."business_id" END,
         "last_seq" = GREATEST("device_sync_state"."last_seq", EXCLUDED."last_seq"),
         "chain_broken_at" = COALESCE("device_sync_state"."chain_broken_at", EXCLUDED."chain_broken_at"),
         "updated_at" = CURRENT_TIMESTAMP
@@ -103,7 +103,7 @@ export async function recordChainVerdict(
   }
   await db.$executeRaw`
     INSERT INTO "device_sync_state"
-      ("device_id", "restaurant_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
+      ("device_id", "business_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
     VALUES (
       ${p.deviceId}, ${p.businessId}, ${p.seq}, ${p.hash},
       CASE WHEN ${p.broken} THEN CURRENT_TIMESTAMP ELSE NULL END,
@@ -115,6 +115,6 @@ export async function recordChainVerdict(
       "last_seq" = GREATEST("device_sync_state"."last_seq", EXCLUDED."last_seq"),
       "chain_broken_at" = COALESCE("device_sync_state"."chain_broken_at", EXCLUDED."chain_broken_at"),
       "updated_at" = CURRENT_TIMESTAMP
-    WHERE "device_sync_state"."restaurant_id" = ${p.businessId}
+    WHERE "device_sync_state"."business_id" = ${p.businessId}
   `;
 }

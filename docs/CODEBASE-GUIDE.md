@@ -80,7 +80,7 @@ hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`
 (+ `FeatureAccessGuard`). For business-scoped routes:
-- Every Prisma query **must** filter by `businessId` (tenant isolation; column `restaurant_id` until FND-1b). There is also a
+- Every Prisma query **must** filter by `businessId` (tenant isolation; column `business_id`, table `businesses` since FND-1b, so raw SQL says `business_id` too). There is also a
   defense-in-depth Prisma extension, but the explicit filter is required.
 - **Wire name: `businessId`.** Responses, socket payloads, queue jobs and new routes name the
   tenant `businessId` (a nested business object is `business`). `restaurantId` / `restaurant` is a

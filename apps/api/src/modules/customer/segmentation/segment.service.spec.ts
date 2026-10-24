@@ -102,8 +102,8 @@ describe('segmentMembersSql', () => {
 
   it('is tenant-scoped on customers and on the order aggregate, and never lists erased or merged', () => {
     const q = sql({});
-    expect(q.sql).toContain('c.restaurant_id = ?');
-    expect(q.sql).toContain('o.restaurant_id = ?');
+    expect(q.sql).toContain('c.business_id = ?');
+    expect(q.sql).toContain('o.business_id = ?');
     expect(q.sql).toContain('c.merged_into_id IS NULL');
     expect(q.sql).toContain('c.erased_at IS NULL');
     expect(q.values.filter((v) => v === BIZ).length).toBeGreaterThanOrEqual(2);
@@ -128,7 +128,7 @@ describe('segmentMembersSql', () => {
 
   it('a tier rule joins loyalty accounts in the same business', () => {
     const q = sql({ tierId: 't1' });
-    expect(q.sql).toContain('la.restaurant_id = ?');
+    expect(q.sql).toContain('la.business_id = ?');
     expect(q.values).toContain('t1');
   });
 });

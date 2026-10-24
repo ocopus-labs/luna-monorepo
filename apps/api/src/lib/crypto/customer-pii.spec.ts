@@ -274,7 +274,7 @@ describe('eraseCustomerPii', () => {
     );
     // Tenant-bounded.
     expect(q.text).toMatch(
-      /WHERE "restaurant_id" = \$\d+ AND "id" IN \(\$\d+,\$\d+\)/,
+      /WHERE "business_id" = \$\d+ AND "id" IN \(\$\d+,\$\d+\)/,
     );
     expect(q.values).toEqual(
       expect.arrayContaining([
@@ -295,7 +295,7 @@ describe('eraseCustomerPii', () => {
       null,
     );
     const q = sqlOf(tx.$executeRaw.mock.calls[0] as unknown[]);
-    expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
+    expect(q.text).toMatch(/WHERE "business_id" IN \(\$\d+,\$\d+\)/);
     expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));
   });
 

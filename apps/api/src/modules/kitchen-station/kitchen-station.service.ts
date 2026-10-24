@@ -206,7 +206,7 @@ export class KitchenStationService {
     const previous = await this.prisma.$transaction(async (tx) => {
       // `categoryIds` is read, changed and written back: lock this
       // business's station rows first so two routing edits can't interleave.
-      await tx.$queryRaw`SELECT id FROM kitchen_stations WHERE restaurant_id = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM kitchen_stations WHERE business_id = ${businessId} FOR UPDATE`;
       const holding = await tx.kitchenStation.findMany({
         where: { businessId, categoryIds: { has: categoryId } },
         select: { id: true, categoryIds: true },

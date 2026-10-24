@@ -12,12 +12,16 @@ issue, not a style nit.
 ## What you are checking
 
 **1. Prisma query scoping.** Every query against business data must filter by
-`businessId` (the Prisma field since FND-1; the column is `restaurant_id` until
-FND-1b, so raw SQL filters on `restaurant_id`). A leftover `restaurantId` key in a
+`businessId` (the Prisma field since FND-1; since FND-1b the column is `business_id`
+and the table `businesses`, so raw SQL filters on `business_id`). A leftover `restaurantId` key in a
 Prisma `where`/`data` is a finding: Prisma rejects it at runtime and `tsc` does not
 always flag it. `lib/tenant/tenant-extension.ts` compares and injects
 `where.businessId` / `data.businessId` by string key; any change there that
-names another key turns the defence in depth off. Walk each `prisma.<model>.<method>()` call in the changed code and
+names another key turns the defence in depth off. Raw SQL (`$queryRaw`,
+`$executeRaw`, `Prisma.sql`, `$queryRawUnsafe`) must filter `business_id`; a
+`restaurant_id` or `restaurants` in a SQL string fails at runtime after FND-1b and is
+a finding (`src/lib/db/business-column-names.spec.ts` also catches it; only the
+Dodo/Razorpay billing metadata key `restaurant_id` is allowed). Walk each `prisma.<model>.<method>()` call in the changed code and
 classify it:
 
 - Scoped correctly — `where` includes `businessId` (directly or via a spread of

@@ -167,7 +167,7 @@ export async function redactCustomerCopies(
     const statutory = await tx.$queryRaw<{ id: string }[]>`
       SELECT o."id" FROM "orders" o
       WHERE o."id" IN (${Prisma.join(orderIds)})
-        AND o."restaurant_id" IN (${Prisma.join(businessIds)})
+        AND o."business_id" IN (${Prisma.join(businessIds)})
         AND ${statutoryInvoiceSql(opts.keepStatutory.invoiceCutoff)}`;
     if (statutory.length) {
       const keepIds = statutory.map((r) => r.id);
@@ -179,13 +179,13 @@ export async function redactCustomerCopies(
             THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL}${unlinkJsonSql} ELSE '{}'::jsonb END,
           "delivery_notes" = NULL
         WHERE "id" IN (${Prisma.join(keepIds)})
-          AND "restaurant_id" IN (${Prisma.join(businessIds)})`;
+          AND "business_id" IN (${Prisma.join(businessIds)})`;
       const p = await tx.$executeRaw`
         UPDATE "payments" SET
           "customer_info" = CASE WHEN jsonb_typeof("customer_info") = 'object'
             THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL} ELSE '{}'::jsonb END
         WHERE "order_id" IN (${Prisma.join(keepIds)})
-          AND "restaurant_id" IN (${Prisma.join(businessIds)})`;
+          AND "business_id" IN (${Prisma.join(businessIds)})`;
       kept = { orders: o, payments: p };
     }
   }
@@ -367,18 +367,18 @@ export async function withdrawAndZeroForErase(
   let ids: Prisma.Sql;
   if ('customerIds' in scope) {
     if (scope.customerIds.length === 0) return;
-    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" = ${scope.businessId} AND "id" IN (${Prisma.join(scope.customerIds)})`;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "business_id" = ${scope.businessId} AND "id" IN (${Prisma.join(scope.customerIds)})`;
   } else if ('businessIds' in scope) {
     if (scope.businessIds.length === 0) return;
-    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" IN (${Prisma.join(scope.businessIds)})`;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "business_id" IN (${Prisma.join(scope.businessIds)})`;
   } else {
     ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "end_customer_id" = ${scope.endCustomerId}`;
   }
   await tx.$executeRaw`
     INSERT INTO "customer_consent_events"
-      ("id", "restaurant_id", "customer_id", "channel", "purpose", "from_state",
+      ("id", "business_id", "customer_id", "channel", "purpose", "from_state",
        "to_state", "source", "notice_version", "created_at")
-    SELECT gen_random_uuid()::text, c."restaurant_id", c."customer_id", c."channel",
+    SELECT gen_random_uuid()::text, c."business_id", c."customer_id", c."channel",
            c."purpose", c."state", 'withdrawn', 'erasure', c."notice_version", NOW()
     FROM "customer_consents" c
     WHERE c."state" = 'granted' AND c."customer_id" IN (${ids})`;

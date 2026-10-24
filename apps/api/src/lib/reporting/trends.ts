@@ -156,7 +156,7 @@ export async function placedOrdersHeatmap(
   },
 ): Promise<Heatmap> {
   const local = Prisma.sql`(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${q.timeZone})`;
-  const where = Prisma.sql`o.restaurant_id = ${q.businessId}
+  const where = Prisma.sql`o.business_id = ${q.businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${q.window.start} AND o.created_at < ${q.window.end}`;
@@ -241,7 +241,7 @@ export async function voidedLines(
            COALESCE(SUM(${jsonNumeric(Prisma.sql`li->'totalPrice'`)}) FILTER (WHERE o.currency = ${q.currency}), 0)::text AS value
     FROM orders o
     CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-    WHERE o.restaurant_id = ${q.businessId}
+    WHERE o.business_id = ${q.businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${q.window.start} AND o.created_at < ${q.window.end}
@@ -287,7 +287,7 @@ export async function customerCounts(
     WITH inv AS (
       SELECT ${survivor} AS cid
       FROM orders o
-      LEFT JOIN customers c ON c.id = o.customer_id AND c.restaurant_id = o.restaurant_id
+      LEFT JOIN customers c ON c.id = o.customer_id AND c.business_id = o.business_id
       WHERE ${invoiceWindowSql(q.businessId, q.window)}
         AND o.currency = ${q.currency}
     ), seen AS (
@@ -295,8 +295,8 @@ export async function customerCounts(
     ), earlier AS (
       SELECT DISTINCT ${survivor} AS cid
       FROM orders o
-      LEFT JOIN customers c ON c.id = o.customer_id AND c.restaurant_id = o.restaurant_id
-      WHERE ${inScope(Prisma.sql`o.restaurant_id`, q.businessId)}
+      LEFT JOIN customers c ON c.id = o.customer_id AND c.business_id = o.business_id
+      WHERE ${inScope(Prisma.sql`o.business_id`, q.businessId)}
         AND o.deleted_at IS NULL
         AND ${survivor} IN (SELECT cid FROM seen)
         AND (COALESCE(o.supplied_at, o.invoiced_at) < ${q.window.start}
@@ -364,7 +364,7 @@ export async function stockCosts(
            COUNT(*) FILTER (WHERE t.kind = 'sale' AND ${COSTED_SQL})::int AS costed,
            COUNT(*) FILTER (WHERE t.kind = 'sale' AND NOT ${COSTED_SQL} AND COALESCE(t.qty_base, 0) <> 0)::int AS uncosted
     FROM stock_transactions t
-    WHERE t.restaurant_id = ${q.businessId}
+    WHERE t.business_id = ${q.businessId}
       AND t.kind IN ('sale', 'sale_reversal', 'waste')
       AND t.performed_at >= ${q.window.start} AND t.performed_at < ${q.window.end}`);
   const r = rows[0];

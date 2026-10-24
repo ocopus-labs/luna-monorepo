@@ -629,7 +629,7 @@ export class CountService {
       id = await this.prisma.$transaction(async (tx) => {
         const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
           SELECT coalesce(max("number"), 0)::int + 1 AS next
-          FROM "stock_counts" WHERE "restaurant_id" = ${businessId}`;
+          FROM "stock_counts" WHERE "business_id" = ${businessId}`;
         const created = await tx.stockCount.create({
           data: {
             businessId,
@@ -697,7 +697,7 @@ export class CountService {
   ): Promise<void> {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "stock_counts"
-      WHERE "id" = ${id} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+      WHERE "id" = ${id} AND "business_id" = ${businessId} FOR UPDATE`;
     if (!rows.length) throw new NotFoundException('Stock count not found');
   }
 
@@ -1007,7 +1007,7 @@ export class CountService {
           const itemIds = allLines.map((l) => l.inventoryItemId).sort();
           await tx.$queryRaw`
             SELECT "id" FROM "inventory_items"
-            WHERE "restaurant_id" = ${businessId}
+            WHERE "business_id" = ${businessId}
               AND "id" IN (${Prisma.join(itemIds)})
             ORDER BY "id" FOR UPDATE`;
           const lines = await tx.stockCountLine.findMany({

@@ -57,7 +57,7 @@ export async function orderCounts(
            COUNT(*) FILTER (WHERE o.status IN ('completed', 'refunded'))::int AS completed,
            COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled
     FROM orders o
-    WHERE o.restaurant_id = ${businessId}
+    WHERE o.business_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.created_at >= ${w.start} AND o.created_at < ${w.end}`);
   const r = rows[0];
@@ -98,7 +98,7 @@ export async function placedOrdersByHour(
            COUNT(*)::int AS orders,
            COALESCE(SUM(${ORDER_TOTAL_SQL}) FILTER (WHERE o.currency = ${q.currency}), 0)::text AS value
     FROM orders o
-    WHERE o.restaurant_id = ${q.businessId}
+    WHERE o.business_id = ${q.businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${q.window.start} AND o.created_at < ${q.window.end}
@@ -165,7 +165,7 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
              NULLIF(d.category_key, '') AS category_id,
              d.quantity, d.item_value AS value, d.last_at AS ts
       FROM sales_daily_items d
-      WHERE d.restaurant_id = ${q.businessId}
+      WHERE d.business_id = ${q.businessId}
         AND d.currency = ${q.currency}
         AND d.business_day IN (${Prisma.join(q.rolled.map((day) => Prisma.sql`${day}::date`))})`
     : null;
@@ -285,7 +285,7 @@ export function menuCategoriesSql(businessId: string): Prisma.Sql {
         WHEN jsonb_typeof(m.categories) = 'array' THEN m.categories
         ELSE '[]'::jsonb
       END) c
-    WHERE m.restaurant_id = ${businessId}
+    WHERE m.business_id = ${businessId}
       AND c->>'id' IS NOT NULL
     ORDER BY c->>'id', m.updated_at DESC`;
 }
@@ -304,7 +304,7 @@ export function menuItemImagesSql(businessId: string): Prisma.Sql {
         WHEN jsonb_typeof(m.categories->'items') = 'array' THEN m.categories->'items'
         ELSE '[]'::jsonb
       END) it
-    WHERE m.restaurant_id = ${businessId}
+    WHERE m.business_id = ${businessId}
       AND it->>'id' IS NOT NULL
       AND jsonb_typeof(it->'image') = 'string'
       AND it->>'image' <> ''

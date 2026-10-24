@@ -616,7 +616,7 @@ export class AppointmentService {
    * references `resources(id)` with no tenant component, so nothing in the
    * database stops one salon's booking from claiming another salon's room —
    * which would then hold that room against its real owner's diary, because
-   * the exclusion constraint keys on `(restaurant_id, resource_id, …)`.
+   * the exclusion constraint keys on `(business_id, resource_id, …)`.
    */
   private async assertResourceInTenant(
     businessId: string,

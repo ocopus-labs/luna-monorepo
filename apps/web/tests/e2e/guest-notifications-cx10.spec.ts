@@ -139,14 +139,14 @@ test('tracker: nothing asks before the tap; one tap turns updates on; staff acce
 
     // Sealed at rest: only the hash is readable; scoped to this order.
     const rows = await db((c) =>
-      c.query<{ endpoint: string; p256dh: string; auth: string; order_id: string; restaurant_id: string; locale: string }>(
-        'select endpoint, p256dh, auth, order_id, restaurant_id, locale from guest_push_subscriptions where order_id = $1',
+      c.query<{ endpoint: string; p256dh: string; auth: string; order_id: string; business_id: string; locale: string }>(
+        'select endpoint, p256dh, auth, order_id, business_id, locale from guest_push_subscriptions where order_id = $1',
         [order.orderId],
       ),
     );
     expect(rows.rows).toHaveLength(1);
     const row = rows.rows[0]!;
-    expect(row.restaurant_id).toBe(seed.host.business.id);
+    expect(row.business_id).toBe(seed.host.business.id);
     for (const v of [row.endpoint, row.p256dh, row.auth]) expect(v.startsWith('https://')).toBe(false);
     expect(row.endpoint).toMatch(/^v\d+:/);
 

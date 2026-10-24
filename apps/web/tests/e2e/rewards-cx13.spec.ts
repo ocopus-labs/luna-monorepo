@@ -65,7 +65,7 @@ const pause = (ms = 1200) => new Promise((r) => setTimeout(r, ms));
 async function customerAt(account: GuestAccount, seed: StoreSeed): Promise<string> {
   const r = await db((c) =>
     c.query<{ id: string }>(
-      'select id from customers where end_customer_id = $1 and restaurant_id = $2 limit 1',
+      'select id from customers where end_customer_id = $1 and business_id = $2 limit 1',
       [account.id, seed.host.business.id],
     ),
   );
@@ -396,7 +396,7 @@ test('Settings › Loyalty: "Show points on guest pages" off hides the line', as
     .poll(async () => {
       const r = await db((c) =>
         c.query<{ v: boolean | null }>(
-          "select (settings -> 'loyalty' ->> 'showOnGuestPages')::boolean as v from restaurants where id = $1",
+          "select (settings -> 'loyalty' ->> 'showOnGuestPages')::boolean as v from businesses where id = $1",
           [apla.host.business.id],
         ),
       );

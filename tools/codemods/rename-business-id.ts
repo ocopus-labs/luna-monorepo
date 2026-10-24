@@ -1,7 +1,10 @@
 /**
  * FND-1 codemod: `restaurantId` → `businessId`, `model Restaurant` → `model Business`
- * at the Prisma/TypeScript level. Database names do not change (the schema keeps
- * `@map("restaurant_id")` / `@@map("restaurants")` until FND-1b).
+ * at the Prisma/TypeScript level. It never renames database objects. Before
+ * FND-1b the schema kept `@map("restaurant_id")` / `@@map("restaurants")`;
+ * once the schema says `@@map("businesses")` (FND-1b, physical rename) a
+ * rebased branch's new `@map("restaurant_id")` becomes `@map("business_id")`
+ * too, and its raw SQL needs the same rename by hand (grep `restaurant_id`).
  *
  * Run from the repo root (re-runnable; a second run is a no-op):
  *
@@ -81,15 +84,24 @@ function renameSchema(): number {
     if (next !== line) changes++;
     return next;
   });
-  const text = out.join('\n');
+  let text = out.join('\n');
   // every renamed scalar must keep its column name
   for (const l of text.split('\n')) {
     if (/^\s+businessId\s/.test(l) && !/@map\("/.test(l)) {
       throw new Error(`businessId field without @map: ${l.trim()}`);
     }
   }
-  if (!/model Business \{[\s\S]*?@@map\("restaurants"\)[\s\S]*?\n\}/.test(text)) {
-    throw new Error('model Business must keep @@map("restaurants")');
+  const tableMap = /model Business \{[\s\S]*?@@map\("(restaurants|businesses)"\)[\s\S]*?\n\}/.exec(text);
+  if (!tableMap) {
+    throw new Error('model Business must keep @@map("restaurants") or @@map("businesses")');
+  }
+  // FND-1b: after the physical rename every tenant column is `business_id`.
+  if (tableMap[1] === 'businesses') {
+    const stale = text.match(/@map\("restaurant_id"\)/g)?.length ?? 0;
+    if (stale > 0) {
+      text = text.replace(/@map\("restaurant_id"\)/g, '@map("business_id")');
+      changes += stale;
+    }
   }
   if (!DRY && text !== before) fs.writeFileSync(file, text);
   return changes;

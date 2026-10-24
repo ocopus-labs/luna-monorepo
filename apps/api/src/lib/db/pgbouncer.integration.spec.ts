@@ -325,7 +325,7 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
     const biz = `pgb-${randomUUID()}`;
 
     afterAll(async () => {
-      await prisma.$executeRaw`DELETE FROM "change_log" WHERE "restaurant_id" = ${biz}`;
+      await prisma.$executeRaw`DELETE FROM "change_log" WHERE "business_id" = ${biz}`;
     });
 
     async function drain(cursor: string) {

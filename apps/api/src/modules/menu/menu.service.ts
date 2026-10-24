@@ -533,7 +533,7 @@ export class MenuService {
     >(Prisma.sql`
       WITH menu AS (
         SELECT "categories" FROM "menu_items"
-        WHERE "restaurant_id" = ${businessId}
+        WHERE "business_id" = ${businessId}
         ORDER BY "created_at" ASC
         LIMIT 1
       ),

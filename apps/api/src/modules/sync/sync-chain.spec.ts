@@ -78,7 +78,7 @@ describe('recordChainVerdict', () => {
     const sql = strings.join('?');
     expect(sql).toContain('ON CONFLICT ("device_id")');
     expect(sql).toContain('GREATEST');
-    expect(sql).toContain('WHERE "device_sync_state"."restaurant_id" =');
+    expect(sql).toContain('WHERE "device_sync_state"."business_id" =');
     expect(values).toEqual(['d-1', 'r-1', 3, H(3), false, 'r-1']);
   });
 });

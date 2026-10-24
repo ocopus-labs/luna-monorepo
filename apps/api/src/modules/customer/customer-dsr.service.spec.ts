@@ -44,7 +44,7 @@ function makeMocks(
     /** Order ids whose invoice legally keeps the recipient (CGST Rule 46). */
     statutory?: string[];
     /** Buyers whose GSTIN is kept. */
-    keepTaxIds?: { id: string; restaurant_id: string; tax_id: string }[];
+    keepTaxIds?: { id: string; business_id: string; tax_id: string }[];
     /** An open ledger request (null: none). */
     openRequest?: Record<string, unknown> | null;
   } = {},
@@ -772,7 +772,7 @@ describe('CustomerDsrService', () => {
 
     it('erase keeps the recipient on a CGST Rule 46 invoice and the buyer GSTIN, then reports a partial erase', async () => {
       const keep = [
-        { id: 'c-1', restaurant_id: 'r-1', tax_id: 'v1:k:sealed-gstin' },
+        { id: 'c-1', business_id: 'r-1', tax_id: 'v1:k:sealed-gstin' },
       ];
       const { service, tx } = makeMocks({
         statutory: ['o-1'],

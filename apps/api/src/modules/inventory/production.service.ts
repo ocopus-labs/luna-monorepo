@@ -554,7 +554,7 @@ export class ProductionService {
             ...recipe.lines.map((l) => l.inventoryItemId),
           ]),
         ].sort();
-        await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "restaurant_id" = ${businessId} AND "id" IN (${Prisma.join(lockIds)}) ORDER BY "id" FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "business_id" = ${businessId} AND "id" IN (${Prisma.join(lockIds)}) ORDER BY "id" FOR UPDATE`;
         const fresh = await tx.inventoryItem.findMany({
           where: { businessId, id: { in: lockIds } },
           select: { id: true, avgCostBase: true, trackStock: true },

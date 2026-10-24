@@ -1576,7 +1576,7 @@ export class BusinessBillingService {
     await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, from);
       await this.lockBusiness(tx, toBusinessId);
-      // `restaurant_id` is NOT NULL, so the rows can't pass through NULL:
+      // `business_id` is NOT NULL, so the rows can't pass through NULL:
       // the comp row on the target closes, the paid row moves there, and a
       // new comp row (same plan and end) opens on the old business. Each
       // step keeps at most one live row per business (the partial index).

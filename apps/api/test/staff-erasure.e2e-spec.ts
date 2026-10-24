@@ -517,7 +517,7 @@ d('compliance PR-1 on pos_test', () => {
     });
     const rows = await prisma.$queryRaw<{ details: unknown }[]>`
       SELECT "details" FROM "audit_logs"
-      WHERE "restaurant_id" = ${businessId} AND "action" = 'order.create'
+      WHERE "business_id" = ${businessId} AND "action" = 'order.create'
         AND "user_id" IS NULL`;
     const raw = JSON.stringify(rows);
     expect(raw).not.toMatch(/Priya|9876543210|In A Transaction/);

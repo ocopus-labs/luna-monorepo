@@ -29,20 +29,20 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       daily_number int, order_type text NOT NULL DEFAULT 'dine_in',
       order_source text NOT NULL DEFAULT 'pos', status text NOT NULL,
       payment_status text NOT NULL DEFAULT 'pending', table_number text,
       currency text NOT NULL DEFAULT 'INR', created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), pricing jsonb NOT NULL DEFAULT '{}',
       items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE tables (id text PRIMARY KEY, restaurant_id text NOT NULL,
+    CREATE TABLE tables (id text PRIMARY KEY, business_id text NOT NULL,
       table_number text NOT NULL, capacity int NOT NULL, status text NOT NULL);
     CREATE TABLE users (id text PRIMARY KEY, name text);
-    CREATE TABLE cash_drawer_sessions (id text PRIMARY KEY, restaurant_id text NOT NULL,
+    CREATE TABLE cash_drawer_sessions (id text PRIMARY KEY, business_id text NOT NULL,
       opened_by_id text NOT NULL, status text NOT NULL, opened_at timestamp(3) NOT NULL,
       closed_at timestamp(3));
-    CREATE TABLE reservations (id text PRIMARY KEY, restaurant_id text NOT NULL,
+    CREATE TABLE reservations (id text PRIMARY KEY, business_id text NOT NULL,
       table_id text, party_size int NOT NULL, reservation_date text NOT NULL,
       reservation_time text NOT NULL, status text NOT NULL);
   `);
@@ -59,7 +59,7 @@ beforeAll(async () => {
     } = {},
   ) =>
     db.query(
-      `INSERT INTO orders (id, restaurant_id, order_number, daily_number, status, table_number,
+      `INSERT INTO orders (id, business_id, order_number, daily_number, status, table_number,
          currency, created_at, deleted_at, pricing, items)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [

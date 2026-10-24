@@ -50,7 +50,7 @@ export async function grantFeatures(businessId: string, slugs: readonly string[]
   await client.connect();
   try {
     await client.query(
-      'update restaurants set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1',
+      'update businesses set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1',
       [businessId, slugs],
     );
   } finally {

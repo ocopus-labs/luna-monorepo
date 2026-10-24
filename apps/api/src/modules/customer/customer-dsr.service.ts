@@ -468,7 +468,7 @@ export class CustomerDsrService {
 
     const result = await this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "customers" WHERE "id" = ${customerId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "customers" WHERE "id" = ${customerId} AND "business_id" = ${businessId} FOR UPDATE`;
         const withdrawn = await this.consents.withdrawAllForErase(
           tx,
           businessId,

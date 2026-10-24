@@ -311,7 +311,7 @@ describe('CustomerMergeService.merge', () => {
       ];
       const q = Prisma.sql(strings, ...(values as Prisma.Sql[]));
       expect(q.text).toMatch(
-        /FROM "customers"[\s\S]*"restaurant_id" = \$1[\s\S]*ORDER BY "id" FOR UPDATE/,
+        /FROM "customers"[\s\S]*"business_id" = \$1[\s\S]*ORDER BY "id" FOR UPDATE/,
       );
       expect(q.values).toEqual(['r-1', S, D]);
       expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(

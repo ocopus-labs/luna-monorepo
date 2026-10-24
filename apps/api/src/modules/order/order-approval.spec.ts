@@ -506,7 +506,7 @@ describe('GET …/orders/counts (perf PR 2)', () => {
     });
     expect(calls).toHaveLength(1);
     expect(out).toEqual({ pendingApproval: 3, open: 7, offlineReview: null });
-    expect(sql.text).toContain('o.restaurant_id = $1');
+    expect(sql.text).toContain('o.business_id = $1');
     expect(sql.values[0]).toBe('r-1');
     expect(sql.text).not.toContain('audit_logs');
   });
@@ -518,8 +518,8 @@ describe('GET …/orders/counts (perf PR 2)', () => {
       offline_review: 4,
     });
     expect(out.offlineReview).toBe(4);
-    expect(sql.text).toContain('r.restaurant_id = $');
-    expect(sql.text).toContain('a.restaurant_id = $');
+    expect(sql.text).toContain('r.business_id = $');
+    expect(sql.text).toContain('a.business_id = $');
     // Every business id bound is this one.
     const ids = sql.values.filter(
       (v: unknown) => typeof v === 'string' && v.startsWith('r-'),
@@ -583,7 +583,7 @@ describe('BE-ORD-01 GET /orders/summary', () => {
     expect(sql.values).toEqual(
       expect.arrayContaining(['r-1', 'completed', 'takeaway']),
     );
-    expect(sql.sql).toContain('o.restaurant_id = ?');
+    expect(sql.sql).toContain('o.business_id = ?');
     expect(sql.sql).toContain("rf.status = 'completed'");
   });
 

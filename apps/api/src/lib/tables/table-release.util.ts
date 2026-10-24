@@ -238,7 +238,7 @@ export async function tableHasAcceptedPartyLocked(
   tableId: string,
 ): Promise<boolean> {
   await tx.$queryRawUnsafe(
-    'SELECT "id" FROM "tables" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE',
+    'SELECT "id" FROM "tables" WHERE "id" = $1 AND "business_id" = $2 FOR UPDATE',
     tableId,
     businessId,
   );

@@ -55,7 +55,7 @@ async function order(o: {
   const id = `o${++n}`;
   const invoiced = o.invoiced ?? true;
   await db.query(
-    `INSERT INTO orders (id, restaurant_id, order_number, invoice_number, invoiced_at, created_at, deleted_at,
+    `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at, deleted_at,
        currency, status, payment_status, order_source, customer_id, pricing, items)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pos',$11,$12,$13)`,
     [
@@ -75,7 +75,7 @@ async function order(o: {
     ],
   );
   await db.query(
-    `INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`,
+    `INSERT INTO payments (id, business_id, order_id) VALUES ($1,$2,$3)`,
     [`pay-${id}`, o.rid ?? R, id],
   );
   return id;
@@ -95,7 +95,7 @@ async function movement(
 ) {
   const value = Math.round(qty * unitCost * 100) / 100;
   await db.query(
-    `INSERT INTO stock_transactions (id, restaurant_id, kind, qty_base, unit_cost_base, value, performed_at)
+    `INSERT INTO stock_transactions (id, business_id, kind, qty_base, unit_cost_base, value, performed_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [`st${++n}`, rid, kind, qty, unitCost, value, when],
   );
@@ -105,16 +105,16 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', staff_id text,
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
-    CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE customers (id text PRIMARY KEY, restaurant_id text NOT NULL, merged_into_id text);
-    CREATE TABLE stock_transactions (id text PRIMARY KEY, restaurant_id text NOT NULL, kind text NOT NULL,
+    CREATE TABLE customers (id text PRIMARY KEY, business_id text NOT NULL, merged_into_id text);
+    CREATE TABLE stock_transactions (id text PRIMARY KEY, business_id text NOT NULL, kind text NOT NULL,
       qty_base numeric(14,3) NOT NULL DEFAULT 0, unit_cost_base numeric(14,6),
       value numeric(14,2), performed_at timestamp(3) NOT NULL);
   `);

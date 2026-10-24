@@ -232,7 +232,7 @@ export class PredictionService {
         SUM(COALESCE((item->>'quantity')::int, 1)) as total_quantity,
         COUNT(DISTINCT DATE(created_at)) as week_count
       FROM orders, jsonb_array_elements(items) as item
-      WHERE restaurant_id = ${businessId}
+      WHERE business_id = ${businessId}
         AND status != 'cancelled'
         AND (${dateFilter})
       GROUP BY item->>'menuItemId', item->>'id', item->>'name', item->>'category'

@@ -111,7 +111,7 @@ test.beforeAll(async () => {
   // Photos on our (test) cloud for three items and the logo.
   await db(async (c) => {
     const { rows } = await c.query<{ id: string; categories: { items: Record<string, unknown>[] } }>(
-      'select id, categories from menu_items where restaurant_id = $1 order by created_at asc limit 1',
+      'select id, categories from menu_items where business_id = $1 order by created_at asc limit 1',
       [host.business.id],
     );
     const row = rows[0]!;
@@ -124,7 +124,7 @@ test.beforeAll(async () => {
       photos[i.id as string] ? { ...i, image: photos[i.id as string] } : i,
     );
     await c.query('update menu_items set categories = $2 where id = $1', [row.id, row.categories]);
-    await c.query('update restaurants set logo = $2 where id = $1', [host.business.id, LOGO]);
+    await c.query('update businesses set logo = $2 where id = $1', [host.business.id, LOGO]);
   });
   // An open kitchen order for the board.
   await host.call('POST', `/api/v1/business/${host.business.id}/orders`, {

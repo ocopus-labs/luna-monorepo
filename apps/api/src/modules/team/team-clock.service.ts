@@ -542,7 +542,7 @@ export class TeamClockService {
   ): Promise<number> {
     const hours = CLOCK_AUTO_CLOSE_HOURS;
     const rows = await this.prisma.$queryRaw<
-      { id: string; restaurant_id: string; user_id: string }[]
+      { id: string; business_id: string; user_id: string }[]
     >`
       UPDATE "staff_shifts"
       SET "status" = 'completed',
@@ -553,12 +553,12 @@ export class TeamClockService {
           "updated_at" = CURRENT_TIMESTAMP
       WHERE "status" = 'active'
         AND "clock_in_at" < CURRENT_TIMESTAMP - make_interval(hours => ${hours}::int)
-        AND (${businessId}::text IS NULL OR "restaurant_id" = ${businessId}::text)
+        AND (${businessId}::text IS NULL OR "business_id" = ${businessId}::text)
         AND (${userId}::text IS NULL OR "user_id" = ${userId}::text)
-      RETURNING "id", "restaurant_id", "user_id"`;
+      RETURNING "id", "business_id", "user_id"`;
     for (const row of rows) {
       await this.auditLogService.create(
-        row.restaurant_id,
+        row.business_id,
         null,
         'CLOCK_AUTO_CLOSE',
         'staff_shift',

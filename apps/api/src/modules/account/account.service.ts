@@ -287,7 +287,7 @@ export class AccountService {
       SELECT w.id, COUNT(o.id)::int AS orders
       FROM (VALUES ${values}) AS w(id, s, e)
       LEFT JOIN orders o
-        ON o.restaurant_id = w.id
+        ON o.business_id = w.id
        AND o.deleted_at IS NULL
        AND o.status <> 'cancelled'
        AND o.created_at >= w.s AND o.created_at < w.e
@@ -482,7 +482,7 @@ export class AccountService {
     >(Prisma.sql`
       SELECT o.currency AS "currency", COUNT(*)::int AS "orders"
       FROM orders o
-      WHERE o.restaurant_id IN (${Prisma.join(ids)})
+      WHERE o.business_id IN (${Prisma.join(ids)})
         AND ${LIVE_ORDER_SQL}
         AND o.created_at >= ${range.start}
         AND o.created_at < ${range.end}
@@ -583,7 +583,7 @@ export class AccountService {
         COUNT(*)::int AS "orders",
         COALESCE(SUM((o.pricing->>'total')::numeric), 0)::float8 AS "revenue"
       FROM orders o
-      WHERE o.restaurant_id IN (${Prisma.join(ids)})
+      WHERE o.business_id IN (${Prisma.join(ids)})
         AND o.currency = ${currency}
         AND ${LIVE_ORDER_SQL}
         AND o.created_at >= ${range.start}
@@ -618,7 +618,7 @@ export class AccountService {
         to_char(c.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS "day",
         COUNT(*)::int AS "count"
       FROM customers c
-      WHERE c.restaurant_id IN (${Prisma.join(ids)})
+      WHERE c.business_id IN (${Prisma.join(ids)})
         AND c.created_at >= ${range.start}
         AND c.created_at < ${range.end}
       GROUP BY 1
@@ -647,7 +647,7 @@ export class AccountService {
         to_char(r.refunded_at AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS "day",
         COUNT(*)::int AS "count"
       FROM refunds r
-      WHERE r.restaurant_id IN (${Prisma.join(ids)})
+      WHERE r.business_id IN (${Prisma.join(ids)})
         AND r.status = 'completed'
         AND r.refunded_at >= ${range.start}
         AND r.refunded_at < ${range.end}
@@ -706,9 +706,9 @@ export class AccountService {
           )
         ), 0)::float8 AS "revenue"
       FROM orders o
-      JOIN restaurants r ON r.id = o.restaurant_id
+      JOIN businesses r ON r.id = o.business_id
       CROSS JOIN LATERAL jsonb_array_elements(o.items) AS item
-      WHERE o.restaurant_id IN (${Prisma.join(ids)})
+      WHERE o.business_id IN (${Prisma.join(ids)})
         AND o.currency = ${currency}
         AND ${LIVE_ORDER_SQL}
         AND o.created_at >= ${range.start}

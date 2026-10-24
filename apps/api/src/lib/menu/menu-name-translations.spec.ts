@@ -20,7 +20,7 @@ describe('menu name translations on tickets (i18n PR 4)', () => {
       { strings: string[]; values: unknown[] },
     ][];
     const sql = calls[0][0];
-    expect(sql.strings.join('?')).toContain('m.restaurant_id = ?');
+    expect(sql.strings.join('?')).toContain('m.business_id = ?');
     expect(sql.values).toEqual(['biz-1', 'i1', 'i2']);
   });
 

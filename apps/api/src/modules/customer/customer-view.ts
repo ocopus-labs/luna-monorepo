@@ -70,7 +70,7 @@ export function customerNetSpendSql(
            MIN(o.created_at) AS first_visit_at
     FROM orders o
     ${ORDER_CREDITED_LATERAL_SQL}
-    WHERE o.restaurant_id = ${businessId}
+    WHERE o.business_id = ${businessId}
       AND o.customer_id IS NOT NULL
       ${narrow}
       AND o.deleted_at IS NULL

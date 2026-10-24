@@ -29,7 +29,7 @@ export async function lockOrderForPayment(
   businessId: string,
 ): Promise<boolean> {
   const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-    `SELECT "id" FROM "orders" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
+    `SELECT "id" FROM "orders" WHERE "id" = $1 AND "business_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
     orderId,
     businessId,
   );

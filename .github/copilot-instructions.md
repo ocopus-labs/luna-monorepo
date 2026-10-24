@@ -11,7 +11,7 @@ This is a **multi-tenant, multi-business-type billing platform** built with Nest
 - **Authentication**: Better Auth with email/password, email verification, OTP, admin roles
 - **Mail Service**: Resend email provider for transactional emails
 - **RBAC**: Generic role-based system supporting multiple business types (restaurants, salons, gyms, clinics)
-- **Database**: Prisma ORM with PostgreSQL, multi-tenant via `businessId` (column `restaurant_id` until FND-1b)
+- **Database**: Prisma ORM with PostgreSQL, multi-tenant via `businessId` (column `business_id` since FND-1b)
 
 ## 📁 Folder Organization Rules
 
@@ -128,7 +128,7 @@ await this.mailService.sendVerificationEmail(email, verificationLink);
 - `Restaurant` — Main business entity (name, address, subscription, settings)
 - Related: `Order`, `Payment`, `MenuItem`, `Table`, `InventoryItem`, `Expense`, etc.
 
-**Multi-tenancy**: `businessId` foreign key (Prisma field; column `restaurant_id` until FND-1b). On the wire the tenant key is `businessId`; `restaurantId` is a deprecated alias until FND-3, never add a new one
+**Multi-tenancy**: `businessId` foreign key (Prisma field; column `business_id`, table `businesses` since FND-1b). On the wire the tenant key is `businessId`; `restaurantId` is a deprecated alias until FND-3, never add a new one
 
 **Migrations**:
 ```bash

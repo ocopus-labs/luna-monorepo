@@ -868,7 +868,7 @@ export class CustomerService {
           FROM (
             SELECT customer_id, COUNT(*) AS n
             FROM orders
-            WHERE restaurant_id = ${businessId}
+            WHERE business_id = ${businessId}
               AND customer_id IS NOT NULL
               AND status = 'completed'
               AND deleted_at IS NULL
@@ -931,7 +931,7 @@ export class CustomerService {
                   THEN 'same_email' ELSE 'same_name_phone_last4' END AS reason
       FROM customers a
       JOIN customers b
-        ON b.restaurant_id = a.restaurant_id
+        ON b.business_id = a.business_id
        AND b.id > a.id
        AND b.status IN ('active', 'inactive')
        AND (
@@ -939,7 +939,7 @@ export class CustomerService {
          OR (a.phone_last4 IS NOT NULL AND a.phone_last4 = b.phone_last4
              AND lower(btrim(a.name)) = lower(btrim(b.name)))
        )
-      WHERE a.restaurant_id = ${businessId}
+      WHERE a.business_id = ${businessId}
         AND a.status IN ('active', 'inactive')
       ORDER BY a.created_at DESC
       ${limit ? Prisma.sql`LIMIT ${limit}` : Prisma.empty}`;
@@ -973,11 +973,11 @@ export class CustomerService {
         SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited
         FROM refunds rf
         JOIN payments p ON p.id = rf.payment_id
-        WHERE p.order_id = o.id AND p.restaurant_id = o.restaurant_id
-          AND p.deleted_at IS NULL AND rf.restaurant_id = o.restaurant_id
+        WHERE p.order_id = o.id AND p.business_id = o.business_id
+          AND p.deleted_at IS NULL AND rf.business_id = o.business_id
           AND rf.status = 'completed'
       ) r ON TRUE
-      WHERE o.restaurant_id = ${businessId}
+      WHERE o.business_id = ${businessId}
         AND o.customer_id IS NOT NULL
         AND o.status = 'completed'
         AND o.payment_status IN (${Prisma.join([...REVENUE_PAYMENT_STATUSES])})
@@ -994,7 +994,7 @@ export class CustomerService {
         SELECT COUNT(*) AS with_orders, COUNT(*) FILTER (WHERE n > 1) AS repeat
         FROM (
           SELECT customer_id, COUNT(*) AS n FROM orders
-          WHERE restaurant_id = ${businessId} AND customer_id IS NOT NULL
+          WHERE business_id = ${businessId} AND customer_id IS NOT NULL
             AND status = 'completed' AND deleted_at IS NULL
             AND created_at >= ${ninetyDaysAgo}
           GROUP BY customer_id
@@ -1004,7 +1004,7 @@ export class CustomerService {
       >(Prisma.sql`
         SELECT c.id, c.name, t.order_count, t.total, t.last_order_date
         FROM (${netPerCustomer}) t
-        JOIN customers c ON c.id = t.customer_id AND c.restaurant_id = ${businessId}
+        JOIN customers c ON c.id = t.customer_id AND c.business_id = ${businessId}
         WHERE c.status IN ('active', 'inactive')
         ORDER BY t.total DESC
         LIMIT 10`),

@@ -52,7 +52,7 @@ async function onPlan(businessId: string, slug: 'free' | 'growth'): Promise<void
     c.query(
       `update subscriptions set plan_id = (select id from subscription_plans where slug = $2),
          source = 'admin', status = 'active', comp_until = now() + interval '30 days'
-       where restaurant_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
+       where business_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
       [businessId, slug],
     ),
   );
@@ -434,7 +434,7 @@ test('daily summary screens', async ({ browser }) => {
           // Out of tests for today: reset the counter in the test database.
           await db((c) =>
             c.query(
-              `delete from daily_summary_deliveries where restaurant_id = $1 and kind = 'test'`,
+              `delete from daily_summary_deliveries where business_id = $1 and kind = 'test'`,
               [main.business.id],
             ),
           );

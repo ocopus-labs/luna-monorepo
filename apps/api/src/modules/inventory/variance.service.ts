@@ -178,7 +178,7 @@ export class VarianceService {
         SUM(t."qty_base") AS since_start,
         SUM(t."qty_base") FILTER (WHERE t."performed_at" >= ${end}) AS since_end
       FROM "stock_transactions" t
-      WHERE t."restaurant_id" = ${businessId} AND t."performed_at" >= ${start}
+      WHERE t."business_id" = ${businessId} AND t."performed_at" >= ${start}
       GROUP BY t."inventory_item_id"`;
     const aggById = new Map(aggs.map((a) => [a.id, a]));
 
@@ -288,8 +288,8 @@ export class VarianceService {
         -SUM(t."value") FILTER (WHERE t."kind" IN ('sale', 'sale_reversal')) AS theoretical,
         SUM(t."value") FILTER (WHERE t."kind" = 'count_variance') AS variance
       FROM "stock_transactions" t
-      ${q.category ? Prisma.sql`JOIN "inventory_items" i ON i."id" = t."inventory_item_id" AND i."restaurant_id" = t."restaurant_id" AND i."category" = ${q.category}` : Prisma.empty}
-      WHERE t."restaurant_id" = ${businessId}
+      ${q.category ? Prisma.sql`JOIN "inventory_items" i ON i."id" = t."inventory_item_id" AND i."business_id" = t."business_id" AND i."category" = ${q.category}` : Prisma.empty}
+      WHERE t."business_id" = ${businessId}
         AND t."performed_at" >= ${start} AND t."performed_at" < ${end}
         AND t."kind" IN ('sale', 'sale_reversal', 'count_variance')
       GROUP BY 1 ORDER BY 1`;
@@ -319,7 +319,7 @@ export class VarianceService {
         FROM "orders" o
         CROSS JOIN LATERAL jsonb_array_elements(
           CASE WHEN jsonb_typeof(o."items") = 'array' THEN o."items" ELSE '[]'::jsonb END) li
-        WHERE o."restaurant_id" = ${businessId} AND o."deleted_at" IS NULL
+        WHERE o."business_id" = ${businessId} AND o."deleted_at" IS NULL
           AND o."status" IN (${Prisma.join([...CONSUMING_ORDER_STATUSES])})
           AND o."created_at" >= ${start} AND o."created_at" < ${end}
           AND COALESCE(li->>'status', '') <> 'cancelled'
@@ -336,7 +336,7 @@ export class VarianceService {
       FROM "orders" o
       CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(o."items") = 'array' THEN o."items" ELSE '[]'::jsonb END) li
-      WHERE o."restaurant_id" = ${businessId} AND o."deleted_at" IS NULL
+      WHERE o."business_id" = ${businessId} AND o."deleted_at" IS NULL
         AND o."status" IN (${Prisma.join([...CONSUMING_ORDER_STATUSES])})
         AND o."created_at" >= ${start} AND o."created_at" < ${end}
         AND COALESCE(li->>'status', '') <> 'cancelled'

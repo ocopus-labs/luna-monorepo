@@ -88,7 +88,7 @@ describe('PaymentCredentialsService.updateCredential', () => {
       'u-1',
     );
     expect(m.tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
     expect(stored(m, 'razorpay')).toMatchObject({

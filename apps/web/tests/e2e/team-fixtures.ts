@@ -114,7 +114,7 @@ export async function seedClockEntry(
   const minutes = end ? Math.round((end.getTime() - entry.start.getTime()) / 60_000) : null;
   const res = await db((c) =>
     c.query<{ id: string }>(
-      `insert into staff_shifts (id, restaurant_id, user_id, status, clock_in_at, clock_out_at, duration_mins, notes, closed_reason, auto_closed, created_at, updated_at)
+      `insert into staff_shifts (id, business_id, user_id, status, clock_in_at, clock_out_at, duration_mins, notes, closed_reason, auto_closed, created_at, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now()) returning id`,
       [
         host.business.id,

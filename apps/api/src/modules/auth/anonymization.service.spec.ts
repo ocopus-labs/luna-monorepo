@@ -658,7 +658,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       all.some((x: Prisma.Sql) => x.text.includes('"loyalty_accounts"')),
     ).toBe(true);
     expect(q.text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
-    expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
+    expect(q.text).toMatch(/WHERE "business_id" IN \(\$\d+,\$\d+\)/);
     expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));
     // The per-row expression is the only phone value; nothing user-derived.
     expect(

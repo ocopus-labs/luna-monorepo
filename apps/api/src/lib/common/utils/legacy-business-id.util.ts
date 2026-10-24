@@ -1,6 +1,6 @@
 /**
  * FND-1 wire compatibility. Prisma calls the tenant key `businessId` now
- * (column `restaurant_id` until FND-1b), but several staff routes return
+ * (column `business_id` since FND-1b), but several staff routes return
  * Prisma rows as they are, and their clients (and every installed app) read
  * `restaurantId`. FND-2 switched our clients to `businessId`, but installed
  * apps on older builds still read `restaurantId`, so until FND-3 (the

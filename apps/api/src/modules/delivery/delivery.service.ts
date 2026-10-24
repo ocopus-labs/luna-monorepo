@@ -556,7 +556,7 @@ export class DeliveryService {
         // written back: an erasure or sweep that removed the guest's sealed
         // contact meanwhile must not be undone (PII audit).
         const converted = await tx.$executeRaw(
-          Prisma.sql`UPDATE orders SET customer_info = customer_info || jsonb_build_object('paymentMethod', 'cash', 'paymentMethodChosen', ${paymentMethod ?? ''}::text) WHERE id = ${orderId} AND restaurant_id = ${businessId} AND payment_status IN ('pending', 'partial') AND customer_info->>'paymentMethod' = ${paymentMethod ?? ''}`,
+          Prisma.sql`UPDATE orders SET customer_info = customer_info || jsonb_build_object('paymentMethod', 'cash', 'paymentMethodChosen', ${paymentMethod ?? ''}::text) WHERE id = ${orderId} AND business_id = ${businessId} AND payment_status IN ('pending', 'partial') AND customer_info->>'paymentMethod' = ${paymentMethod ?? ''}`,
         );
         if (converted !== 1) {
           throw new ConflictException({
@@ -1695,7 +1695,7 @@ export class DeliveryService {
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; paymentMethod: string | null }>
     >(
-      Prisma.sql`SELECT id, customer_info->>'paymentMethod' AS "paymentMethod" FROM orders WHERE restaurant_id = ${businessId} AND id IN (${Prisma.join(ids)})`,
+      Prisma.sql`SELECT id, customer_info->>'paymentMethod' AS "paymentMethod" FROM orders WHERE business_id = ${businessId} AND id IN (${Prisma.join(ids)})`,
     );
     return new Map(
       rows

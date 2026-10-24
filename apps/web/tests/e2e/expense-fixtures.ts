@@ -111,9 +111,9 @@ export async function seedGeneratedCopy(
 ): Promise<string> {
   return db(async (c) => {
     const { rows } = await c.query<{ id: string }>(
-      `insert into expenses (id, restaurant_id, category_id, title, description, amount, currency, expense_date, payment_method,
+      `insert into expenses (id, business_id, category_id, title, description, amount, currency, expense_date, payment_method,
          vendor_name, is_recurring, tags, status, pending_approver, approved_by, approved_at, created_by, recurring_source_id, created_at, updated_at)
-       select gen_random_uuid()::text, restaurant_id, category_id, title, description, amount, currency, $2::date, payment_method,
+       select gen_random_uuid()::text, business_id, category_id, title, description, amount, currency, $2::date, payment_method,
          vendor_name, false, tags, case when $3 then 'approved' else 'pending' end,
          case when $3 then null else 'manager_or_owner' end,
          case when $3 then created_by else null end, case when $3 then timezone('utc', now()) else null end,

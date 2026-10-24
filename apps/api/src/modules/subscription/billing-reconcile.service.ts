@@ -384,14 +384,14 @@ export class BillingReconcileService {
     const ids = [...new Set(rows.map((r) => r.businessId))];
     if (!ids.length) return;
     const latest = await this.prisma.$queryRaw<
-      Array<{ restaurant_id: string; mrr_after_paise: number }>
+      Array<{ business_id: string; mrr_after_paise: number }>
     >`
-      SELECT DISTINCT ON (restaurant_id) restaurant_id, mrr_after_paise
+      SELECT DISTINCT ON (business_id) business_id, mrr_after_paise
         FROM subscription_mrr_events
-       WHERE restaurant_id = ANY(${ids}::text[])
-       ORDER BY restaurant_id, occurred_at DESC, created_at DESC`;
+       WHERE business_id = ANY(${ids}::text[])
+       ORDER BY business_id, occurred_at DESC, created_at DESC`;
     const ledgerOf = new Map(
-      latest.map((l) => [l.restaurant_id, Number(l.mrr_after_paise)]),
+      latest.map((l) => [l.business_id, Number(l.mrr_after_paise)]),
     );
     // One row per business decides: the live one if any, else the latest.
     const byBusiness = new Map<string, (typeof rows)[number]>();

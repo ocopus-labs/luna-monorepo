@@ -139,28 +139,28 @@ export function markSql(
         UNION
         SELECT ((o.created_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM orders o
-        WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
+        WHERE o.business_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
         UNION
         SELECT ((o.invoiced_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM orders o
-        WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
+        WHERE o.business_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
           AND o.invoiced_at IS NOT NULL
         UNION
         SELECT ((o.supplied_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM orders o
-        WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
+        WHERE o.business_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
           AND o.supplied_at IS NOT NULL
         UNION
         SELECT ((rf.refunded_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM refunds rf
-        JOIN payments p ON p.id = rf.payment_id AND p.restaurant_id = r.id
-        WHERE rf.restaurant_id = r.id AND rf.status = 'completed'
+        JOIN payments p ON p.id = rf.payment_id AND p.business_id = r.id
+        WHERE rf.business_id = r.id AND rf.status = 'completed'
           AND p.order_id IN (${Prisma.join([...orderIds])})`
     : Prisma.empty;
   return Prisma.sql`
-    INSERT INTO sales_daily_events (restaurant_id, business_day, created_at)
+    INSERT INTO sales_daily_events (business_id, business_day, created_at)
     SELECT r.id, d.day, now() AT TIME ZONE 'UTC'
-    FROM restaurants r
+    FROM businesses r
     CROSS JOIN LATERAL (
       SELECT (now() AT TIME ZONE r.timezone)::date AS day
       UNION
@@ -200,17 +200,17 @@ export async function recomputeSalesDay(
     Prisma.sql`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${`sales_daily:${businessId}:${day}`}))) l`,
   );
   await tx.$executeRaw(
-    Prisma.sql`DELETE FROM sales_daily WHERE restaurant_id = ${businessId} AND business_day = ${day}::date`,
+    Prisma.sql`DELETE FROM sales_daily WHERE business_id = ${businessId} AND business_day = ${day}::date`,
   );
   await tx.$executeRaw(
-    Prisma.sql`DELETE FROM sales_daily_items WHERE restaurant_id = ${businessId} AND business_day = ${day}::date`,
+    Prisma.sql`DELETE FROM sales_daily_items WHERE business_id = ${businessId} AND business_day = ${day}::date`,
   );
   const rows = await tx.$executeRaw(dayInsertSql(businessId, day, w));
   const itemRows = await tx.$executeRaw(itemsInsertSql(businessId, day, w));
   await tx.$executeRaw(Prisma.sql`
-    INSERT INTO sales_daily_days (restaurant_id, business_day, time_zone, computed_at)
+    INSERT INTO sales_daily_days (business_id, business_day, time_zone, computed_at)
     VALUES (${businessId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC')
-    ON CONFLICT (restaurant_id, business_day)
+    ON CONFLICT (business_id, business_day)
     DO UPDATE SET time_zone = EXCLUDED.time_zone, computed_at = EXCLUDED.computed_at`);
   return { day, rows: Number(rows), itemRows: Number(itemRows) };
 }
@@ -221,7 +221,7 @@ function dayInsertSql(
   w: InstantWindow,
 ): Prisma.Sql {
   return Prisma.sql`
-    INSERT INTO sales_daily (restaurant_id, business_day, currency, order_source,
+    INSERT INTO sales_daily (business_id, business_day, currency, order_source,
       invoice_count, invoice_value, taxable_value, tax, discount, service_charge,
       credit_note_count, credit_note_value, credit_note_taxable, credit_note_tax,
       orders_placed, orders_cancelled, computed_at)
@@ -242,7 +242,7 @@ function dayInsertSql(
              COUNT(*) FILTER (WHERE o.status <> 'cancelled')::int AS p,
              COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS c
       FROM orders o
-      WHERE o.restaurant_id = ${businessId}
+      WHERE o.business_id = ${businessId}
         AND o.deleted_at IS NULL
         AND o.created_at >= ${w.start} AND o.created_at < ${w.end}
       GROUP BY 1, 2
@@ -270,7 +270,7 @@ function itemsInsertSql(
 ): Prisma.Sql {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   return Prisma.sql`
-    INSERT INTO sales_daily_items (restaurant_id, business_day, currency, item_key,
+    INSERT INTO sales_daily_items (business_id, business_day, currency, item_key,
       category_key, menu_item_id, last_name, last_at, quantity, item_value)
     WITH lines AS (
       SELECT o.currency,
@@ -338,7 +338,7 @@ export async function rollupPlan(
     const rows = await prisma.$queryRaw<Array<{ day: string }>>(Prisma.sql`
       SELECT to_char(d.business_day, 'YYYY-MM-DD') AS day
       FROM sales_daily_days d
-      WHERE d.restaurant_id = ${r.businessId}
+      WHERE d.business_id = ${r.businessId}
         AND d.business_day >= ${r.from}::date
         AND d.business_day <= ${r.to}::date
         AND d.business_day < ${r.today}::date
@@ -349,7 +349,7 @@ export async function rollupPlan(
         AND d.computed_at >= (((d.business_day + 1)::timestamp AT TIME ZONE ${r.timeZone}) AT TIME ZONE 'UTC')
         AND NOT EXISTS (
           SELECT 1 FROM sales_daily_events e
-          WHERE e.restaurant_id = d.restaurant_id
+          WHERE e.business_id = d.business_id
             AND e.business_day = d.business_day
         )`);
     safe = new Set(rows.map((x) => x.day));
@@ -433,7 +433,7 @@ async function rolledSums(
            SUM(s.credit_note_tax)::text AS cn_tax,
            SUM(s.credit_note_taxable)::text AS cn_taxable
     FROM sales_daily s
-    WHERE s.restaurant_id = ${businessId}
+    WHERE s.business_id = ${businessId}
       AND s.currency = ${currency}
       AND s.business_day IN (${Prisma.join(days.map((d) => Prisma.sql`${d}::date`))})
       AND (s.invoice_count > 0 OR s.credit_note_count > 0)
@@ -455,7 +455,7 @@ async function rolledExcluded(
            COALESCE(array_agg(DISTINCT s.currency)
              FILTER (WHERE s.invoice_count + s.credit_note_count > 0), '{}') AS currencies
     FROM sales_daily s
-    WHERE s.restaurant_id = ${businessId}
+    WHERE s.business_id = ${businessId}
       AND s.currency <> ${currency}
       AND s.business_day IN (${Prisma.join(days.map((d) => Prisma.sql`${d}::date`))})`);
   return {

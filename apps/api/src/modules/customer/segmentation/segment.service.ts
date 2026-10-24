@@ -105,9 +105,9 @@ export class SegmentService {
                  AND cc.state = 'granted'
              ) AS reachable
       FROM (${this.membersSql(businessId, rules, biz)}) m
-      JOIN customers c ON c.id = m.customer_id AND c.restaurant_id = ${businessId}
+      JOIN customers c ON c.id = m.customer_id AND c.business_id = ${businessId}
       LEFT JOIN customer_consents cc
-        ON cc.restaurant_id = ${businessId} AND cc.customer_id = m.customer_id
+        ON cc.business_id = ${businessId} AND cc.customer_id = m.customer_id
        AND cc.channel = 'email' AND cc.purpose = 'marketing'`);
     return {
       count: Number(rows[0]?.members ?? 0),
@@ -237,9 +237,9 @@ export class SegmentService {
       >(Prisma.sql`
         SELECT c.id, c.name, c.email, c.phone_last4, cc.state AS consent
         FROM (${this.membersSql(businessId, rules, biz)}) m
-        JOIN customers c ON c.id = m.customer_id AND c.restaurant_id = ${businessId}
+        JOIN customers c ON c.id = m.customer_id AND c.business_id = ${businessId}
         LEFT JOIN customer_consents cc
-          ON cc.restaurant_id = ${businessId} AND cc.customer_id = c.id
+          ON cc.business_id = ${businessId} AND cc.customer_id = c.id
          AND cc.channel = 'email' AND cc.purpose = 'marketing'
         ORDER BY c.name ASC, c.id ASC
         LIMIT ${SEGMENT_PREVIEW_ROWS}`),

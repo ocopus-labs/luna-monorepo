@@ -61,7 +61,7 @@ describe('LoyaltyService.updateSettings', () => {
     });
     const res = await m.service.updateSettings('r-1', { enabled: true }, 'u-1');
     expect(m.tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
     const s = written(m);

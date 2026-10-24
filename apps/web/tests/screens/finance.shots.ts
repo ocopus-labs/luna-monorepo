@@ -331,7 +331,7 @@ async function seed(): Promise<{ ctx: Ctx; emails: Record<Who, string> }> {
   });
   await db((c) =>
     c.query(
-      `insert into payments (id, restaurant_id, order_id, order_number, payment_number, amount, currency, method, status, customer_info, tax_details, refunds, idempotency_key, created_at, updated_at)
+      `insert into payments (id, business_id, order_id, order_number, payment_number, amount, currency, method, status, customer_info, tax_details, refunds, idempotency_key, created_at, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, $4, 560, 'INR', 'upi', 'pending', '{"name":"Karan Mehta"}', '{}', '{}', $5, timezone('utc', now()) - interval '12 minutes', timezone('utc', now()))`,
       [
         host.business.id,
@@ -349,7 +349,7 @@ async function seed(): Promise<{ ctx: Ctx; emails: Record<Who, string> }> {
   await db((c) =>
     c.query(
       `update cash_drawer_sessions set status = 'closed', closed_by_id = opened_by_id, expected_amount = 4210, actual_amount = 4210, difference = 0,
-         opened_at = $2, closed_at = $3 where restaurant_id = $1`,
+         opened_at = $2, closed_at = $3 where business_id = $1`,
       [quiet.business.id, istAt(1, '08:30').toISOString(), istAt(1, '23:10').toISOString()],
     ),
   );

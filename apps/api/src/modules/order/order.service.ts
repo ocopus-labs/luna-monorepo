@@ -3514,7 +3514,7 @@ export class OrderService {
     f?: OrderListFilters,
   ): Prisma.Sql {
     const conds: Prisma.Sql[] = [
-      Prisma.sql`o.restaurant_id = ${businessId}`,
+      Prisma.sql`o.business_id = ${businessId}`,
       Prisma.sql`o.deleted_at IS NULL`,
     ];
     if (f?.status) conds.push(Prisma.sql`o.status = ${f.status}`);
@@ -3636,7 +3636,7 @@ export class OrderService {
       ? Prisma.sql`,
         (
           SELECT COUNT(*)::int FROM orders r
-          WHERE r.restaurant_id = ${businessId}
+          WHERE r.business_id = ${businessId}
             AND r.deleted_at IS NULL
             AND r.created_at >= now() - interval '30 days'
             AND cardinality(r.offline_flags) > 0
@@ -3649,7 +3649,7 @@ export class OrderService {
                     r.offline_reviewed_at IS NOT NULL
                     AND EXISTS (
                       SELECT 1 FROM audit_logs a
-                      WHERE a.restaurant_id = ${businessId}
+                      WHERE a.business_id = ${businessId}
                         AND a.resource = 'order'
                         AND a.resource_id = r.id
                         AND a.action = 'sync.command_applied'
@@ -3673,7 +3673,7 @@ export class OrderService {
         COUNT(*) FILTER (WHERE o.status IN ('active', 'preparing', 'ready', 'serving'))::int AS open
         ${offline}
       FROM orders o
-      WHERE o.restaurant_id = ${businessId}
+      WHERE o.business_id = ${businessId}
         AND o.deleted_at IS NULL
         AND o.status IN ('pending_approval', 'active', 'preparing', 'ready', 'serving')`);
     return {
@@ -3723,9 +3723,9 @@ export class OrderService {
           FROM refunds rf
           JOIN payments p ON p.id = rf.payment_id
           WHERE p.order_id = o.id
-            AND p.restaurant_id = o.restaurant_id
+            AND p.business_id = o.business_id
             AND p.deleted_at IS NULL
-            AND rf.restaurant_id = o.restaurant_id
+            AND rf.business_id = o.business_id
             AND rf.status = 'completed'
         ) r ON TRUE
         WHERE ${OrderService.orderFiltersSql(businessId, filters)}
@@ -7445,7 +7445,7 @@ export class OrderService {
           COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled,
           COUNT(*) FILTER (WHERE status = 'active') as active
         FROM orders
-        WHERE restaurant_id = ${businessId}
+        WHERE business_id = ${businessId}
           AND deleted_at IS NULL
           AND created_at >= ${range.start} AND created_at < ${range.end}
       `,

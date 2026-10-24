@@ -227,7 +227,7 @@ export class InventoryService {
     >`
       SELECT "inventory_item_id" AS id, -SUM("qty_base") AS used
       FROM "stock_transactions"
-      WHERE "restaurant_id" = ${businessId}
+      WHERE "business_id" = ${businessId}
         AND "inventory_item_id" IN (${Prisma.join([...ids])})
         AND "kind" IN ('sale', 'sale_reversal')
         AND "performed_at" >= ${new Date(Date.now() - USAGE_DAYS * DAY_MS)}
@@ -427,7 +427,7 @@ export class InventoryService {
         count(*) FILTER (WHERE "is_active" AND "track_expiry" AND "expiry_date" <= ${expiryCutoff})::int AS expiring,
         SUM(round(greatest("stock_base", 0) * "avg_cost_base", 2)) FILTER (WHERE "is_active") AS stock_value
       FROM "inventory_items"
-      WHERE "restaurant_id" = ${businessId}`;
+      WHERE "business_id" = ${businessId}`;
     const categories = await this.prisma.inventoryItem.groupBy({
       by: ['category'],
       where: { businessId, isActive: true },
@@ -728,7 +728,7 @@ export class InventoryService {
   ): Promise<InventoryItemDto> {
     const flags = await loadInventoryFlags(this.prisma, businessId);
     const { changes } = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "business_id" = ${businessId} FOR UPDATE`;
       const existing = await tx.inventoryItem.findFirst({
         where: { id, businessId },
         include: ITEM_INCLUDE,
@@ -1028,7 +1028,7 @@ export class InventoryService {
     lowThreshold: number,
   ): Promise<{ postedId: string | null; changes: CatalogStockStateChange[] }> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "business_id" = ${businessId} FOR UPDATE`;
       const item = await tx.inventoryItem.findFirst({
         where: { id, businessId },
         include: ITEM_INCLUDE,

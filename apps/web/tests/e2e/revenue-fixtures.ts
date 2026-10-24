@@ -48,7 +48,7 @@ export async function seedRevenue(): Promise<RevenueSeed> {
   }
   await db(async (c) => {
     // Arabian Nights is a Dubai outlet: its own currency and day.
-    await c.query(`update restaurants set currency = 'AED', timezone = 'Asia/Dubai' where id = $1`, [
+    await c.query(`update businesses set currency = 'AED', timezone = 'Asia/Dubai' where id = $1`, [
       ids.arabian,
     ]);
     const plans = (
@@ -70,11 +70,11 @@ export async function seedRevenue(): Promise<RevenueSeed> {
     for (const b of BUSINESSES) {
       const id = `zzseed-sub-${b.key}`;
       subOf[b.key] = id;
-      const owner = (await c.query(`select owner_id from restaurants where id = $1`, [ids[b.key]]))
+      const owner = (await c.query(`select owner_id from businesses where id = $1`, [ids[b.key]]))
         .rows[0].owner_id as string;
       const slug = ['toit', 'mainland', 'bombay', 'saravana'].includes(b.key) ? 'enterprise' : 'pro';
       await c.query(
-        `insert into subscriptions (id, restaurant_id, billing_user_id, plan_id, status, source, billing_interval,
+        `insert into subscriptions (id, business_id, billing_user_id, plan_id, status, source, billing_interval,
            recurring_amount_paise, currency, dodo_subscription_id, ended_at, canceled_at, created_at, updated_at)
          values ($1,$2,$3,$4,'canceled','dodo','month',$5,'INR',$6, now(), now(), now() - interval '300 days', now())`,
         [id, ids[b.key], owner, planId(slug), slug === 'enterprise' ? ENT : PRO, `zzseed_${b.key}`],
@@ -107,7 +107,7 @@ export async function seedRevenue(): Promise<RevenueSeed> {
       const kind =
         before === 0 ? (paid.has(k) ? 'reactivation' : 'new') : after === 0 ? 'churn' : after > before ? 'expansion' : 'contraction';
       await c.query(
-        `insert into subscription_mrr_events (id, restaurant_id, subscription_id, kind, mrr_before_paise, mrr_after_paise,
+        `insert into subscription_mrr_events (id, business_id, subscription_id, kind, mrr_before_paise, mrr_after_paise,
            currency, occurred_at, cause, backfill, created_at)
          values ($1,$2,$3,$4,$5,$6,'INR',$7,$8,false,$7)`,
         [randomUUID(), ids[k], subOf[k], kind, before, after, at, `${SEED_TAG}:${cause ?? 'subscription.active'}`],
@@ -123,7 +123,7 @@ export async function seedRevenue(): Promise<RevenueSeed> {
       n++;
       const tax = Math.round(mrr * 0.18);
       await c.query(
-        `insert into subscription_payments (id, dodo_payment_id, restaurant_id, subscription_id, status, amount_paise,
+        `insert into subscription_payments (id, dodo_payment_id, business_id, subscription_id, status, amount_paise,
            tax_paise, currency, paid_at, created_at, updated_at)
          values ($1,$2,$3,$4,'succeeded',$5,$6,'INR',$7,$7,now())`,
         [randomUUID(), `zzseed_pay_${k}`, ids[k], subOf[k], mrr + tax, tax, ist(`2026-10-0${1 + (n % 9)}`, '09:30')],
@@ -131,13 +131,13 @@ export async function seedRevenue(): Promise<RevenueSeed> {
     }
     const karimsPay = randomUUID();
     await c.query(
-      `insert into subscription_payments (id, dodo_payment_id, restaurant_id, subscription_id, status, amount_paise,
+      `insert into subscription_payments (id, dodo_payment_id, business_id, subscription_id, status, amount_paise,
          tax_paise, currency, paid_at, created_at, updated_at)
        values ($1,'zzseed_pay_karims_sep',$2,$3,'succeeded',$4,$5,'INR',$6,$6,now())`,
       [karimsPay, ids.karims, subOf.karims, PRO + Math.round(PRO * 0.18), Math.round(PRO * 0.18), ist('2026-09-21', '09:30')],
     );
     await c.query(
-      `insert into subscription_refunds (id, dodo_refund_id, dodo_payment_id, payment_id, restaurant_id, amount_paise,
+      `insert into subscription_refunds (id, dodo_refund_id, dodo_payment_id, payment_id, business_id, amount_paise,
          currency, refunded_at)
        values ($1,'zzseed_ref_karims','zzseed_pay_karims_sep',$2,$3,$4,'INR',$5)`,
       [randomUUID(), karimsPay, ids.karims, Math.round((PRO + Math.round(PRO * 0.18)) / 2), ist('2026-10-04', '16:00')],
@@ -145,7 +145,7 @@ export async function seedRevenue(): Promise<RevenueSeed> {
 
     // Two open reconcile findings.
     await c.query(
-      `insert into billing_drifts (id, subscription_id, restaurant_id, dodo_subscription_id, field, ours, theirs,
+      `insert into billing_drifts (id, subscription_id, business_id, dodo_subscription_id, field, ours, theirs,
          first_seen_at, last_seen_at)
        values ($1,$2,$3,'zzseed_toit','amount',$4,$5, now() - interval '1 day', now()),
               ($6,$7,$8,'zzseed_chai','cancel_at_period_end','false','true', now() - interval '3 hours', now())`,
@@ -173,7 +173,7 @@ export async function seedRevenue(): Promise<RevenueSeed> {
         const at = new Date(now - ageMs - 60_000);
         const total = Math.round(b.avg * (0.55 + ((i * 29) % 90) / 100));
         await c.query(
-          `insert into orders (id, order_number, restaurant_id, order_type, customer_info, items, pricing, timestamps,
+          `insert into orders (id, order_number, business_id, order_type, customer_info, items, pricing, timestamps,
              status, payment_status, currency, invoiced_at, created_at, updated_at)
            values ($1,$2,$3,'dine_in','{}','[]',$4,'{}','completed','paid',$5,$6,$6,$6)`,
           [

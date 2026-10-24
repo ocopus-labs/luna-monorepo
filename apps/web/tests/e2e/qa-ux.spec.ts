@@ -473,7 +473,7 @@ test('Reviews: the staff page lists visit feedback; Appointments is not reachabl
   try {
     // CX8 moved tracker feedback to business_reviews (the old JSON is backfilled there).
     await db.query(
-      `insert into business_reviews (id, restaurant_id, order_id, rating, text, visibility, source, updated_at)
+      `insert into business_reviews (id, business_id, order_id, rating, text, visibility, source, updated_at)
        values (gen_random_uuid()::text, $1, $2, 5, 'Best naan in town', 'private', 'tracker', now())
        on conflict (order_id) do nothing`,
       [rest.business.id, a.id],

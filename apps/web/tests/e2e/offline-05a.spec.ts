@@ -167,7 +167,7 @@ test.describe('OFF-05a: the tax invoice is issued at sync @spa', () => {
                   (extract(epoch from o.supplied_at) * 1000)::bigint as supplied_at,
                   (extract(epoch from p.client_captured_at) * 1000)::bigint as paid_at
              from orders o join payments p on p.order_id = o.id
-            where o.restaurant_id = $1`,
+            where o.business_id = $1`,
           [host.business.id],
         );
         return r.rows[0] as Record<string, string | null>;

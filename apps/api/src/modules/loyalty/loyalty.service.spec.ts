@@ -565,9 +565,9 @@ describe('LoyaltyService.runEarnSweep', () => {
   it('awards each missed order once, counts only real awards, and survives a failure', async () => {
     const m = makeMocks();
     m.prisma.$queryRaw.mockResolvedValueOnce([
-      { id: 'o-1', restaurant_id: BIZ, customer_id: 'c-1' },
-      { id: 'o-2', restaurant_id: BIZ, customer_id: 'c-2' },
-      { id: 'o-3', restaurant_id: 'r-2', customer_id: 'c-3' },
+      { id: 'o-1', business_id: BIZ, customer_id: 'c-1' },
+      { id: 'o-2', business_id: BIZ, customer_id: 'c-2' },
+      { id: 'o-3', business_id: 'r-2', customer_id: 'c-3' },
     ]);
     const award = jest
       .spyOn(m.service, 'awardPointsForOrder')

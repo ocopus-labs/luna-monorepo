@@ -225,7 +225,7 @@ export class RzpBillingWebhookService {
       INSERT INTO "webhook_events"
         ("id", "provider", "event_type", "event_id", "payload", "status",
          "attempts", "event_timestamp", "gateway_subscription_id",
-         "restaurant_id", "created_at", "updated_at")
+         "business_id", "created_at", "updated_at")
       VALUES
         (gen_random_uuid()::text, ${RZP_BILLING_PROVIDER}, ${payload.event},
          ${eventId}, ${JSON.stringify(stored)}::jsonb, 'pending', 0,

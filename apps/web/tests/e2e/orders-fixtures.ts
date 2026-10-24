@@ -193,7 +193,7 @@ export async function legacySelfReport(
   try {
     await db.query(
       `insert into payments
-         (id, restaurant_id, order_id, order_number, payment_number, amount, currency, method, status,
+         (id, business_id, order_id, order_number, payment_number, amount, currency, method, status,
           gateway_transaction_id, customer_info, tax_details, idempotency_key, created_at, updated_at)
        values ($1, $2, $3, $4, $5, $6, 'INR', 'upi', 'pending', $7, $8, '{}', $9, now(), now())`,
       [
@@ -245,7 +245,7 @@ export async function armGatewayAttempt(host: Owner, orderId: string, amount: nu
   try {
     await db.query(
       `insert into pending_gateway_attempts
-         (id, restaurant_id, order_id, gateway, reference, amount, currency, state, started_at, armed_at, updated_at)
+         (id, business_id, order_id, gateway, reference, amount, currency, state, started_at, armed_at, updated_at)
        values ($1, $2, $3, 'stripe', $4, $5, 'INR', 'armed', $6, $7, $7)
        on conflict (order_id) do nothing`,
       // Prisma stores UTC in tz-less columns: pass instants, not the DB's now().

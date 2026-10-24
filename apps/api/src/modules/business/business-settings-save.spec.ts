@@ -180,7 +180,7 @@ describe('BusinessService.updateSettings', () => {
       details: { section: 'hours', currentVersion: 4 },
     });
     expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'biz-1',
     );
     expect(tx.business.update).not.toHaveBeenCalled();
