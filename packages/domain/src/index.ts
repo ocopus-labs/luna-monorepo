@@ -51,6 +51,7 @@ export * from './invoice-number';
 export * from './aggregators';
 export * from './service-requests';
 export * from './daily-summary';
+export * from './einvoice-deadline';
 export * from './devices';
 export * from './native-auth';
 export * from './push';

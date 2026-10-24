@@ -17264,6 +17264,152 @@
         ],
         "type": "object"
       },
+      "EinvoiceConfigDto": {
+        "properties": {
+          "aatoBand": {
+            "description": "The owner's declared aggregate annual turnover band.",
+            "enum": [
+              "under_5cr",
+              "5cr_to_10cr",
+              "10cr_plus"
+            ],
+            "type": "string"
+          },
+          "reportingDeadlineDays": {
+            "description": "Days the IRP accepts a document for (day 1 = its date). Default 30.",
+            "maximum": 30,
+            "minimum": 2,
+            "type": "number"
+          },
+          "warnAfterDays": {
+            "description": "Alert the owner once an unreported B2B invoice is this many days old. Default 20.",
+            "maximum": 29,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "EinvoiceDeadlineInvoiceDto": {
+        "properties": {
+          "daysLeft": {
+            "description": "Days left after today (0 = today is the last day; negative = missed).",
+            "type": "number"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastDay": {
+            "description": "Last day the e-invoice portal takes it.",
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "ok",
+              "warn",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "taxDate": {
+            "description": "Document date, business calendar (`YYYY-MM-DD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "stage",
+          "orderId",
+          "invoiceNumber",
+          "orderNumber",
+          "taxDate",
+          "lastDay",
+          "daysLeft"
+        ],
+        "type": "object"
+      },
+      "EinvoiceDeadlineResponseDto": {
+        "properties": {
+          "deadlines": {
+            "$ref": "#/components/schemas/EinvoiceDeadlineSummaryDto"
+          }
+        },
+        "required": [
+          "deadlines"
+        ],
+        "type": "object"
+      },
+      "EinvoiceDeadlineSummaryDto": {
+        "properties": {
+          "aatoBand": {
+            "enum": [
+              "under_5cr",
+              "5cr_to_10cr",
+              "10cr_plus"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "applies": {
+            "description": "The 30-day limit applies (e-invoicing on, AATO ₹10 crore or more).",
+            "type": "boolean"
+          },
+          "expired": {
+            "description": "Past the deadline.",
+            "type": "number"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceDeadlineInvoiceDto"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "description": "Every unreported B2B invoice in the window.",
+            "type": "number"
+          },
+          "reportingDeadlineDays": {
+            "type": "number"
+          },
+          "today": {
+            "description": "Business-calendar day of these figures.",
+            "type": "string"
+          },
+          "warn": {
+            "description": "In the warning window and still reportable (the badge).",
+            "type": "number"
+          },
+          "warnAfterDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "aatoBand",
+          "invoices",
+          "applies",
+          "reportingDeadlineDays",
+          "warnAfterDays",
+          "today",
+          "warn",
+          "expired",
+          "pending"
+        ],
+        "type": "object"
+      },
       "EligibleRecipientMemberDto": {
         "properties": {
           "isSelf": {
@@ -19476,6 +19622,9 @@
           },
           "eInvoiceEnabled": {
             "type": "boolean"
+          },
+          "einvoice": {
+            "$ref": "#/components/schemas/EinvoiceConfigDto"
           },
           "placeOfSupply": {
             "type": "string"
@@ -32553,6 +32702,57 @@
           "consents",
           "events",
           "changed"
+        ],
+        "type": "object"
+      },
+      "RecordIrnDto": {
+        "properties": {
+          "ackNo": {
+            "description": "The portal's acknowledgement number, if at hand.",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "irn": {
+            "description": "The 64-character IRN the e-invoice portal returned.",
+            "pattern": "^\\s*[0-9A-Fa-f]{64}\\s*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "irn"
+        ],
+        "type": "object"
+      },
+      "RecordIrnResponseDto": {
+        "properties": {
+          "einvoice": {
+            "$ref": "#/components/schemas/RecordIrnResultDto"
+          }
+        },
+        "required": [
+          "einvoice"
+        ],
+        "type": "object"
+      },
+      "RecordIrnResultDto": {
+        "properties": {
+          "einvoiceStatus": {
+            "enum": [
+              "registered"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "irn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "einvoiceStatus",
+          "id",
+          "irn"
         ],
         "type": "object"
       },
@@ -46096,10 +46296,10 @@
           "status": {
             "enum": [
               "cancelled",
+              "notified",
               "seated",
               "no_show",
-              "waiting",
-              "notified"
+              "waiting"
             ],
             "type": "string"
           }
@@ -73254,6 +73454,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/tax/einvoice/deadlines": {
+      "get": {
+        "operationId": "EinvoiceController_getDeadlines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceDeadlineResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "TAX-3: B2B invoices with no IRN yet, near or past the e-invoice\nportal's 30-day reporting limit (Finance › GST badge). Empty unless\ne-invoicing is on and the AATO band is ₹10 crore or more.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}": {
       "post": {
         "operationId": "EinvoiceController_generateEwayBill",
@@ -73313,6 +73544,55 @@
           }
         },
         "summary": "Generate an IRN (Invoice Reference Number) for an order.\nRequires MANAGER+ role.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/einvoice/irn/{orderId}": {
+      "post": {
+        "operationId": "EinvoiceController_recordIrn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordIrnDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordIrnResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "TAX-3: record the IRN the e-invoice portal issued for a pending B2B\ninvoice (`registered`), which clears its alert. 409\n`EINVOICE_NOT_B2B_INVOICE` for any other order.",
         "tags": [
           "Einvoice"
         ]

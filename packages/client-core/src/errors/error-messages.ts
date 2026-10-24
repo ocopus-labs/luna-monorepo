@@ -351,6 +351,8 @@ export const ERROR_MESSAGES = {
   EXPORT_TOO_LARGE: m.err_export_too_large,
   TAX_NOT_ENABLED: m.err_tax_not_enabled,
   GST_NOT_ENABLED: m.err_gst_not_enabled,
+  EINVOICE_IRN_INVALID: m.err_einvoice_irn_invalid,
+  EINVOICE_NOT_B2B_INVOICE: m.err_einvoice_not_b2b_invoice,
   ACCOUNTING_PROVIDER_UNSUPPORTED: m.err_accounting_provider_unsupported,
   ACCOUNTING_EXPORT_NOT_READY: m.err_accounting_export_not_ready,
   ACCOUNTING_EXPORT_FAILED: m.err_accounting_export_failed,

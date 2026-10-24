@@ -18,6 +18,8 @@ import {
   PAYMENTS_READINESS_STATUSES,
   SETTINGS_SECTIONS,
   financialYearStartFor,
+  einvoiceDeadlineSettingsOf,
+  type EinvoiceAatoBand,
   resolveDisplaySettings,
   privacySettingsOf,
   type BusinessPrivacySettings,
@@ -174,6 +176,8 @@ export interface TaxSettingsView {
     readonly placeOfSupply: string;
     readonly eInvoiceEnabled: boolean;
     readonly autoGenerateEinvoice: boolean;
+    /** TAX-3: the declared AATO band (`gstConfig.einvoice.aatoBand`), null = not set. */
+    readonly aatoBand: EinvoiceAatoBand | null;
   };
   readonly version: number;
 }
@@ -198,6 +202,11 @@ export function parseTaxSettingsView(raw: unknown): TaxSettingsView {
       placeOfSupply: str(gst.placeOfSupply),
       eInvoiceEnabled: bool(gst.eInvoiceEnabled),
       autoGenerateEinvoice: bool(gst.autoGenerateEinvoice),
+      aatoBand: einvoiceDeadlineSettingsOf({
+        enabled: true,
+        regime: 'gst_india',
+        gstConfig: gst,
+      }).aatoBand,
     },
     version: version(s.version),
   };

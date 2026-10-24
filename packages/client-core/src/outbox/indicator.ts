@@ -1,4 +1,5 @@
 import { m } from '@ocopus/i18n/messages';
+import { EINVOICE_OFFLINE_POLICY, einvoiceOfflineAgeDays } from '@ocopus/domain/browser';
 import { uiDateLocale } from '../format/date';
 import type { OfflineWriteGate } from '../offline/gate';
 import type { OutboxStatusSnapshot } from './replayer';
@@ -49,6 +50,8 @@ export interface SyncIndicatorInput {
    * device can't reach it (running on its own); null without a hub.
    */
   readonly hub?: 'authority' | 'lost' | null;
+  /** Device time for the TAX-3 B2B age (tests); default now. */
+  readonly now?: number;
 }
 
 function at(ms: number | null, tz: string | undefined, withDay: boolean): string | null {
@@ -70,6 +73,29 @@ function at(ms: number | null, tz: string | undefined, withDay: boolean): string
 }
 
 export function syncIndicator(input: SyncIndicatorInput): SyncIndicator {
+  return withEinvoice(baseIndicator(input), input);
+}
+
+/**
+ * TAX-3: offline, a B2B sale unsynced for 3+ days adds a calm line to the
+ * sheet/banner (20+ days: B2B sales are paused). Online it sends anyway.
+ */
+function withEinvoice(ind: SyncIndicator, input: SyncIndicatorInput): SyncIndicator {
+  const s = input.status;
+  if (input.online || !s?.einvoice || s.einvoice === 'ok') return ind;
+  const days = einvoiceOfflineAgeDays(s.oldestB2bPendingAt ?? null, input.now ?? Date.now());
+  const line =
+    s.einvoice === 'block'
+      ? m.offline_einvoice_blocked({ days: EINVOICE_OFFLINE_POLICY.blockAfterDays })
+      : m.offline_einvoice_warn({ days });
+  return {
+    ...ind,
+    tone: ind.tone === 'destructive' ? 'destructive' : 'warning',
+    detail: [ind.detail, line].filter(Boolean).join(' '),
+  };
+}
+
+function baseIndicator(input: SyncIndicatorInput): SyncIndicator {
   const s = input.status;
   const pending = s?.pending ?? 0;
   const attention = (s?.needsReview ?? 0) + (s?.failed ?? 0) + (s?.stuck ?? 0);

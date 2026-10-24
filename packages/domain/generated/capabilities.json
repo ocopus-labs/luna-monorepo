@@ -16676,6 +16676,33 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/einvoice/deadlines",
+      "routePath": "/business/:businessId/tax/einvoice/deadlines",
+      "controller": "EinvoiceController",
+      "handler": "getDeadlines",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/tax/einvoice/eway-bill/:orderId",
       "routePath": "/business/:businessId/tax/einvoice/eway-bill/:orderId",
@@ -16716,6 +16743,33 @@
         "franchise_owner",
         "restaurant_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tax/einvoice/irn/:orderId",
+      "routePath": "/business/:businessId/tax/einvoice/irn/:orderId",
+      "controller": "EinvoiceController",
+      "handler": "recordIrn",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

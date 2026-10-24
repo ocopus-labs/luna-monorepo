@@ -6,8 +6,11 @@ import {
   OFFLINE_SYNC_TENDERS,
   OFFLINE_TENDER_OF_METHOD,
   ORDER_ITEM_CANCEL_REASONS,
+  EINVOICE_OFFLINE_POLICY,
   applyCommand,
   canonicalJson,
+  einvoiceOfflineStage,
+  isB2bServerOrder,
   capturedUnitPrices,
   commandLineIds,
   localOrderClosed,
@@ -77,7 +80,12 @@ export type CaptureErrorCode =
   /** The device has no key or id (not paired). */
   | 'OUTBOX_NO_DEVICE'
   /** The actor isn't allowed to take orders under the grant cited. */
-  | 'OUTBOX_NOT_ALLOWED';
+  | 'OUTBOX_NOT_ALLOWED'
+  /**
+   * TAX-3: offline, a B2B sale has waited unsynced for 20+ days: B2B orders
+   * take no new sale commands until it syncs (the e-invoice portal's 30 days).
+   */
+  | 'OUTBOX_B2B_SYNC_OVERDUE';
 
 export class OutboxCaptureError extends Error {
   constructor(
@@ -245,6 +253,11 @@ interface LocalWrapper {
 interface ServerWrapper {
   receivedAt: number;
   order: LocalOrder;
+  /**
+   * TAX-3: the server copy marks a B2B e-invoice order (`einvoiceStatus`
+   * pending/failed, stamped by the server job, or `b2b: true`). No PII.
+   */
+  b2b?: boolean;
 }
 
 /** What the replayer stores as a row's result. */
@@ -650,10 +663,26 @@ export interface Outbox {
   refreshOrders(orderIds: Iterable<string>): Promise<void>;
   /** Housekeeping: synced commands and closed orders older than 7 days (§3.9). */
   purge(now?: number): Promise<void>;
+  /**
+   * TAX-3: capture time (device ms) of the oldest command not yet finished
+   * on the server (pending, stuck, needs review, failed) on a B2B order, or
+   * null. The replayer's status turns it into the day-3 warning / day-20 block.
+   */
+  oldestUnsyncedB2b(): Promise<number | null>;
 }
+
+/** TAX-3: sale commands a B2B order refuses offline once the outbox is 20 days behind. */
+const B2B_SALE_KINDS: readonly OfflineCommandKind[] = [
+  'order.addItems',
+  'order.discount',
+  'order.voidItem',
+  'payment.record',
+];
 
 const DAY_MS = 86_400_000;
 export const OUTBOX_KEEP_MS = 7 * DAY_MS;
+/** TAX-3: unsent commands looked at for the B2B age (oldest first). */
+const OUTBOX_B2B_SCAN_LIMIT = 2_000;
 const UNSYNCED: readonly OutboxStatus[] = ['pending', 'stuck', 'needs_review', 'failed'];
 /** Commands whose effect the projection shows. */
 const LIVE: readonly OutboxStatus[] = ['pending', 'stuck', 'synced'];
@@ -690,6 +719,34 @@ export function createOutbox(opts: OutboxOptions): Outbox {
   /** The commands on an order not yet finished on the server. */
   const unsyncedFor = async (orderId: string) =>
     (await store.forOrder(businessId, orderId)).filter((r) => UNSYNCED.includes(r.status));
+
+  /** TAX-3: the stored server copy of this order says B2B. */
+  async function isB2bOrder(orderId: string): Promise<boolean> {
+    const rec = await store.getOrder(businessId, orderId);
+    return parseJson<ServerWrapper>(rec?.server ?? null)?.b2b === true;
+  }
+
+  async function oldestUnsyncedB2b(): Promise<number | null> {
+    const [open, review] = await Promise.all([
+      store.unfinished(businessId, OUTBOX_B2B_SCAN_LIMIT),
+      store.review(businessId),
+    ]);
+    const rows = [
+      ...open.map((r) => ({ orderId: r.orderId, at: r.createdAt })),
+      ...review
+        .filter((r) => r.status === 'needs_review' || r.status === 'failed')
+        .map((r) => ({ orderId: r.orderId, at: r.createdAt })),
+    ];
+    const verdict = new Map<string, boolean>();
+    let oldest: number | null = null;
+    for (const r of rows) {
+      if (!r.orderId) continue;
+      const id = lower(r.orderId);
+      if (!verdict.has(id)) verdict.set(id, await isB2bOrder(id));
+      if (verdict.get(id) && (oldest === null || r.at < oldest)) oldest = r.at;
+    }
+    return oldest;
+  }
 
   /** §3.2 typical `dependsOn`, from the order's unsynced commands. */
   function dependenciesFor(
@@ -897,6 +954,23 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         );
       }
     }
+    // TAX-3 (§9 Q13): offline, a B2B order takes no new sale once this
+    // device has held a B2B sale unsynced for 20 days. The envelope is
+    // unchanged; only the capture is refused, before anything is stored.
+    if (
+      input.grantId !== OFFLINE_ONLINE_GRANT &&
+      B2B_SALE_KINDS.includes(input.kind) &&
+      typeof (input.payload as { orderId?: unknown }).orderId === 'string' &&
+      (await isB2bOrder(lower((input.payload as { orderId: string }).orderId)))
+    ) {
+      const stage = einvoiceOfflineStage(await oldestUnsyncedB2b(), clock.now());
+      if (stage === 'block') {
+        throw new OutboxCaptureError(
+          'OUTBOX_B2B_SYNC_OVERDUE',
+          `A B2B sale on this device has not synced for ${EINVOICE_OFFLINE_POLICY.blockAfterDays} days. Connect to the internet before taking more B2B sales.`,
+        );
+      }
+    }
     return exclusive(async () => {
       const ctx = await opts.context();
       const now = clock.now();
@@ -1034,7 +1108,10 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         }
       }
       const source = sourceId ? await readView(sourceId) : { rec: null, view: null };
-      if (source.view?.order.origin?.create && !dependsOn.includes(source.view.order.origin.create)) {
+      if (
+        source.view?.order.origin?.create &&
+        !dependsOn.includes(source.view.order.origin.create)
+      ) {
         dependsOn = [...dependsOn, source.view.order.origin.create].slice(
           -OFFLINE_SYNC_LIMITS.maxDependsOn,
         );
@@ -1177,7 +1254,11 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       return exclusive(async () => {
         const now = receivedAt ?? clock.now();
         const rec = await store.getOrder(businessId, order.id);
-        const server = JSON.stringify({ receivedAt: now, order } satisfies ServerWrapper);
+        const server = JSON.stringify({
+          receivedAt: now,
+          order,
+          ...(isB2bServerOrder(raw) && { b2b: true }),
+        } satisfies ServerWrapper);
         // Write the server copy, then rebuild the projection on top of it.
         await store.batch([
           outboxSteps.putOrder({
@@ -1208,6 +1289,7 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         .filter((v): v is LocalOrderView => v !== null);
     },
     review: () => store.review(businessId),
+    oldestUnsyncedB2b,
     async discard(commandId, by) {
       const row = await store.get(businessId, commandId);
       // Only a definitive answer can be discarded: a stuck command may have

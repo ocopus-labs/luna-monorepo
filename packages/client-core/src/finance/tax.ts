@@ -19,12 +19,17 @@ export type GstHsnRow = Schema<'GstHsnRowDto'>;
 export type GstCreditNote = Schema<'GstCreditNoteRowDto'>;
 export type AccountingExport = Schema<'AccountingExportDto'>;
 export type AccountingExportList = Schema<'AccountingExportListResponseDto'>;
+/** TAX-3: B2B invoices waiting for an IRN, near or past the portal's limit. */
+export type EinvoiceDeadlines = Schema<'EinvoiceDeadlineSummaryDto'>;
+export type EinvoiceDeadlineInvoice = Schema<'EinvoiceDeadlineInvoiceDto'>;
 
 /** Query keys under `biz:<id>:finance…`, released with the business. */
 export const taxKeys = {
   all: (businessId: string) => ['biz', businessId, 'finance', 'tax'] as const,
   gst: (businessId: string, from: string, to: string) =>
     ['biz', businessId, 'finance', 'tax', 'gst', from, to] as const,
+  einvoiceDeadlines: (businessId: string) =>
+    ['biz', businessId, 'finance', 'tax', 'einvoice-deadlines'] as const,
   accounting: (businessId: string) => ['biz', businessId, 'finance', 'exports'] as const,
   accountingList: (businessId: string, offset: number) =>
     ['biz', businessId, 'finance', 'exports', 'accounting', offset] as const,
@@ -42,6 +47,39 @@ export async function fetchGstSummary(
     }),
   );
   return res.summary;
+}
+
+/** TAX-3: the e-invoice deadline badge and list (MANAGER+, ACCOUNTANT). */
+export async function fetchEinvoiceDeadlines(
+  client: PolicyClient,
+  businessId: string,
+): Promise<EinvoiceDeadlines> {
+  const res = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/tax/einvoice/deadlines', {
+      params: { path: { businessId } },
+    }),
+  );
+  return res.deadlines;
+}
+
+/** TAX-3: record the IRN the e-invoice portal issued (clears its alert). */
+export async function recordEinvoiceIrn(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  body: { irn: string; ackNo?: string },
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/tax/einvoice/irn/{orderId}', {
+      params: { path: { businessId, orderId } },
+      body,
+    }),
+  );
+}
+
+/** An IRN as the portal shows it: 64 hexadecimal characters. */
+export function isIrn(value: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(value.trim());
 }
 
 /** Same-origin path of the tax return as CSV (MANAGER+, ACCOUNTANT). */

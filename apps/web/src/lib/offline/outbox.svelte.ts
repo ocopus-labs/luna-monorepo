@@ -36,7 +36,7 @@ import {
   type OutboxStatusSnapshot,
 } from '@ocopus/client-core';
 import { hubLink } from '$lib/hub/hub.svelte';
-import { countBucket } from '@ocopus/domain/browser';
+import { countBucket, EINVOICE_OFFLINE_POLICY } from '@ocopus/domain/browser';
 import { track } from '$lib/analytics/gate';
 import {
   OFFLINE_COMMAND_VERSION,
@@ -652,7 +652,15 @@ class OfflineOutbox {
     const approval = who.grantId !== OFFLINE_ONLINE_GRANT ? input.approval : undefined;
     const command = { ...input, ...who } as CaptureInput & { approval?: unknown };
     if (!approval) delete command.approval;
-    const result = await runtime.capture(command as CaptureInput);
+    const result = await runtime.capture(command as CaptureInput).catch((e: unknown) => {
+      // TAX-3: a calm, translated line instead of the outbox's English one.
+      if (e instanceof OutboxCaptureError && e.code === 'OUTBOX_B2B_SYNC_OVERDUE') {
+        throw new OfflineBlockedError(
+          m.offline_einvoice_blocked({ days: EINVOICE_OFFLINE_POLICY.blockAfterDays }),
+        );
+      }
+      throw e;
+    });
     if (who.grantId !== OFFLINE_ONLINE_GRANT) {
       if (input.kind === 'payment.record') {
         const paid = input.payload as { method: string; amount: number };

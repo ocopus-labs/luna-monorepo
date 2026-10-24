@@ -8763,6 +8763,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tax/einvoice/deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * TAX-3: B2B invoices with no IRN yet, near or past the e-invoice
+         *     portal's 30-day reporting limit (Finance › GST badge). Empty unless
+         *     e-invoicing is on and the AATO band is ₹10 crore or more.
+         */
+        get: operations["EinvoiceController_getDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}": {
         parameters: {
             query?: never;
@@ -8797,6 +8818,27 @@ export interface paths {
          *     Requires MANAGER+ role.
          */
         post: operations["EinvoiceController_generateIrn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/einvoice/irn/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * TAX-3: record the IRN the e-invoice portal issued for a pending B2B
+         *     invoice (`registered`), which clears its alert. 409
+         *     `EINVOICE_NOT_B2B_INVOICE` for any other order.
+         */
+        post: operations["EinvoiceController_recordIrn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17283,6 +17325,52 @@ export interface components {
         DuplicatePairsResponseDto: {
             pairs: components["schemas"]["DuplicatePairDto"][];
         };
+        EinvoiceConfigDto: {
+            /**
+             * @description The owner's declared aggregate annual turnover band.
+             * @enum {string}
+             */
+            aatoBand?: "under_5cr" | "5cr_to_10cr" | "10cr_plus";
+            /** @description Days the IRP accepts a document for (day 1 = its date). Default 30. */
+            reportingDeadlineDays?: number;
+            /** @description Alert the owner once an unreported B2B invoice is this many days old. Default 20. */
+            warnAfterDays?: number;
+        };
+        EinvoiceDeadlineInvoiceDto: {
+            /** @description Days left after today (0 = today is the last day; negative = missed). */
+            daysLeft: number;
+            invoiceNumber: string | null;
+            /** @description Last day the e-invoice portal takes it. */
+            lastDay: string;
+            orderId: string;
+            orderNumber: string;
+            /** @enum {string} */
+            stage: "ok" | "warn" | "expired";
+            /** @enum {string} */
+            status: "pending" | "failed";
+            /** @description Document date, business calendar (`YYYY-MM-DD`). */
+            taxDate: string;
+        };
+        EinvoiceDeadlineResponseDto: {
+            deadlines: components["schemas"]["EinvoiceDeadlineSummaryDto"];
+        };
+        EinvoiceDeadlineSummaryDto: {
+            /** @enum {string|null} */
+            aatoBand: "under_5cr" | "5cr_to_10cr" | "10cr_plus" | null;
+            /** @description The 30-day limit applies (e-invoicing on, AATO ₹10 crore or more). */
+            applies: boolean;
+            /** @description Past the deadline. */
+            expired: number;
+            invoices: components["schemas"]["EinvoiceDeadlineInvoiceDto"][];
+            /** @description Every unreported B2B invoice in the window. */
+            pending: number;
+            reportingDeadlineDays: number;
+            /** @description Business-calendar day of these figures. */
+            today: string;
+            /** @description In the warning window and still reportable (the badge). */
+            warn: number;
+            warnAfterDays: number;
+        };
         EligibleRecipientMemberDto: {
             isSelf: boolean;
             /** @description Masked account email (`r•••@example.com`). */
@@ -17912,6 +18000,7 @@ export interface components {
             autoGenerateEinvoice?: boolean;
             compositionScheme?: boolean;
             eInvoiceEnabled?: boolean;
+            einvoice?: components["schemas"]["EinvoiceConfigDto"];
             placeOfSupply?: string;
         };
         GstCreditNoteRowDto: {
@@ -21841,6 +21930,21 @@ export interface components {
             changed: boolean;
             consents: components["schemas"]["CustomerConsentStateDto"][];
             events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        RecordIrnDto: {
+            /** @description The portal's acknowledgement number, if at hand. */
+            ackNo?: string;
+            /** @description The 64-character IRN the e-invoice portal returned. */
+            irn: string;
+        };
+        RecordIrnResponseDto: {
+            einvoice: components["schemas"]["RecordIrnResultDto"];
+        };
+        RecordIrnResultDto: {
+            /** @enum {string} */
+            einvoiceStatus: "registered";
+            id: string;
+            irn: string;
         };
         ReferralCustomerDto: {
             /** Format: uuid */
@@ -25973,7 +26077,7 @@ export interface components {
             position: number;
             seatedAt: string | null;
             /** @enum {string} */
-            status: "cancelled" | "seated" | "no_show" | "waiting" | "notified";
+            status: "cancelled" | "notified" | "seated" | "no_show" | "waiting";
         };
         WastageReasonDto: {
             count: number;
@@ -41058,6 +41162,27 @@ export interface operations {
             };
         };
     };
+    EinvoiceController_getDeadlines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinvoiceDeadlineResponseDto"];
+                };
+            };
+        };
+    };
     EinvoiceController_generateEwayBill: {
         parameters: {
             query?: never;
@@ -41095,6 +41220,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    EinvoiceController_recordIrn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordIrnDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordIrnResponseDto"];
+                };
             };
         };
     };

@@ -4,3 +4,4 @@ export {
 } from './update-tax-settings.dto';
 export * from './tax-settings-response.dto';
 export * from './gst-summary.dto';
+export * from './einvoice-deadline.dto';
