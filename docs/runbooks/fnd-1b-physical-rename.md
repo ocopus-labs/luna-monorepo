@@ -141,8 +141,11 @@ Last resort: `pg_restore --clean --if-exists -d "$U" /d/ocopus/backups/pos-$TS-f
 ## Rehearsal on pos_test (2026-10-24)
 
 dump → parity before → migrate → parity after (identical) → rollback → parity (identical,
-schema dump identical) → migrate → full unit + e2e suites → rollback (final). Parity
-digest `0a0fa8a29bb33196cd8792caf01bf506` (151 tables, 1,924,911 rows) at every step;
+schema dump identical) → migrate → full unit + e2e suites + offline drill → rollback →
+migrate → rollback on the post-test data (parity identical each step) → `pg_restore` of
+the starting dump to drop the test rows (parity, chain and schema identical to the start).
+Parity digest `0a0fa8a29bb33196cd8792caf01bf506` (151 tables, 1,924,911 rows) before the
+tests;
 `audit_chain_verify` over 2,303 business chains (334,106 sealed rows) and the platform
 chain (225 rows) gave the same result before and after each step. Migrate ~69 ms,
 rollback ~68 ms (psql `\timing`, sum of statements). Details in the PR.
