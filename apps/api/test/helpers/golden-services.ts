@@ -1,6 +1,7 @@
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import { CatalogRepository } from 'src/modules/catalog/catalog.repository';
+import { CatalogReader } from 'src/modules/catalog/catalog-reader';
 import { OrderService } from 'src/modules/order/order.service';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
@@ -84,6 +85,7 @@ export function goldenServices(prisma: PrismaService): GoldenServices {
     audit,
     emitter as never,
     new CatalogRepository(prisma),
+    new CatalogReader(prisma),
   );
   const payments = new PaymentService(
     prisma,

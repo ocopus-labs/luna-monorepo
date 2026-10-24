@@ -42,7 +42,14 @@ function firstCall<T extends unknown[]>(fn: jest.Mock): T {
   return (fn.mock.calls as unknown[][])[0] as T;
 }
 
-const makeMenuMock = () => ({ getItemById: jest.fn(), getMenu: jest.fn() });
+const makeMenuMock = () => ({
+  getItemById: jest.fn(),
+  getMenu: jest.fn(),
+  // CAT-4: checkout reads only the booked services; served from `getMenu`.
+  getItemsByIds(this: { getMenu: (b: string) => unknown }, b: string): unknown {
+    return this.getMenu(b);
+  },
+});
 const makeOrderMock = () => ({ createOrder: jest.fn() });
 const makeAuditMock = () => ({ create: jest.fn() });
 

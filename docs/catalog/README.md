@@ -5,11 +5,14 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-3.** Every catalog write goes to the rows
+**Status: CAT-4.** Every catalog write goes to the rows
 (`CatalogRepository`, below); the rows are the source of truth and
 `menu_items.categories` is their **compat copy**, regenerated from the rows
-in the same transaction. Readers still read the compat copy until CAT-4/5/6
-move them to rows; because the copy is written with the rows, they agree.
+in the same transaction. The core reads (`GET …/menu`, items, barcode/SKU,
+order pricing, appointments, kitchen stations, MCP) read the rows
+(`CatalogReader`, below); guest, storefront, analytics and inventory readers
+still read the compat copy until CAT-5/6. Because the copy is written with
+the rows, they agree.
 
 ## Scope: branch = business, brand = franchise
 
@@ -163,6 +166,72 @@ catalog) that has combo rows fails in one statement. Delete the combo rows
 first (the purge and the e2e cleanup do); a later migration should make the
 FK `DEFERRABLE INITIALLY DEFERRED`.
 
+## Reads (CAT-4)
+
+`apps/api/src/modules/catalog/catalog-reader.ts` (`CatalogReader`, used by
+`MenuService`). Every read is **one statement**: `WITH catalog_scope AS (…),
+catalog_head AS (…)[, selection CTEs] SELECT …` with each table's rows
+aggregated by `json_agg` into one `json_build_object`, plus the outlet
+overrides. Its value is assembled into the wire shape by the same
+`assembleMenu` the writer builds the compat copy with, so a read equals the
+copy by construction (`catalog:parity` checks it: the read path's own
+`readMenu` vs the copy, and `readPricingMenu` vs the full menu for every
+generated cart).
+
+| Read | Rows it loads | Statements |
+|---|---|---|
+| `getMenu` (`GET …/menu`, MCP, publish) | everything but codes, with row `version`s | 2 on a cache miss (head stamp + rows), 1 on a hit |
+| `getPricingMenu(itemIds)` (order `priceLines` / `priceLinesSync`, quote, add-items) | the named items + 4 levels of combo components (unrolled CTEs: the stock walk goes 3 deep), their inline and attached option groups and options, their categories, the overrides of those, the revision | 1 |
+| `getItemById`, `getItemsByIds` (appointment checkout), `getItemModifierGroups` | the named items and what they use (no combo walk) | 1 |
+| `getItemByBarcode`, `getItemBySku` | the live item with that code: an index probe on the partial UNIQUE `(catalog_id, barcode|sku) WHERE … AND archived_at IS NULL`, no scan | 1 |
+| `getItems` (paged list) | the page (search on name/description/barcode `ILIKE`, category, availability; ordered by `sortOrder`, creation, id = the copy's array order) and what its items use, plus the count | 1 |
+| `getCategories` (kitchen stations, category routes) | categories | 1 |
+
+Missing, archived and hidden items are absent from every read exactly as
+from the full menu, so `priceSubmittedLines` over the pricing menu gives the
+same lines or the same `ORDER_ITEM_INVALID` (the FND-0a corpus goldens, which
+the domain net holds the reducer and the hub to, pass through the rows:
+`test/catalog-reads.e2e-spec.ts`). Downstream readers of the order's menu
+(tax, stock, kitchen ready-to-serve, commissions, target time) only look up
+the lines' items, their components and categories. An offline command citing
+an older revision still prices from `menu_revisions(R)` (unchanged).
+sync-state and the offline grant keep reading the head row.
+
+**Own catalog only until LOC-1.** The reads join `catalog_scope` but narrow it
+to the business's own catalog (`ownCatalog` in the reader): the compat copy,
+the price book and the writer are the own catalog's, so a brand catalog's
+rows must not reach the wire or pricing before LOC-1 adds them to the
+effective catalog (bumping the revision and the price book). LOC-1 drops that
+one filter.
+
+**Stale rows fall back to the compat copy, in the same statement.** When the
+head says the rows don't reflect its revision (`rows_revision` ≠ `revision`,
+no catalog, or a catalog that isn't the business's own: a legacy JSON-only
+writer during a rolling deploy or after a rollback, or a business never
+back-filled), the statement returns the JSON instead of the rows. Only the
+paged list needs a second statement then (the old JSON query).
+
+**`GET …/menu` cache.** `CatalogReader` keeps assembled full menus per
+process (`MenuCache`), keyed by business and validated on **every** read
+against the head row's stamp (id, revision, rows revision, catalog, menu
+version, publish and update time), so a catalog write on any instance is
+visible on the next read everywhere. A hit is one head read; a miss reads the
+rows. Entries are deep-frozen (callers only read or spread the menu),
+LRU-bounded (`CATALOG_MENU_CACHE_SIZE`, default 200 businesses, 0 = off) and
+expire after `CATALOG_MENU_CACHE_TTL_MS` (default 60 s), which bounds a row
+change that doesn't move the head (only an operator's `catalog:backfill
+--force` today). **Any future row writer must bump the head's revision**
+(CAT-8 overrides do, §3.5). Pricing never uses the cache.
+
+**Kill switch: `CATALOG_READS=json`** makes `MenuService` read the compat copy
+exactly as before CAT-4 (full `getMenu` for pricing, the JSON paged query, the
+`find` lookups). Default `rows`. A bad deploy flips back with an env change
+and a restart, no revert; the copy stays current until CAT-7a.
+
+Numbers: `docs/benchmarks/2026-10-24-catalog-rows.md` (300-item menus:
+`GET menu` p95 at or below the JSON path, `POST orders` p95 within +6 %;
+`POST orders` 12 statements, `GET menu` ≤ 2).
+
 ## Explode / assemble (CAT-2)
 
 `apps/api/src/modules/catalog/catalog-shape.ts` (pure):
@@ -241,3 +310,6 @@ copy (CAT-3 … CAT-7a); CAT-7b drops the JSON column.
 `rollback.sql` beside the migration drops the tables and the two
 `menu_items` columns (and the migration's `_prisma_migrations` row). Restart
 the API (or `RECONNECT` PgBouncer) after applying either script.
+
+CAT-4 reads: set `CATALOG_READS=json` and restart (the compat copy is
+current), or revert the PR; nothing to migrate back.

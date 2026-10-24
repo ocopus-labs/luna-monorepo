@@ -1,0 +1,660 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from 'src/modules/prisma';
+import type {
+  MenuCategory,
+  MenuItem,
+  MenuResponse,
+} from 'src/modules/menu';
+import { withCatalogScope } from './catalog-scope';
+import {
+  rowSelects,
+  rowSetFromJson,
+  rowsJsonSql,
+  shapeOverride,
+  type RawDb,
+  type RowKey,
+} from './catalog-rows.store';
+import {
+  assembleMenu,
+  menuResponseOf,
+  type CatalogHeadInfo,
+  type OverrideRow,
+  type RowSet,
+} from './catalog-shape';
+
+/**
+ * CAT-4 (foundations plan §3.6–3.8): the core catalog reads, from rows.
+ *
+ * Every read is ONE statement: the `catalog_scope` CTE (§3.4), the
+ * business's head row (`menu_items`, oldest, as
+ * `getMenu` always picked it), the rows it needs aggregated per table with
+ * `json_agg` into one `json_build_object`, and the outlet overrides. The
+ * statement's value is assembled into the wire shape by the same
+ * `assembleMenu` the CAT-3 writer builds the compat copy with, so a read
+ * equals the compat copy by construction (and the parity tool checks it).
+ *
+ * **Own catalog only until LOC-1.** The statements join the read scope but
+ * narrow it to the business's own catalog (`ownCatalog`): the compat copy,
+ * the price book and the writer are the own catalog's, so a brand catalog's
+ * rows must not reach the wire or pricing before LOC-1 makes them part of
+ * the effective catalog (and bumps the revision and the price book with
+ * them). LOC-1 widens reads by dropping that one filter.
+ *
+ * **Stale rows fall back to the compat copy, in the same statement.** When
+ * the head says the rows don't reflect its revision (`rows_revision` behind
+ * `revision`, no catalog, or a catalog that isn't the business's own: a
+ * legacy JSON-only writer ran during a rolling deploy or after a rollback, or
+ * the business was never back-filled), the statement returns the JSON
+ * instead of the rows and the read is the old one. The next write heals the
+ * rows (§3.5 step 2).
+ *
+ * **Kill switch:** `CATALOG_READS=json` makes `MenuService` read the compat
+ * copy as before CAT-4 (`catalogReadSource`); default `rows`.
+ */
+
+type Loose = Record<string, unknown>;
+
+/** Where catalog reads come from: the rows (default) or the JSON compat copy. */
+export type CatalogReadSource = 'rows' | 'json';
+
+/**
+ * `CATALOG_READS=json` → the compat copy (the pre-CAT-4 read path), anything
+ * else → rows. Read per call, so a test can flip it; a deploy flips it with
+ * an env change and a restart, no revert.
+ */
+export function catalogReadSource(
+  env: NodeJS.ProcessEnv = process.env,
+): CatalogReadSource {
+  return (env.CATALOG_READS ?? '').trim().toLowerCase() === 'json'
+    ? 'json'
+    : 'rows';
+}
+
+/** `GET …/menu` of a business with no menu head (unchanged since before CAT-3). */
+export function emptyMenuResponse(): MenuResponse {
+  return {
+    categories: [],
+    items: [],
+    modifierGroups: [],
+    totalCategories: 0,
+    totalItems: 0,
+    totalModifierGroups: 0,
+    menuVersion: 1.0,
+    revision: 0,
+    lastPublished: undefined,
+  };
+}
+
+/**
+ * How deep combo components are followed for pricing: the stock walks
+ * nested combos to `MAX_RECIPE_DEPTH` (3) levels below the line, so the
+ * pricing menu carries one more.
+ */
+export const PRICING_COMBO_DEPTH = 4;
+
+const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
+
+/**
+ * The catalog CAT-4 reads: the business's own (local) catalog, inside the
+ * read scope. LOC-1 replaces this with the effective catalogs (own + brand).
+ */
+function ownCatalog(businessId: string): Prisma.Sql {
+  return Prisma.sql`SELECT oc.id FROM catalogs oc WHERE oc.business_id = ${businessId}`;
+}
+
+/** `s.id = <own catalog>` for a join on `catalog_scope s`. */
+const isOwn = (businessId: string) =>
+  Prisma.sql`s.id = (${ownCatalog(businessId)})`;
+
+/**
+ * `catalog_head`: the business's head row, oldest first, with `stale` (the
+ * rows can't be trusted for its revision) and the compat copy.
+ */
+function headCte(businessId: string): Prisma.Sql {
+  return Prisma.sql`catalog_head AS (
+    SELECT h.revision, h.menu_version::text AS "menuVersion",
+           to_char(h.last_published, ${Prisma.raw(ISO)}) AS "lastPublished",
+           (h.catalog_id IS NULL
+             OR h.rows_revision IS DISTINCT FROM h.revision
+             OR NOT EXISTS (SELECT 1 FROM catalogs c
+                             WHERE c.id = h.catalog_id AND c.business_id = ${businessId})) AS stale,
+           h.categories
+      FROM menu_items h
+     WHERE h.business_id = ${businessId}
+     ORDER BY h.created_at ASC, h.id ASC
+     LIMIT 1
+  )`;
+}
+
+/** The head, the compat copy when stale, and `fresh` gating the row parts. */
+const HEAD_COLUMNS = Prisma.sql`
+  (SELECT json_build_object('revision', revision, 'menuVersion', "menuVersion",
+                            'lastPublished', "lastPublished", 'stale', stale)
+     FROM catalog_head) AS head,
+  (SELECT categories FROM catalog_head WHERE stale) AS json`;
+const FRESH = Prisma.sql`(SELECT NOT stale FROM catalog_head)`;
+
+/** The business's outlet overrides (optionally narrowed), as JSON. */
+function overridesJson(businessId: string, filter?: Prisma.Sql): Prisma.Sql {
+  const narrow = filter ? Prisma.sql` AND (${filter})` : Prisma.empty;
+  return Prisma.sql`(SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+      SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
+             t.target_kind AS "targetKind", t.target_id AS "targetId",
+             t.price::text AS price, t.is_available AS "isAvailable", t.hidden,
+             t.sort_order AS "sortOrder"
+        FROM catalog_outlet_overrides t JOIN catalog_scope s ON s.id = t.catalog_id
+       WHERE t.business_id = ${businessId} AND ${isOwn(businessId)}${narrow}) x)`;
+}
+
+/** What one read statement returns. */
+interface ReadRow {
+  head: {
+    revision: number | null;
+    menuVersion: string;
+    lastPublished: string | null;
+    stale: boolean;
+  } | null;
+  json: unknown;
+  rows: Partial<Record<RowKey, Loose[]>> | null;
+  overrides: Loose[] | null;
+  total?: number | null;
+  order?: Array<[string, string]> | null;
+}
+
+/** A read's outcome: no head, the compat copy (stale rows), or rows. */
+type Read =
+  | { kind: 'none' }
+  | { kind: 'json'; head: CatalogHeadInfo; json: unknown }
+  | {
+      kind: 'rows';
+      head: CatalogHeadInfo;
+      rows: RowSet;
+      overrides: OverrideRow[];
+      row: ReadRow;
+    };
+
+function headInfoOf(h: NonNullable<ReadRow['head']>): CatalogHeadInfo {
+  return {
+    revision: Number(h.revision ?? 0),
+    menuVersion: Number(h.menuVersion),
+    ...(h.lastPublished && { lastPublished: h.lastPublished }),
+  };
+}
+
+function interpret(row: ReadRow | undefined): Read {
+  if (!row?.head) return { kind: 'none' };
+  const head = headInfoOf(row.head);
+  if (row.head.stale) return { kind: 'json', head, json: row.json };
+  return {
+    kind: 'rows',
+    head,
+    rows: rowSetFromJson(head, row.rows),
+    overrides: (row.overrides ?? []).map(shapeOverride),
+    row,
+  };
+}
+
+/** The compat copy read as `getMenu` read it before CAT-4. */
+const fromJson = (r: { head: CatalogHeadInfo; json: unknown }) =>
+  menuResponseOf(r.json, r.head);
+
+// ── Item-narrowed reads ─────────────────────────────────────────────────
+
+/** `(cols) IN (SELECT catalog_id, id FROM <cte>)`. */
+const inCte = (cols: string, cte: string) =>
+  Prisma.raw(`(${cols}) IN (SELECT catalog_id, id FROM ${cte})`);
+
+/**
+ * `catalog_gsel`: the option groups the selected items use: their inline
+ * lists and the library groups attached to them.
+ */
+const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel AS (
+    SELECT g.catalog_id, g.id FROM catalog_option_groups g
+     WHERE ${inCte('g.catalog_id, g.owner_item_id', 'catalog_sel')}
+    UNION
+    SELECT a.catalog_id, a.group_id AS id FROM catalog_item_option_groups a
+     WHERE ${inCte('a.catalog_id, a.item_id', 'catalog_sel')}
+  )`;
+
+/** Tables an item-narrowed read loads (no quick groups, POS tabs or codes). */
+const ITEM_KEYS: readonly RowKey[] = [
+  'categories',
+  'items',
+  'food',
+  'service',
+  'serviceStaff',
+  'serviceResources',
+  'comboComponents',
+  'optionGroups',
+  'options',
+  'itemOptionGroups',
+];
+
+/** Per-table filters to the items in `catalog_sel` and what they need. */
+const ITEM_FILTERS: Partial<Record<RowKey, Prisma.Sql>> = {
+  categories: Prisma.sql`(t.catalog_id, t.id) IN (
+      SELECT i.catalog_id, i.category_id FROM catalog_items i
+       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')})`,
+  items: inCte('t.catalog_id, t.id', 'catalog_sel'),
+  food: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  service: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  serviceStaff: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  serviceResources: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  comboComponents: inCte('t.catalog_id, t.combo_item_id', 'catalog_sel'),
+  itemOptionGroups: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  optionGroups: inCte('t.catalog_id, t.id', 'catalog_gsel'),
+  options: inCte('t.catalog_id, t.group_id', 'catalog_gsel'),
+};
+
+/** Overrides of the selected items and of the options of their groups. */
+const ITEM_OVERRIDE_FILTER = Prisma.sql`
+  (t.target_kind = 'item' AND ${inCte('t.catalog_id, t.target_id', 'catalog_sel')})
+  OR (t.target_kind = 'option' AND (t.catalog_id, t.target_id) IN (
+      SELECT o.catalog_id, o.id FROM catalog_options o
+       WHERE ${inCte('o.catalog_id, o.group_id', 'catalog_gsel')}))`;
+
+/** The statement body of an item-narrowed read (after the CTEs). */
+function itemRowsSelect(
+  businessId: string,
+  extra: Prisma.Sql = Prisma.empty,
+): Prisma.Sql {
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: ownCatalog(businessId),
+    withVersion: true,
+    where: ITEM_FILTERS,
+  });
+  return Prisma.sql`SELECT ${HEAD_COLUMNS}${extra},
+    CASE WHEN ${FRESH} THEN ${rowsJsonSql(selects, ITEM_KEYS)} END AS rows,
+    CASE WHEN ${FRESH} THEN ${overridesJson(businessId, ITEM_OVERRIDE_FILTER)} END AS overrides`;
+}
+
+/**
+ * `catalog_sel` = the live-or-archived items with these ids in the scope,
+ * plus `depth` levels of their combo components (unrolled: the scope CTE
+ * opens the statement, so no `WITH RECURSIVE`).
+ */
+function selectionByIds(
+  businessId: string,
+  ids: readonly string[],
+  depth: number,
+): Prisma.Sql[] {
+  const ctes: Prisma.Sql[] = [
+    Prisma.sql`catalog_sel0 AS (
+      SELECT t.catalog_id, t.id FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+       WHERE t.id = ANY(${[...ids]}::text[]))`,
+  ];
+  for (let d = 1; d <= depth; d++) {
+    ctes.push(
+      Prisma.sql`${Prisma.raw(`catalog_sel${d}`)} AS (
+        SELECT c.catalog_id, c.component_item_id AS id
+          FROM catalog_combo_components c
+          JOIN ${Prisma.raw(`catalog_sel${d - 1}`)} p
+            ON p.catalog_id = c.catalog_id AND p.id = c.combo_item_id)`,
+    );
+  }
+  const union = Array.from(
+    { length: depth + 1 },
+    (_, d) => `SELECT catalog_id, id FROM catalog_sel${d}`,
+  ).join(' UNION ');
+  ctes.push(Prisma.sql`catalog_sel AS (${Prisma.raw(union)})`);
+  return ctes;
+}
+
+/** `catalog_sel` = the live item carrying this barcode / SKU. */
+function selectionByCode(
+  businessId: string,
+  kind: 'barcode' | 'sku',
+  code: string,
+): Prisma.Sql[] {
+  // Matches the partial UNIQUE (catalog_id, barcode|sku) WHERE … AND
+  // archived_at IS NULL: an index probe per catalog, never a scan.
+  const col = Prisma.raw(kind === 'sku' ? 't.sku' : 't.barcode');
+  return [
+    Prisma.sql`catalog_sel AS (
+      SELECT t.catalog_id, t.id FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+       WHERE ${col} = ${code} AND ${col} IS NOT NULL AND t.archived_at IS NULL
+       LIMIT 1)`,
+  ];
+}
+
+// ── Reads (any client or transaction) ───────────────────────────────────
+
+/** `GET …/menu` from rows: one statement. */
+export async function readMenu(
+  db: RawDb,
+  businessId: string,
+): Promise<MenuResponse> {
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: ownCatalog(businessId),
+    withVersion: true,
+  });
+  const keys = (Object.keys(selects) as RowKey[]).filter((k) => k !== 'codes');
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT ${HEAD_COLUMNS},
+        CASE WHEN ${FRESH} THEN ${rowsJsonSql(selects, keys)} END AS rows,
+        CASE WHEN ${FRESH} THEN ${overridesJson(businessId)} END AS overrides`,
+      [headCte(businessId)],
+    ),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return emptyMenuResponse();
+  if (read.kind === 'json') return fromJson(read);
+  return assembleMenu(read.rows, read.overrides);
+}
+
+/**
+ * The menu a set of order lines needs (§3.7, order pricing): the named
+ * items, their combo components (`PRICING_COMBO_DEPTH` levels), their inline
+ * and attached option groups with options, the overrides of those, the
+ * items' categories and the revision. One statement. Items that don't exist,
+ * are archived or hidden are absent, exactly as on the full menu, so
+ * `priceSubmittedLines` gives the same lines or the same error.
+ *
+ * The result is a `MenuResponse` of that subset (totals count the subset);
+ * with stale rows it is the whole compat copy.
+ */
+export async function readPricingMenu(
+  db: RawDb,
+  businessId: string,
+  itemIds: readonly string[],
+  depth = PRICING_COMBO_DEPTH,
+): Promise<MenuResponse> {
+  const ids = [...new Set(itemIds.filter((id) => typeof id === 'string'))];
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(businessId, itemRowsSelect(businessId), [
+      headCte(businessId),
+      ...selectionByIds(businessId, ids, depth),
+      GROUP_SELECTION_CTE,
+    ]),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return emptyMenuResponse();
+  if (read.kind === 'json') return fromJson(read);
+  return assembleMenu(read.rows, read.overrides);
+}
+
+/** The live item carrying `code` as its barcode or SKU, by index. */
+export async function readItemByCode(
+  db: RawDb,
+  businessId: string,
+  kind: 'barcode' | 'sku',
+  code: string,
+): Promise<MenuItem | undefined> {
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(businessId, itemRowsSelect(businessId), [
+      headCte(businessId),
+      ...selectionByCode(businessId, kind, code),
+      GROUP_SELECTION_CTE,
+    ]),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return undefined;
+  const items =
+    read.kind === 'json'
+      ? fromJson(read).items
+      : assembleMenu(read.rows, read.overrides).items;
+  return items.find((i) => i[kind] === code);
+}
+
+export interface ItemsPageQuery {
+  q?: string;
+  categoryId?: string;
+  isAvailable?: boolean;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * One page of items over the rows: searched (name, description or barcode,
+ * `ILIKE` with the pattern escaped by the caller), filtered, ordered by the
+ * item's `sortOrder` then creation (the compat copy's array order) then id,
+ * counted, in one statement. `null` when the rows are stale or there is no
+ * head: the caller reads the compat copy instead.
+ */
+export async function readItemsPage(
+  db: RawDb,
+  businessId: string,
+  query: ItemsPageQuery & { pattern?: string },
+): Promise<{ items: MenuItem[]; total: number } | null> {
+  const conds: Prisma.Sql[] = [
+    Prisma.sql`t.archived_at IS NULL`,
+    Prisma.sql`o.hidden IS NOT TRUE`,
+  ];
+  if (query.pattern !== undefined) {
+    conds.push(
+      Prisma.sql`(t.name ILIKE ${query.pattern} OR t.description ILIKE ${query.pattern} OR t.barcode ILIKE ${query.pattern})`,
+    );
+  }
+  if (query.categoryId !== undefined) {
+    conds.push(Prisma.sql`t.category_id = ${query.categoryId}`);
+  }
+  if (query.isAvailable === true) {
+    conds.push(
+      Prisma.sql`COALESCE(o.is_available, t.is_available) IS DISTINCT FROM false`,
+    );
+  } else if (query.isAvailable === false) {
+    conds.push(Prisma.sql`COALESCE(o.is_available, t.is_available) = false`);
+  }
+  const ctes = [
+    headCte(businessId),
+    Prisma.sql`catalog_match AS (
+      SELECT t.catalog_id, t.id, COALESCE(o.sort_order, t.sort_order) AS sort, t.created_at
+        FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        LEFT JOIN catalog_outlet_overrides o
+          ON o.business_id = ${businessId} AND o.catalog_id = t.catalog_id
+         AND o.target_kind = 'item' AND o.target_id = t.id
+       WHERE ${Prisma.join(conds, ' AND ')})`,
+    Prisma.sql`catalog_sel AS (
+      SELECT catalog_id, id, sort, created_at FROM catalog_match
+       ORDER BY sort, created_at, id
+       LIMIT ${query.limit} OFFSET ${query.offset})`,
+    GROUP_SELECTION_CTE,
+  ];
+  const extra = Prisma.sql`,
+    CASE WHEN ${FRESH} THEN (SELECT count(*) FROM catalog_match)::int END AS total,
+    CASE WHEN ${FRESH} THEN (SELECT COALESCE(json_agg(json_build_array(catalog_id, id)
+                                ORDER BY sort, created_at, id), '[]'::json)
+                               FROM catalog_sel) END AS "order"`;
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(businessId, itemRowsSelect(businessId, extra), ctes),
+  );
+  const read = interpret(row);
+  if (read.kind !== 'rows') return null;
+  const menu = assembleMenu(read.rows, read.overrides);
+  const byKey = new Map<string, MenuItem>();
+  // The assembled items lose their catalog; ids are unique per catalog and,
+  // until LOC-1 joins a brand catalog, per business.
+  for (const item of menu.items) byKey.set(item.id, item);
+  const items = (read.row.order ?? []).flatMap(([, id]) => {
+    const item = byKey.get(id);
+    return item ? [item] : [];
+  });
+  return { items, total: Number(read.row.total ?? 0) };
+}
+
+/** The categories (`GET …/menu/categories`), one statement. */
+export async function readCategories(
+  db: RawDb,
+  businessId: string,
+): Promise<MenuCategory[]> {
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: ownCatalog(businessId),
+    withVersion: true,
+  });
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT ${HEAD_COLUMNS},
+        CASE WHEN ${FRESH} THEN ${rowsJsonSql(selects, ['categories'])} END AS rows,
+        NULL::json AS overrides`,
+      [headCte(businessId)],
+    ),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return [];
+  if (read.kind === 'json') return fromJson(read).categories;
+  return assembleMenu(read.rows).categories;
+}
+
+// ── The full-menu cache ─────────────────────────────────────────────────
+
+/**
+ * What identifies the content of a business's full menu: its head row's
+ * id, revision (every catalog write bumps it), rows revision, catalog,
+ * menu version, publish time and update time. Null = no head.
+ */
+export async function readMenuStamp(
+  db: RawDb,
+  businessId: string,
+): Promise<string | null> {
+  const [row] = await db.$queryRaw<{ stamp: string }[]>`
+    SELECT concat_ws('|', h.id, h.revision, h.rows_revision, h.catalog_id,
+                     h.menu_version::text,
+                     to_char(h.last_published, ${Prisma.raw(ISO)}),
+                     to_char(h.updated_at, ${Prisma.raw(ISO)})) AS stamp
+      FROM menu_items h
+     WHERE h.business_id = ${businessId}
+     ORDER BY h.created_at ASC, h.id ASC
+     LIMIT 1`;
+  return row?.stamp ?? null;
+}
+
+/** Deep-freezes `v` (a cached menu is shared by every caller). */
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v as object)) deepFreeze(x);
+  }
+  return v;
+}
+
+const envInt = (name: string, fallback: number): number => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n >= 0 && process.env[name]?.trim() !== ''
+    ? Math.floor(n)
+    : fallback;
+};
+
+/**
+ * Per-process cache of assembled full menus (`GET …/menu`), keyed by
+ * business and validated by the head's stamp on EVERY read, so a write on
+ * any instance is visible on the next read everywhere (the stamp moves with
+ * the revision). A hit costs one index read of the head row instead of the
+ * rows statement and the assembly. Entries are deep-frozen (callers only
+ * read or spread the menu), LRU-bounded (`CATALOG_MENU_CACHE_SIZE`, default
+ * 200 businesses, 0 = off) and expire after `CATALOG_MENU_CACHE_TTL_MS`
+ * (default 60 s) as a bound for row changes that don't move the head (an
+ * operator's `catalog:backfill --force`). Pricing never uses it: order
+ * lines are always priced from a live read (`pricingMenu`).
+ */
+export class MenuCache {
+  private readonly entries = new Map<
+    string,
+    { stamp: string; at: number; menu: MenuResponse }
+  >();
+
+  constructor(
+    readonly size = envInt('CATALOG_MENU_CACHE_SIZE', 200),
+    readonly ttlMs = envInt('CATALOG_MENU_CACHE_TTL_MS', 60_000),
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  get enabled(): boolean {
+    return this.size > 0;
+  }
+
+  get(businessId: string, stamp: string): MenuResponse | undefined {
+    const hit = this.entries.get(businessId);
+    if (!hit) return undefined;
+    if (hit.stamp !== stamp || this.now() - hit.at > this.ttlMs) {
+      this.entries.delete(businessId);
+      return undefined;
+    }
+    // Most recently used last.
+    this.entries.delete(businessId);
+    this.entries.set(businessId, hit);
+    return hit.menu;
+  }
+
+  set(businessId: string, stamp: string, menu: MenuResponse): MenuResponse {
+    const frozen = deepFreeze(menu);
+    if (!this.enabled) return frozen;
+    this.entries.delete(businessId);
+    this.entries.set(businessId, { stamp, at: this.now(), menu: frozen });
+    while (this.entries.size > this.size) {
+      this.entries.delete(this.entries.keys().next().value as string);
+    }
+    return frozen;
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+/** The CAT-4 reads over the app's Prisma client (see the functions above). */
+@Injectable()
+export class CatalogReader {
+  readonly cache = new MenuCache();
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * `GET …/menu`: with the cache on, one head read (the stamp) and, when
+   * it moved, the rows statement (≤ 2 queries); the result is frozen.
+   */
+  async menu(businessId: string): Promise<MenuResponse> {
+    if (!this.cache.enabled) return readMenu(this.prisma, businessId);
+    const stamp = await readMenuStamp(this.prisma, businessId);
+    if (stamp === null) return emptyMenuResponse();
+    const hit = this.cache.get(businessId, stamp);
+    if (hit) return hit;
+    const menu = await readMenu(this.prisma, businessId);
+    // Stored under the stamp read first: a write that lands in between
+    // moves the stamp, so the next read refetches.
+    return this.cache.set(businessId, stamp, menu);
+  }
+
+  pricingMenu(
+    businessId: string,
+    itemIds: readonly string[],
+  ): Promise<MenuResponse> {
+    return readPricingMenu(this.prisma, businessId, itemIds);
+  }
+
+  /** The items with these ids (no combo components followed). */
+  items(businessId: string, itemIds: readonly string[]): Promise<MenuResponse> {
+    return readPricingMenu(this.prisma, businessId, itemIds, 0);
+  }
+
+  itemByCode(
+    businessId: string,
+    kind: 'barcode' | 'sku',
+    code: string,
+  ): Promise<MenuItem | undefined> {
+    return readItemByCode(this.prisma, businessId, kind, code);
+  }
+
+  itemsPage(
+    businessId: string,
+    query: ItemsPageQuery & { pattern?: string },
+  ): Promise<{ items: MenuItem[]; total: number } | null> {
+    return readItemsPage(this.prisma, businessId, query);
+  }
+
+  categories(businessId: string): Promise<MenuCategory[]> {
+    return readCategories(this.prisma, businessId);
+  }
+}

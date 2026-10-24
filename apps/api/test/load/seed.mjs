@@ -5,7 +5,8 @@
 // Each business gets its own owner account, its own client IP (sent as
 // X-Forwarded-For, which the API trusts under TRUST_PROXY=1, so the per-IP
 // throttler buckets behave like separate restaurants behind separate NATs),
-// a 3-category / 12-item menu, 20 tables and QR ordering switched on.
+// a 3-category / 12-item menu (`--items N` pads it), 20 tables and QR
+// ordering switched on.
 //
 // Sign-up requires email verification, so the seeder flips email_verified
 // directly in DATABASE_URL. Never point this at a database you care about.
@@ -24,6 +25,9 @@ const arg = (name, def) => {
 const BASE = arg('base', `http://localhost:${process.env.PORT ?? 3100}`);
 const COUNT = Number(arg('businesses', 50));
 const CONCURRENCY = Number(arg('concurrency', 8));
+// --items N (N > 12): pad each menu to N items with one CSV import (the
+// CAT-4 300-item benchmark, docs/benchmarks/2026-10-24-catalog-rows.md).
+const ITEMS = Number(arg('items', 12));
 const OUT = arg('out', new URL('./fixtures.json', import.meta.url));
 const ORIGIN = (process.env.FRONTEND_URL ?? 'http://localhost:5173').split(',')[0];
 const PASSWORD = 'bench-Password-123';
@@ -104,6 +108,18 @@ async function seedOne(i, db) {
     const { json: cat } = await call(ip, 'POST', `${biz}/menu/categories`, { name: category }, cookie);
     for (const [name, price] of items) {
       await call(ip, 'POST', `${biz}/menu/items`, { name, price, categoryId: cat.category.id }, cookie);
+    }
+  }
+
+  if (ITEMS > 12) {
+    const extra = Array.from({ length: ITEMS - 12 }, (_, k) => ({
+      name: `Bench dish ${k + 1}`,
+      price: 50 + ((k * 37) % 400),
+      category: `Bench ${String.fromCharCode(65 + (k % 10))}`,
+      description: `House special number ${k + 1}`,
+    }));
+    for (let k = 0; k < extra.length; k += 500) {
+      await call(ip, 'POST', `${biz}/menu/import`, { items: extra.slice(k, k + 500) }, cookie);
     }
   }
 

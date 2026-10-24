@@ -53,6 +53,9 @@ function print(r: ParityReport, database: string) {
   console.log(`stale rows (rows_revision behind revision): ${r.stale}`);
   console.log(`pricing checks: ${r.pricingChecks}`);
   console.log(
+    `read path (CAT-4): ${r.reader.mismatched} mismatched, ${r.reader.exact} byte-exact with the compat copy, ${r.reader.pricingChecks} pricing-menu checks`,
+  );
+  console.log(
     `corpus: ${r.corpus.cases} cases, ${r.corpus.checks} checks, ${r.corpus.mismatches} mismatches`,
   );
   for (const d of r.corpus.details) console.log(`  ${d}`);
@@ -67,8 +70,16 @@ function print(r: ParityReport, database: string) {
       continue;
     }
     console.log(
-      `  ${p.businessId}: menu ${p.menuDiffs.length}, price book ${p.priceBookDiffs.length}, pricing ${p.pricing.mismatches.length}, tax ${p.tax.mismatches.length}${p.stale ? ' (stale)' : ''}`,
+      `  ${p.businessId}: menu ${p.menuDiffs.length}, price book ${p.priceBookDiffs.length}, pricing ${p.pricing.mismatches.length}, tax ${p.tax.mismatches.length}, read menu ${p.reader?.menuDiffs.length ?? 0}, pricing menu ${p.reader?.pricing.mismatches.length ?? 0}${p.stale ? ' (stale)' : ''}`,
     );
+    for (const d of (p.reader?.menuDiffs ?? []).slice(0, 5)) {
+      console.log(`    read ${d.path}: ${short(d.left)} → ${short(d.right)}`);
+    }
+    for (const m of (p.reader?.pricing.mismatches ?? []).slice(0, 3)) {
+      console.log(
+        `    pricing menu ${m.lines[0]?.menuItemId}: ${short(m.left)} → ${short(m.right)}`,
+      );
+    }
     for (const d of [...p.menuDiffs, ...p.priceBookDiffs].slice(0, 10)) {
       console.log(`    ${d.path}: ${short(d.left)} → ${short(d.right)}`);
     }

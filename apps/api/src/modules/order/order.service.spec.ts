@@ -48,7 +48,7 @@ jest.mock('src/lib/events', () => ({
 jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { OrderService } from './order.service';
+import { OrderService, lineItemIds } from './order.service';
 
 /**
  * Server-side price-validation tests (Bug 1). A client must never be able to set
@@ -76,7 +76,15 @@ const aMenu = () => ({
 });
 
 const makeService = (menu: ReturnType<typeof aMenu>) => {
-  const menuService = { getMenu: jest.fn().mockResolvedValue(menu) };
+  const menuService = {
+    getPricingMenu(
+      this: { getMenu: (b: string) => unknown },
+      b: string,
+    ): unknown {
+      return this.getMenu(b);
+    },
+    getMenu: jest.fn().mockResolvedValue(menu),
+  };
   const service = new OrderService(
     {} as any, // prisma
     {} as any, // orderGateway
@@ -107,6 +115,16 @@ const makeService = (menu: ReturnType<typeof aMenu>) => {
 };
 
 describe('OrderService.priceLines — server-side price validation (Bug 1)', () => {
+  it('CAT-4: reads only the pricing menu of the lines (their item ids, once each)', async () => {
+    const { validate, menuService } = makeService(aMenu());
+    const spy = jest.spyOn(menuService, 'getPricingMenu');
+    await validate([
+      { menuItemId: 'm-1', name: 'Burger', basePrice: 100 },
+      { menuItemId: 'm-1', name: 'Burger', basePrice: 100 },
+    ]);
+    expect(spy).toHaveBeenCalledWith('r-1', ['m-1']);
+  });
+
   it('accepts items whose base and modifier prices match the menu', async () => {
     const { validate } = makeService(aMenu());
     await expect(
@@ -260,7 +278,15 @@ describe('OrderService.createOrder — appointment checkout', () => {
           .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
         checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
       } as any, // orderConsumption
-      { getMenu: jest.fn().mockResolvedValue(aMenu()) } as any,
+      {
+        getPricingMenu(
+          this: { getMenu: (b: string) => unknown },
+          b: string,
+        ): unknown {
+          return this.getMenu(b);
+        },
+        getMenu: jest.fn().mockResolvedValue(aMenu()),
+      } as any,
       { emit: jest.fn() } as any,
       {} as any, // printService
     );
@@ -540,7 +566,15 @@ describe('OrderService.createOrder — appointment checkout', () => {
             .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
           checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
         } as any,
-        { getMenu: jest.fn().mockResolvedValue(menu) } as any,
+        {
+          getPricingMenu(
+            this: { getMenu: (b: string) => unknown },
+            b: string,
+          ): unknown {
+            return this.getMenu(b);
+          },
+          getMenu: jest.fn().mockResolvedValue(menu),
+        } as any,
         { emit: jest.fn() } as any,
         {} as any,
       );
@@ -635,5 +669,20 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
     await expect(service.getOrderReceipt('r-2', 'o-1')).rejects.toThrow(
       'Order not found',
     );
+  });
+});
+
+describe('lineItemIds (CAT-4 pricing menu)', () => {
+  it('the distinct string item ids, in line order', () => {
+    expect(
+      lineItemIds([
+        { menuItemId: 'b' },
+        { menuItemId: 'a' },
+        { menuItemId: 'b' },
+        { menuItemId: 7 },
+        {},
+      ]),
+    ).toEqual(['b', 'a']);
+    expect(lineItemIds(undefined)).toEqual([]);
   });
 });

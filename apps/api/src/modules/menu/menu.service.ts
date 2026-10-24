@@ -58,8 +58,11 @@ import {
 } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
+  CatalogReader,
   CatalogRepository,
   NO_CATALOG_CHANGE,
+  catalogReadSource,
+  emptyMenuResponse,
   type CatalogWriteResult,
   type ExpectedVersion,
 } from 'src/modules/catalog';
@@ -92,7 +95,13 @@ export class MenuService {
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
     private readonly catalog: CatalogRepository,
+    private readonly reader: CatalogReader,
   ) {}
+
+  /** CAT-4 kill switch: `CATALOG_READS=json` reads the compat copy. */
+  private fromRows(): boolean {
+    return catalogReadSource() === 'rows';
+  }
 
   /**
    * Upload image to Cloudinary if it's a base64 string
@@ -124,27 +133,55 @@ export class MenuService {
   }
 
   /**
-   * Get full menu for a business
+   * The full menu of a business (`GET …/menu`). CAT-4: one statement over
+   * the catalog rows (`CatalogReader.menu`), equal to the compat copy; the
+   * compat copy itself with `CATALOG_READS=json` or while the rows are stale.
    */
   async getMenu(businessId: string): Promise<MenuResponse> {
+    if (this.fromRows()) return this.reader.menu(businessId);
+    return this.getMenuFromJson(businessId);
+  }
+
+  /**
+   * The menu a set of order lines needs (CAT-4, order pricing): the named
+   * items with their combo components, option groups and categories, and
+   * the revision, in one statement. With `CATALOG_READS=json`, the full menu.
+   */
+  async getPricingMenu(
+    businessId: string,
+    itemIds: readonly string[],
+  ): Promise<MenuResponse> {
+    if (this.fromRows()) return this.reader.pricingMenu(businessId, itemIds);
+    return this.getMenu(businessId);
+  }
+
+  /**
+   * The live items with these ids (missing, archived or hidden ones are
+   * absent), with their attached groups resolvable from `modifierGroups`.
+   */
+  async getItemsByIds(
+    businessId: string,
+    itemIds: readonly string[],
+  ): Promise<Pick<MenuResponse, 'items' | 'modifierGroups' | 'revision'>> {
+    const menu = this.fromRows()
+      ? await this.reader.items(businessId, itemIds)
+      : await this.getMenu(businessId);
+    const wanted = new Set(itemIds);
+    return {
+      items: menu.items.filter((i) => wanted.has(i.id)),
+      modifierGroups: menu.modifierGroups,
+      revision: menu.revision,
+    };
+  }
+
+  /** The pre-CAT-4 read: the compat copy (`menu_items.categories`). */
+  private async getMenuFromJson(businessId: string): Promise<MenuResponse> {
     const menuRecord = await this.prisma.menuItem.findFirst({
       where: { businessId },
       orderBy: { createdAt: 'asc' },
     });
 
-    if (!menuRecord) {
-      return {
-        categories: [],
-        items: [],
-        modifierGroups: [],
-        totalCategories: 0,
-        totalItems: 0,
-        totalModifierGroups: 0,
-        menuVersion: 1.0,
-        revision: 0,
-        lastPublished: undefined,
-      };
-    }
+    if (!menuRecord) return emptyMenuResponse();
 
     const menuData = menuRecord.categories as unknown as MenuData;
     const categories = menuData?.categories || [];
@@ -239,6 +276,7 @@ export class MenuService {
    * Get all categories
    */
   async getCategories(businessId: string): Promise<MenuCategory[]> {
+    if (this.fromRows()) return this.reader.categories(businessId);
     const menu = await this.getMenu(businessId);
     return menu.categories;
   }
@@ -250,8 +288,8 @@ export class MenuService {
     businessId: string,
     categoryId: string,
   ): Promise<MenuCategory> {
-    const menu = await this.getMenu(businessId);
-    const category = menu.categories.find((c) => c.id === categoryId);
+    const categories = await this.getCategories(businessId);
+    const category = categories.find((c) => c.id === categoryId);
 
     if (!category) {
       throw new NotFoundException(`Category with ID ${categoryId} not found`);
@@ -500,9 +538,32 @@ export class MenuService {
     hasMore: boolean;
   }> {
     const { limit, offset, page } = itemsPage(options);
+    const q = options?.q?.trim();
+
+    // CAT-4: a page over the indexed rows (null = stale rows: the copy).
+    if (this.fromRows()) {
+      const out = await this.reader.itemsPage(businessId, {
+        ...(q && { pattern: `%${escapeLike(q)}%` }),
+        ...(categoryId && { categoryId }),
+        ...(options?.isAvailable !== undefined && {
+          isAvailable: options.isAvailable,
+        }),
+        limit,
+        offset,
+      });
+      if (out) {
+        return {
+          items: out.items,
+          total: out.total,
+          limit,
+          offset,
+          page,
+          hasMore: offset + out.items.length < out.total,
+        };
+      }
+    }
 
     const conditions: Prisma.Sql[] = [];
-    const q = options?.q?.trim();
     if (q) {
       const pattern = `%${escapeLike(q)}%`;
       conditions.push(
@@ -572,8 +633,8 @@ export class MenuService {
    * Get item by ID
    */
   async getItemById(businessId: string, itemId: string): Promise<MenuItem> {
-    const menu = await this.getMenu(businessId);
-    const item = menu.items.find((i) => i.id === itemId);
+    const { items } = await this.getItemsByIds(businessId, [itemId]);
+    const item = items.find((i) => i.id === itemId);
 
     if (!item) {
       throw new NotFoundException(`Menu item with ID ${itemId} not found`);
@@ -589,8 +650,11 @@ export class MenuService {
     businessId: string,
     barcode: string,
   ): Promise<MenuItem> {
-    const menu = await this.getMenu(businessId);
-    const item = menu.items.find((i) => i.barcode === barcode);
+    const item = this.fromRows()
+      ? await this.reader.itemByCode(businessId, 'barcode', barcode)
+      : (await this.getMenu(businessId)).items.find(
+          (i) => i.barcode === barcode,
+        );
 
     if (!item) {
       throw new NotFoundException(
@@ -598,6 +662,17 @@ export class MenuService {
       );
     }
 
+    return item;
+  }
+
+  /** Look up a live menu item by SKU (CAT-4: an index probe on the rows). */
+  async getItemBySku(businessId: string, sku: string): Promise<MenuItem> {
+    const item = this.fromRows()
+      ? await this.reader.itemByCode(businessId, 'sku', sku)
+      : (await this.getMenu(businessId)).items.find((i) => i.sku === sku);
+    if (!item) {
+      throw new NotFoundException(`Menu item with SKU ${sku} not found`);
+    }
     return item;
   }
 
@@ -1195,7 +1270,7 @@ export class MenuService {
     businessId: string,
     itemId: string,
   ): Promise<{ item: MenuItem; modifierGroups: ModifierGroup[] }> {
-    const menu = await this.getMenu(businessId);
+    const menu = await this.getItemsByIds(businessId, [itemId]);
     const item = menu.items.find((i) => i.id === itemId);
     if (!item) {
       throw new NotFoundException(`Menu item with ID ${itemId} not found`);

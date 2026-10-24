@@ -508,13 +508,23 @@ export class OrderService {
    * unknown or unavailable items and options, combos with a missing
    * component, stale prices and broken modifier-group rules are a 400
    * `ORDER_ITEM_INVALID`. Returns the menu too, so callers don't re-read it.
+   *
+   * CAT-4: the menu is the pricing menu of these lines (`getPricingMenu`:
+   * the named items, their combo components, option groups and categories,
+   * one statement), not the whole catalog; it prices exactly as the full
+   * menu would (the catalog parity tool checks it). Downstream readers of
+   * `menu` (tax, stock, kitchen, commissions, target time) only look up the
+   * lines' items, their components and categories.
    */
   private async priceLines(
     businessId: string,
     items: CreateOrderDto['items'],
     allowUnavailable = false,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
-    const menu = await this.menuService.getMenu(businessId);
+    const menu = await this.menuService.getPricingMenu(
+      businessId,
+      lineItemIds(items),
+    );
     // See `CreateOrderOptions.allowUnavailableItems`: an appointment
     // checkout invoices work already performed, so availability — which
     // governs whether something may be *ordered* — does not apply to it.
@@ -536,7 +546,12 @@ export class OrderService {
     items: CreateOrderDto['items'],
     offline: OfflineContext,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
-    const current = await this.menuService.getMenu(businessId);
+    // CAT-4: today's menu for these lines only (see `priceLines`); a cited
+    // older revision still prices from its price book below, unchanged.
+    const current = await this.menuService.getPricingMenu(
+      businessId,
+      lineItemIds(items),
+    );
     let book: {
       revision: number;
       pricing: PriceBook;
@@ -8331,4 +8346,17 @@ export class OrderService {
     const encoded = this.printService.generateReceipt(receiptData);
     return Buffer.from(encoded);
   }
+}
+
+/** The menu item ids order lines name (for the CAT-4 pricing menu). */
+export function lineItemIds(
+  items: ReadonlyArray<{ menuItemId?: unknown }> | null | undefined,
+): string[] {
+  return [
+    ...new Set(
+      (items ?? []).flatMap((i) =>
+        typeof i?.menuItemId === 'string' ? [i.menuItemId] : [],
+      ),
+    ),
+  ];
 }

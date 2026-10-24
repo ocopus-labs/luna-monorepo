@@ -68,6 +68,15 @@ function setup(stations: Station[]) {
     getMenu: jest.fn().mockResolvedValue({
       categories: [{ id: 'c-tea' }, { id: 'c-mains' }],
     }),
+    // CAT-4: the station reads only the categories; served from `getMenu`.
+    getCategories(
+      this: { getMenu: (b: string) => Promise<unknown> },
+      b: string,
+    ): Promise<unknown> {
+      return this.getMenu(b).then(
+        (m) => (m as { categories: unknown[] }).categories,
+      );
+    },
   };
   const service = new KitchenStationService(
     prisma as never,

@@ -85,7 +85,15 @@ function setup() {
     checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
   };
   const events = { emit: jest.fn() };
-  const menu = { getMenu: jest.fn().mockResolvedValue(MENU) };
+  const menu = {
+    getPricingMenu(
+      this: { getMenu: (b: string) => unknown },
+      b: string,
+    ): unknown {
+      return this.getMenu(b);
+    },
+    getMenu: jest.fn().mockResolvedValue(MENU),
+  };
   const service = new OrderService(
     store.client,
     {} as never,

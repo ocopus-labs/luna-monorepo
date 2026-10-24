@@ -29,6 +29,7 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
+import { runBackfill } from 'src/modules/catalog';
 import { createOfflineContext } from 'src/lib/sync/offline-context';
 import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
@@ -910,6 +911,10 @@ d('FND-0a query budgets on pos_test', () => {
       },
     });
     await recordMenuRevision(prisma, businessId, menu.revision, BENCH_MENU);
+    // CAT-4: the menu reads come from the catalog rows (a JSON-only head
+    // would be read through the stale-rows fallback), so back-fill them as
+    // a deploy does.
+    await runBackfill(prisma, { apply: true, only: [businessId] });
     const now = new Date();
     quota = orderQuotaHintOf(
       await resolveEntitlement(prisma, businessId, now),

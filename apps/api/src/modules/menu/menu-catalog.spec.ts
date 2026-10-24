@@ -22,6 +22,7 @@ import type { MenuData, MenuItem } from './interfaces';
 import type { CreateMenuItemDto, UpdateMenuItemDto } from './dto';
 import { ITEM_PLAIN_FIELDS, ITEM_RESOLVED_FIELDS } from './menu-catalog.util';
 import { FakeCatalogRepository } from '../../../test/helpers/fake-catalog-repository';
+import { FakeCatalogReader } from '../../../test/helpers/fake-catalog-reader';
 
 /**
  * Catalog service behaviour for the rebuild (PRD 08): every item field
@@ -186,6 +187,7 @@ function makeService(seed: MenuData = blob()) {
     audit as any,
     { emit: jest.fn() } as any,
     catalog as any,
+    new FakeCatalogReader(() => prisma.menuItem.findFirst()) as any,
   );
   const stored = () => db.categories;
   const storedItem = (id: string) => stored().items.find((i) => i.id === id);
