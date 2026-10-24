@@ -14,6 +14,11 @@
 // 6. Guest cancel frees the place (a new guest can book it).
 // 7. The booking review is tied to the booking (one per booking, private by
 //    default) and the booking-trackers sweep clears old tokens.
+// 0. Pricing v3 P4 (#270): online bookings are a STARTER+ plan feature with
+//    its own toggle. A Free business (no subscription row) with the toggle on
+//    is refused ONLINE_BOOKINGS_UNAVAILABLE and nothing is written; the rest
+//    of the suite runs with `grandfather` grants for `online-bookings` and
+//    `reviews` (both STARTER+).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -108,7 +113,9 @@ d('CX11 online bookings on pos_test', () => {
           address: {},
           contact: {},
           businessInfo: {},
-          enabledFeatures: ['reservations'],
+          // `online-bookings` is its own toggle (depends on reservations);
+          // `reviews` gates the booking review in test 7.
+          enabledFeatures: ['reservations', 'online-bookings', 'reviews'],
           settings: {
             businessHours: HOURS,
             onlineBooking: {
@@ -144,6 +151,9 @@ d('CX11 online bookings on pos_test', () => {
     await prisma.businessReview.deleteMany({
       where: { businessId: { in: ids } },
     });
+    await prisma.businessFeatureGrant.deleteMany({
+      where: { businessId: { in: ids } },
+    });
     await prisma.reservation.deleteMany({
       where: { businessId: { in: ids } },
     });
@@ -165,6 +175,30 @@ d('CX11 online bookings on pos_test', () => {
     );
 
   let firstToken = '';
+
+  it('a Free business is refused online bookings (plan gate), then a grant opens them', async () => {
+    // No subscription row = Free: the toggle alone doesn't open bookings.
+    await expect(create(0)).rejects.toMatchObject({
+      response: { code: 'ONLINE_BOOKINGS_UNAVAILABLE' },
+    });
+    expect(await prisma.reservation.count({ where: { businessId } })).toBe(0);
+    expect(await outbox('booking.requested')).toBe(0);
+    await prisma.businessFeatureGrant.createMany({
+      data: [businessId, otherBusinessId].flatMap((id) =>
+        ['online-bookings', 'reviews'].map((featureSlug) => ({
+          businessId: id,
+          slug: featureSlug,
+          source: 'grandfather',
+          expiresAt: new Date(Date.now() + 90 * 86_400_000),
+          createdBy: 'test:cx11',
+        })),
+      ),
+    });
+    const page = await bookings.slots(slug, date, 2);
+    expect(page.slots.find((s) => s.time === '20:00')).toMatchObject({
+      available: true,
+    });
+  });
 
   it(`${N} parallel creates for one slot: exactly ${CAP} succeed (advisory lock)`, async () => {
     const results = await Promise.allSettled(
