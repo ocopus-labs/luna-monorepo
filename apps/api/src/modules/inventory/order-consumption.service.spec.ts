@@ -95,10 +95,9 @@ function setup() {
   const service = new OrderConsumptionService(
     new StockAvailabilityService(db.client),
   );
+  const queryRaw = (db.client as { $queryRaw: jest.Mock }).$queryRaw;
   const catalogReads = () =>
-    (db.client.$queryRaw as jest.Mock).mock.calls
-      .map(([q]) => q as Prisma.Sql)
-      .filter(isCatalogRead);
+    queryRaw.mock.calls.map(([q]) => q as Prisma.Sql).filter(isCatalogRead);
   const run = (known?: typeof MENU.items) =>
     service.reconcile(
       db.client,
@@ -112,9 +111,9 @@ function setup() {
   const ledger = () =>
     db.ledger
       .map((r: Record<string, unknown>) => ({
-        kind: r.kind,
-        item: r.inventoryItemId,
-        line: r.orderLineId,
+        kind: r.kind as string,
+        item: r.inventoryItemId as string,
+        line: r.orderLineId as string,
         qty: new Prisma.Decimal(r.qtyBase as string).toString(),
       }))
       .sort((a, b) => `${a.line}${a.item}`.localeCompare(`${b.line}${b.item}`));
@@ -151,6 +150,15 @@ describe('OrderConsumptionService.reconcile: catalog items (CAT-6)', () => {
   it('known items that miss a line are not trusted: it reads the lines instead', async () => {
     const s = setup();
     await s.run(MENU.items.filter((i) => i.id !== 'm-tea'));
+    expect(s.catalogReads()).toHaveLength(1);
+    expect(s.ledger()).toEqual(EXPECTED);
+  });
+
+  it('known items without a combo part the walk reaches are not trusted either', async () => {
+    const s = setup();
+    // The lines are there, the combo's component (m-dosa) is not: a set
+    // read shallower than the walk.
+    await s.run(MENU.items.filter((i) => i.id !== 'm-dosa'));
     expect(s.catalogReads()).toHaveLength(1);
     expect(s.ledger()).toEqual(EXPECTED);
   });

@@ -73,7 +73,7 @@ const read = async () => ({
     catalogCategoryNamesSql(A),
   ),
   images: await rows<{ id: string; image: string }>(catalogItemImagesSql(A)),
-  count: await countCatalogItems(client, A),
+  count: await countCatalogItems(client as never, A),
 });
 
 describe('CAT-6 reads stay inside the business (PGlite)', () => {
@@ -122,7 +122,7 @@ describe('CAT-6 reads stay inside the business (PGlite)', () => {
   });
 
   it('a business without a head reads nothing', async () => {
-    expect(await countCatalogItems(client, 'biz-none')).toBe(0);
+    expect(await countCatalogItems(client as never, 'biz-none')).toBe(0);
     expect(await rows(catalogCategoryNamesSql('biz-none'))).toEqual([]);
   });
 });

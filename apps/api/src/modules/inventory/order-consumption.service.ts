@@ -28,7 +28,7 @@ import {
   type SellableLine,
   type SellableMenuItem,
 } from './stock-availability.service';
-import type { AvailabilityChannel } from '@ocopus/domain';
+import { MAX_RECIPE_DEPTH, type AvailabilityChannel } from '@ocopus/domain';
 
 /** The fields of an order line (OrderItem JSON) consumption reads/writes. */
 export interface ConsumableLine {
@@ -52,6 +52,29 @@ export interface ReconcileResult {
   posted: number;
   /** Availability changes to emit after commit. */
   stockStates: CatalogStockStateChange[];
+}
+
+/**
+ * `map` holds every item the recipe walk below can visit from these lines:
+ * the lines' items and their combo components down to the walk's depth
+ * (`MAX_RECIPE_DEPTH`). A set read shallower (or missing a part, e.g. an
+ * archived component) is not trusted; the caller reads the lines instead.
+ */
+function coversWalk(
+  map: ReadonlyMap<string, ConsumptionMenuItem>,
+  lineItemIds: readonly string[],
+): boolean {
+  const seen = new Set<string>();
+  const covered = (id: string, depth: number): boolean => {
+    if (seen.has(id) || depth > MAX_RECIPE_DEPTH) return true;
+    seen.add(id);
+    const mi = map.get(id);
+    if (!mi) return false;
+    return (mi.comboComponents ?? []).every((c) =>
+      covered(c.menuItemId, depth + 1),
+    );
+  };
+  return lineItemIds.every((id) => covered(id, 0));
 }
 
 const NOTHING: ReconcileResult = { snapshotted: 0, posted: 0, stockStates: [] };
@@ -98,7 +121,7 @@ export class OrderConsumptionService {
   ): Promise<Map<string, ConsumptionMenuItem>> {
     if (known) {
       const map = new Map(known.map((mi) => [mi.id, mi]));
-      if (lineItemIds.every((id) => map.has(id))) return map;
+      if (coversWalk(map, lineItemIds)) return map;
     }
     const menu = await readPricingMenu(
       tx,
@@ -172,7 +195,7 @@ export class OrderConsumptionService {
         const menuItems = await OrderConsumptionService.menuItemsFor(
           tx,
           businessId,
-          toPin.map((l) => l.menuItemId!),
+          toPin.map((l) => l.menuItemId),
           knownMenuItems,
         );
         // Combo components are recipe owners too.

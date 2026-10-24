@@ -302,6 +302,13 @@ another order until its next catalog write.
 | Admin business detail "Menu items" | `countCatalogItems`: live items of the own catalog (it counted head rows, i.e. 1) | +1 statement in its `Promise.all` |
 | `prisma/seed.ts` | `seedCatalogMenu` (`catalog-seed.ts`) writes through `CatalogRepository` (rows, copy, revision, change feed, price book), skips a catalog that has items, then publishes | — |
 
+The shortcut is trusted only when the passed items cover every item the
+recipe walk can reach (the lines and their combo parts to
+`MAX_RECIPE_DEPTH`); otherwise consumption reads the lines itself. The
+combo makeup consumption follows is now the one the order was priced from
+(read just before the transaction) rather than a re-read inside it;
+recipes and their versions are still read inside the transaction.
+
 Every one takes `source: catalogReadSource()`, so `CATALOG_READS=json`
 reads the copy in the same statement, and stale rows fall back the same
 way. `sales_daily` is built from the orders' stamped lines and never read
