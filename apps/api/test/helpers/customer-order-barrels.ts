@@ -37,6 +37,23 @@ export function orderBarrel(): Record<string, unknown> {
       'src/modules/order/order-receipt',
       'buildOrderReceipt',
     ),
+    // customer-cart-pricing (TAX-2) reads these from the barrel too.
+    asHttpOrderItemErrors: from(
+      'src/modules/order/order-modifier-validation',
+      'asHttpOrderItemErrors',
+    ),
+    orderItemInvalid: from(
+      'src/modules/order/order-modifier-validation',
+      'orderItemInvalid',
+    ),
+    resolveLineModifiers: from(
+      'src/modules/order/order-modifier-validation',
+      'resolveLineModifiers',
+    ),
+    assertComboSellable: from(
+      'src/modules/order/order-line-pricing',
+      'assertComboSellable',
+    ),
   });
 }
 

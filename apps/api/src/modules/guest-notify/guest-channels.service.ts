@@ -10,7 +10,7 @@ import {
   type GuestSmsTemplateKey,
   type GuestWhatsappTemplateKey,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   NotificationService,
   SmsComposerRegistry,
@@ -24,7 +24,7 @@ import {
 } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { isCiphertextEnvelope, openText, sealText } from 'src/lib/crypto';
-import { hashRiderToken } from 'src/modules/delivery/delivery-tracking-rules';
+import { hashRiderToken } from 'src/lib/orders/delivery-tracking-rules';
 import {
   guestLocale,
   staffLocale,
