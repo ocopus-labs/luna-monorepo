@@ -252,5 +252,6 @@ export class ReturnCreditResponseDto {
   expiresAt: Date | null;
   /** Has a balance and hasn't expired. */
   usable: boolean;
+  /** Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them). */
   redemptions: ReturnCreditRedemptionDto[];
 }

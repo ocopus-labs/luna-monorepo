@@ -164,9 +164,11 @@ export class ReturnsService {
   async getCredit(
     businessId: string,
     creditId: string,
+    opts: { withRedemptions?: boolean } = { withRedemptions: true },
   ): Promise<ReturnCreditResponseDto> {
     const view = await readReturnCredit(this.prisma, businessId, creditId);
     if (!view) throw returnCreditNotFound();
+    if (!opts.withRedemptions) return { ...view, redemptions: [] };
     const redemptions = await this.prisma.returnCreditRedemption.findMany({
       where: { businessId, returnId: creditId },
       orderBy: { createdAt: 'asc' },

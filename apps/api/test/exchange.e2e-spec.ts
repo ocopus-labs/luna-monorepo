@@ -345,6 +345,11 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     expect(credit.redemptions).toEqual([
       expect.objectContaining({ orderId: sale.id, amount: 1050, balanceAfter: 0 }),
     ]);
+    // STAFF (the controller passes withRedemptions: false) see the balance only.
+    expect(
+      (await returns.getCredit(businessId, creditA, { withRedemptions: false }))
+        .redemptions,
+    ).toEqual([]);
     // Spent: refused.
     await expect(
       sell([CAP], [{ method: 'return_credit', amount: 525, returnCreditId: creditA }]),
