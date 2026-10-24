@@ -11,6 +11,10 @@
 // 3. Retention: reviews older than 3 years and delivery ratings older than 2
 //    years are deleted; newer ones stay.
 // 4. Driver deactivation revokes the live rider link on the row.
+// 0. Pricing v3 P4 (#270): `reviews` is a STARTER+ plan feature with its own
+//    toggle. A Free business (no subscription row) with the toggle on is
+//    refused REVIEWS_UNAVAILABLE and nothing is written; the rest runs with a
+//    `grandfather` grant for `reviews`.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -93,7 +97,8 @@ d('CX8 reviews on pos_test', () => {
             social: { googleReviews: 'https://g.page/r/abc123/review' },
           },
         },
-        enabledFeatures: ['delivery'],
+        // `reviews` is its own toggle; the plan grant comes in test 0.
+        enabledFeatures: ['delivery', 'reviews'],
       },
     });
     await prisma.endCustomer.create({
@@ -155,6 +160,7 @@ d('CX8 reviews on pos_test', () => {
 
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.businessFeatureGrant.deleteMany({ where: { businessId } });
     await prisma.deliveryFeedback.deleteMany({
       where: { businessId },
     });
@@ -216,6 +222,26 @@ d('CX8 reviews on pos_test', () => {
     expect(fb[ids.fbBad]).toMatchObject({ rating: 4.5 });
   });
 
+  it('a Free business is refused tracker reviews (plan gate), then a grant opens them', async () => {
+    await expect(
+      reviews.submitTrackerReview(tokens.tracker, { rating: 3 }),
+    ).rejects.toMatchObject({ response: { code: 'REVIEWS_UNAVAILABLE' } });
+    expect(
+      await prisma.businessReview.count({
+        where: { businessId, orderId: ids.tracker },
+      }),
+    ).toBe(0);
+    await prisma.businessFeatureGrant.create({
+      data: {
+        businessId,
+        slug: 'reviews',
+        source: 'grandfather',
+        expiresAt: new Date(Date.now() + 90 * 86_400_000),
+        createdBy: 'test:cx8',
+      },
+    });
+  });
+
   it('tracker: one review per order and one thumbs row per dish per order', async () => {
     const res = await reviews.submitTrackerReview(tokens.tracker, {
       rating: 1,
@@ -251,6 +277,12 @@ d('CX8 reviews on pos_test', () => {
   });
 
   it('the partial unique index refuses a second thumbs row for a dish on an order', async () => {
+    // The row it collides with must exist, or the insert passes vacuously.
+    expect(
+      await prisma.menuItemReview.count({
+        where: { orderId: ids.tracker, menuItemId: 'm-dal', kind: 'thumbs' },
+      }),
+    ).toBe(1);
     await expect(
       prisma.menuItemReview.create({
         data: {
