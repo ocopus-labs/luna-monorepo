@@ -51,6 +51,9 @@ interface RefundWithOrder {
   amount: unknown;
   creditNoteAmount?: unknown;
   creditNoteNumber?: string | null;
+  /** ORD-4: a line return's note carries its own; null = pro-rata. */
+  creditNoteTaxable?: unknown;
+  creditNoteTax?: unknown;
   refundedAt: Date;
   payment: {
     order: {
@@ -68,6 +71,9 @@ interface RefundWithOrder {
  * value and tax are the invoice's (BE-FIN-06: taxable after discount, service
  * charge included) pro-rata to value / invoice total, each component the same
  * way. Anything outside the taxable value (a delivery fee) stays outside.
+ * ORD-4: a line return's note carries the returned lines' own taxable value
+ * and tax (`creditNoteTaxable` / `creditNoteTax`), used as they are; its
+ * tax is split over the invoice's components in their proportions.
  */
 export function creditNoteFor(
   refund: RefundWithOrder,
@@ -82,7 +88,17 @@ export function creditNoteFor(
     ? Prisma.Decimal.min(1, value.dividedBy(total))
     : ZERO();
   const tax = orderTax(order.pricing);
-  const totalTax = money(tax.total.times(ratio));
+  const own = refund.creditNoteTax != null && refund.creditNoteTaxable != null;
+  const totalTax = own
+    ? money(dec(refund.creditNoteTax))
+    : money(tax.total.times(ratio));
+  // The share of each component: pro-rata to the note's part of the
+  // invoice's tax (its own tax ÷ invoice tax, or the value ratio).
+  const componentRatio = own
+    ? tax.total.greaterThan(0)
+      ? dec(totalTax).dividedBy(tax.total)
+      : ZERO()
+    : ratio;
   // Each component pro-rata, rounded; any rounding paisa goes to the last one
   // so CGST + SGST always equals the credit note's tax.
   const components: Record<string, number> = {};
@@ -92,7 +108,7 @@ export function creditNoteFor(
     const share =
       i === names.length - 1
         ? dec(totalTax).minus(allocated)
-        : dec(money(tax.components[name].times(ratio)));
+        : dec(money(tax.components[name].times(componentRatio)));
     components[name] = money(share);
     allocated = allocated.plus(share);
   });
@@ -106,7 +122,9 @@ export function creditNoteFor(
     creditNoteNumber: refund.creditNoteNumber ?? null,
     ...(order.channel && { channel: order.channel }),
     value: money(value),
-    taxableValue: money(orderTaxableValue(order.pricing).times(ratio)),
+    taxableValue: own
+      ? money(dec(refund.creditNoteTaxable))
+      : money(orderTaxableValue(order.pricing).times(ratio)),
     totalTax,
     components,
   };
@@ -191,6 +209,8 @@ export async function loadCreditNotes(
       amount: true,
       creditNoteAmount: true,
       creditNoteNumber: true,
+      creditNoteTaxable: true,
+      creditNoteTax: true,
       refundedAt: true,
       payment: {
         select: {

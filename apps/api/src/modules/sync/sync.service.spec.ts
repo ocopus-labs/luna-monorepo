@@ -35,6 +35,10 @@ jest.mock('src/modules/tax', () => ({
   ).resolvePlaceOfSupply,
   resolveTaxSettings: jest.requireActual('src/modules/tax/utils/tax-settings')
     .resolveTaxSettings,
+  // ORD-4: the payment service takes the credit-note allocator from the barrel.
+  assignCreditNoteNumberInTx: jest.requireActual(
+    'src/modules/tax/utils/credit-note-number',
+  ).assignCreditNoteNumberInTx,
 }));
 jest.mock('src/modules/inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},
@@ -269,6 +273,24 @@ describe('order.create (§3.2)', () => {
     });
     expect(res.results[0].message).not.toContain(OTHER_BIZ);
   });
+
+  it.each(['order.return', 'payment.refund'])(
+    'ORD-4: refuses a %s command offline with OFFLINE_RETURN_NOT_ALLOWED, nothing stored',
+    async (kind) => {
+      const env = createSyncEnv();
+      const command = env.cmd(kind as never, {
+        orderId: testUuid(),
+        lines: [{ orderLineId: 'l-1', qty: 1 }],
+      });
+      const res = await env.send([command]);
+      expect(res.results[0]).toMatchObject({
+        id: command.id,
+        outcome: 'rejected',
+        code: 'OFFLINE_RETURN_NOT_ALLOWED',
+      });
+      expect(env.db.orders).toHaveLength(0);
+    },
+  );
 
   it('requires the client order id and one line id per item', async () => {
     const env = createSyncEnv();

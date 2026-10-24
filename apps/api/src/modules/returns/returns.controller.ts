@@ -1,0 +1,98 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Req,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Session } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
+import { ApiOkResponse } from '@nestjs/swagger';
+import { BusinessRoles, UserSession } from 'src/lib/common';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { ReturnsService } from './returns.service';
+import {
+  CreateReturnDto,
+  CreateReturnResponseDto,
+  ListReturnsQueryDto,
+  ReturnableOrderResponseDto,
+  SalesReturnDto,
+  SalesReturnListResponseDto,
+} from './dto';
+
+/**
+ * ORD-4 line returns. MANAGER+ only, like refunds (a STAFF allowance up to
+ * a configured value is retail-plan R6 follow-up work).
+ */
+@Controller('business/:businessId/returns')
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+@BusinessRoles(
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+)
+export class ReturnsController {
+  constructor(private readonly returns: ReturnsService) {}
+
+  /**
+   * Return lines of a paid order. The value is computed by the server from
+   * the order's stored pricing and refunded over the bill's payments
+   * (largest first), one GST credit note per payment touched.
+   */
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CreateReturnResponseDto })
+  @Throttle({
+    short: { ttl: 2000, limit: 2 },
+    medium: { ttl: 10000, limit: 6 },
+  })
+  createReturn(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreateReturnDto,
+    @Session() session: UserSession,
+    @Req() req: { ip?: string; headers: Record<string, unknown> },
+  ) {
+    return this.returns.createReturn(businessId, session.user.id, dto, {
+      ipAddress: req.ip,
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : undefined,
+    });
+  }
+
+  @Get()
+  @ApiOkResponse({ type: SalesReturnListResponseDto })
+  listReturns(
+    @Param('businessId') businessId: string,
+    @Query() q: ListReturnsQueryDto,
+  ) {
+    return this.returns.listReturns(businessId, q);
+  }
+
+  /** The order's lines with what can still come back, valued by the server. */
+  @Get('returnable/:orderId')
+  @ApiOkResponse({ type: ReturnableOrderResponseDto })
+  getReturnable(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.returns.getReturnable(businessId, orderId);
+  }
+
+  @Get(':returnId')
+  @ApiOkResponse({ type: SalesReturnDto })
+  getReturn(
+    @Param('businessId') businessId: string,
+    @Param('returnId') returnId: string,
+  ) {
+    return this.returns.getReturn(businessId, returnId);
+  }
+}

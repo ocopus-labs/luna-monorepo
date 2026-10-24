@@ -8,6 +8,18 @@
  * The spec that uses it must stub the same sibling services and barrels as
  * `order-money.spec.ts` (jest.mock is hoisted per spec file).
  */
+// BND-2: the sync service imports the order, payment and prisma barrels, which
+// load whole modules (controllers, guards, the decorators specs stub). Map
+// them to their classes, through the registry so a spec's own stubs apply.
+jest.mock('src/modules/order', () => ({
+  OrderService: require('src/modules/order/order.service').OrderService,
+}));
+jest.mock('src/modules/payment', () => ({
+  PaymentService: require('src/modules/payment/payment.service').PaymentService,
+}));
+jest.mock('src/modules/prisma', () => ({
+  PrismaService: require('src/modules/prisma/prisma.service').PrismaService,
+}));
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'crypto';
 import { Prisma } from '@prisma/client';

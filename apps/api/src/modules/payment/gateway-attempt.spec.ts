@@ -21,7 +21,13 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
-jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+  // ORD-4: the payment service takes the credit-note allocator from the barrel.
+  assignCreditNoteNumberInTx: jest.requireActual(
+    'src/modules/tax/utils/credit-note-number',
+  ).assignCreditNoteNumberInTx,
+}));
 jest.mock('src/modules/cash-drawer', () => ({
   CashDrawerService: class CashDrawerService {},
 }));

@@ -19,6 +19,7 @@ import {
   isOfflineGrantRole,
   offlineTenderDetailsError,
   offlineCommandShapeError,
+  isOfflineRefusedCommandKind,
   offlineCommandSigningInput,
   offlineFieldsOf,
   syncReceiptSigningInput,
@@ -31,7 +32,7 @@ import {
   type DeviceKeyAlgorithm,
 } from '@ocopus/domain';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   DeviceAttentionEvent,
   emitDeviceAttention,
@@ -42,8 +43,8 @@ import {
   emitUsageEvent,
 } from 'src/lib/events/usage.events';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
-import { OrderService } from 'src/modules/order/order.service';
-import { PaymentService } from 'src/modules/payment/payment.service';
+import { OrderService } from 'src/modules/order';
+import { PaymentService } from 'src/modules/payment';
 import type { UserSession } from 'src/lib/common';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
@@ -461,8 +462,7 @@ export class SyncService {
     // the guards already checked they belong to. Each command is still
     // checked against the grant it cites (issued to this device for this
     // business) and its own actor.
-    const shared =
-      device.kind === 'shared' && device.businessId === businessId;
+    const shared = device.kind === 'shared' && device.businessId === businessId;
     const personal =
       device.kind === 'personal' &&
       !!device.userId &&
@@ -510,6 +510,20 @@ export class SyncService {
       typeof (raw as { id?: unknown }).id === 'string'
         ? (raw as { id: string }).id.slice(0, 64)
         : '';
+    // ORD-4: returns and refunds are online only; say so plainly.
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      isOfflineRefusedCommandKind((raw as { kind?: unknown }).kind)
+    ) {
+      return {
+        id,
+        outcome: 'rejected',
+        code: 'OFFLINE_RETURN_NOT_ALLOWED',
+        message:
+          'Returns and refunds need a connection. Make it again once this device is online.',
+      };
+    }
     // 1. Envelope and signature. Nothing unsigned is stored.
     const shape = offlineCommandShapeError(raw);
     if (shape) {

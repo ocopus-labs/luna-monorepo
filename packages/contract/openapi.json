@@ -13265,6 +13265,106 @@
         ],
         "type": "object"
       },
+      "CreateReturnDto": {
+        "properties": {
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one return, resent unchanged on every\nretry: a retry returns the return already recorded\n(`idempotentReplay: true`); the same key with another body is a 409\n`IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CreateReturnLineDto"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "orderId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Optional, at most 500 characters; emails and phone numbers are removed.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "refundMethod": {
+            "description": "Where the money goes: `original` (default) back to each payment's own\nmethod; `cash` out of the drawer (a reason is required when part of the\nbill wasn't paid in cash); `other` already handed back outside the app.\nA bill paid through an online gateway can't take an `original` return\n(422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).",
+            "enum": [
+              "other",
+              "cash",
+              "original"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "lines",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "CreateReturnLineDto": {
+        "properties": {
+          "orderLineId": {
+            "description": "The order line's id (`items[].id`).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "qty": {
+            "description": "Units coming back, at most what is left to return on the line.",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "restock": {
+            "description": "Put the units back on the shelf (\"Back to stock\"). Off for damaged\ngoods: they are still returned and refunded, just not restocked. Lines\nwith no stock item are skipped.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderLineId",
+          "qty"
+        ],
+        "type": "object"
+      },
+      "CreateReturnResponseDto": {
+        "properties": {
+          "drawerRecorded": {
+            "type": "boolean"
+          },
+          "drawerWarning": {
+            "$ref": "#/components/schemas/ReturnDrawerWarningDto"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "orderPaymentStatus": {
+            "description": "Order payment status after the return (`partially_refunded`, `refunded`).",
+            "type": "string"
+          },
+          "refundWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnRefundWarningDto"
+              }
+            ],
+            "description": "A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`)."
+          },
+          "salesReturn": {
+            "$ref": "#/components/schemas/SalesReturnDto"
+          }
+        },
+        "required": [
+          "salesReturn",
+          "orderPaymentStatus"
+        ],
+        "type": "object"
+      },
       "CreateSecurityIncidentDto": {
         "properties": {
           "affectedBusinessIds": {
@@ -34747,6 +34847,182 @@
         ],
         "type": "object"
       },
+      "ReturnDrawerWarningDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "CASH_NOT_IN_DRAWER"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ReturnRefundWarningDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "REFUND_CASH_FOR_NON_CASH"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "paidBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "paidBy"
+        ],
+        "type": "object"
+      },
+      "ReturnableLineDto": {
+        "properties": {
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderLineId": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Units on the line.",
+            "type": "number"
+          },
+          "returnableQty": {
+            "description": "Units that can still come back.",
+            "type": "number"
+          },
+          "returnableValue": {
+            "description": "What returning everything still returnable is worth.",
+            "type": "number"
+          },
+          "returnedQty": {
+            "description": "Units returned so far.",
+            "type": "number"
+          },
+          "taxRate": {
+            "description": "The rate the line was charged at, percent.",
+            "type": "number"
+          },
+          "taxValue": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "description": "The whole line as sold: taxable value, tax and value.",
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderLineId",
+          "name",
+          "menuItemId",
+          "quantity",
+          "returnedQty",
+          "returnableQty",
+          "taxRate",
+          "taxableValue",
+          "taxValue",
+          "totalValue",
+          "returnableValue"
+        ],
+        "type": "object"
+      },
+      "ReturnableOrderResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "invoicedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnableLineDto"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnablePaymentDto"
+            },
+            "type": "array"
+          },
+          "refundable": {
+            "description": "Σ payments' `refundable`.",
+            "type": "number"
+          },
+          "returnable": {
+            "description": "Whether a return can be made at all (paid, not cancelled, not an app order).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "invoiceNumber",
+          "invoicedAt",
+          "paymentStatus",
+          "currency",
+          "returnable",
+          "lines",
+          "payments",
+          "refundable"
+        ],
+        "type": "object"
+      },
+      "ReturnablePaymentDto": {
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "refundable": {
+            "description": "Money this payment still holds towards the bill.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "paymentId",
+          "method",
+          "refundable"
+        ],
+        "type": "object"
+      },
       "RevealDto": {
         "properties": {
           "reason": {
@@ -35799,6 +36075,181 @@
           "open",
           "completed",
           "cancelled"
+        ],
+        "type": "object"
+      },
+      "SalesReturnDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnLineDto"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refundIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnRefundDto"
+            },
+            "type": "array"
+          },
+          "settlement": {
+            "type": "string"
+          },
+          "taxValue": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          },
+          "totalValue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "businessId",
+          "orderId",
+          "settlement",
+          "currency",
+          "taxableValue",
+          "taxValue",
+          "totalValue",
+          "refundIds",
+          "reason",
+          "createdBy",
+          "createdAt",
+          "lines",
+          "refunds"
+        ],
+        "type": "object"
+      },
+      "SalesReturnLineDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineQuantity": {
+            "type": "number"
+          },
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderLineId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "restock": {
+            "type": "boolean"
+          },
+          "taxRate": {
+            "description": "Decimals as strings, e.g. \"95.24\".",
+            "type": "string"
+          },
+          "taxValue": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          },
+          "totalValue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderLineId",
+          "menuItemId",
+          "name",
+          "quantity",
+          "lineQuantity",
+          "taxRate",
+          "taxableValue",
+          "taxValue",
+          "totalValue",
+          "restock"
+        ],
+        "type": "object"
+      },
+      "SalesReturnListResponseDto": {
+        "properties": {
+          "returns": {
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "returns"
+        ],
+        "type": "object"
+      },
+      "SalesReturnRefundDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "creditNoteFinancialYear": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditNoteNumber": {
+            "description": "The GST credit note (`INV2627/C000012`), when the order was invoiced.",
+            "nullable": true,
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "refundId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refundId",
+          "paymentId",
+          "amount",
+          "method",
+          "creditNoteNumber",
+          "creditNoteFinancialYear"
         ],
         "type": "object"
       },
@@ -66406,6 +66857,47 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/orders/by-invoice": {
+      "get": {
+        "operationId": "OrderController_getOrderByInvoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "ORD-4: find a bill by its tax invoice number (exact match within the\nbusiness, e.g. `INV2627/000123`), to start a return. MANAGER+, like\nreturns and refunds. 404 when no order of this business has it.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/orders/by-number/{orderNumber}": {
       "get": {
         "operationId": "OrderController_getOrderByNumber",
@@ -71003,6 +71495,171 @@
         "summary": "Cancel the closure of a business inside its closing period (compliance\nPR-3). Owners, for a closure an owner started.",
         "tags": [
           "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns": {
+      "get": {
+        "operationId": "ReturnsController_listReturns",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Returns"
+        ]
+      },
+      "post": {
+        "operationId": "ReturnsController_createReturn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReturnDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateReturnResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Return lines of a paid order. The value is computed by the server from\nthe order's stored pricing and refunded over the bill's payments\n(largest first), one GST credit note per payment touched.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns/returnable/{orderId}": {
+      "get": {
+        "operationId": "ReturnsController_getReturnable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnableOrderResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The order's lines with what can still come back, valued by the server.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns/{returnId}": {
+      "get": {
+        "operationId": "ReturnsController_getReturn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "returnId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Returns"
         ]
       }
     },

@@ -52,7 +52,7 @@ function setup() {
     getOrderStats: jest.fn().mockResolvedValue(structuredClone(stats)),
     getOrdersSummary: jest.fn().mockResolvedValue(structuredClone(summary)),
   };
-  const controller = new OrderController(service as never, {} as never);
+  const controller = new OrderController(service as never, {} as never, {} as never);
   return { controller, service };
 }
 
@@ -113,7 +113,7 @@ describe('BE-ORD-09 revenue on stats and summary', () => {
         ],
       }),
     };
-    const controller = new OrderController(service as never, {} as never);
+    const controller = new OrderController(service as never, {} as never, {} as never);
     const staff = as('staff');
     const top = await controller.getTopSellingItems('b-1', {} as never, staff);
     expect(top.items[0]).not.toHaveProperty('revenue');
@@ -168,7 +168,7 @@ describe('GET …/orders/counts (perf PR 2)', () => {
     };
     return {
       service,
-      controller: new OrderController(service as never, {} as never),
+      controller: new OrderController(service as never, {} as never, {} as never),
     };
   };
 

@@ -1,0 +1,442 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- jest mocks are untyped and async by contract */
+import { Prisma } from '@prisma/client';
+import { ReturnsService } from './returns.service';
+import type { CreateReturnDto } from './dto';
+
+// ORD-4 returns service over a hand-built prisma/tx double and a stubbed
+// RETURN_REFUNDS port: the server prices the lines (never the client), the
+// returned-quantity cap is read under the order lock, idempotency, tenant
+// scoping and the refusals.
+
+const BIZ = 'biz-1';
+
+const pricedOrder = (overrides: Record<string, unknown> = {}) => ({
+  id: 'o-1',
+  orderNumber: 'ORD-1',
+  invoiceNumber: 'INV2627/000010',
+  invoicedAt: new Date('2026-10-20T10:00:00Z'),
+  status: 'completed',
+  paymentStatus: 'paid',
+  orderSource: 'pos',
+  currency: 'INR',
+  items: [
+    {
+      id: 'l-shirt',
+      name: 'Shirt',
+      menuItemId: 'm-shirt',
+      quantity: 3,
+      totalPrice: 3000,
+      taxRate: 5,
+    },
+    { id: 'l-cap', name: 'Cap', quantity: 1, totalPrice: 500, taxRate: 18 },
+    {
+      id: 'l-x',
+      name: 'Gone',
+      quantity: 1,
+      totalPrice: 100,
+      status: 'cancelled',
+    },
+  ],
+  pricing: {
+    subtotal: 3500,
+    discountAmount: 350,
+    taxAmount: 216,
+    total: 3366,
+    taxBreakdown: {
+      items: [
+        { itemId: 'l-shirt', taxableValue: 2700, taxRate: 5, totalTax: 135 },
+        { itemId: 'l-cap', taxableValue: 450, taxRate: 18, totalTax: 81 },
+      ],
+    },
+  },
+  ...overrides,
+});
+
+function setup(
+  opts: {
+    order?: Record<string, unknown> | null;
+    locked?: boolean;
+    prior?: Array<Record<string, unknown>>;
+    existing?: Record<string, unknown> | null;
+    legacyRestock?: Array<Record<string, unknown>>;
+  } = {},
+) {
+  const calls: string[] = [];
+  const order = opts.order === undefined ? pricedOrder() : opts.order;
+  const created: any[] = [];
+  const tx = {
+    $queryRawUnsafe: jest.fn(async (sql: string, ...args: unknown[]) => {
+      calls.push(`lock:${args[1] as string}`);
+      expect(sql).toContain('FOR UPDATE');
+      return opts.locked === false ? [] : [{ id: args[0] }];
+    }),
+    order: {
+      findFirst: jest.fn(async ({ where }: any) => {
+        calls.push('order.findFirst');
+        expect(where.businessId).toBe(BIZ);
+        return order;
+      }),
+    },
+    salesReturnLine: {
+      groupBy: jest.fn(async ({ where }: any) => {
+        calls.push('returnedSoFar');
+        expect(where).toEqual({ businessId: BIZ, orderId: 'o-1' });
+        return opts.prior ?? [];
+      }),
+      createMany: jest.fn(async ({ data }: any) => {
+        calls.push('salesReturnLine.createMany');
+        for (const l of data) expect(l.businessId).toBe(BIZ);
+        created[created.length - 1].lines.push(...data);
+        return { count: data.length };
+      }),
+    },
+    salesReturn: {
+      create: jest.fn(async ({ data }: any) => {
+        calls.push('salesReturn.create');
+        expect(data.businessId).toBe(BIZ);
+        const row = { ...data, lines: [] as any[] };
+        created.push(row);
+        return { ...data };
+      }),
+    },
+    refund: {
+      findMany: jest.fn(async ({ where }: any) => {
+        calls.push('legacyRestocked');
+        expect(where.businessId).toBe(BIZ);
+        expect(where.payment).toEqual({ orderId: 'o-1', businessId: BIZ });
+        return opts.legacyRestock ?? [];
+      }),
+    },
+    auditLog: { create: jest.fn(async () => ({})) },
+  };
+  const prisma = {
+    $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
+    salesReturn: {
+      findUnique: jest.fn(async ({ where }: any) => {
+        expect(where.businessId_idempotencyKey.businessId).toBe(BIZ);
+        return opts.existing ?? null;
+      }),
+    },
+    refund: { findMany: jest.fn(async () => []) },
+    order: {
+      findFirst: jest.fn(async () => ({ paymentStatus: 'partially_refunded' })),
+    },
+  };
+  const port = {
+    refundReturnTx: jest.fn(async (_tx: unknown, req: any) => {
+      calls.push('refundReturnTx');
+      return {
+        refunds: [
+          {
+            refundId: 'rf-1',
+            paymentId: 'p-1',
+            amount: req.amount,
+            method: 'cash',
+            creditNoteNumber: 'INV2627/C000001',
+            creditNoteFinancialYear: '2026-27',
+          },
+        ],
+        orderPaymentStatus: 'partially_refunded',
+        drawerRecorded: true,
+        cashForNonCash: null,
+        stockStates: [],
+      };
+    }),
+    afterReturn: jest.fn(async () => undefined),
+  };
+  const service = new ReturnsService(prisma as never, port);
+  return { service, prisma, tx, port, calls, created };
+}
+
+const dto = (overrides: Partial<CreateReturnDto> = {}): CreateReturnDto => ({
+  orderId: 'o-1',
+  lines: [{ orderLineId: 'l-shirt', qty: 1, restock: true }],
+  idempotencyKey: 'ret-key-0001',
+  ...overrides,
+});
+
+describe('ReturnsService.createReturn', () => {
+  it('prices a partial quantity from the stored pricing (after the discount, plus tax) and refunds that', async () => {
+    const { service, port, created } = setup();
+    // A client-supplied amount is not part of the contract and is ignored.
+    const res = await service.createReturn(BIZ, 'mgr-1', {
+      ...dto(),
+      amount: 1,
+    } as never);
+    // 1 of 3 shirts: 2700/3 taxable + 135/3 tax.
+    expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
+      businessId: BIZ,
+      orderId: 'o-1',
+      amount: 945,
+      refundMethod: 'original',
+      restock: [{ orderLineId: 'l-shirt', qty: 1 }],
+    });
+    expect(created[0]).toMatchObject({
+      businessId: BIZ,
+      taxableValue: 900,
+      taxValue: 45,
+      totalValue: 945,
+      refundIds: ['rf-1'],
+      currency: 'INR',
+    });
+    expect(created[0].lines[0]).toMatchObject({
+      businessId: BIZ,
+      orderLineId: 'l-shirt',
+      quantity: 1,
+      lineQuantity: 3,
+      totalValue: 945,
+      restock: true,
+    });
+    expect(res.salesReturn.totalValue).toBe('945.00');
+    expect(res.salesReturn.refunds[0].creditNoteNumber).toBe('INV2627/C000001');
+    expect(res.orderPaymentStatus).toBe('partially_refunded');
+  });
+
+  it('takes the order lock before reading what was returned, and refunds before writing the return', async () => {
+    const { service, calls } = setup();
+    await service.createReturn(BIZ, 'mgr-1', dto());
+    expect(calls).toEqual([
+      `lock:${BIZ}`,
+      'order.findFirst',
+      'returnedSoFar',
+      'legacyRestocked',
+      'refundReturnTx',
+      'salesReturn.create',
+      'salesReturnLine.createMany',
+    ]);
+  });
+
+  it('caps the quantity by earlier returns (the over-return a racing request would make)', async () => {
+    const { service, port } = setup({
+      prior: [
+        {
+          orderLineId: 'l-shirt',
+          _sum: {
+            quantity: 2,
+            taxableValue: new Prisma.Decimal(1800),
+            taxValue: new Prisma.Decimal(90),
+          },
+        },
+      ],
+    });
+    await expect(
+      service.createReturn(
+        BIZ,
+        'mgr-1',
+        dto({ lines: [{ orderLineId: 'l-shirt', qty: 2 }] }),
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: {
+        code: 'RETURN_LINE_INVALID',
+        details: { orderLineId: 'l-shirt', returnableQty: 1 },
+      },
+    });
+    expect(port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it('B2: units an amount refund already put back on the shelf count as returned', async () => {
+    const { service, port } = setup({
+      legacyRestock: [
+        { restock: [{ orderLineId: 'l-shirt', qty: 2 }] },
+        { restock: [{ orderLineId: 'l-cap', qty: 1 }] },
+      ],
+    });
+    // Cap gone; 1 shirt left, valued as the remainder of the line.
+    await expect(
+      service.createReturn(
+        BIZ,
+        'mgr-1',
+        dto({ lines: [{ orderLineId: 'l-cap', qty: 1 }] }),
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'RETURN_LINE_INVALID',
+        details: { returnableQty: 0 },
+      },
+    });
+    await service.createReturn(BIZ, 'mgr-1', dto());
+    expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
+      amount: 945,
+      taxable: 900,
+      tax: 45,
+    });
+  });
+
+  it('the last unit gets exactly what is left of the line', async () => {
+    const { service, port } = setup({
+      prior: [
+        {
+          orderLineId: 'l-shirt',
+          _sum: { quantity: 2, taxableValue: 1800, taxValue: 90 },
+        },
+      ],
+    });
+    await service.createReturn(BIZ, 'mgr-1', dto());
+    expect(port.refundReturnTx.mock.calls[0][1].amount).toBe(945);
+  });
+
+  it.each([
+    ['a line not on the bill', [{ orderLineId: 'l-nope', qty: 1 }]],
+    ['a cancelled line', [{ orderLineId: 'l-x', qty: 1 }]],
+    [
+      'the same line twice',
+      [
+        { orderLineId: 'l-cap', qty: 1 },
+        { orderLineId: 'l-cap', qty: 1 },
+      ],
+    ],
+    ['more than the line has', [{ orderLineId: 'l-cap', qty: 2 }]],
+  ])('refuses %s with 422 RETURN_LINE_INVALID', async (_name, lines) => {
+    const { service, port } = setup();
+    await expect(
+      service.createReturn(BIZ, 'mgr-1', dto({ lines })),
+    ).rejects.toMatchObject({ response: { code: 'RETURN_LINE_INVALID' } });
+    expect(port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unpaid', { paymentStatus: 'pending' }],
+    ['partly paid', { paymentStatus: 'partial' }],
+    ['fully refunded', { paymentStatus: 'refunded' }],
+    ['cancelled', { status: 'cancelled' }],
+    ['still open (it could be re-priced)', { status: 'active' }],
+    ['served but not closed', { status: 'served' }],
+    ['an app order', { orderSource: 'aggregator' }],
+  ])(
+    'refuses an order that is %s with 409 RETURN_ORDER_NOT_RETURNABLE',
+    async (_n, o) => {
+      const { service, port } = setup({ order: pricedOrder(o) });
+      await expect(
+        service.createReturn(BIZ, 'mgr-1', dto()),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'RETURN_ORDER_NOT_RETURNABLE' },
+      });
+      expect(port.refundReturnTx).not.toHaveBeenCalled();
+    },
+  );
+
+  it('another business’s order is a 404 (the lock is tenant-scoped) and nothing is refunded', async () => {
+    const { service, port, tx } = setup({ locked: false });
+    await expect(
+      service.createReturn(BIZ, 'mgr-1', dto()),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(tx.$queryRawUnsafe.mock.calls[0][2]).toBe(BIZ);
+    expect(port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it('scrubs contact details out of the reason', async () => {
+    const { service, port, created } = setup();
+    await service.createReturn(
+      BIZ,
+      'mgr-1',
+      dto({ reason: 'call me on +91 98765 43210 or a@b.co' }),
+    );
+    expect(created[0].reason).toBe('call me on [number] or [email]');
+    expect(port.refundReturnTx.mock.calls[0][1].reason).toBe(
+      'call me on [number] or [email]',
+    );
+  });
+
+  describe('idempotency', () => {
+    const existing = (hash: string) => ({
+      id: 'ret-1',
+      businessId: BIZ,
+      orderId: 'o-1',
+      settlement: 'refund',
+      currency: 'INR',
+      taxableValue: 900,
+      taxValue: 45,
+      totalValue: 945,
+      refundIds: [],
+      reason: null,
+      idempotencyKey: 'ret-key-0001',
+      idempotencyHash: hash,
+      createdBy: 'mgr-1',
+      createdAt: new Date(),
+      lines: [],
+    });
+
+    it('a retry with the same body returns the recorded return, refunding nothing', async () => {
+      const { service, port } = setup({
+        existing: existing(ReturnsService.fingerprint(dto())),
+      });
+      const res = await service.createReturn(BIZ, 'mgr-1', dto());
+      expect(res.idempotentReplay).toBe(true);
+      expect(res.salesReturn.id).toBe('ret-1');
+      expect(port.refundReturnTx).not.toHaveBeenCalled();
+    });
+
+    it('the same key with another body is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
+      const { service } = setup({ existing: existing('other-hash') });
+      await expect(
+        service.createReturn(BIZ, 'mgr-1', dto()),
+      ).rejects.toMatchObject({
+        response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+      });
+    });
+
+    it('a concurrent send of the same key that lost the race answers with the winner', async () => {
+      const { service, prisma } = setup();
+      const winner = existing(ReturnsService.fingerprint(dto()));
+      prisma.salesReturn.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winner);
+      prisma.$transaction.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('dup', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      const res = await service.createReturn(BIZ, 'mgr-1', dto());
+      expect(res.idempotentReplay).toBe(true);
+    });
+  });
+});
+
+describe('ReturnsService.priceReturn', () => {
+  it('sums several lines', () => {
+    const values = new Map([
+      [
+        'a',
+        {
+          lineId: 'a',
+          name: 'A',
+          menuItemId: null,
+          quantity: 2,
+          taxRate: 5,
+          taxable: 200,
+          tax: 10,
+          total: 210,
+        },
+      ],
+      [
+        'b',
+        {
+          lineId: 'b',
+          name: 'B',
+          menuItemId: null,
+          quantity: 1,
+          taxRate: 18,
+          taxable: 100,
+          tax: 18,
+          total: 118,
+        },
+      ],
+    ]);
+    const priced = ReturnsService.priceReturn(
+      {
+        lines: [
+          { orderLineId: 'a', qty: 1 },
+          { orderLineId: 'b', qty: 1 },
+        ],
+      },
+      values,
+      new Map(),
+    );
+    expect(priced).toMatchObject({ taxable: 200, tax: 23, total: 223 });
+  });
+});

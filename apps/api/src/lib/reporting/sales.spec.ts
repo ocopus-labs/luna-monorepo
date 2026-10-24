@@ -175,7 +175,7 @@ beforeAll(async () => {
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
   `);
   // The catalog rows (CAT-6): categories and items keyed per catalog, so a
   // repeated id can't exist and a business has one head row (CAT-7a UNIQUE)

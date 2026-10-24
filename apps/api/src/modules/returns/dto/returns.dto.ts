@@ -1,0 +1,218 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  RETURN_REFUND_METHODS,
+  type ReturnRefundMethod,
+} from 'src/lib/orders/returns';
+
+/** One order line coming back. */
+export class CreateReturnLineDto {
+  /** The order line's id (`items[].id`). */
+  @IsString()
+  @MaxLength(64)
+  orderLineId: string;
+
+  /** Units coming back, at most what is left to return on the line. */
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  qty: number;
+
+  /**
+   * Put the units back on the shelf ("Back to stock"). Off for damaged
+   * goods: they are still returned and refunded, just not restocked. Lines
+   * with no stock item are skipped.
+   */
+  @IsOptional()
+  @IsBoolean()
+  restock?: boolean;
+}
+
+/**
+ * `POST …/returns` (ORD-4). The client says which lines and how many; the
+ * server computes what they are worth from the order's stored pricing and
+ * refunds that. There is no amount in the body.
+ */
+export class CreateReturnDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => CreateReturnLineDto)
+  lines: CreateReturnLineDto[];
+
+  /**
+   * Where the money goes: `original` (default) back to each payment's own
+   * method; `cash` out of the drawer (a reason is required when part of the
+   * bill wasn't paid in cash); `other` already handed back outside the app.
+   * A bill paid through an online gateway can't take an `original` return
+   * (422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).
+   */
+  @IsOptional()
+  @IsIn(RETURN_REFUND_METHODS)
+  refundMethod?: ReturnRefundMethod;
+
+  /** Optional, at most 500 characters; emails and phone numbers are removed. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+
+  /**
+   * Client-minted key (a UUID) for this one return, resent unchanged on every
+   * retry: a retry returns the return already recorded
+   * (`idempotentReplay: true`); the same key with another body is a 409
+   * `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey: string;
+}
+
+export class ListReturnsQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  orderId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+// ── Responses (OpenAPI only) ─────────────────────────────────────────────
+
+export class ReturnableLineDto {
+  orderLineId: string;
+  name: string;
+  menuItemId: string | null;
+  /** Units on the line. */
+  quantity: number;
+  /** Units returned so far. */
+  returnedQty: number;
+  /** Units that can still come back. */
+  returnableQty: number;
+  /** The rate the line was charged at, percent. */
+  taxRate: number;
+  /** The whole line as sold: taxable value, tax and value. */
+  taxableValue: number;
+  taxValue: number;
+  totalValue: number;
+  /** What returning everything still returnable is worth. */
+  returnableValue: number;
+}
+
+export class ReturnablePaymentDto {
+  paymentId: string;
+  method: string;
+  /** Money this payment still holds towards the bill. */
+  refundable: number;
+}
+
+export class ReturnableOrderResponseDto {
+  orderId: string;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  invoicedAt: Date | null;
+  paymentStatus: string;
+  currency: string;
+  /** Whether a return can be made at all (paid, not cancelled, not an app order). */
+  returnable: boolean;
+  lines: ReturnableLineDto[];
+  payments: ReturnablePaymentDto[];
+  /** Σ payments' `refundable`. */
+  refundable: number;
+}
+
+export class SalesReturnLineDto {
+  id: string;
+  orderLineId: string;
+  menuItemId: string | null;
+  name: string;
+  quantity: number;
+  lineQuantity: number;
+  /** Decimals as strings, e.g. "95.24". */
+  taxRate: string;
+  taxableValue: string;
+  taxValue: string;
+  totalValue: string;
+  restock: boolean;
+}
+
+export class SalesReturnRefundDto {
+  refundId: string;
+  paymentId: string;
+  amount: number;
+  method: string;
+  /** The GST credit note (`INV2627/C000012`), when the order was invoiced. */
+  creditNoteNumber: string | null;
+  creditNoteFinancialYear: string | null;
+}
+
+export class SalesReturnDto {
+  id: string;
+  businessId: string;
+  orderId: string;
+  settlement: string;
+  currency: string;
+  taxableValue: string;
+  taxValue: string;
+  totalValue: string;
+  refundIds: string[];
+  reason: string | null;
+  createdBy: string;
+  createdAt: Date;
+  lines: SalesReturnLineDto[];
+  refunds: SalesReturnRefundDto[];
+}
+
+export class ReturnDrawerWarningDto {
+  code: 'CASH_NOT_IN_DRAWER';
+  message: string;
+}
+
+export class ReturnRefundWarningDto {
+  code: 'REFUND_CASH_FOR_NON_CASH';
+  message: string;
+  paidBy: string;
+}
+
+export class CreateReturnResponseDto {
+  salesReturn: SalesReturnDto;
+  /** Order payment status after the return (`partially_refunded`, `refunded`). */
+  orderPaymentStatus: string;
+  drawerRecorded?: boolean;
+  drawerWarning?: ReturnDrawerWarningDto;
+  /** A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
+  refundWarning?: ReturnRefundWarningDto;
+  idempotentReplay?: boolean;
+}
+
+export class SalesReturnListResponseDto {
+  returns: SalesReturnDto[];
+}

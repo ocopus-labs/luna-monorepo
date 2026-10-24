@@ -1,0 +1,653 @@
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from 'src/modules/prisma';
+// From their files, not the 'src/lib/common' barrel (specs stub it).
+import {
+  assertSameRequest,
+  isUniqueViolation,
+  requestFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
+import {
+  lockOrderForPayment,
+  paymentBreakdown,
+  roundMoney,
+} from 'src/lib/payments';
+import {
+  NOTHING_RETURNED,
+  RETURN_REFUNDS,
+  orderLineValues,
+  returnValueFor,
+  type OrderLineValue,
+  type ReturnRefundOutcome,
+  type ReturnRefunds,
+  type ReturnedSoFar,
+} from 'src/lib/orders/returns';
+import type {
+  CreateReturnDto,
+  CreateReturnResponseDto,
+  ReturnableOrderResponseDto,
+  SalesReturnDto,
+} from './dto';
+
+/** Order payment states a return can be made from (money was taken). */
+const RETURNABLE_PAYMENT_STATUSES: readonly string[] = [
+  'paid',
+  'partially_refunded',
+];
+
+type ReturnRow = Prisma.SalesReturnGetPayload<{ include: { lines: true } }>;
+
+/** A return as presented: a stored row, or the one just written (numbers). */
+type PresentableReturn = Omit<
+  ReturnRow,
+  'taxableValue' | 'taxValue' | 'totalValue' | 'lines'
+> & {
+  taxableValue: unknown;
+  taxValue: unknown;
+  totalValue: unknown;
+  lines: Array<
+    Omit<
+      ReturnRow['lines'][number],
+      'taxRate' | 'taxableValue' | 'taxValue' | 'totalValue'
+    > & {
+      taxRate: unknown;
+      taxableValue: unknown;
+      taxValue: unknown;
+      totalValue: unknown;
+    }
+  >;
+};
+
+interface OrderForReturn {
+  id: string;
+  businessId: string;
+  discountsApplied: unknown;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  invoicedAt: Date | null;
+  status: string;
+  paymentStatus: string;
+  orderSource: string;
+  currency: string;
+  items: unknown;
+  pricing: unknown;
+}
+
+const ORDER_FOR_RETURN_SELECT = {
+  id: true,
+  businessId: true,
+  discountsApplied: true,
+  orderNumber: true,
+  invoiceNumber: true,
+  invoicedAt: true,
+  status: true,
+  paymentStatus: true,
+  orderSource: true,
+  currency: true,
+  items: true,
+  pricing: true,
+} as const;
+
+const money = (v: unknown) => Number(v ?? 0).toFixed(2);
+
+/**
+ * ORD-4: line returns with server-computed amounts (foundations plan §4,
+ * retail-plan §2.3).
+ *
+ * A return names order lines and quantities, never an amount. Under the order
+ * lock it checks each line against what is left to return (Σ earlier
+ * `sales_return_lines`, so two returns racing on one bill can never return a
+ * unit twice), prices the units from the order's stored pricing
+ * (`orderLineValues` / `returnValueFor`) and hands the total to the payment
+ * module's `RETURN_REFUNDS` port, which refunds it over the bill's payments
+ * with one GST credit note each, cash out of the drawer and stock back, in
+ * the same transaction that writes the return. The invoice never changes.
+ *
+ * Online only: the offline sync path refuses returns and refunds
+ * (`OFFLINE_RETURN_NOT_ALLOWED`).
+ */
+@Injectable()
+export class ReturnsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(RETURN_REFUNDS) private readonly refunds: ReturnRefunds,
+  ) {}
+
+  static fingerprint(dto: CreateReturnDto): string {
+    return requestFingerprint({
+      orderId: dto.orderId,
+      lines: dto.lines
+        .map((l) => `${l.orderLineId}:${l.qty}:${l.restock ? 1 : 0}`)
+        .sort()
+        .join(','),
+      refundMethod: dto.refundMethod ?? 'original',
+      reason: dto.reason ?? '',
+    });
+  }
+
+  /** 409 when the order can't take a return at all. */
+  static assertReturnable(order: OrderForReturn): void {
+    if (!ReturnsService.isReturnable(order)) {
+      throw new ConflictException({
+        code: 'RETURN_ORDER_NOT_RETURNABLE',
+        message:
+          order.orderSource === 'aggregator'
+            ? 'App orders are returned through the app.'
+            : order.status === 'cancelled'
+              ? 'This order was cancelled, so there is nothing to return.'
+              : RETURNABLE_PAYMENT_STATUSES.includes(order.paymentStatus)
+                ? 'Close the bill first: a return is made against a completed bill.'
+                : 'Only a paid bill can take a return.',
+        details: {
+          status: order.status,
+          paymentStatus: order.paymentStatus,
+        },
+      });
+    }
+  }
+
+  /**
+   * Paid (not fully refunded), not an app order, and completed: an open
+   * order can still be re-priced (items, discount), which would move the
+   * line values a return is priced from after the fact.
+   */
+  static isReturnable(order: OrderForReturn): boolean {
+    return (
+      order.status === 'completed' &&
+      order.orderSource !== 'aggregator' &&
+      RETURNABLE_PAYMENT_STATUSES.includes(order.paymentStatus)
+    );
+  }
+
+  /**
+   * Per order line, what has already gone back: Σ earlier returns (quantity,
+   * taxable value, tax) plus units an amount refund put back on the shelf
+   * (`POST payments/:id/refund` with `restock`, completed or pending), valued
+   * pro-rata. Those units were refunded already, so a return can't refund
+   * them a second time.
+   */
+  private static async returnedSoFar(
+    db: Pick<Prisma.TransactionClient, 'salesReturnLine' | 'refund'>,
+    businessId: string,
+    orderId: string,
+    values: Map<string, OrderLineValue>,
+  ): Promise<Map<string, ReturnedSoFar>> {
+    // One after the other: inside a transaction the client runs one
+    // statement at a time anyway.
+    const rows = await db.salesReturnLine.groupBy({
+      by: ['orderLineId'],
+      where: { businessId, orderId },
+      _sum: { quantity: true, taxableValue: true, taxValue: true },
+    });
+    const restocked = await db.refund.findMany({
+      where: {
+        businessId,
+        status: { in: ['completed', 'pending'] },
+        restock: { not: Prisma.AnyNull },
+        payment: { orderId, businessId },
+      },
+      select: { restock: true },
+    });
+    const out = new Map<string, ReturnedSoFar>(
+      rows.map((r) => [
+        r.orderLineId,
+        {
+          quantity: Number(r._sum.quantity ?? 0),
+          taxable: Number(r._sum.taxableValue ?? 0),
+          tax: Number(r._sum.taxValue ?? 0),
+        },
+      ]),
+    );
+    for (const r of restocked) {
+      const lines = Array.isArray(r.restock)
+        ? (r.restock as Array<{ orderLineId?: unknown; qty?: unknown }>)
+        : [];
+      for (const l of lines) {
+        const line =
+          typeof l.orderLineId === 'string'
+            ? values.get(l.orderLineId)
+            : undefined;
+        const qty = Math.max(0, Math.floor(Number(l.qty) || 0));
+        if (!line || qty === 0 || !(line.quantity > 0)) continue;
+        const before = out.get(line.lineId) ?? NOTHING_RETURNED;
+        out.set(line.lineId, {
+          quantity: before.quantity + qty,
+          taxable: roundMoney(
+            before.taxable + (line.taxable * qty) / line.quantity,
+          ),
+          tax: roundMoney(before.tax + (line.tax * qty) / line.quantity),
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Price the requested lines, checking each against what is left to return.
+   * Pure over the order and the earlier returns: called under the order lock.
+   */
+  static priceReturn(
+    dto: Pick<CreateReturnDto, 'lines'>,
+    values: Map<string, OrderLineValue>,
+    prior: Map<string, ReturnedSoFar>,
+  ): {
+    lines: Array<{
+      line: OrderLineValue;
+      qty: number;
+      restock: boolean;
+      taxable: number;
+      tax: number;
+      total: number;
+    }>;
+    taxable: number;
+    tax: number;
+    total: number;
+  } {
+    const seen = new Set<string>();
+    const lines = dto.lines.map((req) => {
+      const line = values.get(req.orderLineId);
+      const before = prior.get(req.orderLineId) ?? NOTHING_RETURNED;
+      const returnable = line
+        ? Math.max(0, line.quantity - before.quantity)
+        : 0;
+      if (!line || seen.has(req.orderLineId) || req.qty > returnable) {
+        throw new UnprocessableEntityException({
+          code: 'RETURN_LINE_INVALID',
+          message: !line
+            ? 'That item isn’t on this bill (or was cancelled).'
+            : seen.has(req.orderLineId)
+              ? 'The same item is in the return twice.'
+              : returnable === 0
+                ? `${line.name} has already been returned.`
+                : `Only ${returnable} of ${line.name} can still be returned.`,
+          details: { orderLineId: req.orderLineId, returnableQty: returnable },
+        });
+      }
+      seen.add(req.orderLineId);
+      return {
+        line,
+        qty: req.qty,
+        restock: req.restock === true,
+        ...returnValueFor(line, req.qty, before),
+      };
+    });
+    const sum = (k: 'taxable' | 'tax' | 'total') =>
+      roundMoney(lines.reduce((s, l) => s + l[k], 0));
+    return {
+      lines,
+      taxable: sum('taxable'),
+      tax: sum('tax'),
+      total: sum('total'),
+    };
+  }
+
+  async createReturn(
+    businessId: string,
+    staffId: string,
+    dto: CreateReturnDto,
+    context?: { ipAddress?: string; userAgent?: string },
+  ): Promise<CreateReturnResponseDto> {
+    const hash = ReturnsService.fingerprint(dto);
+    const prior = await this.findByKey(businessId, dto.idempotencyKey);
+    if (prior) return this.replay(businessId, prior, hash);
+
+    const refundMethod = dto.refundMethod ?? 'original';
+    const reason = dto.reason?.trim()
+      ? scrubContactDetails(dto.reason.trim(), 500)
+      : undefined;
+    let outcome: { row: PresentableReturn; refunds: ReturnRefundOutcome };
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        // The order lock serialises every return, refund and payment on the
+        // bill: the returned quantities read next can't move under us.
+        if (!(await lockOrderForPayment(tx, dto.orderId, businessId))) {
+          throw new NotFoundException('Order not found');
+        }
+        const order = await tx.order.findFirst({
+          where: { id: dto.orderId, businessId, deletedAt: null },
+          select: ORDER_FOR_RETURN_SELECT,
+        });
+        if (!order) throw new NotFoundException('Order not found');
+        ReturnsService.assertReturnable(order);
+
+        const values = orderLineValues(order.items, order.pricing);
+        const priced = ReturnsService.priceReturn(
+          dto,
+          values,
+          await ReturnsService.returnedSoFar(tx, businessId, order.id, values),
+        );
+        const returnId = randomUUID();
+        const refunds = await this.refunds.refundReturnTx(tx, {
+          businessId,
+          staffId,
+          orderId: order.id,
+          order,
+          returnId,
+          amount: priced.total,
+          taxable: priced.taxable,
+          tax: priced.tax,
+          refundMethod,
+          reason,
+          restock: priced.lines
+            .filter((l) => l.restock)
+            .map((l) => ({ orderLineId: l.line.lineId, qty: l.qty })),
+          context,
+        });
+        const createdAt = new Date();
+        const lineRows = priced.lines.map((l) => ({
+          id: randomUUID(),
+          returnId,
+          businessId,
+          orderId: order.id,
+          orderLineId: l.line.lineId,
+          menuItemId: l.line.menuItemId,
+          name: l.line.name,
+          quantity: l.qty,
+          lineQuantity: l.line.quantity,
+          taxRate: l.line.taxRate,
+          taxableValue: l.taxable,
+          taxValue: l.tax,
+          totalValue: l.total,
+          restock: l.restock,
+          createdAt,
+        }));
+        const head = await tx.salesReturn.create({
+          data: {
+            id: returnId,
+            businessId,
+            orderId: order.id,
+            settlement: 'refund',
+            currency: order.currency,
+            taxableValue: priced.taxable,
+            taxValue: priced.tax,
+            totalValue: priced.total,
+            refundIds: refunds.refunds.map((r) => r.refundId),
+            reason: reason ?? null,
+            idempotencyKey: dto.idempotencyKey,
+            idempotencyHash: hash,
+            createdBy: staffId,
+            createdAt,
+          },
+        });
+        await tx.salesReturnLine.createMany({ data: lineRows });
+        const row: PresentableReturn = { ...head, lines: lineRows };
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            userId: staffId,
+            action: 'sales_return.create',
+            resource: 'order',
+            resourceId: order.id,
+            details: {
+              salesReturnId: returnId,
+              orderNumber: order.orderNumber,
+              invoiceNumber: order.invoiceNumber,
+              totalValue: priced.total,
+              refundMethod,
+              lines: priced.lines.map((l) => ({
+                orderLineId: l.line.lineId,
+                qty: l.qty,
+                restock: l.restock,
+              })),
+              creditNotes: refunds.refunds
+                .map((r) => r.creditNoteNumber)
+                .filter(Boolean),
+            } as object,
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+        return { row, refunds };
+      });
+    } catch (error) {
+      // A concurrent send of the same key committed first; everything this
+      // one wrote rolled back. Answer with the winner's return.
+      if (isUniqueViolation(error)) {
+        const raced = await this.findByKey(businessId, dto.idempotencyKey);
+        if (raced) return this.replay(businessId, raced, hash);
+      }
+      throw error;
+    }
+
+    const drawerWarning = await this.refunds.afterReturn(
+      businessId,
+      outcome.row.orderId,
+      outcome.refunds,
+    );
+    return {
+      salesReturn: ReturnsService.present(outcome.row, outcome.refunds.refunds),
+      orderPaymentStatus: outcome.refunds.orderPaymentStatus,
+      ...(outcome.refunds.drawerRecorded !== undefined && {
+        drawerRecorded: outcome.refunds.drawerRecorded,
+      }),
+      ...(drawerWarning && { drawerWarning }),
+      ...(outcome.refunds.cashForNonCash && {
+        refundWarning: {
+          code: 'REFUND_CASH_FOR_NON_CASH' as const,
+          message:
+            'Part of this bill was not paid in cash, but it was refunded in cash. It is taken out of the drawer count.',
+          paidBy: outcome.refunds.cashForNonCash,
+        },
+      }),
+    };
+  }
+
+  /**
+   * The id of the order carrying this tax invoice number in this business
+   * (exact; `@@unique([businessId, invoiceNumber])`), for
+   * `GET …/orders/by-invoice`. 404 when none does.
+   */
+  async orderIdByInvoice(
+    businessId: string,
+    invoiceNumber: string,
+  ): Promise<string> {
+    const order = await this.prisma.order.findFirst({
+      where: { businessId, invoiceNumber, deletedAt: null },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('No bill with that invoice number');
+    return order.id;
+  }
+
+  /** What an order can still return, valued by the server, for the return sheet. */
+  async getReturnable(
+    businessId: string,
+    orderId: string,
+  ): Promise<ReturnableOrderResponseDto> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, businessId, deletedAt: null },
+      select: ORDER_FOR_RETURN_SELECT,
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const values = orderLineValues(order.items, order.pricing);
+    const [prior, payments] = await Promise.all([
+      ReturnsService.returnedSoFar(this.prisma, businessId, order.id, values),
+      this.prisma.payment.findMany({
+        where: { orderId: order.id, businessId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    const lines = [...values.values()].map((line) => {
+      const before = prior.get(line.lineId) ?? NOTHING_RETURNED;
+      const returnableQty = Math.max(0, line.quantity - before.quantity);
+      return {
+        orderLineId: line.lineId,
+        name: line.name,
+        menuItemId: line.menuItemId,
+        quantity: line.quantity,
+        returnedQty: before.quantity,
+        returnableQty,
+        taxRate: line.taxRate,
+        taxableValue: line.taxable,
+        taxValue: line.tax,
+        totalValue: line.total,
+        returnableValue: returnValueFor(line, returnableQty, before).total,
+      };
+    });
+    const held = payments
+      .map((p) => ({
+        paymentId: p.id,
+        method: p.method,
+        refundable: paymentBreakdown(p).held,
+      }))
+      .filter((p) => p.refundable > 0);
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      invoiceNumber: order.invoiceNumber,
+      invoicedAt: order.invoicedAt,
+      paymentStatus: order.paymentStatus,
+      currency: order.currency,
+      returnable: ReturnsService.isReturnable(order),
+      lines,
+      payments: held,
+      refundable: roundMoney(held.reduce((s, p) => s + p.refundable, 0)),
+    };
+  }
+
+  async listReturns(
+    businessId: string,
+    q: { orderId?: string; limit?: number },
+  ): Promise<{ returns: SalesReturnDto[] }> {
+    const rows = await this.prisma.salesReturn.findMany({
+      where: { businessId, ...(q.orderId && { orderId: q.orderId }) },
+      include: { lines: true },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(100, Math.max(1, q.limit ?? 50)),
+    });
+    const refunds = await this.refundRecords(
+      businessId,
+      rows.flatMap((r) => r.refundIds),
+    );
+    return {
+      returns: rows.map((r) =>
+        ReturnsService.present(
+          r,
+          r.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+        ),
+      ),
+    };
+  }
+
+  async getReturn(businessId: string, id: string): Promise<SalesReturnDto> {
+    const row = await this.prisma.salesReturn.findFirst({
+      where: { id, businessId },
+      include: { lines: true },
+    });
+    if (!row) throw new NotFoundException('Return not found');
+    const refunds = await this.refundRecords(businessId, row.refundIds);
+    return ReturnsService.present(
+      row,
+      row.refundIds.map((rid) => refunds.get(rid)).filter((x) => !!x),
+    );
+  }
+
+  private findByKey(businessId: string, key: string) {
+    return this.prisma.salesReturn.findUnique({
+      where: { businessId_idempotencyKey: { businessId, idempotencyKey: key } },
+      include: { lines: true },
+    });
+  }
+
+  private async replay(
+    businessId: string,
+    prior: ReturnRow,
+    hash: string,
+  ): Promise<CreateReturnResponseDto> {
+    assertSameRequest(prior.idempotencyHash, hash);
+    const [refunds, order] = await Promise.all([
+      this.refundRecords(businessId, prior.refundIds),
+      this.prisma.order.findFirst({
+        where: { id: prior.orderId, businessId },
+        select: { paymentStatus: true },
+      }),
+    ]);
+    return {
+      salesReturn: ReturnsService.present(
+        prior,
+        prior.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+      ),
+      orderPaymentStatus: order?.paymentStatus ?? 'partially_refunded',
+      idempotentReplay: true,
+    };
+  }
+
+  private async refundRecords(businessId: string, ids: readonly string[]) {
+    if (!ids.length) return new Map<string, RefundRecordView>();
+    const rows = await this.prisma.refund.findMany({
+      where: { businessId, id: { in: [...ids] } },
+      select: {
+        id: true,
+        paymentId: true,
+        amount: true,
+        method: true,
+        creditNoteNumber: true,
+        creditNoteFinancialYear: true,
+      },
+    });
+    return new Map<string, RefundRecordView>(
+      rows.map((r) => [
+        r.id,
+        {
+          refundId: r.id,
+          paymentId: r.paymentId,
+          amount: Number(r.amount),
+          method: r.method,
+          creditNoteNumber: r.creditNoteNumber,
+          creditNoteFinancialYear: r.creditNoteFinancialYear,
+        },
+      ]),
+    );
+  }
+
+  static present(
+    row: PresentableReturn,
+    refunds: readonly RefundRecordView[],
+  ): SalesReturnDto {
+    return {
+      id: row.id,
+      businessId: row.businessId,
+      orderId: row.orderId,
+      settlement: row.settlement,
+      currency: row.currency,
+      taxableValue: money(row.taxableValue),
+      taxValue: money(row.taxValue),
+      totalValue: money(row.totalValue),
+      refundIds: row.refundIds,
+      reason: row.reason,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      lines: row.lines.map((l) => ({
+        id: l.id,
+        orderLineId: l.orderLineId,
+        menuItemId: l.menuItemId,
+        name: l.name,
+        quantity: l.quantity,
+        lineQuantity: l.lineQuantity,
+        taxRate: money(l.taxRate),
+        taxableValue: money(l.taxableValue),
+        taxValue: money(l.taxValue),
+        totalValue: money(l.totalValue),
+        restock: l.restock,
+      })),
+      refunds: [...refunds],
+    };
+  }
+}
+
+interface RefundRecordView {
+  refundId: string;
+  paymentId: string;
+  amount: number;
+  method: string;
+  creditNoteNumber: string | null;
+  creditNoteFinancialYear: string | null;
+}

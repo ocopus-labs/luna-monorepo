@@ -141,6 +141,16 @@ export const CREDIT_NOTE_RATIO_SQL = Prisma.sql`(CASE WHEN ${ORDER_TOTAL_SQL} > 
     THEN LEAST(1, ${CREDIT_NOTE_VALUE_SQL} / ${ORDER_TOTAL_SQL}) ELSE 0 END)`;
 
 /**
+ * A credit note's tax and taxable value (`creditNoteFor()`): its own when the
+ * refund carries them (ORD-4: a line return's notes hold the returned lines'
+ * values), else pro-rata to the invoice, rounded to the paisa per note.
+ */
+export const CREDIT_NOTE_TAX_SQL = Prisma.sql`COALESCE(rf.credit_note_tax,
+    ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2))`;
+export const CREDIT_NOTE_TAXABLE_SQL = Prisma.sql`COALESCE(rf.credit_note_taxable,
+    ROUND(${ORDER_TAXABLE_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2))`;
+
+/**
  * Credit notes as rows: `cv` (value), `cn_tax` and `cn_taxable` (pro-rata,
  * each rounded to the paisa per note as the GST return rounds them), the
  * order's currency, source and staff, and when it was refunded. Zero-value
@@ -157,8 +167,8 @@ export function creditNoteRowsSql(
            o.staff_id,
            rf.refunded_at AS ts,
            ${CREDIT_NOTE_VALUE_SQL} AS cv,
-           ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2) AS cn_tax,
-           ROUND(${ORDER_TAXABLE_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2) AS cn_taxable
+           ${CREDIT_NOTE_TAX_SQL} AS cn_tax,
+           ${CREDIT_NOTE_TAXABLE_SQL} AS cn_taxable
     FROM refunds rf
     JOIN payments p ON p.id = rf.payment_id
     JOIN orders o ON o.id = p.order_id

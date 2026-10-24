@@ -17,6 +17,9 @@ export const TENANT_MODELS = new Set<string>([
   'ExpenseCategory',
   'Payment',
   'Refund',
+  // ORD-4 line returns.
+  'SalesReturn',
+  'SalesReturnLine',
   'Reservation',
   'KitchenStation',
   'CashDrawerSession',

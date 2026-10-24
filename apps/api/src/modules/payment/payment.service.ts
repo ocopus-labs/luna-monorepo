@@ -1,5 +1,6 @@
 import { markOrderSalesDays } from 'src/lib/reporting/rollup';
 import {
+  Inject,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -16,7 +17,7 @@ import {
   recordExportAudit,
   type FinanceExportAudit,
 } from 'src/lib/common/utils/export-audit.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
@@ -33,10 +34,7 @@ import type {
   Receipt,
   PaymentSummary,
 } from './interfaces';
-import { TaxService } from 'src/modules/tax';
-// The util, not the barrel: a pure function over the caller's transaction
-// (like the invoice allocator), and the barrel is stubbed in many specs.
-import { assignCreditNoteNumberInTx } from 'src/modules/tax/utils/credit-note-number';
+import { TaxService, assignCreditNoteNumberInTx } from 'src/modules/tax';
 import {
   CashDrawerService,
   type CashTransaction,
@@ -89,6 +87,14 @@ import type {
   InstantSaleSettle,
   InstantSaleTenders,
 } from 'src/lib/orders/instant-sale';
+import {
+  allocateReturnRefund,
+  allocateReturnRefundPreferring,
+  type ReturnRefundOutcome,
+  type ReturnRefundRecord,
+  type ReturnRefundRequest,
+  type ReturnRefunds,
+} from 'src/lib/orders/returns';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -110,6 +116,7 @@ import {
   lockOrderForPayment,
   netSettled,
   overpaymentPortionOfRefund,
+  paymentBreakdown,
   recomputeOrderPaymentState,
   refundedOn,
   roundMoney,
@@ -126,8 +133,11 @@ import {
   RefundRestockService,
   type RestockRequest,
 } from 'src/modules/inventory';
-import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
-import { releaseCouponsForOrderTx } from 'src/modules/coupon/coupon-release';
+import {
+  PAYMENT_LOYALTY,
+  type PaymentLoyalty,
+} from 'src/lib/loyalty/payment-loyalty';
+import { releaseCouponsForOrderTx } from 'src/lib/loyalty/coupon-release';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
@@ -268,7 +278,7 @@ export interface PaymentTxOutcome {
 }
 
 @Injectable()
-export class PaymentService implements InstantSalePayments {
+export class PaymentService implements InstantSalePayments, ReturnRefunds {
   private readonly logger = new Logger(PaymentService.name);
 
   constructor(
@@ -279,7 +289,9 @@ export class PaymentService implements InstantSalePayments {
     @Optional() private readonly stripeGateway?: StripeGateway,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly restock?: RefundRestockService,
-    @Optional() private readonly loyalty?: LoyaltyService,
+    @Optional()
+    @Inject(PAYMENT_LOYALTY)
+    private readonly loyalty?: PaymentLoyalty,
   ) {}
 
   /**
@@ -2390,13 +2402,33 @@ export class PaymentService implements InstantSalePayments {
       .map((r) => r.amount)
       .reduce((sum, a) => sum + a, 0);
     const refundable = roundMoney(
-      Number(payment.amount) - refunded - pendingAmount,
+      Math.max(0, Number(payment.amount) - refunded - pendingAmount),
     );
     if (amount > refundable + 0.001) {
-      throw new BadRequestException(
-        `Refund amount (${amount}) exceeds refundable amount (${refundable})`,
-      );
+      // ORD-4 / R13: the one way a refund request fails on its amount. The
+      // status and message stay what the refund dialog already handles.
+      throw new BadRequestException({
+        code: 'REFUND_EXCEEDS_REFUNDABLE',
+        message: `Refund amount (${amount}) exceeds refundable amount (${refundable})`,
+        details: { requested: amount, refundable },
+      });
     }
+  }
+
+  /**
+   * ORD-4 (foundations plan §4, R13): the refund body's `amount` is a request,
+   * not a fact. The server keeps the old body but re-derives the amount it
+   * records: rounded to the paisa here, then checked under the order and
+   * payment locks against what the payment still holds (`assertRefundable`:
+   * amount − refunds − pending gateway refunds); only an over-refund fails.
+   * The credit-note part is the server's too (`applyRefund`).
+   */
+  static normaliseRefundAmount(amount: unknown): number {
+    const value = roundMoney(Number(amount));
+    if (!Number.isFinite(value) || value < 0.01) {
+      throw new BadRequestException('A refund must be at least 0.01.');
+    }
+    return value;
   }
 
   private static async pendingRefundTotal(
@@ -2436,17 +2468,23 @@ export class PaymentService implements InstantSalePayments {
     staffId: string,
     context?: { ipAddress?: string; userAgent?: string },
     auditDetails?: Record<string, unknown>,
+    /**
+     * ORD-4: a line return's refund. Its whole amount is the returned goods'
+     * value (computed from the stored pricing), so it is all credit note:
+     * no overpayment or gateway-surplus part, and the surplus flag is left
+     * alone.
+     */
+    opts: { asReturn?: boolean } = {},
   ) {
     const order = payment.order;
-    const before = deriveOrderPaymentState(
-      Number((order.pricing as { total?: unknown } | null)?.total ?? 0),
-      await loadOrderPayments(tx, order),
+    const orderPayments = await loadOrderPayments(tx, order);
+    const invoiceTotal = Number(
+      (order.pricing as { total?: unknown } | null)?.total ?? 0,
     );
-    const overpaymentAmount = overpaymentPortionOfRefund(
-      payment,
-      entry.amount,
-      before.excess,
-    );
+    const before = deriveOrderPaymentState(invoiceTotal, orderPayments);
+    const overpaymentAmount = opts.asReturn
+      ? 0
+      : overpaymentPortionOfRefund(payment, entry.amount, before.excess);
     // The credit note (GST) is the part that reverses invoiced value: not the
     // gateway surplus (never applied) nor an order-level overpayment (the
     // invoice total already went down when the items were removed).
@@ -2460,12 +2498,26 @@ export class PaymentService implements InstantSalePayments {
     const refundedBefore = ((payment.refunds as unknown as RefundEntry[]) || [])
       .map((r) => r.amount)
       .reduce((a, b) => a + b, 0);
-    const surplusPortion = Math.min(
-      entry.amount,
-      Math.max(0, surplus - refundedBefore),
+    const surplusPortion = opts.asReturn
+      ? 0
+      : Math.min(entry.amount, Math.max(0, surplus - refundedBefore));
+    // ORD-4: never credit more than the invoice has left to credit (its total
+    // less every credit note already issued on the order), whatever the
+    // refund's amount.
+    const creditedBefore = orderPayments.reduce(
+      (sum, p) =>
+        sum +
+        ((p.refunds as unknown as RefundEntry[]) || []).reduce(
+          (s, r) => s + Number(r.creditNoteAmount ?? r.amount ?? 0),
+          0,
+        ),
+      0,
     );
     const creditNoteAmount = roundMoney(
-      Math.max(0, entry.amount - surplusPortion - overpaymentAmount),
+      Math.min(
+        Math.max(0, entry.amount - surplusPortion - overpaymentAmount),
+        Math.max(0, invoiceTotal - creditedBefore),
+      ),
     );
     // CGST Rule 53: the credit note's own number, from the note series of the
     // FY the refund falls in, issued here so it commits (or rolls back) with
@@ -2498,10 +2550,12 @@ export class PaymentService implements InstantSalePayments {
       data: {
         status: newStatus,
         refunds: [...existingRefunds, refundEntry] as object[],
-        ...PaymentService.settleFlaggedExcess(
-          payment.settlementInfo,
-          entry.amount,
-        ),
+        ...(opts.asReturn
+          ? {}
+          : PaymentService.settleFlaggedExcess(
+              payment.settlementInfo,
+              entry.amount,
+            )),
       },
     });
 
@@ -2559,9 +2613,16 @@ export class PaymentService implements InstantSalePayments {
     businessId: string,
     paymentId: string,
     staffId: string,
-    dto: ProcessRefundDto,
+    body: ProcessRefundDto,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
+    // ORD-4 / R13: the old body still works, but the amount recorded is the
+    // server's (rounded here, checked against the refundable balance under
+    // the locks below).
+    const dto: ProcessRefundDto = {
+      ...body,
+      amount: PaymentService.normaliseRefundAmount(body.amount),
+    };
     // orderId never changes, so it is safe to read before the transaction; we
     // need it to take the ORDER lock first (same lock order as every payment
     // writer: order, then payment).
@@ -2793,6 +2854,267 @@ export class PaymentService implements InstantSalePayments {
         refundWarning: PaymentService.cashForNonCashWarning(target.method),
       }),
     };
+  }
+
+  // ── ORD-4: line returns (the RETURN_REFUNDS port) ──────────────────────
+
+  /**
+   * A return refund's credit-note taxable value and tax: the returned lines'
+   * own, scaled by credit-note value ÷ refund amount when the invoice had
+   * less left to credit (the tax rounded first, the taxable value the rest,
+   * so they always add up to the note's value).
+   */
+  static creditNoteSplit(
+    creditNoteAmount: number,
+    amount: number,
+    taxable: number,
+    tax: number,
+  ): { creditNoteTaxable: number; creditNoteTax: number } {
+    if (!(amount > 0) || creditNoteAmount + 0.001 >= amount) {
+      return { creditNoteTaxable: taxable, creditNoteTax: tax };
+    }
+    const creditNoteTax = roundMoney((tax * creditNoteAmount) / amount);
+    return {
+      creditNoteTaxable: roundMoney(creditNoteAmount - creditNoteTax),
+      creditNoteTax,
+    };
+  }
+
+  /**
+   * Give back a return's server-computed value: spread over the order's
+   * payments largest holding first, one completed refund per payment touched,
+   * each with its own GST credit note (`applyRefund`, the note series of the
+   * FY the return falls in); cash refunds leave the drawer; the returned
+   * lines' stock goes back (sourced by the return, so it never posts twice);
+   * loyalty and coupons settle once. All in `tx`, under the caller's order
+   * lock. Gateway payments can't be refunded here (the gateway call can't run
+   * inside the transaction): 422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`, unless
+   * the money goes back in cash or another way.
+   */
+  async refundReturnTx(
+    tx: Prisma.TransactionClient,
+    req: ReturnRefundRequest,
+  ): Promise<ReturnRefundOutcome> {
+    const { businessId, orderId, order } = req;
+    // Each payment is refunded at most once per return, so the rows read
+    // here stay current for the whole loop (the order lock keeps every other
+    // writer out); the order is the caller's locked read.
+    const payments = (
+      await tx.payment.findMany({
+        where: { orderId, businessId, deletedAt: null },
+        orderBy: { id: 'asc' },
+      })
+    ).map((p) => ({ ...p, order }));
+    const pending = await tx.refund.count({
+      where: {
+        businessId,
+        status: 'pending',
+        paymentId: { in: payments.map((p) => p.id) },
+      },
+    });
+    if (pending > 0) throw PaymentService.refundInProgress();
+
+    const held = payments.map((p) => ({
+      id: p.id,
+      held: paymentBreakdown(p).held,
+    }));
+    // Back to the original tenders: payments refundable in this transaction
+    // first, so an online gateway payment is only reached (and refused) when
+    // the others can't cover the return.
+    const viaGateway = new Set(
+      payments
+        .filter((p) => PaymentService.gatewayFor(p, p.method))
+        .map((p) => p.id),
+    );
+    const allocation =
+      req.refundMethod === 'original'
+        ? allocateReturnRefundPreferring(
+            req.amount,
+            held.filter((p) => !viaGateway.has(p.id)),
+            held.filter((p) => viaGateway.has(p.id)),
+          )
+        : allocateReturnRefund(req.amount, held);
+    if (!allocation) {
+      throw new ConflictException({
+        code: 'RETURN_EXCEEDS_REFUNDABLE',
+        message:
+          'This return is worth more than the payments on the bill still hold, because part of it was refunded already.',
+        details: {
+          value: req.amount,
+          refundable: roundMoney(held.reduce((s, p) => s + p.held, 0)),
+        },
+      });
+    }
+
+    const byId = new Map(payments.map((p) => [p.id, p]));
+    const plan = allocation.map((a) => {
+      const payment = byId.get(a.paymentId)!;
+      const method =
+        req.refundMethod === 'original' ? payment.method : req.refundMethod;
+      PaymentService.assertRefundMethod(payment.method, method);
+      if (PaymentService.gatewayFor(payment, method)) {
+        throw new UnprocessableEntityException({
+          code: 'RETURN_GATEWAY_REFUND_UNSUPPORTED',
+          message:
+            'Part of this bill was paid online. Give that money back in cash, or refund that payment on its own.',
+          details: { paymentId: payment.id, paidBy: payment.method },
+        });
+      }
+      return {
+        payment,
+        amount: a.amount,
+        method,
+        cashForNonCash: PaymentService.isCashRefundOfNonCash(
+          payment.method,
+          method,
+        ),
+      };
+    });
+    const cashForNonCash = plan.some((p) => p.cashForNonCash);
+    if (cashForNonCash && !req.reason?.trim()) {
+      throw new BadRequestException({
+        code: 'REFUND_CASH_REASON_REQUIRED',
+        message:
+          'Part of this bill was not paid in cash. Give a reason to refund it in cash.',
+        details: {
+          paidBy: plan.find((p) => p.cashForNonCash)!.payment.method,
+        },
+      });
+    }
+
+    const refunds: ReturnRefundRecord[] = [];
+    let drawerRecorded: boolean | undefined;
+    let orderPaymentStatus = order.paymentStatus;
+    // The returned lines' taxable value and tax, split over the refunds in
+    // proportion to their amounts (the last takes the remainder), so the
+    // credit notes add up to exactly the tax charged on the returned goods.
+    let taxableLeft = roundMoney(req.taxable);
+    let taxLeft = roundMoney(req.tax);
+    for (const [i, step] of plan.entries()) {
+      const payment = step.payment;
+      const last = i === plan.length - 1;
+      const share = req.amount > 0 ? step.amount / req.amount : 0;
+      const stepTaxable = last
+        ? taxableLeft
+        : roundMoney(req.taxable * share);
+      const stepTax = last ? taxLeft : roundMoney(req.tax * share);
+      taxableLeft = roundMoney(taxableLeft - stepTaxable);
+      taxLeft = roundMoney(taxLeft - stepTax);
+      const entry: RefundEntry = {
+        id: randomUUID(),
+        amount: step.amount,
+        reason: req.reason,
+        refundedBy: req.staffId,
+        refundedAt: new Date().toISOString(),
+        method: step.method as PaymentMethod,
+      };
+      const applied = await this.applyRefund(
+        tx,
+        businessId,
+        payment,
+        entry,
+        req.staffId,
+        req.context,
+        {
+          salesReturnId: req.returnId,
+          ...(step.cashForNonCash && {
+            cashForNonCash: { paidBy: payment.method },
+          }),
+        },
+        { asReturn: true },
+      );
+      await tx.refund.create({
+        data: {
+          id: entry.id,
+          paymentId: payment.id,
+          businessId,
+          amount: step.amount,
+          reason: req.reason ?? '',
+          method: step.method,
+          refundedBy: req.staffId,
+          status: 'completed',
+          refundedAt: new Date(entry.refundedAt),
+          creditNoteAmount: applied.creditNoteAmount,
+          // Scaled down only if the invoice had less left to credit.
+          ...PaymentService.creditNoteSplit(
+            applied.creditNoteAmount,
+            step.amount,
+            stepTaxable,
+            stepTax,
+          ),
+          ...(applied.creditNote && {
+            creditNoteNumber: applied.creditNote.number,
+            creditNoteFinancialYear: applied.creditNote.financialYear,
+          }),
+        },
+      });
+      if (step.method === 'cash') {
+        const recorded = await this.cashDrawerService.recordTransaction(
+          businessId,
+          {
+            id: entry.id,
+            type: 'refund',
+            amount: step.amount,
+            orderId,
+            orderNumber: payment.orderNumber,
+            paymentId: payment.id,
+            description: `Cash refund for return on order ${payment.orderNumber}`,
+            performedBy: req.staffId,
+            performedAt: entry.refundedAt,
+          },
+          tx,
+        );
+        drawerRecorded = (drawerRecorded ?? true) && recorded;
+      }
+      orderPaymentStatus = applied.state.paymentStatus;
+      refunds.push({
+        refundId: entry.id,
+        paymentId: payment.id,
+        amount: step.amount,
+        method: step.method,
+        creditNoteNumber: applied.creditNote?.number ?? null,
+        creditNoteFinancialYear: applied.creditNote?.financialYear ?? null,
+      });
+    }
+
+    // Back on the shelf, keyed by the return: lines with no stock item, or
+    // with stock an earlier refund already put back, are skipped and audited
+    // (the return itself stands: damaged goods are returned too).
+    const stockStates = await this.postRestock(tx, businessId, {
+      orderId,
+      orderNumber: order.orderNumber,
+      refundId: req.returnId,
+      requests: req.restock,
+      performedById: req.staffId,
+      lenient: true,
+    });
+    await this.settleRefundPromotionsTx(
+      tx,
+      businessId,
+      order,
+      orderPaymentStatus,
+    );
+    return {
+      refunds,
+      orderPaymentStatus,
+      ...(drawerRecorded !== undefined && { drawerRecorded }),
+      cashForNonCash:
+        plan.find((p) => p.cashForNonCash)?.payment.method ?? null,
+      stockStates,
+    };
+  }
+
+  /** After a return committed: order screens, stock, the drawer warning. */
+  async afterReturn(
+    businessId: string,
+    orderId: string,
+    outcome: ReturnRefundOutcome,
+  ): Promise<DrawerWarning | undefined> {
+    this.notifyOrderChanged(businessId, { orderId }, 'refund');
+    if (outcome.stockStates.length) {
+      this.restock?.emit(businessId, outcome.stockStates);
+    }
+    return this.drawerWarningFor(businessId, outcome.drawerRecorded, 'refund');
   }
 
   /**
