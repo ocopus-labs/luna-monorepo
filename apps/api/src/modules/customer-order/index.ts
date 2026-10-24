@@ -7,3 +7,19 @@ export * from './dto';
 export * from './interfaces';
 export { GuestStorefrontController } from './guest-storefront.controller';
 export { GuestStorefrontService } from './guest-storefront.service';
+export {
+  compareGuestCarts,
+  guestCartOutcome,
+  guestCorpusParity,
+  guestParityOne,
+  type GuestCartMismatch,
+  type GuestParity,
+} from './guest-catalog-parity';
+export {
+  guestGroup,
+  guestModifiers,
+  guestOption,
+  loadGuestMenu,
+  publicMenuCategories,
+  qrMenuCategories,
+} from './public-menu';

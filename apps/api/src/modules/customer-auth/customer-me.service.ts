@@ -16,6 +16,7 @@ import {
 } from '../order/order-modifier-validation';
 import { roundMoney } from 'src/lib/payments';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
+import { catalogReadSource, readPricingMenu } from 'src/modules/catalog';
 import {
   orderTrackingExpired,
   type TrackingRetentionOrder,
@@ -750,21 +751,26 @@ export class CustomerMeService {
     if (!own) throw new NotFoundException('Order not found');
     const customer = { business: order.business };
 
-    const menuData = await this.prisma.menuItem.findFirst({
-      where: { businessId: order.businessId },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
-    });
-    const menuJson = menuData?.categories as {
+    const orderItems = (
+      Array.isArray(order.items) ? order.items : []
+    ) as OrderItemJson[];
+
+    // CAT-5: the order's items (and the groups they use) from the catalog
+    // rows, one statement; the compat copy with CATALOG_READS=json.
+    const menuJson = (await readPricingMenu(
+      this.prisma,
+      order.businessId,
+      orderItems.flatMap((it) =>
+        typeof it.menuItemId === 'string' ? [it.menuItemId] : [],
+      ),
+      0,
+      { source: catalogReadSource() },
+    )) as unknown as {
       items?: MenuJsonItem[];
       modifierGroups?: ModifierMenuGroup[];
     } | null;
     const menuMap = new Map<string, MenuJsonItem>();
     for (const mi of menuJson?.items ?? []) menuMap.set(mi.id, mi);
-
-    const orderItems = (
-      Array.isArray(order.items) ? order.items : []
-    ) as OrderItemJson[];
 
     const items: ReorderCartItem[] = [];
     const unavailable: ReorderUnavailable[] = [];

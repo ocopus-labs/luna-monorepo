@@ -72,6 +72,7 @@ import { ORDER_AWAITING_APPROVAL_EVENT } from 'src/lib/events/push.events';
 import { CustomerOrderService } from './customer-order.service';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 import { tableHasAcceptedParty } from './qr-order-guard';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -189,7 +190,7 @@ function world(
     },
     auditLog: { create: jest.fn() },
   };
-  const prisma = {
+  const prisma = withStaleCatalogReads({
     business: {
       findUnique: jest.fn(async () => ({
         id: 'r-1',
@@ -240,7 +241,7 @@ function world(
       create: jest.fn(),
     },
     $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
-  };
+  });
   // Accept the way OrderService does: the row turns active and is returned.
   const autoAcceptQrRound =
     opts.autoAccept ??

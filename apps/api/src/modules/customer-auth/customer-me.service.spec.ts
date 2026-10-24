@@ -8,9 +8,10 @@ import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
 import { CustomerMeService } from './customer-me.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoyaltyService } from '../loyalty';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 const makePrismaMock = () => {
-  const prisma: any = {
+  const prisma: any = withStaleCatalogReads({
     endCustomer: {
       findUnique: jest.fn(),
       update: jest.fn(),
@@ -45,7 +46,7 @@ const makePrismaMock = () => {
     $transaction: jest.fn((arg: any) =>
       typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
     ),
-  };
+  });
   return prisma;
 };
 

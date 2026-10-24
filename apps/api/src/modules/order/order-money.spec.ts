@@ -79,6 +79,11 @@ import {
   netHeld,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+import {
+  isCatalogRead,
+  scopedBusinessId,
+  staleCatalogRow,
+} from '../../../test/helpers/fake-catalog-raw';
 
 /**
  * Item #5 (balance writers under the lock, derived from payments), item #4
@@ -2223,11 +2228,20 @@ describe('BE-POS-04: first KOT print, then reprints', () => {
         }),
       ],
     });
-    const $queryRaw = jest
-      .fn()
-      .mockResolvedValue([
-        { id: 'm-1', translations: { mr: { name: 'पदार्थ' } } },
-      ]);
+    // CAT-5: one catalog read (here answering as stale rows: the copy).
+    const $queryRaw = jest.fn().mockResolvedValue(
+      staleCatalogRow({
+        categories: {
+          items: [
+            {
+              id: 'm-1',
+              name: 'Dish',
+              translations: { mr: { name: 'पदार्थ' } },
+            },
+          ],
+        },
+      }),
+    );
     (db.client as any).$queryRaw = $queryRaw;
     const res = await service.printKot('r-1', 'o-1', 'u-1');
     expect(
@@ -2237,7 +2251,11 @@ describe('BE-POS-04: first KOT print, then reprints', () => {
       ['i-2', 50, { hi: { name: 'अपना' } }],
     ]);
     // Only the line without names is looked up, in this business's menu.
-    expect($queryRaw.mock.calls[0][0].values).toEqual(['r-1', 'm-1']);
+    expect($queryRaw).toHaveBeenCalledTimes(1);
+    const [[statement]] = $queryRaw.mock.calls as [[{ values: unknown[] }]];
+    expect(isCatalogRead(statement)).toBe(true);
+    expect(scopedBusinessId(statement)).toBe('r-1');
+    expect(statement.values).toContainEqual(['m-1']);
   });
 });
 
@@ -3235,9 +3253,7 @@ describe('QA-5: the order follows its delivery', () => {
       { deliveryMove: 'picked_up' },
     );
     expect(s.order().status).toBe('serving');
-    expect(s.order().items.every((i: any) => i.status === 'served')).toBe(
-      true,
-    );
+    expect(s.order().items.every((i: any) => i.status === 'served')).toBe(true);
     expect(s.order().auditTrail.at(-1)).toMatchObject({
       performedBy: 'system',
       details: { trigger: 'delivery_picked_up' },

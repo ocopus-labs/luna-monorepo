@@ -100,6 +100,7 @@ import {
   freeGuestAccess,
   grantedGuestAccess,
 } from 'src/lib/billing/guest-feature.testing';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 const none = {} as never;
 const MENU_ITEM = {
@@ -118,49 +119,51 @@ function world(
     menuItems?: object[];
   } = {},
 ) {
-  const { store, insertOrder } = createFakeOrderStore({
-    business: {
-      findUnique: jest.fn().mockResolvedValue({
-        id: 'r-1',
-        name: 'Shop',
-        status: 'active',
-        currency: 'INR',
-        settings: {
-          taxRate: '5',
-          ordering: {
-            selfOrderEnabled: true,
-            onlineOrdering: {
-              enabled: true,
-              acceptsTakeaway: true,
-              acceptsDelivery: true,
-              acceptedPaymentMethods: opts.accepted ?? ['cash'],
-              estimatedPrepTime: 25,
-              // CX5: these guests pay cash on delivery without signing in.
-              delivery: { codNeedsVerifiedPhone: false },
+  const { store, insertOrder } = createFakeOrderStore(
+    withStaleCatalogReads({
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'r-1',
+          name: 'Shop',
+          status: 'active',
+          currency: 'INR',
+          settings: {
+            taxRate: '5',
+            ordering: {
+              selfOrderEnabled: true,
+              onlineOrdering: {
+                enabled: true,
+                acceptsTakeaway: true,
+                acceptsDelivery: true,
+                acceptedPaymentMethods: opts.accepted ?? ['cash'],
+                estimatedPrepTime: 25,
+                // CX5: these guests pay cash on delivery without signing in.
+                delivery: { codNeedsVerifiedPhone: false },
+              },
             },
           },
-        },
-      }),
-    },
-    menuItem: {
-      findFirst: jest.fn().mockResolvedValue({
-        categories: { items: opts.menuItems ?? [MENU_ITEM] },
-      }),
-    },
-    customer: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
-      findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
-      create: jest.fn(),
-    },
-    table: {
-      // Seated (BE-OO-25).
-      findUnique: jest.fn().mockResolvedValue({
-        id: 't-1',
-        tableNumber: '4',
-        status: 'occupied',
-      }),
-    },
-  });
+        }),
+      },
+      menuItem: {
+        findFirst: jest.fn().mockResolvedValue({
+          categories: { items: opts.menuItems ?? [MENU_ITEM] },
+        }),
+      },
+      customer: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        create: jest.fn(),
+      },
+      table: {
+        // Seated (BE-OO-25).
+        findUnique: jest.fn().mockResolvedValue({
+          id: 't-1',
+          tableNumber: '4',
+          status: 'occupied',
+        }),
+      },
+    }),
+  );
   const usage = {
     checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
     incrementOrderUsage: jest.fn(),

@@ -7,7 +7,13 @@
  * - `priceBookOf(json)` equals `priceBookOf(assembled)`;
  * - `priceSubmittedLines` agrees over carts covering every item, option and
  *   attached group of the menu, and over the FND-0a cart corpus
- *   (`packages/domain/test/fixtures/hub-runtime-parity.json`).
+ *   (`packages/domain/test/fixtures/hub-runtime-parity.json`);
+ * - CAT-5, the guest side (`customer-order/guest-catalog-parity.ts`): the
+ *   online, QR and dish-page projections, guest cart pricing
+ *   (`resolveCartItems` over the cart's pricing menu vs the whole copy) and
+ *   the item lookups (search, review names, translations) read the same
+ *   from rows as from the compat copy; the FND-0a corpus through the guest
+ *   resolver.
  *
  *   pnpm --filter api catalog:parity --db pos_test [--business=<id>,…] [--json]
  *
@@ -22,7 +28,52 @@ import {
   type CorpusCase,
   type ParityReport,
 } from 'src/modules/catalog';
+import {
+  guestCorpusParity,
+  guestParityOne,
+  type GuestParity,
+} from 'src/modules/customer-order';
 import { businessIds, connect, fail, has } from './catalog-script-db';
+
+interface GuestReport {
+  businesses: number;
+  mismatched: number;
+  dishes: number;
+  carts: number;
+  corpus: ReturnType<typeof guestCorpusParity>;
+  perBusiness: GuestParity[];
+}
+
+function printGuest(g: GuestReport) {
+  console.log(
+    `guest (CAT-5): ${g.mismatched} of ${g.businesses} mismatched, ${g.dishes} dish pages, ${g.carts} guest carts`,
+  );
+  console.log(
+    `guest corpus: ${g.corpus.cases} cases, ${g.corpus.checks} checks, ${g.corpus.mismatches} mismatches`,
+  );
+  for (const d of g.corpus.details) console.log(`  ${d}`);
+  const drift = g.perBusiness.filter(
+    (p) => p.orderDrift.online || p.orderDrift.qr || p.orderDrift.dishes,
+  );
+  console.log(
+    `guest array order drift (informational; options of copies not rewritten since CAT-3): ${drift.length} businesses, ${drift.reduce((n, p) => n + p.orderDrift.dishes, 0)} dish pages`,
+  );
+  for (const p of g.perBusiness.filter((x) => !x.ok)) {
+    console.log(
+      `  ${p.businessId}: online ${p.online.length}, qr ${p.qr.length}, dishes ${p.dishes.mismatched.length}, carts ${p.carts.mismatches.length}, lookups ${p.lookups.length}`,
+    );
+    for (const d of [...p.online, ...p.qr, ...p.lookups].slice(0, 6)) {
+      console.log(`    ${d.path}: ${short(d.left)} → ${short(d.right)}`);
+    }
+    for (const m of p.carts.mismatches.slice(0, 3)) {
+      console.log(
+        `    cart ${m.lines[0]?.menuItemId}: ${short(m.left)} → ${short(m.right)}`,
+      );
+    }
+    if (p.dishes.mismatched.length)
+      console.log(`    dishes: ${p.dishes.mismatched.slice(0, 5).join(', ')}`);
+  }
+}
 
 const CORPUS = resolve(
   __dirname,
@@ -98,10 +149,46 @@ async function main() {
   const only = businessIds();
   const { prisma, database } = connect();
   try {
-    const report = await runParity(prisma, { only, corpus: loadCorpus() });
-    if (has('json')) console.log(JSON.stringify(report, null, 2));
-    else print(report, database);
-    if (report.mismatched || report.missing || report.corpus.mismatches)
+    const corpus = loadCorpus();
+    const report = await runParity(prisma, { only, corpus });
+    const guest: GuestReport = {
+      businesses: 0,
+      mismatched: 0,
+      dishes: 0,
+      carts: 0,
+      corpus: guestCorpusParity(corpus),
+      perBusiness: [],
+    };
+    for (const { businessId, missing } of report.perBusiness) {
+      if (missing) continue;
+      // One REPEATABLE READ snapshot per business, as the core parity.
+      const g = await prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+          return guestParityOne(tx, businessId);
+        },
+        { timeout: 300_000 },
+      );
+      guest.businesses++;
+      guest.dishes += g.dishes.checked;
+      guest.carts += g.carts.checked;
+      if (!g.ok) guest.mismatched++;
+      guest.perBusiness.push(g);
+    }
+    if (has('json')) console.log(JSON.stringify({ ...report, guest }, null, 2));
+    else {
+      print(report, database);
+      printGuest(guest);
+      const guestOk = guest.mismatched === 0 && guest.corpus.mismatches === 0;
+      console.log(guestOk ? 'GUEST PARITY OK' : 'GUEST PARITY FAILED');
+    }
+    if (
+      report.mismatched ||
+      report.missing ||
+      report.corpus.mismatches ||
+      guest.mismatched ||
+      guest.corpus.mismatches
+    )
       process.exitCode = 1;
   } finally {
     await prisma.$disconnect();

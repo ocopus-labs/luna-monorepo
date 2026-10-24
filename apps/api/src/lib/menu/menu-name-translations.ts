@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
 import {
   menuNameTranslations,
   normaliseMenuTranslations,
@@ -23,9 +24,10 @@ interface RawRunner {
 
 /**
  * The names of the given menu items that have any translation, read from
- * this business's menu only (`business_id`). One small query: Postgres
- * picks the few item objects out of the menu JSON, so the whole menu is
- * never sent. Never throws: on any error the map is empty.
+ * this business's catalog only (CAT-5: the live `catalog_items` rows with
+ * those ids, one statement through the catalog scope; the compat copy with
+ * `CATALOG_READS=json` or stale rows). Never throws: on any error the map
+ * is empty.
  */
 export async function loadMenuNameTranslations(
   prisma: RawRunner,
@@ -39,23 +41,21 @@ export async function loadMenuNameTranslations(
   if (!ids.length || typeof prisma.$queryRaw !== 'function') return out;
   // Names are cosmetic: a failed lookup prints the stored names, never
   // fails the KOT or the bill.
-  const rows = await prisma
-    .$queryRaw<{ id: string; translations: unknown }[]>(
-      Prisma.sql`
-    SELECT elem->>'id' AS id, elem->'translations' AS translations
-    FROM menu_items m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(m.categories->'items') = 'array'
-           THEN m.categories->'items' ELSE '[]'::jsonb END
-    ) elem
-    WHERE m.business_id = ${businessId}
-      AND elem->'translations' IS NOT NULL
-      AND elem->>'id' IN (${Prisma.join(ids)})`,
-    )
-    .catch(() => [] as { id: string; translations: unknown }[]);
-  for (const row of rows ?? []) {
-    const t = menuNameTranslations(row.translations);
-    if (t && !out.has(row.id)) out.set(row.id, t);
+  const items: ReadonlyArray<{ id?: unknown; translations?: unknown }> =
+    await readCatalogItems(
+      prisma as Parameters<typeof readCatalogItems>[0],
+      businessId,
+      { ids, source: catalogReadSource() },
+    ).then(
+      (menu) => menu.items ?? [],
+      () => [],
+    );
+  const wanted = new Set(ids);
+  for (const item of items) {
+    const id = item?.id;
+    if (typeof id !== 'string' || !wanted.has(id)) continue;
+    const t = menuNameTranslations(item.translations);
+    if (t && !out.has(id)) out.set(id, t);
   }
   return out;
 }

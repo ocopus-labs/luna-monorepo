@@ -95,6 +95,7 @@ import {
   freeGuestAccess,
   grantedGuestAccess,
 } from 'src/lib/billing/guest-feature.testing';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 const none = {} as never;
 
@@ -241,12 +242,14 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
   });
 
   it('an active business is served', async () => {
-    const service = onlineService({
-      business: {
-        findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
-      },
-      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
-    });
+    const service = onlineService(
+      withStaleCatalogReads({
+        business: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      }),
+    );
     await expect(service.getOnlineMenu('cafe')).resolves.toEqual({
       categories: [],
     });
@@ -271,15 +274,16 @@ describe('BE-43: public menus embed each item’s attached modifier groups', () 
       { id: 'g2', name: 'Cheese', options: [] },
     ],
   };
-  const prisma = () => ({
-    business: {
-      findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
-    },
-    menuItem: {
-      findFirst: jest.fn().mockResolvedValue({ categories: menu }),
-    },
-    menuItemReview: { groupBy: jest.fn().mockResolvedValue([]) },
-  });
+  const prisma = () =>
+    withStaleCatalogReads({
+      business: {
+        findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+      },
+      menuItem: {
+        findFirst: jest.fn().mockResolvedValue({ categories: menu }),
+      },
+      menuItemReview: { groupBy: jest.fn().mockResolvedValue([]) },
+    });
   const groupNames = (res: { categories: { items: any[] }[] }) =>
     res.categories[0].items.map((i) =>
       (i.modifierGroups as { name: string }[]).map((g) => g.name),
@@ -496,7 +500,7 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
       },
       auditLog: { create: jest.fn() },
     };
-    const prisma = {
+    const prisma = withStaleCatalogReads({
       business: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
@@ -518,7 +522,7 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
       qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
       customer,
       $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
-    };
+    });
     const service = new CustomerOrderService(
       prisma as never,
       { emitOrderCreated: jest.fn() } as never,
@@ -911,9 +915,7 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
   });
 
   it('a token from another business is a 404', async () => {
-    const { service, generatePaymentQr } = qrFor(
-      order({ businessId: 'r-2' }),
-    );
+    const { service, generatePaymentQr } = qrFor(order({ businessId: 'r-2' }));
     await expect(
       service.generatePublicPaymentQr('cafe', 120, undefined, 'tok'),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -1098,7 +1100,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
       auditLog: { create: jest.fn() },
     };
     const service = new OnlineOrderService(
-      {
+      withStaleCatalogReads({
         business: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
@@ -1108,7 +1110,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
           findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
         },
         $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
-      } as never,
+      }) as never,
       { emitOrderCreated: jest.fn() } as never,
       {
         checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
@@ -1153,7 +1155,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
       auditLog: { create: jest.fn() },
     };
     const service = new CustomerOrderService(
-      {
+      withStaleCatalogReads({
         business: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
@@ -1174,7 +1176,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
           findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
         },
         $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
-      } as never,
+      }) as never,
       { emitOrderCreated: jest.fn() } as never,
       none,
       {

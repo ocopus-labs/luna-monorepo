@@ -83,6 +83,7 @@ import {
 } from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -121,40 +122,42 @@ function world(
   authEnabled: boolean,
   coupons: Record<string, jest.Mock> | undefined = undefined,
 ) {
-  const { store } = createFakeOrderStore({
-    business: {
-      findUnique: jest.fn().mockResolvedValue({
-        id: 'r-1',
-        name: 'Shop',
-        status: 'active',
-        currency: 'INR',
-        settings: {
-          taxRate: '5',
-          ordering: {
-            onlineOrdering: {
-              enabled: true,
-              authEnabled,
-              acceptsTakeaway: true,
-              acceptedPaymentMethods: ['cash'],
-              estimatedPrepTime: 25,
+  const { store } = createFakeOrderStore(
+    withStaleCatalogReads({
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'r-1',
+          name: 'Shop',
+          status: 'active',
+          currency: 'INR',
+          settings: {
+            taxRate: '5',
+            ordering: {
+              onlineOrdering: {
+                enabled: true,
+                authEnabled,
+                acceptsTakeaway: true,
+                acceptedPaymentMethods: ['cash'],
+                estimatedPrepTime: 25,
+              },
             },
           },
-        },
-      }),
-    },
-    menuItem: {
-      findFirst: jest.fn().mockResolvedValue({
-        categories: { items: [MENU_ITEM] },
-      }),
-    },
-    customer: {
-      // The anonymous path's find-or-create by phone.
-      findFirst: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
-      findUnique: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
-      create: jest.fn(),
-      update: jest.fn(),
-    },
-  });
+        }),
+      },
+      menuItem: {
+        findFirst: jest.fn().mockResolvedValue({
+          categories: { items: [MENU_ITEM] },
+        }),
+      },
+      customer: {
+        // The anonymous path's find-or-create by phone.
+        findFirst: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'cust-phone' }),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
+    }),
+  );
   const linker = { findOrLinkCustomer: jest.fn() };
   const usage = {
     checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),

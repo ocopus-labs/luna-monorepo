@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { canSeeRevenue } from 'src/lib/auth/roles.constants';
+import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+
+/** `%`, `_` and `\` matched literally inside ILIKE. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export interface SearchResult {
   type:
@@ -237,35 +241,34 @@ export class SearchService {
     query: string,
     limit: number,
   ): Promise<SearchResult[]> {
-    const menuItems = await this.prisma.menuItem.findMany({
-      where: { businessId },
-      select: { id: true, categories: true },
-    });
-
-    const results: SearchResult[] = [];
+    // CAT-5: the live items whose name matches, from the catalog rows (one
+    // statement, `ILIKE` in SQL), with their categories; the compat copy
+    // with CATALOG_READS=json. Matched the same way in both: a
+    // case-insensitive substring of the name. (Before CAT-5 this read the
+    // copy as an array of categories, which it is not, so it never matched.)
     const lowerQuery = query.toLowerCase();
-
-    for (const menu of menuItems) {
-      const categories = menu.categories as any[];
-      if (!Array.isArray(categories)) continue;
-
-      for (const category of categories) {
-        const items = category.items || [];
-        for (const item of items) {
-          if (item.name?.toLowerCase().includes(lowerQuery)) {
-            results.push({
-              type: 'menu_item' as const,
-              id: `${menu.id}-${item.id || item.name}`,
-              title: item.name,
-              subtitle: category.name || '',
-              url: `/menu/items`,
-            });
-            if (results.length >= limit) return results;
-          }
-        }
-      }
-    }
-
-    return results;
+    const menu = await readCatalogItems(this.prisma, businessId, {
+      pattern: `%${escapeLike(query)}%`,
+      categories: true,
+      source: catalogReadSource(),
+    });
+    const categoryNames = new Map(
+      (menu.categories || []).map((c) => [c.id, c.name]),
+    );
+    return [...(menu.items || [])]
+      .filter((item) => item.name?.toLowerCase().includes(lowerQuery))
+      .sort(
+        (a, b) =>
+          (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, limit)
+      .map((item) => ({
+        type: 'menu_item' as const,
+        id: item.id,
+        title: item.name,
+        subtitle: (item.categoryId && categoryNames.get(item.categoryId)) || '',
+        url: `/menu/items/${encodeURIComponent(item.id)}`,
+      }));
   }
 }

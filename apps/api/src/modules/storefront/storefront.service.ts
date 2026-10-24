@@ -53,6 +53,7 @@ import {
   type UploadedImageFile,
 } from 'src/modules/media';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
 import type {
   StorefrontSettingsResponseDto,
   UpdateStorefrontSettingsDto,
@@ -442,10 +443,7 @@ export class StorefrontService {
     if (dto.cover) {
       const url = dto.cover.url ? dto.cover.url.trim() : null;
       const cloud = this.cloudinary.cloudName();
-      if (
-        url &&
-        (!cloud || !storefrontCoverPublicId(url, cloud, businessId))
-      ) {
+      if (url && (!cloud || !storefrontCoverPublicId(url, cloud, businessId))) {
         throw new BadRequestException({
           code: 'STOREFRONT_IMAGE_NOT_OURS',
           message:
@@ -618,14 +616,14 @@ export class StorefrontService {
     businessId: string,
     itemIds: readonly string[],
   ): Promise<void> {
-    const menu = await this.prisma.menuItem.findFirst({
-      where: { businessId },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
+    // CAT-5: the named live items of this business's catalog (one
+    // statement; the compat copy with CATALOG_READS=json).
+    const menu = await readCatalogItems(this.prisma, businessId, {
+      ids: itemIds,
+      source: catalogReadSource(),
     });
-    const data = (menu?.categories ?? {}) as { items?: unknown };
     const known = new Set(
-      (Array.isArray(data.items) ? data.items : [])
+      (Array.isArray(menu.items) ? menu.items : [])
         .map((i) =>
           i && typeof i === 'object' ? (i as { id?: unknown }).id : null,
         )

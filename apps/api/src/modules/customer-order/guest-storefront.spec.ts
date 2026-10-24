@@ -18,6 +18,7 @@ import { publicStorefront } from 'src/lib/storefront';
 import { GuestStorefrontController } from './guest-storefront.controller';
 import { GuestStorefrontService } from './guest-storefront.service';
 import { projectPublicMenu } from './public-menu';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -120,7 +121,7 @@ const orderingOn = {
 
 function setup(b: Biz | null = {}, menu: unknown = MENU) {
   const row = b === null ? null : business(b);
-  const prisma = {
+  const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn().mockResolvedValue(row) },
     menuItem: {
       findFirst: jest
@@ -143,7 +144,7 @@ function setup(b: Biz | null = {}, menu: unknown = MENU) {
         .fn()
         .mockResolvedValue({ _sum: { rating: 23 }, _count: { _all: 5 } }),
     },
-  };
+  });
   const service = new GuestStorefrontService(prisma as never);
   return { service, prisma };
 }
