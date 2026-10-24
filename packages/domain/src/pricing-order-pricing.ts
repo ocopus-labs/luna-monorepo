@@ -2,6 +2,7 @@ import type { TaxRegime } from './misc';
 import type { TaxBreakdown, TaxSettings } from './pricing-tax-types';
 import { DEFAULT_TAX_SETTINGS } from './pricing-tax-types';
 import { calculateTaxForOrder } from './pricing-tax-calculator';
+import { ORDER_TYPES, fulfilmentOf } from './orders';
 
 /**
  * One pricing routine for POS, online and QR orders, at creation and on every
@@ -135,11 +136,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * QA P0-4: the order types that carry the business's service charge. Every
- * dine-in order (POS and QR table) does; takeaway, online and delivery never
- * do. One constant, read by `priceOrder` on the server (POS, QR, online) and
- * on the device (offline reducer, LAN hub), so both always agree.
+ * dine-in order (POS and QR table) does; takeaway, online, delivery and
+ * counter never do. ORD-1: `service` (an appointment's checkout) does,
+ * because appointment checkouts were `dine_in` before ORD-1 and their money
+ * must not change. Read from the fulfilment profile (`ORDER_TYPE_FULFILMENT`)
+ * by `priceOrder` on the server (POS, QR, online) and on the device (offline
+ * reducer, LAN hub), so both always agree.
  */
-export const SERVICE_CHARGE_ORDER_TYPES: readonly string[] = ['dine_in'];
+export const SERVICE_CHARGE_ORDER_TYPES: readonly string[] = ORDER_TYPES.filter(
+  (t) => fulfilmentOf(t).serviceCharge,
+);
 
 /** Whether an order of this type carries the service charge (QA P0-4). */
 export function serviceChargeApplies(

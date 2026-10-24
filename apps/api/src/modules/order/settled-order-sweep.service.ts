@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { DIRECT_FLOW_ORDER_TYPES } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderService } from './order.service';
@@ -13,7 +14,8 @@ import { OrderService } from './order.service';
  * older than half a minute, through the same locked, idempotent path, so a
  * race with the listener, a new round or a refund is a no-op. A prepaid
  * dine-in order whose party is still at the table is looked at and left
- * open (`closesOnSettle`).
+ * open (`closesOnSettle`). ORD-1: a `direct` order (counter, service) has
+ * no kitchen-done step, so a settled one is looked for while `active`.
  */
 
 /** Rows looked at per sweep; the next sweep picks up the rest. */
@@ -91,7 +93,18 @@ export class SettledOrderSweepService {
     }
     this.seatedCursor =
       seated.length === BATCH ? (seated[seated.length - 1]?.id ?? null) : null;
-    const rows = [...unseated, ...seated];
+    // ORD-1: counter and service orders close from `active` once settled.
+    const direct = await this.prisma.order.findMany({
+      where: {
+        ...due,
+        status: 'active',
+        orderType: { in: [...DIRECT_FLOW_ORDER_TYPES] },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: BATCH,
+      select,
+    });
+    const rows = [...unseated, ...seated, ...direct];
     for (const row of rows) {
       // Never throws: it logs and leaves the order for the next sweep.
       await this.orderService.closeWhenSettled({

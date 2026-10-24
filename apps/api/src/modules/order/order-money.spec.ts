@@ -3357,3 +3357,163 @@ describe('QA-5: the order follows its delivery', () => {
     }
   });
 });
+
+describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
+  const create = (s: ReturnType<typeof setup>, orderType: string) =>
+    s.service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      {
+        orderType,
+        items: [
+          { menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 },
+        ],
+      } as never,
+      {},
+    );
+
+  it.each(['counter', 'service'])(
+    '%s: a kitchen item is stamped ready to serve and the order stays active (never `ready`)',
+    async (orderType) => {
+      const s = setup({ orders: [] });
+      const { order } = await create(s, orderType);
+      const row = s.order(order.id);
+      expect(row.orderType).toBe(orderType);
+      expect(row.status).toBe('active');
+      expect(
+        (row.items as any[]).map((i) => [i.status, i.readyToServe]),
+      ).toEqual([['ready', true]]);
+      expect(row.pricing.subtotal).toBe(100);
+    },
+  );
+
+  it('the service charge: service keeps it (as dine-in did), counter has none', async () => {
+    const s = setup({ orders: [] });
+    const service = (await create(s, 'service')).order;
+    const dine = (await create(s, 'dine_in')).order;
+    const counter = (await create(s, 'counter')).order;
+    expect(s.order(service.id).pricing.serviceCharge).toBe(10);
+    expect(s.order(service.id).pricing).toEqual(s.order(dine.id).pricing);
+    expect(s.order(counter.id).pricing.serviceCharge).toBe(0);
+  });
+
+  it('a takeaway create is unchanged: kitchen lines pending', async () => {
+    const s = setup({ orders: [] });
+    const { order } = await create(s, 'takeaway');
+    expect(
+      (s.order(order.id).items as any[]).map((i) => [
+        i.status,
+        i.readyToServe ?? false,
+      ]),
+    ).toEqual([['pending', false]]);
+  });
+
+  it('no KOT for a service order', async () => {
+    const s = setup({ orders: [] });
+    const { order } = await create(s, 'service');
+    await expect(s.service.printKot('r-1', order.id, 'u-1')).rejects.toThrow(
+      'Nothing on this order goes to the kitchen.',
+    );
+  });
+
+  it('add-items on a service order: new lines skip the kitchen, the order stays active', async () => {
+    const s = setup({
+      orders: [
+        seedOrder({
+          orderType: 'service',
+          items: [{ ...item('i-1'), status: 'ready', readyToServe: true }],
+        }),
+      ],
+    });
+    await addOne(s.service, MANAGER);
+    const lines = s.order().items as any[];
+    expect(lines.at(-1)).toMatchObject({ status: 'ready', readyToServe: true });
+    expect(s.order().status).toBe('active');
+  });
+
+  it.each(['preparing', 'ready', 'serving'])(
+    'refuses %s on a direct order (active → completed only)',
+    async (status) => {
+      const s = setup({
+        orders: [seedOrder({ orderType: 'counter', balanceDue: 0 })],
+        payments: [paidCash(100)],
+      });
+      await expect(
+        s.service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+          status,
+        } as never),
+      ).rejects.toThrow(`Cannot transition order from 'active' to '${status}'`);
+    },
+  );
+
+  it('a close with money due is refused (no kitchen-done fallback to serving)', async () => {
+    const s = setup({ orders: [seedOrder({ orderType: 'service' })] });
+    await expect(
+      s.service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+        status: 'completed',
+      } as never),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_UNPAID' } });
+    expect(s.order().status).toBe('active');
+  });
+
+  it('a takeaway close with money due still means kitchen done (unchanged)', async () => {
+    const s = setup({ orders: [seedOrder({ orderType: 'takeaway' })] });
+    await s.service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+      status: 'completed',
+    } as never);
+    expect(s.order().status).toBe('serving');
+  });
+
+  it('paid in full, a service order closes from active on the money event', async () => {
+    const s = setup({
+      orders: [
+        seedOrder({
+          orderType: 'service',
+          items: [
+            { ...item('i-1'), status: 'ready', readyToServe: true },
+            { ...item('i-2'), status: 'ready', readyToServe: true },
+          ],
+        }),
+      ],
+    });
+    await s.payments.createPayment('r-1', 'u-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'cash',
+      idempotencyKey: 'pay-svc',
+    } as never);
+    expect(s.order()).toMatchObject({
+      paymentStatus: 'paid',
+      status: 'active',
+    });
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(s.order().status).toBe('completed');
+    expect((s.order().items as any[]).map((i) => i.status)).toEqual([
+      'served',
+      'served',
+    ]);
+  });
+
+  it('a paid takeaway still waits for kitchen done (unchanged)', async () => {
+    const s = setup({
+      orders: [seedOrder({ orderType: 'takeaway' })],
+    });
+    await s.payments.createPayment('r-1', 'u-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'cash',
+      idempotencyKey: 'pay-ta',
+    } as never);
+    await s.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+    expect(s.order().status).toBe('active');
+  });
+});

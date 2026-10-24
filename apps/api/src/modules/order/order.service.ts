@@ -39,6 +39,9 @@ import {
   type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
   isKitchenLine,
+  DIRECT_ORDER_TRANSITIONS,
+  orderFlowOf,
+  orderUsesKitchen,
   resolveReadyToServe,
   STAFF_MAX_DISCOUNT_PERCENT,
   OFFLINE_ITEM_STATUS_RANK,
@@ -1617,8 +1620,10 @@ export class OrderService {
   private deriveOrderStatus(
     items: OrderItem[],
     currentOrderStatus: string,
+    /** ORD-1: a `direct`-flow type (counter, service) never derives a kitchen state. */
+    orderType?: string | null,
   ): string | null {
-    return deriveStatusFromLines(items, currentOrderStatus);
+    return deriveStatusFromLines(items, currentOrderStatus, orderType);
   }
 
   /**
@@ -1629,7 +1634,14 @@ export class OrderService {
   static readyToServeOf(
     menu: Pick<MenuResponse, 'categories'>,
     menuItem: { categoryId?: string; requiresKitchen?: boolean | null },
+    /**
+     * ORD-1: the order's type. A type with no kitchen (`counter`, `service`)
+     * makes every line ready to serve: never on a KOT, the KDS or a station.
+     * Absent = by the menu setting, as before.
+     */
+    orderType?: string | null,
   ): boolean {
+    if (orderType !== undefined && !orderUsesKitchen(orderType)) return true;
     const category = menuItem.categoryId
       ? menu.categories.find((c) => c.id === menuItem.categoryId)
       : undefined;
@@ -2491,6 +2503,7 @@ export class OrderService {
       const readyToServe = OrderService.readyToServeOf(
         menuForCategories,
         menuItem,
+        dto.orderType,
       );
 
       return {
@@ -2760,7 +2773,7 @@ export class OrderService {
     // An order of only ready-to-serve lines (a water bottle, a cola) has
     // nothing for the kitchen: it is `ready` as it is placed.
     const initialStatus =
-      this.deriveOrderStatus(orderItems, 'active') === 'ready'
+      this.deriveOrderStatus(orderItems, 'active', dto.orderType) === 'ready'
         ? 'ready'
         : 'active';
     if (initialStatus === 'ready') {
@@ -4252,10 +4265,19 @@ export class OrderService {
   /** Move order status forward when item statuses say so (inside the tx). */
   private applyDerivedStatus(
     items: OrderItem[],
-    order: { status: string; timestamps: unknown; auditTrail: unknown },
+    order: {
+      status: string;
+      timestamps: unknown;
+      auditTrail: unknown;
+      orderType?: string | null;
+    },
     auditTrail: OrderAuditEntry[],
   ): { status: string; timestamps: OrderTimestamps } | null {
-    const derivedStatus = this.deriveOrderStatus(items, order.status);
+    const derivedStatus = this.deriveOrderStatus(
+      items,
+      order.status,
+      order.orderType,
+    );
     if (!derivedStatus) return null;
     const timestamps = (order.timestamps ?? {}) as unknown as OrderTimestamps;
     const statusNow = new Date().toISOString();
@@ -4614,7 +4636,12 @@ export class OrderService {
         ) {
           throw approvalRequiresManager();
         }
-        const allowed = validTransitions[existing.status];
+        // ORD-1: a `direct`-flow type (counter, service) has its own table
+        // (active → completed); every other type keeps `validTransitions`.
+        const allowed: readonly string[] | undefined =
+          orderFlowOf(existing.orderType) === 'direct'
+            ? DIRECT_ORDER_TRANSITIONS[existing.status as OrderStatus]
+            : validTransitions[existing.status];
         if (allowed && !allowed.includes(dto.status)) {
           throw new BadRequestException(
             `Cannot transition order from '${existing.status}' to '${dto.status}'`,
@@ -4727,6 +4754,7 @@ export class OrderService {
               status: existing.status,
               balanceDue: payState.balanceDue,
               closeUnpaid: dto.closeUnpaid === true && !settledClose,
+              orderType: existing.orderType,
             });
             if (outcome === 'close' && hasBalanceDue(payState.balanceDue)) {
               // Closing unpaid on purpose: MANAGER+. Offline, only the
@@ -4892,7 +4920,10 @@ export class OrderService {
               item.status = 'ready';
             }
           }
-          if (this.deriveOrderStatus(items, 'active') === 'ready') {
+          if (
+            this.deriveOrderStatus(items, 'active', existing.orderType) ===
+            'ready'
+          ) {
             writtenStatus = 'ready';
             timestamps.readyAt = now;
             auditTrail.push({
@@ -5490,7 +5521,11 @@ export class OrderService {
           throw OrderService.offlineIdConflict();
         }
         const newItems: OrderItem[] = priced.map((line, lineIndex) => {
-          const readyToServe = OrderService.readyToServeOf(menu, line.menuItem);
+          const readyToServe = OrderService.readyToServeOf(
+            menu,
+            line.menuItem,
+            existing.orderType,
+          );
           return {
             id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
             menuItemId: line.menuItem.id,
@@ -5572,7 +5607,8 @@ export class OrderService {
           existing,
           newItems,
           allItems,
-          (items, current) => this.deriveOrderStatus(items, current),
+          (items, current) =>
+            this.deriveOrderStatus(items, current, existing.orderType),
         );
         if (moved) {
           auditTrail.push({
@@ -6703,7 +6739,8 @@ export class OrderService {
         targetOrder,
         sourceItems.filter((i) => i.status !== 'cancelled'),
         mergedItems,
-        (items, current) => this.deriveOrderStatus(items, current),
+        (items, current) =>
+          this.deriveOrderStatus(items, current, targetOrder.orderType),
       );
       if (moved) {
         targetAudit.push({
@@ -7649,9 +7686,13 @@ export class OrderService {
       orderId,
       async (tx, existing) => {
         const items = existing.items as unknown as OrderItem[];
-        // Only ready-to-serve lines (a water bottle): there is no ticket to
-        // print, so nothing is logged either.
-        if (!items.some(isKitchenLine)) {
+        // Only ready-to-serve lines (a water bottle), or a type with no
+        // kitchen (ORD-1: counter, service): there is no ticket to print, so
+        // nothing is logged either.
+        if (
+          !orderUsesKitchen(existing.orderType) ||
+          !items.some(isKitchenLine)
+        ) {
           throw new BadRequestException(
             'Nothing on this order goes to the kitchen.',
           );

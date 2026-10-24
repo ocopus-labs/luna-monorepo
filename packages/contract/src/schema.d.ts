@@ -15487,7 +15487,7 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "dine_in" | "takeaway";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             priority?: "normal" | "low" | "high" | "urgent";
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
@@ -19662,7 +19662,7 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "dine_in" | "takeaway";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
@@ -19747,7 +19747,7 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "dine_in" | "takeaway";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             pricing: components["schemas"]["OrderPricingDto"];
@@ -21265,7 +21265,7 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+            orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
         };
         RazorpayBillingStateDto: {
             checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
@@ -36426,7 +36426,7 @@ export interface operations {
                 status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */
@@ -36726,7 +36726,7 @@ export interface operations {
                 status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */

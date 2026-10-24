@@ -12088,9 +12088,11 @@
           "orderType": {
             "enum": [
               "delivery",
+              "service",
               "online",
               "dine_in",
-              "takeaway"
+              "takeaway",
+              "counter"
             ],
             "type": "string"
           },
@@ -26232,9 +26234,11 @@
           "orderType": {
             "enum": [
               "delivery",
+              "service",
               "online",
               "dine_in",
-              "takeaway"
+              "takeaway",
+              "counter"
             ],
             "type": "string"
           },
@@ -26479,9 +26483,11 @@
           "orderType": {
             "enum": [
               "delivery",
+              "service",
               "online",
               "dine_in",
-              "takeaway"
+              "takeaway",
+              "counter"
             ],
             "type": "string"
           },
@@ -31460,9 +31466,11 @@
           "orderType": {
             "enum": [
               "delivery",
+              "service",
               "online",
               "dine_in",
-              "takeaway"
+              "takeaway",
+              "counter"
             ],
             "type": "string"
           }
@@ -65063,9 +65071,11 @@
             "schema": {
               "enum": [
                 "delivery",
+                "service",
                 "online",
                 "dine_in",
-                "takeaway"
+                "takeaway",
+                "counter"
               ],
               "type": "string"
             }
@@ -65622,9 +65632,11 @@
             "schema": {
               "enum": [
                 "delivery",
+                "service",
                 "online",
                 "dine_in",
-                "takeaway"
+                "takeaway",
+                "counter"
               ],
               "type": "string"
             }

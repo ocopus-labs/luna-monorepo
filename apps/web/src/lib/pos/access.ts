@@ -1,5 +1,9 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import type { CapabilityReason, OrderType } from '@ocopus/domain/browser';
+import {
+  ORDER_TYPE_LABELS as DOMAIN_ORDER_TYPE_LABELS,
+  type CapabilityReason,
+  type OrderType,
+} from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**
@@ -106,9 +110,5 @@ export function posPage(data: {
   };
 }
 
-export const ORDER_TYPE_LABELS: Readonly<Record<OrderType, string>> = {
-  dine_in: 'Dine-in',
-  takeaway: 'Takeaway',
-  delivery: 'Delivery',
-  online: 'Online',
-};
+/** English words per order type (ORD-1: the domain's table, incl. Counter and Service). */
+export const ORDER_TYPE_LABELS: Readonly<Record<OrderType, string>> = DOMAIN_ORDER_TYPE_LABELS;

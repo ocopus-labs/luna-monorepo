@@ -39,6 +39,10 @@ export function printedOrderType(type: string, locale: LunaLocale): string | nul
       return m.orders_type_delivery({}, o);
     case 'online':
       return m.orders_type_online({}, o);
+    case 'counter':
+      return m.orders_type_counter({}, o);
+    case 'service':
+      return m.orders_type_service({}, o);
     default:
       return null;
   }

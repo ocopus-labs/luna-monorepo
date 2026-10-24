@@ -22,7 +22,7 @@ import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-b
 import { GuestContactInterceptor } from 'src/lib/common';
 import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import type { Request, Response } from 'express';
-import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
+import { ORDER_SOURCE_LABELS, reportedOrderType } from '@ocopus/domain';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import {
   formatDateOnlyInTz,
@@ -420,7 +420,9 @@ export class OrderController {
       formatTimeInTz(r.at, timeZone),
       r.orderNumber,
       ORDER_SOURCE_LABELS[r.source] ?? r.source,
-      r.orderType ?? '',
+      // ORD-1: an appointment checkout filed as `dine_in` reads `service`.
+      reportedOrderType({ orderType: r.orderType, orderSource: r.source }) ??
+        '',
       r.status,
       amount(r.gross),
       amount(r.discount),

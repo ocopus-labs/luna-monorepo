@@ -884,6 +884,12 @@ describe('AppointmentService', () => {
         expect(options.orderChannel).toBe('appointment');
       });
 
+      it('ORD-1: files the checkout as a service order (no kitchen, direct flow)', async () => {
+        await run();
+        const [, , , dto] = orderCall();
+        expect(dto.orderType).toBe('service');
+      });
+
       it('bills work performed even if the service is now unavailable', async () => {
         await run();
         const [, , , , , options] = orderCall();

@@ -16,13 +16,20 @@ describe('SettledOrderSweepService', () => {
   function setup(
     rows: { id: string; businessId: string }[],
     seated: { id: string; businessId: string }[] = [],
+    direct: { id: string; businessId: string }[] = [],
   ) {
     const prisma = {
       order: {
         findMany: jest
           .fn()
           .mockImplementation(({ where }: { where: Record<string, unknown> }) =>
-            Promise.resolve(where.orderType === 'dine_in' ? seated : rows),
+            Promise.resolve(
+              where.orderType === 'dine_in'
+                ? seated
+                : where.status === 'active'
+                  ? direct
+                  : rows,
+            ),
           ),
       },
     };
@@ -90,6 +97,30 @@ describe('SettledOrderSweepService', () => {
     expect(orders.closeWhenSettled).toHaveBeenNthCalledWith(2, {
       businessId: 'r-2',
       orderId: 'o-2',
+      cause: 'settlement',
+    });
+  });
+
+  it('ORD-1: looks for settled counter and service orders while active (no kitchen-done step)', async () => {
+    const { sweep, prisma, orders } = setup(
+      [],
+      [],
+      [{ id: 'c-1', businessId: 'r-1' }],
+    );
+    expect(await sweep.closeSettled(NOW)).toEqual(['c-1']);
+    const directCall = prisma.order.findMany.mock.calls.find(
+      ([a]: any) => a.where.status === 'active',
+    )[0];
+    expect(directCall.where).toMatchObject({
+      status: 'active',
+      orderType: { in: ['counter', 'service'] },
+      balanceDue: { lte: 0 },
+      paymentStatus: { in: ['paid', 'partially_refunded'] },
+      deletedAt: null,
+    });
+    expect(orders.closeWhenSettled).toHaveBeenCalledWith({
+      businessId: 'r-1',
+      orderId: 'c-1',
       cause: 'settlement',
     });
   });
