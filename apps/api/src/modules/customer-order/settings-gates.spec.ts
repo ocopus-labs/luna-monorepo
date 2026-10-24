@@ -210,14 +210,14 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
   ) => {
     const tx = {
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({ settings }),
         update: jest.fn().mockResolvedValue({}),
       },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
-      restaurant: { findUnique: jest.fn(), update: jest.fn() },
+      business: { findUnique: jest.fn(), update: jest.fn() },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
     };
     const dodo = {
@@ -237,9 +237,9 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
 
   const UPI_READY = { upi: { enabled: true, vpa: 'shop@okhdfc' } };
 
-  const writtenSettings = (tx: { restaurant: { update: jest.Mock } }) => {
-    expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
-    return tx.restaurant.update.mock.calls[0][0].data.settings;
+  const writtenSettings = (tx: { business: { update: jest.Mock } }) => {
+    expect(tx.business.update).toHaveBeenCalledTimes(1);
+    return tx.business.update.mock.calls[0][0].data.settings;
   };
 
   it.each([
@@ -293,7 +293,7 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
       selfOrderEnabled: true,
       qrTablePin: true,
     });
-    prisma.restaurant.findUnique.mockResolvedValueOnce({
+    prisma.business.findUnique.mockResolvedValueOnce({
       settings: { ordering: { qrPrepayAbove: 200, requirePrepayment: true } },
     });
     const read = await service.getOrderingSettings('r-1');
@@ -325,10 +325,10 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
       qrTablePin: true,
       selfOrderEnabled: true,
     });
-    expect(tx.restaurant.update.mock.calls[0][0].where).toEqual({ id: 'r-1' });
+    expect(tx.business.update.mock.calls[0][0].where).toEqual({ id: 'r-1' });
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'ordering.settings_updated',
       }),
     });
@@ -350,7 +350,7 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
       code: 'SETTINGS_CONFLICT',
       details: { section: 'qrOrdering', currentVersion: 5 },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
@@ -377,7 +377,7 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
     });
     await service.updateOrderingSettings('r-1', { qrTablePin: true }, 'u-1');
     expect(writtenSettings(tx).ordering.qrRequireSeated).toBe(true);
-    prisma.restaurant.findUnique.mockResolvedValueOnce({
+    prisma.business.findUnique.mockResolvedValueOnce({
       settings: { ordering: { qrRequireSeated: true } },
     });
     expect((await service.getOrderingSettings('r-1')).qrRequireSeated).toBe(

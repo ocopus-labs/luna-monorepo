@@ -67,7 +67,7 @@ const STAFF = { role: 'staff' };
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderSource: 'qr',
   status: 'pending_approval',
@@ -97,7 +97,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const gatewayPayment = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-1',
@@ -154,7 +154,7 @@ function setup(
     db.refunds.push({
       id: `ref-${db.refunds.length + 1}`,
       paymentId,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       amount: dto.amount,
       status: 'completed',
       gateway: dto.refundMethod,
@@ -423,7 +423,7 @@ describe('BE-44 outcomes when the gateway has not answered', () => {
     db.refunds.push({
       id: 'ref-pending',
       paymentId: 'p-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       amount: 500,
       status: 'pending',
       clientKey: rejectionRefundKey('o-1', 'p-1'),
@@ -493,7 +493,7 @@ describe('BE-44 review: the claim is only released when nothing went back', () =
   const pendingKeyed = (paymentId = 'p-1', amount = 500) => ({
     id: `ref-${paymentId}`,
     paymentId,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     amount,
     status: 'pending',
     clientKey: rejectionRefundKey('o-1', paymentId),
@@ -582,7 +582,7 @@ describe('BE-POS-06 review: cancelling never drops a charge that may have taken 
     });
     db.gatewayAttempts.push({
       id: 'ga-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       gateway: 'stripe',
       reference: 'pi_1',
@@ -615,7 +615,7 @@ describe('BE-POS-06 review: cancelling never drops a charge that may have taken 
     });
     db.gatewayAttempts.push({
       id: 'ga-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       gateway: 'stripe',
       reference: 'pi_1',

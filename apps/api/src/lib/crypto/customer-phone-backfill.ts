@@ -52,7 +52,7 @@ export async function backfillCustomerPhoneIndex(
       take: batch,
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         phone: true,
         phoneIndex: true,
         phoneLast4: true,
@@ -94,7 +94,7 @@ export async function backfillCustomerPhoneIndex(
       if (next.phoneIndex) {
         const holder = await db.customer.findFirst({
           where: {
-            restaurantId: row.restaurantId,
+            businessId: row.businessId,
             phoneIndex: next.phoneIndex as string,
             id: { not: row.id },
           },

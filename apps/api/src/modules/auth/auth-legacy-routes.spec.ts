@@ -29,7 +29,7 @@ import { AuthController } from './auth.controller';
 
 /**
  * H1: the legacy `/users/users*` admin group and `/users/permissions/check`
- * are gone. They took `restaurantId` from the body with no membership check and
+ * are gone. They took `businessId` from the body with no membership check and
  * were gated only on the platform `User.role`.
  */
 describe('AuthController — legacy admin routes removed (H1)', () => {

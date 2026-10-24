@@ -127,23 +127,23 @@ export class TableService {
 
   /** `table:updated` on the business room, after the write committed (BE-TBL-03). */
   private changed(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     status: string | null,
     reason: TableUpdateReason,
   ): void {
-    emitTableUpdated(this.eventEmitter, restaurantId, tableId, status, reason);
+    emitTableUpdated(this.eventEmitter, businessId, tableId, status, reason);
   }
 
   /** `floor:updated` per area whose layout version a table write bumped. */
   private floorChanged(
-    restaurantId: string,
+    businessId: string,
     versions: Array<{ areaId: string; layoutVersion: number }>,
   ): void {
     for (const v of versions) {
       emitFloorUpdated(
         this.eventEmitter,
-        restaurantId,
+        businessId,
         v.areaId,
         v.layoutVersion,
         'table',
@@ -167,7 +167,7 @@ export class TableService {
   }
 
   async create(
-    restaurantId: string,
+    businessId: string,
     dto: CreateTableDto,
     userId: string,
   ): Promise<Table> {
@@ -175,8 +175,8 @@ export class TableService {
     // Check for duplicate table number
     const existing = await this.prisma.table.findUnique({
       where: {
-        restaurantId_tableNumber: {
-          restaurantId,
+        businessId_tableNumber: {
+          businessId,
           tableNumber: dto.tableNumber,
         },
       },
@@ -199,11 +199,11 @@ export class TableService {
 
     const { table, layoutVersion } = await this.prisma.$transaction(
       async (tx) => {
-        const areaId = await resolveTableAreaId(tx, restaurantId, {
+        const areaId = await resolveTableAreaId(tx, businessId, {
           areaId: dto.areaId,
           floor: dto.position.floor,
         });
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         this.assertFitsArea(area, {
           x: dto.position.x,
           y: dto.position.y,
@@ -211,7 +211,7 @@ export class TableService {
         });
         const created = await tx.table.create({
           data: {
-            restaurantId,
+            businessId,
             areaId,
             tableNumber: dto.tableNumber,
             displayName: dto.displayName,
@@ -235,13 +235,13 @@ export class TableService {
         });
         return {
           table: created,
-          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+          layoutVersion: await bumpLayoutVersion(tx, businessId, areaId),
         };
       },
     );
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CREATE',
       'table',
@@ -252,10 +252,10 @@ export class TableService {
     );
 
     this.logger.log(
-      `Table ${table.tableNumber} created for restaurant ${restaurantId}`,
+      `Table ${table.tableNumber} created for restaurant ${businessId}`,
     );
-    this.changed(restaurantId, table.id, table.status, 'created');
-    this.floorChanged(restaurantId, [
+    this.changed(businessId, table.id, table.status, 'created');
+    this.floorChanged(businessId, [
       { areaId: table.areaId as string, layoutVersion },
     ]);
 
@@ -277,14 +277,14 @@ export class TableService {
    */
   private async attachLiveSessionTotals<
     T extends { id: string; currentSession: unknown },
-  >(restaurantId: string, tables: T[]): Promise<T[]> {
+  >(businessId: string, tables: T[]): Promise<T[]> {
     const seated = tables.filter((t) => t.currentSession).map((t) => t.id);
     if (seated.length === 0) return tables;
 
     const orders = await this.prisma.order.findMany({
       // Tenant-scoped, not just implied by the table ids.
       where: {
-        restaurantId,
+        businessId,
         tableId: { in: seated },
         deletedAt: null,
         status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
@@ -363,19 +363,19 @@ export class TableService {
   }
 
   /** Every table with today's bookings and live session totals; `areaId` narrows to one floor area. */
-  async findAll(restaurantId: string, opts: { areaId?: string } = {}) {
+  async findAll(businessId: string, opts: { areaId?: string } = {}) {
     // "Today" is the business's calendar day, not the server's UTC one (BE-DR-08).
-    const today = await businessToday(this.prisma, restaurantId);
+    const today = await businessToday(this.prisma, businessId);
     const tables = await this.prisma.table.findMany({
       where: {
-        restaurantId,
+        businessId,
         ...(opts.areaId !== undefined && { areaId: opts.areaId }),
       },
       orderBy: { tableNumber: 'asc' },
       include: {
         reservations: {
           where: {
-            restaurantId,
+            businessId,
             reservationDate: today,
             status: { in: [...ACTIVE_RESERVATION_STATUSES] },
           },
@@ -384,23 +384,23 @@ export class TableService {
       },
     });
 
-    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(businessId, tables);
     // BE-OO-26: no session PIN or device hashes past the service; the
     // controllers also apply the staff allow-list (`presentTable`).
     return withTotals.map((t) => redactTableQr(openTableReservations(t)));
   }
 
-  async findById(restaurantId: string, id: string): Promise<Table | null> {
+  async findById(businessId: string, id: string): Promise<Table | null> {
     const table = await this.prisma.table.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     // BE-OO-26: no session PIN or device hashes past the service; the
     // controllers also apply the staff allow-list (`presentTable`).
     return table ? redactTableQr(table) : null;
   }
 
-  async findByIdOrFail(restaurantId: string, id: string): Promise<Table> {
-    const table = await this.findById(restaurantId, id);
+  async findByIdOrFail(businessId: string, id: string): Promise<Table> {
+    const table = await this.findById(businessId, id);
     if (!table) {
       throw new NotFoundException(`Table with ID ${id} not found`);
     }
@@ -413,13 +413,13 @@ export class TableService {
    * isn't seated.
    */
   async getQrPin(
-    restaurantId: string,
+    businessId: string,
     id: string,
   ): Promise<{ pin: string | null; required: boolean }> {
-    await this.findByIdOrFail(restaurantId, id);
-    const pin = await ensureTableQrPin(this.prisma, restaurantId, id);
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    await this.findByIdOrFail(businessId, id);
+    const pin = await ensureTableQrPin(this.prisma, businessId, id);
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true },
     });
     const settings = business?.settings as {
@@ -430,69 +430,69 @@ export class TableService {
 
   /** BE-OO-29: clear `qrPausedAt` (MANAGER+), audited. Idempotent. */
   async resumeQrOrdering(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
   ): Promise<Table> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const table = await this.findByIdOrFail(businessId, id);
     if (!table.qrPausedAt) return table;
     await this.prisma.table.updateMany({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: { qrPausedAt: null },
     });
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'QR_RESUME',
       'table',
       id,
       { pausedAt: table.qrPausedAt.toISOString() },
     );
-    this.changed(restaurantId, id, table.status, 'qr');
-    return this.findByIdOrFail(restaurantId, id);
+    this.changed(businessId, id, table.status, 'qr');
+    return this.findByIdOrFail(businessId, id);
   }
 
   async findByTableNumber(
-    restaurantId: string,
+    businessId: string,
     tableNumber: string,
   ): Promise<Table | null> {
     return this.prisma.table.findUnique({
       where: {
-        restaurantId_tableNumber: { restaurantId, tableNumber },
+        businessId_tableNumber: { businessId, tableNumber },
       },
     });
   }
 
   async findByStatus(
-    restaurantId: string,
+    businessId: string,
     status: TableStatus,
   ): Promise<Table[]> {
     const tables = await this.prisma.table.findMany({
-      where: { restaurantId, status },
+      where: { businessId, status },
       orderBy: { tableNumber: 'asc' },
     });
 
     // Filtering to `occupied` is exactly the billing sweep, so this path needs
     // totals at least as much as the unfiltered one.
-    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(businessId, tables);
     // BE-OO-26: no session PIN or device hashes past the service; the
     // controllers also apply the staff allow-list (`presentTable`).
     return withTotals.map((t) => redactTableQr(openTableReservations(t)));
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateTableDto,
     userId: string,
   ): Promise<Table> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
+    const existing = await this.findByIdOrFail(businessId, id);
 
     // Check for duplicate table number if being changed
     if (dto.tableNumber && dto.tableNumber !== existing.tableNumber) {
       assertTableNumberAllowed(dto.tableNumber);
       const duplicate = await this.findByTableNumber(
-        restaurantId,
+        businessId,
         dto.tableNumber,
       );
       if (duplicate) {
@@ -573,13 +573,13 @@ export class TableService {
     const { table, versions } = await this.prisma.$transaction(async (tx) => {
       let areaId = existing.areaId;
       if (dto.areaId !== undefined || dto.position?.floor) {
-        areaId = await resolveTableAreaId(tx, restaurantId, {
+        areaId = await resolveTableAreaId(tx, businessId, {
           areaId: dto.areaId,
           floor: dto.position?.floor,
         });
         updateData.areaId = areaId;
       } else if (!areaId && geometryChanged) {
-        areaId = await defaultAreaId(tx, restaurantId);
+        areaId = await defaultAreaId(tx, businessId);
         updateData.areaId = areaId;
       }
 
@@ -588,7 +588,7 @@ export class TableService {
         updateData.dimensions !== undefined ||
         updateData.areaId !== undefined;
       if (moved && areaId) {
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         this.assertFitsArea(
           area,
           {
@@ -601,7 +601,7 @@ export class TableService {
       }
 
       const updated = await tx.table.update({
-        where: { id, restaurantId },
+        where: { id, businessId },
         data: updateData,
       });
 
@@ -615,7 +615,7 @@ export class TableService {
             areaId: areaToBump,
             layoutVersion: await bumpLayoutVersion(
               tx,
-              restaurantId,
+              businessId,
               areaToBump,
             ),
           });
@@ -625,7 +625,7 @@ export class TableService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE',
       'table',
@@ -634,8 +634,8 @@ export class TableService {
         updatedFields: Object.keys(dto),
       },
     );
-    this.changed(restaurantId, id, table.status, 'updated');
-    this.floorChanged(restaurantId, versions);
+    this.changed(businessId, id, table.status, 'updated');
+    this.floorChanged(businessId, versions);
 
     return table;
   }
@@ -648,14 +648,14 @@ export class TableService {
    * free it behind the other's back.
    */
   private async assertMayLeaveUnpaid(
-    restaurantId: string,
+    businessId: string,
     table: { id: string; currentSession: unknown },
     role: string | null | undefined,
   ) {
     const scope = currentSessionScope(table.currentSession);
     const unpaid = await this.prisma.order.findMany({
       where: {
-        restaurantId,
+        businessId,
         tableId: table.id,
         deletedAt: null,
         status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
@@ -680,13 +680,13 @@ export class TableService {
   }
 
   async updateStatus(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateTableStatusDto,
     userId: string,
     role?: string | null,
   ): Promise<Table> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const table = await this.findByIdOrFail(businessId, id);
 
     // Leaving `occupied` ends the session; nothing else carries one.
     const clearSession =
@@ -697,25 +697,25 @@ export class TableService {
     // (`role` is absent only for internal callers.)
     const unpaid =
       clearSession && role !== undefined
-        ? await this.assertMayLeaveUnpaid(restaurantId, table, role)
+        ? await this.assertMayLeaveUnpaid(businessId, table, role)
         : [];
 
     // Conditional on the status just read: a concurrent seat or free on
     // another device wins and this one gets a 409 to refetch.
     const written = await this.prisma.table.updateMany({
-      where: { id, restaurantId, status: table.status },
+      where: { id, businessId, status: table.status },
       data: {
         status: dto.status,
         ...(clearSession && { currentSession: Prisma.DbNull }),
       },
     });
     if (written.count !== 1) {
-      const now = await this.findByIdOrFail(restaurantId, id);
+      const now = await this.findByIdOrFail(businessId, id);
       throw tableNotAvailable(now.status);
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE_STATUS',
       'table',
@@ -729,9 +729,9 @@ export class TableService {
         }),
       },
     );
-    this.changed(restaurantId, id, dto.status, 'status');
+    this.changed(businessId, id, dto.status, 'status');
 
-    return this.findByIdOrFail(restaurantId, id);
+    return this.findByIdOrFail(businessId, id);
   }
 
   /**
@@ -742,18 +742,18 @@ export class TableService {
    * it on the session.
    */
   async startSession(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: StartTableSessionDto,
     userId: string,
     userName: string,
   ): Promise<Table> {
-    const today = await businessToday(this.prisma, restaurantId);
+    const today = await businessToday(this.prisma, businessId);
 
     const { previousStatus, reservationId } = await this.prisma.$transaction(
       async (tx) => {
         const started = await startTableSession(tx, {
-          restaurantId,
+          businessId,
           tableId: id,
           allowed: SEATABLE_TABLE_STATUSES.reservation,
           seed: {
@@ -768,13 +768,13 @@ export class TableService {
         let seatedReservation: string | null = null;
         if (started.previousStatus === TABLE_STATUSES.RESERVED) {
           seatedReservation = await seatTodaysReservation(tx, {
-            restaurantId,
+            businessId,
             tableId: id,
             today,
           });
           if (seatedReservation) {
             await tx.table.updateMany({
-              where: { id, restaurantId },
+              where: { id, businessId },
               data: {
                 currentSession: {
                   ...started.session,
@@ -792,7 +792,7 @@ export class TableService {
     );
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'START_SESSION',
       'table',
@@ -804,9 +804,9 @@ export class TableService {
         reservationId,
       },
     );
-    this.changed(restaurantId, id, TABLE_STATUSES.OCCUPIED, 'session_started');
+    this.changed(businessId, id, TABLE_STATUSES.OCCUPIED, 'session_started');
 
-    return this.findByIdOrFail(restaurantId, id);
+    return this.findByIdOrFail(businessId, id);
   }
 
   /**
@@ -814,26 +814,26 @@ export class TableService {
    * after an order seated a reserved table in its own transaction (BE-POS-02).
    */
   async seatReservationForTable(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
   ): Promise<void> {
-    const today = await businessToday(this.prisma, restaurantId);
+    const today = await businessToday(this.prisma, businessId);
     await this.prisma.$transaction(async (tx) => {
       const reservationId = await seatTodaysReservation(tx, {
-        restaurantId,
+        businessId,
         tableId,
         today,
       });
       if (!reservationId) return;
       // Link the booking on the session the order just started.
       const table = await tx.table.findFirst({
-        where: { id: tableId, restaurantId },
+        where: { id: tableId, businessId },
         select: { status: true, currentSession: true },
       });
       const session = table?.currentSession as Record<string, unknown> | null;
       if (table?.status === TABLE_STATUSES.OCCUPIED && session) {
         await tx.table.updateMany({
-          where: { id: tableId, restaurantId, status: TABLE_STATUSES.OCCUPIED },
+          where: { id: tableId, businessId, status: TABLE_STATUSES.OCCUPIED },
           data: {
             currentSession: {
               ...session,
@@ -853,15 +853,15 @@ export class TableService {
    * goes back to `reserved` when a booking still holds it today.
    */
   async endSession(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     opts: { role?: string | null; confirmUnpaid?: boolean } = {},
   ): Promise<Table> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const table = await this.findByIdOrFail(businessId, id);
 
     const unpaid = await this.assertMayLeaveUnpaid(
-      restaurantId,
+      businessId,
       table,
       opts.role,
     );
@@ -897,10 +897,10 @@ export class TableService {
 
     // The shared release rule (QA P1-1): `reserved` while a booking still
     // holds it today.
-    const newStatus = await tableReleaseStatus(this.prisma, restaurantId, id);
+    const newStatus = await tableReleaseStatus(this.prisma, businessId, id);
 
     const updatedTable = await this.prisma.table.update({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: {
         status: newStatus,
         currentSession: Prisma.DbNull,
@@ -908,7 +908,7 @@ export class TableService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'END_SESSION',
       'table',
@@ -925,19 +925,19 @@ export class TableService {
     this.logger.log(
       `Session ended on table ${table.tableNumber}, status set to ${newStatus}`,
     );
-    this.changed(restaurantId, id, newStatus, 'session_ended');
+    this.changed(businessId, id, newStatus, 'session_ended');
 
     return updatedTable;
   }
 
   async addMaintenanceLog(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: AddMaintenanceLogDto,
     userId: string,
     userName: string,
   ): Promise<Table> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const table = await this.findByIdOrFail(businessId, id);
 
     const existingLog = (table.maintenanceLog || []) as object[];
 
@@ -949,7 +949,7 @@ export class TableService {
     };
 
     const updatedTable = await this.prisma.table.update({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: {
         maintenanceLog: [...existingLog, newLog] as object[],
         status: TABLE_STATUSES.MAINTENANCE,
@@ -957,24 +957,24 @@ export class TableService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'MAINTENANCE',
       'table',
       id,
       { action: dto.action },
     );
-    this.changed(restaurantId, id, TABLE_STATUSES.MAINTENANCE, 'maintenance');
+    this.changed(businessId, id, TABLE_STATUSES.MAINTENANCE, 'maintenance');
 
     return updatedTable;
   }
 
   async delete(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
   ): Promise<void> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const table = await this.findByIdOrFail(businessId, id);
 
     if (table.status === TABLE_STATUSES.OCCUPIED) {
       throw new BadRequestException(
@@ -985,7 +985,7 @@ export class TableService {
     // Check for active orders on this table
     const activeOrders = await this.prisma.order.count({
       where: {
-        restaurantId,
+        businessId,
         tableId: id,
         status: { in: ['active', 'pending'] },
       },
@@ -996,14 +996,14 @@ export class TableService {
     }
 
     const versions = await this.prisma.$transaction(async (tx) => {
-      await tx.table.delete({ where: { id, restaurantId } });
+      await tx.table.delete({ where: { id, businessId } });
       if (!table.areaId) return [];
       return [
         {
           areaId: table.areaId,
           layoutVersion: await bumpLayoutVersion(
             tx,
-            restaurantId,
+            businessId,
             table.areaId,
           ),
         },
@@ -1011,7 +1011,7 @@ export class TableService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'DELETE',
       'table',
@@ -1022,13 +1022,13 @@ export class TableService {
     );
 
     this.logger.log(
-      `Table ${table.tableNumber} deleted from restaurant ${restaurantId}`,
+      `Table ${table.tableNumber} deleted from restaurant ${businessId}`,
     );
-    this.changed(restaurantId, id, null, 'deleted');
-    this.floorChanged(restaurantId, versions);
+    this.changed(businessId, id, null, 'deleted');
+    this.floorChanged(businessId, versions);
   }
 
-  async getTableStats(restaurantId: string): Promise<{
+  async getTableStats(businessId: string): Promise<{
     total: number;
     available: number;
     occupied: number;
@@ -1038,7 +1038,7 @@ export class TableService {
     totalCapacity: number;
     occupiedCapacity: number;
   }> {
-    const tables = await this.findAll(restaurantId);
+    const tables = await this.findAll(businessId);
 
     const stats = {
       total: tables.length,
@@ -1082,7 +1082,7 @@ export class TableService {
    * Creates tables T1 through TN with auto grid positions (4 columns).
    */
   async bulkCreate(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     count: number,
     defaultCapacity: number = 4,
@@ -1098,13 +1098,13 @@ export class TableService {
     const pitch = size.width + 40;
     const { tables, areaId, numbers, layoutVersion } =
       await this.prisma.$transaction(async (tx) => {
-        const areaId = await defaultAreaId(tx, restaurantId);
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const areaId = await defaultAreaId(tx, businessId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         // QA P3-7: number after the highest `T<n>` already used, skipping any
         // taken name (a renamed or deleted table left a gap, so counting rows
         // clashed with the unique table number).
         const taken = await tx.table.findMany({
-          where: { restaurantId },
+          where: { businessId },
           select: { tableNumber: true },
         });
         const numbers = nextTableNumbers(
@@ -1123,7 +1123,7 @@ export class TableService {
           created.push(
             await tx.table.create({
               data: {
-                restaurantId,
+                businessId,
                 areaId,
                 tableNumber,
                 displayName: tableNumber,
@@ -1143,7 +1143,7 @@ export class TableService {
         }
         if (maxX + 40 > area.width || maxY + 40 > area.height) {
           await tx.floorArea.update({
-            where: { id: areaId, restaurantId },
+            where: { id: areaId, businessId },
             data: {
               width: Math.max(area.width, maxX + 40),
               height: Math.max(area.height, maxY + 40),
@@ -1154,25 +1154,25 @@ export class TableService {
           tables: created,
           areaId,
           numbers,
-          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+          layoutVersion: await bumpLayoutVersion(tx, businessId, areaId),
         };
       });
     for (const t of tables) {
-      this.changed(restaurantId, t.id, t.status, 'created');
+      this.changed(businessId, t.id, t.status, 'created');
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'BULK_CREATE',
       'table',
-      restaurantId,
+      businessId,
       { count, tableNumbers: numbers },
     );
-    this.floorChanged(restaurantId, [{ areaId, layoutVersion }]);
+    this.floorChanged(businessId, [{ areaId, layoutVersion }]);
 
     this.logger.log(
-      `Bulk created ${count} tables (${numbers[0]}-${numbers[numbers.length - 1]}) for restaurant ${restaurantId}`,
+      `Bulk created ${count} tables (${numbers[0]}-${numbers[numbers.length - 1]}) for restaurant ${businessId}`,
     );
 
     return tables;

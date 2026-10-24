@@ -88,7 +88,7 @@ const makeMocks = (opts: Opts = {}) => {
       ? null
       : {
           id: 'la-1',
-          restaurantId: BIZ,
+          businessId: BIZ,
           customerId: 'c-1',
           points: 800,
           lifetimePoints: 800,
@@ -109,7 +109,7 @@ const makeMocks = (opts: Opts = {}) => {
   };
 
   const tx = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         settings,
         timezone: TZ,
@@ -168,7 +168,7 @@ const makeMocks = (opts: Opts = {}) => {
   };
   // Top-level client: nothing in the order path may go through it.
   const prisma = {
-    restaurant: { findUnique: jest.fn() },
+    business: { findUnique: jest.fn() },
     loyaltyAccount: {
       findFirst: jest.fn(),
       updateMany: jest.fn(),
@@ -190,7 +190,7 @@ const expectNothingWritten = (m: Mocks) => {
 };
 
 const expectTopLevelUntouched = (m: Mocks) => {
-  expect(m.prisma.restaurant.findUnique).not.toHaveBeenCalled();
+  expect(m.prisma.business.findUnique).not.toHaveBeenCalled();
   expect(m.prisma.loyaltyAccount.updateMany).not.toHaveBeenCalled();
   expect(m.prisma.loyaltyAccount.update).not.toHaveBeenCalled();
   expect(m.prisma.loyaltyTransaction.create).not.toHaveBeenCalled();
@@ -240,7 +240,7 @@ describe('LoyaltyService.redeemForOrderTx', () => {
     expect(m.ledger).toHaveLength(1);
     expect(m.ledger[0]).toMatchObject({
       loyaltyAccountId: 'la-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       type: 'redeem',
       sourceType: 'order',
       points: -500,
@@ -257,7 +257,7 @@ describe('LoyaltyService.redeemForOrderTx', () => {
     await redeem(m);
 
     expect(firstArg(m.tx.loyaltyAccount.findFirst).where).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
       customerId: 'c-1',
     });
     const lockSql = (m.tx.$queryRaw.mock.calls[0][0] as string[]).join('?');
@@ -271,7 +271,7 @@ describe('LoyaltyService.redeemForOrderTx', () => {
     );
     expect(m.tx.loyaltyAccount.updateMany.mock.calls[0][0].where).toEqual({
       id: 'la-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       points: { gte: 500 },
     });
   });
@@ -402,7 +402,7 @@ describe('LoyaltyService.redeemForOrderTx', () => {
 const redeemedRow = (over: Row = {}): Row => ({
   id: 'lt-redeem',
   loyaltyAccountId: 'la-1',
-  restaurantId: BIZ,
+  businessId: BIZ,
   type: 'redeem',
   points: -500,
   orderId: 'o-1',
@@ -438,7 +438,7 @@ describe('LoyaltyService.releaseRedemptionTx', () => {
         points: 500,
         balance: 800,
         orderId: 'o-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         idempotencyKey: 'redeem_release:o-1:1',
       }),
     ]);
@@ -485,7 +485,7 @@ describe('LoyaltyService.releaseRedemptionTx', () => {
   });
 
   it("another business's redemption is never released", async () => {
-    const m = makeMocks({ ledger: [redeemedRow({ restaurantId: 'r-2' })] });
+    const m = makeMocks({ ledger: [redeemedRow({ businessId: 'r-2' })] });
     await expect(release(m)).resolves.toBe(0);
     expectNothingWritten(m);
   });
@@ -513,7 +513,7 @@ describe('LoyaltyService.settleRefundsTx (100 earned, 500 redeemed on a ₹1,000
   const earnRow: Row = {
     id: 'lt-earn',
     loyaltyAccountId: 'la-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     type: 'earn',
     sourceType: 'order',
     points: 100,
@@ -578,10 +578,10 @@ describe('LoyaltyService.settleRefundsTx (100 earned, 500 redeemed on a ₹1,000
     await res;
     expect(m.tx.order.findFirst.mock.calls[0][0].where).toEqual({
       id: 'o-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect(firstArg(m.tx.refund.findMany).where).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
       status: 'completed',
       payment: { orderId: 'o-1' },
     });
@@ -692,7 +692,7 @@ describe('LoyaltyService.settleRefundsTx (100 earned, 500 redeemed on a ₹1,000
           {
             id: 'lt-old',
             loyaltyAccountId: 'la-1',
-            restaurantId: BIZ,
+            businessId: BIZ,
             type: 'reverse',
             points: -4,
             claimedPoints: 4,

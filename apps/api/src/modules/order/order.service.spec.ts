@@ -235,7 +235,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
       staffCommission: { createMany: jest.fn() },
     };
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({ currency: 'INR' }),
       },
       menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -288,7 +288,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
     await create({ appointmentId: 'apt-1' });
 
     expect(tx.appointment.updateMany).toHaveBeenCalledWith({
-      where: { id: 'apt-1', restaurantId: 'r-1', orderId: null },
+      where: { id: 'apt-1', businessId: 'r-1', orderId: null },
       data: { orderId: 'ord-1' },
     });
   });
@@ -301,7 +301,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
     const [{ where }] = tx.appointment.updateMany.mock.calls[0] as [
       { where: Record<string, unknown> },
     ];
-    expect(where.restaurantId).toBe('r-1');
+    expect(where.businessId).toBe('r-1');
   });
 
   it('takes the whole order down when the claim matches no rows', async () => {
@@ -406,7 +406,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
       const [{ where }] = prisma.businessUser.findMany.mock.calls[0] as [
         { where: Record<string, unknown> },
       ];
-      expect(where.restaurantId).toBe('r-1');
+      expect(where.businessId).toBe('r-1');
       expect(where.id).toEqual({ in: ['bu-1'] });
     });
 
@@ -448,7 +448,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
 
       const [row] = rowsOf(tx);
       expect(row).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         businessUserId: 'bu-1',
         orderId: 'ord-1',
         itemName: 'Burger',
@@ -493,7 +493,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
 
     it('takes the currency from the outlet, alongside the order', async () => {
       const { create, tx, prisma } = makeCreator();
-      prisma.restaurant.findUnique.mockResolvedValue({ currency: 'AED' });
+      prisma.business.findUnique.mockResolvedValue({ currency: 'AED' });
       prisma.businessUser.findMany.mockResolvedValue(onCommission());
 
       await create({ performedBy: ['bu-1'] });
@@ -584,7 +584,7 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
           createdAt: new Date(),
           items: [],
           pricing: { subtotal: 0, discountAmount: 0, total: 0 },
-          restaurant: { name: 'Cafe' },
+          business: { name: 'Cafe' },
         }),
       },
       payment: { findMany: jest.fn().mockResolvedValue([]) },
@@ -607,12 +607,12 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
     expect(receipt.order.orderNumber).toBe('ORD-1');
     expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       deletedAt: null,
     });
     expect(prisma.payment.findMany.mock.calls[0][0].where).toEqual({
       orderId: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       deletedAt: null,
     });
   });

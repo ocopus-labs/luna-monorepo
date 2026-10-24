@@ -56,7 +56,7 @@ d('CX8 reviews on pos_test', () => {
       data: {
         id,
         orderNumber: `RV-${run}-${id.slice(0, 6)}`,
-        restaurantId: businessId,
+        businessId,
         orderType: 'takeaway',
         status: 'completed',
         customerInfo: {},
@@ -78,7 +78,7 @@ d('CX8 reviews on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `rv-${run}@example.test`, name: 'Owner' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Reviews ${run}`,
@@ -102,7 +102,7 @@ d('CX8 reviews on pos_test', () => {
     await prisma.customer.create({
       data: {
         id: customerId,
-        restaurantId: businessId,
+        businessId,
         endCustomerId,
         // Ciphertext in real rows; a placeholder is enough for the join.
         name: 'REDACTED',
@@ -113,7 +113,7 @@ d('CX8 reviews on pos_test', () => {
     await prisma.deliveryDriver.create({
       data: {
         id: driverId,
-        restaurantId: businessId,
+        businessId,
         name: 'Ravi',
         phone: '+919811111111',
         status: 'busy',
@@ -136,7 +136,7 @@ d('CX8 reviews on pos_test', () => {
     });
     await prisma.delivery.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         orderId: ids.delivery,
         driverId,
         status: 'in_transit',
@@ -156,23 +156,23 @@ d('CX8 reviews on pos_test', () => {
   afterAll(async () => {
     if (!prisma) return;
     await prisma.deliveryFeedback.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.menuItemReview.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.businessReview.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.delivery.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.delivery.deleteMany({ where: { businessId } });
     await prisma.deliveryDriver.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.order.deleteMany({ where: { restaurantId: businessId } });
-    await prisma.customer.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.order.deleteMany({ where: { businessId } });
+    await prisma.customer.deleteMany({ where: { businessId } });
     await prisma.endCustomer.deleteMany({ where: { id: endCustomerId } });
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -181,7 +181,7 @@ d('CX8 reviews on pos_test', () => {
     const first = await backfillBusinessReviews(prisma, { batchSize: 1 });
     expect(first.inserted).toBeGreaterThanOrEqual(2);
     const rows = await prisma.businessReview.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { rating: 'asc' },
     });
     expect(rows.map((r) => [r.orderId, r.rating])).toEqual([
@@ -201,7 +201,7 @@ d('CX8 reviews on pos_test', () => {
     expect(second.inserted).toBe(0);
     expect(
       await prisma.businessReview.count({
-        where: { restaurantId: businessId },
+        where: { businessId },
       }),
     ).toBe(2);
     // A move: the JSON it copied is cleared (so a deleted review can't come
@@ -234,13 +234,13 @@ d('CX8 reviews on pos_test', () => {
       dishes: [{ menuItemId: 'm-naan', thumbs: 'up' }],
     });
     const visit = await prisma.businessReview.findMany({
-      where: { restaurantId: businessId, orderId: ids.tracker },
+      where: { businessId, orderId: ids.tracker },
     });
     expect(visit).toHaveLength(1);
     expect(visit[0]).toMatchObject({ rating: 2, visibility: 'public' });
     expect(visit[0].editedAt).not.toBeNull();
     const thumbs = await prisma.menuItemReview.findMany({
-      where: { restaurantId: businessId, orderId: ids.tracker },
+      where: { businessId, orderId: ids.tracker },
       orderBy: { menuItemId: 'asc' },
     });
     expect(thumbs.map((t) => [t.menuItemId, t.kind, t.rating])).toEqual([
@@ -254,7 +254,7 @@ d('CX8 reviews on pos_test', () => {
     await expect(
       prisma.menuItemReview.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           orderId: ids.tracker,
           menuItemId: 'm-dal',
           kind: 'thumbs',
@@ -275,7 +275,7 @@ d('CX8 reviews on pos_test', () => {
       where: { orderId: ids.delivery },
     });
     expect(fb).toMatchObject({
-      restaurantId: businessId,
+      businessId,
       driverId,
       thumbs: 'down',
       reasons: ['late', 'spilled'],
@@ -294,7 +294,7 @@ d('CX8 reviews on pos_test', () => {
 
   it('a hidden review leaves the public list and its summary', async () => {
     const [visit] = await prisma.businessReview.findMany({
-      where: { restaurantId: businessId, orderId: ids.delivery },
+      where: { businessId, orderId: ids.delivery },
     });
     await reviews.hideVisit(businessId, visit.id, 'off_topic', {
       userId: ownerId,
@@ -302,7 +302,7 @@ d('CX8 reviews on pos_test', () => {
     const pub = await reviews.publicList(`reviews-${run}`, {});
     expect(pub.reviews.map((r) => r.id)).not.toContain(visit.id);
     const audit = await prisma.auditLog.findFirst({
-      where: { restaurantId: businessId, action: 'review.hidden' },
+      where: { businessId, action: 'review.hidden' },
     });
     expect(audit?.details).toEqual({ reason: 'off_topic' });
   });
@@ -314,20 +314,20 @@ d('CX8 reviews on pos_test', () => {
     await prisma.$executeRaw`UPDATE "delivery_feedback" SET "created_at" = ${old}
       WHERE "restaurant_id" = ${businessId}`;
     const before = await prisma.businessReview.count({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     const r = await sweepGuestReviews(prisma, new Date(), opts);
     expect(r.affected).toBeGreaterThanOrEqual(1);
     expect(
       await prisma.businessReview.count({
-        where: { restaurantId: businessId },
+        where: { businessId },
       }),
     ).toBe(before - 1);
     const f = await sweepDeliveryFeedback(prisma, new Date(), opts);
     expect(f.affected).toBeGreaterThanOrEqual(1);
     expect(
       await prisma.deliveryFeedback.count({
-        where: { restaurantId: businessId },
+        where: { businessId },
       }),
     ).toBe(0);
     // A second run finds nothing more of ours.

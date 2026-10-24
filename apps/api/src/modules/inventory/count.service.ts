@@ -288,7 +288,7 @@ export class CountService {
    */
   private static async evaluate(
     db: Pick<Prisma.TransactionClient, 'stockTransaction'>,
-    restaurantId: string,
+    businessId: string,
     lines: readonly LineRow[],
     settings: InventorySettings,
   ): Promise<Evaluated[]> {
@@ -303,7 +303,7 @@ export class CountService {
       }, Number.POSITIVE_INFINITY);
       const found = await db.stockTransaction.findMany({
         where: {
-          restaurantId,
+          businessId,
           inventoryItemId: { in: counted.map((l) => l.inventoryItemId) },
           performedAt: { gt: new Date(lower) },
         },
@@ -358,7 +358,7 @@ export class CountService {
    */
   private static async selfApprovalBlocked(
     db: Pick<Prisma.TransactionClient, 'businessUser'>,
-    restaurantId: string,
+    businessId: string,
     actorId: string,
     outside: readonly Evaluated[],
     settings: InventorySettings,
@@ -369,7 +369,7 @@ export class CountService {
     if (!outside.every((e) => e.line.countedById === actorId)) return false;
     const others = await db.businessUser.count({
       where: {
-        restaurantId,
+        businessId,
         status: 'active',
         role: { in: [...MANAGER_ROLES] },
         userId: { not: actorId },
@@ -381,12 +381,12 @@ export class CountService {
   // ── Reads ────────────────────────────────────────────────────────────
 
   async list(
-    restaurantId: string,
+    businessId: string,
     opts: { status?: string; limit: number; offset: number },
     role: string | null | undefined,
   ): Promise<StockCountListResponseDto> {
     const where: Prisma.StockCountWhereInput = {
-      restaurantId,
+      businessId,
       ...(opts.status && { status: opts.status }),
     };
     const [rows, total] = await Promise.all([
@@ -401,7 +401,7 @@ export class CountService {
     const tallies = rows.length
       ? await this.prisma.stockCountLine.groupBy({
           by: ['countId'],
-          where: { restaurantId, countId: { in: rows.map((r) => r.id) } },
+          where: { businessId, countId: { in: rows.map((r) => r.id) } },
           _count: { _all: true, countedBase: true },
         })
       : [];
@@ -426,15 +426,15 @@ export class CountService {
 
   private async loadCount(
     db: Pick<Prisma.TransactionClient, 'stockCount' | 'stockCountLine'>,
-    restaurantId: string,
+    businessId: string,
     id: string,
   ): Promise<{ count: CountRow; lines: LineRow[] }> {
     const count = await db.stockCount.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!count) throw new NotFoundException('Stock count not found');
     const lines = await db.stockCountLine.findMany({
-      where: { restaurantId, countId: id },
+      where: { businessId, countId: id },
       include: LINE_INCLUDE,
     });
     lines.sort(
@@ -446,14 +446,14 @@ export class CountService {
   }
 
   async get(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: Pick<InventoryActor, 'userId' | 'role'>,
   ): Promise<StockCountDetailDto> {
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const { count, lines } = await this.loadCount(
       this.prisma,
-      restaurantId,
+      businessId,
       id,
     );
     return this.detail(count, lines, actor, flags.settings, this.prisma);
@@ -471,7 +471,7 @@ export class CountService {
     const posted = count.status === 'posted';
     const evaluated: Evaluated[] =
       canSeeExpected && !posted
-        ? await CountService.evaluate(db, count.restaurantId, lines, settings)
+        ? await CountService.evaluate(db, count.businessId, lines, settings)
         : lines.map((line) => ({
             line,
             result: null,
@@ -501,7 +501,7 @@ export class CountService {
     } else if (
       await CountService.selfApprovalBlocked(
         db,
-        count.restaurantId,
+        count.businessId,
         actor.userId,
         evaluated.filter((e) => e.result && !e.result.withinTolerance),
         settings,
@@ -533,7 +533,7 @@ export class CountService {
 
   /** Start a count: the scope is frozen into lines now (MANAGER+). */
   async start(
-    restaurantId: string,
+    businessId: string,
     dto: CreateStockCountDto,
     actor: InventoryActor,
   ): Promise<{ count: StockCountDetailDto; idempotentReplay?: boolean }> {
@@ -544,20 +544,20 @@ export class CountService {
       });
     }
     const replay = await this.prisma.stockCount.findFirst({
-      where: { restaurantId, idempotencyKey: dto.idempotencyKey },
+      where: { businessId, idempotencyKey: dto.idempotencyKey },
       select: { id: true },
     });
     if (replay) {
       return {
-        count: await this.get(restaurantId, replay.id, actor),
+        count: await this.get(businessId, replay.id, actor),
         idempotentReplay: true,
       };
     }
 
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const scope = dto.scope ?? {};
     const where: Prisma.InventoryItemWhereInput = {
-      restaurantId,
+      businessId,
       isActive: true,
       trackStock: true,
     };
@@ -629,10 +629,10 @@ export class CountService {
       id = await this.prisma.$transaction(async (tx) => {
         const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
           SELECT coalesce(max("number"), 0)::int + 1 AS next
-          FROM "stock_counts" WHERE "restaurant_id" = ${restaurantId}`;
+          FROM "stock_counts" WHERE "restaurant_id" = ${businessId}`;
         const created = await tx.stockCount.create({
           data: {
-            restaurantId,
+            businessId,
             number: next,
             type: dto.type,
             scope: storedScope as object,
@@ -646,14 +646,14 @@ export class CountService {
         });
         await tx.stockCountLine.createMany({
           data: items.map((i) => ({
-            restaurantId,
+            businessId,
             countId: created.id,
             inventoryItemId: i.id,
           })),
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'inventory.count_started',
             resource: 'stock_count',
@@ -674,30 +674,30 @@ export class CountService {
       // The same key sent twice at once, or two starts racing for a number.
       if (isUniqueViolation(err)) {
         const raced = await this.prisma.stockCount.findFirst({
-          where: { restaurantId, idempotencyKey: dto.idempotencyKey },
+          where: { businessId, idempotencyKey: dto.idempotencyKey },
           select: { id: true },
         });
         if (raced) {
           return {
-            count: await this.get(restaurantId, raced.id, actor),
+            count: await this.get(businessId, raced.id, actor),
             idempotentReplay: true,
           };
         }
-        return this.start(restaurantId, dto, actor);
+        return this.start(businessId, dto, actor);
       }
       throw err;
     }
-    return { count: await this.get(restaurantId, id, actor) };
+    return { count: await this.get(businessId, id, actor) };
   }
 
   private static async lockCount(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     id: string,
   ): Promise<void> {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "stock_counts"
-      WHERE "id" = ${id} AND "restaurant_id" = ${restaurantId} FOR UPDATE`;
+      WHERE "id" = ${id} AND "restaurant_id" = ${businessId} FOR UPDATE`;
     if (!rows.length) throw new NotFoundException('Stock count not found');
   }
 
@@ -720,7 +720,7 @@ export class CountService {
    * original `countedAt` (expected is taken then, D20).
    */
   async saveLines(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateCountLinesDto,
     actor: InventoryActor,
@@ -731,11 +731,11 @@ export class CountService {
         message: 'Your role can’t enter counts.',
       });
     }
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const changedIds = await this.prisma.$transaction(async (tx) => {
-      await CountService.lockCount(tx, restaurantId, id);
+      await CountService.lockCount(tx, businessId, id);
       const count = await tx.stockCount.findFirst({
-        where: { id, restaurantId },
+        where: { id, businessId },
       });
       if (!count) throw new NotFoundException('Stock count not found');
       // Managers may correct a submitted count during review.
@@ -753,7 +753,7 @@ export class CountService {
         });
       }
       const existing = await tx.stockCountLine.findMany({
-        where: { restaurantId, countId: id, inventoryItemId: { in: ids } },
+        where: { businessId, countId: id, inventoryItemId: { in: ids } },
         include: LINE_INCLUDE,
       });
       const byItem = new Map(existing.map((l) => [l.inventoryItemId, l]));
@@ -801,7 +801,7 @@ export class CountService {
             JSON.stringify(line.countedEntry) === JSON.stringify(entry));
         if (same) continue;
         await tx.stockCountLine.updateMany({
-          where: { id: line.id, restaurantId },
+          where: { id: line.id, businessId },
           data: total
             ? {
                 countedBase: total.toFixed(3),
@@ -826,7 +826,7 @@ export class CountService {
 
     const { count, lines } = await this.loadCount(
       this.prisma,
-      restaurantId,
+      businessId,
       id,
     );
     const detail = await this.detail(
@@ -845,7 +845,7 @@ export class CountService {
 
   /** counting → submitted (STAFF+). Resubmitting a submitted count is a no-op. */
   async submit(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: InventoryActor,
   ): Promise<{ count: StockCountDetailDto }> {
@@ -856,9 +856,9 @@ export class CountService {
       });
     }
     await this.prisma.$transaction(async (tx) => {
-      await CountService.lockCount(tx, restaurantId, id);
+      await CountService.lockCount(tx, businessId, id);
       const count = await tx.stockCount.findFirst({
-        where: { id, restaurantId },
+        where: { id, businessId },
         select: { status: true, number: true },
       });
       if (!count) throw new NotFoundException('Stock count not found');
@@ -867,7 +867,7 @@ export class CountService {
         throw CountService.statusChanged(count.status);
       }
       const counted = await tx.stockCountLine.count({
-        where: { restaurantId, countId: id, countedBase: { not: null } },
+        where: { businessId, countId: id, countedBase: { not: null } },
       });
       if (!counted) {
         throw new UnprocessableEntityException({
@@ -876,7 +876,7 @@ export class CountService {
         });
       }
       await tx.stockCount.updateMany({
-        where: { id, restaurantId, status: 'counting' },
+        where: { id, businessId, status: 'counting' },
         data: {
           status: 'submitted',
           submittedById: actor.userId,
@@ -886,7 +886,7 @@ export class CountService {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'inventory.count_submitted',
           resource: 'stock_count',
@@ -897,12 +897,12 @@ export class CountService {
         },
       });
     });
-    return { count: await this.get(restaurantId, id, actor) };
+    return { count: await this.get(businessId, id, actor) };
   }
 
   /** counting/submitted → cancelled (MANAGER+). Nothing is posted. */
   async cancel(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: InventoryActor,
   ): Promise<{ count: StockCountDetailDto }> {
@@ -913,11 +913,11 @@ export class CountService {
       });
     }
     await this.prisma.$transaction(async (tx) => {
-      await CountService.lockCount(tx, restaurantId, id);
+      await CountService.lockCount(tx, businessId, id);
       const res = await tx.stockCount.updateMany({
         where: {
           id,
-          restaurantId,
+          businessId,
           status: { in: ['counting', 'submitted'] },
         },
         data: {
@@ -928,7 +928,7 @@ export class CountService {
       });
       if (res.count !== 1) {
         const c = await tx.stockCount.findFirst({
-          where: { id, restaurantId },
+          where: { id, businessId },
           select: { status: true },
         });
         if (c?.status === 'cancelled') return;
@@ -936,7 +936,7 @@ export class CountService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'inventory.count_cancelled',
           resource: 'stock_count',
@@ -946,7 +946,7 @@ export class CountService {
         },
       });
     });
-    return { count: await this.get(restaurantId, id, actor) };
+    return { count: await this.get(businessId, id, actor) };
   }
 
   /**
@@ -956,7 +956,7 @@ export class CountService {
    * still apply. Uncounted lines are left out (never zero).
    */
   async post(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: PostStockCountDto,
     actor: InventoryActor,
@@ -967,7 +967,7 @@ export class CountService {
         message: 'Only a manager can post a count.',
       });
     }
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const reasons = new Map(
       (dto.reasons ?? []).map((r) => [r.inventoryItemId, r]),
     );
@@ -982,9 +982,9 @@ export class CountService {
     try {
       outcome = await this.prisma.$transaction(
         async (tx) => {
-          await CountService.lockCount(tx, restaurantId, id);
+          await CountService.lockCount(tx, businessId, id);
           const count = await tx.stockCount.findFirst({
-            where: { id, restaurantId },
+            where: { id, businessId },
           });
           if (!count) throw new NotFoundException('Stock count not found');
           if (count.status === 'posted' && count.postKey === dto.idempotencyKey)
@@ -994,7 +994,7 @@ export class CountService {
           }
 
           const allLines = await tx.stockCountLine.findMany({
-            where: { restaurantId, countId: id, countedBase: { not: null } },
+            where: { businessId, countId: id, countedBase: { not: null } },
             select: { inventoryItemId: true },
           });
           if (!allLines.length) {
@@ -1007,16 +1007,16 @@ export class CountService {
           const itemIds = allLines.map((l) => l.inventoryItemId).sort();
           await tx.$queryRaw`
             SELECT "id" FROM "inventory_items"
-            WHERE "restaurant_id" = ${restaurantId}
+            WHERE "restaurant_id" = ${businessId}
               AND "id" IN (${Prisma.join(itemIds)})
             ORDER BY "id" FOR UPDATE`;
           const lines = await tx.stockCountLine.findMany({
-            where: { restaurantId, countId: id, countedBase: { not: null } },
+            where: { businessId, countId: id, countedBase: { not: null } },
             include: LINE_INCLUDE,
           });
           const evaluated = await CountService.evaluate(
             tx,
-            restaurantId,
+            businessId,
             lines,
             flags.settings,
           );
@@ -1046,7 +1046,7 @@ export class CountService {
           if (
             await CountService.selfApprovalBlocked(
               tx,
-              restaurantId,
+              businessId,
               actor.userId,
               outside,
               flags.settings,
@@ -1061,7 +1061,7 @@ export class CountService {
 
           const posted = await postMovements(
             tx,
-            restaurantId,
+            businessId,
             evaluated
               .filter((e) => e.result && !e.result.varianceBase.isZero())
               .map((e) => {
@@ -1099,7 +1099,7 @@ export class CountService {
               ? null
               : reasons.get(e.line.inventoryItemId);
             await tx.stockCountLine.updateMany({
-              where: { id: e.line.id, restaurantId },
+              where: { id: e.line.id, businessId },
               data: {
                 expectedBase: r.expectedBase.toFixed(3),
                 usageBase: r.usageBase.toFixed(3),
@@ -1117,7 +1117,7 @@ export class CountService {
             await tx.inventoryItem.updateMany({
               where: {
                 id: e.line.inventoryItemId,
-                restaurantId,
+                businessId,
                 OR: [
                   { lastCountedAt: null },
                   { lastCountedAt: { lt: e.line.countedAt } },
@@ -1133,7 +1133,7 @@ export class CountService {
           const flipped = await tx.stockCount.updateMany({
             where: {
               id,
-              restaurantId,
+              businessId,
               status: { in: ['counting', 'submitted'] },
             },
             data: {
@@ -1151,7 +1151,7 @@ export class CountService {
 
           await tx.auditLog.create({
             data: {
-              restaurantId,
+              businessId,
               userId: actor.userId,
               action: 'inventory.count_posted',
               resource: 'stock_count',
@@ -1171,7 +1171,7 @@ export class CountService {
           const changes = flags.enabled
             ? await this.availability.recompute(
                 tx,
-                restaurantId,
+                businessId,
                 { inventoryItemIds: itemIds },
                 flags.settings.lowPortionThreshold,
               )
@@ -1181,7 +1181,7 @@ export class CountService {
             changes,
             alert: notify
               ? new CountVarianceAlertEvent(
-                  restaurantId,
+                  businessId,
                   id,
                   count.number,
                   total.toFixed(2),
@@ -1196,7 +1196,7 @@ export class CountService {
       // A concurrent post of the same key committed first.
       if (isUniqueViolation(err)) {
         const c = await this.prisma.stockCount.findFirst({
-          where: { id, restaurantId },
+          where: { id, businessId },
           select: { status: true, postKey: true },
         });
         if (c?.status === 'posted' && c.postKey === dto.idempotencyKey) {
@@ -1211,14 +1211,14 @@ export class CountService {
 
     if ('changes' in outcome) {
       if (flags.enabled) {
-        emitCatalogStockState(this.eventEmitter, restaurantId, outcome.changes);
+        emitCatalogStockState(this.eventEmitter, businessId, outcome.changes);
       }
       if (outcome.alert) {
         this.eventEmitter.emit(COUNT_VARIANCE_ALERT_EVENT, outcome.alert);
       }
     }
     return {
-      count: await this.get(restaurantId, id, actor),
+      count: await this.get(businessId, id, actor),
       ...(outcome.replay && { idempotentReplay: true }),
     };
   }

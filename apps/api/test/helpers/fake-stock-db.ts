@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client';
 
 export interface FakeInventoryItem {
   id: string;
-  restaurantId: string;
+  businessId: string;
   name?: string;
   kind?: string;
   baseUnit?: string;
@@ -36,7 +36,7 @@ export interface FakeInventoryItem {
 
 export interface FakeRecipe {
   id: string;
-  restaurantId: string;
+  businessId: string;
   ownerType: 'catalog_item' | 'catalog_option' | 'prep_item';
   menuItemId: string | null;
   optionId: string | null;
@@ -121,14 +121,14 @@ export function createFakeStockDb(seed: {
     enabledFeatures: string[];
     settings?: unknown;
   }>;
-  menus?: Array<{ restaurantId: string; categories: unknown }>;
+  menus?: Array<{ businessId: string; categories: unknown }>;
   /** Ledger history; `performedAt` defaults to now. */
   ledger?: Array<Record<string, any>>;
   stockCounts?: Array<Record<string, any>>;
   stockCountLines?: Array<Record<string, any>>;
   /** Team members, for the D13 self-approval check. */
   businessUsers?: Array<{
-    restaurantId: string;
+    businessId: string;
     userId: string;
     role: string;
     status?: string;
@@ -163,7 +163,7 @@ export function createFakeStockDb(seed: {
   const ledger: Array<Record<string, any>> = (seed.ledger ?? []).map(
     (r, n) => ({
       id: `st-seed-${n + 1}`,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       performedAt: new Date(),
       value: '0',
       orderId: null,
@@ -221,7 +221,7 @@ export function createFakeStockDb(seed: {
       .map((l, i) => ({
         id: `${r.id}-l${i}`,
         recipeId: r.id,
-        restaurantId: r.restaurantId,
+        businessId: r.businessId,
         inventoryItemId: l.inventoryItemId,
         qty: D(l.qtyBase),
         unit: 'g',
@@ -304,7 +304,7 @@ export function createFakeStockDb(seed: {
         boolean | undefined,
       ];
       const it = items.get(id);
-      if (!it || it.restaurantId !== rid) return [];
+      if (!it || it.businessId !== rid) return [];
       updateOrder.push(id);
       const stock = D(it.stockBase);
       const next = stock.add(D(qty));
@@ -334,12 +334,12 @@ export function createFakeStockDb(seed: {
       if (sql.includes('max("number")')) {
         const rid = values[0];
         const max = counts
-          .filter((c) => c.restaurantId === rid)
+          .filter((c) => c.businessId === rid)
           .reduce((m, c) => Math.max(m, Number(c.number) || 0), 0);
         return [{ next: max + 1 }];
       }
       const [cid, rid] = values;
-      return counts.some((c) => c.id === cid && c.restaurantId === rid)
+      return counts.some((c) => c.id === cid && c.businessId === rid)
         ? [{ id: cid }]
         : [];
     }
@@ -353,7 +353,7 @@ export function createFakeStockDb(seed: {
     $transaction: jest.fn(async (arg: any) =>
       typeof arg === 'function' ? arg(client) : Promise.all(arg),
     ),
-    restaurant: {
+    business: {
       findUnique: jest.fn(
         async ({ where }: any) =>
           restaurants.find((r) => r.id === where.id) ?? null,
@@ -362,14 +362,14 @@ export function createFakeStockDb(seed: {
     inventoryItem: {
       findFirst: jest.fn(async ({ where }: any) => {
         const i = items.get(where.id);
-        if (!i || i.restaurantId !== where.restaurantId) return null;
+        if (!i || i.businessId !== where.businessId) return null;
         if (where.isActive !== undefined && i.isActive !== where.isActive)
           return null;
         return itemRow(i.id);
       }),
       findMany: jest.fn(async ({ where }: any) =>
         [...items.values()]
-          .filter((i) => i.restaurantId === where.restaurantId)
+          .filter((i) => i.businessId === where.businessId)
           .map((i) => itemRow(i.id))
           .filter((r) => matches(r, where)),
       ),
@@ -412,13 +412,13 @@ export function createFakeStockDb(seed: {
     order: {
       findFirst: jest.fn(async ({ where }: any) => {
         const o = orders.find(
-          (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+          (x) => x.id === where.id && x.businessId === where.businessId,
         );
         return o ? JSON.parse(JSON.stringify(o)) : null;
       }),
       updateMany: jest.fn(async ({ where, data }: any) => {
         const o = orders.find(
-          (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+          (x) => x.id === where.id && x.businessId === where.businessId,
         );
         if (o) Object.assign(o, JSON.parse(JSON.stringify(data)));
         return { count: o ? 1 : 0 };
@@ -427,7 +427,7 @@ export function createFakeStockDb(seed: {
     menuItem: {
       findFirst: jest.fn(
         async ({ where }: any) =>
-          menus.find((m) => m.restaurantId === where.restaurantId) ?? null,
+          menus.find((m) => m.businessId === where.businessId) ?? null,
       ),
     },
     recipe: {
@@ -438,7 +438,7 @@ export function createFakeStockDb(seed: {
     recipeLine: {
       findMany: jest.fn(async ({ where }: any) =>
         recipes
-          .filter((r) => r.restaurantId === where.restaurantId)
+          .filter((r) => r.businessId === where.businessId)
           .flatMap((r) =>
             r.lines
               .filter((l) =>
@@ -455,10 +455,10 @@ export function createFakeStockDb(seed: {
         states.filter((s) => matches(s, where)).map((s) => ({ ...s })),
       ),
       upsert: jest.fn(async ({ where, create, update }: any) => {
-        const k = where.restaurantId_menuItemId_optionId;
+        const k = where.businessId_menuItemId_optionId;
         const found = states.find(
           (s) =>
-            s.restaurantId === k.restaurantId &&
+            s.businessId === k.businessId &&
             s.menuItemId === k.menuItemId &&
             s.optionId === k.optionId,
         );
@@ -467,10 +467,10 @@ export function createFakeStockDb(seed: {
         return {};
       }),
       delete: jest.fn(async ({ where }: any) => {
-        const k = where.restaurantId_menuItemId_optionId;
+        const k = where.businessId_menuItemId_optionId;
         const i = states.findIndex(
           (s) =>
-            s.restaurantId === k.restaurantId &&
+            s.businessId === k.businessId &&
             s.menuItemId === k.menuItemId &&
             s.optionId === k.optionId,
         );
@@ -495,7 +495,7 @@ export function createFakeStockDb(seed: {
         if (
           counts.some(
             (c) =>
-              c.restaurantId === data.restaurantId &&
+              c.businessId === data.businessId &&
               (c.idempotencyKey === data.idempotencyKey ||
                 c.number === data.number),
           )

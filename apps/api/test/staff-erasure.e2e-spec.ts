@@ -91,7 +91,7 @@ d('compliance PR-1 on pos_test', () => {
         },
       ],
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Erasure ${run}`,
@@ -104,18 +104,18 @@ d('compliance PR-1 on pos_test', () => {
       },
     });
     const member = await prisma.businessUser.create({
-      data: { restaurantId: businessId, userId: staffId, role: 'manager' },
+      data: { businessId, userId: staffId, role: 'manager' },
     });
     await prisma.managerPin.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         businessUserId: member.id,
         pinHash: 'argon2-hash',
       },
     });
     await prisma.notificationLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         recipientId: staffId,
         type: 'push',
         channel: 'firebase',
@@ -125,7 +125,7 @@ d('compliance PR-1 on pos_test', () => {
     });
     await prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: staffId,
         action: 'order.create',
         resource: 'order',
@@ -137,7 +137,7 @@ d('compliance PR-1 on pos_test', () => {
       data: {
         id: orderId,
         orderNumber: `E-${run}`,
-        restaurantId: businessId,
+        businessId,
         staffId,
         staffName: 'Asha Staff',
         orderType: 'dine_in',
@@ -150,7 +150,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.table.create({
       data: {
         id: tableId,
-        restaurantId: businessId,
+        businessId,
         tableNumber: `T-${run}`,
         displayName: 'T1',
         capacity: 2,
@@ -168,12 +168,12 @@ d('compliance PR-1 on pos_test', () => {
         keyPrefix: 'pos_k_abcdefgh',
         keyHash: `hash-${run}`,
         userId: staffId,
-        restaurantId: businessId,
+        businessId,
         lastUsedIp: '203.0.113.0/24',
       },
     });
     await prisma.agentSession.create({
-      data: { id: sessionId, restaurantId: businessId, userId: staffId },
+      data: { id: sessionId, businessId, userId: staffId },
     });
     await prisma.agentMessage.create({
       data: {
@@ -188,7 +188,7 @@ d('compliance PR-1 on pos_test', () => {
       data: {
         messageId,
         sessionId,
-        restaurantId: businessId,
+        businessId,
         toolCallId: 'c1',
         toolName: 'find-customer-by-phone',
         state: 'output-available',
@@ -220,7 +220,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.device.create({
       data: {
         id: sharedDeviceId,
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         mode: 'counter',
         name: 'Counter 1',
@@ -234,7 +234,7 @@ d('compliance PR-1 on pos_test', () => {
       data: {
         deviceId: sharedDeviceId,
         userId: staffId,
-        restaurantId: businessId,
+        businessId,
       },
     });
     await prisma.pushSubscription.create({
@@ -251,7 +251,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.deviceToken.create({
       data: {
         userId: staffId,
-        restaurantId: businessId,
+        businessId,
         token: `legacy-${run}`,
         platform: 'android',
       },
@@ -267,37 +267,37 @@ d('compliance PR-1 on pos_test', () => {
     // platform_audit_logs is append-only (a trigger refuses deletes): the
     // few PII-free rows this run wrote stay in pos_test.
     await prisma.agentToolCall.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.agentSession.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.pushSubscription.deleteMany({
       where: { userId: { in: ids } },
     });
     await prisma.deviceToken.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.notificationLog.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.managerPin.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.managerPin.deleteMany({ where: { businessId } });
     await prisma.devicePinUser.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     await prisma.device.deleteMany({
       where: { id: { in: [personalDeviceId, sharedDeviceId] } },
     });
     await prisma.consentRecord.deleteMany({ where: { userId: { in: ids } } });
-    await prisma.apiKey.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.apiKey.deleteMany({ where: { businessId } });
     await prisma.twoFactor.deleteMany({ where: { userId: { in: ids } } });
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.order.deleteMany({ where: { restaurantId: businessId } });
-    await prisma.table.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.order.deleteMany({ where: { businessId } });
+    await prisma.table.deleteMany({ where: { businessId } });
     await prisma.businessUser.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
   });
@@ -323,7 +323,7 @@ d('compliance PR-1 on pos_test', () => {
 
     // Audit rows keep their action and now point at the tombstone.
     const audit = await prisma.auditLog.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ userId: staffId, action: 'order.create' });
@@ -338,7 +338,7 @@ d('compliance PR-1 on pos_test', () => {
       0,
     );
     const key = await prisma.apiKey.findFirstOrThrow({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(key).toMatchObject({ isActive: false, lastUsedIp: null });
     expect(key.revokedAt).toBeInstanceOf(Date);
@@ -347,7 +347,7 @@ d('compliance PR-1 on pos_test', () => {
       await prisma.agentSession.count({ where: { userId: staffId } }),
     ).toBe(0);
     const call = await prisma.agentToolCall.findFirstOrThrow({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(call).toMatchObject({
       toolName: 'find-customer-by-phone',
@@ -394,16 +394,16 @@ d('compliance PR-1 on pos_test', () => {
 
     // The membership ends and the manager PIN can't approve any more.
     const membership = await prisma.businessUser.findFirstOrThrow({
-      where: { restaurantId: businessId, userId: staffId },
+      where: { businessId, userId: staffId },
     });
     expect(membership.status).toBe('removed');
     expect(membership.deactivatedAt).toBeInstanceOf(Date);
     expect(
-      await prisma.managerPin.count({ where: { restaurantId: businessId } }),
+      await prisma.managerPin.count({ where: { businessId } }),
     ).toBe(0);
     // The legacy push log no longer holds the device token.
     const log = await prisma.notificationLog.findFirstOrThrow({
-      where: { restaurantId: businessId, recipientId: staffId },
+      where: { businessId, recipientId: staffId },
     });
     expect(log.recipient).toBe('[erased]');
 
@@ -489,7 +489,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.auditLog.create({
       data: {
         id,
-        restaurantId: businessId,
+        businessId,
         userId: null,
         action: 'order.create',
         resource: 'order',
@@ -507,7 +507,7 @@ d('compliance PR-1 on pos_test', () => {
       await tx.auditLog.createMany({
         data: [
           {
-            restaurantId: businessId,
+            businessId,
             action: 'order.create',
             resource: 'order',
             details: { customerName: 'In A Transaction' },

@@ -39,7 +39,7 @@ export class ExpenseSchedulerService {
         status: { not: EXPENSE_STATUSES.REJECTED },
       },
       include: {
-        restaurant: { select: { timezone: true, currency: true } },
+        business: { select: { timezone: true, currency: true } },
       },
     });
 
@@ -48,7 +48,7 @@ export class ExpenseSchedulerService {
 
     for (const expense of recurringExpenses) {
       try {
-        const tz = expense.restaurant?.timezone;
+        const tz = expense.business?.timezone;
         const bizTimezone = tz && isValidTimeZone(tz) ? tz : 'UTC';
         // Anchor on the template's own expenseDate: the template *is* the
         // first occurrence, so generation starts one period after it. Every
@@ -67,7 +67,7 @@ export class ExpenseSchedulerService {
         // an owner's straight away, a manager's waits for an owner.
         const who = await approvalContext(
           this.prisma,
-          expense.restaurantId,
+          expense.businessId,
           expense.createdBy,
         );
         const decision = decideApproval(who.role, who.otherApprovers);
@@ -87,7 +87,7 @@ export class ExpenseSchedulerService {
           // by the D9 date migration) still counts for its period.
           const existingForPeriod = await this.prisma.expense.findFirst({
             where: {
-              restaurantId: expense.restaurantId,
+              businessId: expense.businessId,
               recurringSourceId: expense.id,
               expenseDate: { gt: period.previous, lte: period.due },
             },
@@ -101,14 +101,14 @@ export class ExpenseSchedulerService {
           try {
             await this.prisma.expense.create({
               data: {
-                restaurantId: expense.restaurantId,
+                businessId: expense.businessId,
                 categoryId: expense.categoryId,
                 title: expense.title,
                 description: expense.description,
                 amount: expense.amount,
                 // The business's currency (BE-FIN-32), not a legacy default
                 // the template may still carry.
-                currency: expense.restaurant?.currency || expense.currency,
+                currency: expense.business?.currency || expense.currency,
                 expenseDate: period.due,
                 paymentMethod: expense.paymentMethod,
                 vendorName: expense.vendorName,

@@ -181,7 +181,7 @@ async function recomputeRange(from: string, to: string, at = `${TODAY} 06:00`) {
 }
 
 const rq = (from: string, to: string) => ({
-  restaurantId: R,
+  businessId: R,
   currency: 'INR',
   timeZone: TZ,
   from,
@@ -371,7 +371,7 @@ async function gstFor(range: ReturnType<typeof parseFinanceRange>) {
   const orders = (await db.query<Row>(`SELECT * FROM orders`)).rows.map(
     (o) => ({
       id: o.id,
-      restaurantId: o.restaurant_id,
+      businessId: o.restaurant_id,
       orderNumber: o.order_number,
       invoiceNumber: o.invoice_number,
       invoicedAt: o.invoiced_at,
@@ -392,13 +392,13 @@ async function gstFor(range: ReturnType<typeof parseFinanceRange>) {
       const p: Row = payments.find((x) => x.id === r.payment_id) ?? {};
       return {
         id: r.id,
-        restaurantId: r.restaurant_id,
+        businessId: r.restaurant_id,
         status: r.status,
         amount: r.amount,
         creditNoteAmount: r.credit_note_amount,
         refundedAt: r.refunded_at,
         payment: {
-          restaurantId: p.restaurant_id,
+          businessId: p.restaurant_id,
           deletedAt: p.deleted_at,
           order: orders.find((o) => o.id === p.order_id) ?? null,
         },
@@ -510,12 +510,12 @@ describe('rollup = live = GST (October, to the paisa)', () => {
     const window = parseFinanceRange('2026-10-01', '2026-10-31', TZ);
     const plan = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
     const hybrid = {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       liveWindows: plan.live,
       rolled: plan.rolled,
     };
-    const live = { restaurantId: R, currency: 'INR', window };
+    const live = { businessId: R, currency: 'INR', window };
     expect(await itemSales(client, { ...hybrid, limit: 50 })).toEqual(
       await itemSales(client, { ...live, limit: 50 }),
     );

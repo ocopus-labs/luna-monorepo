@@ -48,7 +48,7 @@ function makeMocks(
           driver: {
             phone: o.driverPhone === undefined ? PHONE : o.driverPhone,
           },
-          restaurant: {
+          business: {
             name: 'Apla Adda',
             status: o.status ?? 'active',
             settings: {
@@ -108,7 +108,7 @@ describe('sendRiderLink (RIDER_SMS_ENABLE)', () => {
     );
     expect(prisma.delivery.findFirst.mock.calls[0][0].where).toEqual({
       id: 'd-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect(notifications.queueSms).toHaveBeenCalledTimes(1);
     const [biz, q] = notifications.queueSms.mock.calls[0];

@@ -347,6 +347,8 @@ export function toPersistedFloorAreas<T>(raw: T): T {
 export const STAFF_TABLE_FIELDS = [
   'id',
   'restaurantId',
+  // FND-1: Prisma rows carry `businessId`; the API's wire alias adds `restaurantId` back.
+  'businessId',
   'tableNumber',
   'displayName',
   'capacity',

@@ -1,5 +1,5 @@
 /**
- * In-memory orders table with the `(restaurantId, idempotencyKey)` unique
+ * In-memory orders table with the `(businessId, idempotencyKey)` unique
  * constraint and transaction rollback, for the order-creation idempotency
  * specs (POS, online, QR). Side-effect rows written inside the transaction
  * (audit logs, outbox events, order items, coupon redemptions) are recorded
@@ -18,7 +18,7 @@ export interface FakeOrderStore {
 }
 
 const keyOf = (r: Row) =>
-  r.idempotencyKey ? `${r.restaurantId}:${r.idempotencyKey}` : null;
+  r.idempotencyKey ? `${r.businessId}:${r.idempotencyKey}` : null;
 
 export function createFakeOrderStore(extra: Record<string, any> = {}) {
   const store: FakeOrderStore = {
@@ -90,11 +90,11 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
           );
           return Promise.resolve(byToken ? { ...byToken, table: null } : null);
         }
-        const k = where.restaurantId_idempotencyKey;
+        const k = where.businessId_idempotencyKey;
         if (!k) return Promise.resolve(null);
         const row = store.orders.find(
           (o) =>
-            o.restaurantId === k.restaurantId &&
+            o.businessId === k.businessId &&
             o.idempotencyKey === k.idempotencyKey,
         );
         return Promise.resolve(row ? { ...row, table: null } : null);

@@ -8,7 +8,7 @@ const makePrismaMock = () => ({
     findMany: jest.fn(),
     upsert: jest.fn(),
   },
-  restaurant: {
+  business: {
     findUnique: jest.fn(),
   },
 });
@@ -19,7 +19,7 @@ function callArg<T>(fn: jest.Mock, call = 0, arg = 0): T {
 }
 
 interface UpsertArgs {
-  where: { restaurantId_userId_date: { date: Date } };
+  where: { businessId_userId_date: { date: Date } };
   create: Record<string, unknown>;
   update: Record<string, unknown>;
 }
@@ -34,7 +34,7 @@ describe('AgentUsageService', () => {
 
   beforeEach(async () => {
     prisma = makePrismaMock();
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       timezone: 'Asia/Kolkata',
     });
 
@@ -61,7 +61,7 @@ describe('AgentUsageService', () => {
     // recording a turn's tokens must not count it a second time.
     it('adds tokens to the day without counting a message', async () => {
       await service.recordTokens({
-        restaurantId: BUSINESS,
+        businessId: BUSINESS,
         userId: USER,
         promptTokens: 120,
         completionTokens: 45,
@@ -89,7 +89,7 @@ describe('AgentUsageService', () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-07-28T20:00:00.000Z'));
       try {
         await service.recordTokens({
-          restaurantId: BUSINESS,
+          businessId: BUSINESS,
           userId: USER,
           promptTokens: 1,
           completionTokens: 1,
@@ -100,7 +100,7 @@ describe('AgentUsageService', () => {
 
       // 20:00 UTC is 01:30 on the 29th in Asia/Kolkata.
       const args = callArg<UpsertArgs>(prisma.agentUsageDaily.upsert);
-      expect(args.where.restaurantId_userId_date.date.toISOString()).toBe(
+      expect(args.where.businessId_userId_date.date.toISOString()).toBe(
         '2026-07-29T00:00:00.000Z',
       );
     });
@@ -108,11 +108,11 @@ describe('AgentUsageService', () => {
     // The allowance's zone: IST when the business has none (the UTC column
     // default counts as none), matching where the reservation was charged.
     it('falls back to IST for a business with no timezone set', async () => {
-      prisma.restaurant.findUnique.mockResolvedValue(null);
+      prisma.business.findUnique.mockResolvedValue(null);
       jest.useFakeTimers().setSystemTime(new Date('2026-07-28T20:00:00.000Z'));
       try {
         await service.recordTokens({
-          restaurantId: BUSINESS,
+          businessId: BUSINESS,
           userId: USER,
           promptTokens: 1,
           completionTokens: 1,
@@ -122,14 +122,14 @@ describe('AgentUsageService', () => {
       }
 
       const args = callArg<UpsertArgs>(prisma.agentUsageDaily.upsert);
-      expect(args.where.restaurantId_userId_date.date.toISOString()).toBe(
+      expect(args.where.businessId_userId_date.date.toISOString()).toBe(
         '2026-07-29T00:00:00.000Z',
       );
     });
 
     it('writes nothing for a turn that spent no tokens', async () => {
       await service.recordTokens({
-        restaurantId: BUSINESS,
+        businessId: BUSINESS,
         userId: USER,
         promptTokens: 0,
         completionTokens: 0,
@@ -144,7 +144,7 @@ describe('AgentUsageService', () => {
       prisma.agentUsageDaily.upsert.mockRejectedValue(new Error('db down'));
       await expect(
         service.recordTokens({
-          restaurantId: BUSINESS,
+          businessId: BUSINESS,
           userId: USER,
           promptTokens: 3,
           completionTokens: 0,
@@ -174,7 +174,7 @@ describe('AgentUsageService', () => {
 
     interface FindManyArgs {
       where: {
-        restaurantId: string;
+        businessId: string;
         userId?: string;
         date: { gte: Date; lte: Date };
       };
@@ -215,7 +215,7 @@ describe('AgentUsageService', () => {
       // The controller has already refused the roles that may not see this;
       // dropping the predicate here keeps the decision and the query together.
       expect(where.userId).toBeUndefined();
-      expect(where.restaurantId).toBe(BUSINESS);
+      expect(where.businessId).toBe(BUSINESS);
     });
 
     it('bounds the query with UTC-midnight date keys, not instants', async () => {

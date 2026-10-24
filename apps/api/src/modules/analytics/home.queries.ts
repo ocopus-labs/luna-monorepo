@@ -34,13 +34,13 @@ export interface RecentOrderRow {
 /** The last 10 orders created in the window, newest first. */
 export async function recentOrdersInRange(
   prisma: Pick<Prisma.TransactionClient, 'order'>,
-  restaurantId: string,
+  businessId: string,
   w: InstantWindow,
   take = 10,
 ): Promise<RecentOrderRow[]> {
   const rows = await prisma.order.findMany({
     where: {
-      restaurantId,
+      businessId,
       deletedAt: null,
       createdAt: { gte: w.start, lt: w.end },
     },
@@ -94,7 +94,7 @@ export interface LiveOrders {
  */
 export async function liveOrders(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
 ): Promise<LiveOrders> {
   const rows = await prisma.$queryRaw<
     Array<{ open: number; tickets: number; oldest: Date | null }>
@@ -110,7 +110,7 @@ export async function liveOrders(
            WHERE li->>'status' IN ('pending', 'preparing')
          ) AS cooking
     ) k
-    WHERE o.restaurant_id = ${restaurantId}
+    WHERE o.restaurant_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.status IN (${Prisma.join([...OPEN_ORDER_STATUSES])})`);
   const r = rows[0];
@@ -124,10 +124,10 @@ export async function liveOrders(
 /** The business's first order ever (an04: null until there is one). */
 export async function firstOrderAt(
   prisma: Pick<Prisma.TransactionClient, 'order'>,
-  restaurantId: string,
+  businessId: string,
 ): Promise<Date | null> {
   const first = await prisma.order.findFirst({
-    where: { restaurantId, deletedAt: null },
+    where: { businessId, deletedAt: null },
     orderBy: { createdAt: 'asc' },
     select: { createdAt: true },
   });
@@ -140,7 +140,7 @@ export async function firstOrderAt(
  */
 export async function tradingHours(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   timeZone: string,
   w: InstantWindow,
 ): Promise<{ first: number; last: number } | null> {
@@ -150,7 +150,7 @@ export async function tradingHours(
     SELECT MIN(${localHourSql(Prisma.sql`o.created_at`, timeZone)}) AS first,
            MAX(${localHourSql(Prisma.sql`o.created_at`, timeZone)}) AS last
     FROM orders o
-    WHERE o.restaurant_id = ${restaurantId}
+    WHERE o.restaurant_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${w.start} AND o.created_at < ${w.end}`);
@@ -173,7 +173,7 @@ const HOLDING_RESERVATION = RESERVATION_STATUSES.filter((s) =>
  */
 export async function nextBooking(
   prisma: Pick<Prisma.TransactionClient, 'reservation'>,
-  restaurantId: string,
+  businessId: string,
   todayKey: string,
   nowTime: string,
 ): Promise<{
@@ -181,7 +181,7 @@ export async function nextBooking(
   remainingToday: number;
 }> {
   const where = {
-    restaurantId,
+    businessId,
     reservationDate: todayKey,
     status: { in: [...HOLDING_RESERVATION] },
     reservationTime: { gte: nowTime },
@@ -214,7 +214,7 @@ export async function nextBooking(
 
 /** What {@link homeFigures} reads, beyond the order figures every caller gets. */
 export interface HomeFiguresQuery {
-  restaurantId: string;
+  businessId: string;
   currency: string;
   timeZone: string;
   /** The range the counts, hours and recent orders cover. */
@@ -300,7 +300,7 @@ export async function homeFigures(
   prisma: ReportingClient,
   q: HomeFiguresQuery,
 ): Promise<HomeFigures> {
-  const rid = q.restaurantId;
+  const rid = q.businessId;
   const open = Prisma.join([...OPEN_ORDER_STATUSES]);
   const kitchen = Prisma.join([...KITCHEN_ORDER_STATUSES]);
   const hour = localHourSql(Prisma.sql`o.created_at`, q.timeZone);

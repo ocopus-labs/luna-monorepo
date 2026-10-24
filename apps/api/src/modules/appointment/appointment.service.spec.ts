@@ -16,7 +16,7 @@ const makePrismaMock = () => {
   };
   return {
     tx,
-    restaurant: { findUnique: jest.fn() },
+    business: { findUnique: jest.fn() },
     appointment: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -91,7 +91,7 @@ describe('AppointmentService', () => {
     orders = makeOrderMock();
     audit = makeAuditMock();
 
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       timezone: IST,
       settings: {
         businessHours: { Sunday: { open: '09:00', close: '18:00' } },
@@ -141,7 +141,7 @@ describe('AppointmentService', () => {
         NotFoundException,
       );
       expect(prisma.appointment.findFirst).toHaveBeenCalledWith({
-        where: { id: 'apt-9', restaurantId: REST },
+        where: { id: 'apt-9', businessId: REST },
         include: { customer: { select: { id: true, name: true } } },
       });
     });
@@ -152,7 +152,7 @@ describe('AppointmentService', () => {
       const [{ where }] = firstCall<[{ where: Record<string, unknown> }]>(
         prisma.appointment.findMany,
       );
-      expect(where.restaurantId).toBe(REST);
+      expect(where.businessId).toBe(REST);
     });
 
     it('rejects a staff member belonging to another business', async () => {
@@ -169,7 +169,7 @@ describe('AppointmentService', () => {
     it('checks the staff member against this restaurant specifically', async () => {
       await svc.create(REST, ACTOR, createDto());
       expect(prisma.businessUser.findFirst).toHaveBeenCalledWith({
-        where: { id: 'bu-1', restaurantId: REST, status: { not: 'removed' } },
+        where: { id: 'bu-1', businessId: REST, status: { not: 'removed' } },
         select: { id: true },
       });
     });
@@ -229,7 +229,7 @@ describe('AppointmentService', () => {
     it('reads the timezone from the promoted column', async () => {
       await svc.create(REST, ACTOR, createDto());
       const [{ select }] = firstCall<[{ select: Record<string, boolean> }]>(
-        prisma.restaurant.findUnique,
+        prisma.business.findUnique,
       );
       // Never settings.timezone -- the two can drift and the column wins.
       expect(select.timezone).toBe(true);
@@ -350,10 +350,10 @@ describe('AppointmentService', () => {
       await svc.create(REST, ACTOR, createDto());
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(audit.create).toHaveBeenCalledTimes(1);
-      const [restaurantId, userId, action, resource] = firstCall<
+      const [businessId, userId, action, resource] = firstCall<
         [string, string, string, string]
       >(audit.create);
-      expect([restaurantId, userId, action, resource]).toEqual([
+      expect([businessId, userId, action, resource]).toEqual([
         REST,
         ACTOR,
         'appointment.create',
@@ -382,7 +382,7 @@ describe('AppointmentService', () => {
   describe('status transitions', () => {
     const existing = (status: string) => ({
       id: 'apt-1',
-      restaurantId: REST,
+      businessId: REST,
       status,
       startAt: new Date('2026-07-19T04:30:00Z'),
       services: [{ menuItemId: 'svc-1', durationMinutes: 60 }],
@@ -455,7 +455,7 @@ describe('AppointmentService', () => {
   describe('reschedule', () => {
     const booked = {
       id: 'apt-1',
-      restaurantId: REST,
+      businessId: REST,
       status: 'scheduled',
       staffId: 'bu-1',
       startAt: new Date('2026-07-19T04:30:00Z'),
@@ -714,7 +714,7 @@ describe('AppointmentService', () => {
 
     const booked = (over: Record<string, unknown> = {}) => ({
       id: 'apt-1',
-      restaurantId: REST,
+      businessId: REST,
       customerId: 'cust-1',
       staffId: 'bu-1',
       status: 'completed',
@@ -762,7 +762,7 @@ describe('AppointmentService', () => {
         const [{ where }] = firstCall<[{ where: Record<string, string> }]>(
           prisma.appointment.findFirst,
         );
-        expect(where).toEqual({ id: 'apt-1', restaurantId: REST });
+        expect(where).toEqual({ id: 'apt-1', businessId: REST });
       });
     });
 
@@ -956,8 +956,8 @@ describe('AppointmentService', () => {
 
       it('carries the customer through, so loyalty and history attach', async () => {
         await run();
-        const [restaurantId, actorId, actorName, dto] = orderCall();
-        expect(restaurantId).toBe(REST);
+        const [businessId, actorId, actorName, dto] = orderCall();
+        expect(businessId).toBe(REST);
         expect(actorId).toBe(ACTOR);
         expect(actorName).toBe('Priya');
         expect(dto.customerId).toBe('cust-1');
@@ -998,11 +998,11 @@ describe('AppointmentService', () => {
 
       it('audits the checkout against the appointment', async () => {
         await run();
-        const [restaurantId, actorId, action, resource, resourceId, details] =
+        const [businessId, actorId, action, resource, resourceId, details] =
           firstCall<
             [string, string, string, string, string, { orderId?: string }]
           >(audit.create);
-        expect([restaurantId, actorId, action, resource, resourceId]).toEqual([
+        expect([businessId, actorId, action, resource, resourceId]).toEqual([
           REST,
           ACTOR,
           'appointment.checkout',
@@ -1063,7 +1063,7 @@ describe('AppointmentService', () => {
       it('checks the resource against this restaurant specifically', async () => {
         await svc.create(REST, ACTOR, createDto({ resourceId: 'res-1' }));
         expect(prisma.resource.findFirst).toHaveBeenCalledWith({
-          where: { id: 'res-1', restaurantId: REST },
+          where: { id: 'res-1', businessId: REST },
           select: { id: true, status: true },
         });
       });
@@ -1157,7 +1157,7 @@ describe('AppointmentService', () => {
         const [{ where }] = firstCall<[{ where: Record<string, unknown> }]>(
           prisma.resource.findMany,
         );
-        expect(where.restaurantId).toBe(REST);
+        expect(where.businessId).toBe(REST);
         expect(where.status).toBe('active');
       });
 
@@ -1236,7 +1236,7 @@ describe('AppointmentService', () => {
     describe('reschedule', () => {
       const inRoom = (over: Record<string, unknown> = {}) => ({
         id: 'apt-1',
-        restaurantId: REST,
+        businessId: REST,
         status: 'scheduled',
         staffId: 'bu-1',
         resourceId: 'res-1',

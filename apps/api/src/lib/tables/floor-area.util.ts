@@ -13,7 +13,7 @@ import {
 
 /**
  * Floor-area helpers shared by the table and floor-plan services. Every
- * query is scoped by `restaurantId`; an `areaId` from a request is untrusted
+ * query is scoped by `businessId`; an `areaId` from a request is untrusted
  * until it has been found under that business.
  */
 
@@ -62,11 +62,11 @@ export function assertSeatLayout(
 /** The area with this id under the business, or 404. */
 export async function findAreaOrFail(
   db: AreaDb,
-  restaurantId: string,
+  businessId: string,
   areaId: string,
 ) {
   const area = await db.floorArea.findFirst({
-    where: { id: areaId, restaurantId },
+    where: { id: areaId, businessId },
   });
   if (!area) throw floorAreaNotFound(areaId);
   return area;
@@ -86,19 +86,19 @@ function isUniqueViolation(error: unknown): boolean {
  */
 export async function findOrCreateAreaByName(
   db: AreaDb,
-  restaurantId: string,
+  businessId: string,
   rawName: string,
 ): Promise<string> {
   const name = rawName.trim().slice(0, FLOOR_LIMITS.areaNameMax);
   if (!name) throw floorLayoutInvalid('The floor area name is empty.');
 
   const existing = await db.floorArea.findFirst({
-    where: { restaurantId, name: { equals: name, mode: 'insensitive' } },
+    where: { businessId, name: { equals: name, mode: 'insensitive' } },
     select: { id: true },
   });
   if (existing) return existing.id;
 
-  const count = await db.floorArea.count({ where: { restaurantId } });
+  const count = await db.floorArea.count({ where: { businessId } });
   if (count >= FLOOR_LIMITS.areasMax) {
     throw new ConflictException({
       code: 'FLOOR_AREA_LIMIT',
@@ -107,7 +107,7 @@ export async function findOrCreateAreaByName(
   }
   try {
     const created = await db.floorArea.create({
-      data: { restaurantId, name, sortOrder: count },
+      data: { businessId, name, sortOrder: count },
       select: { id: true },
     });
     return created.id;
@@ -115,7 +115,7 @@ export async function findOrCreateAreaByName(
     // Two first tables created at once: the other request made it.
     if (!isUniqueViolation(error)) throw error;
     const raced = await db.floorArea.findFirst({
-      where: { restaurantId, name },
+      where: { businessId, name },
       select: { id: true },
     });
     if (!raced) throw error;
@@ -126,15 +126,15 @@ export async function findOrCreateAreaByName(
 /** The business's first area by sort order, creating "Main floor" if none. */
 export async function defaultAreaId(
   db: AreaDb,
-  restaurantId: string,
+  businessId: string,
 ): Promise<string> {
   const first = await db.floorArea.findFirst({
-    where: { restaurantId },
+    where: { businessId },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     select: { id: true },
   });
   if (first) return first.id;
-  return findOrCreateAreaByName(db, restaurantId, DEFAULT_FLOOR_AREA_NAME);
+  return findOrCreateAreaByName(db, businessId, DEFAULT_FLOOR_AREA_NAME);
 }
 
 /**
@@ -143,27 +143,27 @@ export async function defaultAreaId(
  */
 export async function resolveTableAreaId(
   db: AreaDb,
-  restaurantId: string,
+  businessId: string,
   input: { areaId?: string | null; floor?: string | null },
 ): Promise<string> {
   if (input.areaId) {
-    const area = await findAreaOrFail(db, restaurantId, input.areaId);
+    const area = await findAreaOrFail(db, businessId, input.areaId);
     return area.id;
   }
   if (input.floor?.trim()) {
-    return findOrCreateAreaByName(db, restaurantId, input.floor);
+    return findOrCreateAreaByName(db, businessId, input.floor);
   }
-  return defaultAreaId(db, restaurantId);
+  return defaultAreaId(db, businessId);
 }
 
 /** Bump an area's `layoutVersion`; returns the new version. */
 export async function bumpLayoutVersion(
   db: AreaDb,
-  restaurantId: string,
+  businessId: string,
   areaId: string,
 ): Promise<number> {
   const area = await db.floorArea.update({
-    where: { id: areaId, restaurantId },
+    where: { id: areaId, businessId },
     data: { layoutVersion: { increment: 1 } },
     select: { layoutVersion: true },
   });

@@ -284,7 +284,7 @@ function fakePrisma(features: string[]) {
   return {
     $queryRaw: async <T>(q: Prisma.Sql) =>
       (await db.query(q.text, q.values)).rows as T,
-    restaurant: {
+    business: {
       // The analytics context is one read since perf PR 2; answer only the
       // columns asked for.
       findUnique: jest.fn(({ select }: { select: Record<string, boolean> }) =>
@@ -434,7 +434,7 @@ async function gstFor(from: string, to: string) {
   const orders = (await db.query<Row>(`SELECT * FROM orders`)).rows.map(
     (o) => ({
       id: o.id,
-      restaurantId: o.restaurant_id,
+      businessId: o.restaurant_id,
       orderNumber: o.order_number,
       invoiceNumber: o.invoice_number,
       invoicedAt: o.invoiced_at,
@@ -455,13 +455,13 @@ async function gstFor(from: string, to: string) {
       const p: Row = payments.find((x) => x.id === r.payment_id) ?? {};
       return {
         id: r.id,
-        restaurantId: r.restaurant_id,
+        businessId: r.restaurant_id,
         status: r.status,
         amount: r.amount,
         creditNoteAmount: r.credit_note_amount,
         refundedAt: r.refunded_at,
         payment: {
-          restaurantId: p.restaurant_id,
+          businessId: p.restaurant_id,
           deletedAt: p.deleted_at,
           order: orders.find((o) => o.id === p.order_id) ?? null,
         },

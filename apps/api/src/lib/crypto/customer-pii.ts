@@ -233,8 +233,8 @@ export const ERASED_CUSTOMER_NAME = 'Erased customer';
  * (customer-auth DSR).
  */
 export type EraseCustomerSelector =
-  | { restaurantId: string; customerIds: string[] }
-  | { restaurantIds: string[] }
+  | { businessId: string; customerIds: string[] }
+  | { businessIds: string[] }
   | { endCustomerId: string };
 
 /**
@@ -255,10 +255,10 @@ export async function eraseCustomerPii(
   let where: Prisma.Sql;
   if ('customerIds' in selector) {
     if (selector.customerIds.length === 0) return 0;
-    where = Prisma.sql`"restaurant_id" = ${selector.restaurantId} AND "id" IN (${Prisma.join(selector.customerIds)})`;
-  } else if ('restaurantIds' in selector) {
-    if (selector.restaurantIds.length === 0) return 0;
-    where = Prisma.sql`"restaurant_id" IN (${Prisma.join(selector.restaurantIds)})`;
+    where = Prisma.sql`"restaurant_id" = ${selector.businessId} AND "id" IN (${Prisma.join(selector.customerIds)})`;
+  } else if ('businessIds' in selector) {
+    if (selector.businessIds.length === 0) return 0;
+    where = Prisma.sql`"restaurant_id" IN (${Prisma.join(selector.businessIds)})`;
   } else {
     where = Prisma.sql`"end_customer_id" = ${selector.endCustomerId}`;
   }
@@ -293,7 +293,7 @@ export async function eraseCustomerPii(
 export async function findOrCreateCustomerByPhone(
   db: Pick<Prisma.TransactionClient, 'customer'>,
   args: {
-    restaurantId: string;
+    businessId: string;
     phone: string;
     name: string;
     createdBy: string;
@@ -302,7 +302,7 @@ export async function findOrCreateCustomerByPhone(
 ) {
   const resolved = resolveCustomerPhoneOrThrow(args.phone);
   const where: Prisma.CustomerWhereInput = {
-    restaurantId: args.restaurantId,
+    businessId: args.businessId,
     ...customerPhoneWhere(resolved),
     status: { in: ['active', 'inactive'] },
   };
@@ -311,7 +311,7 @@ export async function findOrCreateCustomerByPhone(
   try {
     return await db.customer.create({
       data: {
-        restaurantId: args.restaurantId,
+        businessId: args.businessId,
         name: args.name,
         createdBy: args.createdBy,
         ...buildEncryptedCustomerPii({

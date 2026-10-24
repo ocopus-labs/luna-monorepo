@@ -105,24 +105,24 @@ export class HomeService {
    * own range (no yesterday after midnight) nor carries a failed line.
    */
   async getHome(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     role: string,
     now: Date = new Date(),
   ): Promise<HomeResponseDto> {
     const manager = MANAGER_PLUS.includes(role);
     if (!this.cache || HOME_CACHE_TTL_MS <= 0) {
-      return (await this.computeHome(restaurantId, query, role, now)).dto;
+      return (await this.computeHome(businessId, query, role, now)).dto;
     }
     // Read before the version: a write landing in between leaves the key
     // on the older generation, never the reverse.
-    const generation = this.cache.localGeneration(restaurantId);
-    const version = await this.cache.version(restaurantId);
+    const generation = this.cache.localGeneration(businessId);
+    const version = await this.cache.version(businessId);
     if (version === 'x') {
-      return (await this.computeHome(restaurantId, query, role, now)).dto;
+      return (await this.computeHome(businessId, query, role, now)).dto;
     }
     const key = [
-      restaurantId,
+      businessId,
       manager ? 'm' : 's',
       stableRangeQuery(query),
       version,
@@ -133,7 +133,7 @@ export class HomeService {
       key,
       async () => {
         const { dto, rangeEnd } = await this.computeHome(
-          restaurantId,
+          businessId,
           query,
           role,
           now,
@@ -154,12 +154,12 @@ export class HomeService {
   }
 
   private async computeHome(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     role: string,
     now: Date,
   ): Promise<{ dto: HomeResponseDto; rangeEnd: number }> {
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const on = (slug: string) => ctx.enabledFeatures.includes(slug);
     const cmp = compareRange(range, now);
     const today = isToday(range, now);
@@ -175,7 +175,7 @@ export class HomeService {
         return await run();
       } catch (err) {
         this.logger.warn(
-          `home line ${name} failed for ${restaurantId}: ${String(err)}`,
+          `home line ${name} failed for ${businessId}: ${String(err)}`,
         );
         errors.push({ line: name, code: 'HOME_LINE_FAILED' });
         return null;
@@ -186,7 +186,7 @@ export class HomeService {
       end: startOfDayOffsetInTz(now, 1, ctx.timeZone),
     };
     const figuresQuery: HomeFiguresQuery = {
-      restaurantId,
+      businessId,
       currency: ctx.currency,
       timeZone: ctx.timeZone,
       range,
@@ -212,11 +212,11 @@ export class HomeService {
     const [figures, first, pastTrading, items, approvals, lowStock, onDuty] =
       await Promise.all([
         run(() => this.figures(figuresQuery, line)),
-        run(() => this.firstOrderAt(restaurantId)),
-        run(() => this.tradingBeforeToday(restaurantId, ctx.timeZone, now)),
+        run(() => this.firstOrderAt(businessId)),
+        run(() => this.tradingBeforeToday(businessId, ctx.timeZone, now)),
         run(() =>
           itemSales(this.prisma, {
-            restaurantId,
+            businessId,
             currency: ctx.currency,
             window: range,
             limit: 5,
@@ -226,18 +226,18 @@ export class HomeService {
           ? run(() =>
               line('approvals', async () => ({
                 pending: (
-                  await this.expenses.findPending(restaurantId, { limit: 0 })
+                  await this.expenses.findPending(businessId, { limit: 0 })
                 ).total,
               })),
             )
           : null,
         on('inventory')
-          ? run(() => line('lowStock', () => this.lowStockLine(restaurantId)))
+          ? run(() => line('lowStock', () => this.lowStockLine(businessId)))
           : null,
         on('team') && manager
           ? run(() =>
               line('onDuty', async () => ({
-                count: (await this.clock.getActive(restaurantId)).count,
+                count: (await this.clock.getActive(businessId)).count,
               })),
             )
           : null,
@@ -351,15 +351,15 @@ export class HomeService {
       return { ...f, drawer: drawerLineOf(f.drawer) };
     } catch (err) {
       this.logger.warn(
-        `home figures statement failed for ${q.restaurantId}, reading line by line: ${String(err)}`,
+        `home figures statement failed for ${q.businessId}, reading line by line: ${String(err)}`,
       );
     }
     const hourWindow = {
-      restaurantId: q.restaurantId,
+      businessId: q.businessId,
       currency: q.currency,
       timeZone: q.timeZone,
     };
-    const rid = q.restaurantId;
+    const rid = q.businessId;
     const [counts, hours, previousHours, todayTrading, recent] =
       await Promise.all([
         orderCounts(this.prisma, rid, q.range),
@@ -401,12 +401,12 @@ export class HomeService {
   }
 
   /** The first order ever; cached once it exists. */
-  private async firstOrderAt(restaurantId: string): Promise<Date | null> {
-    const known = this.firstOrders.get(restaurantId);
+  private async firstOrderAt(businessId: string): Promise<Date | null> {
+    const known = this.firstOrders.get(businessId);
     if (known) return known;
-    const first = await firstOrderAt(this.prisma, restaurantId);
+    const first = await firstOrderAt(this.prisma, businessId);
     if (first) {
-      this.firstOrders.set(restaurantId, first, Date.now() + 86_400_000);
+      this.firstOrders.set(businessId, first, Date.now() + 86_400_000);
     }
     return first;
   }
@@ -417,17 +417,17 @@ export class HomeService {
    * in live, so the axis equals the old 28-days-including-today read.
    */
   private async tradingBeforeToday(
-    restaurantId: string,
+    businessId: string,
     timeZone: string,
     now: Date,
   ): Promise<TradingSpan> {
     const todayStart = startOfDayOffsetInTz(now, 0, timeZone);
     const tomorrow = startOfDayOffsetInTz(now, 1, timeZone);
-    const key = `${restaurantId}|${timeZone}|${todayStart.toISOString()}`;
+    const key = `${businessId}|${timeZone}|${todayStart.toISOString()}`;
     const { span } = await this.pastTrading.remember(
       key,
       async () => ({
-        span: await tradingHours(this.prisma, restaurantId, timeZone, {
+        span: await tradingHours(this.prisma, businessId, timeZone, {
           start: startOfDayOffsetInTz(now, -28, timeZone),
           end: todayStart,
         }),
@@ -440,9 +440,9 @@ export class HomeService {
 
   /** Drawer status in words, never the amount (that is `overview`). */
   private async drawerLine(
-    restaurantId: string,
+    businessId: string,
   ): Promise<HomeDrawerDto | null> {
-    const current = await this.drawers.getCurrentSession(restaurantId);
+    const current = await this.drawers.getCurrentSession(businessId);
     if (current.session) {
       return {
         status: 'open',
@@ -470,8 +470,8 @@ export class HomeService {
    * parBase`, BE-ANA-07), so the count equals `inventory/low-stock`. Names
    * and display quantities only; no cost for any role.
    */
-  private async lowStockLine(restaurantId: string): Promise<HomeLowStockDto> {
-    const items = await this.inventory.getLowStockItems(restaurantId, false);
+  private async lowStockLine(businessId: string): Promise<HomeLowStockDto> {
+    const items = await this.inventory.getLowStockItems(businessId, false);
     const sorted = [...items].sort(
       (a, b) =>
         Number(a.stockBase) - Number(b.stockBase) ||

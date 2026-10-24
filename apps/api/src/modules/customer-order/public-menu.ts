@@ -58,7 +58,7 @@ export async function projectPublicMenu(
   onlyItemId?: string,
 ): Promise<{ categories: PublicMenuCategory[] }> {
   const menuData = await deps.prisma.menuItem.findFirst({
-    where: { restaurantId: business.id },
+    where: { businessId: business.id },
     orderBy: { createdAt: 'asc' },
     select: { categories: true },
   });
@@ -90,7 +90,7 @@ export async function projectPublicMenu(
   const ratingRows = await deps.prisma.menuItemReview.groupBy({
     by: ['menuItemId', 'rating'],
     where: {
-      restaurantId: business.id,
+      businessId: business.id,
       hiddenAt: null,
       ...(onlyItemId !== undefined && { menuItemId: onlyItemId }),
     },

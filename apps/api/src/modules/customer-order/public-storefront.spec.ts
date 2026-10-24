@@ -173,7 +173,7 @@ afterEach(() => jest.restoreAllMocks());
 describe('M4: public storefront refuses suspended / deleted businesses', () => {
   it('online menu: suspended → 403 BUSINESS_SUSPENDED, deleted → 404, missing → 404', async () => {
     const findUnique = jest.fn();
-    const service = onlineService({ restaurant: { findUnique } });
+    const service = onlineService({ business: { findUnique } });
 
     findUnique.mockResolvedValueOnce(restaurantWith('suspended'));
     const suspended = await service.getOnlineMenu('cafe').catch((e) => e);
@@ -201,7 +201,7 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
   it('online checkout payment endpoints refuse a suspended business before touching the order', async () => {
     const order = { findFirst: jest.fn() };
     const service = onlineService({
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('suspended')),
       },
       order,
@@ -222,7 +222,7 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
   it('QR self-order menu refuses a suspended business', async () => {
     const service = new CustomerOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('suspended')),
         },
       } as never,
@@ -242,7 +242,7 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
 
   it('an active business is served', async () => {
     const service = onlineService({
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
       menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -272,7 +272,7 @@ describe('BE-43: public menus embed each item’s attached modifier groups', () 
     ],
   };
   const prisma = () => ({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
     },
     menuItem: {
@@ -322,7 +322,7 @@ describe('pricing v3 §3.1: paying for an existing online order is never plan-ga
       const locked = lockedTx();
       const service = onlineService(
         {
-          restaurant: {
+          business: {
             findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
           },
           order: {
@@ -361,7 +361,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
     const locked = lockedTx();
     const service = onlineService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: {
@@ -395,7 +395,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
     expect(result).toMatchObject({ amount: 2000, currency: 'INR' });
     // B1: the started payment is on the order, so a cancel can't run under it.
     expect(locked.writes[0]).toMatchObject({
-      where: { id: 'o-1', restaurantId: 'r-1' },
+      where: { id: 'o-1', businessId: 'r-1' },
       data: { timestamps: { paymentStartedVia: 'stripe' } },
     });
   });
@@ -404,7 +404,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
     const stripe = { createPaymentIntentForBusiness: jest.fn() };
     const service = onlineService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: {
@@ -438,7 +438,7 @@ describe('7c: Razorpay keys removed mid-checkout', () => {
     };
     const service = onlineService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: { findFirst: jest.fn().mockResolvedValue({ id: 'o-1' }) },
@@ -465,7 +465,7 @@ describe('7c: Razorpay keys removed mid-checkout', () => {
     expect(err.getResponse()).toMatchObject({ code: 'PAYMENT_NOT_APPLIED' });
     expect(auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'payment.capture_unapplied',
         resourceId: 'pay_1',
         details: expect.objectContaining({ reason: 'credentials_missing' }),
@@ -497,7 +497,7 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
       auditLog: { create: jest.fn() },
     };
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
       table: {
@@ -543,7 +543,7 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
     // row a POS-typed `9876543210` would (BE-CUS-12); live rows only.
     expect(customer.findFirst).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phoneIndex: blindIndex('+919876543210'),
         status: { in: ['active', 'inactive'] },
       },
@@ -568,7 +568,7 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
     });
     const service = new OnlineOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
@@ -600,7 +600,7 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
 
     expect(count).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
         deletedAt: null,
         status: { notIn: ['cancelled'] },
@@ -621,7 +621,7 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
     });
     const service = new OnlineOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(
             restaurantWith('active', {
               settings: {
@@ -671,7 +671,7 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
     });
     const service = new OnlineOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
@@ -720,7 +720,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
           findUnique: jest.fn().mockResolvedValue({
             id: 'o-1',
             orderNumber: 'ORD-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             status: 'active',
             paymentStatus: 'partial',
             balanceDue: 120.5,
@@ -729,7 +729,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
             customerInfo: { name: 'Asha', phone: '+919876543210' },
           }),
         },
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         $transaction: locked.$transaction,
@@ -787,7 +787,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
   const pendingOrder = {
     id: 'o-1',
     orderNumber: 'ORD-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'pending_approval',
     paymentStatus: 'pending',
     balanceDue: 2000,
@@ -804,7 +804,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
     const razorpay = { createOrderForBusiness: jest.fn() };
     const online = onlineService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: { findFirst: jest.fn().mockResolvedValue(pendingOrder) },
@@ -829,7 +829,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
     const qr = new CustomerOrderService(
       {
         order: { findUnique: jest.fn().mockResolvedValue(pendingOrder) },
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         $transaction: cancelledUnderLock().$transaction,
@@ -856,7 +856,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
     const stripe = { createPaymentIntentForBusiness: jest.fn() };
     const online = onlineService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: { findFirst: jest.fn().mockResolvedValue(pendingOrder) },
@@ -877,7 +877,7 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
     id: 'o-1',
     orderNumber: 'ORD-1',
     dailyNumber: 12,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'pending_approval',
     paymentStatus: 'pending',
     balanceDue: 120,
@@ -888,7 +888,7 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
     const generatePaymentQr = jest.fn().mockResolvedValue({ dataUrl: 'x' });
     const service = new CustomerOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: {
@@ -912,7 +912,7 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
 
   it('a token from another business is a 404', async () => {
     const { service, generatePaymentQr } = qrFor(
-      order({ restaurantId: 'r-2' }),
+      order({ businessId: 'r-2' }),
     );
     await expect(
       service.generatePublicPaymentQr('cafe', 120, undefined, 'tok'),
@@ -943,7 +943,7 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
           findUnique: jest.fn().mockResolvedValue({
             id: 'o-1',
             orderNumber: 'ORD-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             status: 'serving',
             updatedAt: new Date('2026-10-11T08:00:00Z'),
             paymentStatus: 'paid',
@@ -955,7 +955,7 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
             items: [],
           }),
         },
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue({
             name: 'Cafe',
             slug: 'cafe',
@@ -1001,7 +1001,7 @@ describe('Q3: the tracker cancel wrapper', () => {
   const order = (overrides: Record<string, unknown> = {}) => ({
     id: 'o-1',
     orderNumber: 'ORD-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'pending_approval',
     paymentStatus: 'pending',
     balanceDue: 210,
@@ -1015,7 +1015,7 @@ describe('Q3: the tracker cancel wrapper', () => {
     const cancelByCustomer = jest.fn().mockResolvedValue(undefined);
     const service = new CustomerOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest
             .fn()
             .mockResolvedValue({ status, name: 'Cafe', slug: 'cafe' }),
@@ -1099,7 +1099,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
     };
     const service = new OnlineOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
         menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
@@ -1154,7 +1154,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
     };
     const service = new CustomerOrderService(
       {
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
         table: {
@@ -1200,7 +1200,7 @@ describe('guest routes resolve the tracking token on its unique column', () => {
   const row = (overrides: Record<string, unknown> = {}) => ({
     id: 'o-1',
     orderNumber: 'ORD-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'pending_approval',
     paymentStatus: 'pending',
     orderType: 'dine_in',
@@ -1223,7 +1223,7 @@ describe('guest routes resolve the tracking token on its unique column', () => {
     const service = new CustomerOrderService(
       {
         order,
-        restaurant: {
+        business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         payment: { findFirst: jest.fn().mockResolvedValue(null) },

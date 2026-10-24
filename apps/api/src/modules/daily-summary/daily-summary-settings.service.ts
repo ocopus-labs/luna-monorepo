@@ -48,11 +48,11 @@ export class DailySummarySettingsService {
   ) {}
 
   async get(
-    restaurantId: string,
+    businessId: string,
     actor: Pick<DailySummaryActor, 'role' | 'tier'>,
   ): Promise<DailySummarySettingsResponseDto> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true, timezone: true, enabledFeatures: true },
     });
     return this.view(
@@ -65,13 +65,13 @@ export class DailySummarySettingsService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     dto: UpdateDailySummarySettingsDto,
     actor: DailySummaryActor,
   ): Promise<DailySummarySettingsResponseDto> {
     const { next, version, timeZone, enabledFeatures } =
       await this.prisma.$transaction(async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'notifications', dto.expectedVersion);
         const current = dailySummarySettingsOf(settings);
         const next: DailySummarySettings = {
@@ -96,8 +96,8 @@ export class DailySummarySettingsService {
         const saved = bumpSettingsVersions({ ...settings, notifications }, [
           'notifications',
         ]);
-        const row = await tx.restaurant.update({
-          where: { id: restaurantId },
+        const row = await tx.business.update({
+          where: { id: businessId },
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
           data: { settings: saved as object },
           select: { timezone: true, enabledFeatures: true },
@@ -110,7 +110,7 @@ export class DailySummarySettingsService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'notifications.daily_summary_updated',
             resource: 'daily_summary_settings',
@@ -130,7 +130,7 @@ export class DailySummarySettingsService {
     // After commit: other devices reload (BE-READ-03).
     emitSettingsChanged(
       this.eventEmitter,
-      restaurantId,
+      businessId,
       { versions: { notifications: version } },
       ['notifications'],
     );

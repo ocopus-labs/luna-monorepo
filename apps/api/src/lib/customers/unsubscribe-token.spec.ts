@@ -22,14 +22,14 @@ describe('unsubscribe token', () => {
 
   it('round-trips business, customer, channel and campaign', () => {
     const t = signUnsubscribeToken({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: K,
     });
     expect(t.startsWith('v1.')).toBe(true);
     expect(verifyUnsubscribeToken(t)).toEqual({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: K,
@@ -38,7 +38,7 @@ describe('unsubscribe token', () => {
 
   it('carries no contact detail', () => {
     const t = signUnsubscribeToken({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: null,
@@ -50,7 +50,7 @@ describe('unsubscribe token', () => {
 
   it('refuses a tampered payload, a tampered signature, another version, junk', () => {
     const t = signUnsubscribeToken({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: K,
@@ -70,7 +70,7 @@ describe('unsubscribe token', () => {
 
   it('a token signed with another key does not verify', () => {
     const t = signUnsubscribeToken({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: K,
@@ -83,7 +83,7 @@ describe('unsubscribe token', () => {
     delete process.env.UNSUBSCRIBE_TOKEN_KEY;
     process.env.BLIND_INDEX_KEY = 'blind-index-key-for-tests-0123456789';
     const t = signUnsubscribeToken({
-      restaurantId: R,
+      businessId: R,
       customerId: C,
       channel: 'email',
       campaignId: K,
@@ -97,7 +97,7 @@ describe('unsubscribe token', () => {
     process.env.NODE_ENV = 'production';
     expect(() =>
       signUnsubscribeToken({
-        restaurantId: R,
+        businessId: R,
         customerId: C,
         channel: 'email',
         campaignId: K,

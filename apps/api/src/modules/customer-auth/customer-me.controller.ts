@@ -1,3 +1,4 @@
+import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
 import {
   Controller,
   Get,
@@ -194,7 +195,8 @@ export class CustomerMeController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ medium: { ttl: 60000, limit: 3 } })
   async exportData(@EndCustomer() ec: { id: string }) {
-    return this.exportService.generateExport(ec.id);
+    // Rows keep `restaurantId` beside `businessId` in the file (FND-1/FND-2).
+    return withLegacyBusinessId(await this.exportService.generateExport(ec.id));
   }
 
   /** GDPR Article 17 — request erasure (30-day grace, then anonymized). */

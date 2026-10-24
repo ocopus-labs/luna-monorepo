@@ -7,7 +7,7 @@ import { TenantContext } from './tenant-context';
  */
 const extractScope = (opts: {
   enforce: boolean;
-  restaurantId: string;
+  businessId: string;
   crossTenant?: boolean;
 }) => {
   const handle = makeAllOperationsHandler(opts.enforce);
@@ -19,7 +19,7 @@ const extractScope = (opts: {
     };
     const exec = () =>
       handle({ model, operation, args, query }).then(() => ({ forwardedArgs }));
-    return TenantContext.run({ restaurantId: opts.restaurantId }, () =>
+    return TenantContext.run({ businessId: opts.businessId }, () =>
       opts.crossTenant ? TenantContext.runCrossTenant(exec) : exec(),
     );
   };
@@ -43,7 +43,7 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
     });
 
     it('passes through for a non-tenant model', () => {
-      expect(decideScope('Restaurant', 'findMany', {}, R)).toEqual({
+      expect(decideScope('Business', 'findMany', {}, R)).toEqual({
         kind: 'passthrough',
       });
       expect(decideScope('BusinessUser', 'findFirst', {}, R)).toEqual({
@@ -59,14 +59,14 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
   });
 
   describe('where-scoped reads', () => {
-    it('injects restaurantId into a findMany with no where', () => {
+    it('injects businessId into a findMany with no where', () => {
       expect(decideScope('Order', 'findMany', {}, R)).toEqual({
         kind: 'scoped',
-        args: { where: { restaurantId: R } },
+        args: { where: { businessId: R } },
       });
     });
 
-    it('injects restaurantId alongside an existing filter', () => {
+    it('injects businessId alongside an existing filter', () => {
       const d = decideScope(
         'Payment',
         'findMany',
@@ -75,28 +75,28 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
       );
       expect(d).toEqual({
         kind: 'scoped',
-        args: { where: { status: 'paid', restaurantId: R } },
+        args: { where: { status: 'paid', businessId: R } },
       });
     });
 
-    it('leaves a matching restaurantId in place', () => {
+    it('leaves a matching businessId in place', () => {
       const d = decideScope(
         'Order',
         'findFirst',
-        { where: { restaurantId: R } },
+        { where: { businessId: R } },
         R,
       );
       expect(d).toEqual({
         kind: 'scoped',
-        args: { where: { restaurantId: R } },
+        args: { where: { businessId: R } },
       });
     });
 
-    it('flags a mismatched restaurantId as a violation', () => {
+    it('flags a mismatched businessId as a violation', () => {
       const d = decideScope(
         'Order',
         'findMany',
-        { where: { restaurantId: 'r-other' } },
+        { where: { businessId: 'r-other' } },
         R,
       );
       expect(d.kind).toBe('violation');
@@ -113,32 +113,32 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
         const d = decideScope('InventoryItem', op, {}, R);
         expect(d).toEqual({
           kind: 'scoped',
-          args: { where: { restaurantId: R } },
+          args: { where: { businessId: R } },
         });
       }
     });
   });
 
   describe('create paths', () => {
-    it('injects restaurantId into create data', () => {
+    it('injects businessId into create data', () => {
       const d = decideScope('Order', 'create', { data: { total: 10 } }, R);
       expect(d).toEqual({
         kind: 'scoped',
-        args: { data: { total: 10, restaurantId: R } },
+        args: { data: { total: 10, businessId: R } },
       });
     });
 
-    it('flags a create with a foreign restaurantId', () => {
+    it('flags a create with a foreign businessId', () => {
       const d = decideScope(
         'Order',
         'create',
-        { data: { restaurantId: 'r-other' } },
+        { data: { businessId: 'r-other' } },
         R,
       );
       expect(d.kind).toBe('violation');
     });
 
-    it('injects restaurantId into every createMany row', () => {
+    it('injects businessId into every createMany row', () => {
       const d = decideScope(
         'StockTransaction',
         'createMany',
@@ -149,8 +149,8 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
         kind: 'scoped',
         args: {
           data: [
-            { qty: 1, restaurantId: R },
-            { qty: 2, restaurantId: R },
+            { qty: 1, businessId: R },
+            { qty: 2, businessId: R },
           ],
         },
       });
@@ -160,7 +160,7 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
       const d = decideScope(
         'StockTransaction',
         'createMany',
-        { data: [{ qty: 1 }, { qty: 2, restaurantId: 'r-other' }] },
+        { data: [{ qty: 1 }, { qty: 2, businessId: 'r-other' }] },
         R,
       );
       expect(d.kind).toBe('violation');
@@ -168,17 +168,17 @@ describe('decideScope — tenant query scoping (Bug: cross-tenant leakage)', () 
   });
 
   describe('by-unique-id ops', () => {
-    it('passes through a findUnique (unique where cannot take restaurantId)', () => {
+    it('passes through a findUnique (unique where cannot take businessId)', () => {
       expect(
         decideScope('Order', 'findUnique', { where: { id: 'o-1' } }, R),
       ).toEqual({ kind: 'passthrough' });
     });
 
-    it('still flags an explicit foreign restaurantId on update', () => {
+    it('still flags an explicit foreign businessId on update', () => {
       const d = decideScope(
         'Order',
         'update',
-        { where: { id: 'o-1', restaurantId: 'r-other' }, data: {} },
+        { where: { id: 'o-1', businessId: 'r-other' }, data: {} },
         R,
       );
       expect(d.kind).toBe('violation');
@@ -194,7 +194,7 @@ describe('createTenantExtension — shadow vs enforce', () => {
   const R = 'r-1';
 
   it('shadow mode injects nothing and never throws on violation', async () => {
-    const { runOp } = extractScope({ enforce: false, restaurantId: R });
+    const { runOp } = extractScope({ enforce: false, businessId: R });
 
     // scoped decision → original args still forwarded unchanged
     const scoped = await runOp('Order', 'findMany', { where: { status: 'x' } });
@@ -202,33 +202,96 @@ describe('createTenantExtension — shadow vs enforce', () => {
 
     // violation → logged, original args forwarded, no throw
     const viol = await runOp('Order', 'findMany', {
-      where: { restaurantId: 'r-other' },
+      where: { businessId: 'r-other' },
     });
-    expect(viol.forwardedArgs).toEqual({ where: { restaurantId: 'r-other' } });
+    expect(viol.forwardedArgs).toEqual({ where: { businessId: 'r-other' } });
   });
 
   it('enforce mode applies scoped args', async () => {
-    const { runOp } = extractScope({ enforce: true, restaurantId: R });
+    const { runOp } = extractScope({ enforce: true, businessId: R });
     const res = await runOp('Order', 'findMany', { where: { status: 'x' } });
     expect(res.forwardedArgs).toEqual({
-      where: { status: 'x', restaurantId: R },
+      where: { status: 'x', businessId: R },
     });
   });
 
   it('enforce mode blocks a cross-tenant query', async () => {
-    const { runOp } = extractScope({ enforce: true, restaurantId: R });
+    const { runOp } = extractScope({ enforce: true, businessId: R });
     await expect(
-      runOp('Order', 'findMany', { where: { restaurantId: 'r-other' } }),
+      runOp('Order', 'findMany', { where: { businessId: 'r-other' } }),
     ).rejects.toThrow(/Cross-tenant/);
   });
 
   it('never scopes inside a cross-tenant escape hatch', async () => {
     const { runOp } = extractScope({
       enforce: true,
-      restaurantId: R,
+      businessId: R,
       crossTenant: true,
     });
     const res = await runOp('Order', 'findMany', {});
     expect(res.forwardedArgs).toEqual({}); // untouched
+  });
+});
+
+/**
+ * FND-1: the Prisma field is `businessId` now (column `restaurant_id` until
+ * FND-1b). The extension compares and injects by string key, so a missed key
+ * would silently turn the defence in depth off; these pin the new key end to
+ * end through the real handler.
+ */
+describe('tenant extension keys on businessId (FND-1)', () => {
+  const R = 'biz-1';
+  const LEGACY = 'restaurant' + 'Id';
+
+  it('refuses a query whose businessId names another business', async () => {
+    const { runOp } = extractScope({ enforce: true, businessId: R });
+    await expect(
+      runOp('Customer', 'findFirst', { where: { businessId: 'biz-2' } }),
+    ).rejects.toThrow(/Cross-tenant/);
+    await expect(
+      runOp('Payment', 'create', { data: { businessId: 'biz-2' } }),
+    ).rejects.toThrow(/Cross-tenant/);
+    await expect(
+      runOp('Order', 'update', {
+        where: { id: 'o-1', businessId: 'biz-2' },
+        data: {},
+      }),
+    ).rejects.toThrow(/Cross-tenant/);
+  });
+
+  it('injects a missing businessId, and never the old key', async () => {
+    const { runOp } = extractScope({ enforce: true, businessId: R });
+    const read = await runOp('Order', 'findMany', { where: { status: 'x' } });
+    expect(read.forwardedArgs).toEqual({
+      where: { status: 'x', businessId: R },
+    });
+    const made = await runOp('Table', 'createMany', {
+      data: [{ tableNumber: '1' }, { tableNumber: '2' }],
+    });
+    expect(made.forwardedArgs).toEqual({
+      data: [
+        { tableNumber: '1', businessId: R },
+        { tableNumber: '2', businessId: R },
+      ],
+    });
+    const created = await runOp('Expense', 'create', { data: { amount: 1 } });
+    expect(created.forwardedArgs).toEqual({
+      data: { amount: 1, businessId: R },
+    });
+    for (const r of [read, made, created]) {
+      expect(JSON.stringify(r.forwardedArgs)).not.toContain(LEGACY);
+    }
+  });
+
+  it('a stray old-name key is not taken as the tenant key', () => {
+    // An unrenamed caller can't pass a foreign business under the old name and
+    // skip the check: the context's businessId is still injected beside it
+    // (Prisma then rejects the unknown field).
+    expect(
+      decideScope('Order', 'findMany', { where: { [LEGACY]: 'biz-2' } }, R),
+    ).toEqual({
+      kind: 'scoped',
+      args: { where: { [LEGACY]: 'biz-2', businessId: R } },
+    });
   });
 });

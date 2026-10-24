@@ -87,7 +87,7 @@ function setup(
 
   const prisma: any = {
     device: { findFirst: jest.fn(async () => device) },
-    restaurant: { findUnique: jest.fn(async () => business) },
+    business: { findUnique: jest.fn(async () => business) },
     user: {
       findUnique: jest.fn(async ({ where }) => userRow(where.id)),
       findMany: jest.fn(async ({ where }) =>
@@ -99,7 +99,7 @@ function setup(
         const m = members.find(
           (x) =>
             x.userId === where.userId &&
-            where.restaurantId === BIZ &&
+            where.businessId === BIZ &&
             (x.status ?? 'active') === 'active',
         );
         return m
@@ -110,7 +110,7 @@ function setup(
         members
           .filter(
             (x) =>
-              where.restaurantId === BIZ &&
+              where.businessId === BIZ &&
               (where.userId.in as string[]).includes(x.userId) &&
               (x.status ?? 'active') === 'active',
           )
@@ -135,7 +135,7 @@ function setup(
     },
     devicePinUser: {
       findMany: jest.fn(async ({ where }) =>
-        where.deviceId === DEV && where.restaurantId === BIZ
+        where.deviceId === DEV && where.businessId === BIZ
           ? pins.map((userId) => ({ userId }))
           : [],
       ),
@@ -166,7 +166,7 @@ function setup(
 
 const sharedDevice: RequestDevice = {
   id: DEV,
-  restaurantId: BIZ,
+  businessId: BIZ,
   userId: null,
   kind: 'shared',
   mode: 'counter',
@@ -265,7 +265,7 @@ describe('OfflineGrantService.issue', () => {
     expect(prisma.offlineGrant.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         id: res.grantId,
-        restaurantId: BIZ,
+        businessId: BIZ,
         deviceId: DEV,
         issuedTo: 'u-staff',
         kid: 'test-k1',
@@ -275,11 +275,11 @@ describe('OfflineGrantService.issue', () => {
     // Every lookup is scoped to the device's own business.
     expect(prisma.device.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: DEV, restaurantId: BIZ, kind: 'shared' },
+        where: { id: DEV, businessId: BIZ, kind: 'shared' },
       }),
     );
     expect(prisma.devicePinUser.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { deviceId: DEV, restaurantId: BIZ } }),
+      expect.objectContaining({ where: { deviceId: DEV, businessId: BIZ } }),
     );
   });
 
@@ -360,11 +360,11 @@ describe('OfflineGrantService.issue', () => {
       NOW,
     );
     expect((await decode(service, res.grant)).deviceCode).toBe('E');
-    expect(prisma.device.findMany.mock.calls[0][0].where.restaurantId).toBe(
+    expect(prisma.device.findMany.mock.calls[0][0].where.businessId).toBe(
       BIZ,
     );
     expect(prisma.device.updateMany).toHaveBeenCalledWith({
-      where: { id: DEV, restaurantId: BIZ, seriesCode: null },
+      where: { id: DEV, businessId: BIZ, seriesCode: null },
       data: { seriesCode: 'E' },
     });
 
@@ -473,7 +473,7 @@ describe('OfflineGrantService.issue', () => {
     const { service, prisma } = setup();
     const personal: RequestDevice = {
       id: DEV,
-      restaurantId: null,
+      businessId: null,
       userId: 'u-owner',
       kind: 'personal',
       mode: null,
@@ -649,7 +649,7 @@ describe('OfflineGrantService.issue', () => {
 describe('OfflineGrantService.issue on a personal device (OFF-04b)', () => {
   const personalOf = (userId: string): RequestDevice => ({
     id: DEV,
-    restaurantId: null,
+    businessId: null,
     userId,
     kind: 'personal',
     mode: null,
@@ -695,7 +695,7 @@ describe('OfflineGrantService.issue on a personal device (OFF-04b)', () => {
       expect(prisma.offlineGrant.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           id: res.grantId,
-          restaurantId: BIZ,
+          businessId: BIZ,
           deviceId: DEV,
           issuedTo: userId,
         }),
@@ -875,12 +875,12 @@ describe('OfflineGrantService device PINs', () => {
     expect(call.create).toEqual({
       deviceId: DEV,
       userId: 'u-staff',
-      restaurantId: BIZ,
+      businessId: BIZ,
       setAt: NOW,
     });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         userId: 'u-staff',
         action: 'device.pin_registered',
         resourceId: DEV,
@@ -893,7 +893,7 @@ describe('OfflineGrantService device PINs', () => {
     const personal: RequestDevice = {
       ...sharedDevice,
       kind: 'personal',
-      restaurantId: null,
+      businessId: null,
     };
     await expect(
       setup().service.registerPin(DEV, personal, sessionOf('u-staff')),
@@ -942,7 +942,7 @@ describe('OfflineGrantService device PINs', () => {
       removed: true,
     });
     expect(prisma.devicePinUser.deleteMany).toHaveBeenCalledWith({
-      where: { deviceId: DEV, userId: 'u-staff', restaurantId: BIZ },
+      where: { deviceId: DEV, userId: 'u-staff', businessId: BIZ },
     });
     expect(
       await service.removePin(DEV, sharedDevice, sessionOf('u-staff')),

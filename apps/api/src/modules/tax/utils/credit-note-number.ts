@@ -63,7 +63,7 @@ export function creditNoteDue(req: {
  * caller stores the result on the refund row.
  */
 export async function assignCreditNoteNumberInTx(
-  tx: Pick<Prisma.TransactionClient, '$queryRawUnsafe' | 'restaurant'>,
+  tx: Pick<Prisma.TransactionClient, '$queryRawUnsafe' | 'business'>,
   businessId: string,
   req: CreditNoteRequest,
 ): Promise<IssuedGstNote | null> {
@@ -72,12 +72,12 @@ export async function assignCreditNoteNumberInTx(
 }
 
 async function issueGstNoteNumberInTx(
-  tx: Pick<Prisma.TransactionClient, '$queryRawUnsafe' | 'restaurant'>,
+  tx: Pick<Prisma.TransactionClient, '$queryRawUnsafe' | 'business'>,
   businessId: string,
   kind: GstNoteKind,
   at: Date,
 ): Promise<IssuedGstNote | null> {
-  const restaurant = await tx.restaurant.findUnique({
+  const restaurant = await tx.business.findUnique({
     where: { id: businessId },
     select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });

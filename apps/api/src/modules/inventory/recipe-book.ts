@@ -9,7 +9,7 @@ import {
 
 /**
  * Loading recipes for the consumption walk, costing and availability. Always
- * tenant-scoped: every query filters `restaurantId`, and the composite FKs
+ * tenant-scoped: every query filters `businessId`, and the composite FKs
  * mean a recipe line can only name this tenant's ingredient anyway.
  */
 
@@ -71,14 +71,14 @@ export function toRecipeInput(r: LoadedRecipe): RecipeInput {
  */
 export async function loadCatalogRecipes(
   db: Db,
-  restaurantId: string,
+  businessId: string,
   scope: {
     menuItemIds: readonly string[];
     optionIds: readonly string[];
   } | null,
 ): Promise<LoadedRecipe[]> {
   const where: Prisma.RecipeWhereInput = {
-    restaurantId,
+    businessId,
     ownerType: { in: ['catalog_item', 'catalog_option'] },
   };
   if (scope) {

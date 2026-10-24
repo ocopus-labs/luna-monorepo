@@ -82,14 +82,14 @@ const makeMocks = (
 ) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn().mockResolvedValue({}),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: { findUnique: jest.fn(), update: jest.fn() },
+    business: { findUnique: jest.fn(), update: jest.fn() },
     auditLog: { create: jest.fn() },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
   };
@@ -117,15 +117,15 @@ const makeMocks = (
 type Mocks = ReturnType<typeof makeMocks>;
 
 const expectNothingWritten = (m: Mocks) => {
-  expect(m.tx.restaurant.update).not.toHaveBeenCalled();
+  expect(m.tx.business.update).not.toHaveBeenCalled();
   expect(m.tx.auditLog.create).not.toHaveBeenCalled();
-  expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+  expect(m.prisma.business.update).not.toHaveBeenCalled();
   expect(m.prisma.auditLog.create).not.toHaveBeenCalled();
 };
 
 const writtenSettings = (m: Mocks) => {
-  expect(m.tx.restaurant.update).toHaveBeenCalledTimes(1);
-  const call = m.tx.restaurant.update.mock.calls[0][0];
+  expect(m.tx.business.update).toHaveBeenCalledTimes(1);
+  const call = m.tx.business.update.mock.calls[0][0];
   expect(call.where).toEqual({ id: 'r-1' });
   return call.data.settings;
 };
@@ -229,7 +229,7 @@ describe('OnlineOrderService.updateOnlineOrderingSettings', () => {
       },
     });
     expect(m.tx.auditLog.create).toHaveBeenCalledTimes(1);
-    expect(m.tx.auditLog.create.mock.calls[0][0].data.restaurantId).toBe('r-1');
+    expect(m.tx.auditLog.create.mock.calls[0][0].data.businessId).toBe('r-1');
     expect(res.version).toBe(3);
     expect(res.enabled).toBe(true);
   });

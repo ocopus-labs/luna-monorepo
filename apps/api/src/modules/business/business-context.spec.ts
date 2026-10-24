@@ -64,11 +64,11 @@ function makeWorld(opts: {
   const directRows = opts.direct.map((d, i) => ({
     id: `bu-${i}`,
     userId: 'u-1',
-    restaurantId: d.business.id,
+    businessId: d.business.id,
     role: d.role,
     permissions: d.permissions ?? [],
     status: d.status ?? 'active',
-    restaurant: d.business,
+    business: d.business,
   }));
 
   const prisma = {
@@ -88,7 +88,7 @@ function makeWorld(opts: {
         }: {
           where: {
             userId?: string;
-            restaurantId: string;
+            businessId: string;
             status?: string | { not: string };
             role?: string;
           };
@@ -96,7 +96,7 @@ function makeWorld(opts: {
           if (!where.userId) return Promise.resolve(null); // owner lookup
           const row = directRows.find(
             (r) =>
-              r.restaurantId === where.restaurantId &&
+              r.businessId === where.businessId &&
               (typeof where.status === 'string'
                 ? r.status === where.status
                 : where.status
@@ -107,7 +107,7 @@ function makeWorld(opts: {
         },
       ),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(
         ({ where }: { where: { id?: string; slug?: string } }) =>
           Promise.resolve(
@@ -419,7 +419,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       const { controller, capabilities } = makeWorld({
         direct: [{ business: biz('a'), role: 'restaurant_owner' }],
       });
-      const req = { ocopusDevice: { kind: 'shared', restaurantId: 'b' } };
+      const req = { ocopusDevice: { kind: 'shared', businessId: 'b' } };
       const res = await controller.getContext(
         'a-slug',
         session(),

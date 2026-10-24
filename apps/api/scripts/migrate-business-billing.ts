@@ -110,12 +110,12 @@ async function main() {
       take: limit,
     });
     bump('migrated_dodo_rows', migrated.length);
-    bump('needs_a_business', migrated.filter((r) => !r.restaurantId).length);
+    bump('needs_a_business', migrated.filter((r) => !r.businessId).length);
 
     // 1. Dodo metadata
     if (run('patch')) {
       for (const row of migrated) {
-        if (!row.restaurantId) continue;
+        if (!row.businessId) continue;
         if (meta(row).migratedPrimary === true) {
           bump('patch_already_done');
           continue;
@@ -124,7 +124,7 @@ async function main() {
         if (!apply) continue;
         try {
           await dodo.updateMetadata(row.dodoSubscriptionId!, {
-            restaurant_id: row.restaurantId,
+            restaurant_id: row.businessId,
             billing_user_id: row.billingUserId,
             plan_slug: row.plan.slug,
             env,
@@ -176,7 +176,7 @@ async function main() {
           });
           if (!hasEvent) {
             await recordMrr(prisma, {
-              restaurantId: updated.restaurantId,
+              businessId: updated.businessId,
               subscriptionId: updated.id,
               after: mrrOfRow(updated),
               currency: updated.currency,
@@ -194,7 +194,7 @@ async function main() {
 
     // 3. Grace for features over the business's tier
     if (run('grace')) {
-      const businesses = await prisma.restaurant.findMany({
+      const businesses = await prisma.business.findMany({
         where: { status: { not: 'deleted' } },
         select: {
           id: true,
@@ -214,7 +214,7 @@ async function main() {
         }
         bump('grace_pending');
         if (!apply) continue;
-        await prisma.restaurant.update({
+        await prisma.business.update({
           where: { id: biz.id },
           data: {
             featureGraceExpiresAt: new Date(
@@ -229,7 +229,7 @@ async function main() {
     // 4. Migration notices, once per payer
     if (run('notices')) {
       const payers = new Set(
-        migrated.filter((r) => r.restaurantId).map((r) => r.billingUserId),
+        migrated.filter((r) => r.businessId).map((r) => r.billingUserId),
       );
       for (const userId of payers) {
         const sent = await prisma.noticeDelivery.findUnique({

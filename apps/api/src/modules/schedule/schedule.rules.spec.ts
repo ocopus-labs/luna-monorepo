@@ -54,14 +54,14 @@ const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 
 interface Member {
   id: string;
-  restaurantId: string;
+  businessId: string;
   status: string;
   userId: string;
 }
 
 interface Shift {
   id: string;
-  restaurantId: string;
+  businessId: string;
   businessUserId: string;
   templateId: string | null;
   date: Date;
@@ -74,7 +74,7 @@ interface Shift {
 
 interface Leave {
   id: string;
-  restaurantId: string;
+  businessId: string;
   businessUserId: string;
   status: string;
   startDate: Date;
@@ -82,11 +82,11 @@ interface Leave {
 }
 
 const MEMBERS: Member[] = [
-  { id: 'bu-1', restaurantId: REST, status: 'active', userId: 'u-1' },
-  { id: 'bu-mgr', restaurantId: REST, status: 'active', userId: 'u-mgr' },
-  { id: 'bu-susp', restaurantId: REST, status: 'suspended', userId: 'u-s' },
+  { id: 'bu-1', businessId: REST, status: 'active', userId: 'u-1' },
+  { id: 'bu-mgr', businessId: REST, status: 'active', userId: 'u-mgr' },
+  { id: 'bu-susp', businessId: REST, status: 'suspended', userId: 'u-s' },
   // A member of another business.
-  { id: 'bu-B', restaurantId: 'rest-B', status: 'active', userId: 'u-B' },
+  { id: 'bu-B', businessId: 'rest-B', status: 'active', userId: 'u-B' },
 ];
 
 const memberView = (id: string) => ({
@@ -259,7 +259,7 @@ function makeService(
 
 const shiftRow = (over: Partial<Shift> = {}): Shift => ({
   id: 's-1',
-  restaurantId: REST,
+  businessId: REST,
   businessUserId: 'bu-1',
   templateId: null,
   date: day('2026-08-11'),
@@ -305,7 +305,7 @@ describe('BE-TEAM-19: the rostered member must belong to this business', () => {
     // The lookup is tenant-scoped, not by id alone.
     expect(prisma.businessUser.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'bu-B', restaurantId: REST, status: 'active' },
+        where: { id: 'bu-B', businessId: REST, status: 'active' },
       }),
     );
   });
@@ -501,7 +501,7 @@ describe('BE-TEAM-23: edit and cancel', () => {
     });
     expect(prisma.shift.updateMany.mock.calls[0][0].where).toEqual({
       id: 's-1',
-      restaurantId: REST,
+      businessId: REST,
     });
   });
 
@@ -517,7 +517,7 @@ describe('BE-TEAM-23: edit and cancel', () => {
 
   it("can't cancel another business's shift", async () => {
     const { service } = makeService({
-      shifts: [shiftRow({ restaurantId: 'rest-B' })],
+      shifts: [shiftRow({ businessId: 'rest-B' })],
     });
     expect((await codeOf(service.cancelShift(REST, 's-1', 'u'))).status).toBe(
       404,
@@ -537,7 +537,7 @@ describe('BE-TEAM-23: edit and cancel', () => {
     expect(unlinkedShifts).toBe(1);
     expect(shifts[0].templateId).toBeNull();
     expect(prisma.shiftTemplate.deleteMany).toHaveBeenCalledWith({
-      where: { id: 't-1', restaurantId: REST },
+      where: { id: 't-1', businessId: REST },
     });
   });
 
@@ -546,7 +546,7 @@ describe('BE-TEAM-23: edit and cancel', () => {
     await service.getRoster(REST, day('2026-08-10'), day('2026-08-16'));
     const args = prisma.shift.findMany.mock.calls[0][0];
     expect(args.where).toMatchObject({
-      restaurantId: REST,
+      businessId: REST,
       status: { not: 'cancelled' },
     });
     expect(
@@ -557,7 +557,7 @@ describe('BE-TEAM-23: edit and cancel', () => {
   it("staff see notes on their own shifts only; managers see everyone's", async () => {
     const mk = (id: string, businessUserId: string): Shift => ({
       id,
-      restaurantId: REST,
+      businessId: REST,
       businessUserId,
       templateId: null,
       date: day('2026-08-11'),
@@ -621,7 +621,7 @@ describe('BE-TEAM-24: ranges', () => {
 describe('BE-TEAM-25: leave', () => {
   const pending = (over: Partial<Leave> = {}): Leave => ({
     id: 'lr-1',
-    restaurantId: REST,
+    businessId: REST,
     businessUserId: 'bu-mgr',
     status: 'pending',
     startDate: day('2026-08-10'),
@@ -650,7 +650,7 @@ describe('BE-TEAM-25: leave', () => {
     expect(approved.status).toBe('approved');
     expect(prisma.leaveRequest.updateMany.mock.calls[0][0].where).toEqual({
       id: 'lr-1',
-      restaurantId: REST,
+      businessId: REST,
       status: 'pending',
     });
     const { status, body } = await codeOf(
@@ -664,7 +664,7 @@ describe('BE-TEAM-25: leave', () => {
 
   it("is a 404 for another business's request", async () => {
     const { service } = makeService({
-      leaves: [pending({ restaurantId: 'rest-B' })],
+      leaves: [pending({ businessId: 'rest-B' })],
     });
     expect(
       (await codeOf(service.approveLeaveRequest('lr-1', REST, 'u-x'))).status,
@@ -678,7 +678,7 @@ describe('BE-TEAM-25: leave', () => {
       endDate: day('2026-08-16'),
     });
     expect(prisma.leaveRequest.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: REST,
+      businessId: REST,
       startDate: { lte: day('2026-08-16') },
       endDate: { gte: day('2026-08-10') },
     });

@@ -20,6 +20,7 @@ import {
 // Direct path: route specs mock the 'src/lib/common' barrel.
 import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-business.decorator';
 import { GuestContactInterceptor } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import type { Request, Response } from 'express';
 import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
@@ -129,6 +130,8 @@ const OFFLINE_REVIEW_ROLES: ReadonlySet<string> = new Set([
 @Controller('business/:businessId/orders')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class OrderController {
   constructor(
     private readonly orderService: OrderService,
@@ -160,7 +163,7 @@ export class OrderController {
         userAgent: req.headers['user-agent'],
         actorRole: req.businessUser?.role,
         // The plan limit from the cached access state the guard loaded.
-        quota: req.businessUser?.restaurant?.orderQuota ?? null,
+        quota: req.businessUser?.business?.orderQuota ?? null,
       },
     );
   }
@@ -260,7 +263,7 @@ export class OrderController {
     @Req() req: any,
   ): Promise<OrderCountsResponseDto> {
     // The same gate as GET …/sync/reviews: MANAGER+ and the `pos` feature.
-    const features: unknown = req?.businessUser?.restaurant?.enabledFeatures;
+    const features: unknown = req?.businessUser?.business?.enabledFeatures;
     return this.orderService.getOrderCounts(businessId, {
       offlineReview:
         OFFLINE_REVIEW_ROLES.has(actorOf(req).role ?? '') &&
@@ -430,7 +433,7 @@ export class OrderController {
     ]);
     const csv = generateCsv(headers, csvRows);
     await this.orderService.recordSalesExport({
-      restaurantId: businessId,
+      businessId,
       userId: session.user.id,
       kind: 'sales',
       from: range.from,

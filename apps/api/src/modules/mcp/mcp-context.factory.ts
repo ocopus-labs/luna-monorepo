@@ -169,7 +169,7 @@ export class McpContextFactory {
     const { context } = args;
     const row = await this.prisma.auditLog.create({
       data: {
-        restaurantId: context.businessId,
+        businessId: context.businessId,
         userId: context.userId,
         action: 'assistant.tool_intent',
         resource: 'agent_tool',
@@ -210,7 +210,7 @@ export class McpContextFactory {
       const intent = await this.prisma.auditLog.findUnique({
         where: { id: auditLogId },
         select: {
-          restaurantId: true,
+          businessId: true,
           userId: true,
           action: true,
           resource: true,
@@ -226,7 +226,7 @@ export class McpContextFactory {
 
       await this.prisma.auditLog.create({
         data: {
-          restaurantId: intent.restaurantId,
+          businessId: intent.businessId,
           userId: intent.userId,
           action: `${intent.action}.outcome`,
           resource: intent.resource,
@@ -269,7 +269,7 @@ export class McpContextFactory {
         : [];
     const row = await this.prisma.auditLog.create({
       data: {
-        restaurantId: input.businessId,
+        businessId: input.businessId,
         userId: input.userId,
         action: 'mcp.tool_call',
         resource: 'mcp_tool',
@@ -330,7 +330,7 @@ export class McpContextFactory {
         try {
           await this.prisma.auditLog.create({
             data: {
-              restaurantId: input.businessId,
+              businessId: input.businessId,
               userId: input.userId,
               action,
               resource,

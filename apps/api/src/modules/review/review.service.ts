@@ -36,8 +36,8 @@ export class ReviewService {
   ) {}
 
   /** The business's cached access state for the `reviews` plan gate (pricing v3 §3.4). */
-  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
-    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
   /** Resolve a public slug to a restaurant id (customer/public routes). */
@@ -46,14 +46,14 @@ export class ReviewService {
    * and dish ratings (`storefront.reviews`), like the visit list and the
    * menu's "liked %".
    */
-  async dishReviewsPublic(restaurantId: string): Promise<boolean> {
+  async dishReviewsPublic(businessId: string): Promise<boolean> {
     // Pricing v3 §3.4: no public reviews without `reviews` (plan + toggle).
     if (
-      !businessFeatureGranted(await this.featureAccess(restaurantId), 'reviews')
+      !businessFeatureGranted(await this.featureAccess(businessId), 'reviews')
     )
       return false;
-    const r = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const r = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true },
     });
     const settings = (r?.settings ?? {}) as { storefront?: unknown };
@@ -61,8 +61,8 @@ export class ReviewService {
     return reviews.public && reviews.dishReviews;
   }
 
-  async getRestaurantIdBySlug(slug: string): Promise<string> {
-    const r = await this.prisma.restaurant.findUnique({
+  async getBusinessIdBySlug(slug: string): Promise<string> {
+    const r = await this.prisma.business.findUnique({
       where: { slug },
       select: { id: true, status: true },
     });
@@ -80,17 +80,17 @@ export class ReviewService {
    * (restaurant, item, customer); a repeat submit edits the existing one.
    */
   async submitReview(
-    restaurantId: string,
+    businessId: string,
     endCustomerId: string,
     dto: SubmitReviewDto,
   ) {
     // Pricing v3 §3.4: a new review needs `reviews`; guest-safe 404.
     assertBusinessFeatureGranted(
-      await this.featureAccess(restaurantId),
+      await this.featureAccess(businessId),
       'reviews',
     );
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId, status: 'completed' },
+      where: { id: dto.orderId, businessId, status: 'completed' },
       select: {
         id: true,
         items: true,
@@ -115,14 +115,14 @@ export class ReviewService {
 
     return this.prisma.menuItemReview.upsert({
       where: {
-        restaurantId_menuItemId_endCustomerId: {
-          restaurantId,
+        businessId_menuItemId_endCustomerId: {
+          businessId,
           menuItemId: dto.menuItemId,
           endCustomerId,
         },
       },
       create: {
-        restaurantId,
+        businessId,
         menuItemId: dto.menuItemId,
         endCustomerId,
         orderId: dto.orderId,
@@ -140,9 +140,9 @@ export class ReviewService {
   }
 
   /** The signed-in customer's own reviews for a restaurant. */
-  myReviews(restaurantId: string, endCustomerId: string) {
+  myReviews(businessId: string, endCustomerId: string) {
     return this.prisma.menuItemReview.findMany({
-      where: { restaurantId, endCustomerId },
+      where: { businessId, endCustomerId },
       orderBy: { updatedAt: 'desc' },
     });
   }
@@ -150,11 +150,11 @@ export class ReviewService {
   // ==================== Public ====================
 
   /** Reviews + aggregate for a single item (item detail page). */
-  async listItemReviews(restaurantId: string, menuItemId: string, limit = 20) {
+  async listItemReviews(businessId: string, menuItemId: string, limit = 20) {
     const [rows, aggregate] = await Promise.all([
       this.prisma.menuItemReview.findMany({
         where: {
-          restaurantId,
+          businessId,
           menuItemId,
           comment: { not: null },
           hiddenAt: null,
@@ -168,7 +168,7 @@ export class ReviewService {
           createdAt: true,
         },
       }),
-      this.getAggregate(restaurantId, menuItemId),
+      this.getAggregate(businessId, menuItemId),
     ]);
 
     return {
@@ -189,11 +189,11 @@ export class ReviewService {
 
   /** avg + count for one item. */
   async getAggregate(
-    restaurantId: string,
+    businessId: string,
     menuItemId: string,
   ): Promise<RatingAggregate> {
     const g = await this.prisma.menuItemReview.aggregate({
-      where: { restaurantId, menuItemId, hiddenAt: null },
+      where: { businessId, menuItemId, hiddenAt: null },
       _avg: { rating: true },
       _count: { rating: true },
     });
@@ -205,11 +205,11 @@ export class ReviewService {
 
   /** avg + count for every rated item in a restaurant, keyed by menuItemId. */
   async getAggregates(
-    restaurantId: string,
+    businessId: string,
   ): Promise<Record<string, RatingAggregate>> {
     const rows = await this.prisma.menuItemReview.groupBy({
       by: ['menuItemId'],
-      where: { restaurantId, hiddenAt: null },
+      where: { businessId, hiddenAt: null },
       _avg: { rating: true },
       _count: { rating: true },
     });
@@ -226,7 +226,7 @@ export class ReviewService {
   // ==================== Admin ====================
 
   async adminList(
-    restaurantId: string,
+    businessId: string,
     opts: {
       skip?: number;
       take?: number;
@@ -237,7 +237,7 @@ export class ReviewService {
     const skip = Math.max(opts.skip ?? 0, 0);
     const take = Math.min(Math.max(opts.take ?? 50, 1), 100);
     const where: Prisma.MenuItemReviewWhereInput = {
-      restaurantId,
+      businessId,
       ...(opts.rating ? { rating: opts.rating } : {}),
       ...(opts.hidden === 'only' && { hiddenAt: { not: null } }),
       ...(opts.hidden === 'exclude' && { hiddenAt: null }),
@@ -261,7 +261,7 @@ export class ReviewService {
         },
       }),
       this.prisma.menuItemReview.count({ where }),
-      this.menuItemNames(restaurantId),
+      this.menuItemNames(businessId),
     ]);
 
     return {
@@ -282,10 +282,10 @@ export class ReviewService {
   }
 
   private async menuItemNames(
-    restaurantId: string,
+    businessId: string,
   ): Promise<Record<string, string>> {
     const menu = await this.prisma.menuItem.findFirst({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });

@@ -219,7 +219,8 @@ describe('CustomerMeController', () => {
       exportService.generateExport.mockResolvedValue(pkg);
       const result = await controller.exportData({ id: 'ec-1' });
       expect(exportService.generateExport).toHaveBeenCalledWith('ec-1');
-      expect(result).toBe(pkg);
+      // a copy: rows gain the old key beside businessId (FND-1)
+      expect(result).toEqual(pkg);
     });
   });
 

@@ -26,7 +26,7 @@ function keys() {
 function deviceRow(over: Record<string, unknown> = {}) {
   return {
     id: 'dev-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -69,7 +69,7 @@ function setup() {
       findFirst: jest.fn(),
       update: jest.fn(),
     },
-    restaurant: { findUnique: jest.fn() },
+    business: { findUnique: jest.fn() },
     session: {
       deleteMany: jest.fn(async () => ({ count: 2 })),
       findMany: jest.fn(async () => []),
@@ -112,7 +112,7 @@ describe('pairing codes', () => {
     expect(data.codeHash).toBe(hashPairingCode(out.code.replace('-', '')));
     expect(JSON.stringify(data)).not.toContain(out.code.replace('-', ''));
     expect(data).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       createdBy: 'mgr',
       mode: 'kitchen',
     });
@@ -122,7 +122,7 @@ describe('pairing codes', () => {
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          restaurantId: BIZ,
+          businessId: BIZ,
           action: 'device.pairing_code_created',
         }),
       }),
@@ -141,7 +141,7 @@ describe('pairing codes', () => {
       response: { code: 'PAIRING_CODE_LIMIT' },
     });
     expect(prisma.devicePairingCode.count).toHaveBeenCalledWith({
-      where: expect.objectContaining({ restaurantId: BIZ, usedAt: null }),
+      where: expect.objectContaining({ businessId: BIZ, usedAt: null }),
     });
   });
 
@@ -195,12 +195,12 @@ describe('register', () => {
   function withCode(prisma: ReturnType<typeof setup>['prisma']) {
     prisma.devicePairingCode.findUnique.mockResolvedValue({
       id: 'code-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       createdBy: 'mgr',
       mode: 'captain',
       name: null,
     });
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       id: BIZ,
       name: 'Cafe',
       slug: 'cafe',
@@ -223,7 +223,7 @@ describe('register', () => {
     });
     expect(prisma.device.create.mock.calls[0][0].data).toMatchObject({
       kind: 'shared',
-      restaurantId: BIZ,
+      businessId: BIZ,
       mode: 'captain',
       name: 'Waiter phone',
       registeredBy: 'mgr',
@@ -239,7 +239,7 @@ describe('register', () => {
         data: expect.objectContaining({
           action: 'device.paired',
           userId: 'mgr',
-          restaurantId: BIZ,
+          businessId: BIZ,
         }),
       }),
     );
@@ -293,7 +293,7 @@ describe('register', () => {
   it('refuses a suspended business', async () => {
     const { prisma, service } = setup();
     withCode(prisma);
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       id: BIZ,
       name: 'x',
       slug: 'x',
@@ -315,7 +315,7 @@ describe('management is tenant scoped', () => {
     await service.list(BIZ, NOW);
     expect(prisma.device.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: BIZ, kind: 'shared' }),
+        where: expect.objectContaining({ businessId: BIZ, kind: 'shared' }),
       }),
     );
   });
@@ -325,10 +325,10 @@ describe('management is tenant scoped', () => {
     prisma.device.findFirst.mockResolvedValue(deviceRow());
     await service.update(BIZ, 'dev-1', 'mgr', { name: 'Front counter' });
     expect(prisma.device.findFirst).toHaveBeenCalledWith({
-      where: { id: 'dev-1', restaurantId: BIZ, kind: 'shared' },
+      where: { id: 'dev-1', businessId: BIZ, kind: 'shared' },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'device.renamed',
       resourceId: 'dev-1',
       details: {
@@ -372,7 +372,7 @@ describe('revoke', () => {
       where: { deviceId: 'dev-1' },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'device.revoked',
       details: { wipe: true, sessionsEnded: 2 },
     });
@@ -409,7 +409,7 @@ describe('personal devices', () => {
     prisma.device.findFirst.mockResolvedValue(
       deviceRow({
         kind: 'personal',
-        restaurantId: null,
+        businessId: null,
         userId: 'u1',
         mode: null,
       }),
@@ -435,7 +435,7 @@ describe('personal devices', () => {
 describe('a shared device setting its own mode (NAT-04)', () => {
   const self = {
     id: 'dev-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared' as const,
     mode: 'counter',
@@ -448,7 +448,7 @@ describe('a shared device setting its own mode (NAT-04)', () => {
     expect(prisma.device.findFirst).toHaveBeenCalledWith({
       where: {
         id: 'dev-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'shared',
         revokedAt: null,
       },
@@ -456,7 +456,7 @@ describe('a shared device setting its own mode (NAT-04)', () => {
     expect(prisma.device.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'dev-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'shared',
         revokedAt: null,
       },
@@ -464,7 +464,7 @@ describe('a shared device setting its own mode (NAT-04)', () => {
     });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         userId: null,
         action: 'device.mode_changed',
         resourceId: 'dev-1',
@@ -495,7 +495,7 @@ describe('a shared device setting its own mode (NAT-04)', () => {
     const { prisma, service } = setup();
     await expect(
       service.setOwnMode(
-        { ...self, kind: 'personal', restaurantId: null, userId: 'u1' },
+        { ...self, kind: 'personal', businessId: null, userId: 'u1' },
         'captain',
         {},
         NOW,
@@ -527,7 +527,7 @@ describe('heartbeat (OFF-06: unsent outbox count)', () => {
     const now = new Date('2026-10-16T04:30:00Z');
     const device = {
       id: 'dev-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       kind: 'shared',
     } as never;
     await service.heartbeat(device, '1.4.0', 3, now);

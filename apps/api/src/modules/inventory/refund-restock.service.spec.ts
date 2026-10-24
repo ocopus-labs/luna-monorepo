@@ -22,7 +22,7 @@ const snapshot = (parts: Array<[string, string]>) => ({
 
 const order = {
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   items: [
     // 3 bottles of water, 1 pc each.
@@ -66,7 +66,7 @@ const order = {
 
 const pc = (id: string, over: Record<string, unknown> = {}) => ({
   id,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   name: id[0].toUpperCase() + id.slice(1),
   baseUnit: 'pc',
   displayUnit: 'piece',
@@ -82,7 +82,7 @@ const row = (
   qtyBase: string,
   unitCostBase: string,
 ) => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   inventoryItemId,
   kind,
   qtyBase,
@@ -195,7 +195,7 @@ describe('RefundRestockService.post', () => {
     const changes = await t.post([{ orderLineId: 'l-water', qty: 2 }]);
     expect(t.restocks()).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         kind: 'return_restock',
         qtyBase: '2.000',
@@ -477,7 +477,7 @@ describe('lenient post (a gateway refund completing)', () => {
     const audits = t.skippedAudits();
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-m',
       resource: 'refund',
       resourceId: 'ref-1',

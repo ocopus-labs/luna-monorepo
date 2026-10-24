@@ -94,7 +94,7 @@ describe('parseFinanceRange (BE-FIN-05)', () => {
 describe('businessFinanceContext', () => {
   const prismaWith = (row: unknown) =>
     ({
-      restaurant: { findUnique: jest.fn().mockResolvedValue(row) },
+      business: { findUnique: jest.fn().mockResolvedValue(row) },
     }) as never;
 
   it('reads the zone and currency', async () => {

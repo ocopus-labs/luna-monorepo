@@ -38,7 +38,7 @@ import {
 
 const seedOrder = () => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'paid',
   status: 'completed',
@@ -49,7 +49,7 @@ const seedOrder = () => ({
 
 const payment = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-1',
@@ -401,7 +401,7 @@ describe('gateway refund completing after the restock went stale (real RefundRes
       items: [
         {
           id: 'water',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           baseUnit: 'pc',
           displayUnit: 'piece',
           stockBase: '10',
@@ -487,7 +487,7 @@ describe('gateway refund completing after the restock went stale (real RefundRes
     t.razorpay.createRefundForBusiness.mockImplementation(async () => {
       t.stock.ledger.push({
         id: 'st-rev',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         kind: 'sale_reversal',
         qtyBase: '3',
@@ -539,7 +539,7 @@ describe('gateway refund completing after the restock went stale (real RefundRes
     const t = realSetup();
     t.stock.ledger.push({
       id: 'st-rev',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       inventoryItemId: 'water',
       kind: 'sale_reversal',
       qtyBase: '3',

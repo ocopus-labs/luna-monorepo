@@ -145,7 +145,7 @@ function world(
   const tables: Row[] = [
     {
       id: 't-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableNumber: '4',
       qrToken: null,
       status: 'occupied',
@@ -160,9 +160,9 @@ function world(
   const created: Row[] = [];
   const pickTable = (where: Row) =>
     tables.find((t) =>
-      where.restaurantId_tableNumber
-        ? t.restaurantId === where.restaurantId_tableNumber.restaurantId &&
-          t.tableNumber === where.restaurantId_tableNumber.tableNumber
+      where.businessId_tableNumber
+        ? t.businessId === where.businessId_tableNumber.businessId &&
+          t.tableNumber === where.businessId_tableNumber.tableNumber
         : matches(t, where),
     ) ?? null;
   const tx = {
@@ -177,7 +177,7 @@ function world(
     auditLog: { create: jest.fn() },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         id: 'r-1',
         status: 'active',
@@ -281,7 +281,7 @@ describe('BE-OO-25: the seated-table gate is off by default (2026-10-11)', () =>
   it('the default is off, and a business that never saved it reads off', async () => {
     expect(DEFAULT_ORDERING_SETTINGS.qrRequireSeated).toBe(false);
     const { service, prisma } = world();
-    prisma.restaurant.findUnique.mockResolvedValueOnce({
+    prisma.business.findUnique.mockResolvedValueOnce({
       settings: {},
     } as never);
     const read = await service.getOrderingSettings('r-1');
@@ -337,7 +337,7 @@ describe('BE-OO-25: the seated-table gate is off by default (2026-10-11)', () =>
   it('the caps still apply on an unseated table: TABLE_PENDING_LIMIT, QR_DEVICE_LIMIT, QR_PHONE_LIMIT', async () => {
     const pending = (id: string) => ({
       id,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableId: 't-1',
       orderSource: 'customer_qr',
       status: 'pending_approval',
@@ -384,7 +384,7 @@ describe('BE-OO-25: the seated-table gate is off by default (2026-10-11)', () =>
       table: free,
       blocks: [
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'device',
           valueHash: qrAbuseHash('device', DEVICE.id),
           expiresAt: future,
@@ -434,7 +434,7 @@ describe('BE-OO-25: the seated-table gate, when the owner turns it on', () => {
       orders: [
         {
           id: 'o-pos',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           status: 'active',
           deletedAt: null,
@@ -451,7 +451,7 @@ describe('BE-OO-25: the seated-table gate, when the owner turns it on', () => {
       orders: [
         {
           id: 'o-qr',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           orderSource: 'customer_qr',
           status: 'pending_approval',
@@ -471,7 +471,7 @@ describe('BE-OO-25: the seated-table gate, when the owner turns it on', () => {
       orders: [
         {
           id: 'o-done',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           status: 'completed',
           deletedAt: null,
@@ -683,7 +683,7 @@ describe('BE-OO-26: the optional table PIN', () => {
 describe('BE-OO-27: limits', () => {
   const pending = (id: string) => ({
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableId: 't-1',
     orderSource: 'customer_qr',
     status: 'pending_approval',
@@ -783,7 +783,7 @@ describe('BE-OO-29: blocked devices and phones, paused tables', () => {
     const { service, created } = world({
       blocks: [
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'device',
           valueHash: qrAbuseHash('device', DEVICE.id),
           expiresAt: future,
@@ -806,7 +806,7 @@ describe('BE-OO-29: blocked devices and phones, paused tables', () => {
     const blocked = world({
       blocks: [
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'phone',
           valueHash: qrPhoneHash(phone),
           expiresAt: future,
@@ -825,7 +825,7 @@ describe('BE-OO-29: blocked devices and phones, paused tables', () => {
     const expired = world({
       blocks: [
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'phone',
           valueHash: qrPhoneHash(phone),
           expiresAt: new Date(Date.now() - 1000),
@@ -844,7 +844,7 @@ describe('BE-OO-29: blocked devices and phones, paused tables', () => {
     const { service, created } = world({
       blocks: [
         {
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           kind: 'device',
           valueHash: qrAbuseHash('device', DEVICE.id),
           expiresAt: future,
@@ -888,7 +888,7 @@ describe('BE-OO-28: risk flags (hints, never block)', () => {
       orders: [
         {
           id: 'o-earlier',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           qrDeviceHash: hash,
           status: 'active',
@@ -945,7 +945,7 @@ describe('BE-OO-28: risk flags (hints, never block)', () => {
       orders: [
         {
           id: 'o-rejected',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-9',
           qrDeviceHash: hash,
           status: 'cancelled',
@@ -963,7 +963,7 @@ describe('BE-OO-28: risk flags (hints, never block)', () => {
       orders: [
         {
           id: 'o-own',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-9',
           qrDeviceHash: hash,
           status: 'cancelled',
@@ -1014,7 +1014,7 @@ describe('BE-QR-01: no prepay on table QR (BE-OO-30 removed)', () => {
     const row = {
       id: 'o-1',
       orderNumber: 'ORD-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'pending_approval',
       paymentStatus: 'pending',
       orderType: 'dine_in',

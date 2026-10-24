@@ -1,3 +1,4 @@
+import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -138,7 +139,7 @@ export class WaitlistGateway
       );
     }
     const device = socketDevice(client);
-    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+    if (device?.kind === 'shared' && device.businessId !== businessId) {
       return wsError(
         'DEVICE_BUSINESS_MISMATCH',
         'This device only reaches the business it was paired to.',
@@ -199,13 +200,15 @@ export class WaitlistGateway
       .to(waitlistRoom(businessId, true))
       .emit(
         'waitlist:updated',
-        presentWaitlistsContact(queue, USER_ROLES.MANAGER),
+        withLegacyBusinessId(
+          presentWaitlistsContact(queue, USER_ROLES.MANAGER),
+        ),
       );
     this.server
       .to(waitlistRoom(businessId, false))
       .emit(
         'waitlist:updated',
-        presentWaitlistsContact(queue, USER_ROLES.STAFF),
+        withLegacyBusinessId(presentWaitlistsContact(queue, USER_ROLES.STAFF)),
       );
     this.logger.log(
       `Emitted waitlist:updated for business ${businessId} (${queue.length} entries)`,

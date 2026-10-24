@@ -76,7 +76,7 @@ function setup(
     orders: [
       {
         id: ORDER_ID,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         paymentStatus: 'pending',
         status: 'active',
@@ -215,7 +215,7 @@ describe('7c: captured money that cannot reach an order', () => {
 
     expect(db.auditLogs).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: null,
         action: 'payment.capture_unapplied',
         resourceId: RZP_PAYMENT,

@@ -40,7 +40,7 @@ const inPast = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
 describe('FeatureAccessGuard', () => {
   it('passes through when the handler requires no feature', async () => {
     const guard = guardRequiring(undefined);
-    const req = { businessUser: { restaurant: { enabledFeatures: [] } } };
+    const req = { businessUser: { business: { enabledFeatures: [] } } };
     await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
   });
 
@@ -56,7 +56,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'GET',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['pos', 'orders', 'tables'],
           featureGraceExpiresAt: null,
         },
@@ -70,7 +70,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'GET',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['pos', 'orders', 'tables'],
           featureGraceExpiresAt: null,
         },
@@ -89,7 +89,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'POST',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['inventory'],
           featureGraceExpiresAt: inFuture(),
         },
@@ -105,7 +105,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'GET',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['inventory'],
           featureGraceExpiresAt: inFuture(),
         },
@@ -119,7 +119,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'POST',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['team'],
           featureGraceExpiresAt: inFuture(),
         },
@@ -132,7 +132,7 @@ describe('FeatureAccessGuard', () => {
     const guard = guardRequiring('team', true);
     const req = {
       method: 'POST',
-      businessUser: { restaurant: { enabledFeatures: [] } },
+      businessUser: { business: { enabledFeatures: [] } },
     };
     await expect(guard.canActivate(makeCtx(req))).rejects.toMatchObject({
       response: { code: 'FEATURE_DISABLED' },
@@ -144,7 +144,7 @@ describe('FeatureAccessGuard', () => {
     const req = {
       method: 'POST',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['tables'],
           featureGraceExpiresAt: inPast(),
         },
@@ -157,7 +157,7 @@ describe('FeatureAccessGuard', () => {
     const req = (enabledFeatures: string[], method = 'GET') => ({
       method,
       businessUser: {
-        restaurant: { enabledFeatures, featureGraceExpiresAt: null },
+        business: { enabledFeatures, featureGraceExpiresAt: null },
       },
     });
 
@@ -204,7 +204,7 @@ describe('FeatureAccessGuard — plan grant', () => {
   ) => ({
     method,
     businessUser: {
-      restaurant: {
+      business: {
         enabledFeatures: ['pos', 'orders', 'kds', 'api'],
         featureGraceExpiresAt: grace,
         tier,
@@ -287,7 +287,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
   ) => ({
     method,
     businessUser: {
-      restaurant: { enabledFeatures, featureGraceExpiresAt: null, tier },
+      business: { enabledFeatures, featureGraceExpiresAt: null, tier },
     },
   });
   const refusal = (slug: string, r: ReturnType<typeof req>) =>
@@ -362,7 +362,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     const r = {
       method: 'GET',
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['pos', 'inventory'],
           featureGraceExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
           tier: 'FREE',
@@ -391,7 +391,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     const req = (restaurant: Record<string, unknown>, method = 'POST') => ({
       method,
       businessUser: {
-        restaurant: {
+        business: {
           enabledFeatures: ['pos', 'orders', 'inventory'],
           featureGraceExpiresAt: null,
           tier: 'FREE',
@@ -439,7 +439,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     const lapsed = (grace: string | null) => ({
       method: 'POST',
       businessUser: {
-        restaurant: {
+        business: {
           tier: 'STARTER',
           grants: [],
           enabledFeatures: ['team'],
@@ -476,7 +476,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     it('a grandfather grant keeps clocking open on Starter', async () => {
       const guard = guardRequiring('attendance', true);
       const req = lapsed(null);
-      req.businessUser.restaurant.grants = ['attendance'] as never;
+      req.businessUser.business.grants = ['attendance'] as never;
       await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
     });
 
@@ -484,7 +484,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
       const req = {
         method: 'GET',
         businessUser: {
-          restaurant: {
+          business: {
             tier: 'FREE',
             grants: [],
             enabledFeatures: ['reviews'],

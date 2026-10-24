@@ -86,7 +86,7 @@ export interface InvoiceNumberPreview {
  */
 export async function previewInvoiceNumber(
   client: {
-    restaurant: Pick<Prisma.TransactionClient['restaurant'], 'findUnique'>;
+    business: Pick<Prisma.TransactionClient['business'], 'findUnique'>;
     invoiceCounter: Pick<
       Prisma.TransactionClient['invoiceCounter'],
       'findUnique'
@@ -95,7 +95,7 @@ export async function previewInvoiceNumber(
   businessId: string,
   now = new Date(),
 ): Promise<InvoiceNumberPreview | null> {
-  const restaurant = await client.restaurant.findUnique({
+  const restaurant = await client.business.findUnique({
     where: { id: businessId },
     select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });
@@ -109,8 +109,8 @@ export async function previewInvoiceNumber(
   );
   const counter = await client.invoiceCounter.findUnique({
     where: {
-      restaurantId_financialYear: {
-        restaurantId: businessId,
+      businessId_financialYear: {
+        businessId,
         financialYear: fy,
       },
     },
@@ -138,10 +138,10 @@ export async function previewInvoiceNumber(
  * reused within a year, including across the switch to the compact shape.
  */
 export async function assignInvoiceNumberInTx(
-  tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'restaurant'>,
+  tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'business'>,
   businessId: string,
 ): Promise<string | null> {
-  const restaurant = await tx.restaurant.findUnique({
+  const restaurant = await tx.business.findUnique({
     where: { id: businessId },
     select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });
@@ -157,13 +157,13 @@ export async function assignInvoiceNumberInTx(
   const prefix = taxSettings.invoicePrefix || DEFAULT_INVOICE_PREFIX;
   const counter = await tx.invoiceCounter.upsert({
     where: {
-      restaurantId_financialYear: {
-        restaurantId: businessId,
+      businessId_financialYear: {
+        businessId,
         financialYear: fy,
       },
     },
     update: { lastNumber: { increment: 1 } },
-    create: { restaurantId: businessId, financialYear: fy, lastNumber: 1 },
+    create: { businessId, financialYear: fy, lastNumber: 1 },
   });
   return formatInvoiceNumber(
     prefix,

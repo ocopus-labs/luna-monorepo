@@ -98,7 +98,7 @@ const none = {} as never;
 
 function world() {
   const { store } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         name: 'Shop',

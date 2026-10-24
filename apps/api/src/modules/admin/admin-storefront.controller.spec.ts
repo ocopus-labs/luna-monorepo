@@ -142,7 +142,7 @@ describe('AdminStorefrontController.reset', () => {
       action: 'admin.storefront.reset',
       targetType: 'business',
       targetId: 'r-7',
-      restaurantId: 'r-7',
+      businessId: 'r-7',
       reason: 'other: Ticket 4411',
       after: { reasonCode: 'other', clearedKeys: ['cover', 'announcement'] },
       ip: '10.0.0.9',

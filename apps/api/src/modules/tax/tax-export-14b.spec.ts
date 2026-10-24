@@ -43,7 +43,7 @@ const at = new Date('2026-10-10T08:00:00Z');
 const row = (id: string, over: Row) => ({
   id,
   orderNumber: `ORD-${id}`,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   deletedAt: null,
   currency: 'INR',
   invoicedAt: at,
@@ -95,7 +95,7 @@ function setup() {
     }),
   ];
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         timezone: 'Asia/Kolkata',

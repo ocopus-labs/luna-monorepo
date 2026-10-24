@@ -38,7 +38,7 @@ const KEY = {
   id: 'k-1',
   name: 'k',
   userId: 'u-1',
-  restaurantId: 'b-tenant',
+  businessId: 'b-tenant',
   scopes: ['orders'],
   permissions: ['operations:read'],
   rateLimit: 60,
@@ -51,14 +51,14 @@ const makeController = () => {
     handleRequest: jest.fn(async () => {
       // A tool handler runs somewhere inside this call.
       await Promise.resolve();
-      seen.post = TenantContext.getRestaurantId();
+      seen.post = TenantContext.getBusinessId();
     }),
     handleGetRequest: jest.fn(() => {
-      seen.get = TenantContext.getRestaurantId();
+      seen.get = TenantContext.getBusinessId();
       return Promise.resolve();
     }),
     handleDeleteRequest: jest.fn(() => {
-      seen.delete = TenantContext.getRestaurantId();
+      seen.delete = TenantContext.getBusinessId();
       return Promise.resolve();
     }),
   };
@@ -104,7 +104,7 @@ describe('McpController — tenant scope during MCP calls (AI-09)', () => {
 
     await controller.handlePost(req, res);
 
-    expect(TenantContext.getRestaurantId()).toBeUndefined();
+    expect(TenantContext.getBusinessId()).toBeUndefined();
   });
 
   it('opens no scope and calls nothing when the key is refused', async () => {

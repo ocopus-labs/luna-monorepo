@@ -48,7 +48,7 @@ async function main() {
     throw new Error('--from/--to must be YYYY-MM-DD');
   }
   try {
-    const businesses = await prisma.restaurant.findMany({
+    const businesses = await prisma.business.findMany({
       where: { ...(only && { id: only }), status: { not: 'deleted' } },
       select: { id: true, name: true, timezone: true },
       orderBy: { createdAt: 'asc' },
@@ -56,7 +56,7 @@ async function main() {
     for (const b of businesses) {
       const tz = isValidTimeZone(b.timezone) ? b.timezone : 'UTC';
       const first = await prisma.order.findFirst({
-        where: { restaurantId: b.id },
+        where: { businessId: b.id },
         orderBy: { createdAt: 'asc' },
         select: { createdAt: true },
       });

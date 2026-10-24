@@ -30,7 +30,7 @@ function setup(row: Record<string, unknown>) {
       count: jest.fn(async () => 0),
     },
     table: { findFirst: jest.fn(async () => null) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ timezone: 'Asia/Kolkata' })),
     },
     qrBlock: {
@@ -60,7 +60,7 @@ function setup(row: Record<string, unknown>) {
 
 const online = (over: Record<string, unknown> = {}) => ({
   id: 'res-1',
-  restaurantId: BIZ,
+  businessId: BIZ,
   status: 'pending',
   source: 'online',
   tableId: null,
@@ -135,7 +135,7 @@ describe('ReservationService online bookings (CX11)', () => {
     });
     expect(prisma.reservation.updateMany.mock.calls[0][0].where).toEqual({
       id: 'res-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       status: 'pending',
     });
     expect(prisma.qrBlock.upsert).not.toHaveBeenCalled();
@@ -159,13 +159,13 @@ describe('ReservationService online bookings (CX11)', () => {
     );
     expect(kinds).toEqual([
       expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'device',
         valueHash: 'dev-hash',
         orderId: null,
       }),
       expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'phone',
         valueHash: qrPhoneHash('+919800000001'),
       }),

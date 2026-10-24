@@ -23,7 +23,7 @@ function makeTx(tax: Record<string, unknown>, timezone = 'Asia/Kolkata') {
   const counters = new Map<string, number>();
   return {
     counters,
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         settings: { tax: { enabled: true, ...tax } },
         timezone,
@@ -31,7 +31,7 @@ function makeTx(tax: Record<string, unknown>, timezone = 'Asia/Kolkata') {
     },
     invoiceCounter: {
       upsert: jest.fn(({ where }: any) => {
-        const key = where.restaurantId_financialYear.financialYear as string;
+        const key = where.businessId_financialYear.financialYear as string;
         const next = (counters.get(key) ?? 0) + 1;
         counters.set(key, next);
         return Promise.resolve({ lastNumber: next });

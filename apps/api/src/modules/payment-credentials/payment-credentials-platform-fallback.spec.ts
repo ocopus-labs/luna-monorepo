@@ -23,7 +23,7 @@ const ENV: Record<string, string> = {
 
 function serviceWith(env: Record<string, string>) {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         settings: {},
         franchiseId: null,

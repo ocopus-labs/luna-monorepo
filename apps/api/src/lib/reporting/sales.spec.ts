@@ -356,7 +356,7 @@ async function prismaOverRows() {
   const orders = (await db.query<Row>(`SELECT * FROM orders`)).rows.map(
     (o) => ({
       id: o.id,
-      restaurantId: o.restaurant_id,
+      businessId: o.restaurant_id,
       orderNumber: o.order_number,
       invoiceNumber: o.invoice_number,
       invoicedAt: o.invoiced_at,
@@ -377,13 +377,13 @@ async function prismaOverRows() {
       const p: Row = payments.find((x) => x.id === r.payment_id) ?? {};
       return {
         id: r.id,
-        restaurantId: r.restaurant_id,
+        businessId: r.restaurant_id,
         status: r.status,
         amount: r.amount,
         creditNoteAmount: r.credit_note_amount,
         refundedAt: r.refunded_at,
         payment: {
-          restaurantId: p.restaurant_id,
+          businessId: p.restaurant_id,
           deletedAt: p.deleted_at,
           order: orders.find((o) => o.id === p.order_id) ?? null,
         },
@@ -595,7 +595,7 @@ describe('scope, currency and deletion', () => {
 describe('items, hours and counts', () => {
   it('top items exclude cancelled lines (BE-ANA-05) and group by menu item', async () => {
     const r = await itemSales(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
       limit: 10,
@@ -611,7 +611,7 @@ describe('items, hours and counts', () => {
     ]);
     expect(r.totalQuantity).toBe(6);
     const cats = await categorySales(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
       limit: 10,
@@ -623,7 +623,7 @@ describe('items, hours and counts', () => {
 
   it('hours are on the business clock; cancelled and deleted excluded', async () => {
     const hours = await placedOrdersByHour(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
@@ -635,7 +635,7 @@ describe('items, hours and counts', () => {
     // The USD order counts as an order but is never valued in rupees.
     expect(hours[13]).toEqual({ hour: 13, orders: 1, value: 0 });
     const six = await placedOrdersByHour(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       window: parseFinanceRange('2026-10-06', '2026-10-06', TZ),

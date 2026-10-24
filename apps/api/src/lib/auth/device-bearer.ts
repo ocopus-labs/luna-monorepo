@@ -227,7 +227,7 @@ type BindPrisma = Pick<
   | 'device'
   | 'user'
   | 'businessUser'
-  | 'restaurant'
+  | 'business'
   | 'franchise'
   | 'franchiseUser'
 >;
@@ -266,7 +266,7 @@ export function createDeviceSessionBinder(prisma: BindPrisma) {
         select: {
           id: true,
           kind: true,
-          restaurantId: true,
+          businessId: true,
           userId: true,
           revokedAt: true,
         },
@@ -277,11 +277,11 @@ export function createDeviceSessionBinder(prisma: BindPrisma) {
         if (device.userId !== session.userId)
           throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
       } else {
-        const membership = device.restaurantId
+        const membership = device.businessId
           ? await resolveBusinessMembership(
               prisma as unknown as MembershipPrisma,
               session.userId,
-              device.restaurantId,
+              device.businessId,
             )
           : null;
         if (!membership) throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
@@ -320,7 +320,7 @@ export function createDeviceSessionBinder(prisma: BindPrisma) {
       data: {
         kind: 'personal',
         userId: session.userId,
-        restaurantId: null,
+        businessId: null,
         mode: null,
         name: e.name ?? defaultPersonalName(e.platform),
         platform: e.platform,

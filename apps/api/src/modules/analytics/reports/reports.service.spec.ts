@@ -48,7 +48,7 @@ const prisma = {
   ...({} as RollupClient),
   $queryRaw: async <T>(s: Prisma.Sql) =>
     (await db.query(s.text, s.values)).rows as T,
-  restaurant: {
+  business: {
     findUnique: () =>
       Promise.resolve({
         timezone: TZ,
@@ -351,7 +351,7 @@ describe('sales register (orders/export, BE-ANA-16)', () => {
       typeof OrderService
     >;
     const big = {
-      restaurant: prisma.restaurant,
+      business: prisma.business,
       $queryRaw: jest
         .fn()
         .mockResolvedValue([{ n: FINANCE_EXPORT_MAX_ROWS + 1 }]),

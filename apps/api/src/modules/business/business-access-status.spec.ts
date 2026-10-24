@@ -73,7 +73,7 @@ const makeService = (opts: {
     ...opts.business,
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue(business),
       findFirst: jest.fn().mockResolvedValue(business),
       findMany: jest.fn().mockResolvedValue([]),
@@ -141,7 +141,7 @@ describe('UpdateBusinessDto — status is not owner-writable (IDT-03)', () => {
     // As if the whitelist had let it through: typed loosely on purpose.
     const body: Record<string, unknown> = { status: 'active' };
     await service.update('b-1', body, 'u-1');
-    const [{ data }] = prisma.restaurant.update.mock.calls[0] as [
+    const [{ data }] = prisma.business.update.mock.calls[0] as [
       { data: Record<string, unknown> },
     ];
     expect(data).not.toHaveProperty('status');
@@ -173,7 +173,7 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
     const now = new Date('2026-10-18T00:00:00Z');
     const { closingPurgeAfter } = await service.delete('b-1', 'u-owner', now);
     expect(closingPurgeAfter.getTime()).toBe(now.getTime() + 30 * DAY);
-    const [{ data }] = prisma.restaurant.update.mock.calls[0] as [
+    const [{ data }] = prisma.business.update.mock.calls[0] as [
       { data: Record<string, unknown> },
     ];
     expect(data).toEqual({
@@ -190,7 +190,7 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
     await expect(
       again.service.delete('b-1', 'u-owner', new Date(now.getTime() + DAY)),
     ).resolves.toEqual({ closingPurgeAfter });
-    expect(again.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(again.prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('cancels an owner closure inside the period and restores the business', async () => {
@@ -204,7 +204,7 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
       },
     });
     await service.cancelClosing('b-1', 'u-owner', now);
-    const [{ where, data }] = prisma.restaurant.updateMany.mock.calls[0] as [
+    const [{ where, data }] = prisma.business.updateMany.mock.calls[0] as [
       { where: Record<string, unknown>; data: Record<string, unknown> },
     ];
     // Conditional on still closing, so it can't race the offboarding erase.
@@ -228,7 +228,7 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
         piiErasedAt: null,
       },
     });
-    prisma.restaurant.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.business.updateMany.mockResolvedValueOnce({ count: 0 });
     await expect(
       service.cancelClosing('b-1', 'u-owner', now),
     ).rejects.toMatchObject({
@@ -277,7 +277,7 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
         response: { code },
       },
     );
-    expect(prisma.restaurant.updateMany).not.toHaveBeenCalled();
+    expect(prisma.business.updateMany).not.toHaveBeenCalled();
   });
 });
 

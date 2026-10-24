@@ -47,7 +47,7 @@ function setup(rows: { orders?: Row[]; exportRow?: Row | null } = {}) {
   const store: Row = { export: rows.exportRow ?? null };
   const audit: Row[] = [];
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         name: 'Masala Junction',
         timezone: 'Asia/Kolkata',
@@ -195,7 +195,7 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
     });
     const o = prisma.order.findMany.mock.calls[0][0].where;
     expect(o).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       deletedAt: null,
       currency: 'INR',
     });
@@ -212,11 +212,11 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
     expect(o.OR[0]).toEqual({ suppliedAt: window });
     expect(o.OR[1]).toEqual({ suppliedAt: null, invoicedAt: window });
     expect(prisma.payment.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: { in: ['completed', 'partially_refunded', 'refunded'] },
     });
     expect(prisma.expense.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       currency: 'INR',
       status: { in: ['approved', 'paid'] },
       expenseDate: {
@@ -225,9 +225,9 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
       },
     });
     expect(prisma.refund.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'completed',
-      payment: { restaurantId: 'r-1', currency: 'INR' },
+      payment: { businessId: 'r-1', currency: 'INR' },
     });
   });
 
@@ -381,7 +381,7 @@ describe('BE-FIN-19/-30: downloads and audit', () => {
     const { service } = setup({
       exportRow: {
         id: 'x-old',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         provider: 'generic',
         format: 'csv',
         status: 'downloaded',
@@ -438,14 +438,14 @@ describe('BE-FIN-19/-30: downloads and audit', () => {
     });
     await service.downloadExport('r-1', 'x-1');
     for (const call of prisma.accountingExport.updateMany.mock.calls) {
-      expect(call[0].where).toMatchObject({ restaurantId: 'r-1' });
+      expect(call[0].where).toMatchObject({ businessId: 'r-1' });
     }
     expect(prisma.accountingExport.findFirst.mock.calls[0][0].where).toEqual({
       id: 'x-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({
-      businessUsers: { some: { restaurantId: 'r-1' } },
+      businessUsers: { some: { businessId: 'r-1' } },
     });
   });
 });

@@ -85,7 +85,7 @@ function personalEnv(): SyncEnv {
   const env = createSyncEnv();
   const row = env.side.devices[0];
   row.kind = 'personal';
-  row.restaurantId = null;
+  row.businessId = null;
   row.userId = OWNER;
   row.mode = null;
   env.grant.claims.staff = env.grant.claims.staff.filter(
@@ -100,7 +100,7 @@ const asOwner = {
   userId: OWNER,
   device: {
     id: DEVICE,
-    restaurantId: null,
+    businessId: null,
     userId: OWNER,
     kind: 'personal',
     mode: null,
@@ -313,7 +313,7 @@ describe('OFF-04b — sync from an owner’s or manager’s own device', () => {
     // device-wide state as the server recorded them there).
     const h3 = 'f'.repeat(64);
     env.side.syncCommands.push({
-      restaurantId: OTHER_BIZ,
+      businessId: OTHER_BIZ,
       commandId: testUuid(),
       deviceId: DEVICE,
       seq: 3,
@@ -323,7 +323,7 @@ describe('OFF-04b — sync from an owner’s or manager’s own device', () => {
     });
     const state = env.side.deviceSyncState.find((s) => s.deviceId === DEVICE)!;
     expect(state.lastSeq).toBe(2);
-    Object.assign(state, { lastSeq: 3, lastHash: h3, restaurantId: OTHER_BIZ });
+    Object.assign(state, { lastSeq: 3, lastHash: h3, businessId: OTHER_BIZ });
     env.seqState.seq = 3;
     env.seqState.prevHash = h3;
     // Back on this business at seq 4: the chain continues device-wide.
@@ -333,7 +333,7 @@ describe('OFF-04b — sync from an owner’s or manager’s own device', () => {
     expect(b.results[0].flags ?? []).not.toContain('chain_broken');
     expect(state.chainBrokenAt ?? null).toBeNull();
     const row = env.side.deviceSyncState.find((s) => s.deviceId === DEVICE)!;
-    expect(row).toMatchObject({ lastSeq: 4, restaurantId: BIZ });
+    expect(row).toMatchObject({ lastSeq: 4, businessId: BIZ });
   });
 
   it('the business comes from the URL: commands signed for this business only', async () => {

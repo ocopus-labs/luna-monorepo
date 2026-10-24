@@ -11,7 +11,7 @@ This is a **multi-tenant, multi-business-type billing platform** built with Nest
 - **Authentication**: Better Auth with email/password, email verification, OTP, admin roles
 - **Mail Service**: Resend email provider for transactional emails
 - **RBAC**: Generic role-based system supporting multiple business types (restaurants, salons, gyms, clinics)
-- **Database**: Prisma ORM with PostgreSQL, multi-tenant via `restaurantId` (being generalized to `businessId`)
+- **Database**: Prisma ORM with PostgreSQL, multi-tenant via `businessId` (column `restaurant_id` until FND-1b)
 
 ## 📁 Folder Organization Rules
 
@@ -128,7 +128,7 @@ await this.mailService.sendVerificationEmail(email, verificationLink);
 - `Restaurant` — Main business entity (name, address, subscription, settings)
 - Related: `Order`, `Payment`, `MenuItem`, `Table`, `InventoryItem`, `Expense`, etc.
 
-**Multi-tenancy**: Currently uses `restaurantId` foreign key — being generalized to `businessId`
+**Multi-tenancy**: `businessId` foreign key (Prisma field; column `restaurant_id` until FND-1b)
 
 **Migrations**:
 ```bash
@@ -164,7 +164,7 @@ pnpm test:e2e          # End-to-end tests
 
 1. **Module Imports**: Always export barrel index — `import { MailService } from 'src/modules/mail'` not from `.service.ts`
 2. **Permissions**: Check against generic resources, not specific terms — allows multi-business support
-3. **Database Queries**: Use Prisma, multi-tenant queries must include `restaurantId` filter
+3. **Database Queries**: Use Prisma, multi-tenant queries must include a `businessId` filter
 4. **Error Handling**: Let NestJS exception filters handle HTTP responses (throw `BadRequestException`, `ForbiddenException`, etc.)
 5. **Type Safety**: Use Prisma-generated types for database models, custom interfaces in `src/lib/` or module `interfaces/`
 
@@ -174,7 +174,7 @@ pnpm test:e2e          # End-to-end tests
 - ❌ Mixing @Injectable utilities with library constants
 - ❌ Hardcoding business-specific terms (use business-adapter)
 - ❌ Missing permission checks on business-modifying endpoints
-- ❌ Forgetting `restaurantId` filter in Prisma queries (security issue!)
+- ❌ Forgetting `businessId` filter in Prisma queries (security issue!)
 - ❌ Importing from module `.service.ts` instead of barrel `index.ts`
 
 ## 📖 How to Read the Codebase

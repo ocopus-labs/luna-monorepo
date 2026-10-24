@@ -108,7 +108,7 @@ const menu = {
 const recipesSeed = (): FakeRecipe[] => [
   {
     id: 'r-tikka',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'catalog_item',
     menuItemId: 'm-tikka',
     optionId: null,
@@ -118,7 +118,7 @@ const recipesSeed = (): FakeRecipe[] => [
   },
   {
     id: 'r-pizza',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'catalog_item',
     menuItemId: 'm-pizza',
     optionId: null,
@@ -131,7 +131,7 @@ const recipesSeed = (): FakeRecipe[] => [
   },
   {
     id: 'r-coke',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'catalog_item',
     menuItemId: 'm-coke',
     optionId: null,
@@ -140,7 +140,7 @@ const recipesSeed = (): FakeRecipe[] => [
   },
   {
     id: 'r-large',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'catalog_option',
     menuItemId: 'm-pizza',
     optionId: 'sz-large',
@@ -150,7 +150,7 @@ const recipesSeed = (): FakeRecipe[] => [
   },
   {
     id: 'r-xc',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'catalog_option',
     menuItemId: 'm-pizza',
     optionId: 'ao-xcheese',
@@ -181,24 +181,24 @@ function setup(
     items: [
       {
         id: 'paneer',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: opts.stock?.paneer ?? '5000',
         avgCostBase: opts.paneerAvg ?? '0.38',
         parBase: '500',
       },
       {
         id: 'dough',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: opts.stock?.dough ?? '10000',
       },
       {
         id: 'mozzarella',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: opts.stock?.mozzarella ?? '4000',
       },
       {
         id: 'cans',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: '24',
         baseUnit: 'pc',
         displayUnit: 'piece',
@@ -206,7 +206,7 @@ function setup(
     ],
     recipes: recipesSeed(),
     restaurants: [{ id: 'r-1', enabledFeatures: features, settings }],
-    menus: [{ restaurantId: 'r-1', categories: menu }],
+    menus: [{ businessId: 'r-1', categories: menu }],
   });
   // One client: orders/payments from the money db, stock tables from the stock db.
   const c = db.client as any;
@@ -234,11 +234,11 @@ function setup(
     return Promise.resolve(row);
   };
   c.order.findUnique = ({ where }: any) => {
-    const k = where.restaurantId_idempotencyKey;
+    const k = where.businessId_idempotencyKey;
     return Promise.resolve(
       db.orders.find(
         (o) =>
-          o.restaurantId === k.restaurantId &&
+          o.businessId === k.businessId &&
           o.idempotencyKey === k.idempotencyKey,
       ) ?? null,
     );
@@ -538,7 +538,7 @@ describe('order ↔ stock lifecycle (§8)', () => {
     const t = setup();
     t.db.orders.push({
       id: 'o-qr',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderNumber: 'ORD-QR',
       orderSource: 'customer_qr',
       status: 'pending_approval',
@@ -613,7 +613,7 @@ describe('order ↔ stock lifecycle (§8)', () => {
     const t = setup();
     t.db.orders.push({
       id: 'o-old',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderNumber: 'ORD-OLD',
       status: 'ready',
       paymentStatus: 'pending',
@@ -682,7 +682,7 @@ describe('optional at every level (D24, BE-INV-32)', () => {
     const t = setup();
     const { order } = await t.create([t.line('m-tikka', 2), t.line('m-water')]);
     (t.db.restaurants[0] as any).enabledFeatures = [];
-    const r = t.stock.client.restaurant.findUnique as jest.Mock;
+    const r = t.stock.client.business.findUnique as jest.Mock;
     r.mockResolvedValue({ id: 'r-1', enabledFeatures: [], settings: {} });
     await t.service.cancelItem(
       'r-1',

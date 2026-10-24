@@ -8,7 +8,7 @@ import type { DeviceAuthRecord } from './device-auth';
 const rec = (id: string, extra: Partial<DeviceAuthRecord> = {}) =>
   ({
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -129,10 +129,10 @@ describe('device cache invalidation extension (perf PR 2)', () => {
   });
 
   it('affectedDeviceId reads where.id only', () => {
-    expect(affectedDeviceId({ where: { id: 'd-1', restaurantId: 'r' } })).toBe(
+    expect(affectedDeviceId({ where: { id: 'd-1', businessId: 'r' } })).toBe(
       'd-1',
     );
-    expect(affectedDeviceId({ where: { restaurantId: 'r' } })).toBeNull();
+    expect(affectedDeviceId({ where: { businessId: 'r' } })).toBeNull();
     expect(affectedDeviceId(null)).toBeNull();
   });
 });

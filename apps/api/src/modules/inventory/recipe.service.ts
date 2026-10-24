@@ -83,11 +83,11 @@ export class RecipeService {
   ) {}
 
   private async menuOf(
-    restaurantId: string,
+    businessId: string,
     db: Pick<Prisma.TransactionClient, 'menuItem'> = this.prisma,
   ) {
     const row = await db.menuItem.findFirst({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
@@ -98,8 +98,8 @@ export class RecipeService {
     return { items: blob.items ?? [], groups: blob.modifierGroups ?? [] };
   }
 
-  private async itemOrFail(restaurantId: string, menuItemId: string) {
-    const menu = await this.menuOf(restaurantId);
+  private async itemOrFail(businessId: string, menuItemId: string) {
+    const menu = await this.menuOf(businessId);
     const item = menu.items.find((i) => i.id === menuItemId);
     if (!item) throw new NotFoundException('Catalog item not found');
     return { menu, item };
@@ -124,14 +124,14 @@ export class RecipeService {
 
   /** The item's base recipe and its own option recipes, with costing when allowed. */
   async getItemRecipe(
-    restaurantId: string,
+    businessId: string,
     menuItemId: string,
     actor: Pick<Actor, 'canSeeCost'>,
   ) {
-    const { item } = await this.itemOrFail(restaurantId, menuItemId);
+    const { item } = await this.itemOrFail(businessId, menuItemId);
     const recipes = await this.prisma.recipe.findMany({
       where: {
-        restaurantId,
+        businessId,
         menuItemId,
         ownerType: { in: ['catalog_item', 'catalog_option'] },
       },
@@ -158,25 +158,25 @@ export class RecipeService {
       base: base ? this.recipeView(base, actor.canSeeCost) : null,
       options,
       ...(actor.canSeeCost && {
-        costing: await this.costingFor(restaurantId, item, recipes),
+        costing: await this.costingFor(businessId, item, recipes),
       }),
     };
   }
 
   /** Recipes of one modifier group's options (library options, D7). */
   async getGroupRecipes(
-    restaurantId: string,
+    businessId: string,
     groupId: string,
     actor: Pick<Actor, 'canSeeCost'>,
   ) {
-    const menu = await this.menuOf(restaurantId);
+    const menu = await this.menuOf(businessId);
     const group = menu.groups.find((g) => g.id === groupId);
     if (!group) throw new NotFoundException('Modifier group not found');
     const optionIds = (group.options ?? []).map((o) => o.id);
     const recipes = optionIds.length
       ? await this.prisma.recipe.findMany({
           where: {
-            restaurantId,
+            businessId,
             ownerType: 'catalog_option',
             menuItemId: null,
             optionId: { in: optionIds },
@@ -236,11 +236,11 @@ export class RecipeService {
   }
 
   private async costingFor(
-    restaurantId: string,
+    businessId: string,
     item: MenuItemJson,
     own: readonly LoadedRecipe[],
   ) {
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const target = flags.settings.foodCostTargetPct;
     const price = dec(item.price ?? 0);
     // A combo without its own recipe costs as its components.
@@ -258,7 +258,7 @@ export class RecipeService {
       );
       source = 'recipe';
     } else if (item.isCombo && item.comboComponents?.length) {
-      const recipes = await loadCatalogRecipes(this.prisma, restaurantId, {
+      const recipes = await loadCatalogRecipes(this.prisma, businessId, {
         menuItemIds: item.comboComponents.map((c) => c.menuItemId),
         optionIds: [],
       });
@@ -316,11 +316,11 @@ export class RecipeService {
     };
   }
 
-  async getCosting(restaurantId: string, menuItemId: string) {
-    const { item } = await this.itemOrFail(restaurantId, menuItemId);
+  async getCosting(businessId: string, menuItemId: string) {
+    const { item } = await this.itemOrFail(businessId, menuItemId);
     const recipes = await this.prisma.recipe.findMany({
       where: {
-        restaurantId,
+        businessId,
         menuItemId,
         ownerType: { in: ['catalog_item', 'catalog_option'] },
       },
@@ -328,7 +328,7 @@ export class RecipeService {
     });
     return {
       menuItemId,
-      ...(await this.costingFor(restaurantId, item, recipes)),
+      ...(await this.costingFor(businessId, item, recipes)),
     };
   }
 
@@ -337,11 +337,11 @@ export class RecipeService {
    * coverage, the review flag, the stock state and, for roles that see
    * costs, food cost and its % of price.
    */
-  async catalogSummary(restaurantId: string, actor: Pick<Actor, 'canSeeCost'>) {
+  async catalogSummary(businessId: string, actor: Pick<Actor, 'canSeeCost'>) {
     const [menu, recipes, states] = await Promise.all([
-      this.menuOf(restaurantId),
-      loadCatalogRecipes(this.prisma, restaurantId, null),
-      this.availability.statesFor(restaurantId),
+      this.menuOf(businessId),
+      loadCatalogRecipes(this.prisma, businessId, null),
+      this.availability.statesFor(businessId),
     ]);
     const book = recipeBookOf(recipes);
     const costOf = (id: string, depth = 0): Prisma.Decimal | null => {
@@ -387,15 +387,15 @@ export class RecipeService {
   }
 
   /** Recipe lines naming one ingredient ("Used in", read-only). */
-  async usedIn(restaurantId: string, inventoryItemId: string) {
+  async usedIn(businessId: string, inventoryItemId: string) {
     const exists = await this.prisma.inventoryItem.findFirst({
-      where: { id: inventoryItemId, restaurantId },
+      where: { id: inventoryItemId, businessId },
       select: { id: true },
     });
     if (!exists) throw new NotFoundException('Inventory item not found');
     const [lines, menu] = await Promise.all([
       this.prisma.recipeLine.findMany({
-        where: { restaurantId, inventoryItemId },
+        where: { businessId, inventoryItemId },
         include: {
           recipe: {
             select: {
@@ -409,7 +409,7 @@ export class RecipeService {
           },
         },
       }),
-      this.menuOf(restaurantId),
+      this.menuOf(businessId),
     ]);
     // A prep item made from this ingredient (D18): "Used in Makhani gravy".
     const prepIds = [
@@ -423,7 +423,7 @@ export class RecipeService {
     const prepName = new Map(
       (prepIds.length
         ? await this.prisma.inventoryItem.findMany({
-            where: { restaurantId, id: { in: prepIds } },
+            where: { businessId, id: { in: prepIds } },
             select: { id: true, name: true },
           })
         : []
@@ -475,7 +475,7 @@ export class RecipeService {
   /** Validate lines against this tenant's ingredients and convert to base. */
   private async resolveLines(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     lines: readonly RecipeLineInputDto[],
     path: string,
   ) {
@@ -503,7 +503,7 @@ export class RecipeService {
     }
     const found = ids.length
       ? await tx.inventoryItem.findMany({
-          where: { id: { in: ids }, restaurantId, isActive: true },
+          where: { id: { in: ids }, businessId, isActive: true },
           select: {
             id: true,
             name: true,
@@ -538,7 +538,7 @@ export class RecipeService {
         });
       }
       return {
-        restaurantId,
+        businessId,
         inventoryItemId: ing.id,
         qty: roundQty(l.qty).toFixed(3),
         unit: l.unit.trim(),
@@ -556,7 +556,7 @@ export class RecipeService {
   private async writeRecipe(
     tx: Prisma.TransactionClient,
     where: {
-      restaurantId: string;
+      businessId: string;
       ownerType: string;
       menuItemId: string | null;
       optionId: string | null;
@@ -628,7 +628,7 @@ export class RecipeService {
         });
     if (!sameLines) {
       await tx.recipeLine.deleteMany({
-        where: { recipeId: recipe.id, restaurantId: where.restaurantId },
+        where: { recipeId: recipe.id, businessId: where.businessId },
       });
       if (data.lines.length) {
         await tx.recipeLine.createMany({
@@ -645,12 +645,12 @@ export class RecipeService {
    * availability is recomputed inside it.
    */
   async saveItemRecipe(
-    restaurantId: string,
+    businessId: string,
     menuItemId: string,
     dto: SaveItemRecipeDto,
     actor: Actor,
   ) {
-    const { item } = await this.itemOrFail(restaurantId, menuItemId);
+    const { item } = await this.itemOrFail(businessId, menuItemId);
     const own = RecipeService.ownOptions(item);
     for (const [i, o] of (dto.options ?? []).entries()) {
       if (!own.has(o.optionId)) {
@@ -674,10 +674,10 @@ export class RecipeService {
       seen.add(o.optionId);
     }
 
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const changes = await this.prisma.$transaction(async (tx) => {
       const baseWhere = {
-        restaurantId,
+        businessId,
         ownerType: 'catalog_item',
         menuItemId,
         optionId: null,
@@ -685,7 +685,7 @@ export class RecipeService {
       if (dto.base && dto.base.lines.length) {
         const lines = await this.resolveLines(
           tx,
-          restaurantId,
+          businessId,
           dto.base.lines,
           'base',
         );
@@ -710,14 +710,14 @@ export class RecipeService {
             ? []
             : await this.resolveLines(
                 tx,
-                restaurantId,
+                businessId,
                 o.lines ?? [],
                 `options.${i}`,
               );
         await this.writeRecipe(
           tx,
           {
-            restaurantId,
+            businessId,
             ownerType: 'catalog_option',
             menuItemId,
             optionId: o.optionId,
@@ -734,7 +734,7 @@ export class RecipeService {
       }
       await tx.recipe.deleteMany({
         where: {
-          restaurantId,
+          businessId,
           ownerType: 'catalog_option',
           menuItemId,
           ...(keep.length && { optionId: { notIn: keep } }),
@@ -742,7 +742,7 @@ export class RecipeService {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'recipe.saved',
           resource: 'menu_item',
@@ -759,14 +759,14 @@ export class RecipeService {
       });
       return this.availability.recompute(
         tx,
-        restaurantId,
+        businessId,
         { menuItemIds: [menuItemId] },
         flags.settings.lowPortionThreshold,
       );
     });
     if (flags.enabled)
-      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
-    return this.getItemRecipe(restaurantId, menuItemId, actor);
+      emitCatalogStockState(this.eventEmitter, businessId, changes);
+    return this.getItemRecipe(businessId, menuItemId, actor);
   }
 
   private static assertOptionShape(o: SaveOptionRecipeDto, path: string) {
@@ -792,13 +792,13 @@ export class RecipeService {
 
   /** A library (modifier-group) option's recipe; `null` lines body deletes it. */
   async saveGroupOptionRecipe(
-    restaurantId: string,
+    businessId: string,
     groupId: string,
     optionId: string,
     dto: SaveOptionRecipeDto | null,
     actor: Actor,
   ) {
-    const menu = await this.menuOf(restaurantId);
+    const menu = await this.menuOf(businessId);
     const group = menu.groups.find((g) => g.id === groupId);
     if (!group) throw new NotFoundException('Modifier group not found');
     if (!(group.options ?? []).some((o) => o.id === optionId)) {
@@ -819,10 +819,10 @@ export class RecipeService {
         });
       }
     }
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const changes = await this.prisma.$transaction(async (tx) => {
       const where = {
-        restaurantId,
+        businessId,
         ownerType: 'catalog_option',
         menuItemId: null,
         optionId,
@@ -832,7 +832,7 @@ export class RecipeService {
       } else {
         const lines = await this.resolveLines(
           tx,
-          restaurantId,
+          businessId,
           dto.lines ?? [],
           'recipe',
         );
@@ -845,7 +845,7 @@ export class RecipeService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: dto ? 'recipe.saved' : 'recipe.deleted',
           resource: 'modifier_group',
@@ -862,14 +862,14 @@ export class RecipeService {
       // A library option is keyed '' + optionId in catalog_stock_state.
       return this.availability.recompute(
         tx,
-        restaurantId,
+        businessId,
         { libraryOptionIds: [optionId] },
         flags.settings.lowPortionThreshold,
       );
     });
     if (flags.enabled)
-      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
-    return this.getGroupRecipes(restaurantId, groupId, actor);
+      emitCatalogStockState(this.eventEmitter, businessId, changes);
+    return this.getGroupRecipes(businessId, groupId, actor);
   }
 
   /**
@@ -877,7 +877,7 @@ export class RecipeService {
    * the base recipe. Units convert like any recipe line.
    */
   async saveLegacyIngredients(
-    restaurantId: string,
+    businessId: string,
     menuItemId: string,
     ingredients:
       | readonly {
@@ -890,11 +890,11 @@ export class RecipeService {
   ) {
     // Recipes are an inventory feature (BE-INV-32): with it off, the legacy
     // field is ignored rather than writing recipes nobody can see.
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     if (!flags.enabled) return;
     const changes = await this.prisma.$transaction(async (tx) => {
       const where = {
-        restaurantId,
+        businessId,
         ownerType: 'catalog_item',
         menuItemId,
         optionId: null,
@@ -902,7 +902,7 @@ export class RecipeService {
       const restate = () =>
         this.availability.recompute(
           tx,
-          restaurantId,
+          businessId,
           { menuItemIds: [menuItemId] },
           flags.settings.lowPortionThreshold,
         );
@@ -912,7 +912,7 @@ export class RecipeService {
       }
       const lines = await this.resolveLines(
         tx,
-        restaurantId,
+        businessId,
         ingredients.map((i) => ({
           inventoryItemId: i.inventoryItemId,
           qty: i.quantityUsed,
@@ -928,33 +928,33 @@ export class RecipeService {
       );
       return restate();
     });
-    emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    emitCatalogStockState(this.eventEmitter, businessId, changes);
   }
 
   /** A catalog item was deleted: its recipes and states go with it. */
-  async deleteForMenuItem(restaurantId: string, menuItemId: string) {
+  async deleteForMenuItem(businessId: string, menuItemId: string) {
     await this.prisma.$transaction([
-      this.prisma.recipe.deleteMany({ where: { restaurantId, menuItemId } }),
+      this.prisma.recipe.deleteMany({ where: { businessId, menuItemId } }),
       this.prisma.catalogStockState.deleteMany({
-        where: { restaurantId, menuItemId },
+        where: { businessId, menuItemId },
       }),
     ]);
   }
 
   /** A modifier group was deleted: its options' library recipes go with it. */
-  async deleteForOptions(restaurantId: string, optionIds: readonly string[]) {
+  async deleteForOptions(businessId: string, optionIds: readonly string[]) {
     if (!optionIds.length) return;
     await this.prisma.$transaction([
       this.prisma.recipe.deleteMany({
         where: {
-          restaurantId,
+          businessId,
           menuItemId: null,
           optionId: { in: [...optionIds] },
         },
       }),
       this.prisma.catalogStockState.deleteMany({
         where: {
-          restaurantId,
+          businessId,
           menuItemId: '',
           optionId: { in: [...optionIds] },
         },

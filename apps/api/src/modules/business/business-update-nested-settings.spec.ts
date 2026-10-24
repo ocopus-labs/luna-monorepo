@@ -44,7 +44,7 @@ const BUSINESS_ROW = {
 const makeMocks = (settings: Record<string, unknown> = {}) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn(({ data }: any) =>
         Promise.resolve({ ...BUSINESS_ROW, ...data }),
@@ -52,7 +52,7 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
     },
   };
   const prisma = {
-    restaurant: {
+    business: {
       // findByIdOrFail and the access-cache bust read outside the tx.
       findUnique: jest.fn().mockResolvedValue({ ...BUSINESS_ROW, settings }),
       update: jest.fn(),
@@ -80,16 +80,16 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
 type Mocks = ReturnType<typeof makeMocks>;
 
 const written = (m: Mocks) => {
-  expect(m.tx.restaurant.update).toHaveBeenCalledTimes(1);
-  const call = m.tx.restaurant.update.mock.calls[0][0];
+  expect(m.tx.business.update).toHaveBeenCalledTimes(1);
+  const call = m.tx.business.update.mock.calls[0][0];
   expect(call.where).toEqual({ id: 'biz-1' });
   return call.data;
 };
 
 const expectNothingWritten = (m: Mocks) => {
   expect(m.prisma.$transaction).not.toHaveBeenCalled();
-  expect(m.tx.restaurant.update).not.toHaveBeenCalled();
-  expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+  expect(m.tx.business.update).not.toHaveBeenCalled();
+  expect(m.prisma.business.update).not.toHaveBeenCalled();
   expect(m.auditLog.create).not.toHaveBeenCalled();
 };
 

@@ -101,7 +101,7 @@ describe('SessionCacheSyncService', () => {
     const b = await instance(make);
     const rec = (id: string) => ({
       id,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: null,
       kind: 'shared',
       mode: 'counter',

@@ -71,21 +71,21 @@ afterAll(() => jest.restoreAllMocks());
 const TIERS = [
   {
     id: 't-s',
-    restaurantId: BIZ,
+    businessId: BIZ,
     name: 'Silver',
     minPoints: 0,
     multiplier: new Prisma.Decimal(1),
   },
   {
     id: 't-g',
-    restaurantId: BIZ,
+    businessId: BIZ,
     name: 'Gold',
     minPoints: 2000,
     multiplier: new Prisma.Decimal('1.5'),
   },
   {
     id: 't-p',
-    restaurantId: BIZ,
+    businessId: BIZ,
     name: 'Platinum',
     minPoints: 5000,
     multiplier: new Prisma.Decimal(2),
@@ -104,7 +104,7 @@ interface EarnOpts {
 const makeMocks = (opts: EarnOpts = {}) => {
   const account: Row = {
     id: 'la-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     customerId: 'c-1',
     points: 0,
     lifetimePoints: 0,
@@ -113,7 +113,7 @@ const makeMocks = (opts: EarnOpts = {}) => {
   };
   const ledger: Row[] = [];
   const tx = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         settings: {
           loyalty: {
@@ -219,7 +219,7 @@ describe('LoyaltyService.earnForOrderTx: who earns', () => {
   it('a walk-in (no customer) earns nothing and touches nothing', async () => {
     const m = makeMocks();
     await expect(earn(m, { customerId: null })).resolves.toBeNull();
-    expect(m.tx.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(m.tx.business.findUnique).not.toHaveBeenCalled();
     expectNoEarn(m);
   });
 
@@ -297,7 +297,7 @@ describe('LoyaltyService.earnForOrderTx: who earns', () => {
     await expect(earn(m)).resolves.toBeNull();
     expect(m.tx.customer.findFirst.mock.calls[0][0].where).toEqual({
       id: 'c-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expectNoEarn(m);
   });
@@ -315,7 +315,7 @@ describe('LoyaltyService.earnForOrderTx: who earns', () => {
     });
     expect(m.tx.order.findFirst.mock.calls[0][0].where).toEqual({
       id: 'o-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expectNoEarn(m);
   });
@@ -351,7 +351,7 @@ describe('LoyaltyService.earnForOrderTx: how much', () => {
     expect(m.ledger).toEqual([
       expect.objectContaining({
         loyaltyAccountId: 'la-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         type: 'earn',
         sourceType: 'order',
         points: 150,
@@ -417,7 +417,7 @@ describe('LoyaltyService.earnForOrderTx: how much', () => {
     expect(m.account.points).toBe(2000);
 
     const where = m.tx.loyaltyPromotion.findMany.mock.calls[0][0].where;
-    expect(where).toMatchObject({ restaurantId: BIZ, active: true });
+    expect(where).toMatchObject({ businessId: BIZ, active: true });
     const now = Date.now();
     expect(where.startDate.lte.getTime()).toBeLessThanOrEqual(now);
     expect(where.endDate.gte.getTime()).toBeLessThanOrEqual(now);
@@ -485,7 +485,7 @@ describe('LoyaltyService.earnForOrderTx: tier moves', () => {
     await earn(m);
     expect(m.tx.loyaltyTier.createMany).toHaveBeenCalledTimes(1);
     const data = m.tx.loyaltyTier.createMany.mock.calls[0][0].data;
-    expect(data.map((t: Row) => [t.name, t.minPoints, t.restaurantId])).toEqual(
+    expect(data.map((t: Row) => [t.name, t.minPoints, t.businessId])).toEqual(
       [
         ['Silver', 0, BIZ],
         ['Gold', 2000, BIZ],
@@ -516,7 +516,7 @@ describe('LoyaltyService.earnOnCompletionTx', () => {
     ]);
     expect(m.tx.auditLog.create).toHaveBeenCalledTimes(1);
     expect(m.tx.auditLog.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'loyalty.earn_pending',
       resource: 'order',
       resourceId: 'o-1',
@@ -616,7 +616,7 @@ describe('LoyaltyService.adjustPoints', () => {
         type: 'adjust',
         sourceType: 'manual',
         points: 50,
-        restaurantId: BIZ,
+        businessId: BIZ,
         createdBy: 'u-1',
         description: 'goodwill: cold food',
         idempotencyKey: 'adjust:r-1:k-1',
@@ -636,7 +636,7 @@ describe('LoyaltyService.adjustPoints', () => {
       account: {
         id: 'la-1',
         points: 150,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       },
     });
@@ -665,7 +665,7 @@ describe('LoyaltyService.adjustPoints', () => {
       account: {
         id: 'la-1',
         points: 150,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       },
     });
@@ -681,7 +681,7 @@ describe('LoyaltyService.adjustPoints', () => {
       account: {
         id: 'la-9',
         points: 10,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-9',
       },
     });
@@ -730,7 +730,7 @@ describe('LoyaltyService.adjustPoints', () => {
     expect(err.getStatus()).toBe(404);
     expect(m.prisma.customer.findFirst.mock.calls[0][0].where).toEqual({
       id: 'c-x',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect(m.prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -778,7 +778,7 @@ function setup(
 ): { db: FakeLoyaltyDb; service: LoyaltyService } {
   const db = createFakeLoyaltyDb();
   for (const id of ['r-1', 'r-2']) {
-    db.insert('restaurant', {
+    db.insert('business', {
       id,
       timezone,
       enabledFeatures: ['loyalty'],
@@ -793,17 +793,17 @@ function setup(
     });
     // A tier table exists, so the earn doesn't seed one (the fake has no createMany).
     db.insert('loyaltyTier', {
-      restaurantId: id,
+      businessId: id,
       name: 'Silver',
       minPoints: 0,
       multiplier: 1,
       sortOrder: 0,
     });
   }
-  db.insert('customer', { id: 'c-1', restaurantId: 'r-1' });
-  db.insert('customer', { id: 'c-2', restaurantId: 'r-1' });
-  db.insert('customer', { id: 'c-3', restaurantId: 'r-1' });
-  db.insert('customer', { id: 'x-1', restaurantId: 'r-2' });
+  db.insert('customer', { id: 'c-1', businessId: 'r-1' });
+  db.insert('customer', { id: 'c-2', businessId: 'r-1' });
+  db.insert('customer', { id: 'c-3', businessId: 'r-1' });
+  db.insert('customer', { id: 'x-1', businessId: 'r-2' });
 
   // The fake has no promotions table: no promotions are running.
   const client = db.client as any;
@@ -823,7 +823,7 @@ function seedOrder(
 ) {
   return db.insert('order', {
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     customerId: 'c-1',
     status: 'completed',
     pricing: { subtotal: 100, discountAmount: 0, total: 100 },
@@ -836,7 +836,7 @@ const account = (db: FakeLoyaltyDb, customerId = 'c-1') =>
 const ledger = (db: FakeLoyaltyDb, type?: string) =>
   db.tables.loyaltyTransaction.filter((t) => !type || t.type === type);
 const openAccount = (db: FakeLoyaltyDb, customerId = 'c-1') =>
-  db.insert('loyaltyAccount', { customerId, restaurantId: 'r-1' });
+  db.insert('loyaltyAccount', { customerId, businessId: 'r-1' });
 
 // ─────────────────────────── earn races ───────────────────────────
 
@@ -930,7 +930,7 @@ describe('points expiry (CUS-22)', () => {
     for (const c of credits) {
       ctx.db.insert('loyaltyTransaction', {
         loyaltyAccountId: acct.id,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         type: c.type ?? 'earn',
         points: c.points,
         balance: 0,
@@ -1010,7 +1010,7 @@ describe('points expiry (CUS-22)', () => {
         [{ points: 100, expiresAt: past }],
         100,
       );
-      const r = db.tables.restaurant.find((x) => x.id === 'r-1');
+      const r = db.tables.business.find((x) => x.id === 'r-1');
       toggle(r, false);
       await service.runPointsExpiry(new Date());
       expect(account(db).points).toBe(100);
@@ -1059,10 +1059,10 @@ describe('point reversal on cancel / refund', () => {
   ) {
     const paymentId =
       db.tables.payment.find((p) => p.orderId === orderId)?.id ??
-      db.insert('payment', { orderId, restaurantId: 'r-1' }).id;
+      db.insert('payment', { orderId, businessId: 'r-1' }).id;
     return db.insert('refund', {
       paymentId,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       amount,
       status,
       refundedAt: new Date(),
@@ -1184,7 +1184,7 @@ describe('point reversal on cancel / refund', () => {
     ledger(db, 'earn')[0].expiresAt = new Date(Date.now() - 1000);
     db.insert('loyaltyTransaction', {
       loyaltyAccountId: acct.id,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       type: 'adjust',
       points: 50,
       balance: 150,
@@ -1378,7 +1378,7 @@ describe('referrals (CUS-23)', () => {
   it('refuses with LOYALTY_DISABLED while the programme is off', async () => {
     const { db, service } = setup();
     const ref = await service.generateReferralCode('r-1', 'c-1');
-    db.tables.restaurant.find((r) => r.id === 'r-1').settings.loyalty.enabled =
+    db.tables.business.find((r) => r.id === 'r-1').settings.loyalty.enabled =
       false;
     const err = await rejectionOf(
       service.processReferral('r-1', ref.referralCode, 'c-2'),

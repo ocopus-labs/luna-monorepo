@@ -34,7 +34,7 @@ describe('LoyaltyService.getLeaderboard (BE-CUS-11)', () => {
         return Promise.resolve([
           {
             id: 'la-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             customerId: 'c-1',
             points: 420,
             lifetimePoints: 1300,
@@ -75,7 +75,7 @@ describe('LoyaltyService.getLeaderboard (BE-CUS-11)', () => {
     await service.getLeaderboard('r-1', 5);
     const args = findMany.mock.calls[0][0] as any;
     expect(args.where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customer: { status: { notIn: ['erased', 'merged'] } },
     });
     expect(args.take).toBe(5);

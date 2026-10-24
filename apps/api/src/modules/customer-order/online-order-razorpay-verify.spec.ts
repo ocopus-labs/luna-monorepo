@@ -83,7 +83,7 @@ const KEY = `razorpay:${RZP_PAYMENT}`;
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: ORDER_ID,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'pending',
   status: 'pending',
@@ -116,7 +116,7 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
   });
-  db.client.restaurant = {
+  db.client.business = {
     findUnique: jest.fn().mockResolvedValue({ id: 'r-1', status: 'active' }),
   };
   const razorpay = {
@@ -195,7 +195,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
     });
     expect(rzpRows(db)).toHaveLength(1);
     expect(rzpRows(db)[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: ORDER_ID,
       amount: 250.5,
       currency: 'INR',
@@ -215,7 +215,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
       payments: [
         {
           id: 'p-self',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: ORDER_ID,
           amount: 250.5,
           status: 'pending',
@@ -445,7 +445,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
     db.onLock('orders', () => {
       db.payments.push({
         id: 'p-winner',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: ORDER_ID,
         amount: 250.5,
         status: 'completed',
@@ -473,7 +473,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
       // The other request's insert lands first, then ours collides.
       db.payments.push({
         id: 'p-winner',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: ORDER_ID,
         amount: 250.5,
         status: 'completed',
@@ -493,7 +493,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
       } catch (e) {
         db.payments.push({
           id: 'p-winner',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: ORDER_ID,
           idempotencyKey: KEY,
           status: 'completed',
@@ -610,7 +610,7 @@ describe('OnlineOrderService.verifyOnlineRazorpayPayment', () => {
 
   it('404s an order that does not belong to the business', async () => {
     const { db, service } = setup({
-      orders: [seedOrder({ restaurantId: 'r-other' })],
+      orders: [seedOrder({ businessId: 'r-other' })],
     });
 
     await expect(

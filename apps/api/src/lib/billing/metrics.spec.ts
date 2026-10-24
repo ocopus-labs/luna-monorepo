@@ -27,7 +27,7 @@ function ev(
   seq++;
   return {
     id: `e${String(seq).padStart(4, '0')}`,
-    restaurantId: business,
+    businessId: business,
     subscriptionId: `sub-${business}`,
     mrrAfterPaise: after,
     occurredAt: at,
@@ -150,7 +150,7 @@ describe('MRR and movement (P1–P3)', () => {
       const amount = rnd() < 0.3 ? 0 : Math.round(rnd() * 5000) * 100;
       events.push({
         id: `r${i}`,
-        restaurantId: `b${Math.floor(rnd() * 25)}`,
+        businessId: `b${Math.floor(rnd() * 25)}`,
         subscriptionId: null,
         mrrAfterPaise: amount,
         occurredAt: at,
@@ -256,27 +256,27 @@ describe('trial conversion (P8)', () => {
     ]);
     const trials = [
       {
-        restaurantId: 'T1',
+        businessId: 'T1',
         trialStart: ist('2026-09-25'),
         trialEnd: ist('2026-10-09'),
       },
       {
-        restaurantId: 'T2',
+        businessId: 'T2',
         trialStart: ist('2026-09-26'),
         trialEnd: ist('2026-10-10'),
       },
       {
-        restaurantId: 'T3',
+        businessId: 'T3',
         trialStart: ist('2026-09-26'),
         trialEnd: ist('2026-10-10'),
       },
       {
-        restaurantId: 'T4',
+        businessId: 'T4',
         trialStart: ist('2026-10-14'),
         trialEnd: ist('2026-10-28'),
       },
       {
-        restaurantId: 'T5',
+        businessId: 'T5',
         trialStart: ist('2026-10-15'),
         trialEnd: ist('2026-10-29'),
       },
@@ -299,7 +299,7 @@ describe('trial conversion (P8)', () => {
     const c = trialConversion(
       [
         {
-          restaurantId: 'W',
+          businessId: 'W',
           trialStart: ist('2026-10-06'),
           trialEnd: ist('2026-10-20'),
         },

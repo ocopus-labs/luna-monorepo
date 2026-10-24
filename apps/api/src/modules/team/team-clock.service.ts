@@ -86,18 +86,18 @@ export class TeamClockService {
   // ── Clock in / out ───────────────────────────────────────────────────
 
   async clockIn(
-    restaurantId: string,
+    businessId: string,
     actor: ClockActor,
     context?: AuditContext,
   ): Promise<ClockShiftDto> {
     const businessUserId = this.requireMembership(actor);
     // A forgotten shift from yesterday shouldn't block today's clock-in.
-    await this.autoCloseStaleFor(restaurantId, actor.userId);
+    await this.autoCloseStaleFor(businessId, actor.userId);
 
     let shift: StaffShift;
     try {
       shift = await this.prisma.staffShift.create({
-        data: { restaurantId, userId: actor.userId, status: 'active' },
+        data: { businessId, userId: actor.userId, status: 'active' },
       });
     } catch (error) {
       if (
@@ -113,7 +113,7 @@ export class TeamClockService {
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'CLOCK_IN',
       'staff_shift',
@@ -125,13 +125,13 @@ export class TeamClockService {
   }
 
   async clockOut(
-    restaurantId: string,
+    businessId: string,
     actor: ClockActor,
     notes: string | undefined,
     context?: AuditContext,
   ): Promise<ClockShiftDto> {
     const open = await this.prisma.staffShift.findFirst({
-      where: { restaurantId, userId: actor.userId, status: 'active' },
+      where: { businessId, userId: actor.userId, status: 'active' },
     });
     if (!open) throw this.noOpenShift();
 
@@ -146,7 +146,7 @@ export class TeamClockService {
 
     // Conditional on still being open: a second tap finds count 0.
     const closed = await this.prisma.staffShift.updateMany({
-      where: { id: open.id, restaurantId, status: 'active' },
+      where: { id: open.id, businessId, status: 'active' },
       data: {
         status: 'completed',
         clockOutAt,
@@ -159,10 +159,10 @@ export class TeamClockService {
     if (closed.count === 0) throw this.noOpenShift();
 
     const shift = await this.prisma.staffShift.findFirstOrThrow({
-      where: { id: open.id, restaurantId },
+      where: { id: open.id, businessId },
     });
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       overdue ? 'CLOCK_AUTO_CLOSE' : 'CLOCK_OUT',
       'staff_shift',
@@ -185,18 +185,18 @@ export class TeamClockService {
   }
 
   async getCurrent(
-    restaurantId: string,
+    businessId: string,
     actor: ClockActor,
   ): Promise<CurrentClockResponseDto> {
-    await this.autoCloseStaleFor(restaurantId, actor.userId);
+    await this.autoCloseStaleFor(businessId, actor.userId);
     const since = new Date(Date.now() - NOTICE_WINDOW_MS);
     const [open, notice] = await Promise.all([
       this.prisma.staffShift.findFirst({
-        where: { restaurantId, userId: actor.userId, status: 'active' },
+        where: { businessId, userId: actor.userId, status: 'active' },
       }),
       this.prisma.staffShift.findFirst({
         where: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           autoClosed: true,
           editedAt: null,
@@ -215,11 +215,11 @@ export class TeamClockService {
 
   /** The caller's own latest entries (the clock popover's "Your last 5 shifts"). */
   async getMine(
-    restaurantId: string,
+    businessId: string,
     actor: ClockActor,
     limit = 5,
   ): Promise<{ shifts: ClockShiftDto[]; total: number }> {
-    const where = { restaurantId, userId: actor.userId };
+    const where = { businessId, userId: actor.userId };
     const [rows, total] = await Promise.all([
       this.prisma.staffShift.findMany({
         where,
@@ -241,15 +241,15 @@ export class TeamClockService {
   // ── Managers: on duty, history, corrections ──────────────────────────
 
   /** Who is clocked in now (BE-TEAM-13). */
-  async getActive(restaurantId: string) {
-    await this.autoCloseStaleFor(restaurantId);
+  async getActive(businessId: string) {
+    await this.autoCloseStaleFor(businessId);
     const rows = await this.prisma.staffShift.findMany({
-      where: { restaurantId, status: 'active' },
+      where: { businessId, status: 'active' },
       include: { user: { select: { id: true, name: true, image: true } } },
       orderBy: { clockInAt: 'asc' },
     });
     const memberIds = await this.membershipIds(
-      restaurantId,
+      businessId,
       rows.map((r) => r.userId),
     );
     return {
@@ -265,15 +265,15 @@ export class TeamClockService {
     };
   }
 
-  async countActive(restaurantId: string): Promise<number> {
+  async countActive(businessId: string): Promise<number> {
     return this.prisma.staffShift.count({
-      where: { restaurantId, status: 'active' },
+      where: { businessId, status: 'active' },
     });
   }
 
   /** Attendance history (BE-TEAM-14): by start time in `[from, to)`. */
   async getHistory(
-    restaurantId: string,
+    businessId: string,
     filters: {
       from?: string;
       to?: string;
@@ -297,7 +297,7 @@ export class TeamClockService {
     let userId = filters.userId;
     if (filters.businessUserId) {
       const member = await this.prisma.businessUser.findFirst({
-        where: { id: filters.businessUserId, restaurantId },
+        where: { id: filters.businessUserId, businessId },
         select: { userId: true },
       });
       if (!member) throw new NotFoundException('Team member not found');
@@ -305,7 +305,7 @@ export class TeamClockService {
     }
 
     const where: Prisma.StaffShiftWhereInput = {
-      restaurantId,
+      businessId,
       ...(userId ? { userId } : {}),
       ...(from || to
         ? {
@@ -316,7 +316,7 @@ export class TeamClockService {
           }
         : {}),
     };
-    if (from || to) await this.autoCloseStaleFor(restaurantId);
+    if (from || to) await this.autoCloseStaleFor(businessId);
 
     const limit = filters.limit ?? 100;
     const [rows, total] = await Promise.all([
@@ -332,7 +332,7 @@ export class TeamClockService {
 
     const [memberIds, editors] = await Promise.all([
       this.membershipIds(
-        restaurantId,
+        businessId,
         rows.map((r) => r.userId),
       ),
       this.editorNames(rows),
@@ -352,14 +352,14 @@ export class TeamClockService {
    * after. The first correction's original times are kept.
    */
   async correct(
-    restaurantId: string,
+    businessId: string,
     shiftId: string,
     dto: { clockInAt?: string; clockOutAt?: string; reason: string },
     actor: ClockActor,
     context?: AuditContext,
   ): Promise<ClockShiftDto> {
     const shift = await this.prisma.staffShift.findFirst({
-      where: { id: shiftId, restaurantId },
+      where: { id: shiftId, businessId },
     });
     if (!shift) throw new NotFoundException('Clock entry not found');
 
@@ -372,7 +372,7 @@ export class TeamClockService {
     }
 
     const member = await this.prisma.businessUser.findFirst({
-      where: { restaurantId, userId: shift.userId },
+      where: { businessId, userId: shift.userId },
       select: { id: true, role: true },
     });
     if (!member && !isOwnerRole(actor.role)) {
@@ -386,7 +386,7 @@ export class TeamClockService {
       const franchiseRole = await franchiseRoleForBusiness(
         this.prisma,
         shift.userId,
-        restaurantId,
+        businessId,
       );
       const refusal = manageRefusal(
         actor,
@@ -453,7 +453,7 @@ export class TeamClockService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'CORRECT_CLOCK',
       'staff_shift',
@@ -492,12 +492,12 @@ export class TeamClockService {
    */
   async closeOpenFor(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     userId: string,
     reason: Extract<ClockCloseReason, 'suspended' | 'removed'>,
   ): Promise<string | null> {
     const open = await tx.staffShift.findFirst({
-      where: { restaurantId, userId, status: 'active' },
+      where: { businessId, userId, status: 'active' },
     });
     if (!open) return null;
     const now = new Date();
@@ -506,7 +506,7 @@ export class TeamClockService {
       ? new Date(open.clockInAt.getTime() + AUTO_CLOSE_MS)
       : now;
     await tx.staffShift.updateMany({
-      where: { id: open.id, restaurantId, status: 'active' },
+      where: { id: open.id, businessId, status: 'active' },
       data: {
         status: 'completed',
         clockOutAt,
@@ -524,11 +524,11 @@ export class TeamClockService {
    * call can never sweep every business by mistake.
    */
   async autoCloseStaleFor(
-    restaurantId: string,
+    businessId: string,
     userId?: string,
   ): Promise<number> {
-    if (!restaurantId) throw new Error('autoCloseStaleFor needs a business');
-    return this.closeStale(restaurantId, userId ?? null);
+    if (!businessId) throw new Error('autoCloseStaleFor needs a business');
+    return this.closeStale(businessId, userId ?? null);
   }
 
   /** The cron's sweep across every business. */
@@ -537,7 +537,7 @@ export class TeamClockService {
   }
 
   private async closeStale(
-    restaurantId: string | null,
+    businessId: string | null,
     userId: string | null,
   ): Promise<number> {
     const hours = CLOCK_AUTO_CLOSE_HOURS;
@@ -553,7 +553,7 @@ export class TeamClockService {
           "updated_at" = CURRENT_TIMESTAMP
       WHERE "status" = 'active'
         AND "clock_in_at" < CURRENT_TIMESTAMP - make_interval(hours => ${hours}::int)
-        AND (${restaurantId}::text IS NULL OR "restaurant_id" = ${restaurantId}::text)
+        AND (${businessId}::text IS NULL OR "restaurant_id" = ${businessId}::text)
         AND (${userId}::text IS NULL OR "user_id" = ${userId}::text)
       RETURNING "id", "restaurant_id", "user_id"`;
     for (const row of rows) {
@@ -583,13 +583,13 @@ export class TeamClockService {
   // ── Presentation ─────────────────────────────────────────────────────
 
   private async membershipIds(
-    restaurantId: string,
+    businessId: string,
     userIds: string[],
   ): Promise<Map<string, string>> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return new Map();
     const rows = await this.prisma.businessUser.findMany({
-      where: { restaurantId, userId: { in: unique } },
+      where: { businessId, userId: { in: unique } },
       select: { id: true, userId: true },
     });
     return new Map(rows.map((r) => [r.userId, r.id]));

@@ -58,10 +58,10 @@ export function grantNoticeStage(
 export function grantNoticeKey(
   stage: GrantNoticeStage,
   source: string,
-  restaurantId: string,
+  businessId: string,
   expiresAt: Date,
 ): string {
-  return `grant_${stage}:${source}:${restaurantId}:${expiresAt.toISOString()}`;
+  return `grant_${stage}:${source}:${businessId}:${expiresAt.toISOString()}`;
 }
 
 /**

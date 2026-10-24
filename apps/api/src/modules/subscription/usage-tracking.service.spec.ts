@@ -38,7 +38,7 @@ function service(opts: {
           ? [
               {
                 id: 's-1',
-                restaurantId: 'biz-1',
+                businessId: 'biz-1',
                 status: 'active',
                 source: opts.source ?? 'dodo',
                 dodoSubscriptionId: opts.source === 'free' ? null : 'sub_1',
@@ -60,7 +60,7 @@ function service(opts: {
     },
     businessUser: { count: jest.fn().mockResolvedValue(opts.seats) },
     device: { count: jest.fn().mockResolvedValue(opts.devices ?? 0) },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
     },
   };
@@ -105,7 +105,7 @@ describe('UsageTrackingService.checkTeamMemberLimit (plans v2)', () => {
     const { svc, prisma } = service({ rowPlan: plan('pro', -1), seats: 3 });
     await svc.checkTeamMemberLimit('biz-1');
     expect(prisma.businessUser.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1', status: { not: 'removed' } },
+      where: { businessId: 'biz-1', status: { not: 'removed' } },
     });
   });
 });
@@ -122,7 +122,7 @@ describe('UsageTrackingService.getBusinessUsage (plans v2)', () => {
       { metric: 'ordersPerMonth', used: 120, limit: null },
       { metric: 'devices', used: 0, limit: null },
     ]);
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+    expect(prisma.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
       select: { timezone: true },
     });
@@ -169,11 +169,11 @@ describe('UsageTrackingService devices (pricing v3 P2)', () => {
     const { svc, prisma } = service({ rowPlan: plan('starter', -1), seats: 1 });
     await svc.checkDeviceLimit('biz-1');
     expect(prisma.device.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1', kind: 'shared', revokedAt: null },
+      where: { businessId: 'biz-1', kind: 'shared', revokedAt: null },
     });
     expect(prisma.businessFeatureGrant.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: 'biz-1', endedAt: null }),
+        where: expect.objectContaining({ businessId: 'biz-1', endedAt: null }),
       }),
     );
   });

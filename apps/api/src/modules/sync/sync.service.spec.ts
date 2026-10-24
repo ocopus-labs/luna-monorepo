@@ -131,8 +131,8 @@ describe('POST …/sync/commands — batch and device checks', () => {
     const env = createSyncEnv();
     const { command } = createOrder(env, [{ id: 'm-tea', name: 'Tea' }]);
     for (const as of [
-      { device: { id: 'dev-1', restaurantId: BIZ, kind: 'personal' } },
-      { device: { id: 'dev-1', restaurantId: OTHER_BIZ, kind: 'shared' } },
+      { device: { id: 'dev-1', businessId: BIZ, kind: 'personal' } },
+      { device: { id: 'dev-1', businessId: OTHER_BIZ, kind: 'shared' } },
       { device: null },
       { deviceSession: 'dev-other' },
     ]) {
@@ -244,7 +244,7 @@ describe('order.create (§3.2)', () => {
     ]);
     env.db.orders.push({
       id: orderId,
-      restaurantId: OTHER_BIZ,
+      businessId: OTHER_BIZ,
       status: 'active',
       items: [],
       auditTrail: [],
@@ -416,7 +416,7 @@ describe('price book and menu changes (§4.1, §4.2)', () => {
 describe('tables (§4.3)', () => {
   it('a table taken out of service during the outage: the order is kept unseated, flagged table_unseatable', async () => {
     const env = createSyncEnv({
-      tables: [{ id: 't-1', restaurantId: BIZ, status: 'out_of_service' }],
+      tables: [{ id: 't-1', businessId: BIZ, status: 'out_of_service' }],
     });
     const { command, orderId } = createOrder(
       env,
@@ -800,7 +800,7 @@ describe('rounds, KOT, voids, discounts, status, KDS, payments (§3.2, §4.4–�
     const env = createSyncEnv();
     env.db.orders.push({
       id: 'o-foreign',
-      restaurantId: OTHER_BIZ,
+      businessId: OTHER_BIZ,
       status: 'active',
       items: [],
       auditTrail: [],
@@ -1117,7 +1117,7 @@ describe('money-path review follow-ups: a sale that happened is never lost', () 
     const { orderId } = await paidSetup(env);
     env.db.gatewayAttempts.push({
       id: 'ga-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       orderId,
       state: 'armed',
       armedAt: new Date(),
@@ -1144,7 +1144,7 @@ describe('money-path review follow-ups: a sale that happened is never lost', () 
   it('cash taken before the open drawer session started (or with none open) is flagged late_cash', async () => {
     const env = createSyncEnv({
       drawers: [
-        { id: 'd-2', restaurantId: BIZ, status: 'open', openedAt: new Date() },
+        { id: 'd-2', businessId: BIZ, status: 'open', openedAt: new Date() },
       ],
     });
     const { orderId } = await paidSetup(env);
@@ -1177,14 +1177,14 @@ describe('money-path review follow-ups: a sale that happened is never lost', () 
     env.side.taxHistory.push(
       {
         id: 1,
-        restaurantId: BIZ,
+        businessId: BIZ,
         version: 1,
         effectiveAt: new Date(issued - 30 * 86_400_000),
         settings: { taxRate: 18, tax: { enabled: false } },
       },
       {
         id: 2,
-        restaurantId: BIZ,
+        businessId: BIZ,
         version: 2,
         effectiveAt: new Date(Date.now() - 60_000),
         settings: { taxRate: 5, tax: { enabled: false } },

@@ -20,7 +20,7 @@ import { Prisma } from '@prisma/client';
 import { TableService } from './table.service';
 
 describe('TableService — floor plan geometry', () => {
-  const AREA = { id: 'area-1', restaurantId: 'r-1', width: 1200, height: 800 };
+  const AREA = { id: 'area-1', businessId: 'r-1', width: 1200, height: 800 };
 
   function setup() {
     const prisma = {
@@ -61,7 +61,7 @@ describe('TableService — floor plan geometry', () => {
 
   const existing = (over: Record<string, unknown> = {}) => ({
     id: 't-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableNumber: 'T1',
     areaId: 'area-1',
     capacity: 4,
@@ -88,7 +88,7 @@ describe('TableService — floor plan geometry', () => {
     );
     expect(prisma.table.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         areaId: 'area-1',
         dimensions: { width: 220, height: 100 },
         rotation: 0,
@@ -96,7 +96,7 @@ describe('TableService — floor plan geometry', () => {
     });
     // First area by sort order, scoped to the business.
     expect(prisma.floorArea.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+      expect.objectContaining({ where: { businessId: 'r-1' } }),
     );
     expect(emitter.emit).toHaveBeenCalledWith(
       'floor.updated',
@@ -144,7 +144,7 @@ describe('TableService — floor plan geometry', () => {
       ),
     ).rejects.toThrow(/not found/);
     expect(prisma.floorArea.findFirst).toHaveBeenCalledWith({
-      where: { id: 'area-of-someone-else', restaurantId: 'r-1' },
+      where: { id: 'area-of-someone-else', businessId: 'r-1' },
     });
     expect(prisma.table.create).not.toHaveBeenCalled();
   });
@@ -156,7 +156,7 @@ describe('TableService — floor plan geometry', () => {
     );
     await service.update('r-1', 't-1', { capacity: 8 }, 'u');
     expect(prisma.table.update).toHaveBeenCalledWith({
-      where: { id: 't-1', restaurantId: 'r-1' },
+      where: { id: 't-1', businessId: 'r-1' },
       data: expect.objectContaining({
         capacity: 8,
         dimensions: { width: 140, height: 140 },
@@ -200,7 +200,7 @@ describe('TableService — floor plan geometry', () => {
     prisma.table.findFirst.mockResolvedValue(existing());
     await service.update('r-1', 't-1', { rotation: 90 }, 'u');
     expect(prisma.floorArea.update).toHaveBeenCalledWith({
-      where: { id: 'area-1', restaurantId: 'r-1' },
+      where: { id: 'area-1', businessId: 'r-1' },
       data: { layoutVersion: { increment: 1 } },
       select: { layoutVersion: true },
     });

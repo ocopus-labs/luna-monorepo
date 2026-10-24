@@ -185,7 +185,7 @@ export class BusinessOffboardingService {
     id: string,
     now: Date,
   ): Promise<OffboardSummary> {
-    const scope = { restaurantIds: [id] };
+    const scope = { businessIds: [id] };
     const guests = await eraseGuestsForRetention(tx, scope, now);
 
     // Guest free text and links the erase helpers don't cover.
@@ -203,12 +203,12 @@ export class BusinessOffboardingService {
     await tx.$executeRaw`UPDATE "waitlist_entries" SET "notes" = NULL WHERE "restaurant_id" = ${id}`;
     await tx.$executeRaw`UPDATE "appointments" SET "notes" = NULL, "cancellation_reason" = NULL
       WHERE "restaurant_id" = ${id}`;
-    await tx.menuItemReview.deleteMany({ where: { restaurantId: id } });
+    await tx.menuItemReview.deleteMany({ where: { businessId: id } });
     // CX8: visit reviews (guest text and names) and private delivery ratings.
-    await tx.businessReview.deleteMany({ where: { restaurantId: id } });
-    await tx.deliveryFeedback.deleteMany({ where: { restaurantId: id } });
-    await tx.serviceRequest.deleteMany({ where: { restaurantId: id } });
-    await tx.qrBlock.deleteMany({ where: { restaurantId: id } });
+    await tx.businessReview.deleteMany({ where: { businessId: id } });
+    await tx.deliveryFeedback.deleteMany({ where: { businessId: id } });
+    await tx.serviceRequest.deleteMany({ where: { businessId: id } });
+    await tx.qrBlock.deleteMany({ where: { businessId: id } });
 
     // Staff names on the records (invoice numbers, amounts and tax lines
     // untouched). Raw SQL so `updated_at` stays.
@@ -225,8 +225,8 @@ export class BusinessOffboardingService {
     // sessions, PIN registrations, grants, sync rows and push addresses (FK
     // cascade). A personal device never carries a business
     // (`devices_owner_check`) and is its person's.
-    await tx.offlineGrant.deleteMany({ where: { restaurantId: id } });
-    await tx.devicePinUser.deleteMany({ where: { restaurantId: id } });
+    await tx.offlineGrant.deleteMany({ where: { businessId: id } });
+    await tx.devicePinUser.deleteMany({ where: { businessId: id } });
     await tx.$executeRaw`DELETE FROM "device_pairing_codes" WHERE "restaurant_id" = ${id}`;
     await tx.$executeRaw`DELETE FROM "device_sync_state" WHERE "restaurant_id" = ${id}`;
     const devices = await tx.$executeRaw`DELETE FROM "devices"
@@ -238,48 +238,48 @@ export class BusinessOffboardingService {
 
     // Push and notifications.
     await tx.pushSubscriptionBusiness.deleteMany({
-      where: { restaurantId: id },
+      where: { businessId: id },
     });
-    await tx.deviceToken.deleteMany({ where: { restaurantId: id } });
+    await tx.deviceToken.deleteMany({ where: { businessId: id } });
     const recipients = await tx.notificationRecipient.deleteMany({
-      where: { restaurantId: id },
+      where: { businessId: id },
     });
-    await tx.notificationLog.deleteMany({ where: { restaurantId: id } });
+    await tx.notificationLog.deleteMany({ where: { businessId: id } });
 
     // People: memberships end (rows stay for the history they anchor),
     // PINs and invitations go, API keys stop working.
-    await tx.managerPin.deleteMany({ where: { restaurantId: id } });
-    await tx.teamInvitation.deleteMany({ where: { restaurantId: id } });
+    await tx.managerPin.deleteMany({ where: { businessId: id } });
+    await tx.teamInvitation.deleteMany({ where: { businessId: id } });
     const memberships = await tx.businessUser.updateMany({
-      where: { restaurantId: id, status: { not: TEAM_MEMBER_REMOVED } },
+      where: { businessId: id, status: { not: TEAM_MEMBER_REMOVED } },
       data: { status: TEAM_MEMBER_REMOVED, removedAt: now, deactivatedAt: now },
     });
     const apiKeys = await tx.apiKey.updateMany({
-      where: { restaurantId: id, revokedAt: null },
+      where: { businessId: id, revokedAt: null },
       data: { isActive: false, revokedAt: now, inactiveReason: 'revoked' },
     });
 
     // Assistant: tool-call rows keep the audit facts without payload; the
     // conversations and agreements go.
     await tx.agentToolCall.updateMany({
-      where: { restaurantId: id },
+      where: { businessId: id },
       data: { input: Prisma.DbNull, output: Prisma.DbNull, errorText: null },
     });
     const sessions = await tx.agentSession.deleteMany({
-      where: { restaurantId: id },
+      where: { businessId: id },
     });
-    await tx.agentConsent.deleteMany({ where: { restaurantId: id } });
+    await tx.agentConsent.deleteMany({ where: { businessId: id } });
 
     // The business itself: contact, logo and settings (payment credentials,
     // privacy contact, printers) go. Name, address and business info stay:
     // they are the seller on its invoices.
-    const current = await tx.restaurant.findUniqueOrThrow({
+    const current = await tx.business.findUniqueOrThrow({
       where: { id },
       select: { settings: true },
     });
     const tax = (current.settings as Record<string, unknown> | null)?.tax;
     const keptSettings = tax && typeof tax === 'object' ? { tax } : {};
-    await tx.restaurant.update({
+    await tx.business.update({
       where: { id },
       data: {
         contact: {},
@@ -304,7 +304,7 @@ export class BusinessOffboardingService {
     };
     await tx.auditLog.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         userId: null,
         action: 'business.offboarded',
         resource: 'business',
@@ -317,7 +317,7 @@ export class BusinessOffboardingService {
       action: 'business.offboarded',
       targetType: 'business',
       targetId: id,
-      restaurantId: id,
+      businessId: id,
       after: { ...summary },
     });
     return summary;
@@ -332,17 +332,17 @@ export class BusinessOffboardingService {
     await this.prisma
       .$queryRaw`SELECT "audit_chain_purge"(${businessId}, ${auditCut})`;
     const audit = await this.prisma.auditLog.count({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     const invoiceCut = daysBefore(now, RETENTION.platformInvoiceYears * 365);
     const liveInvoices = await this.prisma.platformInvoice.count({
-      where: { restaurantId: businessId, issuedAt: { gte: invoiceCut } },
+      where: { businessId, issuedAt: { gte: invoiceCut } },
     });
     if (audit > 0 || liveInvoices > 0) return false;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.platformInvoice.deleteMany({
-        where: { restaurantId: businessId, issuedAt: { lt: invoiceCut } },
+        where: { businessId, issuedAt: { lt: invoiceCut } },
       });
       // Tables keyed by restaurant_id without a cascading FK.
       for (const table of PURGE_TABLES) {
@@ -350,13 +350,13 @@ export class BusinessOffboardingService {
           Prisma.sql`DELETE FROM ${Prisma.raw(`"${table}"`)} WHERE "restaurant_id" = ${businessId}`,
         );
       }
-      await tx.restaurant.delete({ where: { id: businessId } });
+      await tx.business.delete({ where: { id: businessId } });
       await writePlatformAudit(tx, {
         actorUserId: null,
         action: 'business.purged',
         targetType: 'business',
         targetId: businessId,
-        restaurantId: null,
+        businessId: null,
       });
     });
     return true;

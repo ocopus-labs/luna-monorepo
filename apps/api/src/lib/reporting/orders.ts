@@ -41,7 +41,7 @@ export interface OrderCounts {
 /** M10/M11 for one business over `[start, end)` by `createdAt`. */
 export async function orderCounts(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   w: InstantWindow,
 ): Promise<OrderCounts> {
   const rows = await prisma.$queryRaw<
@@ -57,7 +57,7 @@ export async function orderCounts(
            COUNT(*) FILTER (WHERE o.status IN ('completed', 'refunded'))::int AS completed,
            COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled
     FROM orders o
-    WHERE o.restaurant_id = ${restaurantId}
+    WHERE o.restaurant_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.created_at >= ${w.start} AND o.created_at < ${w.end}`);
   const r = rows[0];
@@ -85,7 +85,7 @@ export interface HourBucket {
 export async function placedOrdersByHour(
   prisma: ReportingClient,
   q: {
-    restaurantId: string;
+    businessId: string;
     currency: string;
     timeZone: string;
     window: InstantWindow;
@@ -98,7 +98,7 @@ export async function placedOrdersByHour(
            COUNT(*)::int AS orders,
            COALESCE(SUM(${ORDER_TOTAL_SQL}) FILTER (WHERE o.currency = ${q.currency}), 0)::text AS value
     FROM orders o
-    WHERE o.restaurant_id = ${q.restaurantId}
+    WHERE o.restaurant_id = ${q.businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${q.window.start} AND o.created_at < ${q.window.end}
@@ -116,7 +116,7 @@ export async function placedOrdersByHour(
  * remaining windows. Both read the same line definition.
  */
 export type ItemQuery = {
-  restaurantId: string;
+  businessId: string;
   currency: string;
 } & (
   | { window: InstantWindow; rolled?: undefined }
@@ -152,7 +152,7 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
       WHERE (${Prisma.join(
         windows.map(
-          (w) => Prisma.sql`(${invoiceWindowSql(q.restaurantId, w)})`,
+          (w) => Prisma.sql`(${invoiceWindowSql(q.businessId, w)})`,
         ),
         ' OR ',
       )})
@@ -165,7 +165,7 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
              NULLIF(d.category_key, '') AS category_id,
              d.quantity, d.item_value AS value, d.last_at AS ts
       FROM sales_daily_items d
-      WHERE d.restaurant_id = ${q.restaurantId}
+      WHERE d.restaurant_id = ${q.businessId}
         AND d.currency = ${q.currency}
         AND d.business_day IN (${Prisma.join(q.rolled.map((day) => Prisma.sql`${day}::date`))})`
     : null;
@@ -242,7 +242,7 @@ export async function itemSales(
              SUM(quantity) AS quantity,
              SUM(value) AS value
       FROM lines GROUP BY key
-    ), images AS (${menuItemImagesSql(q.restaurantId)})
+    ), images AS (${menuItemImagesSql(q.businessId)})
     SELECT g.key, g.menu_item_id, g.name, g.category_id, i.image,
            g.quantity::text AS quantity, g.value::text AS value,
            (SUM(g.quantity) OVER ())::text AS total_quantity,
@@ -275,7 +275,7 @@ export async function itemSales(
  * holds `{categories, items, …}`), deduplicated so a second menu row or a
  * repeated id can never multiply a sum it is joined to. Tenant-scoped.
  */
-export function menuCategoriesSql(restaurantId: string): Prisma.Sql {
+export function menuCategoriesSql(businessId: string): Prisma.Sql {
   return Prisma.sql`
     SELECT DISTINCT ON (c->>'id') c->>'id' AS id, c->>'name' AS name
     FROM menu_items m
@@ -285,7 +285,7 @@ export function menuCategoriesSql(restaurantId: string): Prisma.Sql {
         WHEN jsonb_typeof(m.categories) = 'array' THEN m.categories
         ELSE '[]'::jsonb
       END) c
-    WHERE m.restaurant_id = ${restaurantId}
+    WHERE m.restaurant_id = ${businessId}
       AND c->>'id' IS NOT NULL
     ORDER BY c->>'id', m.updated_at DESC`;
 }
@@ -295,7 +295,7 @@ export function menuCategoriesSql(restaurantId: string): Prisma.Sql {
  * `image`), from the menu document's `items` array; items without a photo
  * are left out. Tenant-scoped, deduplicated like `menuCategoriesSql`.
  */
-export function menuItemImagesSql(restaurantId: string): Prisma.Sql {
+export function menuItemImagesSql(businessId: string): Prisma.Sql {
   return Prisma.sql`
     SELECT DISTINCT ON (it->>'id') it->>'id' AS id, it->>'image' AS image
     FROM menu_items m
@@ -304,7 +304,7 @@ export function menuItemImagesSql(restaurantId: string): Prisma.Sql {
         WHEN jsonb_typeof(m.categories->'items') = 'array' THEN m.categories->'items'
         ELSE '[]'::jsonb
       END) it
-    WHERE m.restaurant_id = ${restaurantId}
+    WHERE m.restaurant_id = ${businessId}
       AND it->>'id' IS NOT NULL
       AND jsonb_typeof(it->'image') = 'string'
       AND it->>'image' <> ''
@@ -314,11 +314,11 @@ export function menuItemImagesSql(restaurantId: string): Prisma.Sql {
 /** Category id → current name, for labelling rows that carry a stamped id. */
 export async function menuCategoryNames(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
 ): Promise<Map<string, string>> {
   const rows = await prisma.$queryRaw<
     Array<{ id: string; name: string | null }>
-  >(menuCategoriesSql(restaurantId));
+  >(menuCategoriesSql(businessId));
   return new Map(
     rows
       .filter((r) => r.name?.trim())
@@ -364,7 +364,7 @@ export async function categorySales(
       n: number;
     }>
   >(Prisma.sql`
-    WITH lines AS (${itemLinesSql(q)}), cats AS (${menuCategoriesSql(q.restaurantId)})
+    WITH lines AS (${itemLinesSql(q)}), cats AS (${menuCategoriesSql(q.businessId)})
     , grouped AS (
       SELECT l.category_id, MAX(cats.name) AS name,
              SUM(l.quantity) AS quantity, SUM(l.value) AS value

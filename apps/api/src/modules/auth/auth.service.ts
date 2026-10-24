@@ -268,7 +268,7 @@ export class AuthService {
 
   // The legacy `/users/users*` admin routes (list, get, role, grant/revoke
   // permission, ban, unban) and their service methods were removed (H1): they
-  // took `restaurantId` from the body with no membership check and were gated
+  // took the business id from the body with no membership check and were gated
   // only on the platform `User.role`. Membership changes go through
   // `TeamService`; platform bans through `AdminService.adminBanUser`.
 

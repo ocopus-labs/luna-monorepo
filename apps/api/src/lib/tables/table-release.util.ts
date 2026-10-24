@@ -24,21 +24,21 @@ import { businessToday } from 'src/lib/common/utils/business-today.util';
  */
 type ReleaseTx = Pick<
   Prisma.TransactionClient,
-  'order' | 'table' | 'reservation' | 'restaurant'
+  'order' | 'table' | 'reservation' | 'business'
 >;
 
 /** `reserved` when a pending/confirmed booking holds the table today, else `available`. */
 export async function tableReleaseStatus(
-  tx: Pick<Prisma.TransactionClient, 'reservation' | 'restaurant'>,
-  restaurantId: string,
+  tx: Pick<Prisma.TransactionClient, 'reservation' | 'business'>,
+  businessId: string,
   tableId: string,
   now: Date = new Date(),
 ): Promise<TableStatus> {
   // "Today" is the business's calendar day (BE-DR-08).
-  const today = await businessToday(tx, restaurantId, now);
+  const today = await businessToday(tx, businessId, now);
   const holding = await tx.reservation.count({
     where: {
-      restaurantId,
+      businessId,
       tableId,
       reservationDate: today,
       status: { in: [...HOLDING_RESERVATION_STATUSES] },
@@ -76,7 +76,7 @@ export function currentSessionScope(
 /** The first other order still holding the table (not closed), or null. */
 export async function orderHoldingTable(
   tx: Pick<Prisma.TransactionClient, 'order'>,
-  restaurantId: string,
+  businessId: string,
   tableId: string,
   exceptOrderIds: readonly string[],
   session?: unknown,
@@ -84,7 +84,7 @@ export async function orderHoldingTable(
   const scope = session === undefined ? null : currentSessionScope(session);
   return tx.order.findFirst({
     where: {
-      restaurantId,
+      businessId,
       tableId,
       deletedAt: null,
       ...(exceptOrderIds.length > 0 && { id: { notIn: [...exceptOrderIds] } }),
@@ -111,14 +111,14 @@ export type TableReleaseResult =
 export async function releaseTableIfIdle(
   tx: ReleaseTx,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     exceptOrderIds: readonly string[];
     now?: Date;
   },
 ): Promise<TableReleaseResult> {
   const table = await tx.table.findFirst({
-    where: { id: p.tableId, restaurantId: p.restaurantId },
+    where: { id: p.tableId, businessId: p.businessId },
     select: { id: true, status: true, currentSession: true },
   });
   if (!table) return { released: false, heldBy: null };
@@ -130,7 +130,7 @@ export async function releaseTableIfIdle(
   if (scope && p.exceptOrderIds.length > 0) {
     const ours = await tx.order.count({
       where: {
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         id: { in: [...p.exceptOrderIds] },
         AND: [scope],
       },
@@ -140,7 +140,7 @@ export async function releaseTableIfIdle(
 
   const holder = await orderHoldingTable(
     tx,
-    p.restaurantId,
+    p.businessId,
     p.tableId,
     p.exceptOrderIds,
     table.currentSession,
@@ -157,7 +157,7 @@ export async function releaseTableIfIdle(
       await tx.table.updateMany({
         where: {
           id: table.id,
-          restaurantId: p.restaurantId,
+          businessId: p.businessId,
           status: table.status,
         },
         data: {
@@ -182,10 +182,10 @@ export async function releaseTableIfIdle(
     return { released: false, heldBy: null };
   }
 
-  const status = await tableReleaseStatus(tx, p.restaurantId, p.tableId, p.now);
+  const status = await tableReleaseStatus(tx, p.businessId, p.tableId, p.now);
   // Conditional on the status read: a host seating it at this moment wins.
   const written = await tx.table.updateMany({
-    where: { id: table.id, restaurantId: p.restaurantId, status: table.status },
+    where: { id: table.id, businessId: p.businessId, status: table.status },
     data: { status, currentSession: Prisma.DbNull },
   });
   if (written.count !== 1) return { released: false, heldBy: null };
@@ -201,7 +201,7 @@ export async function releaseTableIfIdle(
  */
 export async function tableHasAcceptedParty(
   db: Pick<Prisma.TransactionClient, 'order'>,
-  restaurantId: string,
+  businessId: string,
   table: { id: string; currentSession: unknown },
 ): Promise<boolean> {
   const scope = currentSessionScope(table.currentSession);
@@ -210,7 +210,7 @@ export async function tableHasAcceptedParty(
   if (!scope) return false;
   const accepted = await db.order.findFirst({
     where: {
-      restaurantId,
+      businessId,
       tableId: table.id,
       orderSource: 'customer_qr',
       status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
@@ -234,18 +234,18 @@ export async function tableHasAcceptedParty(
  */
 export async function tableHasAcceptedPartyLocked(
   tx: Pick<Prisma.TransactionClient, 'order' | 'table' | '$queryRawUnsafe'>,
-  restaurantId: string,
+  businessId: string,
   tableId: string,
 ): Promise<boolean> {
   await tx.$queryRawUnsafe(
     'SELECT "id" FROM "tables" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE',
     tableId,
-    restaurantId,
+    businessId,
   );
   const table = await tx.table.findFirst({
-    where: { id: tableId, restaurantId },
+    where: { id: tableId, businessId },
     select: { id: true, currentSession: true },
   });
   if (!table) return false;
-  return tableHasAcceptedParty(tx, restaurantId, table);
+  return tableHasAcceptedParty(tx, businessId, table);
 }

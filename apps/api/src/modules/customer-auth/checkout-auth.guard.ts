@@ -66,7 +66,7 @@ export class CheckoutAuthGuard implements CanActivate {
     const slug: string | undefined = req.params?.slug;
     if (!slug) throw new NotFoundException('Restaurant not found');
 
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { settings: true },
     });

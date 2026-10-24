@@ -165,31 +165,31 @@ export class AnalyticsTrendsService {
   // ── analytics/sales ────────────────────────────────────────────────────
 
   getSales(
-    restaurantId: string,
+    businessId: string,
     query: CompareQuery,
     role: string,
   ): Promise<AnalyticsSalesResponseDto> {
     assertAnalyticsRole(role);
     return this.cache.remember(
-      restaurantId,
+      businessId,
       'sales',
       role,
       { ...query },
-      (now) => this.computeSales(restaurantId, query, role, now),
+      (now) => this.computeSales(businessId, query, role, now),
     );
   }
 
   async computeSales(
-    restaurantId: string,
+    businessId: string,
     query: CompareQuery,
     role: string,
     now: Date = new Date(),
   ): Promise<AnalyticsSalesResponseDto> {
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const cmp = compareWindows(range, query.compare, now);
     const open = cmp.cutoff !== null;
-    const base = { scope: restaurantId, currency: ctx.currency };
-    const scoped = { restaurantId, currency: ctx.currency };
+    const base = { scope: businessId, currency: ctx.currency };
+    const scoped = { businessId, currency: ctx.currency };
     const expensesOn =
       ctx.enabledFeatures.includes('expenses') && PROFIT_ROLES.includes(role);
     const inventoryOn =
@@ -212,14 +212,14 @@ export class AnalyticsTrendsService {
         salesFigures(this.prisma, { ...base, window: cmp.current }),
       ),
       salesFigures(this.prisma, { ...base, window: cmp.previous }),
-      orderCounts(this.prisma, restaurantId, range),
-      when(open, () => orderCounts(this.prisma, restaurantId, cmp.current)),
-      orderCounts(this.prisma, restaurantId, cmp.previous),
+      orderCounts(this.prisma, businessId, range),
+      when(open, () => orderCounts(this.prisma, businessId, cmp.current)),
+      orderCounts(this.prisma, businessId, cmp.previous),
       voidedLines(this.prisma, { ...scoped, window: range }),
       customerCounts(this.prisma, { ...scoped, window: range }),
-      when(expensesOn, () => this.expenseTotal(restaurantId, range)),
+      when(expensesOn, () => this.expenseTotal(businessId, range)),
       when(inventoryOn, () =>
-        stockCosts(this.prisma, { restaurantId, window: range }),
+        stockCosts(this.prisma, { businessId, window: range }),
       ),
     ]);
     const cut = currentCut ?? current;
@@ -326,11 +326,11 @@ export class AnalyticsTrendsService {
 
   /** M21: Finance's expense summary, approved + paid (Q31). */
   private async expenseTotal(
-    restaurantId: string,
+    businessId: string,
     range: FinanceRange,
   ): Promise<number> {
     const s = await this.expenses.getSummary(
-      restaurantId,
+      businessId,
       range.from,
       range.to,
     );
@@ -340,29 +340,29 @@ export class AnalyticsTrendsService {
   // ── analytics/trend ────────────────────────────────────────────────────
 
   getTrend(
-    restaurantId: string,
+    businessId: string,
     query: TrendQuery,
     role: string,
   ): Promise<AnalyticsTrendResponseDto> {
     assertAnalyticsRole(role);
     return this.cache.remember(
-      restaurantId,
+      businessId,
       'trend',
       role,
       { ...query },
-      (now) => this.computeTrend(restaurantId, query, now),
+      (now) => this.computeTrend(businessId, query, now),
     );
   }
 
   async computeTrend(
-    restaurantId: string,
+    businessId: string,
     query: TrendQuery,
     now: Date = new Date(),
   ): Promise<AnalyticsTrendResponseDto> {
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const cmp = compareWindows(range, query.compare, now);
     const grain = query.grain ?? defaultGrain(range);
-    const base = { scope: restaurantId, currency: ctx.currency };
+    const base = { scope: businessId, currency: ctx.currency };
     const prevRange = {
       from: cmp.previous.from,
       to: cmp.previous.to,
@@ -414,26 +414,26 @@ export class AnalyticsTrendsService {
   // ── analytics/breakdown ────────────────────────────────────────────────
 
   getBreakdown(
-    restaurantId: string,
+    businessId: string,
     query: BreakdownQuery,
     role: string,
   ): Promise<AnalyticsBreakdownResponseDto> {
     assertAnalyticsRole(role);
     return this.cache.remember(
-      restaurantId,
+      businessId,
       'breakdown',
       role,
       { ...query },
-      (now) => this.computeBreakdown(restaurantId, query, now),
+      (now) => this.computeBreakdown(businessId, query, now),
     );
   }
 
   async computeBreakdown(
-    restaurantId: string,
+    businessId: string,
     query: BreakdownQuery,
     now: Date = new Date(),
   ): Promise<AnalyticsBreakdownResponseDto> {
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const limit = Math.max(1, Math.min(Number(query.limit ?? 10) || 10, 50));
     const head = {
       asOf: now.toISOString(),
@@ -441,14 +441,14 @@ export class AnalyticsTrendsService {
       range: rangeDto(range),
       by: query.by,
     };
-    const scoped = { restaurantId, currency: ctx.currency, window: range };
+    const scoped = { businessId, currency: ctx.currency, window: range };
     switch (query.by) {
       case 'item': {
         const sort = query.sort ?? 'quantity';
         const [r, excluded] = await Promise.all([
           itemSales(this.prisma, { ...scoped, limit, orderBy: sort }),
           excludedRows(this.prisma, {
-            scope: restaurantId,
+            scope: businessId,
             currency: ctx.currency,
             window: range,
           }),
@@ -472,7 +472,7 @@ export class AnalyticsTrendsService {
         const [r, excluded] = await Promise.all([
           categorySales(this.prisma, { ...scoped, limit, orderBy: sort }),
           excludedRows(this.prisma, {
-            scope: restaurantId,
+            scope: businessId,
             currency: ctx.currency,
             window: range,
           }),
@@ -493,7 +493,7 @@ export class AnalyticsTrendsService {
       case 'source':
       case 'staff': {
         const q = {
-          scope: restaurantId,
+          scope: businessId,
           currency: ctx.currency,
           window: range,
         };
@@ -503,7 +503,7 @@ export class AnalyticsTrendsService {
         ]);
         const names =
           query.by === 'staff'
-            ? await this.staffNames(restaurantId, [...by.keys()])
+            ? await this.staffNames(businessId, [...by.keys()])
             : null;
         const all = [...by.entries()]
           .map(([key, f]) => ({
@@ -550,7 +550,7 @@ export class AnalyticsTrendsService {
       }
       case 'method': {
         const { summary } = await this.payments.getPaymentSummary(
-          restaurantId,
+          businessId,
           {
             from: range.from,
             to: range.to,
@@ -644,13 +644,13 @@ export class AnalyticsTrendsService {
 
   /** Current names of order takers who are (or were) members here. */
   private async staffNames(
-    restaurantId: string,
+    businessId: string,
     ids: string[],
   ): Promise<Map<string, string>> {
     const real = ids.filter((k) => k !== '');
     if (real.length === 0) return new Map();
     const users = await this.prisma.user.findMany({
-      where: { id: { in: real }, businessUsers: { some: { restaurantId } } },
+      where: { id: { in: real }, businessUsers: { some: { businessId } } },
       select: { id: true, name: true },
     });
     return new Map(
@@ -661,35 +661,35 @@ export class AnalyticsTrendsService {
   // ── analytics/heatmap ──────────────────────────────────────────────────
 
   getHeatmap(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     role: string,
   ): Promise<AnalyticsHeatmapResponseDto> {
     assertAnalyticsRole(role);
     return this.cache.remember(
-      restaurantId,
+      businessId,
       'heatmap',
       role,
       { ...query },
-      (now) => this.computeHeatmap(restaurantId, query, now),
+      (now) => this.computeHeatmap(businessId, query, now),
     );
   }
 
   async computeHeatmap(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     now: Date = new Date(),
   ): Promise<AnalyticsHeatmapResponseDto> {
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const [map, first] = await Promise.all([
       placedOrdersHeatmap(this.prisma, {
-        restaurantId,
+        businessId,
         currency: ctx.currency,
         timeZone: ctx.timeZone,
         window: range,
       }),
       this.prisma.order.findFirst({
-        where: { restaurantId, deletedAt: null },
+        where: { businessId, deletedAt: null },
         orderBy: { createdAt: 'asc' },
         select: { createdAt: true },
       }),

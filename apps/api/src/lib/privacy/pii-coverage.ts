@@ -171,7 +171,7 @@ export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
 export const PII_COVERAGE_ALLOWLIST: Readonly<Record<string, string>> = {
   // The business's own address and contact data, not a person's; erased by
   // tenant offboarding (compliance PR-3).
-  Restaurant: "the business's own address; offboarding handles it",
+  Business: "the business's own address; offboarding handles it",
   // A supplier's business contact, the restaurant's own records.
   Supplier:
     "a supplier's business contact, entered and deleted by the restaurant",

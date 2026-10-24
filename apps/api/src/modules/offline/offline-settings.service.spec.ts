@@ -5,7 +5,7 @@ const BIZ = 'biz-1';
 function setup(settings: Record<string, unknown> = {}) {
   let stored: Record<string, unknown> = { ...settings };
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async ({ where }) =>
         where.id === BIZ ? { settings: stored, currency: 'INR' } : null,
       ),
@@ -77,7 +77,7 @@ describe('OfflineSettingsService', () => {
     });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         userId: 'u-owner',
         action: 'offline.settings_updated',
         details: {
@@ -102,6 +102,6 @@ describe('OfflineSettingsService', () => {
     await expect(
       service.update(BIZ, { windowHours: 24, expectedVersion: 2 }, 'u-owner'),
     ).rejects.toMatchObject({ response: { code: 'SETTINGS_CONFLICT' } });
-    expect(prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(prisma.business.update).not.toHaveBeenCalled();
   });
 });

@@ -40,7 +40,7 @@ const SECRET = /qr_secret_token|qrToken|data:image|4821|qrPin|hmac-1/;
 
 const row = () => ({
   id: 't-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   tableNumber: '4',
   displayName: 'Window 4',
   capacity: 4,

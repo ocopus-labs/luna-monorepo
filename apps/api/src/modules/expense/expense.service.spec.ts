@@ -60,28 +60,28 @@ function makeDb(opts: { currency?: string; approvers?: number } = {}) {
   const categories: Row[] = [
     {
       id: 'cat-rent',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Rent',
       color: 'chart-1',
       isActive: true,
     },
     {
       id: 'cat-food',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Groceries',
       color: 'chart-2',
       isActive: true,
     },
     {
       id: 'cat-old',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Old',
       color: 'chart-3',
       isActive: false,
     },
     {
       id: 'cat-other-biz',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       name: 'Theirs',
       color: 'chart-4',
       isActive: true,
@@ -126,7 +126,7 @@ function makeDb(opts: { currency?: string; approvers?: number } = {}) {
   const db: any = {
     expenses,
     audits,
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         timezone: 'Asia/Kolkata',
         currency: opts.currency ?? 'INR',
@@ -215,7 +215,7 @@ function seed(db: any, row: Partial<Row>): Row {
   const now = new Date('2026-10-08T09:00:00.000Z');
   const r: Row = {
     id: row.id ?? `seed-${db.expenses.length + 1}`,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     categoryId: 'cat-rent',
     title: 'Rent',
     description: null,
@@ -310,7 +310,7 @@ describe('ExpenseService.getSummary (BE-FIN-08, -05)', () => {
     const db = makeDb();
     seed(db, { amount: dec(10) });
     seed(db, { amount: dec(99), currency: 'USD' });
-    seed(db, { amount: dec(77), restaurantId: 'r-2' });
+    seed(db, { amount: dec(77), businessId: 'r-2' });
     const s = await service(db).getSummary('r-1', '2026-10-01', '2026-10-31');
     expect(s.totalAmount).toBe(10);
   });
@@ -408,7 +408,7 @@ describe('ExpenseService.create (BE-FIN-32, -13, D9)', () => {
     });
     expect(db.businessUser.count).toHaveBeenCalledWith({
       where: expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'active',
         userId: { not: 'u-ravi' },
       }),
@@ -676,7 +676,7 @@ describe('ExpenseService approvals (BE-FIN-11, -12, D8)', () => {
     const db = makeDb();
     seed(db, { id: 'e-1', createdBy: 'u-asha' });
     db.audits.push({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       resource: 'expense',
       resourceId: 'e-1',
       action: 'UPDATE',
@@ -716,7 +716,7 @@ describe('ExpenseService approvals (BE-FIN-11, -12, D8)', () => {
 
   it('acts only inside the caller’s business', async () => {
     const db = makeDb();
-    seed(db, { id: 'e-x', restaurantId: 'r-2' });
+    seed(db, { id: 'e-x', businessId: 'r-2' });
     const err = await service(db)
       .approve('r-1', 'e-x', 'u-ravi')
       .catch((e) => e);
@@ -735,7 +735,7 @@ describe('ExpenseService edits and repeats (BE-FIN-12, -13)', () => {
       {
         amount: 1500,
         status: 'paid',
-        restaurantId: 'r-2',
+        businessId: 'r-2',
         createdBy: 'u-evil',
         approvedBy: 'u-evil',
       } as never,
@@ -743,7 +743,7 @@ describe('ExpenseService edits and repeats (BE-FIN-12, -13)', () => {
     );
     expect(db.expenses[0]).toMatchObject({
       status: 'pending',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       createdBy: 'u-asha',
       approvedBy: null,
     });

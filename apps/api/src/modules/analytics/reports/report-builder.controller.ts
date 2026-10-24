@@ -112,7 +112,7 @@ export class ReportBuilderController {
     const csv = this.reportBuilderService.toCsv(result);
     const body = generateCsv(csv.headers, csv.rows);
     await recordExportAudit(this.prisma, {
-      restaurantId: businessId,
+      businessId,
       userId: session.user.id,
       kind: 'report_builder',
       from: result.meta.from,

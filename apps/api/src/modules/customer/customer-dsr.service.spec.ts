@@ -55,7 +55,7 @@ function makeMocks(
     opts.customer === undefined
       ? {
           id: 'c-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'Asha  Rao',
           phone: encryptField('+919876543210'),
           email: encryptField('asha@x.in'),
@@ -119,7 +119,7 @@ function makeMocks(
     order: {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: 'o-1', restaurantId: 'r-1' }]),
+        .mockResolvedValue([{ id: 'o-1', businessId: 'r-1' }]),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     payment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -137,7 +137,7 @@ function makeMocks(
       // The phone blind index the reservation/waitlist redaction matches on.
       findMany: jest
         .fn()
-        .mockResolvedValue([{ restaurantId: 'r-1', phoneIndex: 'idx-1' }]),
+        .mockResolvedValue([{ businessId: 'r-1', phoneIndex: 'idx-1' }]),
     },
     reservation: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
     waitlistEntry: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -150,7 +150,7 @@ function makeMocks(
       // The guest's phone blind index (walk-ins, bookings: compliance PR-4).
       findMany: jest.fn().mockResolvedValue([
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           phone: encryptField('+919876543210'),
           phoneIndex: 'idx-1',
         },
@@ -242,7 +242,7 @@ function makeMocks(
         },
       ]),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ name: 'Chai Point' }),
     },
     loyaltyAccount: {
@@ -374,7 +374,7 @@ describe('CustomerDsrService', () => {
       const err = await rejectionOf(service.erase('r-1', 'c-1', 'A', MANAGER));
       expect(err.getStatus()).toBe(404);
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { id: 'c-1', restaurantId: 'r-1' },
+        where: { id: 'c-1', businessId: 'r-1' },
       });
     });
   });
@@ -409,7 +409,7 @@ describe('CustomerDsrService', () => {
       });
       expect(tx.loyaltyAccount.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { restaurantId: 'r-1', customerId: 'c-1' },
+          where: { businessId: 'r-1', customerId: 'c-1' },
         }),
       );
 
@@ -417,9 +417,9 @@ describe('CustomerDsrService', () => {
       // Linked orders, plus walk-in orders carrying the phone index (PR-2).
       expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
         OR: [
-          { restaurantId: 'r-1', customerId: { in: ['c-1'] } },
+          { businessId: 'r-1', customerId: { in: ['c-1'] } },
           {
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             OR: [{ customerInfo: { path: ['phoneIndex'], equals: 'idx-1' } }],
           },
         ],
@@ -432,7 +432,7 @@ describe('CustomerDsrService', () => {
       // Reservations and waitlist entries (no customer id) by the phone
       // blind index, in this business only (compliance PR-2).
       expect(tx.reservation.updateMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phoneIndex: { in: ['idx-1'] } },
+        where: { businessId: 'r-1', phoneIndex: { in: ['idx-1'] } },
         data: {
           customerName: 'Erased customer',
           customerPhone: null,
@@ -445,7 +445,7 @@ describe('CustomerDsrService', () => {
         },
       });
       expect(tx.waitlistEntry.updateMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phoneIndex: { in: ['idx-1'] } },
+        where: { businessId: 'r-1', phoneIndex: { in: ['idx-1'] } },
         data: {
           customerName: 'Erased customer',
           customerPhone: null,
@@ -467,12 +467,12 @@ describe('CustomerDsrService', () => {
       expect(q.values).toEqual(expect.arrayContaining(['r-1', 'c-1', 'u-m']));
 
       expect(tx.customer.update).toHaveBeenCalledWith({
-        where: { id: 'c-1', restaurantId: 'r-1' },
+        where: { id: 'c-1', businessId: 'r-1' },
         data: { endCustomerId: null },
       });
       // The mail provider's message id (a link to its logs) is dropped.
       expect(tx.campaignRecipient.updateMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', customerId: 'c-1' },
+        where: { businessId: 'r-1', customerId: 'c-1' },
         data: { providerMessageId: null },
       });
 
@@ -513,7 +513,7 @@ describe('CustomerDsrService', () => {
       });
       const audit = tx.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-m',
         action: 'customer.erase',
         resource: 'customer',
@@ -571,12 +571,12 @@ describe('CustomerDsrService', () => {
       // Every read is tenant-scoped: linked orders, plus walk-in orders
       // carrying the guest's phone index (compliance PR-4).
       expect(prisma.order.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         deletedAt: null,
         OR: [
           { customerId: 'c-1' },
           {
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             OR: expect.arrayContaining([
               { customerInfo: { path: ['phoneIndex'], equals: 'idx-1' } },
             ]),
@@ -584,11 +584,11 @@ describe('CustomerDsrService', () => {
         ],
       });
       expect(prisma.loyaltyAccount.findFirst.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       });
       expect(prisma.appointment.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       });
       // Marketing send history (phase C), tenant-scoped, no contact details.
@@ -602,7 +602,7 @@ describe('CustomerDsrService', () => {
         },
       ]);
       expect(prisma.campaignRecipient.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       });
     });
@@ -621,15 +621,15 @@ describe('CustomerDsrService', () => {
         prisma.deliveryFeedback.findMany,
       ]) {
         expect(m.mock.calls[0][0].where).toEqual({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: { in: ['o-1', 'o-2'] },
         });
       }
       // CX11: visit reviews also come from the guest's online bookings here.
       const reviewWhere = prisma.businessReview.findMany.mock.calls[0][0].where;
-      expect(reviewWhere.restaurantId).toBe('r-1');
+      expect(reviewWhere.businessId).toBe('r-1');
       expect(reviewWhere.OR[0]).toEqual({ orderId: { in: ['o-1', 'o-2'] } });
-      expect(reviewWhere.OR[1].reservation.is.restaurantId).toBe('r-1');
+      expect(reviewWhere.OR[1].reservation.is.businessId).toBe('r-1');
     });
 
     it('writes a customer.data_export audit with no PII', async () => {
@@ -639,7 +639,7 @@ describe('CustomerDsrService', () => {
       expect(audit).toMatchObject({
         action: 'customer.data_export',
         resourceId: 'c-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-m',
       });
       expect(JSON.stringify(audit)).not.toMatch(/Asha|9876|asha@/i);
@@ -660,15 +660,15 @@ describe('CustomerDsrService', () => {
       const out = await service.exportData('r-1', 'c-1', MANAGER);
 
       expect(prisma.reservation.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phoneIndex: { in: expect.arrayContaining(['idx-1']) },
       });
       expect(prisma.waitlistEntry.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phoneIndex: { in: expect.arrayContaining(['idx-1']) },
       });
       expect(prisma.delivery.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: { in: ['o-1', 'o-2'] },
       });
       expect(out.reservations).toEqual([
@@ -709,7 +709,7 @@ describe('CustomerDsrService', () => {
         data: expect.objectContaining({
           subjectKind: 'guest',
           subjectId: 'c-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'access',
           channel: 'admin',
           status: 'completed',
@@ -733,14 +733,14 @@ describe('CustomerDsrService', () => {
         prisma.dataSubjectRequest.findFirst.mock.calls[0][0].where,
       ).toEqual({
         id: 'dsr-open',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: { in: ['open', 'in_progress'] },
       });
       expect(tx.dataSubjectRequest.create).not.toHaveBeenCalled();
       const close = tx.dataSubjectRequest.updateMany.mock.calls.at(-1)![0];
       expect(close.where).toMatchObject({
         id: 'dsr-open',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
       });
       expect(close.data).toMatchObject({
         status: 'completed',
@@ -830,10 +830,10 @@ describe('CustomerDsrService', () => {
         (c) => c[0].data.feedback === Prisma.DbNull,
       )![0];
       expect(feedback.where).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         OR: [
           { customerId: 'c-1' },
-          expect.objectContaining({ restaurantId: 'r-1' }),
+          expect.objectContaining({ businessId: 'r-1' }),
         ],
       });
       expect(tx.dataSubjectRequest.create.mock.calls[0][0].data).toMatchObject({
@@ -845,7 +845,7 @@ describe('CustomerDsrService', () => {
     it('CX8: erase removes the guest’s review words and name, dish comments and delivery ratings on their orders', async () => {
       const { service, tx } = makeMocks();
       await service.erase('r-1', 'c-1', 'Asha Rao', MANAGER);
-      const scope = { restaurantId: 'r-1', orderId: { in: ['o-1'] } };
+      const scope = { businessId: 'r-1', orderId: { in: ['o-1'] } };
       expect(tx.businessReview.updateMany).toHaveBeenCalledWith({
         where: scope,
         data: { text: null, displayName: null, endCustomerId: null },
@@ -871,7 +871,7 @@ describe('CustomerDsrService', () => {
         tx.dataSubjectRequest.updateMany.mock.calls[0][0].where,
       ).toMatchObject({
         id: 'dsr-open',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: { in: ['open', 'in_progress'] },
       });
     });

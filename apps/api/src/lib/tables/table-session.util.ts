@@ -78,7 +78,7 @@ export function buildTableSession(
 export async function startTableSession(
   tx: TableTx,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     /** Statuses the table may be seated from. */
     allowed: readonly TableStatus[];
@@ -86,7 +86,7 @@ export async function startTableSession(
   },
 ): Promise<{ previousStatus: TableStatus; session: Record<string, unknown> }> {
   const table = await tx.table.findFirst({
-    where: { id: p.tableId, restaurantId: p.restaurantId },
+    where: { id: p.tableId, businessId: p.businessId },
     select: { id: true, status: true },
   });
   if (!table) throw new NotFoundException('Table not found');
@@ -100,7 +100,7 @@ export async function startTableSession(
   const seated = await tx.table.updateMany({
     where: {
       id: p.tableId,
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       status: previousStatus,
     },
     data: {
@@ -111,7 +111,7 @@ export async function startTableSession(
   if (seated.count !== 1) {
     // Someone else moved it between the read and the write.
     const now = await tx.table.findFirst({
-      where: { id: p.tableId, restaurantId: p.restaurantId },
+      where: { id: p.tableId, businessId: p.businessId },
       select: { status: true },
     });
     throw tableNotAvailable(now?.status ?? TABLE_STATUSES.OCCUPIED);

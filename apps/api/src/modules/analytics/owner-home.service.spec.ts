@@ -169,7 +169,7 @@ describe('OwnerHomeService.today', () => {
     expect(t.pendingOrders).toBe(2);
     expect(prisma.order.count).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'pending_approval',
         deletedAt: null,
       },

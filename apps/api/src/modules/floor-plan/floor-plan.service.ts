@@ -98,7 +98,7 @@ function duplicates(ids: string[]): string[] {
 
 /**
  * Floor areas (rooms/floors), their fixtures and the atomic layout save.
- * Every query is scoped by `restaurantId`; ids from the request are looked up
+ * Every query is scoped by `businessId`; ids from the request are looked up
  * under the business before they are trusted.
  */
 @Injectable()
@@ -112,11 +112,11 @@ export class FloorPlanService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  private emit(restaurantId: string, bumps: VersionBump[]): void {
+  private emit(businessId: string, bumps: VersionBump[]): void {
     for (const b of bumps) {
       emitFloorUpdated(
         this.eventEmitter,
-        restaurantId,
+        businessId,
         b.areaId,
         b.layoutVersion,
         b.reason,
@@ -131,22 +131,22 @@ export class FloorPlanService {
    * totals, as `GET /tables`) and fixtures, in one call. Tables with no area
    * come back in `unassignedTables`.
    */
-  async listAreas(restaurantId: string): Promise<{
+  async listAreas(businessId: string): Promise<{
     areas: FloorAreaWithItems[];
     unassignedTables: FloorTable[];
   }> {
     const [areas, tables] = await Promise.all([
       this.prisma.floorArea.findMany({
-        where: { restaurantId },
+        where: { businessId },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {
           fixtures: {
-            where: { restaurantId },
+            where: { businessId },
             orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           },
         },
       }),
-      this.tableService.findAll(restaurantId),
+      this.tableService.findAll(businessId),
     ]);
 
     const byArea = new Map<string, FloorTable[]>();
@@ -174,32 +174,32 @@ export class FloorPlanService {
   }
 
   async getArea(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
   ): Promise<FloorAreaWithItems> {
     const area = await this.prisma.floorArea.findFirst({
-      where: { id: areaId, restaurantId },
+      where: { id: areaId, businessId },
       include: {
         fixtures: {
-          where: { restaurantId },
+          where: { businessId },
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         },
       },
     });
     if (!area) throw floorAreaNotFound(areaId);
-    const tables = await this.tableService.findAll(restaurantId, { areaId });
+    const tables = await this.tableService.findAll(businessId, { areaId });
     return { ...area, tables: tables.map(withFootprint) };
   }
 
   // ── Areas ────────────────────────────────────────────────────────────
 
   async createArea(
-    restaurantId: string,
+    businessId: string,
     dto: CreateFloorAreaDto,
     userId: string,
   ): Promise<FloorAreaWithItems> {
     const count = await this.prisma.floorArea.count({
-      where: { restaurantId },
+      where: { businessId },
     });
     if (count >= FLOOR_LIMITS.areasMax) {
       throw new ConflictException({
@@ -211,7 +211,7 @@ export class FloorPlanService {
     try {
       area = await this.prisma.floorArea.create({
         data: {
-          restaurantId,
+          businessId,
           ...dto,
           name: dto.name.trim(),
           sortOrder: dto.sortOrder ?? count,
@@ -223,14 +223,14 @@ export class FloorPlanService {
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CREATE',
       'floor_area',
       area.id,
       { name: area.name },
     );
-    this.emit(restaurantId, [
+    this.emit(businessId, [
       {
         areaId: area.id,
         layoutVersion: area.layoutVersion,
@@ -241,7 +241,7 @@ export class FloorPlanService {
   }
 
   async updateArea(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     dto: UpdateFloorAreaDto,
     userId: string,
@@ -249,16 +249,16 @@ export class FloorPlanService {
     const resized = dto.width !== undefined || dto.height !== undefined;
 
     const area = await this.prisma.$transaction(async (tx) => {
-      const current = await findAreaOrFail(tx, restaurantId, areaId);
+      const current = await findAreaOrFail(tx, businessId, areaId);
       if (resized) {
-        await this.assertItemsFit(tx, restaurantId, areaId, {
+        await this.assertItemsFit(tx, businessId, areaId, {
           width: dto.width ?? current.width,
           height: dto.height ?? current.height,
         });
       }
       try {
         return await tx.floorArea.update({
-          where: { id: areaId, restaurantId },
+          where: { id: areaId, businessId },
           data: {
             ...dto,
             ...(dto.name !== undefined && { name: dto.name.trim() }),
@@ -273,17 +273,17 @@ export class FloorPlanService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE',
       'floor_area',
       areaId,
       { updatedFields: Object.keys(dto) },
     );
-    this.emit(restaurantId, [
+    this.emit(businessId, [
       { areaId, layoutVersion: area.layoutVersion, reason: 'area_updated' },
     ]);
-    return this.getArea(restaurantId, areaId);
+    return this.getArea(businessId, areaId);
   }
 
   /**
@@ -291,14 +291,14 @@ export class FloorPlanService {
    * drop them off the plan. Move them first. Fixtures go with the area.
    */
   async deleteArea(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     userId: string,
   ): Promise<void> {
     const lastVersion = await this.prisma.$transaction(async (tx) => {
-      const area = await findAreaOrFail(tx, restaurantId, areaId);
+      const area = await findAreaOrFail(tx, businessId, areaId);
       const tableCount = await tx.table.count({
-        where: { restaurantId, areaId },
+        where: { businessId, areaId },
       });
       if (tableCount > 0) {
         throw new ConflictException({
@@ -307,20 +307,20 @@ export class FloorPlanService {
           details: { tableCount, area: area.name },
         });
       }
-      await tx.floorFixture.deleteMany({ where: { restaurantId, areaId } });
-      await tx.floorArea.deleteMany({ where: { id: areaId, restaurantId } });
+      await tx.floorFixture.deleteMany({ where: { businessId, areaId } });
+      await tx.floorArea.deleteMany({ where: { id: areaId, businessId } });
       return area.layoutVersion + 1;
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'DELETE',
       'floor_area',
       areaId,
       {},
     );
-    this.emit(restaurantId, [
+    this.emit(businessId, [
       { areaId, layoutVersion: lastVersion, reason: 'area_deleted' },
     ]);
   }
@@ -328,13 +328,13 @@ export class FloorPlanService {
   /** 400 listing the tables and fixtures that would sit outside `canvas`. */
   private async assertItemsFit(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     canvas: { width: number; height: number },
   ): Promise<void> {
     const [tables, fixtures] = await Promise.all([
       tx.table.findMany({
-        where: { restaurantId, areaId },
+        where: { businessId, areaId },
         select: {
           id: true,
           position: true,
@@ -344,7 +344,7 @@ export class FloorPlanService {
         },
       }),
       tx.floorFixture.findMany({
-        where: { restaurantId, areaId },
+        where: { businessId, areaId },
         select: { id: true, x: true, y: true, width: true, height: true },
       }),
     ]);
@@ -377,7 +377,7 @@ export class FloorPlanService {
   // ── Fixtures ─────────────────────────────────────────────────────────
 
   async createFixture(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     dto: CreateFloorFixtureDto,
   ): Promise<FloorFixture> {
@@ -387,9 +387,9 @@ export class FloorPlanService {
 
     const { fixture, layoutVersion } = await this.prisma.$transaction(
       async (tx) => {
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         const count = await tx.floorFixture.count({
-          where: { restaurantId, areaId },
+          where: { businessId, areaId },
         });
         if (count >= FLOOR_LIMITS.fixturesPerAreaMax) {
           throw floorLayoutInvalid(
@@ -399,7 +399,7 @@ export class FloorPlanService {
         assertFits(area, { x: dto.x, y: dto.y, width, height });
         const created = await tx.floorFixture.create({
           data: {
-            restaurantId,
+            businessId,
             areaId,
             kind: dto.kind,
             x: dto.x,
@@ -414,33 +414,33 @@ export class FloorPlanService {
         });
         return {
           fixture: created,
-          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+          layoutVersion: await bumpLayoutVersion(tx, businessId, areaId),
         };
       },
     );
-    this.emit(restaurantId, [{ areaId, layoutVersion, reason: 'fixture' }]);
+    this.emit(businessId, [{ areaId, layoutVersion, reason: 'fixture' }]);
     return fixture;
   }
 
   async updateFixture(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     fixtureId: string,
     dto: UpdateFloorFixtureDto,
   ): Promise<FloorFixture> {
     const { fixture, layoutVersion } = await this.prisma.$transaction(
       async (tx) => {
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         const current = await this.findFixtureOrFail(
           tx,
-          restaurantId,
+          businessId,
           areaId,
           fixtureId,
         );
         const next = { ...current, ...stripUndefined(dto) };
         assertFits(area, next, fixtureId);
         const updated = await tx.floorFixture.update({
-          where: { id: fixtureId, restaurantId },
+          where: { id: fixtureId, businessId },
           data: {
             kind: next.kind,
             x: next.x,
@@ -454,38 +454,38 @@ export class FloorPlanService {
         });
         return {
           fixture: updated,
-          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+          layoutVersion: await bumpLayoutVersion(tx, businessId, areaId),
         };
       },
     );
-    this.emit(restaurantId, [{ areaId, layoutVersion, reason: 'fixture' }]);
+    this.emit(businessId, [{ areaId, layoutVersion, reason: 'fixture' }]);
     return fixture;
   }
 
   async deleteFixture(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     fixtureId: string,
   ): Promise<void> {
     const layoutVersion = await this.prisma.$transaction(async (tx) => {
-      await findAreaOrFail(tx, restaurantId, areaId);
-      await this.findFixtureOrFail(tx, restaurantId, areaId, fixtureId);
+      await findAreaOrFail(tx, businessId, areaId);
+      await this.findFixtureOrFail(tx, businessId, areaId, fixtureId);
       await tx.floorFixture.deleteMany({
-        where: { id: fixtureId, areaId, restaurantId },
+        where: { id: fixtureId, areaId, businessId },
       });
-      return bumpLayoutVersion(tx, restaurantId, areaId);
+      return bumpLayoutVersion(tx, businessId, areaId);
     });
-    this.emit(restaurantId, [{ areaId, layoutVersion, reason: 'fixture' }]);
+    this.emit(businessId, [{ areaId, layoutVersion, reason: 'fixture' }]);
   }
 
   private async findFixtureOrFail(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     fixtureId: string,
   ): Promise<FloorFixture> {
     const fixture = await tx.floorFixture.findFirst({
-      where: { id: fixtureId, areaId, restaurantId },
+      where: { id: fixtureId, areaId, businessId },
     });
     if (!fixture) throw fixtureNotFound(fixtureId);
     return fixture;
@@ -500,7 +500,7 @@ export class FloorPlanService {
    * second waits on the row lock, then matches nothing and gets the 409.
    */
   async saveLayout(
-    restaurantId: string,
+    businessId: string,
     areaId: string,
     dto: SaveFloorLayoutDto,
     userId: string,
@@ -520,17 +520,17 @@ export class FloorPlanService {
 
     const bumps = await this.prisma.$transaction(
       async (tx) => {
-        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const area = await findAreaOrFail(tx, businessId, areaId);
         const claimed = await tx.floorArea.updateMany({
           where: {
             id: areaId,
-            restaurantId,
+            businessId,
             layoutVersion: dto.expectedVersion,
           },
           data: { layoutVersion: { increment: 1 } },
         });
         if (claimed.count !== 1) {
-          const now = await findAreaOrFail(tx, restaurantId, areaId);
+          const now = await findAreaOrFail(tx, businessId, areaId);
           throw floorLayoutConflict(areaId, now.layoutVersion);
         }
         const result: VersionBump[] = [
@@ -544,7 +544,7 @@ export class FloorPlanService {
         // Tables: every id must be this business's.
         const stored = tableIds.length
           ? await tx.table.findMany({
-              where: { id: { in: tableIds }, restaurantId },
+              where: { id: { in: tableIds }, businessId },
               select: {
                 id: true,
                 capacity: true,
@@ -600,7 +600,7 @@ export class FloorPlanService {
             sourceAreas.add(current.areaId);
           }
           await tx.table.update({
-            where: { id: t.id, restaurantId },
+            where: { id: t.id, businessId },
             data: {
               areaId,
               position: position as object,
@@ -614,14 +614,14 @@ export class FloorPlanService {
         for (const source of sourceAreas) {
           result.push({
             areaId: source,
-            layoutVersion: await bumpLayoutVersion(tx, restaurantId, source),
+            layoutVersion: await bumpLayoutVersion(tx, businessId, source),
             reason: 'table',
           });
         }
 
         // Fixtures: the full set. Known ids must already be in this area.
         const existing = await tx.floorFixture.findMany({
-          where: { restaurantId, areaId },
+          where: { businessId, areaId },
           select: { id: true },
         });
         const existingIds = new Set(existing.map((f) => f.id));
@@ -637,7 +637,7 @@ export class FloorPlanService {
         );
 
         await tx.floorFixture.deleteMany({
-          where: { restaurantId, areaId, id: { notIn: fixtureIds } },
+          where: { businessId, areaId, id: { notIn: fixtureIds } },
         });
         const creates: Prisma.FloorFixtureCreateManyInput[] = [];
         for (const [i, f] of dto.fixtures.entries()) {
@@ -654,11 +654,11 @@ export class FloorPlanService {
           };
           if (f.id) {
             await tx.floorFixture.update({
-              where: { id: f.id, restaurantId },
+              where: { id: f.id, businessId },
               data,
             });
           } else {
-            creates.push({ ...data, restaurantId, areaId });
+            creates.push({ ...data, businessId, areaId });
           }
         }
         if (creates.length) {
@@ -670,7 +670,7 @@ export class FloorPlanService {
     );
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE_LAYOUT',
       'floor_area',
@@ -681,11 +681,11 @@ export class FloorPlanService {
         layoutVersion: dto.expectedVersion + 1,
       },
     );
-    this.emit(restaurantId, bumps);
+    this.emit(businessId, bumps);
     this.logger.log(
       `Floor layout saved for area ${areaId} (v${dto.expectedVersion + 1})`,
     );
-    return this.getArea(restaurantId, areaId);
+    return this.getArea(businessId, areaId);
   }
 }
 

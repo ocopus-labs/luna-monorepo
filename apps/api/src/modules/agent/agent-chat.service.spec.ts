@@ -226,7 +226,7 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
   const allowance = {
     reserve: jest.fn((input: { sessionId: string }) =>
       Promise.resolve({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-1',
         sessionId: input.sessionId,
         periodKey: '2026-10',
@@ -236,7 +236,7 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
     release: jest.fn(() => Promise.resolve()),
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(() =>
         Promise.resolve({
           name: 'Spice Route',
@@ -298,7 +298,7 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
 
   const base: Omit<AgentChatRequest, 'message' | 'approvals'> = {
     userId: 'u-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     sessionId: 's-1',
     membership: { role: 'manager', permissions: [] },
   };

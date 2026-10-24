@@ -67,7 +67,7 @@ export type MrrTx = {
 export async function recordMrr(
   tx: MrrTx,
   input: {
-    restaurantId: string | null;
+    businessId: string | null;
     subscriptionId: string | null;
     after: number;
     currency?: string;
@@ -76,9 +76,9 @@ export async function recordMrr(
     backfill?: boolean;
   },
 ): Promise<MrrKind | null> {
-  if (!input.restaurantId && !input.subscriptionId) return null;
-  const scope = input.restaurantId
-    ? { restaurantId: input.restaurantId }
+  if (!input.businessId && !input.subscriptionId) return null;
+  const scope = input.businessId
+    ? { businessId: input.businessId }
     : { subscriptionId: input.subscriptionId };
   const last = await tx.subscriptionMrrEvent.findFirst({
     where: scope,
@@ -97,7 +97,7 @@ export async function recordMrr(
   if (!kind) return null;
   await tx.subscriptionMrrEvent.create({
     data: {
-      restaurantId: input.restaurantId,
+      businessId: input.businessId,
       subscriptionId: input.subscriptionId,
       kind,
       mrrBeforePaise: before,

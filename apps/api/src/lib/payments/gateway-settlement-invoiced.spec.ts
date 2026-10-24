@@ -9,7 +9,7 @@ import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
 
 const order = () => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'active',
   paymentStatus: 'pending',
@@ -22,7 +22,7 @@ const order = () => ({
 });
 
 const capture = (amount: number, key: string) => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   idempotencyKey: key,
   gateway: 'razorpay' as const,

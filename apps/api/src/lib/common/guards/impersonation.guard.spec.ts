@@ -182,8 +182,8 @@ describe('ImpersonationGuard', () => {
   it('write mode: an allowed write is audited and stamps the tenant scope', async () => {
     const { guard, prisma } = guardWith(openRow({ mode: 'write' }));
     const r = req('PATCH', `${B}/menu/items/i-1`) as Record<string, unknown>;
-    const store = { restaurantId: 'biz-1' } as {
-      restaurantId: string;
+    const store = { businessId: 'biz-1' } as {
+      businessId: string;
       impersonatorId?: string;
     };
     await TenantContext.run(store, () => guard.canActivate(ctx(r)));
@@ -198,7 +198,7 @@ describe('ImpersonationGuard', () => {
       data: expect.objectContaining({
         actorUserId: 'u-admin',
         action: 'impersonation.write',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         impersonationSessionId: 'imp-1',
         after: { method: 'PATCH', path: `${B}/menu/items/i-1` },
       }),
@@ -234,7 +234,7 @@ describe('withImpersonator (tenant audit rows)', () => {
     const data = { action: 'menu.update', details: { itemId: 'i-1' } };
     expect(withImpersonator(data)).toBe(data);
     TenantContext.run(
-      { restaurantId: 'biz-1', impersonatorId: 'u-admin' },
+      { businessId: 'biz-1', impersonatorId: 'u-admin' },
       () => {
         expect(withImpersonator(data)).toEqual({
           action: 'menu.update',

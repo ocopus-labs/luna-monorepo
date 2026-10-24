@@ -11,6 +11,7 @@ import {
   Put,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -21,6 +22,7 @@ import {
   type RequestBusinessUser,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { presentTables } from 'src/lib/tables';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { FloorPlanService } from './floor-plan.service';
@@ -52,6 +54,8 @@ function presentArea<A extends { tables: readonly unknown[] }>(
 @Controller('business/:businessId/floor-areas')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @RequireBusinessFeature('tables')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class FloorPlanController {
   constructor(private readonly floorPlan: FloorPlanService) {}
 

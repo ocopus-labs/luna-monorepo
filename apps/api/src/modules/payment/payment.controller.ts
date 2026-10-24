@@ -18,6 +18,7 @@ import {
 // Direct path: route specs mock the 'src/lib/common' barrel.
 import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-business.decorator';
 import { GuestContactInterceptor } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import type { Request, Response } from 'express';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -108,6 +109,8 @@ export const PAYMENT_WRITE_THROTTLE: ActorThrottleOptions = {
 @UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/payments')
 @UsePipes(new ValidationPipe({ transform: true }))
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
@@ -286,7 +289,7 @@ export class PaymentController {
     const csv = generateCsv(headers, csvRows);
     // BE-FIN-30: who exported which range, never the rows themselves.
     await this.paymentService.recordExport({
-      restaurantId: businessId,
+      businessId,
       userId: session.user.id,
       kind: 'payments',
       from: range?.from ?? null,

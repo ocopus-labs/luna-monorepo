@@ -102,11 +102,11 @@ export function financeDayRange(
  * default, like `businessToday`.
  */
 export async function businessFinanceContext(
-  prisma: Pick<PrismaService, 'restaurant'>,
-  restaurantId: string,
+  prisma: Pick<PrismaService, 'business'>,
+  businessId: string,
 ): Promise<{ timeZone: string; currency: string }> {
-  const row = await prisma.restaurant.findUnique({
-    where: { id: restaurantId },
+  const row = await prisma.business.findUnique({
+    where: { id: businessId },
     select: { timezone: true, currency: true },
   });
   const timeZone =

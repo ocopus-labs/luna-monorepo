@@ -80,7 +80,7 @@ const makeService = (
       create: jest.fn().mockResolvedValue({}),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    restaurant: {
+    business: {
       findMany: jest.fn(({ select }: { select: Record<string, boolean> }) =>
         Promise.resolve(select.slug ? [{ slug: 'loc-1' }] : [{ id: 'b-1' }]),
       ),
@@ -281,7 +281,7 @@ describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
   it('unlinking a location drops the old franchise members’ access to it', async () => {
     const { service, prisma, store } = makeService([owner('u-1')]);
     prisma.franchiseUser.findMany.mockResolvedValue([{ userId: 'u-2' }]);
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       slug: 'loc-1',
       franchiseId: null,
     });

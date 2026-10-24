@@ -57,7 +57,7 @@ export class PredictionService {
 
     const dailyData = await this.prisma.analyticsDaily.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         date: { gte: lookbackDate },
       },
       orderBy: { date: 'asc' },
@@ -267,7 +267,7 @@ export class PredictionService {
   ): Promise<ReorderSuggestion[]> {
     const lines = await this.prisma.recipeLine.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         inventoryItem: { isActive: true, trackStock: true },
       },
       select: {
@@ -281,7 +281,7 @@ export class PredictionService {
     const since = new Date(Date.now() - USAGE_WINDOW_DAYS * 86_400_000);
     const [items, usage, menu] = await Promise.all([
       this.prisma.inventoryItem.findMany({
-        where: { restaurantId: businessId, id: { in: itemIds } },
+        where: { businessId, id: { in: itemIds } },
         select: {
           id: true,
           name: true,
@@ -294,7 +294,7 @@ export class PredictionService {
       this.prisma.stockTransaction.groupBy({
         by: ['inventoryItemId'],
         where: {
-          restaurantId: businessId,
+          businessId,
           inventoryItemId: { in: itemIds },
           kind: { in: ['sale', 'sale_reversal'] },
           performedAt: { gte: since },
@@ -302,7 +302,7 @@ export class PredictionService {
         _sum: { qtyBase: true },
       }),
       this.prisma.menuItem.findFirst({
-        where: { restaurantId: businessId },
+        where: { businessId },
         orderBy: { createdAt: 'asc' },
         select: { categories: true },
       }),
@@ -390,8 +390,8 @@ export class PredictionService {
 
       await this.prisma.salesForecast.upsert({
         where: {
-          restaurantId_date: {
-            restaurantId: businessId,
+          businessId_date: {
+            businessId,
             date: forecastDate,
           },
         },
@@ -402,7 +402,7 @@ export class PredictionService {
           generatedAt: new Date(),
         },
         create: {
-          restaurantId: businessId,
+          businessId,
           date: forecastDate,
           predictedRevenue: forecast.predictedRevenue,
           predictedOrders: forecast.predictedOrders,
@@ -422,7 +422,7 @@ export class PredictionService {
   ): Promise<ForecastPoint[]> {
     const forecasts = await this.prisma.salesForecast.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         date: { gte: startDate, lte: endDate },
       },
       orderBy: { date: 'asc' },
@@ -447,7 +447,7 @@ export class PredictionService {
     this.logger.log('Starting daily forecast generation...');
 
     try {
-      const businesses = await this.prisma.restaurant.findMany({
+      const businesses = await this.prisma.business.findMany({
         where: { status: 'active' },
         select: { id: true, name: true },
       });

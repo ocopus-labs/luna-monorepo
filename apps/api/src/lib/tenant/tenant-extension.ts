@@ -3,9 +3,9 @@ import { Prisma } from '@prisma/client';
 import { TenantContext } from './tenant-context';
 
 /**
- * Models that carry a `restaurantId` and must never leak across tenants. Kept in
+ * Models that carry a `businessId` and must never leak across tenants. Kept in
  * sync with the isolation set the schema enforces (every model here has a
- * `restaurantId` column).
+ * `businessId` field, column `restaurant_id` until FND-1b).
  */
 export const TENANT_MODELS = new Set<string>([
   'Order',
@@ -28,7 +28,7 @@ export const TENANT_MODELS = new Set<string>([
   'QrBlock',
 ]);
 
-/** Operations whose `where` clause can be safely scoped by injecting restaurantId. */
+/** Operations whose `where` clause can be safely scoped by injecting businessId. */
 export const WHERE_SCOPED_OPS = new Set<string>([
   'findMany',
   'findFirst',
@@ -40,7 +40,7 @@ export const WHERE_SCOPED_OPS = new Set<string>([
   'deleteMany',
 ]);
 
-/** Operations that write new rows whose `data` should carry restaurantId. */
+/** Operations that write new rows whose `data` should carry businessId. */
 export const DATA_SCOPED_OPS = new Set<string>(['create', 'createMany']);
 
 const logger = new Logger('TenantIsolation');
@@ -51,7 +51,7 @@ export class CrossTenantAccessError extends ForbiddenException {
   }
 }
 
-type WhereRecord = Record<string, unknown> & { restaurantId?: unknown };
+type WhereRecord = Record<string, unknown> & { businessId?: unknown };
 
 /**
  * Result of the pure scoping decision. Kept separate from the Prisma plumbing so
@@ -63,7 +63,7 @@ export type ScopeDecision =
   | { kind: 'violation'; reason: string };
 
 /**
- * Pure core: given a model/operation/args and the active restaurantId, decide
+ * Pure core: given a model/operation/args and the active businessId, decide
  * whether to pass through untouched, rewrite the args with tenant scoping, or
  * flag a cross-tenant violation. No side effects, no Prisma, no context reads —
  * everything needed is passed in.
@@ -72,10 +72,10 @@ export function decideScope(
   model: string | undefined,
   operation: string,
   args: unknown,
-  restaurantId: string | undefined,
+  businessId: string | undefined,
 ): ScopeDecision {
   // No model (raw queries), unknown model, or no active tenant → nothing to do.
-  if (!model || !TENANT_MODELS.has(model) || !restaurantId) {
+  if (!model || !TENANT_MODELS.has(model) || !businessId) {
     return { kind: 'passthrough' };
   }
 
@@ -84,41 +84,41 @@ export function decideScope(
   if (WHERE_SCOPED_OPS.has(operation)) {
     const where = (a.where ?? {}) as WhereRecord;
     if (
-      where.restaurantId !== undefined &&
-      where.restaurantId !== restaurantId
+      where.businessId !== undefined &&
+      where.businessId !== businessId
     ) {
       return {
         kind: 'violation',
-        reason: `where.restaurantId=${String(where.restaurantId)} != context ${restaurantId}`,
+        reason: `where.businessId=${String(where.businessId)} != context ${businessId}`,
       };
     }
     return {
       kind: 'scoped',
-      args: { ...a, where: { ...where, restaurantId } },
+      args: { ...a, where: { ...where, businessId } },
     };
   }
 
   if (operation === 'create') {
     const data = (a.data ?? {}) as WhereRecord;
-    if (data.restaurantId !== undefined && data.restaurantId !== restaurantId) {
+    if (data.businessId !== undefined && data.businessId !== businessId) {
       return {
         kind: 'violation',
-        reason: `data.restaurantId=${String(data.restaurantId)} != context ${restaurantId}`,
+        reason: `data.businessId=${String(data.businessId)} != context ${businessId}`,
       };
     }
     return {
       kind: 'scoped',
-      args: { ...a, data: { ...data, restaurantId } },
+      args: { ...a, data: { ...data, businessId } },
     };
   }
 
   if (operation === 'createMany') {
     const rows = Array.isArray(a.data) ? (a.data as WhereRecord[]) : [];
     for (const row of rows) {
-      if (row.restaurantId !== undefined && row.restaurantId !== restaurantId) {
+      if (row.businessId !== undefined && row.businessId !== businessId) {
         return {
           kind: 'violation',
-          reason: `createMany row.restaurantId=${String(row.restaurantId)} != context ${restaurantId}`,
+          reason: `createMany row.businessId=${String(row.businessId)} != context ${businessId}`,
         };
       }
     }
@@ -126,22 +126,22 @@ export function decideScope(
       kind: 'scoped',
       args: {
         ...a,
-        data: rows.map((row) => ({ ...row, restaurantId })),
+        data: rows.map((row) => ({ ...row, businessId })),
       },
     };
   }
 
   // upsert / by-unique-id ops (findUnique, update, delete): the where must stay
-  // a bare unique selector, so we cannot inject restaurantId without breaking
-  // Prisma's typing. If the caller supplied a mismatched restaurantId we can
+  // a bare unique selector, so we cannot inject businessId without breaking
+  // Prisma's typing. If the caller supplied a mismatched businessId we can
   // still catch it; otherwise pass through (these are covered by the service-
-  // level restaurantId filters and are a documented follow-up for result-level
+  // level businessId filters and are a documented follow-up for result-level
   // assertion).
   const where = (a.where ?? {}) as WhereRecord;
-  if (where.restaurantId !== undefined && where.restaurantId !== restaurantId) {
+  if (where.businessId !== undefined && where.businessId !== businessId) {
     return {
       kind: 'violation',
-      reason: `where.restaurantId=${String(where.restaurantId)} != context ${restaurantId}`,
+      reason: `where.businessId=${String(where.businessId)} != context ${businessId}`,
     };
   }
   return { kind: 'passthrough' };
@@ -179,8 +179,8 @@ export function makeAllOperationsHandler(enforce: boolean) {
       return query(args);
     }
 
-    const restaurantId = TenantContext.getRestaurantId();
-    const decision = decideScope(model, operation, args, restaurantId);
+    const businessId = TenantContext.getBusinessId();
+    const decision = decideScope(model, operation, args, businessId);
 
     switch (decision.kind) {
       case 'passthrough':

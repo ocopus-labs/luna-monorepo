@@ -36,7 +36,7 @@ function scopeOf(
   session: UserSession,
   req: { businessUser?: RequestBusinessUser },
 ): PushBusinessScope {
-  const restaurant = (req.businessUser?.restaurant ?? {}) as {
+  const restaurant = (req.businessUser?.business ?? {}) as {
     enabledFeatures?: string[];
   };
   return {
@@ -50,7 +50,7 @@ function scopeOf(
 /**
  * Per-business alert preferences on one of the caller's devices
  * (pwa-brief §6.5): on/off, per-event toggles, quiet hours. Membership is
- * proven by `BusinessAccessGuard`; every query filters by `restaurantId`
+ * proven by `BusinessAccessGuard`; every query filters by `businessId`
  * (the route's business) **and** the session's user.
  */
 @Controller('business/:businessId/push')

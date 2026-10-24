@@ -137,7 +137,7 @@ export class LoyaltyService {
 
   /** Settings, timezone and whether the programme is live (D17). */
   async getProgram(businessId: string, db: Db = this.prisma) {
-    const restaurant = await db.restaurant.findUnique({
+    const restaurant = await db.business.findUnique({
       where: { id: businessId },
       select: { settings: true, timezone: true, enabledFeatures: true },
     });
@@ -206,7 +206,7 @@ export class LoyaltyService {
           { ...existingSettings, loyalty: next },
           ['loyalty'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: businessId },
           data: { settings: nextSettings as object },
         });
@@ -215,7 +215,7 @@ export class LoyaltyService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'loyalty.settings_updated',
             resource: 'loyalty',
@@ -241,13 +241,13 @@ export class LoyaltyService {
   /** Seed the default tiers when a business has none. Idempotent. */
   async ensureTiers(db: Db, businessId: string): Promise<void> {
     const count = await db.loyaltyTier.count({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     if (count > 0) return;
     await db.loyaltyTier.createMany({
       data: DEFAULT_LOYALTY_TIERS.map((t) => ({
         ...t,
-        restaurantId: businessId,
+        businessId,
       })),
       skipDuplicates: true,
     });
@@ -257,7 +257,7 @@ export class LoyaltyService {
 
   private async assertCustomer(db: Db, businessId: string, customerId: string) {
     const customer = await db.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+      where: { id: customerId, businessId },
       select: { id: true },
     });
     if (!customer) {
@@ -281,10 +281,10 @@ export class LoyaltyService {
     const program = loaded ?? (await this.getProgram(businessId));
     const [account, tiers] = await Promise.all([
       this.prisma.loyaltyAccount.findFirst({
-        where: { restaurantId: businessId, customerId },
+        where: { businessId, customerId },
       }),
       this.prisma.loyaltyTier.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         orderBy: { minPoints: 'asc' },
       }),
     ]);
@@ -355,11 +355,11 @@ export class LoyaltyService {
   ) {
     await this.assertCustomer(this.prisma, businessId, customerId);
     const account = await this.prisma.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { id: true },
     });
     if (!account) return { transactions: [], total: 0 };
-    const where = { loyaltyAccountId: account.id, restaurantId: businessId };
+    const where = { loyaltyAccountId: account.id, businessId };
     const [rows, total] = await Promise.all([
       this.prisma.loyaltyTransaction.findMany({
         where,
@@ -377,7 +377,7 @@ export class LoyaltyService {
     ] as string[];
     const orders: Array<{ id: string; orderNumber: string }> = orderIds.length
       ? await this.prisma.order.findMany({
-          where: { id: { in: orderIds }, restaurantId: businessId },
+          where: { id: { in: orderIds }, businessId },
           select: { id: true, orderNumber: true },
         })
       : [];
@@ -441,14 +441,14 @@ export class LoyaltyService {
     const s = program.settings;
 
     const account = await this.prisma.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { id: true },
     });
     const rows = account
       ? await this.prisma.loyaltyTransaction.findMany({
           where: {
             loyaltyAccountId: account.id,
-            restaurantId: businessId,
+            businessId,
             type: { not: 'erase' },
             points: { not: 0 },
           },
@@ -469,7 +469,7 @@ export class LoyaltyService {
     ] as string[];
     const orders: Array<{ id: string; orderNumber: string }> = orderIds.length
       ? await this.prisma.order.findMany({
-          where: { id: { in: orderIds }, restaurantId: businessId },
+          where: { id: { in: orderIds }, businessId },
           select: { id: true, orderNumber: true },
         })
       : [];
@@ -554,7 +554,7 @@ export class LoyaltyService {
     const program = await this.getProgram(businessId);
     if (!program.featureOn) return null;
     const account = await this.prisma.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { id: true, points: true },
     });
     const s = program.settings;
@@ -614,7 +614,7 @@ export class LoyaltyService {
     const program = await this.getProgram(businessId);
     if (!program.settings.redemption.oncePerDay) return;
     const account = await this.prisma.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { id: true },
     });
     if (
@@ -707,7 +707,7 @@ export class LoyaltyService {
     const program = await this.getProgram(p.businessId, tx);
     const s = program.settings;
     const account = await tx.loyaltyAccount.findFirst({
-      where: { restaurantId: p.businessId, customerId: p.customerId },
+      where: { businessId: p.businessId, customerId: p.customerId },
       select: { id: true },
     });
     if (!account) {
@@ -753,7 +753,7 @@ export class LoyaltyService {
     const claimed = await tx.loyaltyAccount.updateMany({
       where: {
         id: locked.id,
-        restaurantId: p.businessId,
+        businessId: p.businessId,
         points: { gte: p.points },
       },
       data: {
@@ -775,7 +775,7 @@ export class LoyaltyService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: locked.id,
-        restaurantId: p.businessId,
+        businessId: p.businessId,
         type: 'redeem',
         sourceType: 'order',
         points: -p.points,
@@ -821,9 +821,9 @@ export class LoyaltyService {
       where: {
         idempotencyKey: loyaltyKeys.redeem(p.orderId, p.redemption.seq),
       },
-      select: { loyaltyAccountId: true, restaurantId: true, points: true },
+      select: { loyaltyAccountId: true, businessId: true, points: true },
     });
-    if (!redeemRow || redeemRow.restaurantId !== p.businessId) return 0;
+    if (!redeemRow || redeemRow.businessId !== p.businessId) return 0;
     const redeemed = -redeemRow.points;
     if (redeemed <= 0) return 0;
 
@@ -861,7 +861,7 @@ export class LoyaltyService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: redeemRow.loyaltyAccountId,
-        restaurantId: p.businessId,
+        businessId: p.businessId,
         type: 'redeem_release',
         sourceType: 'order',
         points: owed,
@@ -922,7 +922,7 @@ export class LoyaltyService {
     if (existing) return null;
 
     const customer = await tx.customer.findFirst({
-      where: { id: order.customerId, restaurantId: businessId },
+      where: { id: order.customerId, businessId },
       select: { id: true, status: true },
     });
     // An erased or merged customer earns nothing more.
@@ -937,15 +937,15 @@ export class LoyaltyService {
     const settings = program.settings;
     await this.ensureTiers(tx, businessId);
     const tiers = await tx.loyaltyTier.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
 
     const account = await tx.loyaltyAccount.upsert({
       where: { customerId: order.customerId },
       update: {},
-      create: { customerId: order.customerId, restaurantId: businessId },
+      create: { customerId: order.customerId, businessId },
     });
-    if (account.restaurantId !== businessId) return null;
+    if (account.businessId !== businessId) return null;
     await lockLoyaltyAccount(tx, account.id);
     const locked = await tx.loyaltyAccount.findUniqueOrThrow({
       where: { id: account.id },
@@ -962,7 +962,7 @@ export class LoyaltyService {
     const now = new Date();
     const promotions = await tx.loyaltyPromotion.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         active: true,
         type: { in: [...LOYALTY_PROMOTION_TYPES] },
         startDate: { lte: now },
@@ -993,7 +993,7 @@ export class LoyaltyService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: locked.id,
-        restaurantId: businessId,
+        businessId,
         type: 'earn',
         sourceType: 'order',
         points: basePoints,
@@ -1008,7 +1008,7 @@ export class LoyaltyService {
       await tx.loyaltyTransaction.create({
         data: {
           loyaltyAccountId: locked.id,
-          restaurantId: businessId,
+          businessId,
           type: 'earn',
           sourceType: 'promotion',
           points: promo.extra,
@@ -1064,7 +1064,7 @@ export class LoyaltyService {
       );
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: null,
           action: 'loyalty.earn_pending',
           resource: 'order',
@@ -1087,7 +1087,7 @@ export class LoyaltyService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const order = await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           select: {
             id: true,
             customerId: true,
@@ -1194,7 +1194,7 @@ export class LoyaltyService {
     stateKey = 'full',
   ) {
     const earns = await tx.loyaltyTransaction.findMany({
-      where: { orderId, type: 'earn', restaurantId: businessId },
+      where: { orderId, type: 'earn', businessId },
       orderBy: { createdAt: 'asc' },
     });
     const earned = earns.reduce((s, e) => s + Math.max(0, e.points), 0);
@@ -1253,7 +1253,7 @@ export class LoyaltyService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: acct.id,
-        restaurantId: businessId,
+        businessId,
         type: 'reverse',
         sourceType: 'order',
         points: taken === 0 ? 0 : -taken,
@@ -1284,7 +1284,7 @@ export class LoyaltyService {
    */
   async settleRefundsTx(tx: Tx, businessId: string, orderId: string) {
     const order = await tx.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       select: { pricing: true },
     });
     if (!order) return { reversed: null, released: 0 };
@@ -1297,7 +1297,7 @@ export class LoyaltyService {
     const total = Number(pricing.total ?? 0);
     const refunds = await tx.refund.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'completed',
         payment: { orderId },
       },
@@ -1412,9 +1412,9 @@ export class LoyaltyService {
         const account = await tx.loyaltyAccount.upsert({
           where: { customerId },
           update: {},
-          create: { customerId, restaurantId: businessId },
+          create: { customerId, businessId },
         });
-        if (account.restaurantId !== businessId) {
+        if (account.businessId !== businessId) {
           throw new NotFoundException('Customer not found');
         }
         await lockLoyaltyAccount(tx, account.id);
@@ -1442,7 +1442,7 @@ export class LoyaltyService {
         await tx.loyaltyTransaction.create({
           data: {
             loyaltyAccountId: account.id,
-            restaurantId: businessId,
+            businessId,
             type: 'adjust',
             sourceType: 'manual',
             points,
@@ -1454,7 +1454,7 @@ export class LoyaltyService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'loyalty.points_adjusted',
             resource: 'loyalty',
@@ -1485,10 +1485,10 @@ export class LoyaltyService {
 
   /** An adjust replay must be for the same customer the key was first used on. */
   private static sameAdjustTarget<
-    T extends { restaurantId: string; customerId: string },
+    T extends { businessId: string; customerId: string },
   >(account: T, businessId: string, customerId: string): T {
     if (
-      account.restaurantId !== businessId ||
+      account.businessId !== businessId ||
       account.customerId !== customerId
     ) {
       throw new ConflictException({
@@ -1509,7 +1509,7 @@ export class LoyaltyService {
   async getLeaderboard(businessId: string, limit: number = 10) {
     const accounts = await this.prisma.loyaltyAccount.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         customer: { status: { notIn: ['erased', 'merged'] } },
       },
       orderBy: [{ lifetimePoints: 'desc' }, { id: 'asc' }],
@@ -1590,7 +1590,7 @@ export class LoyaltyService {
         AND t."created_at" >= ${range.from} AND t."created_at" < ${range.to}
       GROUP BY 1 ORDER BY 1`;
     const tiers = await this.prisma.loyaltyTier.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { minPoints: 'asc' },
       include: { _count: { select: { loyaltyAccounts: true } } },
     });
@@ -1654,7 +1654,7 @@ export class LoyaltyService {
     }
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.loyaltyTier.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { id: true },
       });
       const existingIds = new Set(existing.map((t) => t.id));
@@ -1664,18 +1664,18 @@ export class LoyaltyService {
       const toDelete = [...existingIds].filter((id) => !keep.has(id));
       if (toDelete.length > 0) {
         await tx.loyaltyAccount.updateMany({
-          where: { restaurantId: businessId, tierId: { in: toDelete } },
+          where: { businessId, tierId: { in: toDelete } },
           data: { tierId: null },
         });
         await tx.loyaltyTier.deleteMany({
-          where: { id: { in: toDelete }, restaurantId: businessId },
+          where: { id: { in: toDelete }, businessId },
         });
       }
       // Park kept names first, so renames that swap two names can't hit the
       // unique (restaurant, lower(name)) index mid-way.
       for (const id of keep) {
         await tx.loyaltyTier.updateMany({
-          where: { id, restaurantId: businessId },
+          where: { id, businessId },
           data: { name: `__tier_${id}` },
         });
       }
@@ -1692,12 +1692,12 @@ export class LoyaltyService {
         };
         if (t.id && keep.has(t.id)) {
           await tx.loyaltyTier.updateMany({
-            where: { id: t.id, restaurantId: businessId },
+            where: { id: t.id, businessId },
             data,
           });
         } else {
           await tx.loyaltyTier.create({
-            data: { ...data, restaurantId: businessId },
+            data: { ...data, businessId },
           });
         }
       }
@@ -1726,7 +1726,7 @@ export class LoyaltyService {
   /** Tiers with their member counts (server counts). */
   async getTiers(businessId: string) {
     const tiers = await this.prisma.loyaltyTier.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { minPoints: 'asc' },
       include: { _count: { select: { loyaltyAccounts: true } } },
     });
@@ -1748,7 +1748,7 @@ export class LoyaltyService {
     await this.assertCustomer(this.prisma, businessId, customerId);
     const existing = await this.prisma.loyaltyReferral.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         referrerId: customerId,
         status: 'pending',
       },
@@ -1757,7 +1757,7 @@ export class LoyaltyService {
     const code = randomBytes(4).toString('hex').toUpperCase();
     return this.prisma.loyaltyReferral.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         referrerId: customerId,
         referralCode: code,
       },
@@ -1769,7 +1769,7 @@ export class LoyaltyService {
     await this.assertCustomer(this.prisma, businessId, customerId);
     return this.prisma.loyaltyReferral.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         referrerId: customerId,
         status: 'pending',
       },
@@ -1780,7 +1780,7 @@ export class LoyaltyService {
   /**
    * Complete a referral and credit both sides — once. The `pending →
    * completed` flip is conditional, and a customer can be referred at most
-   * once per business (unique `(restaurantId, referredCustomerId)`).
+   * once per business (unique `(businessId, referredCustomerId)`).
    */
   async processReferral(
     businessId: string,
@@ -1795,7 +1795,7 @@ export class LoyaltyService {
       });
     }
     const referral = await this.prisma.loyaltyReferral.findFirst({
-      where: { referralCode, restaurantId: businessId, status: 'pending' },
+      where: { referralCode, businessId, status: 'pending' },
     });
     if (!referral) {
       throw new NotFoundException('Referral code not found or already used');
@@ -1805,7 +1805,7 @@ export class LoyaltyService {
     }
     await this.assertCustomer(this.prisma, businessId, newCustomerId);
     const alreadyReferred = await this.prisma.loyaltyReferral.findFirst({
-      where: { restaurantId: businessId, referredCustomerId: newCustomerId },
+      where: { businessId, referredCustomerId: newCustomerId },
       select: { id: true },
     });
     if (alreadyReferred) {
@@ -1821,7 +1821,7 @@ export class LoyaltyService {
         const claimed = await tx.loyaltyReferral.updateMany({
           where: {
             id: referral.id,
-            restaurantId: businessId,
+            businessId,
             status: 'pending',
           },
           data: {
@@ -1856,18 +1856,18 @@ export class LoyaltyService {
             },
             create: {
               customerId: side.customerId,
-              restaurantId: businessId,
+              businessId,
               points: side.points,
               lifetimePoints: side.points,
             },
           });
-          if (acct.restaurantId !== businessId) {
+          if (acct.businessId !== businessId) {
             throw new NotFoundException('Customer not found');
           }
           await tx.loyaltyTransaction.create({
             data: {
               loyaltyAccountId: acct.id,
-              restaurantId: businessId,
+              businessId,
               type: 'earn',
               sourceType: 'referral',
               points: side.points,
@@ -1936,7 +1936,7 @@ export class LoyaltyService {
     }
     const created = await this.prisma.loyaltyPromotion.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         name: dto.name.trim(),
         type: dto.type,
         conditions: dto.conditions?.minOrderAmount
@@ -1964,7 +1964,7 @@ export class LoyaltyService {
     dto: UpdatePromotionDto,
   ) {
     const existing = await this.prisma.loyaltyPromotion.findFirst({
-      where: { id, restaurantId: businessId },
+      where: { id, businessId },
     });
     if (!existing) throw new NotFoundException('Promotion not found');
     const type = dto.type ?? existing.type;
@@ -1986,7 +1986,7 @@ export class LoyaltyService {
       throw new BadRequestException('End date must be after start date');
     }
     await this.prisma.loyaltyPromotion.updateMany({
-      where: { id, restaurantId: businessId },
+      where: { id, businessId },
       data: {
         ...(dto.name !== undefined && { name: dto.name.trim() }),
         ...(dto.type !== undefined && { type: dto.type }),
@@ -2019,7 +2019,7 @@ export class LoyaltyService {
     const now = new Date();
     const rows = await this.prisma.loyaltyPromotion.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         type: { in: [...LOYALTY_PROMOTION_TYPES] },
       },
       orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
@@ -2082,13 +2082,13 @@ export class LoyaltyService {
     let expired = 0;
     const skip: string[] = [];
     const activeByBusiness = new Map<string, boolean>();
-    const programActive = async (restaurantId: string) => {
-      let on = activeByBusiness.get(restaurantId);
+    const programActive = async (businessId: string) => {
+      let on = activeByBusiness.get(businessId);
       if (on === undefined) {
-        on = await this.getProgram(restaurantId)
+        on = await this.getProgram(businessId)
           .then((p) => p.active)
           .catch(() => false);
-        activeByBusiness.set(restaurantId, on);
+        activeByBusiness.set(businessId, on);
       }
       return on;
     };
@@ -2101,13 +2101,13 @@ export class LoyaltyService {
           points: { gt: 0 },
           ...(skip.length > 0 && { loyaltyAccountId: { notIn: skip } }),
         },
-        select: { loyaltyAccountId: true, restaurantId: true },
+        select: { loyaltyAccountId: true, businessId: true },
         distinct: ['loyaltyAccountId'],
         take: batchSize,
       });
       if (due.length === 0) break;
-      for (const { loyaltyAccountId, restaurantId } of due) {
-        if (!(await programActive(restaurantId))) {
+      for (const { loyaltyAccountId, businessId } of due) {
+        if (!(await programActive(businessId))) {
           skip.push(loyaltyAccountId);
           continue;
         }
@@ -2209,7 +2209,7 @@ export class LoyaltyService {
           await tx.loyaltyTransaction.create({
             data: {
               loyaltyAccountId: accountId,
-              restaurantId: account.restaurantId,
+              businessId: account.businessId,
               type: 'expire',
               sourceType: 'expiry',
               points: -amount,
@@ -2286,7 +2286,7 @@ export class LoyaltyService {
       const page: Array<{
         id: string;
         updatedAt: Date;
-        restaurantId: string;
+        businessId: string;
         payment: { orderId: string };
       }> = await this.prisma.refund.findMany({
         where: {
@@ -2304,7 +2304,7 @@ export class LoyaltyService {
         select: {
           id: true,
           updatedAt: true,
-          restaurantId: true,
+          businessId: true,
           payment: { select: { orderId: true } },
         },
       });
@@ -2312,11 +2312,11 @@ export class LoyaltyService {
       const last = page[page.length - 1];
       after = { updatedAt: last.updatedAt, id: last.id };
       const orders = new Map<string, string>();
-      for (const r of page) orders.set(r.payment.orderId, r.restaurantId);
-      for (const [orderId, restaurantId] of orders) {
+      for (const r of page) orders.set(r.payment.orderId, r.businessId);
+      for (const [orderId, businessId] of orders) {
         try {
           const res = await this.prisma.$transaction((tx) =>
-            this.settleRefundsTx(tx, restaurantId, orderId),
+            this.settleRefundsTx(tx, businessId, orderId),
           );
           if (res.reversed || res.released > 0) reversed++;
         } catch (err) {

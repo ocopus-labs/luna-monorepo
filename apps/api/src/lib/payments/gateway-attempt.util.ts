@@ -42,11 +42,11 @@ export function gatewayAttemptPending(): ConflictException {
  */
 export async function assertNoArmedGatewayAttempt(
   tx: AttemptClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
 ): Promise<void> {
   const armed = await tx.pendingGatewayAttempt.findFirst({
-    where: { restaurantId, orderId, state: 'armed' },
+    where: { businessId, orderId, state: 'armed' },
     select: { id: true },
   });
   if (armed) throw gatewayAttemptPending();
@@ -60,7 +60,7 @@ export async function assertNoArmedGatewayAttempt(
  */
 export function clearGatewayAttempts(
   tx: AttemptClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
   refs?: readonly string[],
 ): Promise<{ count: number }> {
@@ -68,7 +68,7 @@ export function clearGatewayAttempts(
   if (refs && known.length === 0) return Promise.resolve({ count: 0 });
   return tx.pendingGatewayAttempt.deleteMany({
     where: {
-      restaurantId,
+      businessId,
       orderId,
       ...(refs && {
         OR: [{ reference: { in: known } }, { gatewayPaymentId: { in: known } }],

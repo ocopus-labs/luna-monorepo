@@ -61,7 +61,7 @@ const KEY = 'self-report:o-1';
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   // Self-report is an online-order path; table QR refuses it (BE-QR-03).
   orderSource: 'online',
@@ -135,7 +135,7 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
     expect(result.status).toBe('pending_verification');
     expect(reports(db)).toHaveLength(1);
     expect(reports(db)[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       status: 'pending',
       amount: 300,
@@ -204,7 +204,7 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
       payments: [
         {
           id: 'p-done',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           status: 'completed',
@@ -224,7 +224,7 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
       payments: [
         {
           id: 'p-rejected',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           status: 'cancelled',
@@ -246,7 +246,7 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
       payments: [
         {
           id: 'p-deleted',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           status: 'pending',
@@ -275,7 +275,7 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
       // The other submission's insert lands between our lookup and insert.
       db.payments.push({
         id: 'p-raced',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         amount: 300,
         status: 'pending',
@@ -379,7 +379,7 @@ describe('CustomerOrderService.getOrderByToken — tracker flags', () => {
       payments: [
         {
           id: 'p-self',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           status: 'pending',
@@ -422,7 +422,7 @@ describe('CustomerOrderService.getOrderByToken — awaiting verification flag', 
       payments: [
         {
           id: 'p-self',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           status: 'pending',
@@ -567,7 +567,7 @@ describe('BE-QR-03: table-QR orders are paid at the end, not self-reported', () 
       payments: [
         {
           id: 'p-self',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 300,
           method: 'upi',

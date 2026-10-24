@@ -18,7 +18,7 @@ const TEST_ENC_KEY = '0123456789abcdef'.repeat(4);
 const TEST_INDEX_KEY = 'test-blind-index-key-32-chars-min!!';
 
 const makeService = (
-  walkIns: Array<{ id: string; restaurantId: string }> = [],
+  walkIns: Array<{ id: string; businessId: string }> = [],
 ) => {
   const tx = {
     endCustomer: {
@@ -239,7 +239,7 @@ describe('EndCustomerAnonymizationService', () => {
         phoneNumberVerified: false,
       });
       tx.customer.findMany.mockResolvedValue([
-        { id: 'c-1', restaurantId: 'r-1' },
+        { id: 'c-1', businessId: 'r-1' },
       ]);
       tx.order.findMany.mockResolvedValue([{ id: 'o-1' }]);
       await service.anonymizeEndCustomer('ec-1');
@@ -297,7 +297,7 @@ describe('EndCustomerAnonymizationService', () => {
 
     it('an unverified phone does not reach walk-in rows (a typed number proves nothing)', async () => {
       const { service, tx } = makeService([
-        { id: 'c-walk', restaurantId: 'r-1' },
+        { id: 'c-walk', businessId: 'r-1' },
       ]);
       tx.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-1',
@@ -342,9 +342,9 @@ describe('EndCustomerAnonymizationService', () => {
 
     it('a verified phone also erases unlinked walk-in rows with that phone index, per business', async () => {
       const { service, tx } = makeService([
-        { id: 'c-a', restaurantId: 'r-1' },
-        { id: 'c-b', restaurantId: 'r-2' },
-        { id: 'c-c', restaurantId: 'r-1' },
+        { id: 'c-a', businessId: 'r-1' },
+        { id: 'c-b', businessId: 'r-2' },
+        { id: 'c-c', businessId: 'r-1' },
       ]);
       tx.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-1',
@@ -357,7 +357,7 @@ describe('EndCustomerAnonymizationService', () => {
 
       expect(tx.customer.findMany).toHaveBeenCalledWith({
         where: { phoneIndex: blindIndex('+919876543210'), endCustomerId: null },
-        select: { id: true, restaurantId: true },
+        select: { id: true, businessId: true },
       });
       const sql = statements(tx.$executeRaw);
       // Two tenant-bounded walk-in erases plus the linked-profile erase.
@@ -377,12 +377,12 @@ describe('EndCustomerAnonymizationService', () => {
       // Their order copies too, scoped to each business.
       expect(tx.order.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { restaurantId: 'r-1', customerId: { in: ['c-a', 'c-c'] } },
+          where: { businessId: 'r-1', customerId: { in: ['c-a', 'c-c'] } },
         }),
       );
       expect(tx.order.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { restaurantId: 'r-2', customerId: { in: ['c-b'] } },
+          where: { businessId: 'r-2', customerId: { in: ['c-b'] } },
         }),
       );
     });
@@ -411,7 +411,7 @@ describe('EndCustomerAnonymizationService', () => {
         phoneNumberVerified: false,
       });
       tx.customer.findMany.mockResolvedValue([
-        { id: 'c-1', restaurantId: 'r-1' },
+        { id: 'c-1', businessId: 'r-1' },
       ]);
       tx.$queryRaw.mockImplementation((strings: TemplateStringsArray) =>
         Promise.resolve(

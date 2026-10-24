@@ -12,12 +12,12 @@ import { formatDateOnlyInTz, isValidTimeZone } from './date.util';
  * falls back to UTC (the column default).
  */
 export async function businessToday(
-  prisma: Pick<PrismaService, 'restaurant'>,
-  restaurantId: string,
+  prisma: Pick<PrismaService, 'business'>,
+  businessId: string,
   now: Date = new Date(),
 ): Promise<string> {
-  const row = await prisma.restaurant.findUnique({
-    where: { id: restaurantId },
+  const row = await prisma.business.findUnique({
+    where: { id: businessId },
     select: { timezone: true },
   });
   const tz =

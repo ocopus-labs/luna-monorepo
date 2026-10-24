@@ -104,7 +104,7 @@ export class OnlineOrderExpiryService {
       take: BATCH,
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         orderSource: true,
         status: true,
         paymentStatus: true,
@@ -119,7 +119,7 @@ export class OnlineOrderExpiryService {
       if (!isExpirableOnlineOrder(order)) continue;
       try {
         await this.orderService.expireUnpaidOrder(
-          order.restaurantId,
+          order.businessId,
           order.id,
           cutoff,
         );

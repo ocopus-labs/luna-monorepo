@@ -23,7 +23,7 @@ jest.mock('src/lib/billing/guest-feature', () => {
  */
 const make = (row: unknown) => {
   const prisma = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue(row) },
+    business: { findUnique: jest.fn().mockResolvedValue(row) },
   };
   return { service: new BusinessPrivacyService(prisma as any), prisma };
 };
@@ -97,7 +97,7 @@ describe('BusinessPrivacyService.guestNotice', () => {
       },
     });
     // Never the street address, staff or guest rows: a narrow select.
-    const select = prisma.restaurant.findUnique.mock.calls[0][0].select;
+    const select = prisma.business.findUnique.mock.calls[0][0].select;
     expect(Object.keys(select).sort()).toEqual(
       [
         'address',
@@ -148,7 +148,7 @@ describe('BusinessPrivacyService.guestNotice', () => {
       basePalette: 'graphite',
     });
     expect(res.storefront.theme.accent?.light.primary).toBeDefined();
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('404s a deleted or unknown business', async () => {

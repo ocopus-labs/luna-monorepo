@@ -14,8 +14,8 @@ describe('SettledOrderSweepService', () => {
   const NOW = new Date('2026-10-20T12:00:00.000Z');
 
   function setup(
-    rows: { id: string; restaurantId: string }[],
-    seated: { id: string; restaurantId: string }[] = [],
+    rows: { id: string; businessId: string }[],
+    seated: { id: string; businessId: string }[] = [],
   ) {
     const prisma = {
       order: {
@@ -56,7 +56,7 @@ describe('SettledOrderSweepService', () => {
   it('walks seated dine-in orders in id order across sweeps, so prepaid ones left open never starve the rest', async () => {
     const page = Array.from({ length: 200 }, (_, i) => ({
       id: `s-${String(i).padStart(3, '0')}`,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     }));
     const { sweep, prisma } = setup([], page);
     await sweep.closeSettled(NOW);
@@ -78,8 +78,8 @@ describe('SettledOrderSweepService', () => {
 
   it('closes each through the locked, idempotent settle-close, in its own business', async () => {
     const { sweep, orders } = setup([
-      { id: 'o-1', restaurantId: 'r-1' },
-      { id: 'o-2', restaurantId: 'r-2' },
+      { id: 'o-1', businessId: 'r-1' },
+      { id: 'o-2', businessId: 'r-2' },
     ]);
     expect(await sweep.closeSettled(NOW)).toEqual(['o-1', 'o-2']);
     expect(orders.closeWhenSettled).toHaveBeenNthCalledWith(1, {

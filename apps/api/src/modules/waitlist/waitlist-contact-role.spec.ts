@@ -11,7 +11,7 @@ import type { WaitlistService } from './waitlist.service';
  */
 const stored = () => ({
   id: 'w-1',
-  restaurantId: 'biz-1',
+  businessId: 'biz-1',
   customerName: 'Priya',
   customerPhone: '+919876543210',
   partySize: 2,

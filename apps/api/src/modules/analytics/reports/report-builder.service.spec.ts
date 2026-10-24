@@ -32,7 +32,7 @@ let db: PGlite;
 const prisma = {
   $queryRaw: async <T>(q: Prisma.Sql) =>
     (await db.query(q.text, q.values)).rows as T,
-  restaurant: {
+  business: {
     findUnique: () => Promise.resolve({ timezone: TZ, currency: 'INR' }),
   },
   user: {
@@ -180,7 +180,7 @@ describe('SQL safety (BE-ANA-08)', () => {
 
   it('filter values are bound parameters, never in the SQL text', () => {
     const spec: BuilderSpec = {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       window: parseFinanceRange('2026-10-01', '2026-10-31', TZ),
@@ -456,7 +456,7 @@ describe('saved reports (BE-ANA-21)', () => {
     expect(prisma.savedReport.findFirst).toHaveBeenCalledWith({
       where: {
         id: 'rep-1',
-        restaurantId: R,
+        businessId: R,
         OR: [{ createdBy: 'u-me' }, { isShared: true }],
       },
     });
@@ -472,7 +472,7 @@ describe('saved reports (BE-ANA-21)', () => {
       }) as unknown,
     });
     expect(prisma.savedReport.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'rep-1', restaurantId: R, createdBy: 'u-me' },
+      where: { id: 'rep-1', businessId: R, createdBy: 'u-me' },
     });
   });
 
@@ -528,7 +528,7 @@ describe('saved reports (BE-ANA-21)', () => {
       { data: Record<string, unknown> },
     ];
     expect(created[0].data).toMatchObject({
-      restaurantId: R,
+      businessId: R,
       createdBy: 'u-me',
     });
   });

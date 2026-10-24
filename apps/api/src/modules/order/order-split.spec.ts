@@ -80,7 +80,7 @@ const order = (
   extra: Record<string, unknown> = {},
 ) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'active',
   paymentStatus: 'pending',
@@ -131,7 +131,7 @@ function setup(seed: { order: any; redemptions?: any[] }) {
   // Coupon uses, written by the real release / sync helpers.
   const redemptions: any[] = (seed.redemptions ?? []).map((r) => ({ ...r }));
   const live = (where: any) => (r: any) =>
-    r.restaurantId === where.restaurantId &&
+    r.businessId === where.businessId &&
     (where.orderId === undefined || r.orderId === where.orderId) &&
     (where.releasedAt !== null || r.releasedAt == null) &&
     (where.id === undefined || r.id === where.id);
@@ -265,7 +265,7 @@ describe('split with a coupon (BE-CUS-04 / BE-CUS-28)', () => {
   });
   const use = (discountAmount = 200) => ({
     id: 'cr-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     couponId: 'cp-1',
     orderId: 'o-1',
     discountAmount,
@@ -397,7 +397,7 @@ describe('split with a coupon (BE-CUS-04 / BE-CUS-28)', () => {
     expect(created[0].discountsApplied).toEqual([]);
     expect(couponCounter).toHaveBeenCalledTimes(1);
     expect(couponCounter).toHaveBeenCalledWith({
-      where: { id: 'cp-1', restaurantId: 'r-1', redemptionCount: { gt: 0 } },
+      where: { id: 'cp-1', businessId: 'r-1', redemptionCount: { gt: 0 } },
       data: { redemptionCount: { decrement: 1 } },
     });
   });

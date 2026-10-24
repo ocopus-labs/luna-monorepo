@@ -54,7 +54,7 @@ function prismaWith(opts: {
           ? [
               {
                 id: 's-1',
-                restaurantId: 'biz-1',
+                businessId: 'biz-1',
                 status: 'active',
                 source: opts.subscriptionPlan.slug === 'free' ? 'free' : 'razorpay',
                 razorpaySubscriptionId:
@@ -93,7 +93,7 @@ describe('liveGrantsOf / liveGrantWhere', () => {
 
   it('a live grant is not ended and not past its end, in this business only', () => {
     expect(liveGrantWhere('biz-1', NOW)).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       endedAt: null,
       OR: [{ expiresAt: null }, { expiresAt: { gt: NOW } }],
     });
@@ -260,7 +260,7 @@ describe('loadEndingGrants (pricing v3 P3 notice)', () => {
       },
     ]);
     expect(findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       endedAt: null,
       source: { in: ['grandfather', 'comp'] },
       expiresAt: { gt: now },

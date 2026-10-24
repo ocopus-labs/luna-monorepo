@@ -91,8 +91,8 @@ export class DailySummaryScheduler {
   }
 
   /** One business: due now? then queue yesterday's summary. */
-  async runOne(restaurantId: string, now: Date = new Date()): Promise<number> {
-    const b = await this.data.business(restaurantId, now);
+  async runOne(businessId: string, now: Date = new Date()): Promise<number> {
+    const b = await this.data.business(businessId, now);
     if (!b) return 0;
     const settings = dailySummarySettingsOf(b.settings);
     if (!settings.enabled) return 0;

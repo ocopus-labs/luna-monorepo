@@ -128,7 +128,7 @@ const TERMINAL = new Set(['canceled', 'expired', 'failed']);
 interface ApplyResult {
   status: WebhookOutcome;
   reason?: string;
-  restaurantId?: string | null;
+  businessId?: string | null;
   /** Post-commit side effects. */
   notice?: { kind: 'payment_failed' | 'on_hold'; subscriptionId: string };
   planChanged?: { from: string; to: string; isUpgrade: boolean };
@@ -342,7 +342,7 @@ export class BillingWebhookService implements OnModuleInit {
             status: r.status,
             processedAt: now,
             errorMessage: r.reason ?? null,
-            restaurantId: r.restaurantId ?? undefined,
+            businessId: r.businessId ?? undefined,
             nextAttemptAt: null,
           },
         });
@@ -419,14 +419,14 @@ export class BillingWebhookService implements OnModuleInit {
   }
 
   private async afterCommit(r: ApplyResult) {
-    if (r.restaurantId) {
-      await this.lifecycle.invalidateBusiness(r.restaurantId);
+    if (r.businessId) {
+      await this.lifecycle.invalidateBusiness(r.businessId);
       if (r.planChanged) {
         // Open screens refetch the business context (socket relay).
         this.eventEmitter?.emit(
           'subscription.plan_changed',
           new SubscriptionPlanChangedEvent(
-            r.restaurantId,
+            r.businessId,
             'dodo',
             r.planChanged.from,
             r.planChanged.to,
@@ -532,12 +532,12 @@ export class BillingWebhookService implements OnModuleInit {
       return {
         status: 'stale',
         reason: `event ${eventAt.toISOString()} older than applied ${row.lastEventAt.toISOString()}`,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
       };
     }
     // One business's billing state changes one event at a time (the MRR
     // ledger reads its latest row; checkout takes the same lock).
-    if (row.restaurantId) await this.lockKey(tx, `billing:${row.restaurantId}`);
+    if (row.businessId) await this.lockKey(tx, `billing:${row.businessId}`);
 
     // A terminal row never comes back and never touches the business's
     // current row (BE-PA-07): a late cancelled/expired/updated for an old
@@ -552,15 +552,15 @@ export class BillingWebhookService implements OnModuleInit {
           where: { id: row.id },
           data: { endedAt: now, lastEventAt: eventAt },
         });
-        if (row.restaurantId) {
-          await this.lifecycle.ensureLiveRow(tx, row.restaurantId, now);
+        if (row.businessId) {
+          await this.lifecycle.ensureLiveRow(tx, row.businessId, now);
         }
-        return { status: 'processed', restaurantId: row.restaurantId };
+        return { status: 'processed', businessId: row.businessId };
       }
       return {
         status: 'stale',
         reason: `row is ${row.status}; ${type} ignored`,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
       };
     }
 
@@ -573,7 +573,7 @@ export class BillingWebhookService implements OnModuleInit {
       });
       // No-op when unchanged; compares with the ledger, not the row.
       await recordMrr(tx, {
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         subscriptionId: row.id,
         after: mrrOfRow(row),
         currency: row.currency,
@@ -581,7 +581,7 @@ export class BillingWebhookService implements OnModuleInit {
         cause: type,
       });
     }
-    return { ...result, restaurantId: row?.restaurantId ?? null };
+    return { ...result, businessId: row?.businessId ?? null };
   }
 
   /** Fields every subscription payload can refresh on the row. */
@@ -634,14 +634,14 @@ export class BillingWebhookService implements OnModuleInit {
   ): Promise<ApplyResult> {
     const { data } = payload;
     const meta = data.metadata ?? {};
-    const restaurantId = str(meta.restaurant_id);
-    if (!restaurantId) {
+    const businessId = str(meta.restaurant_id);
+    if (!businessId) {
       throw new PermanentWebhookError(
         'activation without metadata.restaurant_id (account-era checkout?)',
       );
     }
-    const business = await tx.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
       select: { id: true, ownerId: true, status: true },
     });
     if (!business) {
@@ -651,9 +651,9 @@ export class BillingWebhookService implements OnModuleInit {
     }
     const plan = await this.planForProduct(tx, str(data.product_id));
 
-    await this.lockKey(tx, `billing:${restaurantId}`);
+    await this.lockKey(tx, `billing:${businessId}`);
     const live = await tx.subscription.findFirst({
-      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
     });
     if (
       hasGatewaySubscription(live) &&
@@ -679,7 +679,7 @@ export class BillingWebhookService implements OnModuleInit {
     }
     const created = await tx.subscription.create({
       data: {
-        restaurantId,
+        businessId,
         billingUserId:
           str(meta.billing_user_id) ?? live?.billingUserId ?? business.ownerId,
         planId: plan.id,
@@ -694,21 +694,21 @@ export class BillingWebhookService implements OnModuleInit {
       } as Prisma.SubscriptionUncheckedCreateInput,
     });
     // The plan grants again: no read-only grace (IDT-08).
-    await tx.restaurant.update({
-      where: { id: restaurantId },
+    await tx.business.update({
+      where: { id: businessId },
       data: { featureGraceExpiresAt: null },
     });
     // Payments that arrived before the activation.
     await tx.subscriptionPayment.updateMany({
       where: {
-        restaurantId,
+        businessId,
         subscriptionId: null,
         paidAt: { gte: new Date(now.getTime() - DAY_MS) },
       },
       data: { subscriptionId: created.id },
     });
     await recordMrr(tx, {
-      restaurantId,
+      businessId,
       subscriptionId: created.id,
       after: mrrOfRow(created),
       currency: created.currency,
@@ -717,7 +717,7 @@ export class BillingWebhookService implements OnModuleInit {
     });
     return {
       status: 'processed',
-      restaurantId,
+      businessId,
       planChanged: {
         from: live?.planId ?? '',
         to: plan.id,
@@ -733,7 +733,7 @@ export class BillingWebhookService implements OnModuleInit {
     payload: DodoEventPayload,
     eventAt: Date,
     now: Date,
-  ): Promise<Omit<ApplyResult, 'restaurantId'>> {
+  ): Promise<Omit<ApplyResult, 'businessId'>> {
     const { type, data } = payload;
     const snapshot = this.snapshotFields(data);
     // Every delivery carries Dodo's current product: apply it, so a
@@ -773,11 +773,11 @@ export class BillingWebhookService implements OnModuleInit {
     const toActive = async () => {
       await update({ status: 'active', pastDueEndsAt: null });
       if (
-        row.restaurantId &&
+        row.businessId &&
         (row.status === 'past_due' || row.status === 'on_hold')
       ) {
-        await tx.restaurant.update({
-          where: { id: row.restaurantId },
+        await tx.business.update({
+          where: { id: row.businessId },
           data: { featureGraceExpiresAt: null },
         });
       }
@@ -791,10 +791,10 @@ export class BillingWebhookService implements OnModuleInit {
     };
     const toOnHold = async () => {
       await update({ status: 'on_hold' });
-      if (row.restaurantId) {
+      if (row.businessId) {
         await this.lifecycle.setFeatureGraceInTx(
           tx,
-          row.restaurantId,
+          row.businessId,
           'FREE',
           now,
         );
@@ -817,8 +817,8 @@ export class BillingWebhookService implements OnModuleInit {
       });
       // A scheduled cancel keeps the plan until the paid period ends; the
       // hourly job opens the Free row then. Anything else drops to Free now.
-      if (!keepsPeriod && row.restaurantId) {
-        await this.lifecycle.ensureLiveRow(tx, row.restaurantId, now);
+      if (!keepsPeriod && row.businessId) {
+        await this.lifecycle.ensureLiveRow(tx, row.businessId, now);
       }
     };
     const toTerminal = async (status: 'expired' | 'failed') => {
@@ -829,12 +829,12 @@ export class BillingWebhookService implements OnModuleInit {
         pendingPlan: { disconnect: true },
         pendingPlanEffectiveAt: null,
       });
-      if (row.restaurantId) {
-        await this.lifecycle.ensureLiveRow(tx, row.restaurantId, now);
+      if (row.businessId) {
+        await this.lifecycle.ensureLiveRow(tx, row.businessId, now);
       }
     };
 
-    const done = (r: Omit<ApplyResult, 'restaurantId'>) =>
+    const done = (r: Omit<ApplyResult, 'businessId'>) =>
       planMoved && !r.planChanged ? { ...r, planChanged: planMoved } : r;
 
     switch (type) {
@@ -884,12 +884,12 @@ export class BillingWebhookService implements OnModuleInit {
               }
             : {}),
         });
-        if (row.restaurantId) {
+        if (row.businessId) {
           const tierPlanChanged = plan.id !== row.planId;
           if (tierPlanChanged) {
             await this.lifecycle.setFeatureGraceInTx(
               tx,
-              row.restaurantId,
+              row.businessId,
               planSlugToTier(plan.slug),
               now,
             );
@@ -966,11 +966,11 @@ export class BillingWebhookService implements OnModuleInit {
     const row = subId
       ? await tx.subscription.findUnique({
           where: { dodoSubscriptionId: subId },
-          select: { id: true, restaurantId: true },
+          select: { id: true, businessId: true },
         })
       : null;
-    const restaurantId = row?.restaurantId ?? metaBusiness;
-    if (!restaurantId) {
+    const businessId = row?.businessId ?? metaBusiness;
+    if (!businessId) {
       throw new PermanentWebhookError(
         'subscription payment matches no business',
       );
@@ -985,7 +985,7 @@ export class BillingWebhookService implements OnModuleInit {
       gateway,
       gatewayPaymentId: paymentId,
       method: str(data.payment_method),
-      restaurantId,
+      businessId,
       subscriptionId: row?.id ?? null,
       status: succeeded ? 'succeeded' : 'failed',
       amountPaise: amount,
@@ -1001,7 +1001,7 @@ export class BillingWebhookService implements OnModuleInit {
     });
     if (existing?.status === 'succeeded' && !succeeded) {
       // A late failure after success changes nothing.
-      return { status: 'stale', restaurantId };
+      return { status: 'stale', businessId };
     }
     if (
       existing?.status === 'succeeded' &&
@@ -1066,7 +1066,7 @@ export class BillingWebhookService implements OnModuleInit {
         throw err;
       }
     }
-    return { status: 'processed', restaurantId, documentId };
+    return { status: 'processed', businessId, documentId };
   }
 
   private async applyRefund(
@@ -1115,7 +1115,7 @@ export class BillingWebhookService implements OnModuleInit {
           dodoRefundId: refundId,
           dodoPaymentId: paymentId,
           paymentId: payment.id,
-          restaurantId: payment.restaurantId,
+          businessId: payment.businessId,
           amountPaise: amount,
           currency: (str(data.currency) ?? payment.currency).toUpperCase(),
           refundedAt,
@@ -1124,7 +1124,7 @@ export class BillingWebhookService implements OnModuleInit {
       skipDuplicates: true,
     });
     if (inserted.count === 0) {
-      return { status: 'processed', restaurantId: payment.restaurantId };
+      return { status: 'processed', businessId: payment.businessId };
     }
     const refunds = await tx.subscriptionRefund.findMany({
       where: { dodoPaymentId: paymentId },
@@ -1168,7 +1168,7 @@ export class BillingWebhookService implements OnModuleInit {
     // The plan stays: an admin decides whether a refund cancels (BE-PA-19).
     return {
       status: 'processed',
-      restaurantId: payment.restaurantId,
+      businessId: payment.businessId,
       documentId,
     };
   }

@@ -18,7 +18,7 @@ const setup = (tables: Row[], restaurants: Row[] = []) => {
       status: 'active',
     };
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ slug: 'cafe-one' })),
     },
     table: {
@@ -29,8 +29,8 @@ const setup = (tables: Row[], restaurants: Row[] = []) => {
       findUnique: jest.fn(async ({ where }: any) => {
         const row = db.tables.find((t) => matches(t, where));
         if (!row) return null;
-        const r = business(row.restaurantId);
-        return { ...row, restaurant: { slug: r.slug, status: r.status } };
+        const r = business(row.businessId);
+        return { ...row, business: { slug: r.slug, status: r.status } };
       }),
       findMany: jest.fn(async ({ where }: any) =>
         db.tables.filter((t) => matches(t, where)).map((t) => ({ ...t })),
@@ -52,7 +52,7 @@ const setup = (tables: Row[], restaurants: Row[] = []) => {
 
 const table = (overrides: Row = {}): Row => ({
   id: 't-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   tableNumber: 'T1',
   status: 'available',
   qrToken: null,
@@ -166,7 +166,7 @@ describe('QrService: stable table QR (BE-TBL-05) with short links (PR D1)', () =
     expect(db.tables[0].qrToken).not.toBe(oldToken);
     expect(db.audit).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-1',
         action: 'table.qr_rotated',
         resourceId: 't-1',
@@ -192,7 +192,7 @@ describe('QrService: stable table QR (BE-TBL-05) with short links (PR D1)', () =
   });
 
   it('rotate on another business table is not found', async () => {
-    const { service } = setup([table({ restaurantId: 'r-2' })]);
+    const { service } = setup([table({ businessId: 'r-2' })]);
     await expect(service.rotateTableQr('r-1', 't-1', 'u-1')).rejects.toThrow(
       'Table not found',
     );
@@ -212,7 +212,7 @@ describe('QrService: stable table QR (BE-TBL-05) with short links (PR D1)', () =
     const call = prisma.table.updateMany.mock.calls[0][0];
     expect(call.where).toEqual({
       id: 't-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       qrToken: null,
     });
     expect(call.data).not.toHaveProperty('shortCode');
@@ -238,7 +238,7 @@ describe('QrService.reissueTableQr (replace the printed code)', () => {
       expect.objectContaining({
         action: 'table.qr_reissued',
         resourceId: 't-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-1',
       }),
     ]);
@@ -253,7 +253,7 @@ describe('QrService.reissueTableQr (replace the printed code)', () => {
   });
 
   it('is scoped to the business and loses a concurrent change with 409', async () => {
-    const { service, prisma } = setup([table({ restaurantId: 'r-2' })]);
+    const { service, prisma } = setup([table({ businessId: 'r-2' })]);
     await expect(service.reissueTableQr('r-1', 't-1', 'u-1')).rejects.toThrow(
       'Table not found',
     );
@@ -265,7 +265,7 @@ describe('QrService.reissueTableQr (replace the printed code)', () => {
     expect(prisma.table.updateMany).not.toHaveBeenCalled();
     expect(other.prisma.table.updateMany.mock.calls[0][0].where).toEqual({
       id: 't-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       qrToken: null,
     });
   });
@@ -312,7 +312,7 @@ describe('QrService.resolveShortCode (GET /public/qr/:code)', () => {
       [
         issued(),
         table({ id: 't-2', shortCode: 'NEVER000' }),
-        issued({ id: 't-3', restaurantId: 'r-gone', shortCode: 'G0NE0000' }),
+        issued({ id: 't-3', businessId: 'r-gone', shortCode: 'G0NE0000' }),
       ],
       [{ id: 'r-gone', slug: 'gone', status: 'deleted' }],
     );

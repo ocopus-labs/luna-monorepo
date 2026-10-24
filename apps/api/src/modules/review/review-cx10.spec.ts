@@ -143,7 +143,7 @@ const DAY = 86_400_000;
 function setup() {
   const order = {
     id: 'o-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'completed',
     orderType: 'takeaway',
     orderNumber: 'ORD-1',
@@ -189,7 +189,7 @@ function setup() {
   };
   const prisma: any = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         status: 'active',
         name: 'Apla Adda',
@@ -229,7 +229,7 @@ describe('submitTrackerReview: un-tapping a dish (thumbs: null)', () => {
     expect(tx.menuItemReview.deleteMany).toHaveBeenCalledTimes(1);
     expect(tx.menuItemReview.deleteMany).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         menuItemId: 'm-naan',
         kind: 'thumbs',

@@ -70,11 +70,11 @@ function setup(
         isPublic: false,
       },
     ],
-    restaurant: [seedBusiness('biz-1', 'u-owner')],
+    business: [seedBusiness('biz-1', 'u-owner')],
     subscription: [
       {
         id: 'row-1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         // Paid by a previous owner: an admin may act anyway (no payer check).
         billingUserId: 'u-previous-owner',
         status: 'active',
@@ -140,13 +140,13 @@ describe('admin cancel', () => {
         action: 'admin.billing.cancel_scheduled',
         targetType: 'subscription',
         targetId: 'row-1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         reason: REASON,
       }),
     ]);
     expect(t.db.tables.auditLog).toEqual([
       expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         userId: 'u-admin',
         action: 'billing.cancel_scheduled',
         details: expect.objectContaining({ byPlatformAdmin: true }),
@@ -159,7 +159,7 @@ describe('admin cancel', () => {
       subscriptionMrrEvent: [
         {
           id: 'mrr-0',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           subscriptionId: 'row-1',
           kind: 'new',
           mrrBeforePaise: 0,
@@ -181,7 +181,7 @@ describe('admin cancel', () => {
     ]);
     expect(t.db.tables.subscriptionMrrEvent[1]).toEqual(
       expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         kind: 'churn',
         mrrBeforePaise: 249900,
         mrrAfterPaise: 0,
@@ -342,7 +342,7 @@ describe('admin extend trial', () => {
       trialGrant: [
         {
           ownerUserId: 'u-owner',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           planId: 'plan-pro',
           startedAt: new Date('2026-10-15T10:00:00Z'),
           endsAt: new Date('2026-10-29T10:00:00Z'),
@@ -475,14 +475,14 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
   function moveWorld() {
     const db = createFakeBillingDb({
       subscriptionPlan: [PLANS.free, PLANS.pro, PLANS.enterprise],
-      restaurant: [
+      business: [
         seedBusiness('biz-1', 'u-owner'),
         seedBusiness('biz-2', 'u-owner'),
       ],
       subscription: [
         {
           id: 'paid',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           billingUserId: 'u-owner',
           planId: 'plan-pro',
           status: 'active',
@@ -495,7 +495,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
         },
         {
           id: 'comp',
-          restaurantId: 'biz-2',
+          businessId: 'biz-2',
           billingUserId: 'u-owner',
           planId: 'plan-pro',
           status: 'active',
@@ -523,7 +523,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
   const liveOf = (db: any, biz: string) =>
     db.tables.subscription.filter(
       (r: any) =>
-        r.restaurantId === biz &&
+        r.businessId === biz &&
         ['trialing', 'active', 'past_due', 'on_hold'].includes(r.status),
     );
 
@@ -555,7 +555,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
       }),
     ]);
     // Never a row without a business.
-    expect(t.db.tables.subscription.every((r: any) => !!r.restaurantId)).toBe(
+    expect(t.db.tables.subscription.every((r: any) => !!r.businessId)).toBe(
       true,
     );
   });
@@ -566,7 +566,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
     paid.recurringAmountPaise = 99900;
     t.db.tables.subscriptionMrrEvent.push({
       id: 'm0',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       subscriptionId: 'paid',
       kind: 'new',
       mrrBeforePaise: 0,
@@ -583,14 +583,14 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
     );
     expect(moved).toEqual([
       expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         subscriptionId: 'paid',
         mrrBeforePaise: 99900,
         mrrAfterPaise: 0,
         occurredAt: NOW,
       }),
       expect.objectContaining({
-        restaurantId: 'biz-2',
+        businessId: 'biz-2',
         subscriptionId: 'paid',
         mrrBeforePaise: 0,
         mrrAfterPaise: 99900,
@@ -613,7 +613,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
     paid.recurringAmountPaise = 149900;
     t.db.tables.subscriptionMrrEvent.push({
       id: 'm0',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       subscriptionId: 'paid',
       kind: 'new',
       mrrBeforePaise: 0,
@@ -656,7 +656,7 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
       response: { code: 'BILLING_PROVIDER_ERROR' },
     });
     expect(
-      t.db.tables.subscription.find((r: any) => r.id === 'paid').restaurantId,
+      t.db.tables.subscription.find((r: any) => r.id === 'paid').businessId,
     ).toBe('biz-1');
     expect(
       t.db.tables.subscription.find((r: any) => r.id === 'comp').status,
@@ -677,7 +677,7 @@ describe('admin cancel/comp from a trial', () => {
     trialGrant: [
       {
         ownerUserId: 'u-owner',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         planId: 'plan-pro',
         startedAt: new Date('2026-10-15T10:00:00Z'),
         endsAt: new Date('2026-10-29T10:00:00Z'),

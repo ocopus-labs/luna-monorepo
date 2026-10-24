@@ -161,7 +161,7 @@ export class BusinessService {
 
     const business = await this.prisma.$transaction(async (tx) => {
       const defaultFeatures = getDefaultFeatures(dto.type || 'restaurant');
-      const biz = await tx.restaurant.create({
+      const biz = await tx.business.create({
         data: {
           name: dto.name,
           slug,
@@ -242,7 +242,7 @@ export class BusinessService {
       // Create BusinessUser record with owner role
       await tx.businessUser.create({
         data: {
-          restaurantId: biz.id,
+          businessId: biz.id,
           userId: ownerId,
           role: USER_ROLES.RESTAURANT_OWNER,
           status: 'active',
@@ -253,14 +253,14 @@ export class BusinessService {
       // The business's first plan row: the owner's one trial, or Free
       // (platform-admin brief §3.5, pa25).
       const plan = await this.subscriptionService.startBusinessPlan(tx, {
-        restaurantId: biz.id,
+        businessId: biz.id,
         ownerId,
       });
 
       // Create audit log
       await tx.auditLog.create({
         data: {
-          restaurantId: biz.id,
+          businessId: biz.id,
           userId: ownerId,
           action: 'business.create',
           resource: 'business',
@@ -332,7 +332,7 @@ export class BusinessService {
 
       await tx.expenseCategory.createMany({
         data: defaultCategories.map((cat) => ({
-          restaurantId: biz.id,
+          businessId: biz.id,
           ...cat,
         })),
       });
@@ -354,7 +354,7 @@ export class BusinessService {
   }
 
   async findById(id: string): Promise<Business | null> {
-    return this.prisma.restaurant.findUnique({
+    return this.prisma.business.findUnique({
       where: { id },
     });
   }
@@ -368,13 +368,13 @@ export class BusinessService {
   }
 
   async findBySlug(slug: string): Promise<Business | null> {
-    return this.prisma.restaurant.findUnique({
+    return this.prisma.business.findUnique({
       where: { slug },
     });
   }
 
   async findByOwnerId(ownerId: string): Promise<Business[]> {
-    return this.prisma.restaurant.findMany({
+    return this.prisma.business.findMany({
       where: { ownerId },
       orderBy: { createdAt: 'desc' },
     });
@@ -403,13 +403,13 @@ export class BusinessService {
         status: 'active',
       },
       include: {
-        restaurant: true,
+        business: true,
       },
       orderBy: { joinedAt: 'desc' },
     });
 
     const candidates = businessUsers
-      .map((bu) => bu.restaurant)
+      .map((bu) => bu.business)
       .filter((b) => b.status !== 'deleted');
     const directIds = new Set(candidates.map((b) => b.id));
 
@@ -421,7 +421,7 @@ export class BusinessService {
 
     if (franchiseUsers.length > 0) {
       const franchiseIds = franchiseUsers.map((fu) => fu.franchiseId);
-      const franchiseBusinesses = await this.prisma.restaurant.findMany({
+      const franchiseBusinesses = await this.prisma.business.findMany({
         where: {
           franchiseId: { in: franchiseIds },
           status: { not: 'deleted' },
@@ -568,7 +568,7 @@ export class BusinessService {
         }
       }
 
-      return tx.restaurant.update({
+      return tx.business.update({
         where: { id },
         data: updateData,
       });
@@ -654,7 +654,7 @@ export class BusinessService {
       // This endpoint can change currency/timezone without going through
       // `update()`, so it needs the same column mirroring or the columns
       // drift silently away from the blob.
-      return tx.restaurant.update({
+      return tx.business.update({
         where: { id },
         data: {
           settings: updatedSettings,
@@ -708,7 +708,7 @@ export class BusinessService {
       logoUrl = uploadResult.url;
     }
 
-    const business = await this.prisma.restaurant.update({
+    const business = await this.prisma.business.update({
       where: { id },
       data: { logo: logoUrl },
     });
@@ -756,7 +756,7 @@ export class BusinessService {
       now.getTime() + RETENTION.businessClosingDays * 86_400_000,
     );
 
-    await this.prisma.restaurant.update({
+    await this.prisma.business.update({
       where: { id },
       data: {
         status: 'deleted',
@@ -795,7 +795,7 @@ export class BusinessService {
     userId: string,
     now: Date = new Date(),
   ): Promise<void> {
-    const row = await this.prisma.restaurant.findUnique({
+    const row = await this.prisma.business.findUnique({
       where: { id },
       select: {
         status: true,
@@ -827,7 +827,7 @@ export class BusinessService {
     }
     // Conditional, so a restore can't land on top of an offboarding erase
     // that started after the checks above (the sweep holds the row lock).
-    const restored = await this.prisma.restaurant.updateMany({
+    const restored = await this.prisma.business.updateMany({
       where: {
         id,
         status: 'deleted',
@@ -870,7 +870,7 @@ export class BusinessService {
     userId: string,
     businessId: string,
   ): Promise<{ business: Business; role: string } | null> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
     });
     if (!business) return null;
@@ -887,7 +887,7 @@ export class BusinessService {
     userId: string,
     slug: string,
   ): Promise<{ business: Business; role: string } | null> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { slug },
     });
     if (!business) return null;
@@ -928,7 +928,7 @@ export class BusinessService {
     }>(cacheKey);
 
     if (!base) {
-      const business = await this.prisma.restaurant.findUnique({
+      const business = await this.prisma.business.findUnique({
         where: { slug },
       });
       if (!business) return null;
@@ -1105,7 +1105,7 @@ export class BusinessService {
   }
 
   async getFeatures(businessId: string) {
-    const business = await this.prisma.restaurant.findFirst({
+    const business = await this.prisma.business.findFirst({
       where: { id: businessId },
       select: {
         enabledFeatures: true,
@@ -1170,13 +1170,13 @@ export class BusinessService {
       const business = await this.lockFeatureRow(tx, businessId);
       const toEnable = this.planEnable(business, featureSlug, tier, grants);
       const enabledFeatures = [...business.enabledFeatures, ...toEnable];
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { enabledFeatures },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'business.feature_enabled',
           resource: 'business',
@@ -1208,7 +1208,7 @@ export class BusinessService {
       const enabledFeatures = business.enabledFeatures.filter(
         (f) => !toDisable.includes(f),
       );
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { enabledFeatures },
       });
@@ -1217,7 +1217,7 @@ export class BusinessService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'business.feature_disabled',
           resource: 'business',
@@ -1286,7 +1286,7 @@ export class BusinessService {
         grants,
       );
       const enabledFeatures = [...remaining, ...toEnable];
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { enabledFeatures },
       });
@@ -1295,7 +1295,7 @@ export class BusinessService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'business.feature_swapped',
           resource: 'business',
@@ -1325,7 +1325,7 @@ export class BusinessService {
       'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
       businessId,
     );
-    const business = await tx.restaurant.findUnique({
+    const business = await tx.business.findUnique({
       where: { id: businessId },
       // `slug` is for the context-cache bust: that cache is keyed by slug.
       select: { enabledFeatures: true, type: true, slug: true },
@@ -1457,7 +1457,7 @@ export class BusinessService {
    * Preview what features would change if business type switches.
    */
   async previewTypeChange(businessId: string, newType: string) {
-    const business = await this.prisma.restaurant.findFirst({
+    const business = await this.prisma.business.findFirst({
       where: { id: businessId },
       select: { enabledFeatures: true, type: true },
     });
@@ -1498,7 +1498,7 @@ export class BusinessService {
    * - Keep extras within new slot limit (oldest-enabled first)
    */
   private async revalidateFeaturesForType(businessId: string, newType: string) {
-    const business = await this.prisma.restaurant.findFirst({
+    const business = await this.prisma.business.findFirst({
       where: { id: businessId },
       select: { enabledFeatures: true },
     });
@@ -1535,7 +1535,7 @@ export class BusinessService {
       newEnabled.add(slug);
     }
 
-    await this.prisma.restaurant.update({
+    await this.prisma.business.update({
       where: { id: businessId },
       data: { enabledFeatures: Array.from(newEnabled) },
     });

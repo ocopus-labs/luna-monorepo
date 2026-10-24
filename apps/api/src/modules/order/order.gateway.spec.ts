@@ -53,7 +53,7 @@ const makeGateway = (opts: Opts = {}) => {
     businessUser: {
       findFirst: jest.fn().mockResolvedValue(opts.businessUser ?? null),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(
         ({ where }: { where: { id?: string; slug?: string } }) =>
           Promise.resolve(
@@ -205,7 +205,7 @@ describe('OrderGateway', () => {
       });
       expect(client.join).not.toHaveBeenCalled();
       expect(prisma.businessUser.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'u1', restaurantId: 'biz-other', status: 'active' },
+        where: { userId: 'u1', businessId: 'biz-other', status: 'active' },
         select: { id: true, role: true, permissions: true },
       });
     });

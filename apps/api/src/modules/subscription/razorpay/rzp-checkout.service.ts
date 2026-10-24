@@ -187,7 +187,7 @@ export class RzpCheckoutService implements OnModuleInit {
   private async liveRow(tx: Tx, businessId: string): Promise<Subscription> {
     const current = await loadEntitlementRow(tx, businessId, new Date());
     if (current) return current;
-    const business = await tx.restaurant.findUnique({
+    const business = await tx.business.findUnique({
       where: { id: businessId },
       select: { ownerId: true },
     });
@@ -321,7 +321,7 @@ export class RzpCheckoutService implements OnModuleInit {
         : ((
             await tx.subscription.findMany({
               where: {
-                restaurantId: businessId,
+                businessId,
                 pendingRzpSubscriptionId: { not: null },
               },
               take: 5,
@@ -459,7 +459,7 @@ export class RzpCheckoutService implements OnModuleInit {
       );
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actor.id,
           action: 'billing.checkout_started',
           resource: 'subscription',
@@ -489,10 +489,10 @@ export class RzpCheckoutService implements OnModuleInit {
     // subscription id is "not found", never confirmed here.
     const [pendingRow, paidRow] = await Promise.all([
       this.prisma.subscription.findFirst({
-        where: { restaurantId: businessId, pendingRzpSubscriptionId: subId },
+        where: { businessId, pendingRzpSubscriptionId: subId },
       }),
       this.prisma.subscription.findFirst({
-        where: { restaurantId: businessId, razorpaySubscriptionId: subId },
+        where: { businessId, razorpaySubscriptionId: subId },
         select: { id: true },
       }),
     ]);
@@ -533,7 +533,7 @@ export class RzpCheckoutService implements OnModuleInit {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actor.id,
           action: 'billing.checkout_confirmed',
           resource: 'subscription',

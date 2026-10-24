@@ -59,7 +59,7 @@ const STAFF = { role: 'staff' };
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'pending_approval',
   paymentStatus: 'pending',
@@ -305,7 +305,7 @@ describe('BE-29 approval policy', () => {
       payments: [
         {
           id: 'p-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           method: 'upi',
@@ -339,7 +339,7 @@ describe('BE-ORD-05 kitchen view of GET /orders/active', () => {
     const { service, findMany } = stub();
     await service.getActiveOrders('r-1');
     expect(statusesQueried(findMany)).toContain('pending_approval');
-    expect(findMany.mock.calls[0][0].where.restaurantId).toBe('r-1');
+    expect(findMany.mock.calls[0][0].where.businessId).toBe('r-1');
   });
 
   it('excludePendingApproval=true leaves it out', async () => {
@@ -404,7 +404,7 @@ describe('order reads carry only the table display fields', () => {
     expect(tableArgs.select).toEqual(DISPLAY);
     expect(tableArgs.where).toEqual({
       id: { in: ['t-1'] },
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(orders[0]).toMatchObject({
       table: { id: 't-1' },
@@ -549,7 +549,7 @@ describe('GET /orders filters (BE-47, BE-ORD-02)', () => {
     });
     const args = findMany.mock.calls[0][0];
     expect(args.where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       deletedAt: null,
       paymentStatus: 'refunded',
       actualCompletionTime: { gte: from, lt: to },

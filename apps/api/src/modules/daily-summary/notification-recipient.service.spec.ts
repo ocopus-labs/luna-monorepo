@@ -49,7 +49,7 @@ function setup(
         rows.set(row.id, row);
         return Promise.resolve({
           id: row.id,
-          restaurant: { name: 'Apla Adda' },
+          business: { name: 'Apla Adda' },
         });
       }),
       update: jest.fn(({ where, data }: any) => {
@@ -326,7 +326,7 @@ describe('someone else’s WhatsApp: the member verifies their own number', () =
     );
     s.rows.set('rec-1', {
       ...s.rows.get('rec-1'),
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       channel: 'whatsapp',
     });
     (s.prisma as any).notificationRecipient.findFirst.mockImplementation(
@@ -352,7 +352,7 @@ describe('someone else’s WhatsApp: the member verifies their own number', () =
       Promise.resolve(
         [...s.rows.values()].map((r) => ({
           ...r,
-          restaurant: {
+          business: {
             id: 'biz-1',
             name: 'Apla Adda',
             timezone: 'Asia/Kolkata',

@@ -77,5 +77,5 @@ export async function purgeBusinesses(
     pending = failed;
   }
   await deleteTestAuditRows(prisma, businessIds);
-  await prisma.restaurant.deleteMany({ where: { id: { in: businessIds } } });
+  await prisma.business.deleteMany({ where: { id: { in: businessIds } } });
 }

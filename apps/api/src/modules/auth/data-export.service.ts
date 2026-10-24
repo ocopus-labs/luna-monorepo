@@ -1,3 +1,4 @@
+import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
 import { EMAIL_COPY } from 'src/lib/i18n/email-copy';
 import { dateLocaleOf, pick } from 'src/lib/i18n/locale';
 import {
@@ -405,7 +406,10 @@ export class DataExportService implements OnModuleDestroy {
    * document. Reads across the businesses they belong to.
    */
   async generateExport(userId: string): Promise<Record<string, unknown>> {
-    return TenantContext.runCrossTenant(() => this.collect(userId));
+    // Rows keep `restaurantId` beside `businessId` in the file (FND-1/FND-2).
+    return withLegacyBusinessId(
+      await TenantContext.runCrossTenant(() => this.collect(userId)),
+    );
   }
 
   private async collect(userId: string): Promise<Record<string, unknown>> {
@@ -436,7 +440,7 @@ export class DataExportService implements OnModuleDestroy {
         role: true,
         status: true,
         joinedAt: true,
-        restaurant: { select: { id: true, name: true, type: true } },
+        business: { select: { id: true, name: true, type: true } },
       },
     });
     const franchiseMemberships = await db.franchiseUser.findMany({
@@ -462,7 +466,7 @@ export class DataExportService implements OnModuleDestroy {
         sentAt: true,
         expiresAt: true,
         acceptedAt: true,
-        restaurant: { select: { id: true, name: true } },
+        business: { select: { id: true, name: true } },
       },
       take: 1000,
       orderBy: { sentAt: 'desc' },
@@ -484,7 +488,7 @@ export class DataExportService implements OnModuleDestroy {
     const assistantConsents = await db.agentConsent.findMany({
       where: { userId },
       select: {
-        restaurantId: true,
+        businessId: true,
         version: true,
         providers: true,
         acknowledgedAt: true,
@@ -511,7 +515,7 @@ export class DataExportService implements OnModuleDestroy {
         mode: true,
         platform: true,
         appVersion: true,
-        restaurantId: true,
+        businessId: true,
         lastSeenAt: true,
         revokedAt: true,
         createdAt: true,
@@ -543,7 +547,7 @@ export class DataExportService implements OnModuleDestroy {
         stoppedAt: true,
         stoppedVia: true,
         createdAt: true,
-        restaurant: { select: { id: true, name: true } },
+        business: { select: { id: true, name: true } },
         deliveries: {
           select: {
             businessDay: true,
@@ -562,17 +566,17 @@ export class DataExportService implements OnModuleDestroy {
     // left is that business's record, not theirs to take.
     const activeBusinesses = memberships
       .filter((m) => m.status === 'active')
-      .map((m) => m.restaurant.id);
+      .map((m) => m.business.id);
     const agentSessions = await db.agentSession.findMany({
       where: {
         userId,
         deletedAt: null,
-        restaurantId: { in: activeBusinesses },
+        businessId: { in: activeBusinesses },
       },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         title: true,
         createdAt: true,
         lastMessageAt: true,
@@ -589,7 +593,7 @@ export class DataExportService implements OnModuleDestroy {
       where: { userId },
       orderBy: { clockInAt: 'asc' },
       select: {
-        restaurantId: true,
+        businessId: true,
         status: true,
         clockInAt: true,
         clockOutAt: true,
@@ -605,7 +609,7 @@ export class DataExportService implements OnModuleDestroy {
       where: { businessUser: { userId } },
       orderBy: { date: 'asc' },
       select: {
-        restaurantId: true,
+        businessId: true,
         date: true,
         startTime: true,
         endTime: true,
@@ -625,7 +629,7 @@ export class DataExportService implements OnModuleDestroy {
           where: { businessUserId: { in: memberIds } },
           orderBy: { earnedAt: 'asc' },
           select: {
-            restaurantId: true,
+            businessId: true,
             orderId: true,
             itemName: true,
             basisAmount: true,
@@ -643,7 +647,7 @@ export class DataExportService implements OnModuleDestroy {
           where: { businessUserId: { in: memberIds } },
           orderBy: { startDate: 'asc' },
           select: {
-            restaurantId: true,
+            businessId: true,
             type: true,
             startDate: true,
             endDate: true,
@@ -660,7 +664,7 @@ export class DataExportService implements OnModuleDestroy {
           where: { businessUserId: { in: memberIds } },
           orderBy: { createdAt: 'asc' },
           select: {
-            restaurantId: true,
+            businessId: true,
             extraMinutes: true,
             rate: true,
             approved: true,
@@ -671,7 +675,7 @@ export class DataExportService implements OnModuleDestroy {
       : [];
     const favourites = await db.staffFavorite.findMany({
       where: { userId },
-      select: { restaurantId: true, menuItemId: true, createdAt: true },
+      select: { businessId: true, menuItemId: true, createdAt: true },
       take: 1000,
     });
     const approvals = await db.managerApproval.findMany({
@@ -680,7 +684,7 @@ export class DataExportService implements OnModuleDestroy {
       },
       orderBy: { createdAt: 'asc' },
       select: {
-        restaurantId: true,
+        businessId: true,
         approverUserId: true,
         requestedByUserId: true,
         action: true,
@@ -698,7 +702,7 @@ export class DataExportService implements OnModuleDestroy {
         name: true,
         scopes: true,
         permissions: true,
-        restaurantId: true,
+        businessId: true,
         isActive: true,
         createdAt: true,
         expiresAt: true,
@@ -709,7 +713,7 @@ export class DataExportService implements OnModuleDestroy {
     const subscriptions = await db.subscription.findMany({
       where: { billingUserId: userId },
       select: {
-        restaurantId: true,
+        businessId: true,
         status: true,
         billingInterval: true,
         currentPeriodStart: true,
@@ -724,14 +728,14 @@ export class DataExportService implements OnModuleDestroy {
       },
     });
     const billedBusinesses = [
-      ...new Set(subscriptions.map((s) => s.restaurantId)),
+      ...new Set(subscriptions.map((s) => s.businessId)),
     ];
     const invoices = billedBusinesses.length
       ? await db.platformInvoice.findMany({
-          where: { restaurantId: { in: billedBusinesses } },
+          where: { businessId: { in: billedBusinesses } },
           orderBy: { issuedAt: 'asc' },
           select: {
-            restaurantId: true,
+            businessId: true,
             kind: true,
             number: true,
             issuedAt: true,
@@ -755,7 +759,7 @@ export class DataExportService implements OnModuleDestroy {
       where: { staffId: userId },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         orderNumber: true,
         orderType: true,
         status: true,
@@ -767,7 +771,7 @@ export class DataExportService implements OnModuleDestroy {
       where: { processedBy: userId },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         method: true,
         status: true,
         createdAt: true,
@@ -783,7 +787,7 @@ export class DataExportService implements OnModuleDestroy {
         action: true,
         targetType: true,
         targetId: true,
-        restaurantId: true,
+        businessId: true,
         createdAt: true,
       },
       take: MAX_ROWS,
@@ -791,7 +795,7 @@ export class DataExportService implements OnModuleDestroy {
     const auditLogs = await db.auditLog.findMany({
       where: { userId },
       select: {
-        restaurantId: true,
+        businessId: true,
         action: true,
         resource: true,
         resourceId: true,
@@ -828,7 +832,7 @@ export class DataExportService implements OnModuleDestroy {
       })),
       assistantConversations: agentSessions.map((s) => ({
         id: s.id,
-        restaurantId: s.restaurantId,
+        businessId: s.businessId,
         title: s.title,
         createdAt: s.createdAt,
         lastMessageAt: s.lastMessageAt,
@@ -847,7 +851,7 @@ export class DataExportService implements OnModuleDestroy {
       approvals,
       apiKeys,
       billing: subscriptions.map((s) => ({
-        restaurantId: s.restaurantId,
+        businessId: s.businessId,
         plan: s.plan?.name ?? null,
         status: s.status,
         billingInterval: s.billingInterval,

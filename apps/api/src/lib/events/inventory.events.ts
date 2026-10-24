@@ -54,7 +54,7 @@ export const COUNT_VARIANCE_ALERT_EVENT = 'inventory.count_variance_alert';
 
 export class CountVarianceAlertEvent {
   constructor(
-    public readonly restaurantId: string,
+    public readonly businessId: string,
     public readonly countId: string,
     public readonly countNumber: number,
     /** Σ variance ₹, signed decimal string. */

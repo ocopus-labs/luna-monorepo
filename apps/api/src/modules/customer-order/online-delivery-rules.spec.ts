@@ -243,7 +243,7 @@ function matches(row: Row, where: Row): boolean {
 
 /** An earlier order of this guest (Customer c-1) at this business. */
 const prior = (over: Row = {}): Row => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   customerId: 'c-1',
   deletedAt: null,
   status: 'completed',
@@ -269,7 +269,7 @@ function harness(
   };
   const transaction = jest.fn((cb: (t: typeof tx) => unknown) => cb(tx));
   const prisma = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue(restaurant) },
+    business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: MENU }) },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
     deliveryBand: { findMany: jest.fn().mockResolvedValue([]) },
@@ -630,7 +630,7 @@ describe('CX5 COD on checkout (plan §4.12)', () => {
       const h = await refused([]);
       const where = h.prisma.order.count.mock.calls.at(-1)![0].where;
       expect(where).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
         deletedAt: null,
       });
@@ -656,7 +656,7 @@ describe('CX5 COD on checkout (plan §4.12)', () => {
     it('a paid order that was deleted, or one at another business or for another customer, does not count', async () => {
       await refused([
         prior({ deletedAt: new Date('2026-10-01T00:00:00Z') }),
-        prior({ restaurantId: 'r-2' }),
+        prior({ businessId: 'r-2' }),
         prior({ customerId: 'c-other' }),
       ]);
     });
@@ -1239,7 +1239,7 @@ describe('CX5 updateOnlineOrderingSettings merges delivery over what is stored',
   function settingsHarness(storedDelivery: Record<string, unknown>) {
     const tx = {
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           settings: {
             ordering: {
@@ -1287,7 +1287,7 @@ describe('CX5 updateOnlineOrderingSettings merges delivery over what is stored',
       { delivery: { codCap: 500, codFor: { takeaway: false } } } as never,
       'u-1',
     );
-    const written = tx.restaurant.update.mock.calls[0][0];
+    const written = tx.business.update.mock.calls[0][0];
     expect(written.where).toEqual({ id: 'r-1' });
     expect(written.data.settings.ordering.onlineOrdering.delivery).toEqual({
       freeAbove: 150,
@@ -1320,7 +1320,7 @@ describe('CX5 updateOnlineOrderingSettings merges delivery over what is stored',
         details: { reason: 'delivery_hours' },
       },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 });

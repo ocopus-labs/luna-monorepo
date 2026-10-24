@@ -122,18 +122,18 @@ export class CouponService {
 
   // ==================== Admin ====================
 
-  private async timezoneOf(restaurantId: string): Promise<string> {
-    const r = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async timezoneOf(businessId: string): Promise<string> {
+    const r = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     return r?.timezone || 'UTC';
   }
 
   /** The list with server-computed status and use counts (BE-CUS-31). */
-  async list(restaurantId: string, opts: { status?: CouponStatus } = {}) {
+  async list(businessId: string, opts: { status?: CouponStatus } = {}) {
     const rows = await this.prisma.coupon.findMany({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { createdAt: 'desc' },
     });
     const now = new Date();
@@ -156,8 +156,8 @@ export class CouponService {
   }
 
   /** Codes the till may suggest: live and accepted at the POS. */
-  async listApplicable(restaurantId: string) {
-    const { coupons } = await this.list(restaurantId, { status: 'active' });
+  async listApplicable(businessId: string) {
+    const { coupons } = await this.list(businessId, { status: 'active' });
     return coupons
       .filter((c) => c.channels.includes('pos'))
       .map((c) => ({
@@ -173,10 +173,10 @@ export class CouponService {
   }
 
   /** One coupon with its redemptions (customer name or "Guest", no PII). */
-  async get(restaurantId: string, id: string) {
-    const coupon = await this.getOwned(restaurantId, id);
+  async get(businessId: string, id: string) {
+    const coupon = await this.getOwned(businessId, id);
     const redemptions = await this.prisma.couponRedemption.findMany({
-      where: { restaurantId, couponId: id },
+      where: { businessId, couponId: id },
       orderBy: { createdAt: 'desc' },
       take: 200,
       include: { customer: { select: { id: true, name: true, status: true } } },
@@ -186,7 +186,7 @@ export class CouponService {
       .filter((v): v is string => Boolean(v));
     const orders = orderIds.length
       ? await this.prisma.order.findMany({
-          where: { restaurantId, id: { in: orderIds } },
+          where: { businessId, id: { in: orderIds } },
           select: { id: true, orderNumber: true },
         })
       : [];
@@ -248,13 +248,13 @@ export class CouponService {
     };
   }
 
-  async create(restaurantId: string, dto: CreateCouponDto) {
+  async create(businessId: string, dto: CreateCouponDto) {
     this.assertValidDefinition(dto);
-    const window = await this.resolveWindow(restaurantId, dto);
+    const window = await this.resolveWindow(businessId, dto);
     try {
       const created = await this.prisma.coupon.create({
         data: {
-          restaurantId,
+          businessId,
           code: normalizeCode(dto.code),
           description: dto.description,
           discountType: dto.discountType,
@@ -281,9 +281,9 @@ export class CouponService {
     }
   }
 
-  async update(restaurantId: string, id: string, dto: UpdateCouponDto) {
-    const existing = await this.getOwned(restaurantId, id);
-    const window = await this.resolveWindow(restaurantId, dto);
+  async update(businessId: string, id: string, dto: UpdateCouponDto) {
+    const existing = await this.getOwned(businessId, id);
+    const window = await this.resolveWindow(businessId, dto);
     // Validate the coupon as it will be after the patch, not the patch alone:
     // `{discountValue: 150}` on an existing percent coupon is still >100%.
     this.assertValidDefinition({
@@ -308,7 +308,7 @@ export class CouponService {
       // Edits apply to new redemptions only; orders already priced keep
       // their discount (customers-brief §9).
       const written = await this.prisma.coupon.updateMany({
-        where: { id, restaurantId },
+        where: { id, businessId },
         data: {
           ...(dto.code !== undefined ? { code: normalizeCode(dto.code) } : {}),
           ...(dto.description !== undefined
@@ -353,7 +353,7 @@ export class CouponService {
       throw CouponService.codeExists(e);
     }
     return CouponService.view(
-      await this.getOwned(restaurantId, id),
+      await this.getOwned(businessId, id),
       new Date(),
     );
   }
@@ -362,10 +362,10 @@ export class CouponService {
    * Delete a coupon that was never used. One with uses is refused (409
    * `COUPON_IN_USE`): archive it instead, so its history and limits survive.
    */
-  async remove(restaurantId: string, id: string) {
-    const coupon = await this.getOwned(restaurantId, id);
+  async remove(businessId: string, id: string) {
+    const coupon = await this.getOwned(businessId, id);
     const uses = await this.prisma.couponRedemption.count({
-      where: { restaurantId, couponId: id },
+      where: { businessId, couponId: id },
     });
     if (coupon.redemptionCount > 0 || uses > 0) {
       throw new ConflictException({
@@ -376,7 +376,7 @@ export class CouponService {
       });
     }
     try {
-      await this.prisma.coupon.deleteMany({ where: { id, restaurantId } });
+      await this.prisma.coupon.deleteMany({ where: { id, businessId } });
     } catch (e) {
       // A redemption landed in between: the RESTRICT FK refuses the delete.
       if (
@@ -393,14 +393,14 @@ export class CouponService {
     return { deleted: true };
   }
 
-  async setArchived(restaurantId: string, id: string, archived: boolean) {
-    await this.getOwned(restaurantId, id);
+  async setArchived(businessId: string, id: string, archived: boolean) {
+    await this.getOwned(businessId, id);
     await this.prisma.coupon.updateMany({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: { archivedAt: archived ? new Date() : null },
     });
     return CouponService.view(
-      await this.getOwned(restaurantId, id),
+      await this.getOwned(businessId, id),
       new Date(),
     );
   }
@@ -418,9 +418,9 @@ export class CouponService {
     return e;
   }
 
-  private async getOwned(restaurantId: string, id: string) {
+  private async getOwned(businessId: string, id: string) {
     const coupon = await this.prisma.coupon.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!coupon) throw new NotFoundException('Coupon not found');
     return coupon;
@@ -432,13 +432,13 @@ export class CouponService {
    * first instant and `validUntil` its last.
    */
   private async resolveWindow(
-    restaurantId: string,
+    businessId: string,
     dto: Pick<CreateCouponDto, 'validFrom' | 'validUntil'>,
   ): Promise<{ validFrom?: Date | null; validUntil?: Date | null }> {
     const needsZone = [dto.validFrom, dto.validUntil].some(
       (v) => typeof v === 'string' && DATE_ONLY.test(v),
     );
-    const timezone = needsZone ? await this.timezoneOf(restaurantId) : 'UTC';
+    const timezone = needsZone ? await this.timezoneOf(businessId) : 'UTC';
     return {
       validFrom:
         dto.validFrom === undefined
@@ -480,9 +480,9 @@ export class CouponService {
   // ==================== Validation / apply ====================
 
   /** The `coupons` feature is on for this business (BE-CUS-25). */
-  async assertFeatureOn(db: Db, restaurantId: string) {
-    const r = await db.restaurant.findUnique({
-      where: { id: restaurantId },
+  async assertFeatureOn(db: Db, businessId: string) {
+    const r = await db.business.findUnique({
+      where: { id: businessId },
       select: { enabledFeatures: true },
     });
     if (!(r?.enabledFeatures ?? []).includes('coupons')) {
@@ -501,14 +501,14 @@ export class CouponService {
    * check is `recordRedemption` under the coupon lock.
    */
   async validateAndCompute(
-    restaurantId: string,
+    businessId: string,
     code: string,
     ctx: CouponContext,
   ): Promise<CouponResult> {
     const audience = ctx.audience ?? 'public';
-    await this.assertFeatureOn(this.prisma, restaurantId);
+    await this.assertFeatureOn(this.prisma, businessId);
     const coupon = await this.prisma.coupon.findFirst({
-      where: { restaurantId, code: normalizeCode(code) },
+      where: { businessId, code: normalizeCode(code) },
     });
     if (!coupon || !coupon.active || coupon.archivedAt) {
       refuse(
@@ -687,7 +687,7 @@ export class CouponService {
     tx: Prisma.TransactionClient,
     input: {
       couponId: string;
-      restaurantId: string;
+      businessId: string;
       endCustomerId?: string | null;
       customerId?: string | null;
       orderId: string;
@@ -700,11 +700,11 @@ export class CouponService {
     const audience = input.audience ?? 'public';
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "coupons"
-      WHERE "id" = ${input.couponId} AND "restaurant_id" = ${input.restaurantId}
+      WHERE "id" = ${input.couponId} AND "restaurant_id" = ${input.businessId}
       FOR UPDATE`;
     const coupon = locked.length
       ? await tx.coupon.findFirst({
-          where: { id: input.couponId, restaurantId: input.restaurantId },
+          where: { id: input.couponId, businessId: input.businessId },
         })
       : null;
     if (!coupon || !coupon.active || coupon.archivedAt) {
@@ -724,7 +724,7 @@ export class CouponService {
 
     const stacked = await tx.couponRedemption.findFirst({
       where: {
-        restaurantId: input.restaurantId,
+        businessId: input.businessId,
         orderId: input.orderId,
         releasedAt: null,
       },
@@ -738,7 +738,7 @@ export class CouponService {
     }
 
     const order = await tx.order.findFirst({
-      where: { id: input.orderId, restaurantId: input.restaurantId },
+      where: { id: input.orderId, businessId: input.businessId },
       select: {
         pricing: true,
         orderType: true,
@@ -792,11 +792,11 @@ export class CouponService {
       // UPDATE is compatible with that but still serializes two checkouts.
       await tx.$queryRaw`
         SELECT "id" FROM "customers"
-        WHERE "id" = ${order.customerId} AND "restaurant_id" = ${input.restaurantId}
+        WHERE "id" = ${order.customerId} AND "restaurant_id" = ${input.businessId}
         FOR NO KEY UPDATE`;
       const prior = await tx.order.count({
         where: {
-          restaurantId: input.restaurantId,
+          businessId: input.businessId,
           customerId: order.customerId,
           id: { not: input.orderId },
           deletedAt: null,
@@ -855,7 +855,7 @@ export class CouponService {
     const bumped = await tx.coupon.updateMany({
       where: {
         id: coupon.id,
-        restaurantId: input.restaurantId,
+        businessId: input.businessId,
         ...(coupon.totalRedemptionLimit != null && {
           redemptionCount: { lt: coupon.totalRedemptionLimit },
         }),
@@ -876,7 +876,7 @@ export class CouponService {
       await tx.couponRedemption.create({
         data: {
           couponId: input.couponId,
-          restaurantId: input.restaurantId,
+          businessId: input.businessId,
           endCustomerId: input.endCustomerId ?? null,
           customerId,
           orderId: input.orderId,
@@ -909,22 +909,22 @@ export class CouponService {
    */
   releaseForOrderTx(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     reason: CouponReleaseReason,
   ): Promise<number> {
-    return releaseCouponsForOrderTx(tx, restaurantId, orderId, reason);
+    return releaseCouponsForOrderTx(tx, businessId, orderId, reason);
   }
 
   syncRedemptionAmountTx(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     discountAmount: number,
   ) {
     return syncCouponRedemptionAmountTx(
       tx,
-      restaurantId,
+      businessId,
       orderId,
       discountAmount,
     );

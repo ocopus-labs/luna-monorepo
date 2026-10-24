@@ -37,7 +37,7 @@ const ACCEPTED = {
 
 function makePrisma(restaurant: unknown, holder: unknown = ACCEPTED) {
   return {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue(restaurant),
     },
     endCustomer: {

@@ -6,6 +6,7 @@ import { maskPhone } from 'src/lib/common/utils/pii-mask';
 import { openText, sealText } from 'src/lib/crypto';
 import { createHash } from 'crypto';
 import type { SmsJobData, SmsJobRefs, SmsTemplateKey } from './sms-job';
+import type { PushJobData } from 'src/lib/queues';
 
 /** SHA-256 lookup key of a legacy device token (the token is ciphertext). */
 export function deviceTokenHash(token: string): string {
@@ -31,7 +32,7 @@ export class NotificationService {
    * what the row keeps, with any link replaced by a placeholder.
    */
   async queueSms(
-    restaurantId: string,
+    businessId: string,
     p: {
       recipient: string;
       logBody: string;
@@ -44,7 +45,7 @@ export class NotificationService {
   ) {
     const log = await this.prisma.notificationLog.create({
       data: {
-        restaurantId,
+        businessId,
         recipientId: p.recipientId,
         type: 'sms',
         channel: 'twilio',
@@ -58,7 +59,7 @@ export class NotificationService {
     });
 
     const job: SmsJobData = {
-      restaurantId,
+      restaurantId: businessId,
       notificationLogId: log.id,
       template: p.template,
       refs: p.refs,
@@ -72,14 +73,14 @@ export class NotificationService {
   }
 
   async sendPush(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     title: string,
     body: string,
     data?: Record<string, string>,
   ) {
     const tokens = await this.prisma.deviceToken.findMany({
-      where: { userId, restaurantId, active: true },
+      where: { userId, businessId, active: true },
     });
 
     const logs = [];
@@ -89,7 +90,7 @@ export class NotificationService {
       if (!raw) continue;
       const log = await this.prisma.notificationLog.create({
         data: {
-          restaurantId,
+          businessId,
           recipientId: userId,
           type: 'push',
           channel: 'firebase',
@@ -101,15 +102,17 @@ export class NotificationService {
         },
       });
 
-      await this.pushQueue.add('send-push', {
-        restaurantId,
+      const job: PushJobData = {
+        // queue payload keeps its stored name (FND-1)
+        restaurantId: businessId,
         recipientId: userId,
         token: raw,
         title,
         body,
         data,
         notificationLogId: log.id,
-      });
+      };
+      await this.pushQueue.add('send-push', job);
 
       logs.push(log);
     }
@@ -120,7 +123,7 @@ export class NotificationService {
 
   async registerDevice(
     userId: string,
-    restaurantId: string,
+    businessId: string,
     token: string,
     platform: string,
   ) {
@@ -135,12 +138,12 @@ export class NotificationService {
       where: { userId_tokenHash: { userId, tokenHash } },
       create: {
         userId,
-        restaurantId,
+        businessId,
         token: sealText(token, { untrusted: true }) ?? token,
         tokenHash,
         platform,
       },
-      update: { active: true, platform, restaurantId },
+      update: { active: true, platform, businessId },
       select: {
         id: true,
         platform: true,
@@ -161,7 +164,7 @@ export class NotificationService {
   }
 
   async getHistory(
-    restaurantId: string,
+    businessId: string,
     options?: {
       type?: string;
       status?: string;
@@ -169,7 +172,7 @@ export class NotificationService {
       offset?: number;
     },
   ) {
-    const where: any = { restaurantId };
+    const where: any = { businessId };
     if (options?.type) where.type = options.type;
     if (options?.status) where.status = options.status;
 

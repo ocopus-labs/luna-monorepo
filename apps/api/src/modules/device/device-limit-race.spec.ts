@@ -48,7 +48,7 @@ const tick = () => new Promise<void>((r) => setImmediate(r));
 function world(opts: { honourLocks: boolean; maxDevices?: number }) {
   const committed: Array<{
     id: string;
-    restaurantId: string;
+    businessId: string;
     kind: string;
     revokedAt: null;
   }> = [];
@@ -57,7 +57,7 @@ function world(opts: { honourLocks: boolean; maxDevices?: number }) {
       hashPairingCode(c),
       {
         id: `code-${i}`,
-        restaurantId: BIZ,
+        businessId: BIZ,
         createdBy: 'mgr',
         mode: 'counter',
         name: null,
@@ -102,7 +102,7 @@ function world(opts: { honourLocks: boolean; maxDevices?: number }) {
             codes.get(where.codeHash) ?? null,
           update: async () => ({}),
         },
-        restaurant: {
+        business: {
           findUnique: async () => ({
             id: BIZ,
             name: 'Cafe',
@@ -112,17 +112,17 @@ function world(opts: { honourLocks: boolean; maxDevices?: number }) {
           }),
         },
         device: {
-          count: async ({ where }: { where: { restaurantId: string } }) => {
+          count: async ({ where }: { where: { businessId: string } }) => {
             await tick();
             return [...committed, ...mine].filter(
-              (d) => d.restaurantId === where.restaurantId,
+              (d) => d.businessId === where.businessId,
             ).length;
           },
           create: async ({ data }: { data: Record<string, unknown> }) => {
             await tick();
             const row = {
               id: `dev-${++n}`,
-              restaurantId: BIZ,
+              businessId: BIZ,
               kind: 'shared',
               revokedAt: null,
               ...data,
@@ -221,7 +221,7 @@ describe('device limit: two claims racing for the last place (pricing v3 §3.12)
     for (const c of ['EEEEFFFF', 'GGGGHHHH'])
       w.codes.set(hashPairingCode(c), {
         id: c,
-        restaurantId: BIZ,
+        businessId: BIZ,
         createdBy: 'mgr',
         mode: 'counter',
         name: null,
@@ -239,8 +239,8 @@ describe('device limit: two claims racing for the last place (pricing v3 §3.12)
   it('never revokes devices already over the limit: it only refuses new ones', async () => {
     const w = world({ honourLocks: true });
     w.committed.push(
-      { id: 'old-1', restaurantId: BIZ, kind: 'shared', revokedAt: null },
-      { id: 'old-2', restaurantId: BIZ, kind: 'shared', revokedAt: null },
+      { id: 'old-1', businessId: BIZ, kind: 'shared', revokedAt: null },
+      { id: 'old-2', businessId: BIZ, kind: 'shared', revokedAt: null },
     );
     const err = await w.service
       .register(claim('AAAABBBB'), {}, NOW)

@@ -103,14 +103,14 @@ describe('ledger helpers', () => {
       db as never,
       'r-1',
       { status: 'completed', resolution: 'fulfilled' },
-      { restaurantId: 'b-1' },
+      { businessId: 'b-1' },
       now,
     );
     expect(db.dataSubjectRequest.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'r-1',
         status: { in: ['open', 'in_progress'] },
-        restaurantId: 'b-1',
+        businessId: 'b-1',
       },
       data: { status: 'completed', resolution: 'fulfilled', closedAt: now },
     });
@@ -130,7 +130,7 @@ function makeService(over: Record<string, any> = {}) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       create: jest.fn(async ({ data }: { data: object }) => ({ ...data })),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'b-1',
         ownerId: 'owner-1',
@@ -192,7 +192,7 @@ function requestRow(over: Record<string, unknown> = {}) {
     reference: 'DSR-20270101-AAAA',
     subjectKind: 'guest',
     subjectId: null,
-    restaurantId: 'b-1',
+    businessId: 'b-1',
     kind: 'erasure',
     channel: 'web_form',
     regime: 'dpdp',
@@ -205,7 +205,7 @@ function requestRow(over: Record<string, unknown> = {}) {
     resolution: null,
     auditRef: null,
     createdAt: new Date('2027-01-01T00:00:00Z'),
-    restaurant: { name: 'Chai Point' },
+    business: { name: 'Chai Point' },
     intake: null,
     ...over,
   };
@@ -218,13 +218,13 @@ describe('PrivacyRequestService', () => {
       prisma.dataSubjectRequest.findMany.mockResolvedValue([requestRow()]);
       prisma.dataSubjectRequest.count.mockResolvedValue(1);
       const now = new Date('2027-01-11T00:00:00Z');
-      const out = await service.list({}, { restaurantId: 'b-1' }, now);
+      const out = await service.list({}, { businessId: 'b-1' }, now);
 
       const args = prisma.dataSubjectRequest.findMany.mock.calls[0][0];
       expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
       expect(args.where.AND).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ restaurantId: 'b-1' }),
+          expect.objectContaining({ businessId: 'b-1' }),
           { status: { not: 'pending_verification' } },
         ]),
       );
@@ -235,15 +235,15 @@ describe('PrivacyRequestService', () => {
       });
       // The open/overdue counts are bounded to the business too.
       for (const c of prisma.dataSubjectRequest.count.mock.calls.slice(1)) {
-        expect(c[0].where.restaurantId).toBe('b-1');
+        expect(c[0].where.businessId).toBe('b-1');
       }
     });
 
     it("an owner can't override the scope with a businessId filter", async () => {
       const { service, prisma } = makeService();
-      await service.list({ businessId: 'b-other' }, { restaurantId: 'b-1' });
+      await service.list({ businessId: 'b-other' }, { businessId: 'b-1' });
       const and = prisma.dataSubjectRequest.findMany.mock.calls[0][0].where.AND;
-      expect(and[0].restaurantId).toBe('b-1');
+      expect(and[0].businessId).toBe('b-1');
     });
 
     it('filters by clock: overdue is past due among open requests', async () => {
@@ -260,14 +260,14 @@ describe('PrivacyRequestService', () => {
     it("another business's request id is not found for an owner", async () => {
       const { service, prisma } = makeService();
       const err = await rejectionOf(
-        service.get('req-1', { restaurantId: 'b-1' }, ACTOR),
+        service.get('req-1', { businessId: 'b-1' }, ACTOR),
       );
       expect(err.getStatus()).toBe(404);
       expect(
         prisma.dataSubjectRequest.findFirst.mock.calls[0][0].where,
       ).toEqual({
         id: 'req-1',
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         status: { not: 'pending_verification' },
       });
     });
@@ -286,14 +286,14 @@ describe('PrivacyRequestService', () => {
           },
         }),
       );
-      const out = await service.get('req-1', { restaurantId: 'b-1' }, ACTOR);
+      const out = await service.get('req-1', { businessId: 'b-1' }, ACTOR);
       expect(out.contact).toMatchObject({
         email: 'guest@x.test',
         name: 'Meera',
       });
       const audit = prisma.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         action: 'privacy_request.contact_viewed',
         resourceId: 'req-1',
       });
@@ -309,7 +309,7 @@ describe('PrivacyRequestService', () => {
         service.update(
           'req-1',
           { status: 'completed' },
-          { restaurantId: 'b-1' },
+          { businessId: 'b-1' },
           ACTOR,
         ),
       );
@@ -320,7 +320,7 @@ describe('PrivacyRequestService', () => {
         service.update(
           'req-1',
           { regime: 'gdpr' },
-          { restaurantId: 'b-1' },
+          { businessId: 'b-1' },
           ACTOR,
         ),
       );
@@ -341,7 +341,7 @@ describe('PrivacyRequestService', () => {
       await service.update(
         'req-1',
         { status: 'completed', resolution: 'fulfilled' },
-        { restaurantId: 'b-1' },
+        { businessId: 'b-1' },
         ACTOR,
         now,
       );
@@ -349,7 +349,7 @@ describe('PrivacyRequestService', () => {
         where: {
           id: 'req-1',
           status: { in: ['open', 'in_progress'] },
-          restaurantId: 'b-1',
+          businessId: 'b-1',
         },
         data: {
           status: 'completed',
@@ -359,7 +359,7 @@ describe('PrivacyRequestService', () => {
         },
       });
       expect(prisma.auditLog.create.mock.calls.at(-1)[0].data).toMatchObject({
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         action: 'privacy_request.updated',
       });
     });
@@ -414,8 +414,8 @@ describe('PrivacyRequestService', () => {
       const { service, prisma, mail } = makeService();
       prisma.dataSubjectRequest.findMany.mockResolvedValue([
         requestRow({
-          restaurantId: null,
-          restaurant: null,
+          businessId: null,
+          business: null,
           handledBy: 'u-h',
           regime: 'gdpr',
           dueAt: new Date('2027-01-31T00:00:00Z'),
@@ -446,7 +446,7 @@ describe('PrivacyRequestService', () => {
         now,
       );
       expect(res.legalHoldUntil).toEqual(new Date('2028-01-01T00:00:00Z'));
-      expect(prisma.restaurant.update).toHaveBeenCalledWith({
+      expect(prisma.business.update).toHaveBeenCalledWith({
         where: { id: 'b-1' },
         data: { legalHoldUntil: new Date('2028-01-01T00:00:00Z') },
       });
@@ -476,7 +476,7 @@ describe('PrivacyRequestService', () => {
           service.setLegalHold('b-1', { until: null, reason: 'other' }, ACTOR, now),
         );
         expect(err.getResponse()).toMatchObject({ code: 'STEP_UP_REQUIRED' });
-        expect(prisma.restaurant.update).not.toHaveBeenCalled();
+        expect(prisma.business.update).not.toHaveBeenCalled();
       }
       const { service, prisma } = makeService();
       await service.setLegalHold('b-1', { until: null, reason: 'other' }, ACTOR, now);
@@ -494,7 +494,7 @@ describe('PrivacyRequestService', () => {
         ACTOR,
         now,
       );
-      expect(prisma.restaurant.update.mock.calls[0][0].data).toEqual({
+      expect(prisma.business.update.mock.calls[0][0].data).toEqual({
         legalHoldUntil: null,
       });
       expect(prisma.platformAuditLog.create.mock.calls[0][0].data.action).toBe(
@@ -514,7 +514,7 @@ describe('PrivacyRequestService', () => {
         expect(err.getResponse()).toMatchObject({ code: 'LEGAL_HOLD_INVALID' });
       }
       const missing = makeService();
-      missing.prisma.restaurant.findUnique.mockResolvedValue(null);
+      missing.prisma.business.findUnique.mockResolvedValue(null);
       const err = await rejectionOf(
         missing.service.setLegalHold(
           'b-x',

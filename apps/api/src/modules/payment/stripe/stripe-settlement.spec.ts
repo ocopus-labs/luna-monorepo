@@ -75,7 +75,7 @@ function setup(
     orders: [
       {
         id: ORDER_ID,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         paymentStatus: 'pending',
         status: 'pending_approval',
@@ -177,7 +177,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(db.lockLog).toEqual(['orders']);
     expect(db.webhookEvents[0]).toMatchObject({
       eventId: 'stripe:r-1:evt_1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'processed',
     });
   });
@@ -264,7 +264,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
         payments: [
           {
             id: 'p-self',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             orderId: ORDER_ID,
             amount: 500,
             status: 'pending',
@@ -364,7 +364,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(db.webhookEvents).toEqual([
       expect.objectContaining({
         eventId: 'stripe:r-2:evt_1',
-        restaurantId: 'r-2',
+        businessId: 'r-2',
         status: 'ignored',
       }),
     ]);
@@ -380,7 +380,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(rows()).toHaveLength(1);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
     expect(
-      db.webhookEvents.find((e) => e.restaurantId === 'r-1'),
+      db.webhookEvents.find((e) => e.businessId === 'r-1'),
     ).toMatchObject({ eventId: 'stripe:r-1:evt_1', status: 'processed' });
 
     // And a redelivery to A's endpoint is deduplicated on A's key.
@@ -411,7 +411,7 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(rows()).toHaveLength(0);
     expect(db.auditLogs).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'payment.capture_unapplied',
         resourceId: INTENT,
         details: expect.objectContaining({
@@ -504,7 +504,7 @@ describe('POS Stripe (ORD-31)', () => {
         payments: [
           {
             id: 'p-old',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             orderId: 'o-elsewhere',
             amount: 500,
             status: 'completed',

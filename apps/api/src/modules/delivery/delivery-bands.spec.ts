@@ -69,12 +69,12 @@ describe('resolveDeliveryCharge: distance bands (CX5)', () => {
     await resolveDeliveryCharge(p as never, 'r-1', north(2), 500, outlet);
     expect(p.deliveryBand.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', isActive: true },
+        where: { businessId: 'r-1', isActive: true },
       }),
     );
     expect(p.deliveryZone.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', isActive: true },
+        where: { businessId: 'r-1', isActive: true },
       }),
     );
   });

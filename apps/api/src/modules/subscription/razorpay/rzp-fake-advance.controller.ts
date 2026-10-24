@@ -51,7 +51,7 @@ export class RzpFakeAdvanceController {
     }
     const row = await this.prisma.subscription.findFirst({
       where: {
-        restaurantId: dto.businessId,
+        businessId: dto.businessId,
         OR: [
           { razorpaySubscriptionId: { not: null } },
           { pendingRzpSubscriptionId: { not: null } },

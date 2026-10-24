@@ -3,7 +3,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from 'crypto';
 /**
  * Stateless unsubscribe tokens (customers-brief D3, §6.7):
  *
- *   v1.<base64url(restaurantId.customerId.channel.campaignId)>.<base64url(HMAC-SHA256)>
+ *   v1.<base64url(businessId.customerId.channel.campaignId)>.<base64url(HMAC-SHA256)>
  *
  * No table: the effect of using one is a consent state change plus an
  * append-only `customer_consent_events` row. The token names no contact
@@ -16,7 +16,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from 'crypto';
  */
 
 export interface UnsubscribePayload {
-  restaurantId: string;
+  businessId: string;
   customerId: string;
   channel: string;
   /** Null for a link not tied to one campaign. */
@@ -58,7 +58,7 @@ function sign(body: string): string {
 }
 
 export function signUnsubscribeToken(p: UnsubscribePayload): string {
-  const parts = [p.restaurantId, p.customerId, p.channel, p.campaignId ?? '-'];
+  const parts = [p.businessId, p.customerId, p.channel, p.campaignId ?? '-'];
   const body = Buffer.from(parts.join('.'), 'utf8').toString('base64url');
   return `${VERSION}.${body}.${sign(body)}`;
 }
@@ -79,16 +79,16 @@ export function verifyUnsubscribeToken(
     return null;
   const fields = Buffer.from(body, 'base64url').toString('utf8').split('.');
   if (fields.length !== 4) return null;
-  const [restaurantId, customerId, channel, campaign] = fields;
+  const [businessId, customerId, channel, campaign] = fields;
   if (
-    !ID_RE.test(restaurantId) ||
+    !ID_RE.test(businessId) ||
     !ID_RE.test(customerId) ||
     !CHANNEL_RE.test(channel)
   )
     return null;
   if (campaign !== '-' && !ID_RE.test(campaign)) return null;
   return {
-    restaurantId,
+    businessId,
     customerId,
     channel,
     campaignId: campaign === '-' ? null : campaign,

@@ -84,7 +84,7 @@ function world(seed: {
     drivers: seed.drivers ?? [
       {
         id: 'd-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         name: 'Ravi',
         phone: '+919811111111',
         vehicleType: 'scooter',
@@ -93,7 +93,7 @@ function world(seed: {
       },
       {
         id: 'd-2',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         name: 'Sunil',
         phone: '+919822222222',
         vehicleType: 'motorcycle',
@@ -104,7 +104,7 @@ function world(seed: {
     orders: seed.orders ?? [
       {
         id: 'o-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         dailyNumber: 7,
         status: 'active',
@@ -135,7 +135,7 @@ function world(seed: {
   };
   let seq = 0;
   const client: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(db.restaurants.find((r) => r.id === where.id) ?? null),
       ),
@@ -215,7 +215,7 @@ function world(seed: {
       const [biz, ...ids] = q.values;
       return Promise.resolve(
         db.orders
-          .filter((o) => o.restaurantId === biz && ids.includes(o.id))
+          .filter((o) => o.businessId === biz && ids.includes(o.id))
           .map((o) => ({
             id: o.id,
             paymentMethod: o.customerInfo?.paymentMethod ?? null,
@@ -249,7 +249,7 @@ function world(seed: {
 
 const delivery = (overrides: Row = {}): Row => ({
   id: 'del-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   status: 'assigned',
   driverId: 'd-1',
@@ -353,7 +353,7 @@ describe('updateDeliveryStatus (BE-DLV-10)', () => {
     });
     expect(client.delivery.updateMany.mock.calls[0][0].where).toEqual({
       id: 'del-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'assigned',
     });
     expect(db.deliveries[0].status).toBe('failed');
@@ -385,7 +385,7 @@ describe('updateDeliveryStatus (BE-DLV-10)', () => {
 
     expect(db.audits).toHaveLength(2);
     expect(db.audits[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-7',
       action: 'delivery.status_changed',
       resource: 'delivery',
@@ -584,7 +584,7 @@ describe('updateDeliveryStatus (BE-DLV-10)', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(client.delivery.findFirst.mock.calls[0][0].where).toEqual({
       id: 'del-1',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
     });
     expect(db.deliveries[0].status).toBe('assigned');
     expect(db.audits).toHaveLength(0);
@@ -687,7 +687,7 @@ describe('reassignDelivery (BE-DLV-03)', () => {
     );
     expect(db.audits).toHaveLength(1);
     expect(db.audits[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-1',
       action: 'delivery.reassigned',
       resourceId: 'del-1',
@@ -762,7 +762,7 @@ describe('reassignDelivery (BE-DLV-03)', () => {
     const { db, service } = world({ deliveries: [withRider()] });
     db.drivers.push({
       id: 'd-x',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       isActive: true,
       status: 'available',
     });
@@ -988,7 +988,7 @@ describe('board (BE-DLV-12)', () => {
           endedAt: null,
           updatedAt: new Date(now.getTime() - HOUR),
         }),
-        delivery({ id: 'other', restaurantId: 'r-2', status: 'assigned' }),
+        delivery({ id: 'other', businessId: 'r-2', status: 'assigned' }),
       ],
     });
 
@@ -1026,7 +1026,7 @@ describe('board (BE-DLV-12)', () => {
     // The query itself selects only the summary, never lines or guest JSON.
     for (const call of client.delivery.findMany.mock.calls) {
       const args = call[0];
-      expect(args.where.restaurantId).toBe('r-1');
+      expect(args.where.businessId).toBe('r-1');
       expect(Object.keys(args.select.order.select).sort()).toEqual(ORDER_KEYS);
     }
     const recentArgs = client.delivery.findMany.mock.calls.find(
@@ -1222,7 +1222,7 @@ describe('drivers (BE-DLV-11)', () => {
       vehicleType: 'scooter',
     });
     expect(d).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Ravi',
       phone: '+919876543210',
       vehicleType: 'scooter',
@@ -1307,7 +1307,7 @@ describe('drivers (BE-DLV-11)', () => {
     await service.updateDriver('r-1', 'd-1', { isActive: false });
     expect(db.drivers[0]).toMatchObject({ isActive: false, status: 'busy' });
     expect(client.delivery.count.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       driverId: 'd-1',
     });
   });
@@ -1323,7 +1323,7 @@ describe('drivers (BE-DLV-11)', () => {
   it("another business's active delivery doesn't keep the driver busy", async () => {
     const { db, service } = world({
       deliveries: [
-        delivery({ restaurantId: 'r-2', driverId: 'd-2', status: 'assigned' }),
+        delivery({ businessId: 'r-2', driverId: 'd-2', status: 'assigned' }),
       ],
     });
     await service.updateDriver('r-1', 'd-2', { isActive: false });
@@ -1373,7 +1373,7 @@ describe('drivers (BE-DLV-11)', () => {
       const { db, service } = world({
         deliveries: [
           live({ id: 'del-2', orderId: 'o-2', driverId: 'd-2' }),
-          live({ id: 'del-3', orderId: 'o-3', restaurantId: 'r-2' }),
+          live({ id: 'del-3', orderId: 'o-3', businessId: 'r-2' }),
         ],
       });
       await service.updateDriver('r-1', 'd-1', { isActive: false });
@@ -1473,7 +1473,7 @@ describe('rider link page (CX7, plan §4.9–§4.10)', () => {
       });
       // Tenant: the order is read by the delivery's own id + restaurant.
       expect(client.order.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'o-1', restaurantId: 'r-1' } }),
+        expect.objectContaining({ where: { id: 'o-1', businessId: 'r-1' } }),
       );
       // Never the owner's email or the bill.
       const json = JSON.stringify(job);
@@ -1883,7 +1883,7 @@ describe('QA-5: delivery settles and closes the order', () => {
 
   const cod = (over: Row = {}): Row => ({
     id: 'o-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     orderNumber: 'ORD-1',
     dailyNumber: 18,
     status: 'active',
@@ -2295,7 +2295,7 @@ describe('QA-5: delivery settles and closes the order', () => {
       client.$executeRaw = jest.fn((q: { sql: string; values: unknown[] }) => {
         const [chosen, orderId, biz, method] = q.values;
         const o = db.orders.find(
-          (x) => x.id === orderId && x.restaurantId === biz,
+          (x) => x.id === orderId && x.businessId === biz,
         );
         if (
           !q.sql.includes('customer_info || jsonb_build_object') ||

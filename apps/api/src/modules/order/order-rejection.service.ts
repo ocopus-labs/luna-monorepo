@@ -161,7 +161,7 @@ export class OrderRejectionService {
         throw new NotFoundException('Order not found');
       }
       const order = await tx.order.findFirst({
-        where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
       });
       if (!order) throw new NotFoundException('Order not found');
       // BE-QR-04: STAFF+ for a table-QR dine-in order, MANAGER+ otherwise.
@@ -182,7 +182,7 @@ export class OrderRejectionService {
       const rows = await tx.payment.findMany({
         where: {
           orderId,
-          restaurantId: businessId,
+          businessId,
           deletedAt: null,
           status: { in: [...SETTLED_PAYMENT_STATUSES] },
         },
@@ -200,7 +200,7 @@ export class OrderRejectionService {
         const pending = await tx.refund.findMany({
           where: {
             paymentId: row.id,
-            restaurantId: businessId,
+            businessId,
             status: 'pending',
           },
           select: { amount: true, clientKey: true },
@@ -252,7 +252,7 @@ export class OrderRejectionService {
         await tx.order.updateMany({
           where: {
             id: orderId,
-            restaurantId: businessId,
+            businessId,
             status: 'pending_approval',
           },
           data: {
@@ -329,7 +329,7 @@ export class OrderRejectionService {
     await this.prisma.$transaction(async (tx) => {
       if (!(await lockOrderForPayment(tx, orderId, businessId))) return;
       const order = await tx.order.findFirst({
-        where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
         select: { timestamps: true, status: true },
       });
       const ts = { ...((order?.timestamps ?? {}) as Record<string, unknown>) };
@@ -338,7 +338,7 @@ export class OrderRejectionService {
       }
       const live = await tx.refund.findFirst({
         where: {
-          restaurantId: businessId,
+          businessId,
           clientKey: { startsWith: `reject:${orderId}:` },
           status: { in: ['pending', 'completed'] },
         },
@@ -350,7 +350,7 @@ export class OrderRejectionService {
       await tx.order.updateMany({
         where: {
           id: orderId,
-          restaurantId: businessId,
+          businessId,
           status: 'pending_approval',
         },
         data: { timestamps: ts as Prisma.InputJsonValue },

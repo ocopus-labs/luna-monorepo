@@ -39,7 +39,7 @@ const ALL_CHANNELS = ['pos', 'qr', 'online'];
 function coupon(overrides: Record<string, unknown> = {}) {
   return {
     id: 'c-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     code: 'SAVE10',
     description: null,
     discountType: 'flat',
@@ -64,7 +64,7 @@ function coupon(overrides: Record<string, unknown> = {}) {
 
 const makeMocks = (features: string[] = ['coupons']) => {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         timezone: 'Asia/Kolkata',
         enabledFeatures: features,
@@ -108,7 +108,7 @@ describe('CouponService.validateAndCompute: discount maths', () => {
     expect(res.freeDelivery).toBe(false);
     // Looked up in this tenant, by the normalised code.
     expect(prisma.coupon.findFirst).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', code: 'SAVE10' },
+      where: { businessId: 'r-1', code: 'SAVE10' },
     });
   });
 
@@ -419,7 +419,7 @@ describe('CouponService admin', () => {
     expect(created.validFrom).toEqual(new Date('2026-10-19T18:30:00.000Z'));
     expect(created.validUntil).toEqual(new Date('2026-10-31T18:29:59.999Z'));
     expect(prisma.coupon.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       code: 'DIWALI',
     });
   });
@@ -519,7 +519,7 @@ describe('CouponService admin', () => {
     prisma.coupon.findFirst.mockResolvedValue(coupon({ perCustomerLimit: 1 }));
     await service.update('r-1', 'c-1', { perCustomerLimit: null });
     expect(prisma.coupon.updateMany).toHaveBeenCalledWith({
-      where: { id: 'c-1', restaurantId: 'r-1' },
+      where: { id: 'c-1', businessId: 'r-1' },
       data: expect.objectContaining({
         perCustomerLimit: null,
         requiresCustomer: false,
@@ -542,7 +542,7 @@ describe('CouponService admin', () => {
       status: 404,
     });
     expect(prisma.coupon.findFirst).toHaveBeenCalledWith({
-      where: { id: 'c-x', restaurantId: 'r-1' },
+      where: { id: 'c-x', businessId: 'r-1' },
     });
     expect(prisma.coupon.updateMany).not.toHaveBeenCalled();
     expect(prisma.coupon.deleteMany).not.toHaveBeenCalled();
@@ -558,7 +558,7 @@ describe('CouponService admin', () => {
       response: expect.objectContaining({ code: 'COUPON_IN_USE', uses: 2 }),
     });
     expect(prisma.couponRedemption.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', couponId: 'c-1' },
+      where: { businessId: 'r-1', couponId: 'c-1' },
     });
     expect(prisma.coupon.deleteMany).not.toHaveBeenCalled();
   });
@@ -570,7 +570,7 @@ describe('CouponService admin', () => {
       deleted: true,
     });
     expect(prisma.coupon.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'c-1', restaurantId: 'r-1' },
+      where: { id: 'c-1', businessId: 'r-1' },
     });
   });
 
@@ -611,7 +611,7 @@ describe('CouponService admin', () => {
     });
     expect(res.coupons.map((c) => c.id)).toEqual(['b', 'f']);
     expect(prisma.coupon.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+      expect.objectContaining({ where: { businessId: 'r-1' } }),
     );
   });
 
@@ -657,12 +657,12 @@ describe('CouponService admin', () => {
     expect(JSON.stringify(res.redemptions)).not.toContain('hash');
     expect(prisma.couponRedemption.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', couponId: 'c-1' },
+        where: { businessId: 'r-1', couponId: 'c-1' },
       }),
     );
     expect(prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', id: { in: ['o-1'] } },
+        where: { businessId: 'r-1', id: { in: ['o-1'] } },
       }),
     );
   });
@@ -672,7 +672,7 @@ describe('CouponService admin', () => {
     prisma.coupon.findFirst.mockResolvedValue(coupon());
     await service.setArchived('r-1', 'c-1', true);
     expect(prisma.coupon.updateMany).toHaveBeenCalledWith({
-      where: { id: 'c-1', restaurantId: 'r-1' },
+      where: { id: 'c-1', businessId: 'r-1' },
       data: { archivedAt: expect.any(Date) },
     });
     prisma.coupon.findFirst.mockResolvedValue(
@@ -712,7 +712,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
 
   function seedCoupon(over: Record<string, unknown> = {}) {
     return db.insert('coupon', {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       code: 'SAVE10',
       discountType: 'flat',
       discountValue: 10,
@@ -754,7 +754,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       await tx.order.create({
         data: {
           id: orderId,
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           customerId,
           orderType: opts.orderType ?? 'dine_in',
           status: 'active',
@@ -764,7 +764,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       });
       await service.recordRedemption(tx, {
         couponId,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomerId: opts.endCustomerId ?? null,
         orderId,
         discountAmount: opts.discountAmount ?? 10,
@@ -785,7 +785,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
 
   beforeEach(() => {
     db = createFakeLoyaltyDb();
-    db.insert('restaurant', {
+    db.insert('business', {
       id: 'r-1',
       enabledFeatures: ['coupons'],
       timezone: 'UTC',
@@ -822,7 +822,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       await tx.order.create({
         data: {
           id: 'o-cap',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           customerId: 'cust-x',
           orderType: 'dine_in',
           pricing: { subtotal: 500 },
@@ -831,14 +831,14 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       });
       await service.recordRedemption(tx, {
         couponId: c.id,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-cap',
         discountAmount: 10,
         channel: 'pos',
         audience: 'staff',
       });
       expect(spyTx).toHaveBeenCalledWith({
-        where: { id: c.id, restaurantId: 'r-1', redemptionCount: { lt: 3 } },
+        where: { id: c.id, businessId: 'r-1', redemptionCount: { lt: 3 } },
         data: { redemptionCount: { increment: 1 } },
       });
     });
@@ -1003,7 +1003,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
       db.client.$transaction((tx) =>
         service.recordRedemption(tx, {
           couponId: b.id,
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId,
           discountAmount: 10,
           channel: 'pos',
@@ -1018,7 +1018,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
 
   it('refuses a coupon belonging to another business', async () => {
     const c = db.insert('coupon', {
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       code: 'X',
       discountType: 'flat',
       discountValue: 10,
@@ -1192,7 +1192,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
     it('refuses first-order-only when the customer already has an order', async () => {
       const c = seedCoupon({ firstOrderOnly: true, requiresCustomer: true });
       db.insert('order', {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'cust-9876543210',
         status: 'completed',
       });
@@ -1204,7 +1204,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
     it('ignores cancelled prior orders for first-order-only', async () => {
       const c = seedCoupon({ firstOrderOnly: true, requiresCustomer: true });
       db.insert('order', {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'cust-9876543210',
         status: 'cancelled',
       });
@@ -1212,7 +1212,7 @@ describe('CouponService.recordRedemption under concurrency (CUS-18 / ORD-22)', (
     });
 
     it('two concurrent first orders with two different first-order coupons: only one succeeds', async () => {
-      db.insert('customer', { id: 'cust-1', restaurantId: 'r-1' });
+      db.insert('customer', { id: 'cust-1', businessId: 'r-1' });
       const a = seedCoupon({
         code: 'WELCOME',
         firstOrderOnly: true,

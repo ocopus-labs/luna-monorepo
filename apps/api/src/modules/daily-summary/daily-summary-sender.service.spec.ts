@@ -80,7 +80,7 @@ function setup(
 ) {
   const recipient = {
     id: 'rec-1',
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     userId: 'user-1',
     channel: 'whatsapp',
     addressEnc: '+919876543210',
@@ -89,7 +89,7 @@ function setup(
   };
   const delivery = {
     id: 'del-1',
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     status: 'queued',
     channel: recipient.channel,
     recipient,
@@ -122,7 +122,7 @@ function setup(
         ),
       ),
     },
-    restaurant: {
+    business: {
       findUnique: jest
         .fn()
         .mockResolvedValue({ settings: opts.businessSettings ?? {} }),
@@ -190,7 +190,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
+        where: { id: 'del-1', businessId: 'biz-1', status: 'queued' },
         data: expect.objectContaining({
           status: 'sent',
           providerMessageId: 'wamid.1',
@@ -210,7 +210,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith({
-      where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
+      where: { id: 'del-1', businessId: 'biz-1', status: 'queued' },
       data: { status: 'skipped', error: 'role' },
     });
     // Demoted, not gone: the entry stays, so a promotion picks it up again.
@@ -227,7 +227,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
     expect(prisma.notificationRecipient.updateMany).toHaveBeenCalledWith({
-      where: { id: 'rec-1', restaurantId: 'biz-1', status: 'active' },
+      where: { id: 'rec-1', businessId: 'biz-1', status: 'active' },
       data: expect.objectContaining({ status: 'stopped', stoppedVia: 'left' }),
     });
   });
@@ -287,7 +287,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
       'del-1',
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
+      where: { id: 'del-1', businessId: 'biz-1', status: 'queued' },
       data: expect.objectContaining({
         status: 'sent',
         channel: 'email',
@@ -584,7 +584,7 @@ describe('DailySummarySenderService: the E7 push event (NAT-02 review L3)', () =
     await push.service.enqueueBusiness(business, '2026-10-11', now);
     expect(e7(push.events)).toHaveLength(1);
     expect(push.prisma.pushSubscriptionBusiness.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1', enabled: true },
+      where: { businessId: 'biz-1', enabled: true },
     });
   });
 
@@ -598,7 +598,7 @@ describe('DailySummarySenderService: the E7 push event (NAT-02 review L3)', () =
     expect(
       prisma.notificationLog.findFirst.mock.calls[0][0].where,
     ).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       type: 'push',
       metadata: { path: ['dedupe'], equals: 'e7:biz-1:2026-10-11' },
     });
@@ -644,7 +644,7 @@ describe('DailySummarySenderService in the recipient language (i18n PR 5)', () =
       'Apla Adda · रवि 11 ऑक्टो: नेट विक्री ₹48,250',
     );
     // The figures were read once for both languages.
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+    expect(prisma.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
       select: { settings: true },
     });

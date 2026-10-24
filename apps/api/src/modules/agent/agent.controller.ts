@@ -87,7 +87,7 @@ function canManageOf(membership: RequestBusinessUser): boolean {
 
 /** The entitled tier the guard attached (`resolveEntitlement`, cached). */
 function planTierOf(membership: RequestBusinessUser): FeatureTier {
-  const restaurant = membership.restaurant as
+  const restaurant = membership.business as
     { tier?: FeatureTier } | undefined;
   return restaurant?.tier ?? 'FREE';
 }
@@ -99,7 +99,7 @@ function planTierOf(membership: RequestBusinessUser): FeatureTier {
  */
 /** The feature grace expiry the guard attached, if any (L3). */
 function graceExpiryOf(membership: RequestBusinessUser): Date | string | null {
-  const restaurant = membership.restaurant as
+  const restaurant = membership.business as
     { featureGraceExpiresAt?: Date | string | null } | undefined;
   return restaurant?.featureGraceExpiresAt ?? null;
 }
@@ -107,7 +107,7 @@ function graceExpiryOf(membership: RequestBusinessUser): Date | string | null {
 function enabledFeaturesOf(
   membership: RequestBusinessUser,
 ): string[] | undefined {
-  const restaurant = membership.restaurant as
+  const restaurant = membership.business as
     { enabledFeatures?: unknown } | undefined;
   return Array.isArray(restaurant?.enabledFeatures)
     ? (restaurant.enabledFeatures as string[])
@@ -582,7 +582,7 @@ export class AgentController {
       await this.chat.stream(
         {
           userId: context.userId,
-          restaurantId: context.restaurantId,
+          businessId: context.businessId,
           sessionId,
           ...(userParts
             ? { message: { role: 'user' as const, parts: userParts } }
@@ -671,5 +671,5 @@ export function checkUserMessage(message: {
 }
 
 function ctx(businessId: string, session: UserSession): AgentSessionContext {
-  return { restaurantId: businessId, userId: session.user.id };
+  return { businessId, userId: session.user.id };
 }

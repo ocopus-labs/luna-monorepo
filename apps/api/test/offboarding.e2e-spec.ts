@@ -80,7 +80,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
   async function seedBusiness(id: string) {
     const customer = await prisma.customer.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         name: NAME,
         createdBy: staffId,
         ...buildEncryptedCustomerPii({
@@ -95,7 +95,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
         data: {
           orderNumber: `OB-${randomUUID().slice(0, 12)}`,
           invoiceNumber,
-          restaurantId: id,
+          businessId: id,
           customerId: customer.id,
           staffId,
           staffName: 'Asha Staff',
@@ -122,7 +122,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     // A GST-registered buyer under ₹50,000 (CGST Rule 46(e)).
     const buyer = await prisma.customer.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         name: `Acme ${run}`,
         createdBy: staffId,
         ...buildEncryptedCustomerPii({
@@ -135,7 +135,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       data: {
         orderNumber: `OB-${randomUUID().slice(0, 12)}`,
         invoiceNumber: `INV-${run}-B${id.slice(0, 4)}`,
-        restaurantId: id,
+        businessId: id,
         customerId: buyer.id,
         orderType: 'takeaway',
         customerInfo: sealContact(
@@ -158,7 +158,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       await prisma.orderItem.create({
         data: {
           orderId: o.id,
-          restaurantId: id,
+          businessId: id,
           name: 'Thali',
           quantity: 1,
           unitPrice: 800,
@@ -167,7 +167,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       });
       await prisma.payment.create({
         data: {
-          restaurantId: id,
+          businessId: id,
           orderId: o.id,
           orderNumber: o.orderNumber,
           paymentNumber: `OBP-${randomUUID().slice(0, 12)}`,
@@ -189,7 +189,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     }
     await prisma.delivery.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         orderId: small.id,
         status: 'delivered',
         customerAddress: sealText(ADDRESS)!,
@@ -205,7 +205,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     await prisma.receiptDelivery.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         orderId: small.id,
         channel: 'email',
         recipient: sealText(EMAIL)!,
@@ -215,7 +215,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     await prisma.reservation.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         customerName: NAME,
         customerPhone: sealText(PHONE),
         customerEmail: sealText(EMAIL),
@@ -228,7 +228,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     await prisma.waitlistEntry.create({
       data: {
-        restaurantId: id,
+        businessId: id,
         customerName: NAME,
         customerPhone: sealText(PHONE),
         phoneIndex: phoneIndexFor(PHONE),
@@ -255,7 +255,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       ],
     });
     for (const id of businesses) {
-      await prisma.restaurant.create({
+      await prisma.business.create({
         data: {
           id,
           name: `Offboard ${run}`,
@@ -280,18 +280,18 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     liveCustomerId = (await seedBusiness(liveBizId)).customer.id;
 
     const member = await prisma.businessUser.create({
-      data: { restaurantId: bizId, userId: staffId, role: 'manager' },
+      data: { businessId: bizId, userId: staffId, role: 'manager' },
     });
     await prisma.managerPin.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         businessUserId: member.id,
         pinHash: 'argon2-hash',
       },
     });
     await prisma.teamInvitation.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         email: `invitee-${run}@example.test`,
         role: 'staff',
         tokenHash: `inv-${run}`,
@@ -300,7 +300,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     await prisma.notificationRecipient.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         userId: staffId,
         createdById: ownerId,
         channel: 'email',
@@ -311,7 +311,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     await prisma.device.create({
       data: {
         id: deviceId,
-        restaurantId: bizId,
+        businessId: bizId,
         kind: 'shared',
         mode: 'counter',
         name: 'Counter 1',
@@ -322,12 +322,12 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       },
     });
     await prisma.devicePinUser.create({
-      data: { deviceId, userId: staffId, restaurantId: bizId },
+      data: { deviceId, userId: staffId, businessId: bizId },
     });
     await prisma.offlineGrant.create({
       data: {
         id: `grant-${run}`,
-        restaurantId: bizId,
+        businessId: bizId,
         deviceId,
         issuedTo: staffId,
         kid: 'k1',
@@ -341,12 +341,12 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
         keyPrefix: `pos_k_${run}`,
         keyHash: `ob-hash-${run}`,
         userId: ownerId,
-        restaurantId: bizId,
+        businessId: bizId,
       },
     });
     await prisma.agentConsent.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         userId: staffId,
         version: '1',
         providers: [],
@@ -354,7 +354,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     await prisma.table.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         tableNumber: `OB-${run}`,
         displayName: 'T1',
         capacity: 2,
@@ -369,7 +369,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     if (!prisma) return;
     await deleteTestAuditRows(prisma, businesses);
     // platform_audit_logs is append-only: the PII-free offboarding rows stay.
-    await prisma.restaurant.deleteMany({ where: { id: { in: businesses } } });
+    await prisma.business.deleteMany({ where: { id: { in: businesses } } });
     await prisma.user.deleteMany({ where: { id: { in: [ownerId, staffId] } } });
     await prisma.$disconnect();
   });
@@ -437,7 +437,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
   });
 
   it('does nothing to a business inside its closing period, or a live one', async () => {
-    await prisma.restaurant.update({
+    await prisma.business.update({
       where: { id: bizId },
       data: {
         status: 'deleted',
@@ -462,7 +462,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
       dryRun: true,
     });
     expect(r.detail?.eraseDue).toBeGreaterThanOrEqual(1);
-    const row = await prisma.restaurant.findUniqueOrThrow({
+    const row = await prisma.business.findUniqueOrThrow({
       where: { id: bizId },
     });
     expect(row.piiErasedAt).toBeNull();
@@ -474,7 +474,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     expect(r.detail?.erased).toBeGreaterThanOrEqual(1);
     expect(r.detail?.eraseFailed).toBe(0);
 
-    const row = await prisma.restaurant.findUniqueOrThrow({
+    const row = await prisma.business.findUniqueOrThrow({
       where: { id: bizId },
     });
     expect(row.piiErasedAt).not.toBeNull();
@@ -485,37 +485,37 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
 
     expect(await prisma.device.count({ where: { id: deviceId } })).toBe(0);
     expect(
-      await prisma.offlineGrant.count({ where: { restaurantId: bizId } }),
+      await prisma.offlineGrant.count({ where: { businessId: bizId } }),
     ).toBe(0);
     expect(
-      await prisma.devicePinUser.count({ where: { restaurantId: bizId } }),
+      await prisma.devicePinUser.count({ where: { businessId: bizId } }),
     ).toBe(0);
     expect(
       await prisma.notificationRecipient.count({
-        where: { restaurantId: bizId },
+        where: { businessId: bizId },
       }),
     ).toBe(0);
     expect(
-      await prisma.teamInvitation.count({ where: { restaurantId: bizId } }),
+      await prisma.teamInvitation.count({ where: { businessId: bizId } }),
     ).toBe(0);
     expect(
-      await prisma.managerPin.count({ where: { restaurantId: bizId } }),
+      await prisma.managerPin.count({ where: { businessId: bizId } }),
     ).toBe(0);
     expect(
-      await prisma.agentConsent.count({ where: { restaurantId: bizId } }),
+      await prisma.agentConsent.count({ where: { businessId: bizId } }),
     ).toBe(0);
     expect(
       await prisma.businessUser.count({
-        where: { restaurantId: bizId, status: { not: 'removed' } },
+        where: { businessId: bizId, status: { not: 'removed' } },
       }),
     ).toBe(0);
     expect(
       await prisma.apiKey.count({
-        where: { restaurantId: bizId, revokedAt: null },
+        where: { businessId: bizId, revokedAt: null },
       }),
     ).toBe(0);
     const orders = await prisma.order.findMany({
-      where: { restaurantId: bizId },
+      where: { businessId: bizId },
     });
     expect(
       orders.every(
@@ -524,7 +524,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     ).toBe(true);
 
     const audit = await prisma.auditLog.findFirst({
-      where: { restaurantId: bizId, action: 'business.offboarded' },
+      where: { businessId: bizId, action: 'business.offboarded' },
     });
     expect(audit).not.toBeNull();
     expect(hasGuestPii(JSON.stringify(audit?.details))).toBe(false);
@@ -583,7 +583,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     expect(buyer.status).toBe('erased');
     expect(decryptField(buyer.taxId!)).toBe(B2B_GSTIN);
-    const row = await prisma.restaurant.findUniqueOrThrow({
+    const row = await prisma.business.findUniqueOrThrow({
       where: { id: bizId },
     });
     expect(row.settings).toEqual({
@@ -599,7 +599,7 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     for (const id of [smallOrderId, largeOrderId]) {
       const order = await prisma.order.findUniqueOrThrow({
         where: { id },
-        include: { orderItems: true, payments: true, restaurant: true },
+        include: { orderItems: true, payments: true, business: true },
       });
       const data = buildInvoicePdfData(order);
       expect(data.invoiceNumber).toMatch(/^INV-/);
@@ -639,6 +639,6 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     const far = new Date(Date.now() + 9 * 365 * DAY);
     await expect(offboarding.purge(bizId, new Date())).resolves.toBe(false);
     expect(await offboarding.dueForPurge(far, 1000)).toContain(bizId);
-    expect(await prisma.restaurant.count({ where: { id: bizId } })).toBe(1);
+    expect(await prisma.business.count({ where: { id: bizId } })).toBe(1);
   });
 });

@@ -100,13 +100,13 @@ async function main() {
             },
             ['tax'],
           );
-          await tx.restaurant.update({
+          await tx.business.update({
             where: { id: row.id },
             data: { settings: next },
           });
           await tx.auditLog.create({
             data: {
-              restaurantId: row.id,
+              businessId: row.id,
               userId: null,
               action: 'business.fy_start_backfilled',
               resource: 'business',

@@ -52,27 +52,27 @@ export class SyncStateService {
     const run = limitConcurrency(dbFanoutLimit());
     const [business, menu, areas, stations, caps] = await Promise.all([
       run(() =>
-        this.prisma.restaurant.findUnique({
+        this.prisma.business.findUnique({
           where: { id: businessId },
           select: { settings: true },
         }),
       ),
       run(() =>
         this.prisma.menuItem.findFirst({
-          where: { restaurantId: businessId },
+          where: { businessId },
           orderBy: { createdAt: 'asc' },
           select: { revision: true, menuVersion: true },
         }),
       ),
       run(() =>
         this.prisma.floorArea.findMany({
-          where: { restaurantId: businessId },
+          where: { businessId },
           select: { id: true, layoutVersion: true },
         }),
       ),
       run(() =>
         this.prisma.kitchenStation.aggregate({
-          where: { restaurantId: businessId },
+          where: { businessId },
           _count: { _all: true },
           _max: { updatedAt: true },
         }),

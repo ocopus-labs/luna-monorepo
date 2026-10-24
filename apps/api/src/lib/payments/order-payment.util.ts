@@ -26,12 +26,12 @@ type RawQueryClient = Pick<Prisma.TransactionClient, '$queryRawUnsafe'>;
 export async function lockOrderForPayment(
   tx: RawQueryClient,
   orderId: string,
-  restaurantId: string,
+  businessId: string,
 ): Promise<boolean> {
   const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT "id" FROM "orders" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
     orderId,
-    restaurantId,
+    businessId,
   );
   return Array.isArray(rows) && rows.length > 0;
 }
@@ -67,12 +67,12 @@ type PaymentUpdateClient = {
  */
 export function supersedePendingSelfReport(
   tx: PaymentUpdateClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
 ): Promise<{ count: number }> {
   return tx.payment.updateMany({
     where: {
-      restaurantId,
+      businessId,
       orderId,
       idempotencyKey: selfReportIdempotencyKey(orderId),
       status: 'pending',

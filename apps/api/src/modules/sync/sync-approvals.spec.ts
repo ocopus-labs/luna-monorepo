@@ -223,7 +223,7 @@ describe('OFF-07 — manager approvals offline (offline-write-brief §9)', () =>
     // Kiran is an active manager of the business but not in this grant.
     env.side.businessUsers.push({
       id: 'bu-x',
-      restaurantId: BIZ,
+      businessId: BIZ,
       userId: 'u-kiran',
       role: 'manager',
       status: 'active',

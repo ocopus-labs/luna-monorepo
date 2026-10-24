@@ -62,7 +62,7 @@ function service(over: Record<string, any> = {}) {
       update: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn().mockResolvedValue({ email: 'Ravi@Example.test' }),
     },
-    restaurant: { count: jest.fn().mockResolvedValue(0), update: jest.fn() },
+    business: { count: jest.fn().mockResolvedValue(0), update: jest.fn() },
     subscription: {
       count: jest.fn().mockResolvedValue(0),
       update: jest.fn().mockResolvedValue({}),
@@ -96,7 +96,7 @@ function service(over: Record<string, any> = {}) {
     user: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     franchiseUser: { findMany: jest.fn().mockResolvedValue([]) },
-    restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+    business: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
     ...over,
   };
@@ -380,7 +380,7 @@ describe('PII in admin (D19, BE-PA-21)', () => {
     expect(t.prisma.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'admin.read.orders',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
       }),
     });
   });
@@ -411,7 +411,7 @@ describe('PII in admin (D19, BE-PA-21)', () => {
       deliveryAddress: '12 MG Road',
     });
     expect(t.prisma.order.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'o-1', restaurantId: 'biz-1' } }),
+      expect.objectContaining({ where: { id: 'o-1', businessId: 'biz-1' } }),
     );
     const audit = t.prisma.platformAuditLog.create.mock.calls[0][0].data;
     expect(audit).toMatchObject({
@@ -741,7 +741,7 @@ describe('Dodo product must match the plan (money-path review)', () => {
 describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
   function transferWorld(live: Record<string, unknown> | null) {
     const t = service({
-      restaurant: {
+      business: {
         findUnique: jest
           .fn()
           .mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),

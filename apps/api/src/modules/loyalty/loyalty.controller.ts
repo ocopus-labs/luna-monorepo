@@ -11,6 +11,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ApiOkResponse } from '@nestjs/swagger';
@@ -44,6 +45,7 @@ import {
   RequireBusinessFeature,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 // From their files: specs that load this module stub 'src/lib/common'.
 import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
 import {
@@ -76,6 +78,8 @@ const PROGRAMME_READERS = [
 @Controller('business/:businessId/loyalty')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @RequireBusinessFeature('loyalty')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class LoyaltyController {
   constructor(private readonly loyaltyService: LoyaltyService) {}
 

@@ -324,7 +324,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     const payment = await tx.subscriptionPayment.findUnique({
       where: { id: paymentId },
     });
-    if (!payment || !payment.restaurantId) return null;
+    if (!payment || !payment.businessId) return null;
     if (payment.status !== 'succeeded' || payment.amountPaise <= 0) return null;
     // Decided at capture: the gateway (Dodo as merchant of record) invoiced it.
     if (payment.invoicedBy !== 'ocopus') return null;
@@ -334,9 +334,9 @@ export class PlatformInvoiceService implements OnModuleInit {
         `charge in ${payment.currency}; only INR is invoiced`,
       );
     }
-    const restaurantId = payment.restaurantId;
+    const businessId = payment.businessId;
     const existing = await tx.platformInvoice.findFirst({
-      where: { paymentId: payment.id, restaurantId, kind: 'invoice' },
+      where: { paymentId: payment.id, businessId, kind: 'invoice' },
     });
     if (existing) return existing;
 
@@ -348,13 +348,13 @@ export class PlatformInvoiceService implements OnModuleInit {
     }
 
     const [business, linked] = await Promise.all([
-      tx.restaurant.findUnique({
-        where: { id: restaurantId },
+      tx.business.findUnique({
+        where: { id: businessId },
         select: { name: true },
       }),
       payment.subscriptionId
         ? tx.subscription.findFirst({
-            where: { id: payment.subscriptionId, restaurantId },
+            where: { id: payment.subscriptionId, businessId },
             include: { plan: { select: { displayName: true } } },
           })
         : null,
@@ -363,7 +363,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     const row =
       linked ??
       (await tx.subscription.findFirst({
-        where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+        where: { businessId, status: { in: [...LIVE_STATUSES] } },
         include: { plan: { select: { displayName: true } } },
       }));
 
@@ -436,7 +436,7 @@ export class PlatformInvoiceService implements OnModuleInit {
         series: 'invoice',
         number: allocated.number,
         financialYear: allocated.financialYear,
-        restaurantId,
+        businessId,
         subscriptionId: row?.id ?? payment.subscriptionId,
         paymentId: payment.id,
         issuedAt,
@@ -460,7 +460,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     });
     // Ids and the series only: never the buyer's name or GSTIN.
     this.logger.log(
-      `Issued ${created.number} business=${restaurantId} payment=${payment.id} supply=${pos.supplyType} b2b=${pos.b2b}`,
+      `Issued ${created.number} business=${businessId} payment=${payment.id} supply=${pos.supplyType} b2b=${pos.b2b}`,
     );
     return created;
   }
@@ -481,14 +481,14 @@ export class PlatformInvoiceService implements OnModuleInit {
     const refund = await tx.subscriptionRefund.findUnique({
       where: { id: refundId },
     });
-    if (!refund?.paymentId || !refund.restaurantId) return null;
-    const restaurantId = refund.restaurantId;
+    if (!refund?.paymentId || !refund.businessId) return null;
+    const businessId = refund.businessId;
     const existing = await tx.platformInvoice.findFirst({
-      where: { refundId: refund.id, restaurantId, kind: 'credit_note' },
+      where: { refundId: refund.id, businessId, kind: 'credit_note' },
     });
     if (existing) return existing;
     const invoice = await tx.platformInvoice.findFirst({
-      where: { paymentId: refund.paymentId, restaurantId, kind: 'invoice' },
+      where: { paymentId: refund.paymentId, businessId, kind: 'invoice' },
     });
     if (!invoice) return null;
 
@@ -498,7 +498,7 @@ export class PlatformInvoiceService implements OnModuleInit {
       where: {
         originalInvoiceId: invoice.id,
         kind: 'credit_note',
-        restaurantId,
+        businessId,
       },
       _sum: {
         taxablePaise: true,
@@ -539,7 +539,7 @@ export class PlatformInvoiceService implements OnModuleInit {
         number: allocated.number,
         financialYear: allocated.financialYear,
         originalInvoiceId: invoice.id,
-        restaurantId,
+        businessId,
         subscriptionId: invoice.subscriptionId,
         paymentId: invoice.paymentId,
         refundId: refund.id,
@@ -564,7 +564,7 @@ export class PlatformInvoiceService implements OnModuleInit {
       },
     });
     this.logger.log(
-      `Issued ${created.number} against ${invoice.number} business=${restaurantId} refund=${refund.id}`,
+      `Issued ${created.number} against ${invoice.number} business=${businessId} refund=${refund.id}`,
     );
     return created;
   }
@@ -590,7 +590,7 @@ export class PlatformInvoiceService implements OnModuleInit {
   async renderPdf(doc: PlatformInvoice): Promise<Buffer> {
     const original = doc.originalInvoiceId
       ? await this.prisma.platformInvoice.findFirst({
-          where: { id: doc.originalInvoiceId, restaurantId: doc.restaurantId },
+          where: { id: doc.originalInvoiceId, businessId: doc.businessId },
           select: { number: true, issuedAt: true },
         })
       : null;
@@ -603,7 +603,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     invoiceId: string,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const doc = await this.prisma.platformInvoice.findFirst({
-      where: { id: invoiceId, restaurantId: businessId },
+      where: { id: invoiceId, businessId },
     });
     if (!doc) throw new NotFoundException('Invoice not found');
     return {
@@ -619,13 +619,13 @@ export class PlatformInvoiceService implements OnModuleInit {
     const doc = await this.prisma.platformInvoice.findUnique({
       where: { id: invoiceId },
       include: {
-        restaurant: { select: { name: true, type: true, slug: true } },
+        business: { select: { name: true, type: true, slug: true } },
       },
     });
     if (!doc) return null;
     const sub = doc.subscriptionId
       ? await this.prisma.subscription.findFirst({
-          where: { id: doc.subscriptionId, restaurantId: doc.restaurantId },
+          where: { id: doc.subscriptionId, businessId: doc.businessId },
           select: { billingUserId: true },
         })
       : null;
@@ -634,7 +634,7 @@ export class PlatformInvoiceService implements OnModuleInit {
       (
         await this.prisma.subscription.findFirst({
           where: {
-            restaurantId: doc.restaurantId,
+            businessId: doc.businessId,
             status: { in: [...LIVE_STATUSES] },
           },
           select: { billingUserId: true },
@@ -644,9 +644,9 @@ export class PlatformInvoiceService implements OnModuleInit {
     return { doc, billingUserId };
   }
 
-  async markEmailed(invoiceId: string, restaurantId: string, at = new Date()) {
+  async markEmailed(invoiceId: string, businessId: string, at = new Date()) {
     await this.prisma.platformInvoice.updateMany({
-      where: { id: invoiceId, restaurantId, emailedAt: null },
+      where: { id: invoiceId, businessId, emailedAt: null },
       data: { emailedAt: at },
     });
   }
@@ -661,7 +661,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     const b2b = flag(q.b2b);
     return {
       ...(q.kind ? { kind: q.kind } : {}),
-      ...(q.businessId ? { restaurantId: q.businessId } : {}),
+      ...(q.businessId ? { businessId: q.businessId } : {}),
       ...(q.number
         ? { number: { startsWith: q.number.trim().toUpperCase() } }
         : {}),
@@ -674,7 +674,7 @@ export class PlatformInvoiceService implements OnModuleInit {
             OR: [
               { number: { startsWith: search.toUpperCase() } },
               {
-                restaurant: {
+                business: {
                   name: { contains: search, mode: 'insensitive' },
                 },
               },
@@ -715,7 +715,7 @@ export class PlatformInvoiceService implements OnModuleInit {
         take: limit + 1,
         ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
         include: {
-          restaurant: { select: { name: true, slug: true, type: true } },
+          business: { select: { name: true, slug: true, type: true } },
           originalInvoice: { select: { number: true } },
         },
       }),
@@ -738,10 +738,10 @@ export class PlatformInvoiceService implements OnModuleInit {
         number: r.number,
         financialYear: r.financialYear,
         issuedAt: r.issuedAt,
-        businessId: r.restaurantId,
-        businessName: r.restaurant.name,
-        businessSlug: r.restaurant.slug,
-        businessType: r.restaurant.type,
+        businessId: r.businessId,
+        businessName: r.business.name,
+        businessSlug: r.business.slug,
+        businessType: r.business.type,
         originalNumber: r.originalInvoice?.number ?? null,
         b2b: r.b2b,
         supplyType: r.supplyType === 'inter' ? 'inter' : 'intra',
@@ -783,7 +783,7 @@ export class PlatformInvoiceService implements OnModuleInit {
       action: 'platform_invoice.pdf_viewed',
       targetType: 'platform_invoice',
       targetId: doc.id,
-      restaurantId: doc.restaurantId,
+      businessId: doc.businessId,
       after: { number: doc.number, kind: doc.kind },
       ip: actor.ipAddress ?? null,
       userAgent: actor.userAgent ?? null,

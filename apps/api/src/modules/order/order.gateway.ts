@@ -1,3 +1,4 @@
+import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -299,7 +300,7 @@ export class OrderGateway
       return wsError('UNAUTHENTICATED', 'Sign in to subscribe to orders.');
     }
     const device = socketDevice(client);
-    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+    if (device?.kind === 'shared' && device.businessId !== businessId) {
       return wsError(
         'DEVICE_BUSINESS_MISMATCH',
         'This device only reaches the business it was paired to.',
@@ -441,7 +442,7 @@ export class OrderGateway
     let slug: string | null;
     try {
       const row: { slug: string } | null =
-        await this.prisma.restaurant.findUnique({
+        await this.prisma.business.findUnique({
           where: { id: businessId },
           select: { slug: true },
         });
@@ -502,7 +503,7 @@ export class OrderGateway
   emitOrderCreated(businessId: string, order: any) {
     this.server
       .to(`business:${businessId}`)
-      .emit('order:created', toSocketOrder(order));
+      .emit('order:created', withLegacyBusinessId(toSocketOrder(order)));
     this.emitDisplayChanged(businessId, displayPing(order), displayMeta(order));
     this.logger.log(`Emitted order:created for business ${businessId}`);
   }
@@ -510,7 +511,7 @@ export class OrderGateway
   emitOrderUpdated(businessId: string, order: any) {
     this.server
       .to(`business:${businessId}`)
-      .emit('order:updated', toSocketOrder(order));
+      .emit('order:updated', withLegacyBusinessId(toSocketOrder(order)));
     this.emitDisplayChanged(businessId, displayPing(order), displayMeta(order));
     this.logger.log(`Emitted order:updated for business ${businessId}`);
   }
@@ -519,9 +520,10 @@ export class OrderGateway
     businessId: string,
     data: { orderId: string; itemId: string; status: string; order: unknown },
   ) {
-    this.server
-      .to(`business:${businessId}`)
-      .emit('item:status', { ...data, order: toSocketOrder(data.order) });
+    this.server.to(`business:${businessId}`).emit('item:status', {
+      ...data,
+      order: withLegacyBusinessId(toSocketOrder(data.order)),
+    });
     this.logger.log(
       `Emitted item:status for order ${data.orderId}, item ${data.itemId}`,
     );

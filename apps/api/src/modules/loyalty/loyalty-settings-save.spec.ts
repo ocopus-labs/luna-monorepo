@@ -14,7 +14,7 @@ import { LoyaltyService } from './loyalty.service';
 const makeMocks = (settings: Record<string, unknown> = {}, tierCount = 0) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn().mockResolvedValue({}),
     },
@@ -25,7 +25,7 @@ const makeMocks = (settings: Record<string, unknown> = {}, tierCount = 0) => {
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: { findUnique: jest.fn(), update: jest.fn() },
+    business: { findUnique: jest.fn(), update: jest.fn() },
     loyaltyTier: { count: jest.fn(), createMany: jest.fn() },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
   };
@@ -36,8 +36,8 @@ const makeMocks = (settings: Record<string, unknown> = {}, tierCount = 0) => {
 type Mocks = ReturnType<typeof makeMocks>;
 
 const written = (m: Mocks) => {
-  expect(m.tx.restaurant.update).toHaveBeenCalledTimes(1);
-  const call = m.tx.restaurant.update.mock.calls[0][0];
+  expect(m.tx.business.update).toHaveBeenCalledTimes(1);
+  const call = m.tx.business.update.mock.calls[0][0];
   expect(call.where).toEqual({ id: 'r-1' });
   return call.data.settings;
 };
@@ -69,7 +69,7 @@ describe('LoyaltyService.updateSettings', () => {
     expect(s.currency).toBe('INR');
     expect(s.loyalty.enabled).toBe(true);
     expect(m.tx.auditLog.create).toHaveBeenCalledTimes(1);
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
     expect(res.version).toBe(2);
   });
 
@@ -83,7 +83,7 @@ describe('LoyaltyService.updateSettings', () => {
       code: 'SETTINGS_CONFLICT',
       details: { section: 'loyalty', currentVersion: 6 },
     });
-    expect(m.tx.restaurant.update).not.toHaveBeenCalled();
+    expect(m.tx.business.update).not.toHaveBeenCalled();
     expect(m.tx.loyaltyTier.createMany).not.toHaveBeenCalled();
     expect(m.tx.auditLog.create).not.toHaveBeenCalled();
   });
@@ -221,11 +221,11 @@ describe('LoyaltyService.updateSettings', () => {
     await m.service.updateSettings('r-1', { enabled: true }, 'u-1');
 
     expect(m.tx.loyaltyTier.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1' },
+      where: { businessId: 'r-1' },
     });
     expect(m.tx.loyaltyTier.createMany).toHaveBeenCalledTimes(1);
     const { data } = m.tx.loyaltyTier.createMany.mock.calls[0][0];
-    expect(data.map((t: any) => [t.name, t.minPoints, t.restaurantId])).toEqual(
+    expect(data.map((t: any) => [t.name, t.minPoints, t.businessId])).toEqual(
       [
         ['Silver', 0, 'r-1'],
         ['Gold', 2000, 'r-1'],

@@ -111,7 +111,7 @@ export class PushEventsListener {
     if (!this.push.enabled) return;
     try {
       const order = await this.prisma.order.findFirst({
-        where: { id: event.orderId, restaurantId: event.businessId },
+        where: { id: event.orderId, businessId: event.businessId },
         select: { orderSource: true, orderType: true },
       });
       if (!order) return;
@@ -193,7 +193,7 @@ export class PushEventsListener {
     await this.enqueue(
       {
         event: 'count_variance',
-        businessId: event.restaurantId,
+        businessId: event.businessId,
         countId: event.countId,
       },
       pushJobId('e4', event.countId),

@@ -142,7 +142,7 @@ export class TeamService {
    * their direct role and their franchise role here (H2).
    */
   private async assertCanManage(
-    restaurantId: string,
+    businessId: string,
     actor: TeamActor,
     target: TeamMember,
     change: TeamChange,
@@ -150,7 +150,7 @@ export class TeamService {
     const franchiseRole = await franchiseRoleForBusiness(
       this.prisma,
       target.userId,
-      restaurantId,
+      businessId,
     );
     const refusal = manageRefusal(
       actor,
@@ -197,14 +197,14 @@ export class TeamService {
    * role being assigned (H2).
    */
   async assertFranchiseDoesNotOutrank(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     role: string,
   ): Promise<void> {
     const franchiseRole = await franchiseRoleForBusiness(
       this.prisma,
       userId,
-      restaurantId,
+      businessId,
     );
     if (franchiseRole && getRoleRank(franchiseRole) > getRoleRank(role)) {
       throw new ForbiddenException({
@@ -217,14 +217,14 @@ export class TeamService {
 
   /** The last *active* owner can't be demoted, suspended, removed or leave. */
   private async assertNotLastActiveOwner(
-    restaurantId: string,
+    businessId: string,
     target: TeamMember,
     action: string,
   ): Promise<void> {
     if (!isOwnerRole(target.role) || target.status !== 'active') return;
     const activeOwners = await this.prisma.businessUser.count({
       where: {
-        restaurantId,
+        businessId,
         role: { in: [...OWNER_ROLES] },
         status: TEAM_MEMBER_STATUSES.ACTIVE,
       },
@@ -244,11 +244,11 @@ export class TeamService {
    */
   private async cancelInvitationsSentBy(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     userId: string,
   ): Promise<number> {
     const res = await tx.teamInvitation.updateMany({
-      where: { restaurantId, invitedByUserId: userId, status: 'pending' },
+      where: { businessId, invitedByUserId: userId, status: 'pending' },
       data: { status: 'cancelled', cancelledAt: new Date() },
     });
     return res.count;
@@ -261,7 +261,7 @@ export class TeamService {
    * this business is wiped now rather than on their next 403.
    */
   private async invalidateMember(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     lostAccess = false,
   ): Promise<void> {
@@ -269,9 +269,9 @@ export class TeamService {
       this.cacheManager,
       this.prisma,
       userId,
-      restaurantId,
+      businessId,
     );
-    emitMemberChanged(this.events, userId, restaurantId, lostAccess);
+    emitMemberChanged(this.events, userId, businessId, lostAccess);
   }
 
   // ==================== READS ====================
@@ -280,7 +280,7 @@ export class TeamService {
     return {
       id: m.id,
       userId: m.userId,
-      restaurantId: m.restaurantId,
+      businessId: m.businessId,
       role: m.role,
       status: m.status,
       permissions: m.permissions,
@@ -317,7 +317,7 @@ export class TeamService {
    * never listed.
    */
   async findAll(
-    restaurantId: string,
+    businessId: string,
     options: {
       status?: TeamMemberStatus;
       q?: string;
@@ -330,7 +330,7 @@ export class TeamService {
     const q = options.q?.trim();
     const searchEmail = options.includeEmailSearch === true;
     const where: Prisma.BusinessUserWhereInput = {
-      restaurantId,
+      businessId,
       status: options.status ?? { not: TEAM_MEMBER_REMOVED },
       ...(q
         ? {
@@ -359,17 +359,17 @@ export class TeamService {
     return { members: members.map((m) => this.toMember(m)), total };
   }
 
-  async findById(restaurantId: string, id: string): Promise<TeamMember | null> {
+  async findById(businessId: string, id: string): Promise<TeamMember | null> {
     const member = await this.prisma.businessUser.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: MEMBER_INCLUDE,
     });
     return member ? this.toMember(member) : null;
   }
 
   /** A member, or 404. Removed members read as not found. */
-  async findByIdOrFail(restaurantId: string, id: string): Promise<TeamMember> {
-    const member = await this.findById(restaurantId, id);
+  async findByIdOrFail(businessId: string, id: string): Promise<TeamMember> {
+    const member = await this.findById(businessId, id);
     if (!member || member.status === TEAM_MEMBER_REMOVED) {
       throw new NotFoundException(`Team member with ID ${id} not found`);
     }
@@ -377,11 +377,11 @@ export class TeamService {
   }
 
   async findByUserId(
-    restaurantId: string,
+    businessId: string,
     userId: string,
   ): Promise<TeamMember | null> {
     const member = await this.prisma.businessUser.findFirst({
-      where: { restaurantId, userId },
+      where: { businessId, userId },
       include: MEMBER_INCLUDE,
     });
     return member ? this.toMember(member) : null;
@@ -389,15 +389,15 @@ export class TeamService {
 
   /** `GET team/:id`: the member, plus their PIN state for managers and owners. */
   async getMemberView(
-    restaurantId: string,
+    businessId: string,
     id: string,
     viewer: TeamViewer,
   ): Promise<TeamMemberDto> {
-    const member = await this.findByIdOrFail(restaurantId, id);
+    const member = await this.findByIdOrFail(businessId, id);
     const view = this.present(member, viewer);
     if (seesTeamPii(viewer.role)) {
       const pin = await this.prisma.managerPin.findFirst({
-        where: { restaurantId, businessUserId: member.id },
+        where: { businessId, businessUserId: member.id },
         select: { updatedAt: true, lockedUntil: true },
       });
       view.pin = {
@@ -427,16 +427,16 @@ export class TeamService {
 
   /** `PATCH team/:id` — the manager path (staff and accountant rows only). */
   async update(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateTeamMemberDto,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamMember> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
+    const existing = await this.findByIdOrFail(businessId, id);
     for (const change of ['role', 'status', 'permissions'] as const) {
       if (dto[change] !== undefined) {
-        await this.assertCanManage(restaurantId, actor, existing, change);
+        await this.assertCanManage(businessId, actor, existing, change);
       }
     }
 
@@ -447,7 +447,7 @@ export class TeamService {
       }
       this.assertCanAssignRole(actor, dto.role);
       if (dto.role !== existing.role) {
-        await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
+        await this.assertNotLastActiveOwner(businessId, existing, 'demote');
       }
       updateData.role = dto.role;
       // OFF-07: offline replay reads this to judge a manager's approval.
@@ -463,7 +463,7 @@ export class TeamService {
 
     if (dto.status) {
       if (dto.status !== TEAM_MEMBER_STATUSES.ACTIVE) {
-        await this.assertNotLastActiveOwner(restaurantId, existing, 'suspend');
+        await this.assertNotLastActiveOwner(businessId, existing, 'suspend');
       }
       updateData.status = dto.status;
     }
@@ -499,12 +499,12 @@ export class TeamService {
         include: MEMBER_INCLUDE,
       });
       if (suspending || (dto.role && dto.role !== existing.role)) {
-        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
+        await this.cancelInvitationsSentBy(tx, businessId, existing.userId);
       }
       if (suspending) {
         await this.clock.closeOpenFor(
           tx,
-          restaurantId,
+          businessId,
           existing.userId,
           'suspended',
         );
@@ -513,7 +513,7 @@ export class TeamService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'UPDATE_MEMBER',
       'team',
@@ -521,27 +521,27 @@ export class TeamService {
       this.diff(existing, member),
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId, suspending);
+    await this.invalidateMember(businessId, existing.userId, suspending);
     return this.toMember(member);
   }
 
   /** `PATCH team/:id/role` — owners. The new role starts from its defaults. */
   async updateRole(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateMemberRoleDto,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamMember> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-    await this.assertCanManage(restaurantId, actor, existing, 'role');
+    const existing = await this.findByIdOrFail(businessId, id);
+    await this.assertCanManage(businessId, actor, existing, 'role');
 
     if (!ASSIGNABLE_ROLES.includes(dto.role)) {
       throw new BadRequestException(`Invalid role: ${dto.role}`);
     }
     this.assertCanAssignRole(actor, dto.role);
     // Every assignable role is below owner, so any change here demotes an owner.
-    await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
+    await this.assertNotLastActiveOwner(businessId, existing, 'demote');
     this.assertCanGrant(actor, getRolePermissions(dto.role));
 
     const member = await this.prisma.$transaction(async (tx) => {
@@ -558,13 +558,13 @@ export class TeamService {
         include: MEMBER_INCLUDE,
       });
       if (dto.role !== existing.role) {
-        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
+        await this.cancelInvitationsSentBy(tx, businessId, existing.userId);
       }
       return row;
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'UPDATE_ROLE',
       'team',
@@ -572,20 +572,20 @@ export class TeamService {
       this.diff(existing, member),
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(businessId, existing.userId);
     return this.toMember(member);
   }
 
   /** `PATCH team/:id/permissions` — owners. Never `[]`; reset is explicit. */
   async updatePermissions(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateMemberPermissionsDto,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamMember> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-    await this.assertCanManage(restaurantId, actor, existing, 'permissions');
+    const existing = await this.findByIdOrFail(businessId, id);
+    await this.assertCanManage(businessId, actor, existing, 'permissions');
 
     // `[]` is the stored form of "role defaults"; it is only ever written by
     // an explicit reset, and the caller must hold those defaults to grant them.
@@ -608,7 +608,7 @@ export class TeamService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'UPDATE_PERMISSIONS',
       'team',
@@ -616,7 +616,7 @@ export class TeamService {
       { ...this.diff(existing, member), resetToRoleDefaults: reset },
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(businessId, existing.userId);
     return this.toMember(member);
   }
 
@@ -625,15 +625,15 @@ export class TeamService {
    * (approvals need an active member), and an open clock shift closes now.
    */
   async suspend(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
     reason?: string,
     context?: AuditContext,
   ): Promise<TeamMember> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-    await this.assertCanManage(restaurantId, actor, existing, 'status');
-    await this.assertNotLastActiveOwner(restaurantId, existing, 'suspend');
+    const existing = await this.findByIdOrFail(businessId, id);
+    await this.assertCanManage(businessId, actor, existing, 'status');
+    await this.assertNotLastActiveOwner(businessId, existing, 'suspend');
 
     if (existing.status === TEAM_MEMBER_STATUSES.SUSPENDED) {
       throw new BadRequestException('Member is already suspended');
@@ -652,17 +652,17 @@ export class TeamService {
         });
         const closed = await this.clock.closeOpenFor(
           tx,
-          restaurantId,
+          businessId,
           existing.userId,
           'suspended',
         );
-        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
+        await this.cancelInvitationsSentBy(tx, businessId, existing.userId);
         return { member: row, closedShiftId: closed };
       },
     );
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'SUSPEND_MEMBER',
       'team',
@@ -674,18 +674,18 @@ export class TeamService {
       },
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId, true);
+    await this.invalidateMember(businessId, existing.userId, true);
     return this.toMember(member);
   }
 
   async reactivate(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamMember> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-    await this.assertCanManage(restaurantId, actor, existing, 'status');
+    const existing = await this.findByIdOrFail(businessId, id);
+    await this.assertCanManage(businessId, actor, existing, 'status');
 
     if (existing.status === TEAM_MEMBER_STATUSES.ACTIVE) {
       throw new BadRequestException('Member is already active');
@@ -698,7 +698,7 @@ export class TeamService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'REACTIVATE_MEMBER',
       'team',
@@ -706,7 +706,7 @@ export class TeamService {
       this.diff(existing, member),
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId);
+    await this.invalidateMember(businessId, existing.userId);
     return this.toMember(member);
   }
 
@@ -717,7 +717,7 @@ export class TeamService {
    * leave, clock and commission rows keep their member.
    */
   private async endMembership(
-    restaurantId: string,
+    businessId: string,
     existing: TeamMember,
     reason: 'removed',
   ): Promise<{
@@ -726,8 +726,8 @@ export class TeamService {
     cancelledShifts: number;
     cancelledLeave: number;
   }> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     const today = dateOnlyKeyInTz(new Date(), business?.timezone || 'UTC');
@@ -743,13 +743,13 @@ export class TeamService {
       });
       const closedClockShiftId = await this.clock.closeOpenFor(
         tx,
-        restaurantId,
+        businessId,
         existing.userId,
         reason,
       );
       const shifts = await tx.shift.updateMany({
         where: {
-          restaurantId,
+          businessId,
           businessUserId: existing.id,
           date: { gte: today },
           status: 'scheduled',
@@ -757,21 +757,21 @@ export class TeamService {
         data: { status: 'cancelled' },
       });
       const leave = await tx.leaveRequest.updateMany({
-        where: { restaurantId, businessUserId: existing.id, status: 'pending' },
+        where: { businessId, businessUserId: existing.id, status: 'pending' },
         data: { status: 'cancelled' },
       });
       await tx.managerPin.deleteMany({
-        where: { restaurantId, businessUserId: existing.id },
+        where: { businessId, businessUserId: existing.id },
       });
       // Their alerts from this business stop on every device (pwa-brief
       // §6.4). Independently, the fan-out resolves recipients from live
       // membership and delivery re-checks it per device before sending.
       await tx.pushSubscriptionBusiness.deleteMany({
-        where: { restaurantId, subscription: { userId: existing.userId } },
+        where: { businessId, subscription: { userId: existing.userId } },
       });
       const cancelledInvitations = await this.cancelInvitationsSentBy(
         tx,
-        restaurantId,
+        businessId,
         existing.userId,
       );
       return {
@@ -785,19 +785,19 @@ export class TeamService {
 
   /** `DELETE team/:id` — owners. Soft, history kept (BE-TEAM-11). */
   async remove(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<void> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-    await this.assertCanManage(restaurantId, actor, existing, 'remove');
-    await this.assertNotLastActiveOwner(restaurantId, existing, 'remove');
+    const existing = await this.findByIdOrFail(businessId, id);
+    await this.assertCanManage(businessId, actor, existing, 'remove');
+    await this.assertNotLastActiveOwner(businessId, existing, 'remove');
 
-    const effects = await this.endMembership(restaurantId, existing, 'removed');
+    const effects = await this.endMembership(businessId, existing, 'removed');
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'REMOVE_MEMBER',
       'team',
@@ -806,7 +806,7 @@ export class TeamService {
       context,
     );
     this.logger.log(`Member ${id} removed from team`);
-    await this.invalidateMember(restaurantId, existing.userId, true);
+    await this.invalidateMember(businessId, existing.userId, true);
   }
 
   /**
@@ -814,7 +814,7 @@ export class TeamService {
    * last active owner. Same effects as remove.
    */
   async leave(
-    restaurantId: string,
+    businessId: string,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<void> {
@@ -826,15 +826,15 @@ export class TeamService {
       });
     }
     const existing = await this.findByIdOrFail(
-      restaurantId,
+      businessId,
       actor.businessUserId,
     );
-    await this.assertNotLastActiveOwner(restaurantId, existing, 'remove');
+    await this.assertNotLastActiveOwner(businessId, existing, 'remove');
 
-    const effects = await this.endMembership(restaurantId, existing, 'removed');
+    const effects = await this.endMembership(businessId, existing, 'removed');
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'LEAVE_BUSINESS',
       'team',
@@ -842,19 +842,19 @@ export class TeamService {
       { role: existing.role, ...effects },
       context,
     );
-    await this.invalidateMember(restaurantId, existing.userId, true);
+    await this.invalidateMember(businessId, existing.userId, true);
   }
 
   /** The team as CSV, dates in the business timezone (BE-TEAM-18). */
   async exportCsv(
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ csv: string; filename: string }> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     const tz = business?.timezone || 'UTC';
-    const { members } = await this.findAll(restaurantId, {
+    const { members } = await this.findAll(businessId, {
       limit: 10000,
       offset: 0,
     });
@@ -890,21 +890,21 @@ export class TeamService {
   }
 
   /** Counts from the database, never from a loaded page (TEAM-FR-03). */
-  async getTeamStats(restaurantId: string): Promise<TeamStatsDto> {
+  async getTeamStats(businessId: string): Promise<TeamStatsDto> {
     const [groups, pendingInvitations, onDuty] = await Promise.all([
       this.prisma.businessUser.groupBy({
         by: ['status', 'role'],
-        where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
+        where: { businessId, status: { not: TEAM_MEMBER_REMOVED } },
         _count: { _all: true },
       }),
       this.prisma.teamInvitation.count({
         where: {
-          restaurantId,
+          businessId,
           status: 'pending',
           expiresAt: { gt: new Date() },
         },
       }),
-      this.clock.countActive(restaurantId),
+      this.clock.countActive(businessId),
     ]);
 
     const stats: TeamStatsDto = {
@@ -928,7 +928,7 @@ export class TeamService {
   /**
    * Get permission tree for the business, organized by category
    */
-  async getPermissionTree(restaurantId: string): Promise<{
+  async getPermissionTree(businessId: string): Promise<{
     categories: {
       category: string;
       label: string;
@@ -938,8 +938,8 @@ export class TeamService {
     roleDefaults: Record<string, string[]>;
     roles: { role: string; displayName: string }[];
   }> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { type: true },
     });
 

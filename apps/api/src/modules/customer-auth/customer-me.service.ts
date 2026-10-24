@@ -226,15 +226,15 @@ export class CustomerMeService {
       where: {
         endCustomerId,
         loyaltyAccount: { isNot: null },
-        restaurant: {
+        business: {
           status: { notIn: HIDDEN_BUSINESS_STATUSES },
           ...(opts.slug ? { slug: opts.slug } : {}),
         },
       },
       select: {
         id: true,
-        restaurantId: true,
-        restaurant: {
+        businessId: true,
+        business: {
           select: { name: true, slug: true, logo: true, currency: true },
         },
         loyaltyAccount: { select: { points: true } },
@@ -247,12 +247,12 @@ export class CustomerMeService {
     // the one with more points is shown.
     const pick = new Map<string, (typeof customers)[number]>();
     for (const c of customers) {
-      const seen = pick.get(c.restaurantId);
+      const seen = pick.get(c.businessId);
       if (
         !seen ||
         (c.loyaltyAccount?.points ?? 0) > (seen.loyaltyAccount?.points ?? 0)
       ) {
-        pick.set(c.restaurantId, c);
+        pick.set(c.businessId, c);
       }
     }
 
@@ -261,19 +261,19 @@ export class CustomerMeService {
     const views = await Promise.all(
       [...pick.values()].map(async (c) => {
         const view = await run(() =>
-          this.loyalty.getGuestView(c.restaurantId, c.id),
+          this.loyalty.getGuestView(c.businessId, c.id),
         );
         if (!view) return null;
         return {
-          businessId: c.restaurantId,
-          name: c.restaurant.name,
-          slug: c.restaurant.slug,
-          logo: c.restaurant.logo ?? null,
-          currency: c.restaurant.currency,
+          businessId: c.businessId,
+          name: c.business.name,
+          slug: c.business.slug,
+          logo: c.business.logo ?? null,
+          currency: c.business.currency,
           ...view,
           // Kept for older clients (CX3 rows).
-          restaurantName: c.restaurant.name,
-          restaurantSlug: c.restaurant.slug,
+          restaurantName: c.business.name,
+          restaurantSlug: c.business.slug,
           tierName: view.tier?.name ?? null,
         };
       }),
@@ -303,11 +303,11 @@ export class CustomerMeService {
     }>
   > {
     const placed = await this.prisma.order.groupBy({
-      by: ['restaurantId'],
+      by: ['businessId'],
       where: {
         endCustomerId,
         deletedAt: null,
-        restaurant: {
+        business: {
           status: { notIn: HIDDEN_BUSINESS_STATUSES },
           ...(opts.slug ? { slug: opts.slug } : {}),
         },
@@ -317,22 +317,22 @@ export class CustomerMeService {
       take: MAX_LOYALTY_ACCOUNTS,
     });
     if (placed.length === 0) return [];
-    const ids = placed.map((p) => p.restaurantId);
+    const ids = placed.map((p) => p.businessId);
     const collecting = new Set(
       (
         await this.prisma.customer.findMany({
           where: {
             endCustomerId,
-            restaurantId: { in: ids },
+            businessId: { in: ids },
             loyaltyAccount: { isNot: null },
           },
-          select: { restaurantId: true },
+          select: { businessId: true },
         })
-      ).map((c) => c.restaurantId),
+      ).map((c) => c.businessId),
     );
     const candidates = ids.filter((id) => !collecting.has(id));
     if (candidates.length === 0) return [];
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { id: { in: candidates } },
       select: { id: true, name: true, slug: true, logo: true },
     });
@@ -384,11 +384,11 @@ export class CustomerMeService {
     // verified phone and an older typed one) plus account-placed orders, all
     // grouped by the business.
     const stats = await this.prisma.order.groupBy({
-      by: ['restaurantId'],
+      by: ['businessId'],
       where: {
         OR: mine,
         deletedAt: null,
-        restaurant: { status: { notIn: HIDDEN_BUSINESS_STATUSES } },
+        business: { status: { notIn: HIDDEN_BUSINESS_STATUSES } },
       },
       _max: { createdAt: true },
       _count: { _all: true },
@@ -398,16 +398,16 @@ export class CustomerMeService {
     );
     if (withOrders.length === 0) return { places: [] };
 
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: {
-        id: { in: withOrders.map((s) => s.restaurantId) },
+        id: { in: withOrders.map((s) => s.businessId) },
         status: { notIn: HIDDEN_BUSINESS_STATUSES },
       },
       select: { id: true, name: true, slug: true, logo: true },
     });
     const byId = new Map(businesses.map((r) => [r.id, r]));
     const places = withOrders.flatMap((s) => {
-      const r = byId.get(s.restaurantId);
+      const r = byId.get(s.businessId);
       if (!r) return [];
       return [
         {
@@ -460,7 +460,7 @@ export class CustomerMeService {
     const rows = await this.prisma.customer.findMany({
       where: {
         endCustomerId,
-        ...(opts.slug ? { restaurant: { slug: opts.slug } } : {}),
+        ...(opts.slug ? { business: { slug: opts.slug } } : {}),
       },
       select: { id: true },
     });
@@ -470,7 +470,7 @@ export class CustomerMeService {
 
     const where: Prisma.OrderWhereInput = {
       OR: mine,
-      ...(opts.slug ? { restaurant: { slug: opts.slug } } : {}),
+      ...(opts.slug ? { business: { slug: opts.slug } } : {}),
       // Staff removed it: the tracker treats it as not found, and so do we.
       deletedAt: null,
       ...(opts.live
@@ -482,7 +482,7 @@ export class CustomerMeService {
             // shared through a typed phone, and the token is a credential.
             // A suspended or closing business can't be followed.
             endCustomerId,
-            restaurant: {
+            business: {
               status: { notIn: HIDDEN_BUSINESS_STATUSES },
               ...(opts.slug ? { slug: opts.slug } : {}),
             },
@@ -519,11 +519,11 @@ export class CustomerMeService {
         pricing: true,
         createdAt: true,
         estimatedCompletionTime: true,
-        restaurantId: true,
+        businessId: true,
         endCustomerId: true,
         customerInfo: true,
         trackingToken: true,
-        restaurant: {
+        business: {
           select: {
             id: true,
             slug: true,
@@ -558,17 +558,18 @@ export class CustomerMeService {
         // The order's tracker (its detail page and receipt, BE-DR-06, CX4):
         // only orders this account placed, while the link works, and never
         // at a business a guest can no longer open.
-        trackingToken: HIDDEN_BUSINESS_STATUSES.includes(o.restaurant.status)
+        trackingToken: HIDDEN_BUSINESS_STATUSES.includes(o.business.status)
           ? null
           : trackingTokenFor(o, endCustomerId, now),
         createdAt: o.createdAt,
         estimatedReadyAt: o.estimatedCompletionTime ?? null,
-        restaurantId: o.restaurantId,
-        restaurant: {
-          id: o.restaurant.id,
-          slug: o.restaurant.slug,
-          name: o.restaurant.name,
-          logo: o.restaurant.logo,
+        // wire names until FND-2 (the guest hub reads `restaurant`)
+        restaurantId: o.businessId,
+        business: {
+          id: o.business.id,
+          slug: o.business.slug,
+          name: o.business.name,
+          logo: o.business.logo,
         },
       })),
       nextCursor: hasMore ? page[page.length - 1].id : null,
@@ -718,9 +719,9 @@ export class CustomerMeService {
         id: true,
         items: true,
         customerId: true,
-        restaurantId: true,
+        businessId: true,
         endCustomerId: true,
-        restaurant: { select: { slug: true, name: true } },
+        business: { select: { slug: true, name: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -733,16 +734,16 @@ export class CustomerMeService {
         !!(await this.prisma.customer.findFirst({
           where: {
             id: order.customerId,
-            restaurantId: order.restaurantId,
+            businessId: order.businessId,
             endCustomerId,
           },
           select: { id: true },
         })));
     if (!own) throw new NotFoundException('Order not found');
-    const customer = { restaurant: order.restaurant };
+    const customer = { business: order.business };
 
     const menuData = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: order.restaurantId },
+      where: { businessId: order.businessId },
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
@@ -802,8 +803,8 @@ export class CustomerMeService {
     }
 
     return {
-      slug: customer.restaurant.slug,
-      restaurantName: customer.restaurant.name,
+      slug: customer.business.slug,
+      restaurantName: customer.business.name,
       items,
       unavailable,
     };

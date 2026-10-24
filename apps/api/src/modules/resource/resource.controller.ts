@@ -9,6 +9,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   BusinessRoles,
@@ -17,6 +18,7 @@ import {
   Session,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ResourceService } from './resource.service';
 import {
@@ -50,6 +52,8 @@ const MANAGE_ROLES = [
 @Sanitize()
 @RequireBusinessFeature('appointments')
 @BusinessRoles(...MANAGE_ROLES)
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class ResourceController {
   constructor(private readonly service: ResourceService) {}
 

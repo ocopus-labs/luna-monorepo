@@ -29,7 +29,7 @@ interface RawRunner {
  */
 export async function loadMenuNameTranslations(
   prisma: RawRunner,
-  restaurantId: string,
+  businessId: string,
   menuItemIds: readonly string[],
 ): Promise<Map<string, MenuNameTranslations>> {
   const ids = [
@@ -48,7 +48,7 @@ export async function loadMenuNameTranslations(
       CASE WHEN jsonb_typeof(m.categories->'items') = 'array'
            THEN m.categories->'items' ELSE '[]'::jsonb END
     ) elem
-    WHERE m.restaurant_id = ${restaurantId}
+    WHERE m.restaurant_id = ${businessId}
       AND elem->'translations' IS NOT NULL
       AND elem->>'id' IN (${Prisma.join(ids)})`,
     )

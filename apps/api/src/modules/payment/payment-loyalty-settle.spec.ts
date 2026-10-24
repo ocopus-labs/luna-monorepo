@@ -39,7 +39,7 @@ import {
 
 const order = (over: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   customerId: 'c-1',
   paymentStatus: 'pending',

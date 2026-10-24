@@ -34,7 +34,7 @@ export type ExcessReason =
   | 'exceeds_balance_due';
 
 export interface GatewaySettlementParams {
-  restaurantId: string;
+  businessId: string;
   orderId: string;
   idempotencyKey: string;
   gateway: 'razorpay' | 'stripe' | 'dodo';
@@ -67,7 +67,7 @@ export interface GatewaySettlementParams {
    */
   assignInvoiceNumber?: (
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
   ) => Promise<string | null>;
 }
 
@@ -102,11 +102,11 @@ type SettlementPrisma = {
 
 export function findRecordedPayment(
   client: Pick<Prisma.TransactionClient, 'payment'>,
-  restaurantId: string,
+  businessId: string,
   idempotencyKey: string,
 ) {
   return client.payment.findFirst({
-    where: { restaurantId, idempotencyKey },
+    where: { businessId, idempotencyKey },
     select: { id: true, orderId: true },
   });
 }
@@ -115,23 +115,23 @@ export async function settleGatewayPayment(
   prisma: SettlementPrisma,
   params: GatewaySettlementParams,
 ): Promise<GatewaySettlementOutcome> {
-  const { restaurantId, orderId, idempotencyKey } = params;
+  const { businessId, orderId, idempotencyKey } = params;
   const captured = roundMoney(params.amount);
   const currency = String(params.currency || 'INR').toUpperCase();
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const locked = await lockOrderForPayment(tx, orderId, restaurantId);
+      const locked = await lockOrderForPayment(tx, orderId, businessId);
       const fresh = locked
         ? await tx.order.findFirst({
-            where: { id: orderId, restaurantId, deletedAt: null },
+            where: { id: orderId, businessId, deletedAt: null },
           })
         : null;
       if (!fresh) throw new NotFoundException('Order not found');
 
       // A concurrent settle of the same gateway payment held the lock and has
       // committed by now — answer as a replay.
-      const raced = await findRecordedPayment(tx, restaurantId, idempotencyKey);
+      const raced = await findRecordedPayment(tx, businessId, idempotencyKey);
       if (raced) {
         return {
           kind: 'replay' as const,
@@ -174,7 +174,7 @@ export async function settleGatewayPayment(
       const payment = await tx.payment.create({
         data: {
           paymentNumber: params.paymentNumber,
-          restaurantId,
+          businessId,
           orderId: fresh.id,
           orderNumber: fresh.orderNumber,
           currency,
@@ -229,7 +229,7 @@ export async function settleGatewayPayment(
         fresh.taxRegime !== 'ecom_9_5' &&
         params.assignInvoiceNumber
       ) {
-        invoiceNumber = await params.assignInvoiceNumber(tx, restaurantId);
+        invoiceNumber = await params.assignInvoiceNumber(tx, businessId);
       }
 
       const auditTrail = [
@@ -258,7 +258,7 @@ export async function settleGatewayPayment(
       ];
       const invoiced = becamePaid ? invoicedAtStamp(paymentStatus, fresh) : {};
       await tx.order.updateMany({
-        where: { id: fresh.id, restaurantId },
+        where: { id: fresh.id, businessId },
         data: {
           balanceDue: newBalance,
           paymentStatus,
@@ -268,23 +268,23 @@ export async function settleGatewayPayment(
           // OFF-05a: an earlier offline payment dates the supply.
           ...(await supplyTimeStamp(
             tx,
-            { id: fresh.id, restaurantId },
+            { id: fresh.id, businessId },
             invoiced,
           )),
         },
       });
       // The rollup (BE-ANA-10): a settled gateway charge may invoice the bill
       // now. Same transaction, savepointed: never blocks the settlement.
-      await markOrderSalesDays(tx, restaurantId, [fresh.id]);
+      await markOrderSalesDays(tx, businessId, [fresh.id]);
 
       if (becamePaid) {
-        await supersedePendingSelfReport(tx, restaurantId, fresh.id);
+        await supersedePendingSelfReport(tx, businessId, fresh.id);
       }
       // This charge has settled: it no longer guards the order (BE-POS-06).
       // A fully paid order has nothing left to charge, so any attempt goes.
       await clearGatewayAttempts(
         tx,
-        restaurantId,
+        businessId,
         fresh.id,
         becamePaid ? undefined : (params.attemptRefs ?? []),
       );
@@ -311,7 +311,7 @@ export async function settleGatewayPayment(
     ) {
       const existing = await findRecordedPayment(
         prisma as unknown as Pick<Prisma.TransactionClient, 'payment'>,
-        restaurantId,
+        businessId,
         idempotencyKey,
       );
       if (existing) {
@@ -330,7 +330,7 @@ export async function settleGatewayPayment(
 export const UNAPPLIED_CAPTURE_ACTION = 'payment.capture_unapplied';
 
 export interface UnappliedCaptureAlert {
-  restaurantId: string;
+  businessId: string;
   gateway: 'razorpay' | 'stripe' | 'dodo';
   gatewayPaymentId: string;
   orderId?: string | null;
@@ -359,7 +359,7 @@ export async function recordUnappliedCaptureAlert(
   try {
     const existing = await prisma.auditLog.findFirst({
       where: {
-        restaurantId: alert.restaurantId,
+        businessId: alert.businessId,
         action: UNAPPLIED_CAPTURE_ACTION,
         resourceId: alert.gatewayPaymentId,
       },
@@ -368,7 +368,7 @@ export async function recordUnappliedCaptureAlert(
     if (existing) return;
     await prisma.auditLog.create({
       data: {
-        restaurantId: alert.restaurantId,
+        businessId: alert.businessId,
         userId: null,
         action: UNAPPLIED_CAPTURE_ACTION,
         resource: 'payment',

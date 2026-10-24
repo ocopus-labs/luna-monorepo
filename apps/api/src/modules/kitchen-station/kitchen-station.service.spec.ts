@@ -13,13 +13,13 @@ import { KitchenStationService } from './kitchen-station.service';
 
 interface Station {
   id: string;
-  restaurantId: string;
+  businessId: string;
   isActive: boolean;
   categoryIds: string[];
 }
 
 interface StationWhere {
-  restaurantId: string;
+  businessId: string;
   id?: string;
   isActive?: boolean;
   categoryIds?: { has?: string };
@@ -30,7 +30,7 @@ function setup(stations: Station[]) {
   const pick = (where: StationWhere) =>
     rows.filter(
       (s) =>
-        s.restaurantId === where.restaurantId &&
+        s.businessId === where.businessId &&
         (where.id === undefined || s.id === where.id) &&
         (where.isActive === undefined || s.isActive === where.isActive) &&
         (where.categoryIds?.has === undefined ||
@@ -79,19 +79,19 @@ function setup(stations: Station[]) {
 
 const kitchen = (): Station => ({
   id: 's-kitchen',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   isActive: true,
   categoryIds: ['c-mains', 'c-tea'],
 });
 const tea = (): Station => ({
   id: 's-tea',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   isActive: true,
   categoryIds: [],
 });
 const foreign = (): Station => ({
   id: 's-foreign',
-  restaurantId: 'r-2',
+  businessId: 'r-2',
   isActive: true,
   categoryIds: ['c-tea'],
 });
@@ -107,7 +107,7 @@ describe('KitchenStationService.routeCategory', () => {
     // Another business's station is never touched.
     expect(by('s-foreign')).toEqual(['c-tea']);
     for (const call of t.kitchenStation.updateMany.mock.calls) {
-      expect(call[0].where.restaurantId).toBe('r-1');
+      expect(call[0].where.businessId).toBe('r-1');
     }
     expect(t.audit.create).toHaveBeenCalled();
     // The business's station rows were locked for the read-modify-write.

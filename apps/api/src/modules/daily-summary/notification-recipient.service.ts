@@ -114,11 +114,11 @@ export class NotificationRecipientService {
   // ── Reads ─────────────────────────────────────────────────────────────
 
   async list(
-    restaurantId: string,
+    businessId: string,
     actor: Pick<RecipientActor, 'userId' | 'tier'>,
   ): Promise<NotificationRecipientsResponseDto> {
     const rows = await this.prisma.notificationRecipient.findMany({
-      where: { restaurantId },
+      where: { businessId },
       include: {
         user: { select: { name: true, email: true } },
         deliveries: { orderBy: { createdAt: 'desc' }, take: 1 },
@@ -126,7 +126,7 @@ export class NotificationRecipientService {
       orderBy: { createdAt: 'asc' },
     });
     const roles = await this.memberRoles(
-      restaurantId,
+      businessId,
       rows.map((r) => r.userId),
     );
     const adders = await this.adderNames(rows);
@@ -143,12 +143,12 @@ export class NotificationRecipientService {
 
   /** Members the picker may offer: MANAGER and above, and ACCOUNTANT. */
   async eligibleMembers(
-    restaurantId: string,
+    businessId: string,
     callerId: string,
   ): Promise<EligibleRecipientMemberDto[]> {
     const members = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'active',
         role: { in: [...DAILY_SUMMARY_RECIPIENT_ROLES] },
       },
@@ -174,14 +174,14 @@ export class NotificationRecipientService {
   // ── Add, verify, resend, remove ───────────────────────────────────────
 
   async create(
-    restaurantId: string,
+    businessId: string,
     dto: CreateNotificationRecipientDto,
     actor: RecipientActor,
   ): Promise<NotificationRecipientViewDto> {
     const membership = await resolveBusinessMembership(
       this.prisma,
       dto.userId,
-      restaurantId,
+      businessId,
     );
     if (!membership || !canReceiveDailySummary(membership.role)) {
       throw new ForbiddenException({
@@ -203,7 +203,7 @@ export class NotificationRecipientService {
     if (dto.channel === 'whatsapp' && dto.userId !== actor.userId) {
       this.assertWhatsappPlan(actor.tier);
       this.assertWhatsappAvailable();
-      return this.invite(restaurantId, dto.userId, user.email, actor);
+      return this.invite(businessId, dto.userId, user.email, actor);
     }
 
     let address: string;
@@ -242,12 +242,12 @@ export class NotificationRecipientService {
         // Serialise adds per business so the cap can't be raced past.
         await tx.$queryRawUnsafe(
           'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
-          restaurantId,
+          businessId,
         );
         const existing = await tx.notificationRecipient.findUnique({
           where: {
-            restaurantId_channel_addressHash: {
-              restaurantId,
+            businessId_channel_addressHash: {
+              businessId,
               channel: dto.channel,
               addressHash: hash,
             },
@@ -280,12 +280,12 @@ export class NotificationRecipientService {
         const [used, pending] = await Promise.all([
           tx.notificationRecipient.count({
             where: {
-              restaurantId,
+              businessId,
               status: { in: ['invited', 'pending', 'active'] },
             },
           }),
           tx.notificationRecipient.count({
-            where: { restaurantId, status: 'pending' },
+            where: { businessId, status: 'pending' },
           }),
         ]);
         if (used >= cap) {
@@ -337,7 +337,7 @@ export class NotificationRecipientService {
           : await tx.notificationRecipient.create({
               data: {
                 ...data,
-                restaurantId,
+                businessId,
                 channel: dto.channel,
                 addressHash: hash,
               },
@@ -352,7 +352,7 @@ export class NotificationRecipientService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'notifications.recipient_added',
             resource: 'notification_recipient',
@@ -385,33 +385,33 @@ export class NotificationRecipientService {
         // Nothing reached the number: undo the add so it doesn't hold a slot.
         if (created) {
           await this.prisma.notificationRecipient.deleteMany({
-            where: { id, restaurantId },
+            where: { id, businessId },
           });
         } else {
           await this.prisma.notificationRecipient.updateMany({
-            where: { id, restaurantId },
+            where: { id, businessId },
             data: { status: 'stopped', codeHash: null, codeExpiresAt: null },
           });
         }
         throw this.sendFailed(sent.reason);
       }
     }
-    return this.viewById(restaurantId, id, actor.userId);
+    return this.viewById(businessId, id, actor.userId);
   }
 
   async verify(
-    restaurantId: string,
+    businessId: string,
     recipientId: string,
     code: string,
     actor: RecipientActor,
   ): Promise<NotificationRecipientViewDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
-      where: { id: recipientId, restaurantId },
+      where: { id: recipientId, businessId },
     });
     if (!r) throw this.notFound();
     if (r.userId !== actor.userId) throw this.selfOnly();
     if (r.status === 'active')
-      return this.viewById(restaurantId, r.id, actor.userId);
+      return this.viewById(businessId, r.id, actor.userId);
     if (r.status === 'stopped') throw this.stopped();
     const now = new Date();
     if (
@@ -428,7 +428,7 @@ export class NotificationRecipientService {
     if (!sameHash(r.codeHash, codeHash(r.id, code))) {
       const attempts = r.codeAttempts + 1;
       await this.prisma.notificationRecipient.updateMany({
-        where: { id: r.id, restaurantId, codeHash: r.codeHash },
+        where: { id: r.id, businessId, codeHash: r.codeHash },
         data: { codeAttempts: { increment: 1 } },
       });
       const attemptsLeft = Math.max(
@@ -451,7 +451,7 @@ export class NotificationRecipientService {
     const membership = await resolveBusinessMembership(
       this.prisma,
       r.userId,
-      restaurantId,
+      businessId,
     );
     if (!membership || !canReceiveDailySummary(membership.role)) {
       throw new ForbiddenException({
@@ -462,7 +462,7 @@ export class NotificationRecipientService {
     const done = await this.prisma.notificationRecipient.updateMany({
       where: {
         id: r.id,
-        restaurantId,
+        businessId,
         status: 'pending',
         codeHash: r.codeHash,
       },
@@ -479,7 +479,7 @@ export class NotificationRecipientService {
     if (done.count === 1) {
       await this.prisma.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'notifications.recipient_verified',
           resource: 'notification_recipient',
@@ -494,16 +494,16 @@ export class NotificationRecipientService {
         },
       });
     }
-    return this.viewById(restaurantId, r.id, actor.userId);
+    return this.viewById(businessId, r.id, actor.userId);
   }
 
   async resend(
-    restaurantId: string,
+    businessId: string,
     recipientId: string,
     actor: RecipientActor,
   ): Promise<NotificationRecipientViewDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
-      where: { id: recipientId, restaurantId },
+      where: { id: recipientId, businessId },
     });
     if (!r) throw this.notFound();
     if (r.userId !== actor.userId) throw this.selfOnly();
@@ -546,7 +546,7 @@ export class NotificationRecipientService {
     const claimed = await this.prisma.notificationRecipient.updateMany({
       where: {
         id: r.id,
-        restaurantId,
+        businessId,
         status: 'pending',
         codeSends: r.codeSends,
       },
@@ -570,26 +570,26 @@ export class NotificationRecipientService {
     }
     const sent = await this.sendCode(decryptField(r.addressEnc), code);
     if (!sent.ok) throw this.sendFailed(sent.reason);
-    return this.viewById(restaurantId, r.id, actor.userId);
+    return this.viewById(businessId, r.id, actor.userId);
   }
 
   async remove(
-    restaurantId: string,
+    businessId: string,
     recipientId: string,
     actor: RecipientActor,
   ): Promise<void> {
     const r = await this.prisma.notificationRecipient.findFirst({
-      where: { id: recipientId, restaurantId },
+      where: { id: recipientId, businessId },
       select: { id: true, channel: true },
     });
     if (!r) throw this.notFound();
     await this.prisma.$transaction([
       this.prisma.notificationRecipient.deleteMany({
-        where: { id: r.id, restaurantId },
+        where: { id: r.id, businessId },
       }),
       this.prisma.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'notifications.recipient_removed',
           resource: 'notification_recipient',
@@ -612,7 +612,7 @@ export class NotificationRecipientService {
         status: { in: ['invited', 'pending', 'active', 'stopped'] },
       },
       include: {
-        restaurant: {
+        business: {
           select: {
             id: true,
             name: true,
@@ -626,13 +626,13 @@ export class NotificationRecipientService {
       take: 100,
     });
     return rows
-      .filter((r) => r.restaurant.status !== 'deleted')
+      .filter((r) => r.business.status !== 'deleted')
       .map((r) => {
-        const s = dailySummarySettingsOf(r.restaurant.settings);
+        const s = dailySummarySettingsOf(r.business.settings);
         return {
           recipientId: r.id,
-          businessId: r.restaurant.id,
-          businessName: r.restaurant.name,
+          businessId: r.business.id,
+          businessName: r.business.name,
           channel: r.channel as NotificationChannel,
           maskedAddress: r.addressEnc
             ? maskRecipientAddress(
@@ -643,7 +643,7 @@ export class NotificationRecipientService {
           status: r.status as NotificationRecipientStatus,
           summaryEnabled: s.enabled,
           sendAt: s.sendAt,
-          timeZone: r.restaurant.timezone,
+          timeZone: r.business.timezone,
         };
       });
   }
@@ -655,7 +655,7 @@ export class NotificationRecipientService {
   ): Promise<AccountSummarySubscriptionDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: { id: recipientId, userId },
-      select: { id: true, restaurantId: true, status: true, channel: true },
+      select: { id: true, businessId: true, status: true, channel: true },
     });
     if (!r) throw this.notFound();
     if (r.status !== 'stopped') {
@@ -670,7 +670,7 @@ export class NotificationRecipientService {
       });
       await this.prisma.auditLog.create({
         data: {
-          restaurantId: r.restaurantId,
+          businessId: r.businessId,
           userId,
           action: 'notifications.recipient_stopped',
           resource: 'notification_recipient',
@@ -690,13 +690,13 @@ export class NotificationRecipientService {
 
   /** Current roles of these users in the business (direct membership). */
   private async memberRoles(
-    restaurantId: string,
+    businessId: string,
     userIds: string[],
   ): Promise<Map<string, string>> {
     if (userIds.length === 0) return new Map();
     const rows = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId,
+        businessId,
         userId: { in: [...new Set(userIds)] },
         status: 'active',
       },
@@ -706,19 +706,19 @@ export class NotificationRecipientService {
   }
 
   private async viewById(
-    restaurantId: string,
+    businessId: string,
     id: string,
     callerId: string,
   ): Promise<NotificationRecipientViewDto> {
     const row = await this.prisma.notificationRecipient.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: {
         user: { select: { name: true, email: true } },
         deliveries: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
     if (!row) throw this.notFound();
-    const roles = await this.memberRoles(restaurantId, [row.userId]);
+    const roles = await this.memberRoles(businessId, [row.userId]);
     const adders = await this.adderNames([row]);
     return this.view(row, roles.get(row.userId) ?? null, callerId, adders);
   }
@@ -851,7 +851,7 @@ export class NotificationRecipientService {
    * no number, an email prompt, and a row in their Account › Notifications.
    */
   private async invite(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     email: string,
     actor: RecipientActor,
@@ -862,11 +862,11 @@ export class NotificationRecipientService {
     const { id, businessName } = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
-        restaurantId,
+        businessId,
       );
       const existing = await tx.notificationRecipient.findFirst({
         where: {
-          restaurantId,
+          businessId,
           userId,
           channel: 'whatsapp',
           status: { in: ['invited', 'pending', 'active'] },
@@ -882,7 +882,7 @@ export class NotificationRecipientService {
       }
       const used = await tx.notificationRecipient.count({
         where: {
-          restaurantId,
+          businessId,
           status: { in: ['invited', 'pending', 'active'] },
         },
       });
@@ -895,17 +895,17 @@ export class NotificationRecipientService {
       }
       const row = await tx.notificationRecipient.create({
         data: {
-          restaurantId,
+          businessId,
           userId,
           channel: 'whatsapp',
           status: 'invited',
           createdById: actor.userId,
         },
-        select: { id: true, restaurant: { select: { name: true } } },
+        select: { id: true, business: { select: { name: true } } },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'notifications.recipient_invited',
           resource: 'notification_recipient',
@@ -916,7 +916,7 @@ export class NotificationRecipientService {
           userAgent: actor.userAgent,
         },
       });
-      return { id: row.id, businessName: row.restaurant.name };
+      return { id: row.id, businessName: row.business.name };
     });
     const origin = readWhatsappConfig().dashboardUrl;
     await this.mail
@@ -933,7 +933,7 @@ export class NotificationRecipientService {
           `Summary invite email not sent: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`,
         ),
       );
-    return this.viewById(restaurantId, id, actor.userId);
+    return this.viewById(businessId, id, actor.userId);
   }
 
   /** Account: the member adds (or changes) their own number and gets a code. */
@@ -953,13 +953,13 @@ export class NotificationRecipientService {
           'Your number is already confirmed. Stop it first to change it.',
       });
     }
-    const { tier } = await resolveEntitlement(this.prisma, r.restaurantId);
+    const { tier } = await resolveEntitlement(this.prisma, r.businessId);
     this.assertWhatsappPlan(tier);
     this.assertWhatsappAvailable();
     const membership = await resolveBusinessMembership(
       this.prisma,
       userId,
-      r.restaurantId,
+      r.businessId,
     );
     if (!membership || !canReceiveDailySummary(membership.role)) {
       throw new ForbiddenException({
@@ -981,7 +981,7 @@ export class NotificationRecipientService {
     await this.prisma.$transaction(async (tx) => {
       const clash = await tx.notificationRecipient.findFirst({
         where: {
-          restaurantId: r.restaurantId,
+          businessId: r.businessId,
           channel: 'whatsapp',
           addressHash: hash,
           NOT: { id: r.id },
@@ -997,7 +997,7 @@ export class NotificationRecipientService {
       }
       if (clash) {
         await tx.notificationRecipient.deleteMany({
-          where: { id: clash.id, restaurantId: r.restaurantId },
+          where: { id: clash.id, businessId: r.businessId },
         });
       }
       await tx.notificationRecipient.updateMany({
@@ -1045,10 +1045,10 @@ export class NotificationRecipientService {
   ): Promise<AccountSummarySubscriptionDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: { id: recipientId, userId },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     if (!r) throw this.notFound();
-    await this.verify(r.restaurantId, r.id, code, {
+    await this.verify(r.businessId, r.id, code, {
       userId,
       role: null,
       tier: 'FREE',
@@ -1062,11 +1062,11 @@ export class NotificationRecipientService {
   ): Promise<AccountSummarySubscriptionDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: { id: recipientId, userId },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     if (!r) throw this.notFound();
-    const { tier } = await resolveEntitlement(this.prisma, r.restaurantId);
-    await this.resend(r.restaurantId, r.id, { userId, role: null, tier });
+    const { tier } = await resolveEntitlement(this.prisma, r.businessId);
+    await this.resend(r.businessId, r.id, { userId, role: null, tier });
     return this.mine(userId, r.id);
   }
 

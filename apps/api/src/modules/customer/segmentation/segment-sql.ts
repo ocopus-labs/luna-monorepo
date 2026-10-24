@@ -139,12 +139,12 @@ export function normalizeSegmentRules(
  * audience's `c.status = 'active'`.
  */
 export function segmentMembersSql(
-  restaurantId: string,
+  businessId: string,
   rules: SegmentRules,
   ctx: { timeZone: string; now: Date; extra?: Prisma.Sql },
 ): Prisma.Sql {
   const conds: Prisma.Sql[] = [
-    Prisma.sql`c.restaurant_id = ${restaurantId}`,
+    Prisma.sql`c.restaurant_id = ${businessId}`,
     Prisma.sql`c.merged_into_id IS NULL`,
     Prisma.sql`c.erased_at IS NULL`,
     Prisma.sql`c.status = ${rules.status ?? 'active'}`,
@@ -169,13 +169,13 @@ export function segmentMembersSql(
   }
   const tierJoin = rules.tierId
     ? Prisma.sql`JOIN loyalty_accounts la ON la.customer_id = c.id
-        AND la.restaurant_id = ${restaurantId} AND la.tier_id = ${rules.tierId}`
+        AND la.restaurant_id = ${businessId} AND la.tier_id = ${rules.tierId}`
     : Prisma.empty;
   if (ctx.extra) conds.push(ctx.extra);
   return Prisma.sql`
     SELECT c.id AS customer_id
     FROM customers c
-    LEFT JOIN (${customerNetSpendSql(restaurantId, null)}) a ON a.customer_id = c.id
+    LEFT JOIN (${customerNetSpendSql(businessId, null)}) a ON a.customer_id = c.id
     ${tierJoin}
     WHERE ${Prisma.join(conds, ' AND ')}`;
 }

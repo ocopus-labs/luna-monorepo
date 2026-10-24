@@ -28,7 +28,7 @@ function fakeDb(initial: Record<string, unknown>) {
       await onLock?.();
       return [{ id: 'r-1' }];
     }),
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => {
         await tick();
         return { settings: structuredClone(row.settings) };
@@ -147,8 +147,8 @@ describe('Restaurant.settings writers merge under the row lock', () => {
     const { row, prisma } = fakeDb({});
     // Read-modify-write with no lock, as every writer used to do.
     const naive = async (key: string) => {
-      const { settings } = await prisma.restaurant.findUnique();
-      await prisma.restaurant.update({
+      const { settings } = await prisma.business.findUnique();
+      await prisma.business.update({
         data: { settings: { ...settings, [key]: true } },
       });
     };
@@ -163,7 +163,7 @@ describe('Restaurant.settings writers merge under the row lock', () => {
         order.push('lock');
         return [];
       }),
-      restaurant: {
+      business: {
         findUnique: jest.fn(async () => {
           order.push('read');
           return null;

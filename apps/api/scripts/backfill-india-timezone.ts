@@ -72,7 +72,7 @@ async function main() {
         const done = await prisma.$transaction(async (tx) => {
           const settings = await readSettingsForUpdate(tx, row.id);
           // Re-checked under the lock: someone may have picked a zone since.
-          const current = await tx.restaurant.findUnique({
+          const current = await tx.business.findUnique({
             where: { id: row.id },
             select: { timezone: true },
           });
@@ -81,7 +81,7 @@ async function main() {
             { ...settings, timezone: INDIA_TIME_ZONE },
             ['defaults'],
           );
-          await tx.restaurant.update({
+          await tx.business.update({
             where: { id: row.id },
             data: {
               timezone: INDIA_TIME_ZONE,
@@ -90,7 +90,7 @@ async function main() {
           });
           await tx.auditLog.create({
             data: {
-              restaurantId: row.id,
+              businessId: row.id,
               userId: null,
               action: 'business.timezone_backfilled',
               resource: 'business',

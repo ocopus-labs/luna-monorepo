@@ -50,7 +50,7 @@ function notFound(): NotFoundException {
 /** The order behind a tracking link, as the subscribe/remove routes need it. */
 interface TrackedOrder {
   id: string;
-  restaurantId: string;
+  businessId: string;
   status: string;
   endCustomerId: string | null;
 }
@@ -65,7 +65,7 @@ interface TrackedOrder {
  * order behind the link. The endpoint and keys are sealed with
  * `encryptField`; the hash alone finds a row. Every query names the scope it
  * was proven for: the signed-in account's id, or the order id resolved from
- * the token (with its `restaurantId`).
+ * the token (with its `businessId`).
  */
 @Injectable()
 export class GuestPushService {
@@ -92,7 +92,7 @@ export class GuestPushService {
       where: { trackingToken: token },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         status: true,
         deletedAt: true,
         customerInfo: true,
@@ -102,8 +102,8 @@ export class GuestPushService {
       },
     });
     if (!order || order.deletedAt) throw notFound();
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: { status: true },
     });
     assertBusinessPubliclyUsable(business?.status);
@@ -111,7 +111,7 @@ export class GuestPushService {
     const info = openContact(order.customerInfo) as { endCustomerId?: unknown };
     return {
       id: order.id,
-      restaurantId: order.restaurantId,
+      businessId: order.businessId,
       status: order.status,
       endCustomerId:
         typeof info?.endCustomerId === 'string' ? info.endCustomerId : null,
@@ -145,7 +145,7 @@ export class GuestPushService {
     let scope: {
       endCustomerId: string | null;
       orderId: string | null;
-      restaurantId: string | null;
+      businessId: string | null;
     };
     if (dto.trackingToken) {
       const order = await this.trackedOrder(dto.trackingToken, now);
@@ -160,18 +160,18 @@ export class GuestPushService {
           ? {
               endCustomerId: viewer.endCustomerId,
               orderId: null,
-              restaurantId: null,
+              businessId: null,
             }
           : {
               endCustomerId: null,
               orderId: order.id,
-              restaurantId: order.restaurantId,
+              businessId: order.businessId,
             };
     } else if (viewer.endCustomerId) {
       scope = {
         endCustomerId: viewer.endCustomerId,
         orderId: null,
-        restaurantId: null,
+        businessId: null,
       };
     } else {
       throw new BadRequestException({
@@ -193,7 +193,7 @@ export class GuestPushService {
     const account = !!scope.endCustomerId;
     const owner: Prisma.GuestPushSubscriptionWhereInput = account
       ? { endCustomerId: scope.endCustomerId }
-      : { orderId: scope.orderId, restaurantId: scope.restaurantId };
+      : { orderId: scope.orderId, businessId: scope.businessId };
 
     const row = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.guestPushSubscription.findFirst({
@@ -261,7 +261,7 @@ export class GuestPushService {
         order = null;
       }
       if (order)
-        or.push({ orderId: order.id, restaurantId: order.restaurantId });
+        or.push({ orderId: order.id, businessId: order.businessId });
     }
     if (!or.length) throw notFound();
     const { count } = await this.prisma.guestPushSubscription.deleteMany({

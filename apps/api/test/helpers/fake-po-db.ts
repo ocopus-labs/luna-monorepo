@@ -18,7 +18,7 @@ const D = (v: unknown) => new Prisma.Decimal((v ?? 0) as string);
 
 export interface FakeSupplier {
   id: string;
-  restaurantId: string;
+  businessId: string;
   name: string;
   status?: 'active' | 'inactive';
 }
@@ -37,7 +37,7 @@ export interface FakePoLine {
 
 export interface FakePo {
   id: string;
-  restaurantId: string;
+  businessId: string;
   status: string;
   number?: number;
   orderNumber?: string;
@@ -79,13 +79,13 @@ export function createFakePoDb(seed: {
 
   const addLine = (
     poId: string,
-    restaurantId: string,
+    businessId: string,
     l: Record<string, any>,
     i: number,
   ) => {
     const factor = D(l.factorBase ?? 1);
     lines.push({
-      restaurantId,
+      businessId,
       purchaseOrderId: poId,
       sortOrder: i,
       closedShort: false,
@@ -106,7 +106,7 @@ export function createFakePoDb(seed: {
   for (const p of seed.pos ?? []) {
     const n =
       p.number ??
-      pos.filter((x) => x.restaurantId === p.restaurantId).length + 1;
+      pos.filter((x) => x.businessId === p.businessId).length + 1;
     pos.push({
       supplierId: null,
       source: 'manual',
@@ -127,16 +127,16 @@ export function createFakePoDb(seed: {
       ...p,
       number: n,
     });
-    (p.lines ?? []).forEach((l, i) => addLine(p.id, p.restaurantId, l, i));
+    (p.lines ?? []).forEach((l, i) => addLine(p.id, p.businessId, l, i));
   }
 
-  const itemOf = async (restaurantId: string, id: string) =>
-    c.inventoryItem.findFirst({ where: { id, restaurantId } });
+  const itemOf = async (businessId: string, id: string) =>
+    c.inventoryItem.findFirst({ where: { id, businessId } });
 
-  const supplierOf = (restaurantId: string, id: string | null) =>
+  const supplierOf = (businessId: string, id: string | null) =>
     id
       ? (suppliers.find(
-          (s) => s.id === id && s.restaurantId === restaurantId,
+          (s) => s.id === id && s.businessId === businessId,
         ) ?? null)
       : null;
 
@@ -144,21 +144,21 @@ export function createFakePoDb(seed: {
     const out: Record<string, any> = { ...po };
     if (!include) return out;
     if (include.supplier) {
-      const s = supplierOf(po.restaurantId, po.supplierId);
+      const s = supplierOf(po.businessId, po.supplierId);
       out.supplier = s ? { id: s.id, name: s.name, status: s.status } : null;
     }
     if (include.items) {
       const own = lines
         .filter(
           (l) =>
-            l.purchaseOrderId === po.id && l.restaurantId === po.restaurantId,
+            l.purchaseOrderId === po.id && l.businessId === po.businessId,
         )
         .sort((a, b) => a.sortOrder - b.sortOrder);
       out.items = await Promise.all(
         own.map(async (l) => ({
           ...l,
           ...(include.items.include?.inventoryItem && {
-            inventoryItem: await itemOf(po.restaurantId, l.inventoryItemId),
+            inventoryItem: await itemOf(po.businessId, l.inventoryItemId),
           }),
         })),
       );
@@ -167,7 +167,7 @@ export function createFakePoDb(seed: {
       const own = receipts
         .filter(
           (r) =>
-            r.purchaseOrderId === po.id && r.restaurantId === po.restaurantId,
+            r.purchaseOrderId === po.id && r.businessId === po.businessId,
         )
         .slice()
         .reverse();
@@ -180,7 +180,7 @@ export function createFakePoDb(seed: {
               .map(async (l) => {
                 const line = lines.find((x) => x.id === l.purchaseOrderItemId)!;
                 const item = await itemOf(
-                  po.restaurantId,
+                  po.businessId,
                   line.inventoryItemId,
                 );
                 return {
@@ -246,7 +246,7 @@ export function createFakePoDb(seed: {
         row.idempotencyKey &&
         pos.some(
           (p) =>
-            p.restaurantId === row.restaurantId &&
+            p.businessId === row.businessId &&
             p.idempotencyKey === row.idempotencyKey,
         )
       ) {
@@ -254,7 +254,7 @@ export function createFakePoDb(seed: {
       }
       pos.push(row);
       (items?.create ?? []).forEach((l: any, i: number) =>
-        addLine(row.id, row.restaurantId, l, i),
+        addLine(row.id, row.businessId, l, i),
       );
       return { id: row.id };
     }),
@@ -292,7 +292,7 @@ export function createFakePoDb(seed: {
     }),
     createMany: jest.fn(async ({ data }: any) => {
       data.forEach((l: any, i: number) =>
-        addLine(l.purchaseOrderId, l.restaurantId, l, i),
+        addLine(l.purchaseOrderId, l.businessId, l, i),
       );
       return { count: data.length };
     }),
@@ -307,7 +307,7 @@ export function createFakePoDb(seed: {
         data.idempotencyKey &&
         receipts.some(
           (r) =>
-            r.restaurantId === data.restaurantId &&
+            r.businessId === data.businessId &&
             r.idempotencyKey === data.idempotencyKey,
         )
       ) {
@@ -358,7 +358,7 @@ export function createFakePoDb(seed: {
       const ids = values.slice(1);
       return ids.map((poId) => {
         const mine = receipts.filter(
-          (r) => r.purchaseOrderId === poId && r.restaurantId === rid,
+          (r) => r.purchaseOrderId === poId && r.businessId === rid,
         );
         const value = receiptLines
           .filter((l) => mine.some((r) => r.id === l.receiptId))
@@ -370,12 +370,12 @@ export function createFakePoDb(seed: {
       if (sql.includes('max("number")')) {
         const rid = values[0];
         const max = pos
-          .filter((p) => p.restaurantId === rid)
+          .filter((p) => p.businessId === rid)
           .reduce((m, p) => Math.max(m, Number(p.number) || 0), 0);
         return [{ next: max + 1 }];
       }
       const [id, rid] = values;
-      return pos.some((p) => p.id === id && p.restaurantId === rid)
+      return pos.some((p) => p.id === id && p.businessId === rid)
         ? [{ id }]
         : [];
     }

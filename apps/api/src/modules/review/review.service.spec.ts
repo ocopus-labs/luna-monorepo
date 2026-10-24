@@ -24,7 +24,7 @@ jest.mock('src/lib/billing/guest-feature', () => {
 
 function makePrismaMock() {
   return {
-    restaurant: { findUnique: jest.fn() },
+    business: { findUnique: jest.fn() },
     order: { findFirst: jest.fn() },
     menuItem: { findFirst: jest.fn() },
     menuItemReview: {
@@ -118,8 +118,8 @@ describe('ReviewService', () => {
       expect(prisma.menuItemReview.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            restaurantId_menuItemId_endCustomerId: {
-              restaurantId: RESTAURANT_ID,
+            businessId_menuItemId_endCustomerId: {
+              businessId: RESTAURANT_ID,
               menuItemId: 'item-1',
               endCustomerId: EC_ID,
             },
@@ -197,7 +197,7 @@ describe('ReviewService', () => {
       const args = prisma.menuItemReview.findMany.mock.calls[0][0];
       expect(args.select.endCustomer).toBeUndefined();
       expect(args.where).toMatchObject({
-        restaurantId: RESTAURANT_ID,
+        businessId: RESTAURANT_ID,
         hiddenAt: null,
       });
     });

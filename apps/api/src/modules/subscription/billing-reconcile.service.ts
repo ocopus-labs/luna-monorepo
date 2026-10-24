@@ -52,7 +52,7 @@ export interface DriftFinding {
 
 export interface ReconcileRow {
   id: string;
-  restaurantId: string;
+  businessId: string;
   status: string;
   source: string;
   billingInterval: string;
@@ -219,7 +219,7 @@ export class BillingReconcileService {
       },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         status: true,
         source: true,
         billingInterval: true,
@@ -246,7 +246,7 @@ export class BillingReconcileService {
       {
         row: {
           id: string;
-          restaurantId: string;
+          businessId: string;
           dodoSubscriptionId: string | null;
         };
         findings: DriftFinding[];
@@ -321,7 +321,7 @@ export class BillingReconcileService {
             await tx.billingDrift.create({
               data: {
                 subscriptionId,
-                restaurantId: row.restaurantId,
+                businessId: row.businessId,
                 dodoSubscriptionId: row.dodoSubscriptionId,
                 field: f.field,
                 ours: f.ours,
@@ -361,7 +361,7 @@ export class BillingReconcileService {
   private async compareLedger(
     rows: Array<{
       id: string;
-      restaurantId: string;
+      businessId: string;
       status: string;
       source: string;
       billingInterval: string;
@@ -374,14 +374,14 @@ export class BillingReconcileService {
       {
         row: {
           id: string;
-          restaurantId: string;
+          businessId: string;
           dodoSubscriptionId: string | null;
         };
         findings: DriftFinding[];
       }
     >,
   ): Promise<void> {
-    const ids = [...new Set(rows.map((r) => r.restaurantId))];
+    const ids = [...new Set(rows.map((r) => r.businessId))];
     if (!ids.length) return;
     const latest = await this.prisma.$queryRaw<
       Array<{ restaurant_id: string; mrr_after_paise: number }>
@@ -396,9 +396,9 @@ export class BillingReconcileService {
     // One row per business decides: the live one if any, else the latest.
     const byBusiness = new Map<string, (typeof rows)[number]>();
     for (const r of rows) {
-      const cur = byBusiness.get(r.restaurantId);
+      const cur = byBusiness.get(r.businessId);
       const live = (LIVE_STATUSES as readonly string[]).includes(r.status);
-      if (!cur || live) byBusiness.set(r.restaurantId, r);
+      if (!cur || live) byBusiness.set(r.businessId, r);
     }
     for (const [business, r] of byBusiness) {
       const entry = found.get(r.id);

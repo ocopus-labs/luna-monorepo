@@ -42,12 +42,12 @@ interface StorefrontRequest {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
   /** BusinessAccessGuard: the business's cached access state (tier, grants). */
-  businessUser?: { restaurant?: unknown };
+  businessUser?: { business?: unknown };
 }
 
 /** The plan inputs BusinessAccessGuard cached for this business. */
 const accessOf = (req: StorefrontRequest) =>
-  (req.businessUser?.restaurant ?? null) as GuestFeatureState | null;
+  (req.businessUser?.business ?? null) as GuestFeatureState | null;
 
 /**
  * Settings › Guest pages (guest-customization-plan §6.1): the look, links,

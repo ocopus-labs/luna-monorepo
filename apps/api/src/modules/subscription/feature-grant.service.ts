@@ -41,7 +41,7 @@ export type FeatureGrantView = Pick<
 /**
  * Per-business feature grants (pricing v3 §2.2): what the platform admin
  * (and, in P3, the grandfather job) gives a business on top of its plan.
- * Every query is scoped by `restaurantId`; every write runs under the
+ * Every query is scoped by `businessId`; every write runs under the
  * business's billing lock, writes a tenant audit row and a platform audit
  * row in the same transaction, and drops the business's cached access
  * state after commit (`invalidateBusinessBilling`), so the guard, the
@@ -104,9 +104,9 @@ export class FeatureGrantService {
     }
   }
 
-  private async assertBusiness(restaurantId: string) {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async assertBusiness(businessId: string) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { id: true },
     });
     if (!business) {
@@ -119,12 +119,12 @@ export class FeatureGrantService {
 
   /** Every grant of one business, live first, newest first. */
   async list(
-    restaurantId: string,
+    businessId: string,
     now = new Date(),
   ): Promise<FeatureGrantView[]> {
-    await this.assertBusiness(restaurantId);
+    await this.assertBusiness(businessId);
     const rows = await this.prisma.businessFeatureGrant.findMany({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
@@ -138,7 +138,7 @@ export class FeatureGrantService {
    * source): granting again revives an ended row with the new end date.
    */
   async grant(
-    restaurantId: string,
+    businessId: string,
     input: FeatureGrantInput,
     admin: AdminBillingActor,
     now = new Date(),
@@ -151,21 +151,21 @@ export class FeatureGrantService {
       });
     }
     FeatureGrantService.validate(input, now);
-    await this.assertBusiness(restaurantId);
+    await this.assertBusiness(businessId);
     const source = input.source as FeatureGrantSource;
     const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${restaurantId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${businessId}`}))`;
       const before = await tx.businessFeatureGrant.findUnique({
         where: {
-          restaurantId_slug_source: { restaurantId, slug: input.slug, source },
+          businessId_slug_source: { businessId, slug: input.slug, source },
         },
       });
       const saved = await tx.businessFeatureGrant.upsert({
         where: {
-          restaurantId_slug_source: { restaurantId, slug: input.slug, source },
+          businessId_slug_source: { businessId, slug: input.slug, source },
         },
         create: {
-          restaurantId,
+          businessId,
           slug: input.slug,
           source,
           expiresAt: input.expiresAt,
@@ -188,7 +188,7 @@ export class FeatureGrantService {
       };
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: admin.adminId,
           action: 'billing.feature_grant',
           resource: 'subscription',
@@ -200,8 +200,8 @@ export class FeatureGrantService {
         actorUserId: admin.adminId,
         action: 'admin.billing.feature_grant',
         targetType: 'business',
-        targetId: restaurantId,
-        restaurantId,
+        targetId: businessId,
+        businessId,
         reason,
         before: before
           ? {
@@ -215,7 +215,7 @@ export class FeatureGrantService {
       });
       return saved;
     });
-    await this.subscriptions.invalidateBusiness(restaurantId);
+    await this.subscriptions.invalidateBusiness(businessId);
     return FeatureGrantService.viewOf(row, now);
   }
 
@@ -224,7 +224,7 @@ export class FeatureGrantService {
    * grace window when the plan doesn't grant it (`reopenGraceForGrantsInTx`).
    */
   async revoke(
-    restaurantId: string,
+    businessId: string,
     grantId: string,
     reasonIn: string,
     admin: AdminBillingActor,
@@ -238,10 +238,10 @@ export class FeatureGrantService {
       });
     }
     const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${restaurantId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${businessId}`}))`;
       // Scoped by business: a grant id from another business is a 404.
       const grant = await tx.businessFeatureGrant.findFirst({
-        where: { id: grantId, restaurantId },
+        where: { id: grantId, businessId },
       });
       if (!grant) {
         throw new NotFoundException({
@@ -261,7 +261,7 @@ export class FeatureGrantService {
       });
       const graceOpened = await this.subscriptions.reopenGraceForGrantsInTx(
         tx,
-        restaurantId,
+        businessId,
         now,
       );
       const details = {
@@ -272,7 +272,7 @@ export class FeatureGrantService {
       };
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: admin.adminId,
           action: 'billing.feature_grant_revoke',
           resource: 'subscription',
@@ -284,8 +284,8 @@ export class FeatureGrantService {
         actorUserId: admin.adminId,
         action: 'admin.billing.feature_grant_revoke',
         targetType: 'business',
-        targetId: restaurantId,
-        restaurantId,
+        targetId: businessId,
+        businessId,
         reason,
         before: { expiresAt: grant.expiresAt?.toISOString() ?? null },
         after: details,
@@ -294,7 +294,7 @@ export class FeatureGrantService {
       });
       return ended;
     });
-    await this.subscriptions.invalidateBusiness(restaurantId);
+    await this.subscriptions.invalidateBusiness(businessId);
     return FeatureGrantService.viewOf(row, now);
   }
 }

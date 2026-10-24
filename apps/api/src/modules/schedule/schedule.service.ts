@@ -245,11 +245,11 @@ export class ScheduleService {
    */
   private async assertActiveMember(
     db: Db,
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
   ): Promise<void> {
     const member = await db.businessUser.findFirst({
-      where: { id: businessUserId, restaurantId, status: 'active' },
+      where: { id: businessUserId, businessId, status: 'active' },
       select: { id: true },
     });
     if (!member) {
@@ -262,11 +262,11 @@ export class ScheduleService {
 
   private async assertTemplate(
     db: Db,
-    restaurantId: string,
+    businessId: string,
     templateId: string,
   ): Promise<void> {
     const template = await db.shiftTemplate.findFirst({
-      where: { id: templateId, restaurantId },
+      where: { id: templateId, businessId },
       select: { id: true },
     });
     if (!template) {
@@ -283,17 +283,17 @@ export class ScheduleService {
    */
   private async lockMember(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
   ): Promise<void> {
-    const key = `${restaurantId}:${businessUserId}`;
+    const key = `${businessId}:${businessUserId}`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
   }
 
   // ============ SHIFT TEMPLATE METHODS ============
 
   async createShiftTemplate(
-    restaurantId: string,
+    businessId: string,
     dto: CreateShiftTemplateDto,
     userId: string,
     context?: AuditContext,
@@ -301,7 +301,7 @@ export class ScheduleService {
     assertShiftTimes(dto.startTime, dto.endTime, dto.breakMinutes ?? 0);
     const template = await this.prisma.shiftTemplate.create({
       data: {
-        restaurantId,
+        businessId,
         name: dto.name,
         startTime: dto.startTime,
         endTime: dto.endTime,
@@ -311,7 +311,7 @@ export class ScheduleService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CREATE_SHIFT_TEMPLATE',
       'schedule',
@@ -331,14 +331,14 @@ export class ScheduleService {
   }
 
   async updateShiftTemplate(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateShiftTemplateDto,
     userId: string,
     context?: AuditContext,
   ): Promise<ShiftTemplateDto> {
     const existing = await this.prisma.shiftTemplate.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!existing) {
       throw new NotFoundException(`Shift template with ID ${id} not found`);
@@ -354,18 +354,18 @@ export class ScheduleService {
 
     // Scoped update: `id` alone would let a write land on another tenant's row.
     await this.prisma.shiftTemplate.updateMany({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: next,
     });
     const saved = await this.prisma.shiftTemplate.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!saved) {
       throw new NotFoundException(`Shift template with ID ${id} not found`);
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE_SHIFT_TEMPLATE',
       'schedule',
@@ -391,27 +391,27 @@ export class ScheduleService {
    * otherwise fail for any template that was ever used).
    */
   async deleteShiftTemplate(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     context?: AuditContext,
   ): Promise<{ unlinkedShifts: number }> {
     const existing = await this.prisma.shiftTemplate.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!existing) {
       throw new NotFoundException(`Shift template with ID ${id} not found`);
     }
     const unlinked = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.shift.updateMany({
-        where: { restaurantId, templateId: id },
+        where: { businessId, templateId: id },
         data: { templateId: null },
       });
-      await tx.shiftTemplate.deleteMany({ where: { id, restaurantId } });
+      await tx.shiftTemplate.deleteMany({ where: { id, businessId } });
       return count;
     });
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'DELETE_SHIFT_TEMPLATE',
       'schedule',
@@ -422,9 +422,9 @@ export class ScheduleService {
     return { unlinkedShifts: unlinked };
   }
 
-  async getShiftTemplates(restaurantId: string): Promise<ShiftTemplateDto[]> {
+  async getShiftTemplates(businessId: string): Promise<ShiftTemplateDto[]> {
     const templates = await this.prisma.shiftTemplate.findMany({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { name: 'asc' },
     });
     return templates.map((t) => this.toTemplateDto(t));
@@ -433,7 +433,7 @@ export class ScheduleService {
   // ============ SHIFT METHODS ============
 
   async createShift(
-    restaurantId: string,
+    businessId: string,
     dto: CreateShiftDto,
     userId: string,
     context?: AuditContext,
@@ -443,15 +443,15 @@ export class ScheduleService {
     const breakMinutes = dto.breakMinutes ?? 0;
     assertShiftTimes(dto.startTime, dto.endTime, breakMinutes);
     if (dto.templateId) {
-      await this.assertTemplate(this.prisma, restaurantId, dto.templateId);
+      await this.assertTemplate(this.prisma, businessId, dto.templateId);
     }
 
     const shift = await this.prisma.$transaction(async (tx) => {
-      await this.assertActiveMember(tx, restaurantId, dto.businessUserId);
-      await this.lockMember(tx, restaurantId, dto.businessUserId);
+      await this.assertActiveMember(tx, businessId, dto.businessUserId);
+      await this.lockMember(tx, businessId, dto.businessUserId);
       const conflicts = await this.findConflicts(
         tx,
-        restaurantId,
+        businessId,
         dto.businessUserId,
         shiftDate,
         dto.startTime,
@@ -461,7 +461,7 @@ export class ScheduleService {
 
       return tx.shift.create({
         data: {
-          restaurantId,
+          businessId,
           businessUserId: dto.businessUserId,
           templateId: dto.templateId,
           date: shiftDate,
@@ -477,7 +477,7 @@ export class ScheduleService {
 
     if (opts.audit !== false) {
       await this.auditLogService.create(
-        restaurantId,
+        businessId,
         userId,
         'CREATE_SHIFT',
         'schedule',
@@ -505,7 +505,7 @@ export class ScheduleService {
    * created shifts and, per failed row, its index, code and any clashes.
    */
   async bulkCreateShifts(
-    restaurantId: string,
+    businessId: string,
     shifts: CreateShiftDto[],
     userId: string,
     context?: AuditContext,
@@ -516,7 +516,7 @@ export class ScheduleService {
     for (let i = 0; i < shifts.length; i++) {
       try {
         created.push(
-          await this.createShift(restaurantId, shifts[i], userId, context, {
+          await this.createShift(businessId, shifts[i], userId, context, {
             audit: false,
           }),
         );
@@ -526,7 +526,7 @@ export class ScheduleService {
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'BULK_CREATE_SHIFTS',
       'schedule',
@@ -578,14 +578,14 @@ export class ScheduleService {
 
   /** Partial edit of a scheduled shift (BE-TEAM-23); a cancelled one is final. */
   async updateShift(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateShiftDto,
     userId: string,
     context?: AuditContext,
   ): Promise<ScheduleShiftDto> {
     const existing = await this.prisma.shift.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!existing) throw new NotFoundException(`Shift with ID ${id} not found`);
     if (existing.status === 'cancelled') {
@@ -607,15 +607,15 @@ export class ScheduleService {
     };
     assertShiftTimes(next.startTime, next.endTime, next.breakMinutes);
     if (next.templateId && next.templateId !== existing.templateId) {
-      await this.assertTemplate(this.prisma, restaurantId, next.templateId);
+      await this.assertTemplate(this.prisma, businessId, next.templateId);
     }
 
     const saved = await this.prisma.$transaction(async (tx) => {
-      await this.assertActiveMember(tx, restaurantId, next.businessUserId);
-      await this.lockMember(tx, restaurantId, next.businessUserId);
+      await this.assertActiveMember(tx, businessId, next.businessUserId);
+      await this.lockMember(tx, businessId, next.businessUserId);
       const conflicts = await this.findConflicts(
         tx,
-        restaurantId,
+        businessId,
         next.businessUserId,
         next.date,
         next.startTime,
@@ -624,16 +624,16 @@ export class ScheduleService {
       );
       if (conflicts.length > 0) throw ScheduleService.conflictError(conflicts);
 
-      await tx.shift.updateMany({ where: { id, restaurantId }, data: next });
+      await tx.shift.updateMany({ where: { id, businessId }, data: next });
       return tx.shift.findFirst({
-        where: { id, restaurantId },
+        where: { id, businessId },
         include: SHIFT_INCLUDE,
       });
     });
     if (!saved) throw new NotFoundException(`Shift with ID ${id} not found`);
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE_SHIFT',
       'schedule',
@@ -668,17 +668,17 @@ export class ScheduleService {
    * 409 `SHIFT_NOT_EDITABLE`, so a stale screen learns its state was wrong.
    */
   async cancelShift(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     context?: AuditContext,
   ): Promise<ScheduleShiftDto> {
     const { count } = await this.prisma.shift.updateMany({
-      where: { id, restaurantId, status: { not: 'cancelled' } },
+      where: { id, businessId, status: { not: 'cancelled' } },
       data: { status: 'cancelled' },
     });
     const shift = await this.prisma.shift.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: SHIFT_INCLUDE,
     });
     if (!shift) throw new NotFoundException(`Shift with ID ${id} not found`);
@@ -689,7 +689,7 @@ export class ScheduleService {
       });
     }
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CANCEL_SHIFT',
       'schedule',
@@ -712,14 +712,14 @@ export class ScheduleService {
    * manager's remark about one person isn't read by the whole team.
    */
   async getRoster(
-    restaurantId: string,
+    businessId: string,
     startDate: Date,
     endDate: Date,
     viewer?: { businessUserId?: string; seesAllNotes: boolean },
   ): Promise<RosterEntryDto[]> {
     const shifts = await this.prisma.shift.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: { not: 'cancelled' },
         date: { gte: startDate, lte: endDate },
       },
@@ -755,17 +755,17 @@ export class ScheduleService {
    * another tenant's rota (BE-TEAM-19).
    */
   async detectConflicts(
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
     date: Date,
     startTime: string,
     endTime: string,
     excludeShiftId?: string,
   ): Promise<ShiftConflictDto[]> {
-    await this.assertActiveMember(this.prisma, restaurantId, businessUserId);
+    await this.assertActiveMember(this.prisma, businessId, businessUserId);
     const rows = await this.findConflicts(
       this.prisma,
-      restaurantId,
+      businessId,
       businessUserId,
       date,
       startTime,
@@ -777,7 +777,7 @@ export class ScheduleService {
 
   private async findConflicts(
     db: Db,
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
     date: Date,
     startTime: string,
@@ -799,7 +799,7 @@ export class ScheduleService {
 
     const existingShifts: ShiftRow[] = await db.shift.findMany({
       where: {
-        restaurantId,
+        businessId,
         businessUserId,
         status: { not: 'cancelled' },
         date: { gte: from, lte: to },
@@ -830,7 +830,7 @@ export class ScheduleService {
   // ============ LEAVE REQUEST METHODS ============
 
   async createLeaveRequest(
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
     dto: CreateLeaveRequestDto,
     actorUserId?: string,
@@ -845,11 +845,11 @@ export class ScheduleService {
     // The member id reaches here from the guard (web) or from the caller (MCP
     // `create-leave-request`), so check it belongs to this business: without
     // it a key for business A could file leave against business B's member.
-    await this.assertActiveMember(this.prisma, restaurantId, businessUserId);
+    await this.assertActiveMember(this.prisma, businessId, businessUserId);
 
     const leaveRequest = await this.prisma.leaveRequest.create({
       data: {
-        restaurantId,
+        businessId,
         businessUserId,
         type: dto.type,
         startDate,
@@ -861,7 +861,7 @@ export class ScheduleService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actorUserId ?? leaveRequest.businessUser.user.id,
       'CREATE_LEAVE_REQUEST',
       'schedule',
@@ -881,20 +881,20 @@ export class ScheduleService {
 
   async approveLeaveRequest(
     id: string,
-    restaurantId: string,
+    businessId: string,
     approvedBy: string,
     context?: AuditContext,
   ): Promise<LeaveRequestDto> {
-    return this.decideLeave(id, restaurantId, approvedBy, 'approved', context);
+    return this.decideLeave(id, businessId, approvedBy, 'approved', context);
   }
 
   async rejectLeaveRequest(
     id: string,
-    restaurantId: string,
+    businessId: string,
     approvedBy: string,
     context?: AuditContext,
   ): Promise<LeaveRequestDto> {
-    return this.decideLeave(id, restaurantId, approvedBy, 'rejected', context);
+    return this.decideLeave(id, businessId, approvedBy, 'rejected', context);
   }
 
   /**
@@ -904,13 +904,13 @@ export class ScheduleService {
    */
   private async decideLeave(
     id: string,
-    restaurantId: string,
+    businessId: string,
     deciderUserId: string,
     status: 'approved' | 'rejected',
     context?: AuditContext,
   ): Promise<LeaveRequestDto> {
     const leave = await this.prisma.leaveRequest.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       select: { id: true, businessUser: { select: { userId: true } } },
     });
     if (!leave) {
@@ -924,11 +924,11 @@ export class ScheduleService {
     }
 
     const { count } = await this.prisma.leaveRequest.updateMany({
-      where: { id, restaurantId, status: 'pending' },
+      where: { id, businessId, status: 'pending' },
       data: { status, approvedBy: deciderUserId, approvedAt: new Date() },
     });
     const updated = await this.prisma.leaveRequest.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: { businessUser: { select: MEMBER_SELECT } },
     });
     if (!updated) {
@@ -939,7 +939,7 @@ export class ScheduleService {
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       deciderUserId,
       status === 'approved' ? 'APPROVE_LEAVE_REQUEST' : 'REJECT_LEAVE_REQUEST',
       'schedule',
@@ -964,24 +964,24 @@ export class ScheduleService {
    */
   async cancelLeaveRequest(
     id: string,
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
     actorUserId: string,
     context?: AuditContext,
   ): Promise<LeaveRequestDto> {
     const own = await this.prisma.leaveRequest.findFirst({
-      where: { id, restaurantId, businessUserId },
+      where: { id, businessId, businessUserId },
       select: { id: true },
     });
     if (!own) {
       throw new NotFoundException(`Leave request with ID ${id} not found`);
     }
     const { count } = await this.prisma.leaveRequest.updateMany({
-      where: { id, restaurantId, businessUserId, status: 'pending' },
+      where: { id, businessId, businessUserId, status: 'pending' },
       data: { status: 'cancelled' },
     });
     const updated = await this.prisma.leaveRequest.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: { businessUser: { select: MEMBER_SELECT } },
     });
     if (!updated) {
@@ -990,7 +990,7 @@ export class ScheduleService {
     if (count === 0) throw ScheduleService.leaveNotPending(updated.status);
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'CANCEL_LEAVE_REQUEST',
       'schedule',
@@ -1007,7 +1007,7 @@ export class ScheduleService {
    * before the range but runs into it is not missed (BE-TEAM-25).
    */
   async getLeaveRequests(
-    restaurantId: string,
+    businessId: string,
     options?: {
       businessUserId?: string;
       status?: string;
@@ -1015,7 +1015,7 @@ export class ScheduleService {
       endDate?: Date;
     },
   ): Promise<LeaveRequestDto[]> {
-    const where: Prisma.LeaveRequestWhereInput = { restaurantId };
+    const where: Prisma.LeaveRequestWhereInput = { businessId };
 
     if (options?.businessUserId) where.businessUserId = options.businessUserId;
     if (options?.status) where.status = options.status;
@@ -1033,13 +1033,13 @@ export class ScheduleService {
   // ============ OVERTIME REPORT ============
 
   async getOvertimeReport(
-    restaurantId: string,
+    businessId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<OvertimeReportDto> {
     const overtimeLogs = await this.prisma.overtimeLog.findMany({
       where: {
-        restaurantId,
+        businessId,
         shift: { date: { gte: startDate, lte: endDate } },
       },
       include: {

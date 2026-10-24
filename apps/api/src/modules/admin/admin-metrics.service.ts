@@ -251,7 +251,7 @@ export class AdminMetricsService {
       where: { currency, occurredAt: { lt: before } },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         subscriptionId: true,
         mrrAfterPaise: true,
         occurredAt: true,
@@ -297,7 +297,7 @@ export class AdminMetricsService {
 
   /** P10: active businesses with ≥ 1 invoice (reporting invoice rule) in the 30 days to `t`. */
   async activeBusinesses(t: Date): Promise<number> {
-    const active = await this.prisma.restaurant.findMany({
+    const active = await this.prisma.business.findMany({
       where: { status: 'active' },
       select: { id: true },
     });
@@ -461,15 +461,15 @@ export class AdminMetricsService {
       .filter((b) => !b.startsWith('sub:') && !b.startsWith('event:'));
     // An empty `in` matches nothing, so no special case for "nobody churned".
     const [businesses, lastRows] = await Promise.all([
-      this.prisma.restaurant.findMany({
+      this.prisma.business.findMany({
         where: { id: { in: ids } },
         select: { id: true, name: true },
       }),
       this.prisma.subscription.findMany({
-        where: { restaurantId: { in: ids }, source: GATEWAY_BILLED_WHERE },
+        where: { businessId: { in: ids }, source: GATEWAY_BILLED_WHERE },
         orderBy: { createdAt: 'desc' },
         select: {
-          restaurantId: true,
+          businessId: true,
           plan: { select: { displayName: true } },
         },
       }),
@@ -477,8 +477,8 @@ export class AdminMetricsService {
     const nameOf = new Map(businesses.map((b) => [b.id, b.name]));
     const planOf = new Map<string, string>();
     for (const r of lastRows)
-      if (!planOf.has(r.restaurantId))
-        planOf.set(r.restaurantId, r.plan.displayName);
+      if (!planOf.has(r.businessId))
+        planOf.set(r.businessId, r.plan.displayName);
     const endPaying = mrrAt(replayed, end);
     return {
       asOf: now,
@@ -520,12 +520,12 @@ export class AdminMetricsService {
   ): Promise<TrialConversion> {
     const trials = await this.prisma.subscription.findMany({
       where: { source: 'trial', trialEnd: { gte: range.start, lt: range.end } },
-      select: { restaurantId: true, trialStart: true, trialEnd: true },
+      select: { businessId: true, trialStart: true, trialEnd: true },
     });
     const replayed = await this.ledger(new Date(now.getTime() + 1));
     return trialConversion(
       trials.map((t) => ({
-        restaurantId: t.restaurantId,
+        businessId: t.businessId,
         trialStart: t.trialStart,
         trialEnd: t.trialEnd ?? range.start,
       })),
@@ -667,7 +667,7 @@ export class AdminMetricsService {
    * call per chunk, keyed by business.
    */
   async businessSales(from: string, to: string): Promise<BusinessSales[]> {
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       select: {
         id: true,
         name: true,
@@ -710,7 +710,7 @@ export class AdminMetricsService {
 
   /** Tenant net sales per business day per currency (each business's own day). */
   async salesSeries(from: string, to: string): Promise<TenantSalesSeriesDto[]> {
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       select: { id: true, currency: true, timezone: true },
     });
     const groups = new Map<string, string[]>();
@@ -797,10 +797,10 @@ export class AdminMetricsService {
       this.prisma.user.count({
         where: { createdAt: { gte: p.start, lt: p.end } },
       }),
-      this.prisma.restaurant.count({
+      this.prisma.business.count({
         where: { createdAt: { gte: r.start, lt: r.end } },
       }),
-      this.prisma.restaurant.count({
+      this.prisma.business.count({
         where: { createdAt: { gte: p.start, lt: p.end } },
       }),
     ]);
@@ -845,7 +845,7 @@ export class AdminMetricsService {
         this.prisma.user.count({
           where: { createdAt: { gte: day.start, lt: day.end } },
         }),
-        this.prisma.restaurant.count({
+        this.prisma.business.count({
           where: { createdAt: { gte: day.start, lt: day.end } },
         }),
         this.prisma.webhookEvent.groupBy({
@@ -967,7 +967,7 @@ export class AdminMetricsService {
                 OR: [
                   { dodoSubscriptionId: search },
                   {
-                    restaurantId: {
+                    businessId: {
                       in: await this.businessIdsNamed(search),
                     },
                   },
@@ -1003,13 +1003,13 @@ export class AdminMetricsService {
     ]);
     const ids = [
       ...new Set(
-        rows.map((r) => r.restaurantId).filter((x): x is string => !!x),
+        rows.map((r) => r.businessId).filter((x): x is string => !!x),
       ),
     ];
     const names = ids.length
       ? new Map(
           (
-            await this.prisma.restaurant.findMany({
+            await this.prisma.business.findMany({
               where: { id: { in: ids } },
               select: { id: true, name: true },
             })
@@ -1020,9 +1020,9 @@ export class AdminMetricsService {
       data: rows.map((r): BillingDriftRowDto => ({
         id: r.id,
         subscriptionId: r.subscriptionId,
-        businessId: r.restaurantId,
-        businessName: r.restaurantId
-          ? (names.get(r.restaurantId) ?? null)
+        businessId: r.businessId,
+        businessName: r.businessId
+          ? (names.get(r.businessId) ?? null)
           : null,
         dodoSubscriptionId: r.dodoSubscriptionId,
         field: r.field,
@@ -1045,7 +1045,7 @@ export class AdminMetricsService {
 
   /** Businesses whose name contains `text` (drift rows carry only the id). */
   private async businessIdsNamed(text: string): Promise<string[]> {
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: { name: { contains: text, mode: 'insensitive' } },
       select: { id: true },
       take: 200,
@@ -1104,7 +1104,7 @@ export class AdminMetricsService {
         action: 'admin.billing.drift_acknowledged',
         targetType: 'billing_drift',
         targetId: id,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         reason: trimmed,
         before: { field: row.field, ours: row.ours, theirs: row.theirs },
         after: { resolution: 'acknowledged' },
@@ -1116,7 +1116,7 @@ export class AdminMetricsService {
     return {
       id: updated.id,
       subscriptionId: updated.subscriptionId,
-      businessId: updated.restaurantId,
+      businessId: updated.businessId,
       businessName: null,
       dodoSubscriptionId: updated.dodoSubscriptionId,
       field: updated.field,

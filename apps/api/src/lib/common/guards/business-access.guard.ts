@@ -113,7 +113,7 @@ export class BusinessAccessGuard implements CanActivate {
     // whoever is signed in on it (TAURI-03). Personal devices and browsers
     // carry no device, so nothing changes for them.
     const device = requestDevice(request);
-    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+    if (device?.kind === 'shared' && device.businessId !== businessId) {
       throw new ForbiddenException({
         code: 'DEVICE_BUSINESS_MISMATCH',
         message: 'This device only reaches the business it was paired to.',
@@ -159,7 +159,7 @@ export class BusinessAccessGuard implements CanActivate {
    * Attach the business's dynamic-feature state to request.businessUser so the
    * global FeatureAccessGuard (which runs after this guard) can enforce
    * @RequireBusinessFeature. Without this, that guard short-circuits to "allow"
-   * because businessUser.restaurant is undefined.
+   * because businessUser.business is undefined.
    *
    * Feature state is cached under its own per-business key (not the per-user
    * role cache) so toggling a feature invalidates only this and propagates
@@ -181,7 +181,7 @@ export class BusinessAccessGuard implements CanActivate {
 
     // Always overwrite so a feature toggle (which busts biz-features) is
     // reflected even when the per-user role object came from the 5-min cache.
-    request.businessUser.restaurant = features;
+    request.businessUser.business = features;
   }
 
   /**
@@ -198,7 +198,7 @@ export class BusinessAccessGuard implements CanActivate {
     context: ExecutionContext,
     request: { businessUser?: RequestBusinessUser },
   ): void {
-    const state = request.businessUser?.restaurant as
+    const state = request.businessUser?.business as
       BusinessAccessState | undefined;
     const status = state?.status;
     if (!isBusinessBlocked(status)) return;

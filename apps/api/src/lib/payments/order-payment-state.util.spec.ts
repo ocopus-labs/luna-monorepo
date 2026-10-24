@@ -149,7 +149,7 @@ describe('recomputeOrderPaymentState (writer)', () => {
       orders: [
         {
           id: 'o-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           paymentStatus: 'paid',
           balanceDue: 0,
           pricing: { total: 100 },
@@ -158,7 +158,7 @@ describe('recomputeOrderPaymentState (writer)', () => {
       payments: [
         {
           id: 'p-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -166,7 +166,7 @@ describe('recomputeOrderPaymentState (writer)', () => {
         // Another tenant's row on the same order id must not count.
         {
           id: 'p-x',
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           orderId: 'o-1',
           amount: 500,
           status: 'completed',
@@ -176,7 +176,7 @@ describe('recomputeOrderPaymentState (writer)', () => {
 
     const state = await recomputeOrderPaymentState(db.client, {
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       pricing: { total: 160 },
     });
 
@@ -215,7 +215,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
       orders: [
         {
           id: 'o-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           paymentStatus: 'partial',
           balanceDue: 60,
           invoicedAt: null,
@@ -225,7 +225,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
       payments: [
         {
           id: 'p-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -235,7 +235,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
     // An item is cancelled: the order total drops to what is already paid.
     await recomputeOrderPaymentState(db.client, {
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       pricing: { total: 100 },
       invoicedAt: null,
     });
@@ -249,7 +249,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
       orders: [
         {
           id: 'o-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           paymentStatus: 'partial',
           balanceDue: 60,
           invoicedAt: null,
@@ -257,7 +257,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
         },
         {
           id: 'o-2',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           paymentStatus: 'partial',
           balanceDue: 60,
           invoicedAt: stamped,
@@ -266,7 +266,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
       ],
       payments: ['o-1', 'o-2'].map((orderId) => ({
         id: `p-${orderId}`,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId,
         amount: 100,
         status: 'completed',
@@ -275,7 +275,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
     for (const id of ['o-1', 'o-2']) {
       await recomputeOrderPaymentState(db.client, {
         id,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         pricing: { total: 100 },
       });
     }
@@ -286,7 +286,7 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
 });
 
 describe('recomputeOrderPaymentState marks the rollup (BE-ANA-10)', () => {
-  const order = { id: 'o-1', restaurantId: 'r-1', pricing: { total: 100 } };
+  const order = { id: 'o-1', businessId: 'r-1', pricing: { total: 100 } };
   const tx = (exec: jest.Mock) => ({
     payment: { findMany: jest.fn().mockResolvedValue([]) },
     order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },

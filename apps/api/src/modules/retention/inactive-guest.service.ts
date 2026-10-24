@@ -43,9 +43,9 @@ export class InactiveGuestService {
   ) {}
 
   /** Live customers of one business with no activity since `cut`. */
-  private dueSql(restaurantId: string, cut: Date): Prisma.Sql {
+  private dueSql(businessId: string, cut: Date): Prisma.Sql {
     const t = utcTimestamp(cut);
-    return Prisma.sql`c."restaurant_id" = ${restaurantId}
+    return Prisma.sql`c."restaurant_id" = ${businessId}
       AND c."status" IN ('active', 'inactive') AND c."erased_at" IS NULL
       AND c."created_at" < ${t} AND c."updated_at" < ${t}
       AND NOT EXISTS (SELECT 1 FROM "orders" o WHERE o."restaurant_id" = c."restaurant_id"
@@ -58,14 +58,14 @@ export class InactiveGuestService {
                       AND a."customer_id" = c."id" AND a."created_at" >= ${t})`;
   }
 
-  async countDue(restaurantId: string, cut: Date): Promise<number> {
+  async countDue(businessId: string, cut: Date): Promise<number> {
     const rows = await this.prisma.$queryRaw<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM "customers" c WHERE ${this.dueSql(restaurantId, cut)}`;
+      SELECT count(*)::int AS n FROM "customers" c WHERE ${this.dueSql(businessId, cut)}`;
     return Number(rows[0]?.n ?? 0);
   }
 
   async sweep(now: Date, opts: SweepOptions): Promise<SweepResult> {
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: {
         status: 'active',
         OR: [
@@ -104,7 +104,7 @@ export class InactiveGuestService {
       const notice = b.guestEraseNoticeAt;
       if (!years) {
         if (notice && !opts.dryRun) {
-          await this.prisma.restaurant.update({
+          await this.prisma.business.update({
             where: { id: b.id },
             data: { guestEraseNoticeAt: null },
           });
@@ -124,7 +124,7 @@ export class InactiveGuestService {
         due += n;
         if (n === 0) {
           if (notice && !opts.dryRun) {
-            await this.prisma.restaurant.update({
+            await this.prisma.business.update({
               where: { id: b.id },
               data: { guestEraseNoticeAt: null },
             });
@@ -136,7 +136,7 @@ export class InactiveGuestService {
         // is set only after the email is accepted (or suppressed by
         // MAIL_DELIVERY=off in a test environment).
         if (await this.notifyOwner(b, n, years, now)) {
-          await this.prisma.restaurant.update({
+          await this.prisma.business.update({
             where: { id: b.id },
             data: { guestEraseNoticeAt: now },
           });
@@ -168,7 +168,7 @@ export class InactiveGuestService {
           (tx) =>
             eraseGuestsForRetention(
               tx,
-              { restaurantId: b.id, customerIds: ids.map((r) => r.id) },
+              { businessId: b.id, customerIds: ids.map((r) => r.id) },
               now,
             ),
           { timeout: 60_000 },
@@ -176,7 +176,7 @@ export class InactiveGuestService {
         erased += summary.customers;
         await this.prisma.auditLog.create({
           data: {
-            restaurantId: b.id,
+            businessId: b.id,
             userId: null,
             action: 'customer.retention_erase',
             resource: 'customer',
@@ -191,7 +191,7 @@ export class InactiveGuestService {
       affected += erased;
       // Done (or capped: the next run continues under the same notice).
       if (!capped) {
-        await this.prisma.restaurant.update({
+        await this.prisma.business.update({
           where: { id: b.id },
           data: { guestEraseNoticeAt: null },
         });

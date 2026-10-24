@@ -90,7 +90,7 @@ const makeService = (seed?: Parameters<typeof makeDb>[0]) => {
 
 const booking = (overrides: Row = {}): Row => ({
   id: 'res-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   tableId: null,
   customerName: 'Jane Diner',
   partySize: 4,
@@ -103,7 +103,7 @@ const booking = (overrides: Row = {}): Row => ({
 
 const tableRow = (overrides: Row = {}): Row => ({
   id: 't-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'available',
   currentSession: null,
   ...overrides,
@@ -334,13 +334,13 @@ describe('ReservationService — status moves', () => {
       ...prisma.reservation.findFirst.mock.calls,
       ...prisma.table.findFirst.mock.calls,
     ]) {
-      expect(arg.where.restaurantId).toBe('r-1');
+      expect(arg.where.businessId).toBe('r-1');
     }
   });
 
   it("another business's reservation is not found", async () => {
     const { service } = makeService({
-      reservations: [booking({ restaurantId: 'r-2' })],
+      reservations: [booking({ businessId: 'r-2' })],
     });
     await expect(service.confirm('r-1', 'res-1', 'u-1')).rejects.toThrow(
       'not found',
@@ -509,7 +509,7 @@ describe('ReservationService — list (BE-TBL-02)', () => {
 
   it('defaults to ascending date then time, scoped to the business', async () => {
     const { args, result } = await list({});
-    expect(args.where).toEqual({ restaurantId: 'r-1' });
+    expect(args.where).toEqual({ businessId: 'r-1' });
     expect(args.orderBy).toEqual([
       { reservationDate: 'asc' },
       { reservationTime: 'asc' },

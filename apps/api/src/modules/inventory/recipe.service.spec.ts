@@ -33,7 +33,7 @@ function setup(avg = '0.38') {
   const ingredients = [
     {
       id: 'paneer',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Paneer',
       baseUnit: 'g',
       isActive: true,
@@ -46,7 +46,7 @@ function setup(avg = '0.38') {
         ingredients.filter(
           (i) =>
             where.id.in.includes(i.id) &&
-            i.restaurantId === where.restaurantId &&
+            i.businessId === where.businessId &&
             i.isActive,
         ),
       ),
@@ -102,7 +102,7 @@ function setup(avg = '0.38') {
     menuItem: {
       findFirst: jest.fn().mockResolvedValue({ categories: menuBlob }),
     },
-    restaurant: {
+    business: {
       findUnique: jest
         .fn()
         .mockResolvedValue({ enabledFeatures: ['inventory'], settings: {} }),
@@ -134,7 +134,7 @@ describe('RecipeService.saveItemRecipe (BE-INV-03, BE-INV-04)', () => {
       MGR,
     );
     expect(t.written.lines[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       qty: '120.000',
       unit: 'g',
       qtyBase: '120.000',

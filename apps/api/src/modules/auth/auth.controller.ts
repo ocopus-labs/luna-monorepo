@@ -257,12 +257,12 @@ export class AuthController {
   @ApiOkResponse({ type: AssistantConsentWithdrawResponseDto })
   async withdrawAssistantConsent(
     @Session() session: UserSession,
-    @Param('restaurantId') restaurantId: string,
+    @Param('restaurantId') businessId: string,
     @Req() req: any,
   ): Promise<AssistantConsentWithdrawResponseDto> {
     return this.consentService.withdrawAssistantConsent(
       session.user.id,
-      restaurantId,
+      businessId,
       { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
     );
   }

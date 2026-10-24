@@ -340,7 +340,7 @@ export class AdminService {
       action: `admin.read.${thing}`,
       targetType: 'business',
       targetId: businessId,
-      restaurantId: businessId,
+      businessId,
     });
   }
 
@@ -370,7 +370,7 @@ export class AdminService {
   ): Promise<OffsetResult<any>> {
     const p = offsetPage(q.page, q.limit);
     const asOf = snapshotAt(q.asOf);
-    const where: Prisma.RestaurantWhereInput = {
+    const where: Prisma.BusinessWhereInput = {
       AND: [this.businessWhere(q), { createdAt: { lte: asOf } }],
     };
     const orderBy = sortOrderBy(
@@ -378,10 +378,10 @@ export class AdminService {
       q.sortOrder,
       BUSINESS_SORT,
       'createdAt',
-    ) as Prisma.RestaurantOrderByWithRelationInput[];
+    ) as Prisma.BusinessOrderByWithRelationInput[];
 
     const [data, total] = await Promise.all([
-      this.prisma.restaurant.findMany({
+      this.prisma.business.findMany({
         where,
         skip: p.skip,
         take: p.limit,
@@ -399,7 +399,7 @@ export class AdminService {
           },
         },
       }),
-      this.prisma.restaurant.count({ where }),
+      this.prisma.business.count({ where }),
     ]);
 
     const plans = await this.livePlansFor(data.map((b) => b.id));
@@ -426,8 +426,8 @@ export class AdminService {
    */
   private businessWhere(
     filters: BusinessListFilters,
-  ): Prisma.RestaurantWhereInput {
-    const where: Prisma.RestaurantWhereInput = {};
+  ): Prisma.BusinessWhereInput {
+    const where: Prisma.BusinessWhereInput = {};
     if (filters.status) where.status = filters.status;
     if (filters.type) where.type = filters.type;
     const created = istDateRange(filters.from, filters.to);
@@ -459,7 +459,7 @@ export class AdminService {
    * `admin.read.business` platform audit row per call (§8).
    */
   async getBusinessDetails(id: string, ctx: AdminContext): Promise<any> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id },
       select: {
         id: true,
@@ -515,7 +515,7 @@ export class AdminService {
 
     const [recentOrders, revenue] = await Promise.all([
       this.prisma.order.findMany({
-        where: { restaurantId: id },
+        where: { businessId: id },
         orderBy: { createdAt: 'desc' },
         take: 10,
         select: {
@@ -530,7 +530,7 @@ export class AdminService {
       // Completed payments, per currency (never one sum across currencies).
       this.prisma.payment.groupBy({
         by: ['currency'],
-        where: { restaurantId: id, status: 'completed', deletedAt: null },
+        where: { businessId: id, status: 'completed', deletedAt: null },
         _sum: { amount: true },
       }),
     ]);
@@ -539,7 +539,7 @@ export class AdminService {
       action: 'admin.read.business',
       targetType: 'business',
       targetId: id,
-      restaurantId: id,
+      businessId: id,
     });
 
     const live = business.subscriptions.find((s) =>
@@ -587,7 +587,7 @@ export class AdminService {
       // FOR UPDATE: the offboarding erase holds this row lock, so a restore
       // can't land on top of it.
       await tx.$queryRaw`SELECT "id" FROM "restaurants" WHERE "id" = ${id} FOR UPDATE`;
-      const previous = await tx.restaurant.findUnique({
+      const previous = await tx.business.findUnique({
         where: { id },
         select: { status: true, piiErasedAt: true, closingPurgeAfter: true },
       });
@@ -613,7 +613,7 @@ export class AdminService {
               closingSource: null,
               closingPurgeAfter: null,
             };
-      const business = await tx.restaurant.update({
+      const business = await tx.business.update({
         where: { id },
         data: { status, ...closing },
       });
@@ -624,7 +624,7 @@ export class AdminService {
           action: 'business.status_update',
           resource: 'business',
           resourceId: id,
-          restaurantId: id,
+          businessId: id,
           details: { status, previousStatus: previous.status },
           ipAddress: ctx.ipAddress || null,
           userAgent: ctx.userAgent || null,
@@ -634,7 +634,7 @@ export class AdminService {
         action: 'admin.business.status_update',
         targetType: 'business',
         targetId: id,
-        restaurantId: id,
+        businessId: id,
         reason: reason ?? null,
         before: { status: previous.status },
         after: { status },
@@ -662,7 +662,7 @@ export class AdminService {
     ctx: AdminContext,
   ): Promise<any> {
     const business = await this.prisma.$transaction(async (tx) => {
-      const current = await tx.restaurant.findUnique({
+      const current = await tx.business.findUnique({
         where: { id },
         select: { address: true, contact: true },
       });
@@ -671,7 +671,7 @@ export class AdminService {
         v && typeof v === 'object' && !Array.isArray(v)
           ? (v as Record<string, unknown>)
           : {};
-      const data: Prisma.RestaurantUpdateInput = {};
+      const data: Prisma.BusinessUpdateInput = {};
       if (dto.name !== undefined) data.name = dto.name;
       if (dto.description !== undefined) data.description = dto.description;
       if (dto.address !== undefined) {
@@ -690,10 +690,10 @@ export class AdminService {
       if (fields.length === 0) {
         throw new BadRequestException('No fields to update');
       }
-      const updated = await tx.restaurant.update({ where: { id }, data });
+      const updated = await tx.business.update({ where: { id }, data });
       await tx.auditLog.create({
         data: {
-          restaurantId: id,
+          businessId: id,
           userId: ctx.adminId,
           action: 'admin.update_business',
           resource: 'business',
@@ -707,7 +707,7 @@ export class AdminService {
         action: 'admin.business.update',
         targetType: 'business',
         targetId: id,
-        restaurantId: id,
+        businessId: id,
         after: { updatedFields: fields },
       });
       return updated;
@@ -719,7 +719,7 @@ export class AdminService {
   }
 
   async adminDeleteBusiness(id: string, ctx: AdminContext): Promise<void> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id },
       select: { status: true, closingPurgeAfter: true },
     });
@@ -731,7 +731,7 @@ export class AdminService {
     await this.prisma.$transaction(async (tx) => {
       // Compliance PR-3: an admin closure starts the same closing period as
       // an owner's (exports open), but only an admin can cancel it.
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id },
         data: {
           status: 'deleted',
@@ -742,7 +742,7 @@ export class AdminService {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: id,
+          businessId: id,
           userId: ctx.adminId,
           action: 'admin.delete_business',
           resource: 'business',
@@ -756,7 +756,7 @@ export class AdminService {
         action: 'admin.business.delete',
         targetType: 'business',
         targetId: id,
-        restaurantId: id,
+        businessId: id,
         before: { status: business.status },
         after: { status: 'deleted' },
       });
@@ -878,7 +878,7 @@ export class AdminService {
           select: {
             role: true,
             status: true,
-            restaurant: {
+            business: {
               select: {
                 id: true,
                 name: true,
@@ -937,6 +937,11 @@ export class AdminService {
       sessions: undefined,
       authMethods: user.accounts.map((a) => a.providerId),
       lastLogin: user.sessions[0]?.createdAt || null,
+      // wire name `restaurant` until FND-2 (AdminUserMembershipDto)
+      businessUsers: user.businessUsers.map(({ business, ...m }) => ({
+        ...m,
+        restaurant: business,
+      })),
       ownedRestaurants: user.ownedRestaurants.map((b) => ({
         ...b,
         billing: plans.get(b.id) ?? {
@@ -1137,7 +1142,7 @@ export class AdminService {
           user: {
             select: { id: true, name: true, email: true },
           },
-          restaurant: {
+          business: {
             select: { id: true, name: true, slug: true },
           },
         },
@@ -1146,7 +1151,12 @@ export class AdminService {
     ]);
 
     return {
-      data,
+      // wire names `restaurantId` / `restaurant` until FND-2
+      data: data.map(({ business, ...log }) => ({
+        ...log,
+        restaurantId: log.businessId,
+        restaurant: business,
+      })),
       total,
       page,
       limit: safeLimit,
@@ -1157,7 +1167,7 @@ export class AdminService {
   // ==================== SUBSCRIPTIONS (pa06/pa07, read-only) ====================
 
   static readonly SUBSCRIPTION_ROW_INCLUDE = {
-    restaurant: { select: { id: true, name: true, type: true } },
+    business: { select: { id: true, name: true, type: true } },
     billingUser: { select: { id: true, email: true } },
     plan: { select: { id: true, slug: true, displayName: true } },
   } as const;
@@ -1169,9 +1179,9 @@ export class AdminService {
   ) {
     return {
       id: sub.id,
-      businessId: sub.restaurantId,
-      businessName: sub.restaurant?.name ?? null,
-      businessType: sub.restaurant?.type ?? null,
+      businessId: sub.businessId,
+      businessName: sub.business?.name ?? null,
+      businessType: sub.business?.type ?? null,
       payerId: sub.billingUserId,
       payerEmailMasked: sub.billingUser?.email
         ? maskEmail(sub.billingUser.email)
@@ -1248,13 +1258,13 @@ export class AdminService {
       status: filters.status ? filters.status : { in: [...LIVE_STATUSES] },
       ...(filters.planId ? { planId: filters.planId } : {}),
       ...(filters.source ? { source: filters.source } : {}),
-      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
+      ...(filters.businessId ? { businessId: filters.businessId } : {}),
       ...(created ? { createdAt: created } : {}),
       ...(search
         ? {
             OR: [
               {
-                restaurant: {
+                business: {
                   name: { contains: search, mode: 'insensitive' },
                 },
               },
@@ -1266,7 +1276,7 @@ export class AdminService {
               ...(LOOKS_LIKE_ID.test(search)
                 ? [
                     { id: search },
-                    { restaurantId: search },
+                    { businessId: search },
                     { dodoSubscriptionId: search },
                   ]
                 : []),
@@ -1329,10 +1339,10 @@ export class AdminService {
           NOT: { action: { startsWith: 'admin.read.' } },
           OR: [
             { targetType: 'subscription', targetId: id },
-            ...(sub.restaurantId
+            ...(sub.businessId
               ? [
                   {
-                    restaurantId: sub.restaurantId,
+                    businessId: sub.businessId,
                     action: { startsWith: 'admin.' },
                     NOT: { action: { startsWith: 'admin.read.' } },
                   },
@@ -1398,7 +1408,7 @@ export class AdminService {
       action: 'admin.read.subscription',
       targetType: 'subscription',
       targetId: id,
-      restaurantId: sub.restaurantId,
+      businessId: sub.businessId,
     });
 
     return {
@@ -1435,7 +1445,7 @@ export class AdminService {
         user: {
           select: { id: true, name: true, email: true, image: true },
         },
-        restaurant: {
+        business: {
           select: { id: true, name: true },
         },
       },
@@ -1450,7 +1460,7 @@ export class AdminService {
       userName: log.user?.name || log.user?.email || 'System',
       userEmail: log.user?.email || null,
       userImage: log.user?.image || null,
-      businessName: log.restaurant?.name || null,
+      businessName: log.business?.name || null,
       timestamp: log.createdAt,
       details: log.details,
     }));
@@ -1458,7 +1468,7 @@ export class AdminService {
 
   private formatActivityDescription(log: any): string {
     const userName = log.user?.name || log.user?.email || 'System';
-    const businessName = log.restaurant?.name || '';
+    const businessName = log.business?.name || '';
 
     const descriptions: Record<string, (d: any) => string> = {
       'business.create': (d) =>
@@ -1529,7 +1539,7 @@ export class AdminService {
         {
           ...(q.provider ? { provider: q.provider } : {}),
           ...(q.status ? { status: q.status } : {}),
-          ...(q.businessId ? { restaurantId: q.businessId } : {}),
+          ...(q.businessId ? { businessId: q.businessId } : {}),
           ...(q.eventType
             ? { eventType: { contains: q.eventType, mode: 'insensitive' } }
             : {}),
@@ -1569,7 +1579,7 @@ export class AdminService {
           attempts: true,
           processedAt: true,
           errorMessage: true,
-          restaurantId: true,
+          businessId: true,
           dodoSubscriptionId: true,
           nextAttemptAt: true,
           createdAt: true,
@@ -1581,14 +1591,14 @@ export class AdminService {
         where: { status: { in: ['needs_attention', 'failed'] } },
       }),
     ]);
-    const names = await this.businessNames(rows.map((r) => r.restaurantId));
+    const names = await this.businessNames(rows.map((r) => r.businessId));
 
     return {
       ...offsetResult(
         rows.map((r) => ({
           ...r,
-          businessName: r.restaurantId
-            ? (names.get(r.restaurantId) ?? null)
+          businessName: r.businessId
+            ? (names.get(r.businessId) ?? null)
             : null,
         })),
         total,
@@ -1602,7 +1612,7 @@ export class AdminService {
   private async businessNames(ids: Array<string | null>) {
     const unique = [...new Set(ids.filter(Boolean))] as string[];
     if (unique.length === 0) return new Map<string, string>();
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: { id: { in: unique } },
       select: { id: true, name: true },
     });
@@ -1638,18 +1648,18 @@ export class AdminService {
               id: true,
               status: true,
               source: true,
-              restaurantId: true,
+              businessId: true,
               plan: { select: { slug: true, displayName: true } },
             },
           })
         : Promise.resolve(null),
-      this.businessNames([event.restaurantId]),
+      this.businessNames([event.businessId]),
     ]);
     return {
       ...event,
       payload: redactWebhookPayload(event.payload),
-      businessName: event.restaurantId
-        ? (names.get(event.restaurantId) ?? null)
+      businessName: event.businessId
+        ? (names.get(event.businessId) ?? null)
         : null,
       subscription,
     };
@@ -1664,7 +1674,7 @@ export class AdminService {
   async retryWebhookEvent(id: string, ctx: AdminContext): Promise<any> {
     const event = await this.prisma.webhookEvent.findUnique({
       where: { id },
-      select: { id: true, status: true, eventType: true, restaurantId: true },
+      select: { id: true, status: true, eventType: true, businessId: true },
     });
 
     if (!event) {
@@ -1685,7 +1695,7 @@ export class AdminService {
       action: 'admin.webhook.retry',
       targetType: 'webhook_event',
       targetId: id,
-      restaurantId: event.restaurantId,
+      businessId: event.businessId,
       before: { status: event.status, eventType: event.eventType },
     });
 
@@ -1881,18 +1891,18 @@ export class AdminService {
     for (const businessId of dto.ids) {
       try {
         await this.prisma.$transaction(async (tx) => {
-          const previous = await tx.restaurant.findUnique({
+          const previous = await tx.business.findUnique({
             where: { id: businessId },
             select: { status: true },
           });
           if (!previous) throw new NotFoundException('Business not found');
-          await tx.restaurant.update({
+          await tx.business.update({
             where: { id: businessId },
             data: { status },
           });
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId: ctx.adminId,
               action: `admin.bulk_${dto.action}_business`,
               resource: 'business',
@@ -1906,7 +1916,7 @@ export class AdminService {
             action: `admin.business.bulk_${dto.action}`,
             targetType: 'business',
             targetId: businessId,
-            restaurantId: businessId,
+            businessId,
             before: { status: previous.status },
             after: { status },
           });
@@ -2627,7 +2637,7 @@ export class AdminService {
       // Re-checked inside the transaction: a checkout or business created
       // since the check above must still block the delete.
       const [owns, pays] = await Promise.all([
-        tx.restaurant.count({ where: { ownerId: userId } }),
+        tx.business.count({ where: { ownerId: userId } }),
         tx.subscription.count({
           where: {
             billingUserId: userId,
@@ -2718,7 +2728,7 @@ export class AdminService {
     ctx: AdminContext,
     reason: string,
   ): Promise<any> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { id: true, ownerId: true },
     });
@@ -2757,7 +2767,7 @@ export class AdminService {
     // end before anything moves. If Dodo refuses, nothing is transferred, so
     // the old owner is never left paying for a business they don't own.
     const live = await this.prisma.subscription.findFirst({
-      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
       select: {
         id: true,
         source: true,
@@ -2806,7 +2816,7 @@ export class AdminService {
         });
       }
       // Update business owner
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { ownerId: newOwnerId },
       });
@@ -2814,11 +2824,11 @@ export class AdminService {
       // Ensure new owner has a BusinessUser record with owner role
       await tx.businessUser.upsert({
         where: {
-          restaurantId_userId: { userId: newOwnerId, restaurantId: businessId },
+          businessId_userId: { userId: newOwnerId, businessId },
         },
         create: {
           userId: newOwnerId,
-          restaurantId: businessId,
+          businessId,
           role: 'restaurant_owner',
           status: 'active',
           permissions: [],
@@ -2835,7 +2845,7 @@ export class AdminService {
       // Downgrade previous owner to manager (keep access, remove ownership)
       if (previousOwnerId && previousOwnerId !== newOwnerId) {
         await tx.businessUser.updateMany({
-          where: { userId: previousOwnerId, restaurantId: businessId },
+          where: { userId: previousOwnerId, businessId },
           // Owner permissions must not survive the demotion; [] is the
           // manager role defaults.
           data: {
@@ -2849,7 +2859,7 @@ export class AdminService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: ctx.adminId,
           action: 'admin.transfer_ownership',
           resource: 'business',
@@ -2863,7 +2873,7 @@ export class AdminService {
         action: 'admin.business.transfer_ownership',
         targetType: 'business',
         targetId: businessId,
-        restaurantId: businessId,
+        businessId,
         reason: reason ?? null,
         before: { ownerId: previousOwnerId },
         after: { ownerId: newOwnerId, oldPayerCancelScheduled: cancelOldPayer },
@@ -2902,12 +2912,12 @@ export class AdminService {
 
   private async notifyNewOwner(businessId: string, newOwnerId: string) {
     const [business, live] = await Promise.all([
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: { name: true, slug: true, type: true },
       }),
       this.prisma.subscription.findFirst({
-        where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+        where: { businessId, status: { in: [...LIVE_STATUSES] } },
         select: {
           source: true,
           cancelAtPeriodEnd: true,
@@ -2962,7 +2972,7 @@ export class AdminService {
     const asOf = snapshotAt(q.asOf);
 
     const where: Prisma.OrderWhereInput = {
-      restaurantId: businessId,
+      businessId,
       deletedAt: null,
       createdAt: { lte: asOf },
       ...(q.status ? { status: q.status } : {}),
@@ -3024,7 +3034,7 @@ export class AdminService {
     const asOf = snapshotAt(q.asOf);
 
     const where: Prisma.PaymentWhereInput = {
-      restaurantId: businessId,
+      businessId,
       deletedAt: null,
       createdAt: { lte: asOf },
     };
@@ -3067,7 +3077,7 @@ export class AdminService {
     const asOf = snapshotAt(q.asOf);
 
     const where: Prisma.AuditLogWhereInput = {
-      restaurantId: businessId,
+      businessId,
       createdAt: { lte: asOf },
     };
 
@@ -3117,7 +3127,7 @@ export class AdminService {
     ctx: AdminContext,
   ) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       select: { id: true, customerInfo: true, deliveryAddress: true },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -3128,7 +3138,7 @@ export class AdminService {
       action: 'admin.reveal.order_customer',
       targetType: 'order',
       targetId: orderId,
-      restaurantId: businessId,
+      businessId,
       reason,
       after: {
         fields: ['name', 'phone', 'email', 'deliveryAddress'].filter((f) =>
@@ -3173,7 +3183,7 @@ export class AdminService {
         where: { currency: 'INR', occurredAt: { lte: now } },
         select: {
           id: true,
-          restaurantId: true,
+          businessId: true,
           subscriptionId: true,
           mrrAfterPaise: true,
           occurredAt: true,
@@ -3191,8 +3201,8 @@ export class AdminService {
         select: {
           id: true,
           updatedAt: true,
-          restaurantId: true,
-          restaurant: { select: { name: true } },
+          businessId: true,
+          business: { select: { name: true } },
           plan: { select: { displayName: true } },
         },
       }),
@@ -3203,8 +3213,8 @@ export class AdminService {
         select: {
           id: true,
           pastDueEndsAt: true,
-          restaurantId: true,
-          restaurant: { select: { name: true } },
+          businessId: true,
+          business: { select: { name: true } },
           plan: { select: { displayName: true } },
         },
       }),
@@ -3222,10 +3232,10 @@ export class AdminService {
           eventType: true,
           status: true,
           createdAt: true,
-          restaurantId: true,
+          businessId: true,
         },
       }),
-      this.prisma.restaurant.findMany({
+      this.prisma.business.findMany({
         orderBy: { createdAt: 'desc' },
         take: 5,
         select: {
@@ -3266,23 +3276,23 @@ export class AdminService {
           id: true,
           field: true,
           lastSeenAt: true,
-          restaurantId: true,
+          businessId: true,
           subscriptionId: true,
         },
       }),
     ]);
     const atRiskMrrPaise = pastDueRows.reduce((sum, r) => sum + mrrOfRow(r), 0);
     const names = await this.businessNames([
-      ...attentionWebhooks.map((w) => w.restaurantId),
-      ...drifts.map((d) => d.restaurantId),
+      ...attentionWebhooks.map((w) => w.businessId),
+      ...drifts.map((d) => d.businessId),
     ]);
     const attention = [
       ...onHoldRows.map((r) => ({
         kind: 'on_hold',
         id: `sub:${r.id}`,
         label: `${r.plan.displayName} on hold`,
-        businessId: r.restaurantId,
-        businessName: r.restaurant?.name ?? null,
+        businessId: r.businessId,
+        businessName: r.business?.name ?? null,
         at: r.updatedAt,
         targetId: r.id,
       })),
@@ -3290,8 +3300,8 @@ export class AdminService {
         kind: 'past_due_ending',
         id: `sub:${r.id}`,
         label: `${r.plan.displayName} payment grace ends`,
-        businessId: r.restaurantId,
-        businessName: r.restaurant?.name ?? null,
+        businessId: r.businessId,
+        businessName: r.business?.name ?? null,
         at: r.pastDueEndsAt,
         targetId: r.id,
       })),
@@ -3299,9 +3309,9 @@ export class AdminService {
         kind: 'webhook',
         id: `wh:${w.id}`,
         label: `${w.eventType} ${w.status === 'failed' ? 'failed' : 'needs attention'}`,
-        businessId: w.restaurantId,
-        businessName: w.restaurantId
-          ? (names.get(w.restaurantId) ?? null)
+        businessId: w.businessId,
+        businessName: w.businessId
+          ? (names.get(w.businessId) ?? null)
           : null,
         at: w.createdAt,
         targetId: w.id,
@@ -3310,9 +3320,9 @@ export class AdminService {
         kind: 'billing_drift',
         id: `drift:${d.id}`,
         label: `Dodo disagrees: ${DRIFT_LABEL[d.field] ?? d.field}`,
-        businessId: d.restaurantId,
-        businessName: d.restaurantId
-          ? (names.get(d.restaurantId) ?? null)
+        businessId: d.businessId,
+        businessName: d.businessId
+          ? (names.get(d.businessId) ?? null)
           : null,
         at: d.lastSeenAt,
         targetId: d.subscriptionId ?? d.id,
@@ -3344,7 +3354,7 @@ export class AdminService {
     cursor: string | null,
     take: number,
   ) {
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: this.businessWhere(filters),
       orderBy: { id: 'asc' },
       take,
@@ -3456,7 +3466,7 @@ export class AdminService {
       action?: string;
       startDate?: Date;
       endDate?: Date;
-      restaurantId?: string;
+      businessId?: string;
     },
     cursor: string | null,
     take: number,
@@ -3465,7 +3475,7 @@ export class AdminService {
       ...(filters.userId ? { userId: filters.userId } : {}),
       ...(filters.resource ? { resource: filters.resource } : {}),
       ...(filters.action ? { action: filters.action } : {}),
-      ...(filters.restaurantId ? { restaurantId: filters.restaurantId } : {}),
+      ...(filters.businessId ? { businessId: filters.businessId } : {}),
       ...(filters.startDate || filters.endDate
         ? {
             createdAt: {
@@ -3487,7 +3497,7 @@ export class AdminService {
         resource: true,
         ipAddress: true,
         user: { select: { email: true } },
-        restaurant: { select: { name: true } },
+        business: { select: { name: true } },
       },
     });
     return {
@@ -3496,7 +3506,7 @@ export class AdminService {
         l.user?.email ? maskEmail(l.user.email) : 'System',
         l.action,
         l.resource,
-        l.restaurant?.name ?? '',
+        l.business?.name ?? '',
         l.ipAddress ?? '',
       ]),
       next: rows.length === take ? rows[rows.length - 1].id : null,
@@ -3516,7 +3526,7 @@ export class AdminService {
         : { NOT: { action: { startsWith: 'admin.read.' } } }),
       ...(filters.targetType ? { targetType: filters.targetType } : {}),
       ...(filters.target ? { targetId: filters.target } : {}),
-      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
+      ...(filters.businessId ? { businessId: filters.businessId } : {}),
       ...(created ? { createdAt: created } : {}),
     };
   }
@@ -3552,9 +3562,10 @@ export class AdminService {
         action: r.action,
         targetType: r.targetType,
         targetId: r.targetId,
-        restaurantId: r.restaurantId,
-        businessName: r.restaurantId
-          ? (labels.businesses.get(r.restaurantId) ?? null)
+        // wire name until FND-2
+        restaurantId: r.businessId,
+        businessName: r.businessId
+          ? (labels.businesses.get(r.businessId) ?? null)
           : null,
         reason: r.reason,
         before: asJsonRecord(r.before),
@@ -3569,13 +3580,13 @@ export class AdminService {
   }
 
   private async labelsFor(
-    rows: Array<{ actorUserId: string | null; restaurantId: string | null }>,
+    rows: Array<{ actorUserId: string | null; businessId: string | null }>,
   ) {
     const actorIds = [
       ...new Set(rows.map((r) => r.actorUserId).filter(Boolean)),
     ] as string[];
     const businessIds = [
-      ...new Set(rows.map((r) => r.restaurantId).filter(Boolean)),
+      ...new Set(rows.map((r) => r.businessId).filter(Boolean)),
     ] as string[];
     const [users, businesses] = await Promise.all([
       actorIds.length
@@ -3585,7 +3596,7 @@ export class AdminService {
           })
         : Promise.resolve([]),
       businessIds.length
-        ? this.prisma.restaurant.findMany({
+        ? this.prisma.business.findMany({
             where: { id: { in: businessIds } },
             select: { id: true, name: true },
           })
@@ -3621,7 +3632,7 @@ export class AdminService {
         r.action,
         r.targetType,
         r.targetId ?? '',
-        r.restaurantId ? (labels.businesses.get(r.restaurantId) ?? '') : '',
+        r.businessId ? (labels.businesses.get(r.businessId) ?? '') : '',
         r.reason ?? '',
         r.before ? JSON.stringify(r.before) : '',
         r.after ? JSON.stringify(r.after) : '',
@@ -3906,11 +3917,11 @@ export class AdminService {
     if (businessIds.length === 0) return new Map();
     const rows = await this.prisma.subscription.findMany({
       where: {
-        restaurantId: { in: businessIds },
+        businessId: { in: businessIds },
         status: { in: [...LIVE_STATUSES] },
       },
       select: {
-        restaurantId: true,
+        businessId: true,
         status: true,
         source: true,
         cancelAtPeriodEnd: true,
@@ -3919,7 +3930,7 @@ export class AdminService {
     });
     return new Map(
       rows.map((r) => [
-        r.restaurantId,
+        r.businessId,
         {
           plan: r.plan.displayName,
           slug: r.plan.slug,

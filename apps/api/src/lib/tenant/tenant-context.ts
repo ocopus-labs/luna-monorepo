@@ -3,10 +3,10 @@ import { AsyncLocalStorage } from 'async_hooks';
 /**
  * Per-request tenant context propagated via AsyncLocalStorage.
  *
- * The tenant middleware seeds `restaurantId` from the `business/:businessId`
+ * The tenant middleware seeds `businessId` from the `business/:businessId`
  * route segment at the very start of the request, so every Prisma call made
  * while handling that request can be auto-scoped by the tenant extension —
- * defense-in-depth on top of the `restaurantId` filters services already pass
+ * defense-in-depth on top of the `businessId` filters services already pass
  * by convention.
  *
  * `crossTenant` marks a scope that is deliberately allowed to read/write across
@@ -15,7 +15,7 @@ import { AsyncLocalStorage } from 'async_hooks';
  * escape hatch — it must be opened explicitly and audibly.
  */
 export interface TenantStore {
-  restaurantId?: string;
+  businessId?: string;
   crossTenant?: boolean;
   /**
    * Set by `ImpersonationGuard` on an allowed support-session write: the
@@ -38,10 +38,10 @@ export const TenantContext = {
     return storage.getStore();
   },
 
-  /** The active tenant's restaurantId, or undefined outside a tenant scope. */
-  getRestaurantId(): string | undefined {
+  /** The active tenant's businessId, or undefined outside a tenant scope. */
+  getBusinessId(): string | undefined {
     const store = storage.getStore();
-    return store?.crossTenant ? undefined : store?.restaurantId;
+    return store?.crossTenant ? undefined : store?.businessId;
   },
 
   /** True when the current scope is an explicit cross-tenant escape hatch. */

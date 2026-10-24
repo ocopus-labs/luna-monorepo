@@ -55,7 +55,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
   const trial = opts.trialEnd !== undefined && opts.trialEnd !== null;
   const db = createFakeBillingDb({
     subscriptionPlan: [PLANS.free, GROWTH],
-    restaurant: [
+    business: [
       seedBusiness('biz-1', 'u-owner'),
       seedBusiness('biz-2', 'u-other'),
     ],
@@ -63,7 +63,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
       trial
         ? {
             id: 'row-1',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             billingUserId: 'u-owner',
             planId: 'plan-growth',
             status: 'trialing',
@@ -74,7 +74,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
           }
         : {
             id: 'row-1',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             billingUserId: 'u-owner',
             planId: 'plan-free',
             status: 'active',
@@ -84,7 +84,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
           },
       {
         id: 'row-2',
-        restaurantId: 'biz-2',
+        businessId: 'biz-2',
         billingUserId: 'u-other',
         planId: 'plan-free',
         status: 'active',
@@ -96,7 +96,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
       ? [
           {
             ownerUserId: 'u-owner',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             planId: 'plan-growth',
             startedAt: NOW,
             endsAt: opts.trialEnd,
@@ -179,7 +179,7 @@ function world(opts: { trialEnd?: Date | null } = {}) {
     return out;
   }
   const rows = (biz = 'biz-1') =>
-    db.tables.subscription.filter((s: any) => s.restaurantId === biz);
+    db.tables.subscription.filter((s: any) => s.businessId === biz);
   const live = (biz = 'biz-1') =>
     rows(biz).find((s: any) =>
       ['trialing', 'active', 'past_due', 'on_hold'].includes(s.status),
@@ -422,7 +422,7 @@ describe('new subscription from Free (§5.1, §6.4)', () => {
     expect(out.every((o) => o.endsWith(':processed'))).toBe(true);
     const row = w.paid();
     expect(row).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       source: 'razorpay',
       status: 'active',
       razorpaySubscriptionId: s.subscriptionId,
@@ -725,7 +725,7 @@ describe('§6.4 state changes on a Razorpay row', () => {
     await w.deliverAll();
     expect(w.paid()).toMatchObject({ status: 'active', pastDueEndsAt: null });
     expect(
-      w.db.tables.restaurant.find((r: any) => r.id === 'biz-1')
+      w.db.tables.business.find((r: any) => r.id === 'biz-1')
         .featureGraceExpiresAt,
     ).toBeNull();
     expect(w.invoices.issueInvoiceForPayment).toHaveBeenCalledTimes(2);
@@ -1182,6 +1182,6 @@ describe('review fixes: tenant and PII (audits)', () => {
     expect(stored).not.toContain('owner.name@okhdfc');
     expect(stored).not.toContain('rrn');
     expect(stored).toContain('o***@okhdfc');
-    expect(w.db.tables.webhookEvent[0].restaurantId).toBeNull();
+    expect(w.db.tables.webhookEvent[0].businessId).toBeNull();
   });
 });

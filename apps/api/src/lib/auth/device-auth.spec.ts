@@ -53,7 +53,7 @@ function record(
 ): DeviceAuthRecord {
   return {
     id: DEVICE_ID,
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -134,7 +134,7 @@ describe('verifyDeviceSignatureInput', () => {
       ok: true,
       device: {
         id: DEVICE_ID,
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         userId: null,
         kind: 'shared',
         mode: 'counter',
@@ -419,7 +419,7 @@ describe('createDeviceAuthMiddleware', () => {
     });
     expect(nexted).toBe(true);
     expect(readVerifiedDevice(req.headers)).toBe(DEVICE_ID);
-    expect(requestDevice(req)?.restaurantId).toBe('biz-1');
+    expect(requestDevice(req)?.businessId).toBe('biz-1');
   });
 
   it('refuses a bad signature with 401 DEVICE_SIGNATURE_INVALID', async () => {

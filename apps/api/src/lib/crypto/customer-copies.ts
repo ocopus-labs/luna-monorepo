@@ -20,11 +20,11 @@ async function phoneIndexesByBusiness(
 ): Promise<Map<string, string[]>> {
   const rows = await tx.customer.findMany({
     where,
-    select: { restaurantId: true, phone: true, phoneIndex: true },
+    select: { businessId: true, phone: true, phoneIndex: true },
   });
   const out = new Map<string, Set<string>>();
   for (const r of rows) {
-    const set = out.get(r.restaurantId) ?? new Set<string>();
+    const set = out.get(r.businessId) ?? new Set<string>();
     if (r.phoneIndex) set.add(r.phoneIndex);
     const plain = r.phone ? decryptField(r.phone) : '';
     if (
@@ -34,7 +34,7 @@ async function phoneIndexesByBusiness(
     ) {
       for (const idx of phoneIndexCandidates(plain)) set.add(idx);
     }
-    if (set.size) out.set(r.restaurantId, set);
+    if (set.size) out.set(r.businessId, set);
   }
   return new Map([...out].map(([k, v]) => [k, [...v]]));
 }
@@ -46,31 +46,31 @@ async function phoneIndexesByBusiness(
  */
 export async function guestPhoneIndexes(
   tx: Pick<Tx, 'customer'>,
-  restaurantId: string,
+  businessId: string,
   customerId: string,
 ): Promise<string[]> {
   const byBusiness = await phoneIndexesByBusiness(tx, {
-    restaurantId,
+    businessId,
     id: customerId,
   });
-  return byBusiness.get(restaurantId) ?? [];
+  return byBusiness.get(businessId) ?? [];
 }
 
 /** The order filter for a guest's walk-in copies (same business, by phone index). */
 export function guestWalkInOrders(
-  restaurantId: string,
+  businessId: string,
   indexes: string[],
 ): Prisma.OrderWhereInput | null {
-  return indexes.length ? ordersByPhoneIndex(restaurantId, indexes) : null;
+  return indexes.length ? ordersByPhoneIndex(businessId, indexes) : null;
 }
 
 /** Orders of one business whose sealed contact carries one of these indexes. */
 function ordersByPhoneIndex(
-  restaurantId: string,
+  businessId: string,
   indexes: string[],
 ): Prisma.OrderWhereInput {
   return {
-    restaurantId,
+    businessId,
     OR: indexes.map((idx) => ({
       customerInfo: { path: ['phoneIndex'], equals: idx },
     })),
@@ -83,7 +83,7 @@ export const ERASED_CUSTOMER_INFO = { name: ERASED_CUSTOMER_NAME } as const;
 /**
  * Redact the order/payment/delivery/receipt copies of the given customers'
  * contact details: their linked orders, plus walk-in orders whose sealed copy
- * carries their phone index (same business). `restaurantIds` mode serves
+ * carries their phone index (same business). `businessIds` mode serves
  * owner-account erasure (every guest copy of those deleted businesses).
  * Totals, GST fields and ids are untouched. Call it before the customers'
  * own phone and index are erased.
@@ -97,8 +97,8 @@ export const ERASED_CUSTOMER_INFO = { name: ERASED_CUSTOMER_NAME } as const;
 export async function redactCustomerCopies(
   tx: Tx,
   scope:
-    | { restaurantId: string; customerIds: string[] }
-    | { restaurantIds: string[] }
+    | { businessId: string; customerIds: string[] }
+    | { businessIds: string[] }
     | { endCustomerId: string },
   opts: { keepStatutory?: { invoiceCutoff: Date } } = {},
 ): Promise<{
@@ -114,14 +114,14 @@ export async function redactCustomerCopies(
     if (scope.customerIds.length === 0)
       return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
     orderWhere = {
-      restaurantId: scope.restaurantId,
+      businessId: scope.businessId,
       customerId: { in: scope.customerIds },
     };
-  } else if ('restaurantIds' in scope) {
-    if (scope.restaurantIds.length === 0)
+  } else if ('businessIds' in scope) {
+    if (scope.businessIds.length === 0)
       return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
     // Every guest copy of those (deleted) businesses, linked or walk-in.
-    orderWhere = { restaurantId: { in: scope.restaurantIds } };
+    orderWhere = { businessId: { in: scope.businessIds } };
   } else {
     // Their profiles' orders, and every order the account placed itself
     // (QA-6 P1-3), whatever profile a typed phone sent it to.
@@ -132,29 +132,29 @@ export async function redactCustomerCopies(
       ],
     };
   }
-  if (!('restaurantIds' in scope)) {
+  if (!('businessIds' in scope)) {
     // Walk-in orders: the till typed the phone without linking the customer.
     // Found by the sealed copy's blind index, in the same business only
     // (compliance PR-2).
     const byBusiness = await phoneIndexesByBusiness(
       tx,
       'customerIds' in scope
-        ? { restaurantId: scope.restaurantId, id: { in: scope.customerIds } }
+        ? { businessId: scope.businessId, id: { in: scope.customerIds } }
         : { endCustomerId: scope.endCustomerId },
     );
-    const walkIns = [...byBusiness].map(([restaurantId, indexes]) =>
-      ordersByPhoneIndex(restaurantId, indexes),
+    const walkIns = [...byBusiness].map(([businessId, indexes]) =>
+      ordersByPhoneIndex(businessId, indexes),
     );
     if (walkIns.length) orderWhere = { OR: [orderWhere, ...walkIns] };
   }
   const orderRows = await tx.order.findMany({
     where: orderWhere,
-    select: { id: true, restaurantId: true },
+    select: { id: true, businessId: true },
   });
   if (orderRows.length === 0)
     return { orders: 0, payments: 0, deliveries: 0, receipts: 0 };
   let orderIds = orderRows.map((o) => o.id);
-  const restaurantIds = [...new Set(orderRows.map((o) => o.restaurantId))];
+  const businessIds = [...new Set(orderRows.map((o) => o.businessId))];
   const allOrderIds = orderIds;
 
   // QA-6: a business-side erasure also drops the order's link to the guest's
@@ -167,7 +167,7 @@ export async function redactCustomerCopies(
     const statutory = await tx.$queryRaw<{ id: string }[]>`
       SELECT o."id" FROM "orders" o
       WHERE o."id" IN (${Prisma.join(orderIds)})
-        AND o."restaurant_id" IN (${Prisma.join(restaurantIds)})
+        AND o."restaurant_id" IN (${Prisma.join(businessIds)})
         AND ${statutoryInvoiceSql(opts.keepStatutory.invoiceCutoff)}`;
     if (statutory.length) {
       const keepIds = statutory.map((r) => r.id);
@@ -179,20 +179,20 @@ export async function redactCustomerCopies(
             THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL}${unlinkJsonSql} ELSE '{}'::jsonb END,
           "delivery_notes" = NULL
         WHERE "id" IN (${Prisma.join(keepIds)})
-          AND "restaurant_id" IN (${Prisma.join(restaurantIds)})`;
+          AND "restaurant_id" IN (${Prisma.join(businessIds)})`;
       const p = await tx.$executeRaw`
         UPDATE "payments" SET
           "customer_info" = CASE WHEN jsonb_typeof("customer_info") = 'object'
             THEN "customer_info" - ${CONTACT_ONLY_KEYS_SQL} ELSE '{}'::jsonb END
         WHERE "order_id" IN (${Prisma.join(keepIds)})
-          AND "restaurant_id" IN (${Prisma.join(restaurantIds)})`;
+          AND "restaurant_id" IN (${Prisma.join(businessIds)})`;
       kept = { orders: o, payments: p };
     }
   }
 
   const orders = orderIds.length
     ? await tx.order.updateMany({
-        where: { id: { in: orderIds }, restaurantId: { in: restaurantIds } },
+        where: { id: { in: orderIds }, businessId: { in: businessIds } },
         data: {
           customerInfo: ERASED_CUSTOMER_INFO as object,
           deliveryAddress: null,
@@ -207,7 +207,7 @@ export async function redactCustomerCopies(
     await tx.order.updateMany({
       where: {
         id: { in: allOrderIds },
-        restaurantId: { in: restaurantIds },
+        businessId: { in: businessIds },
         endCustomerId: { not: null },
       },
       data: { endCustomerId: null },
@@ -217,7 +217,7 @@ export async function redactCustomerCopies(
     ? await tx.payment.updateMany({
         where: {
           orderId: { in: orderIds },
-          restaurantId: { in: restaurantIds },
+          businessId: { in: businessIds },
         },
         // The billing address is a sealed copy too (compliance PR-2).
         data: {
@@ -229,7 +229,7 @@ export async function redactCustomerCopies(
   // Deliveries and receipts are not invoice fields: always redacted.
   orderIds = allOrderIds;
   const deliveries = await tx.delivery.updateMany({
-    where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
+    where: { orderId: { in: orderIds }, businessId: { in: businessIds } },
     data: {
       customerName: ERASED_CUSTOMER_NAME,
       customerPhone: 'REDACTED',
@@ -243,7 +243,7 @@ export async function redactCustomerCopies(
     },
   });
   const receipts = await tx.receiptDelivery.updateMany({
-    where: { orderId: { in: orderIds }, restaurantId: { in: restaurantIds } },
+    where: { orderId: { in: orderIds }, businessId: { in: businessIds } },
     data: { recipient: 'REDACTED' },
   });
   return {
@@ -261,7 +261,7 @@ export async function redactCustomerCopies(
  * PR-2: those rows carry no `customer_id`), always within the customer's own
  * business. Call it before the customers' own `phone_index` is nulled. The
  * rows stay (covers, history) with the name replaced and contact and index
- * nulled. `restaurantIds` mode (owner-account erasure of deleted businesses)
+ * nulled. `businessIds` mode (owner-account erasure of deleted businesses)
  * redacts every booking of those businesses.
  *
  * CX11 online bookings: the tracker token, the device hash and the guest's
@@ -274,8 +274,8 @@ export async function redactGuestBookings(
   tx: Pick<Tx, 'customer' | 'reservation' | 'waitlistEntry'> &
     Partial<Pick<Tx, 'businessReview'>>,
   scope:
-    | { restaurantId: string; customerIds: string[] }
-    | { restaurantIds: string[] }
+    | { businessId: string; customerIds: string[] }
+    | { businessIds: string[] }
     | { endCustomerId: string },
 ): Promise<{ reservations: number; waitlist: number }> {
   const none = { reservations: 0, waitlist: 0 };
@@ -322,9 +322,9 @@ export async function redactGuestBookings(
     return { reservations: reservations.count, waitlist: waitlist.count };
   };
 
-  if ('restaurantIds' in scope) {
-    if (scope.restaurantIds.length === 0) return none;
-    return erase({ restaurantId: { in: scope.restaurantIds } });
+  if ('businessIds' in scope) {
+    if (scope.businessIds.length === 0) return none;
+    return erase({ businessId: { in: scope.businessIds } });
   }
 
   if ('customerIds' in scope && scope.customerIds.length === 0) return none;
@@ -332,11 +332,11 @@ export async function redactGuestBookings(
     tx,
     'endCustomerId' in scope
       ? { endCustomerId: scope.endCustomerId }
-      : { restaurantId: scope.restaurantId, id: { in: scope.customerIds } },
+      : { businessId: scope.businessId, id: { in: scope.customerIds } },
   );
   const total = { ...none };
-  for (const [restaurantId, indexes] of byBusiness) {
-    const n = await erase({ restaurantId, phoneIndex: { in: indexes } });
+  for (const [businessId, indexes] of byBusiness) {
+    const n = await erase({ businessId, phoneIndex: { in: indexes } });
     total.reservations += n.reservations;
     total.waitlist += n.waitlist;
   }
@@ -360,17 +360,17 @@ export async function redactGuestBookings(
 export async function withdrawAndZeroForErase(
   tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
   scope:
-    | { restaurantIds: string[] }
+    | { businessIds: string[] }
     | { endCustomerId: string }
-    | { restaurantId: string; customerIds: string[] },
+    | { businessId: string; customerIds: string[] },
 ): Promise<void> {
   let ids: Prisma.Sql;
   if ('customerIds' in scope) {
     if (scope.customerIds.length === 0) return;
-    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" = ${scope.restaurantId} AND "id" IN (${Prisma.join(scope.customerIds)})`;
-  } else if ('restaurantIds' in scope) {
-    if (scope.restaurantIds.length === 0) return;
-    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" IN (${Prisma.join(scope.restaurantIds)})`;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" = ${scope.businessId} AND "id" IN (${Prisma.join(scope.customerIds)})`;
+  } else if ('businessIds' in scope) {
+    if (scope.businessIds.length === 0) return;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" IN (${Prisma.join(scope.businessIds)})`;
   } else {
     ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "end_customer_id" = ${scope.endCustomerId}`;
   }

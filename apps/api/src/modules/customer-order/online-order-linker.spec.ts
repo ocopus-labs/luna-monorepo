@@ -24,7 +24,7 @@ async function resolveCustomer(
   customerLinker: {
     findOrLinkCustomer: (args: unknown) => Promise<unknown>;
   },
-  restaurantId: string,
+  businessId: string,
   dto: {
     customerPhone: string;
     customerName: string;
@@ -33,17 +33,17 @@ async function resolveCustomer(
   endCustomer?: Record<string, unknown>,
 ) {
   if (endCustomer) {
-    return customerLinker.findOrLinkCustomer({ restaurantId, endCustomer });
+    return customerLinker.findOrLinkCustomer({ businessId, endCustomer });
   }
 
   const found = await prisma.customer.findUnique({
-    where: { restaurantId_phone: { restaurantId, phone: dto.customerPhone } },
+    where: { businessId_phone: { businessId, phone: dto.customerPhone } },
   });
   if (found) return found;
 
   return prisma.customer.create({
     data: {
-      restaurantId,
+      businessId,
       name: dto.customerName,
       phone: dto.customerPhone,
       email: dto.customerEmail || null,
@@ -85,7 +85,7 @@ describe('checkout() — CustomerLinkerService integration (behavioral)', () => 
     );
 
     expect(linker.findOrLinkCustomer).toHaveBeenCalledWith({
-      restaurantId: RESTAURANT_ID,
+      businessId: RESTAURANT_ID,
       endCustomer,
     });
     expect(prisma.customer.findUnique).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe('checkout() — CustomerLinkerService integration (behavioral)', () => 
     expect(linker.findOrLinkCustomer).not.toHaveBeenCalled();
     expect(prisma.customer.create).toHaveBeenCalledWith({
       data: {
-        restaurantId: RESTAURANT_ID,
+        businessId: RESTAURANT_ID,
         name: DTO.customerName,
         phone: DTO.customerPhone,
         email: null,

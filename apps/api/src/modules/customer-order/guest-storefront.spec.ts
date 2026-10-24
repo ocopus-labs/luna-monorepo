@@ -121,7 +121,7 @@ const orderingOn = {
 function setup(b: Biz | null = {}, menu: unknown = MENU) {
   const row = b === null ? null : business(b);
   const prisma = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue(row) },
+    business: { findUnique: jest.fn().mockResolvedValue(row) },
     menuItem: {
       findFirst: jest
         .fn()
@@ -173,8 +173,8 @@ describe('GuestStorefrontService.home', () => {
       timezone: 'Asia/Kolkata',
     });
     // One query: the business row. No menu read for the home.
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
-    expect(prisma.restaurant.findUnique.mock.calls[0][0].where).toEqual({
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.business.findUnique.mock.calls[0][0].where).toEqual({
       slug: 'apla-adda',
     });
     expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
@@ -233,7 +233,7 @@ describe('GuestStorefrontService.home', () => {
       summary: { average: 4.6, count: 5 },
     });
     expect(prisma.businessReview.aggregate.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       visibility: 'public',
       hiddenAt: null,
     });
@@ -299,10 +299,10 @@ describe('GuestStorefrontService.menu', () => {
     });
     // Tenant: every read keyed on the slug's business id.
     expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
     });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       hiddenAt: null,
     });
   });
@@ -349,7 +349,7 @@ describe('GuestStorefrontService.item', () => {
       image: undefined,
     });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       hiddenAt: null,
       menuItemId: 'i4',
     });
@@ -391,7 +391,7 @@ describe('GuestStorefrontService.item', () => {
       NotFoundException,
     );
     expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
     });
   });
 });
@@ -462,7 +462,7 @@ describe('GuestStorefrontService.home: "Book a table" (CX12)', () => {
     const res = await service.home('apla-adda', NOW);
     expect(res.home.actions).toEqual(['order', 'menu', 'book', 'directions']);
     // Still one query keyed on the slug: the feature list rides the same row.
-    const select = prisma.restaurant.findUnique.mock.calls[0][0].select;
+    const select = prisma.business.findUnique.mock.calls[0][0].select;
     expect(select.enabledFeatures).toBe(true);
   });
 

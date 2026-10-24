@@ -46,7 +46,7 @@ export class AnalyticsChannelsService {
   ): Promise<AnalyticsChannelsResponseDto> {
     const [{ timeZone, currency }, business] = await Promise.all([
       businessFinanceContext(this.prisma, businessId),
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: { settings: true },
       }),

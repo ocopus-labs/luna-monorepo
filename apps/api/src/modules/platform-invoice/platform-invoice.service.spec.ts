@@ -17,7 +17,7 @@ type Row = Record<string, any>;
 
 function fakeDb(seed: Partial<Record<string, Row[]>> = {}) {
   const t: Record<string, Row[]> = {
-    restaurant: [],
+    business: [],
     subscription: [],
     subscriptionPlan: [],
     subscriptionPayment: [],
@@ -43,8 +43,8 @@ function fakeDb(seed: Partial<Record<string, Row[]>> = {}) {
     const out = { ...row };
     if (include.plan)
       out.plan = t.subscriptionPlan.find((p) => p.id === row.planId);
-    if (include.restaurant)
-      out.restaurant = t.restaurant.find((r) => r.id === row.restaurantId);
+    if (include.business)
+      out.business = t.business.find((r) => r.id === row.businessId);
     if (include.originalInvoice)
       out.originalInvoice =
         t.platformInvoice.find((r) => r.id === row.originalInvoiceId) ?? null;
@@ -142,7 +142,7 @@ function seeded(
   opts: { gstin?: string | null; state?: string | null; gateway?: string } = {},
 ) {
   const db = fakeDb({
-    restaurant: [
+    business: [
       {
         id: 'biz-1',
         name: 'Masala Junction',
@@ -154,7 +154,7 @@ function seeded(
     subscription: [
       {
         id: 'sub-1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         billingUserId: 'u-owner',
         planId: 'plan-growth',
         status: 'active',
@@ -176,7 +176,7 @@ function seeded(
         gateway: opts.gateway ?? 'fake',
         invoicedBy: (opts.gateway ?? 'fake') === 'dodo' ? 'gateway' : 'ocopus',
         gatewayPaymentId: 'fake_pay_1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         subscriptionId: 'sub-1',
         status: 'succeeded',
         amountPaise: 82_482,
@@ -199,7 +199,7 @@ describe('issueInvoiceForPayment (BE-INV-06)', () => {
       kind: 'invoice',
       number: 'OC/26-27/000001',
       financialYear: '2026-27',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       paymentId: 'pay-1',
       subscriptionId: 'sub-1',
       supplyType: 'inter',
@@ -386,7 +386,7 @@ describe('issueCreditNoteForRefund (BE-INV-07)', () => {
       id,
       dodoRefundId: `r_${id}`,
       paymentId: 'pay-1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       amountPaise,
       refundedAt: at,
     });
@@ -464,7 +464,7 @@ describe('reads (BE-INV-08/09)', () => {
       service.pdfForBusiness('biz-2', inv!.id),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(db.platformInvoice.findFirst).toHaveBeenLastCalledWith({
-      where: { id: inv!.id, restaurantId: 'biz-2' },
+      where: { id: inv!.id, businessId: 'biz-2' },
     });
     const { buffer, filename } = await service.pdfForBusiness('biz-1', inv!.id);
     expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
@@ -484,7 +484,7 @@ describe('reads (BE-INV-08/09)', () => {
       action: 'platform_invoice.pdf_viewed',
       targetType: 'platform_invoice',
       targetId: inv!.id,
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
     });
     expect(JSON.stringify(t.platformAuditLog[0])).not.toContain(
       '27AAPFU0939F1ZV',
@@ -498,7 +498,7 @@ describe('reads (BE-INV-08/09)', () => {
       id: 'rf-1',
       dodoRefundId: 'r1',
       paymentId: 'pay-1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       amountPaise: 41_241,
       refundedAt: new Date('2026-10-20T06:00:00Z'),
     });

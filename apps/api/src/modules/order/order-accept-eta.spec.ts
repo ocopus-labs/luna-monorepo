@@ -52,7 +52,7 @@ const codeOf = (err: any) => err?.getResponse?.()?.code;
 
 const qrOrder = (overrides: Row = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderSource: 'customer_qr',
   orderType: 'dine_in',
@@ -93,7 +93,7 @@ function setup(orders: Row[] = [qrOrder()]) {
     tables: [
       {
         id: 't-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'occupied',
         qrPausedAt: null,
         currentSession: { startedAt: '2026-10-20T09:00:00.000Z' },
@@ -105,11 +105,11 @@ function setup(orders: Row[] = [qrOrder()]) {
   });
   db.client.table.findFirst = jest.fn(async ({ where }: any) => {
     const t = db.tables.find(
-      (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+      (x) => x.id === where.id && x.businessId === where.businessId,
     );
     return t ? { updatedAt: new Date(0), ...structuredClone(t) } : null;
   });
-  db.client.restaurant.findUnique = jest.fn(async () => ({ settings: {} }));
+  db.client.business.findUnique = jest.fn(async () => ({ settings: {} }));
   const updateMany = jest.spyOn(db.client.order, 'updateMany');
   const service = new OrderService(
     db.client,

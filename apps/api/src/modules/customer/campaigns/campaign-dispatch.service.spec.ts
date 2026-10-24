@@ -35,7 +35,7 @@ interface Cust {
 }
 interface Rcpt {
   id: string;
-  restaurantId: string;
+  businessId: string;
   campaignId: string;
   customerId: string;
   channel: string;
@@ -89,7 +89,7 @@ function world(opts: {
 }) {
   const campaign: Record<string, unknown> = {
     id: CAMPAIGN,
-    restaurantId: BIZ,
+    businessId: BIZ,
     status: opts.status ?? 'sending',
     subject: 'Diwali thali',
     body: 'Hello **friends**',
@@ -104,7 +104,7 @@ function world(opts: {
   };
   const recipients: Rcpt[] = opts.customers.map((c, i) => ({
     id: `r${i + 1}`,
-    restaurantId: BIZ,
+    businessId: BIZ,
     campaignId: CAMPAIGN,
     customerId: c.id,
     channel: 'email',
@@ -122,7 +122,7 @@ function world(opts: {
   // The business's live subscription row (a paid plan with the allowance).
   const subscriptionRow = {
     id: 'sub-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     status: 'active',
     source: 'razorpay',
     trialEnd: null,
@@ -153,7 +153,7 @@ function world(opts: {
     },
   };
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         name: 'Cafe Uno',
         timezone: 'Asia/Kolkata',
@@ -206,7 +206,7 @@ function world(opts: {
     customer: {
       findFirst: jest.fn(async ({ where }: any) => {
         const c = opts.customers.find(
-          (x) => x.id === where.id && where.restaurantId === BIZ,
+          (x) => x.id === where.id && where.businessId === BIZ,
         );
         return c ? { ...c } : null;
       }),
@@ -334,7 +334,7 @@ describe('CampaignDispatchService', () => {
         /unsubscribe\/(v1\.[^>\s]+)/.exec(c.headers['List-Unsubscribe'])?.[1] ??
         '';
       expect(verifyUnsubscribeToken(token)).toMatchObject({
-        restaurantId: BIZ,
+        businessId: BIZ,
         campaignId: CAMPAIGN,
         channel: 'email',
       });
@@ -395,7 +395,7 @@ describe('CampaignDispatchService', () => {
     });
     w.recipients[0].status = 'sending';
     const ctx = {
-      restaurantId: BIZ,
+      businessId: BIZ,
       businessName: 'Cafe Uno',
       timezone: 'Asia/Kolkata',
       settings: {
@@ -640,7 +640,7 @@ describe('CampaignDispatchService', () => {
       customers: [cust('c1', 'a@x.in')],
       consents: { c1: 'granted' },
     });
-    w.prisma.restaurant.findUnique.mockResolvedValueOnce({
+    w.prisma.business.findUnique.mockResolvedValueOnce({
       name: 'Cafe Uno',
       timezone: 'Asia/Kolkata',
       settings: {},

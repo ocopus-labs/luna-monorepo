@@ -32,7 +32,7 @@ type Seed = Parameters<typeof createFakeStockDb>[0];
 /** Paneer, worked example A (§9.3): dairy, 2 % / 50 g. */
 const paneer = {
   id: 'paneer',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   name: 'Paneer',
   category: 'dairy',
   // 5,000 + 9,850 − 9,650 − 200 − 120 (one sale after the shelf was counted).
@@ -66,7 +66,7 @@ const paneerLedger = () => [
 /** Onion, worked example B: 90 % yield, so the sale rows carry the gross. */
 const onion = {
   id: 'onion',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   name: 'Onion',
   category: 'vegetables',
   stockBase: '6000',
@@ -85,7 +85,7 @@ const onionLedger = () => [
 /** Coke cans, worked example D: a beverage, but counted in pieces → band 0. */
 const coke = {
   id: 'coke',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   name: 'Coke can',
   category: 'beverages',
   kind: 'retail',
@@ -103,7 +103,7 @@ const cokeLedger = () => [
 /** A rice sack nobody counted on this count. */
 const rice = {
   id: 'rice',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   name: 'Rice',
   category: 'raw_materials',
   stockBase: '25000',
@@ -117,7 +117,7 @@ function ledgerRow(
   iso: string,
 ) {
   return {
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     inventoryItemId,
     kind,
     qtyBase,
@@ -127,7 +127,7 @@ function ledgerRow(
 
 const countRow = (over: Record<string, unknown> = {}) => ({
   id: 'cnt-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   number: 7,
   type: 'full',
   status: 'submitted',
@@ -148,7 +148,7 @@ const counted = (
   by: { userId: string; name: string } = STAFF,
 ) => ({
   id: `line-${inventoryItemId}`,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   countId: 'cnt-1',
   inventoryItemId,
   countedBase,
@@ -159,7 +159,7 @@ const counted = (
 });
 const uncounted = (inventoryItemId: string) => ({
   id: `line-${inventoryItemId}`,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   countId: 'cnt-1',
   inventoryItemId,
 });
@@ -177,9 +177,9 @@ function setup(
       },
     ],
     businessUsers: [
-      { restaurantId: 'r-1', userId: STAFF.userId, role: 'staff' },
-      { restaurantId: 'r-1', userId: MANAGER.userId, role: 'manager' },
-      { restaurantId: 'r-1', userId: OWNER.userId, role: 'restaurant_owner' },
+      { businessId: 'r-1', userId: STAFF.userId, role: 'staff' },
+      { businessId: 'r-1', userId: MANAGER.userId, role: 'manager' },
+      { businessId: 'r-1', userId: OWNER.userId, role: 'restaurant_owner' },
     ],
     ...rest,
   });
@@ -237,7 +237,7 @@ describe('CountService.start', () => {
     coke,
     { ...rice, isActive: false, id: 'old-rice' },
     { ...rice, id: 'water', trackStock: false },
-    { ...rice, id: 'their-paneer', restaurantId: 'r-2' },
+    { ...rice, id: 'their-paneer', businessId: 'r-2' },
   ];
 
   it('STAFF → 403 ROLE_REQUIRED and no count is created', async () => {
@@ -266,7 +266,7 @@ describe('CountService.start', () => {
       'onion',
       'paneer',
     ]);
-    expect(t.db.countLines.every((l) => l.restaurantId === 'r-1')).toBe(true);
+    expect(t.db.countLines.every((l) => l.businessId === 'r-1')).toBe(true);
   });
 
   it.each([
@@ -643,7 +643,7 @@ describe('CountService.post', () => {
     const rows = varianceRows(t);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       inventoryItemId: 'paneer',
       kind: 'count_variance',
       qtyBase: '-220.000',
@@ -959,16 +959,16 @@ describe('CountService.post', () => {
       const t = setup(
         selfCounted({
           businessUsers: [
-            { restaurantId: 'r-1', userId: STAFF.userId, role: 'staff' },
-            { restaurantId: 'r-1', userId: MANAGER.userId, role: 'manager' },
+            { businessId: 'r-1', userId: STAFF.userId, role: 'staff' },
+            { businessId: 'r-1', userId: MANAGER.userId, role: 'manager' },
             {
-              restaurantId: 'r-1',
+              businessId: 'r-1',
               userId: OWNER.userId,
               role: 'restaurant_owner',
               status: 'inactive',
             },
             // A manager of another business is not on this team.
-            { restaurantId: 'r-2', userId: 'u-x', role: 'manager' },
+            { businessId: 'r-2', userId: 'u-x', role: 'manager' },
           ],
         }),
       );
@@ -1026,7 +1026,7 @@ describe('CountService.post', () => {
     // Ghee, never counted: expected 10,000 g, counted 5,000 g at ₹0.50 → −₹2,500.
     const ghee = {
       id: 'ghee',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Ghee',
       category: 'dairy',
       stockBase: '10000',
@@ -1056,7 +1056,7 @@ describe('CountService.post', () => {
       expect(alerts).toHaveLength(1);
       expect(alerts[0].inTx).toBe(false);
       expect(alerts[0].payload).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         countId: 'cnt-1',
         countNumber: 7,
         varianceValue: '-2500.00',
@@ -1147,7 +1147,7 @@ describe('CountService.post: corrections after counted_at are not backed out', (
   const T2 = '2026-10-08T22:00:00+05:30';
   const cheese = {
     id: 'cheese',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     name: 'Cheese',
     category: 'dairy',
     stockBase: '4900',
@@ -1161,7 +1161,7 @@ describe('CountService.post: corrections after counted_at are not backed out', (
     iso: string,
   ) => ({
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     countId,
     inventoryItemId: 'cheese',
     countedBase,
@@ -1240,7 +1240,7 @@ describe('CountService.post: a never-counted item is an opening count', () => {
   const DAY = 86_400_000;
   const neverCounted = {
     id: 'paneer',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     name: 'Paneer',
     category: 'dairy',
     stockBase: '20000',
@@ -1250,7 +1250,7 @@ describe('CountService.post: a never-counted item is an opening count', () => {
   const seed = () => ({
     items: [neverCounted],
     ledger: Array.from({ length: 50 }, (_, i) => ({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       inventoryItemId: 'paneer',
       kind: 'sale',
       qtyBase: '-10000',

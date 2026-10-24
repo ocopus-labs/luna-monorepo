@@ -39,8 +39,8 @@ function makePrisma(
 ) {
   const tx: any = {
     order: {
-      findFirst: jest.fn(async ({ where }: { where: { id: string; restaurantId: string } }) =>
-        orders.find((o) => o.id === where.id && where.restaurantId === BIZ) ?? null,
+      findFirst: jest.fn(async ({ where }: { where: { id: string; businessId: string } }) =>
+        orders.find((o) => o.id === where.id && where.businessId === BIZ) ?? null,
       ),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
@@ -124,7 +124,7 @@ describe('SyncReviewService', () => {
     const res = await svc.list(BIZ, {}, NOW);
 
     const where = prisma.order.findMany.mock.calls[0]![0].where;
-    expect(where.restaurantId).toBe(BIZ);
+    expect(where.businessId).toBe(BIZ);
     expect(where.deletedAt).toBeNull();
     expect(where.createdAt.gte.toISOString()).toBe('2026-09-15T12:00:00.000Z');
     for (const m of [
@@ -134,14 +134,14 @@ describe('SyncReviewService', () => {
       prisma.syncCommandFailure.findMany,
       prisma.businessUser.findMany,
     ]) {
-      expect(m.mock.calls[0]![0].where.restaurantId).toBe(BIZ);
+      expect(m.mock.calls[0]![0].where.businessId).toBe(BIZ);
     }
     // Devices: this business's shared devices, and (OFF-04b) personal
     // devices only through a grant issued for this business.
     expect(prisma.device.findMany.mock.calls[0]![0].where).toEqual({
       OR: [
-        { restaurantId: BIZ, kind: 'shared' },
-        { kind: 'personal', offlineGrants: { some: { restaurantId: BIZ } } },
+        { businessId: BIZ, kind: 'shared' },
+        { kind: 'personal', offlineGrants: { some: { businessId: BIZ } } },
       ],
     });
 
@@ -203,7 +203,7 @@ describe('SyncReviewService', () => {
     expect(values).toEqual([['repriced'], expect.any(Date), 'u-mgr', 'o-1', BIZ]);
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         userId: 'u-mgr',
         action: 'sync.review_resolved',
         resourceId: 'o-1',
@@ -263,7 +263,7 @@ describe('SyncReviewService', () => {
     const laterCall = prisma.auditLog.findMany.mock.calls.find(
       (c: [{ where: { createdAt?: unknown } }]) => c[0].where.createdAt,
     )!;
-    expect(laterCall[0].where).toMatchObject({ restaurantId: BIZ, createdAt: { gt: reviewedAt } });
+    expect(laterCall[0].where).toMatchObject({ businessId: BIZ, createdAt: { gt: reviewedAt } });
   });
 
   it('reviewFigures keeps numbers only, bounded', () => {

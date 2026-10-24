@@ -242,7 +242,7 @@ export class DeliveryService {
   /** QA-5: the order's dispatch facts (status, balance, checkout method). */
   private async orderDispatchFacts(businessId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       select: {
         id: true,
         status: true,
@@ -310,7 +310,7 @@ export class DeliveryService {
   async createDriver(businessId: string, dto: CreateDriverDto) {
     const driver = await this.prisma.deliveryDriver.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         name: dto.name.trim(),
         phone: DeliveryService.driverPhone(dto.phone),
         vehicleType: DeliveryService.vehicle(dto.vehicleType),
@@ -334,7 +334,7 @@ export class DeliveryService {
     dto: UpdateDriverDto,
   ) {
     const driver = await this.prisma.deliveryDriver.findFirst({
-      where: { id: driverId, restaurantId: businessId },
+      where: { id: driverId, businessId },
     });
 
     if (!driver) {
@@ -345,7 +345,7 @@ export class DeliveryService {
     if (dto.isActive !== undefined && dto.isActive !== driver.isActive) {
       const onDelivery = await this.prisma.delivery.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           driverId,
           status: { in: [...ACTIVE_DELIVERY_STATUSES] },
         },
@@ -384,7 +384,7 @@ export class DeliveryService {
       });
       const r = await tx.delivery.updateMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           driverId,
           OR: [
             { riderTokenExpiresAt: { gt: now } },
@@ -404,7 +404,7 @@ export class DeliveryService {
     if (revoked > 0) {
       const affected = await this.prisma.delivery.findMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           driverId,
           status: { in: [...ACTIVE_DELIVERY_STATUSES] },
         },
@@ -419,7 +419,7 @@ export class DeliveryService {
 
   async getDrivers(businessId: string, status?: string) {
     return this.prisma.deliveryDriver.findMany({
-      where: { restaurantId: businessId, ...(status && { status }) },
+      where: { businessId, ...(status && { status }) },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -434,11 +434,11 @@ export class DeliveryService {
     driverId: string,
   ) {
     await tx.deliveryDriver.updateMany({
-      where: { id: driverId, restaurantId: businessId, isActive: true },
+      where: { id: driverId, businessId, isActive: true },
       data: { status: 'available' },
     });
     await tx.deliveryDriver.updateMany({
-      where: { id: driverId, restaurantId: businessId, isActive: false },
+      where: { id: driverId, businessId, isActive: false },
       data: { status: 'offline' },
     });
   }
@@ -455,7 +455,7 @@ export class DeliveryService {
     const claimed = await tx.deliveryDriver.updateMany({
       where: {
         id: driverId,
-        restaurantId: businessId,
+        businessId,
         isActive: true,
         status: { not: 'busy' },
       },
@@ -489,7 +489,7 @@ export class DeliveryService {
     opts: { convertToCod?: boolean } = {},
   ) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
     });
 
     if (!order) {
@@ -516,7 +516,7 @@ export class DeliveryService {
     // capture (the bill would be collected twice).
     if (convertToCod) {
       const armed = await this.prisma.pendingGatewayAttempt.findFirst({
-        where: { restaurantId: businessId, orderId },
+        where: { businessId, orderId },
         select: { id: true },
       });
       if (armed || gatewayPaymentInFlight(order.timestamps)) {
@@ -525,7 +525,7 @@ export class DeliveryService {
     }
 
     const driver = await this.prisma.deliveryDriver.findFirst({
-      where: { id: driverId, restaurantId: businessId, isActive: true },
+      where: { id: driverId, businessId, isActive: true },
     });
 
     if (!driver) {
@@ -543,7 +543,7 @@ export class DeliveryService {
       await DeliveryService.claimDriver(tx, businessId, driverId);
 
       const existing = await tx.delivery.findFirst({
-        where: { orderId, restaurantId: businessId },
+        where: { orderId, businessId },
         select: { id: true, status: true },
       });
 
@@ -567,7 +567,7 @@ export class DeliveryService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: actorId,
             action: 'order.converted_to_cod',
             resource: 'order',
@@ -596,7 +596,7 @@ export class DeliveryService {
           deliveryFeeTax?: number;
         };
         const row = await createPendingDelivery(tx, {
-          restaurantId: businessId,
+          businessId,
           orderId,
           customerName: info.name,
           customerPhone: typeof info.phone === 'string' ? info.phone : null,
@@ -613,7 +613,7 @@ export class DeliveryService {
       }
 
       const assigned = await tx.delivery.updateMany({
-        where: { id, restaurantId: businessId, status: 'pending' },
+        where: { id, businessId, status: 'pending' },
         data: { driverId, status: 'assigned', assignedAt: new Date() },
       });
       if (assigned.count !== 1) {
@@ -626,7 +626,7 @@ export class DeliveryService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.assigned',
           resource: 'delivery',
@@ -659,7 +659,7 @@ export class DeliveryService {
     actorId: string | null,
   ) {
     const delivery = await this.prisma.delivery.findFirst({
-      where: { id: deliveryId, restaurantId: businessId },
+      where: { id: deliveryId, businessId },
       select: { id: true, orderId: true, status: true, driverId: true },
     });
     if (!delivery) throw new NotFoundException('Delivery not found');
@@ -685,7 +685,7 @@ export class DeliveryService {
       const swapped = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          restaurantId: businessId,
+          businessId,
           driverId: oldDriverId,
           status: { in: [...REASSIGNABLE_DELIVERY_STATUSES] },
         },
@@ -710,7 +710,7 @@ export class DeliveryService {
       await DeliveryService.freeDriver(tx, businessId, oldDriverId);
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.reassigned',
           resource: 'delivery',
@@ -746,7 +746,7 @@ export class DeliveryService {
     const delivery = await this.prisma.delivery.findFirst({
       where: {
         orderId,
-        restaurantId: businessId,
+        businessId,
         status: { notIn: TERMINAL_STATUSES },
       },
       select: { id: true, driverId: true, riderTokenExpiresAt: true },
@@ -758,7 +758,7 @@ export class DeliveryService {
       const res = await tx.delivery.updateMany({
         where: {
           id: delivery.id,
-          restaurantId: businessId,
+          businessId,
           status: { notIn: TERMINAL_STATUSES },
         },
         data: {
@@ -804,7 +804,7 @@ export class DeliveryService {
     const delivery = await this.prisma.delivery.findFirst({
       where: {
         id: deliveryId,
-        restaurantId: businessId,
+        businessId,
         ...(rider && {
           riderToken: rider.tokenHash,
           riderTokenExpiresAt: { gt: rider.now },
@@ -868,7 +868,7 @@ export class DeliveryService {
       const moved = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          restaurantId: businessId,
+          businessId,
           status: delivery.status,
           ...(rider && {
             riderToken: rider.tokenHash,
@@ -889,7 +889,7 @@ export class DeliveryService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.status_changed',
           resource: 'delivery',
@@ -923,7 +923,7 @@ export class DeliveryService {
   /** A failed delivery still waiting for staff, or the coded 409. */
   private async undecidedFailure(businessId: string, deliveryId: string) {
     const delivery = await this.prisma.delivery.findFirst({
-      where: { id: deliveryId, restaurantId: businessId },
+      where: { id: deliveryId, businessId },
       select: {
         id: true,
         orderId: true,
@@ -966,7 +966,7 @@ export class DeliveryService {
     const facts = await this.orderDispatchFacts(businessId, delivery.orderId);
     if (facts.block) throw dispatchBlockError(facts.block, facts.balanceDue);
     const driver = await this.prisma.deliveryDriver.findFirst({
-      where: { id: driverId, restaurantId: businessId, isActive: true },
+      where: { id: driverId, businessId, isActive: true },
       select: { id: true },
     });
     if (!driver) throw new NotFoundException('Driver not found or inactive');
@@ -976,7 +976,7 @@ export class DeliveryService {
       const moved = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          restaurantId: businessId,
+          businessId,
           status: 'failed',
           resolution: null,
         },
@@ -1006,7 +1006,7 @@ export class DeliveryService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.sent_again',
           resource: 'delivery',
@@ -1039,7 +1039,7 @@ export class DeliveryService {
       const res = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          restaurantId: businessId,
+          businessId,
           status: 'failed',
           resolution: null,
         },
@@ -1054,7 +1054,7 @@ export class DeliveryService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.switched_to_pickup',
           resource: 'delivery',
@@ -1092,7 +1092,7 @@ export class DeliveryService {
       now.getTime() + RIDER_LINK_MAX_HOURS * 3_600_000,
     );
     const row = await this.prisma.delivery.findFirst({
-      where: { id: deliveryId, restaurantId: businessId },
+      where: { id: deliveryId, businessId },
       select: { id: true, orderId: true },
     });
     if (!row) throw new NotFoundException('Delivery not found');
@@ -1103,7 +1103,7 @@ export class DeliveryService {
       const res = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          restaurantId: businessId,
+          businessId,
           driverId: { not: null },
           status: { in: ['assigned', 'picked_up', 'in_transit'] },
         },
@@ -1115,7 +1115,7 @@ export class DeliveryService {
       if (res.count !== 1) return false;
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.rider_link_issued',
           resource: 'delivery',
@@ -1153,7 +1153,7 @@ export class DeliveryService {
    * `RIDER_LINK_NOT_FOUND`; a business that switched delivery off answers
    * the same; suspended/deleted → the blocked code; past
    * `riderTokenExpiresAt` → 410 `RIDER_LINK_EXPIRED`. Everything after this
-   * is keyed by the row's own id + restaurantId.
+   * is keyed by the row's own id + businessId.
    */
   private async riderDelivery(token: string, now: Date) {
     const notFound = () =>
@@ -1168,7 +1168,7 @@ export class DeliveryService {
       where: { riderToken: tokenHash },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         orderId: true,
         driverId: true,
         status: true,
@@ -1185,8 +1185,8 @@ export class DeliveryService {
       },
     });
     if (!row || !row.driverId) throw notFound();
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: row.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: row.businessId },
       select: {
         name: true,
         logo: true,
@@ -1237,7 +1237,7 @@ export class DeliveryService {
   async riderJob(token: string, now: Date = new Date()): Promise<RiderJob> {
     const { row, business } = await this.riderDelivery(token, now);
     const order = await this.prisma.order.findFirst({
-      where: { id: row.orderId, restaurantId: row.restaurantId },
+      where: { id: row.orderId, businessId: row.businessId },
       select: {
         orderNumber: true,
         dailyNumber: true,
@@ -1372,7 +1372,7 @@ export class DeliveryService {
       // A resend of Delivered (lost answer): the order close is idempotent.
       if (status === 'delivered' && row.status === 'delivered') {
         await this.moveOrderWithDelivery(
-          row.restaurantId,
+          row.businessId,
           row.orderId,
           'delivered',
           null,
@@ -1397,7 +1397,7 @@ export class DeliveryService {
             .join(': ') || RIDER_FAIL_REASON_TEXT.other
         : undefined;
     await this.updateDeliveryStatus(
-      row.restaurantId,
+      row.businessId,
       row.id,
       status,
       why,
@@ -1430,7 +1430,7 @@ export class DeliveryService {
   private async collectAtDoor(
     row: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       orderId: string;
       driverId: string | null;
       status: string;
@@ -1439,7 +1439,7 @@ export class DeliveryService {
     origin?: { ipAddress?: string; userAgent?: string },
   ): Promise<void> {
     const order = await this.prisma.order.findFirst({
-      where: { id: row.orderId, restaurantId: row.restaurantId },
+      where: { id: row.orderId, businessId: row.businessId },
       select: {
         status: true,
         balanceDue: true,
@@ -1455,14 +1455,14 @@ export class DeliveryService {
         throw new Error('Payments are not wired into DeliveryService');
       }
       const recorded = await this.payments.findDeliveryCollection(
-        row.restaurantId,
+        row.businessId,
         row.id,
         collected.idempotencyKey,
       );
       if (recorded) {
         // The same request again replays; another body with this key 409s.
         await this.payments.recordDeliveryCollection(
-          row.restaurantId,
+          row.businessId,
           {
             orderId: row.orderId,
             deliveryId: row.id,
@@ -1518,7 +1518,7 @@ export class DeliveryService {
     }
     try {
       await this.payments!.recordDeliveryCollection(
-        row.restaurantId,
+        row.businessId,
         {
           orderId: row.orderId,
           deliveryId: row.id,
@@ -1544,7 +1544,7 @@ export class DeliveryService {
   private async collectionLost(
     row: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       orderId: string;
       driverId: string | null;
     },
@@ -1555,7 +1555,7 @@ export class DeliveryService {
   ): Promise<void> {
     if (
       await this.payments!.findDeliveryCollection(
-        row.restaurantId,
+        row.businessId,
         row.id,
         collected.idempotencyKey,
       )
@@ -1563,7 +1563,7 @@ export class DeliveryService {
       return;
     }
     const now = await this.prisma.order.findFirst({
-      where: { id: row.orderId, restaurantId: row.restaurantId },
+      where: { id: row.orderId, businessId: row.businessId },
       select: { paymentStatus: true, balanceDue: true },
     });
     const settledMeanwhile =
@@ -1576,7 +1576,7 @@ export class DeliveryService {
     if (!settledMeanwhile && code !== 'GATEWAY_ATTEMPT_PENDING') throw err;
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         userId: null,
         action: 'delivery.collection_refused',
         resource: 'delivery',
@@ -1627,7 +1627,7 @@ export class DeliveryService {
     const res = await this.prisma.delivery.updateMany({
       where: {
         id: row.id,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         riderToken: tokenHash,
         riderTokenExpiresAt: { gt: now },
         status: { in: ['picked_up', 'in_transit'] },
@@ -1641,7 +1641,7 @@ export class DeliveryService {
     if (res.count !== 1) return { accepted: false, reason: 'not_on_the_way' };
     const last = row.riderLocatedAt?.getTime() ?? 0;
     if (now.getTime() - last >= RIDER_LOCATION_EMIT_MS) {
-      this.emit(row.restaurantId, row.id, row.orderId, null, 'location');
+      this.emit(row.businessId, row.id, row.orderId, null, 'location');
     }
     return { accepted: true, reason: null };
   }
@@ -1652,13 +1652,13 @@ export class DeliveryService {
     await this.prisma.delivery.updateMany({
       where: {
         id: row.id,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         riderToken: tokenHash,
       },
       data: { riderLat: null, riderLng: null, riderLocatedAt: null },
     });
     if (row.riderLocatedAt) {
-      this.emit(row.restaurantId, row.id, row.orderId, null, 'location');
+      this.emit(row.businessId, row.id, row.orderId, null, 'location');
     }
     return { accepted: true, reason: null };
   }
@@ -1710,7 +1710,7 @@ export class DeliveryService {
     take?: number,
   ) {
     return this.prisma.delivery.findMany({
-      where: { restaurantId: businessId, ...where },
+      where: { businessId, ...where },
       select: {
         id: true,
         orderId: true,
@@ -1942,7 +1942,7 @@ export class DeliveryService {
         longitude: true,
         order: { select: { orderNumber: true, dailyNumber: true } },
         driver: { select: { name: true, phone: true, vehicleType: true } },
-        restaurant: {
+        business: {
           select: {
             name: true,
             slug: true,
@@ -1954,11 +1954,11 @@ export class DeliveryService {
     });
     if (
       !delivery ||
-      !delivery.restaurant?.enabledFeatures?.includes('delivery')
+      !delivery.business?.enabledFeatures?.includes('delivery')
     ) {
       throw new NotFoundException('Delivery not found');
     }
-    const business = delivery.restaurant;
+    const business = delivery.business;
     assertBusinessPubliclyUsable(business.status);
 
     const expiresAt = trackingExpiresAt(delivery);

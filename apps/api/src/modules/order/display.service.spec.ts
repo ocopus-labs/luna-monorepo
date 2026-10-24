@@ -31,7 +31,7 @@ const order = (over: Row = {}): Row => ({
   // Columns a careless select would leak; the stub only returns selected keys.
   customerInfo: { name: 'Priya', phone: '+919876543210' },
   trackingToken: 'secret-token',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   ...over,
 });
 
@@ -102,7 +102,7 @@ const setup = (
   // A cache miss on the membership falls through to the database: nobody
   // there is a member either.
   const prisma = {
-    restaurant: { findUnique },
+    business: { findUnique },
     order: { findMany },
     user: { findUnique: jest.fn(() => Promise.resolve({ banned: false })) },
     businessUser: { findFirst: jest.fn(() => Promise.resolve(null)) },
@@ -385,7 +385,7 @@ describe('DisplayService — ready window (BE-PUB-03)', () => {
     const [open, done] = findMany.mock.calls.map(
       ([arg]) => arg.where as Where & Row,
     );
-    expect(open).toMatchObject({ restaurantId: 'r-1', deletedAt: null });
+    expect(open).toMatchObject({ businessId: 'r-1', deletedAt: null });
     expect((open.status as { in: string[] }).in).not.toContain(
       'pending_approval',
     );

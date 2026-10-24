@@ -44,7 +44,7 @@ If a lockfile change is part of the PR, say why (new dependency, version bump) â
 - **Money-path changes** (order/payment/pricing/inventory): which unit tests cover the
   change, and confirmation that prices are re-validated server-side and side effects
   recorded inside the order-creation transaction.
-- **Tenant scoping**: for new queries, that `restaurantId` is enforced.
+- **Tenant scoping**: for new queries, that `businessId` is enforced.
 - **New feature slugs**: that they were added to `feature-registry.ts` in the same PR.
 - **API contract changes**: which endpoints changed shape, and that the generated
   contract was regenerated (once P4 exists).

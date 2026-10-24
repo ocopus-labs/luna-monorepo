@@ -154,13 +154,13 @@ function buildPrisma(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     businessUser: {
       findMany: jest.fn().mockResolvedValue([
-        { restaurantId: 'r-inr-1', role: OWNER },
-        { restaurantId: 'r-inr-2', role: OWNER },
-        { restaurantId: 'r-aed', role: OWNER },
+        { businessId: 'r-inr-1', role: OWNER },
+        { businessId: 'r-inr-2', role: OWNER },
+        { businessId: 'r-aed', role: OWNER },
       ]),
       groupBy: jest.fn().mockResolvedValue([]),
     },
-    restaurant: {
+    business: {
       findMany: jest.fn().mockResolvedValue([INR_1, INR_2, AED]),
     },
     customer: { count: jest.fn().mockResolvedValue(0) },
@@ -180,12 +180,12 @@ function mixedRolePrisma(overrides: Partial<Record<string, unknown>> = {}) {
   return buildPrisma({
     businessUser: {
       findMany: jest.fn().mockResolvedValue([
-        { restaurantId: 'r-inr-1', role: USER_ROLES.STAFF },
-        { restaurantId: 'r-inr-2', role: OWNER },
+        { businessId: 'r-inr-1', role: USER_ROLES.STAFF },
+        { businessId: 'r-inr-2', role: OWNER },
       ]),
       groupBy: jest.fn().mockResolvedValue([]),
     },
-    restaurant: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
+    business: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
     ...overrides,
   });
 }
@@ -210,7 +210,7 @@ describe('AccountService — getAccountDashboard', () => {
     // BusinessUser for this user only...
     expect(mocked(prisma.businessUser.findMany)).toHaveBeenCalledWith({
       where: { userId: 'u1', status: 'active' },
-      select: { restaurantId: true, role: true },
+      select: { businessId: true, role: true },
     });
     // ...and every raw aggregate carries those ids as bound parameters.
     const calls = rawCalls(prisma);
@@ -312,9 +312,9 @@ describe('AccountService — getAccountDashboard', () => {
         businessUser: {
           findMany: jest
             .fn()
-            .mockResolvedValue([{ restaurantId: 'r-inr-1', role: OWNER }]),
+            .mockResolvedValue([{ businessId: 'r-inr-1', role: OWNER }]),
         },
-        restaurant: { findMany: jest.fn().mockResolvedValue([INR_1]) },
+        business: { findMany: jest.fn().mockResolvedValue([INR_1]) },
       });
       const service = new AccountService(prisma);
 
@@ -514,7 +514,7 @@ describe('AccountService — getAccountDashboard', () => {
         groupBy: jest
           .fn()
           .mockResolvedValue([
-            { restaurantId: 'r-inr-1', _count: { _all: 3 } },
+            { businessId: 'r-inr-1', _count: { _all: 3 } },
           ]),
       },
     });
@@ -580,7 +580,7 @@ describe('AccountService — getAccountDashboard', () => {
       for (const q of rawCalls(prisma)) {
         expect(q.values).not.toContain('r-inr-1');
       }
-      const onlyB = { restaurantId: { in: ['r-inr-2'] } };
+      const onlyB = { businessId: { in: ['r-inr-2'] } };
       expect(mocked(prisma.customer.count)).toHaveBeenCalledWith({
         where: expect.objectContaining(onlyB) as unknown,
       });
@@ -602,11 +602,11 @@ describe('AccountService — getAccountDashboard', () => {
         $queryRaw: rawRouter(handlers),
         businessUser: {
           findMany: jest.fn().mockResolvedValue([
-            { restaurantId: 'r-inr-1', role: USER_ROLES.ACCOUNTANT },
-            { restaurantId: 'r-inr-2', role: USER_ROLES.STAFF },
+            { businessId: 'r-inr-1', role: USER_ROLES.ACCOUNTANT },
+            { businessId: 'r-inr-2', role: USER_ROLES.STAFF },
           ]),
         },
-        restaurant: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
+        business: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
       });
       const dashboard = await new AccountService(prisma).getAccountDashboard(
         'u1',
@@ -626,11 +626,11 @@ describe('AccountService — getAccountDashboard', () => {
         $queryRaw: rawRouter(handlers),
         businessUser: {
           findMany: jest.fn().mockResolvedValue([
-            { restaurantId: 'r-inr-1', role: USER_ROLES.STAFF },
-            { restaurantId: 'r-inr-2', role: USER_ROLES.STAFF },
+            { businessId: 'r-inr-1', role: USER_ROLES.STAFF },
+            { businessId: 'r-inr-2', role: USER_ROLES.STAFF },
           ]),
         },
-        restaurant: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
+        business: { findMany: jest.fn().mockResolvedValue([INR_1, INR_2]) },
       });
       const dashboard = await new AccountService(prisma).getAccountDashboard(
         'u1',
@@ -737,7 +737,7 @@ describe('AccountService — getBusinessSummaries', () => {
     expect(mocked(prisma.businessUser.findMany)).toHaveBeenCalledTimes(2);
     expect(mocked(prisma.businessUser.findMany)).toHaveBeenLastCalledWith({
       where: { userId: 'u2', status: 'active' },
-      select: { restaurantId: true, role: true },
+      select: { businessId: true, role: true },
     });
   });
 
@@ -800,7 +800,7 @@ describe('AccountService — getBusinessSummaries', () => {
         groupBy: jest
           .fn()
           .mockResolvedValue([
-            { restaurantId: 'r-inr-1', _count: { _all: 1 } },
+            { businessId: 'r-inr-1', _count: { _all: 1 } },
           ]),
       },
     });
@@ -821,11 +821,11 @@ describe('AccountService — getBusinessSummaries', () => {
     let trialing = '';
     const prisma = buildPrisma({
       subscription: {
-        findMany: jest.fn(async (args: { where: { restaurantId: { in: string[] } } }) => {
-          trialing = args.where.restaurantId.in[0];
+        findMany: jest.fn(async (args: { where: { businessId: { in: string[] } } }) => {
+          trialing = args.where.businessId.in[0];
           return [
             {
-              restaurantId: trialing,
+              businessId: trialing,
               status: 'trialing',
               trialEnd: new Date(NOW.getTime() + 4 * 86_400_000),
             },

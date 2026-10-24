@@ -21,11 +21,11 @@ export type FeatureGrantPrisma = {
 
 /** A grant counts: not ended (revoked / expiry processed) and not past its end. */
 export function liveGrantWhere(
-  restaurantId: string,
+  businessId: string,
   now: Date,
 ): Prisma.BusinessFeatureGrantWhereInput {
   return {
-    restaurantId,
+    businessId,
     endedAt: null,
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
   };
@@ -40,16 +40,16 @@ export interface LiveGrants {
 
 export const NO_GRANTS: LiveGrants = { slugs: [], validUntil: null };
 
-/** The business's live grants at `now` (tenant-scoped by `restaurantId`). */
+/** The business's live grants at `now` (tenant-scoped by `businessId`). */
 export async function loadLiveGrants(
   prisma: Partial<FeatureGrantPrisma>,
-  restaurantId: string,
+  businessId: string,
   now: Date,
 ): Promise<LiveGrants> {
   // A narrowed client or a test stub without the table has no grants.
   if (!prisma.businessFeatureGrant) return NO_GRANTS;
   const rows = await prisma.businessFeatureGrant.findMany({
-    where: liveGrantWhere(restaurantId, now),
+    where: liveGrantWhere(businessId, now),
     select: { slug: true, expiresAt: true },
   });
   return liveGrantsOf(rows ?? []);
@@ -89,13 +89,13 @@ export async function loadEndingGrants(
       'findMany'
     >;
   }>,
-  restaurantId: string,
+  businessId: string,
   now: Date,
 ): Promise<EndingGrant[]> {
-  if (!prisma.businessFeatureGrant || !restaurantId) return [];
+  if (!prisma.businessFeatureGrant || !businessId) return [];
   const rows = await prisma.businessFeatureGrant.findMany({
     where: {
-      restaurantId,
+      businessId,
       endedAt: null,
       source: { in: ['grandfather', 'comp'] },
       expiresAt: { gt: now },

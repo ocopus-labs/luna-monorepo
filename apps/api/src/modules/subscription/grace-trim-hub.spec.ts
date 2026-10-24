@@ -8,7 +8,7 @@ import { SubscriptionService } from './subscription.service';
  */
 function world(opts: { planSlug: string | null; grants?: string[] }) {
   const prisma = {
-    restaurant: {
+    business: {
       findMany: jest.fn(() =>
         Promise.resolve([
           {
@@ -77,7 +77,7 @@ describe('grace trim clears the LAN hub without lan-hub (pricing v3 §3.8)', () 
     const { prisma, service } = world({ planSlug: 'growth' });
     await service.handleExpiredGracePeriods(new Date('2026-10-24T10:00:00Z'));
     expect(prisma.device.updateMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'b-1', isHub: true },
+      where: { businessId: 'b-1', isHub: true },
       data: {
         isHub: false,
         hubDesignatedAt: null,

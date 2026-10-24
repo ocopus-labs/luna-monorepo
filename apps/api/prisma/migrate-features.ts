@@ -36,7 +36,7 @@ async function main() {
   });
 
   try {
-    const businesses = await prisma.restaurant.findMany({
+    const businesses = await prisma.business.findMany({
       where: {
         OR: [
           { enabledFeatures: { isEmpty: true } },
@@ -73,7 +73,7 @@ async function main() {
       if (biz._count.loyaltyAccounts > 0 && available.has('loyalty')) features.add('loyalty');
       if (biz._count.businessUsers > 1 && available.has('team')) features.add('team');
 
-      await prisma.restaurant.update({
+      await prisma.business.update({
         where: { id: biz.id },
         data: { enabledFeatures: Array.from(features) },
       });

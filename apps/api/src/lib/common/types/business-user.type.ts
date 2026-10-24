@@ -31,5 +31,5 @@ export interface RequestBusinessUser {
   /** True when membership came from the franchise fallback, not a direct row. */
   franchiseAccess?: boolean;
   /** Feature flags attached by the guard for `FeatureAccessGuard`. */
-  restaurant?: unknown;
+  business?: unknown;
 }

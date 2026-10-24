@@ -27,7 +27,7 @@ function setup(opts: {
     ),
   );
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         timezone: 'Asia/Kolkata',
         currency: 'INR',

@@ -60,7 +60,7 @@ export class BillingNoticeService {
   async deliver(
     noticeKey: string,
     userId: string,
-    restaurantId: string | null,
+    businessId: string | null,
     build: () => Promise<{
       email: string;
       data: BillingNoticeData;
@@ -70,7 +70,7 @@ export class BillingNoticeService {
   ): Promise<NoticeResult> {
     const claimed = await this.prisma.noticeDelivery.createMany({
       data: [
-        { noticeKey, userId, restaurantId, status: 'failed', error: 'claimed' },
+        { noticeKey, userId, businessId, status: 'failed', error: 'claimed' },
       ],
       skipDuplicates: true,
     });
@@ -173,12 +173,12 @@ export class BillingNoticeService {
     const found = await invoices.forEmail(documentId);
     if (!found?.billingUserId) return 'suppressed';
     const { doc, billingUserId } = found;
-    const biz = doc.restaurant;
+    const biz = doc.business;
     const isCredit = doc.kind === 'credit_note';
     const result = await this.deliver(
       `invoice:${doc.id}`,
       billingUserId,
-      doc.restaurantId,
+      doc.businessId,
       async () => {
         const user = await this.payer(billingUserId);
         if (!user) return null;
@@ -221,7 +221,7 @@ export class BillingNoticeService {
     );
     // Only a real send: a suppressed notice is recorded but never stamped.
     if (result === 'sent') {
-      await invoices.markEmailed(doc.id, doc.restaurantId);
+      await invoices.markEmailed(doc.id, doc.businessId);
     }
     return result;
   }
@@ -235,16 +235,16 @@ export class BillingNoticeService {
       where: { id: subscriptionId },
       include: {
         plan: { select: { displayName: true } },
-        restaurant: { select: { name: true, type: true, slug: true } },
+        business: { select: { name: true, type: true, slug: true } },
       },
     });
-    if (!sub?.restaurant) return 'suppressed';
-    const biz = sub.restaurant;
+    if (!sub?.business) return 'suppressed';
+    const biz = sub.business;
     const period = sub.currentPeriodEnd?.toISOString().slice(0, 10) ?? 'none';
     return this.deliver(
       `${kind}:${sub.id}:${period}`,
       sub.billingUserId,
-      sub.restaurantId,
+      sub.businessId,
       async () => {
         const user = await this.payer(sub.billingUserId);
         if (!user) return null;
@@ -294,23 +294,23 @@ export class BillingNoticeService {
           },
           include: {
             plan: { select: { displayName: true } },
-            restaurant: { select: { name: true, type: true, slug: true } },
+            business: { select: { name: true, type: true, slug: true } },
           },
           orderBy: { createdAt: 'asc' },
         }),
       ]);
       const primary = rows.find((r) => r.source === 'dodo'); // dodo-only (migration notice)
       const comps = rows.filter((r) => r.source === 'comp');
-      if (!user || !primary?.restaurant) return null;
+      if (!user || !primary?.business) return null;
       const until = comps[0]?.compUntil;
       return {
         email: user.email,
         data: {
-          subject: `Your ${primary.plan.displayName} plan now belongs to ${primary.restaurant.name}`,
+          subject: `Your ${primary.plan.displayName} plan now belongs to ${primary.business.name}`,
           preheader: 'Plans are now per business.',
           heading: 'Plans are now per business',
           paragraphs: [
-            `Your ${primary.plan.displayName} plan now belongs to ${primary.restaurant.name}. Nothing about its charge changes.`,
+            `Your ${primary.plan.displayName} plan now belongs to ${primary.business.name}. Nothing about its charge changes.`,
             comps.length > 0 && until
               ? `${comps.length} other ${comps.length === 1 ? 'business stays' : 'businesses stay'} on ${primary.plan.displayName} free until ${fmtDate(until)}. After that each one is billed on its own, or moves to the Free plan.`
               : 'You have no other businesses on this plan.',
@@ -360,7 +360,7 @@ export class BillingNoticeService {
         },
         include: {
           plan: { select: { displayName: true } },
-          restaurant: { select: { name: true, type: true, slug: true } },
+          business: { select: { name: true, type: true, slug: true } },
         },
         take: 500,
       });
@@ -383,7 +383,7 @@ export class BillingNoticeService {
             return {
               email: user.email,
               data: {
-                subject: `${list.length === 1 ? list[0].restaurant!.name : `${list.length} businesses`}: free plan ends ${fmtDate(until)}`,
+                subject: `${list.length === 1 ? list[0].business!.name : `${list.length} businesses`}: free plan ends ${fmtDate(until)}`,
                 preheader: `Choose a plan for each business before ${fmtDate(until)}.`,
                 heading:
                   stage.key === 'comp_t0'
@@ -393,8 +393,8 @@ export class BillingNoticeService {
                   `These businesses stay on ${list[0].plan.displayName} free until ${fmtDate(until)}. After that each moves to the Free plan unless you choose a plan for it.`,
                 ],
                 actions: list.map((r) => ({
-                  label: `Keep ${r.plan.displayName} for ${r.restaurant!.name}`,
-                  url: this.billingUrl(r.restaurant!),
+                  label: `Keep ${r.plan.displayName} for ${r.business!.name}`,
+                  url: this.billingUrl(r.business!),
                 })),
               },
             };
@@ -416,7 +416,7 @@ export class BillingNoticeService {
       },
       include: {
         plan: { select: { displayName: true } },
-        restaurant: { select: { name: true, type: true, slug: true } },
+        business: { select: { name: true, type: true, slug: true } },
       },
       take: 500,
     });
@@ -425,23 +425,23 @@ export class BillingNoticeService {
       const result = await this.deliver(
         `trial_ending:${r.id}`,
         r.billingUserId,
-        r.restaurantId,
+        r.businessId,
         async () => {
           const user = await this.payer(r.billingUserId);
-          if (!user || !r.restaurant) return null;
+          if (!user || !r.business) return null;
           return {
             email: user.email,
             data: {
-              subject: `${r.restaurant.name}: your free trial ends ${fmtDate(r.trialEnd!)}`,
+              subject: `${r.business.name}: your free trial ends ${fmtDate(r.trialEnd!)}`,
               preheader: `Choose a plan to keep ${r.plan.displayName} after ${fmtDate(r.trialEnd!)}.`,
               heading: 'Your trial ends soon',
               paragraphs: [
-                `${r.restaurant.name} is on a free ${r.plan.displayName} trial until ${fmtDate(r.trialEnd!)}. After that it moves to the Free plan unless you choose a plan.`,
+                `${r.business.name} is on a free ${r.plan.displayName} trial until ${fmtDate(r.trialEnd!)}. After that it moves to the Free plan unless you choose a plan.`,
               ],
               actions: [
                 {
                   label: `Keep ${r.plan.displayName}`,
-                  url: this.billingUrl(r.restaurant),
+                  url: this.billingUrl(r.business),
                 },
               ],
             },

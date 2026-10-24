@@ -87,7 +87,7 @@ export class CapabilitiesService {
     );
     return this.forMember(businessId, {
       ...(membership as RequestBusinessUser),
-      restaurant,
+      business: restaurant,
     });
   }
 
@@ -100,7 +100,7 @@ export class CapabilitiesService {
     state: Partial<BusinessAccessState>,
   ): Promise<string> {
     if (typeof state.type === 'string' && state.type) return state.type;
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { type: true },
     });
@@ -127,7 +127,7 @@ export class CapabilitiesService {
     member: RequestBusinessUser,
     now: Date = new Date(),
   ): Promise<UiCapabilitySet> {
-    const state = (member.restaurant ?? {}) as Partial<BusinessAccessState>;
+    const state = (member.business ?? {}) as Partial<BusinessAccessState>;
     const businessType = await this.businessType(businessId, state);
     const tier: FeatureTier = state.tier ?? 'FREE';
     const enabledFeatures = [...(state.enabledFeatures ?? [])];
@@ -191,7 +191,7 @@ export class CapabilitiesService {
     businessId: string,
     member: RequestBusinessUser,
   ): Promise<SetupCapabilities> {
-    const state = (member.restaurant ?? {}) as Partial<BusinessAccessState>;
+    const state = (member.business ?? {}) as Partial<BusinessAccessState>;
     return setupCapabilities({
       role: member.role,
       businessType: await this.businessType(businessId, state),

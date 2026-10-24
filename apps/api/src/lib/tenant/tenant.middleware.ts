@@ -34,10 +34,10 @@ export class TenantContextMiddleware implements NestMiddleware {
   use(req: Request, _res: Response, next: NextFunction): void {
     const businessId = extractBusinessId(req.originalUrl || req.url);
     if (businessId) {
-      TenantContext.run({ restaurantId: businessId }, () => next());
+      TenantContext.run({ businessId }, () => next());
     } else {
       // No tenant segment (admin/auth/webhooks/platform routes): an empty
-      // scope, so the tenant extension stays a no-op (no restaurantId) while
+      // scope, so the tenant extension stays a no-op (no businessId) while
       // request-scoped markers (a support session's impersonatorId) still
       // have somewhere to live.
       TenantContext.run({}, () => next());

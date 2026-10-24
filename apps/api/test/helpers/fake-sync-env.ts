@@ -236,7 +236,7 @@ export function createSyncEnv(
     cashDrawerSessions: opts.drawers ?? [
       {
         id: 'drawer-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         status: 'open',
         openedAt: new Date(now.getTime() - 86_400_000),
       },
@@ -309,7 +309,7 @@ export function createSyncEnv(
     offlineGrants: [
       {
         id: grantId,
-        restaurantId: BIZ,
+        businessId: BIZ,
         deviceId: DEVICE,
         issuedTo: 'u-staff',
         kid: 'k1',
@@ -320,7 +320,7 @@ export function createSyncEnv(
     ],
     businessUsers: Object.entries(USERS).map(([userId, u], i) => ({
       id: `bu-${i}`,
-      restaurantId: BIZ,
+      businessId: BIZ,
       userId,
       role: u.role,
       status: 'active',
@@ -329,7 +329,7 @@ export function createSyncEnv(
     devices: [
       {
         id: DEVICE,
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'shared',
         mode: 'counter',
         publicKey: opts.deviceKey?.publicKey ?? spki,
@@ -378,7 +378,7 @@ export function createSyncEnv(
     revision: 1,
   };
   side.menuRevisions.push({
-    restaurantId: BIZ,
+    businessId: BIZ,
     revision: 1,
     publishedAt: new Date(iat * 1000 - 3600_000),
     pricing: priceBookOf(menu),
@@ -390,7 +390,7 @@ export function createSyncEnv(
     mutate(menu.items);
     menu.revision += 1;
     side.menuRevisions.push({
-      restaurantId: BIZ,
+      businessId: BIZ,
       revision: menu.revision,
       publishedAt: at,
       pricing: priceBookOf(clone(menu)),
@@ -442,9 +442,9 @@ export function createSyncEnv(
       : (first?.text ?? '');
     const vals: any[] = Array.isArray(first) ? values : (first?.values ?? []);
     if (text.includes('"offline_flags"')) {
-      const [flags, orderId, restaurantId] = vals;
+      const [flags, orderId, businessId] = vals;
       const row = db.orders.find(
-        (o) => o.id === orderId && o.restaurantId === restaurantId,
+        (o) => o.id === orderId && o.businessId === businessId,
       );
       if (row) {
         row.offlineFlags = [
@@ -454,7 +454,7 @@ export function createSyncEnv(
       return Promise.resolve(row ? 1 : 0);
     }
     if (text.includes('"device_sync_state"')) {
-      const [deviceId, restaurantId, seq, hash, broken] = vals;
+      const [deviceId, businessId, seq, hash, broken] = vals;
       // OFF-04b: the personal-device upsert has no per-business guard.
       const deviceWide = !text.includes(
         'WHERE "device_sync_state"."restaurant_id"',
@@ -463,16 +463,16 @@ export function createSyncEnv(
       if (!row) {
         side.deviceSyncState.push({
           deviceId,
-          restaurantId,
+          businessId,
           lastSeq: seq,
           lastHash: hash,
           chainBrokenAt: broken ? new Date() : null,
         });
-      } else if (deviceWide || row.restaurantId === restaurantId) {
+      } else if (deviceWide || row.businessId === businessId) {
         if (seq > row.lastSeq) {
           row.lastSeq = seq;
           row.lastHash = hash;
-          if (deviceWide) row.restaurantId = restaurantId;
+          if (deviceWide) row.businessId = businessId;
         }
         if (broken && !row.chainBrokenAt) row.chainBrokenAt = new Date();
       }
@@ -498,7 +498,7 @@ export function createSyncEnv(
       data.idempotencyKey &&
       db.orders.some(
         (o) =>
-          o.restaurantId === data.restaurantId &&
+          o.businessId === data.businessId &&
           o.idempotencyKey === data.idempotencyKey,
       )
     ) {
@@ -528,12 +528,12 @@ export function createSyncEnv(
             null,
         ),
       );
-    const k = where.restaurantId_idempotencyKey;
+    const k = where.businessId_idempotencyKey;
     return Promise.resolve(
       clone(
         db.orders.find(
           (o) =>
-            o.restaurantId === k.restaurantId &&
+            o.businessId === k.businessId &&
             o.idempotencyKey === k.idempotencyKey,
         ) ?? null,
       ),
@@ -595,12 +595,12 @@ export function createSyncEnv(
   };
   client.menuRevision = {
     findUnique: ({ where }: { where: Row }) => {
-      const k = where.restaurantId_revision;
+      const k = where.businessId_revision;
       return Promise.resolve(
         clone(
           side.menuRevisions.find(
             (r) =>
-              r.restaurantId === k.restaurantId && r.revision === k.revision,
+              r.businessId === k.businessId && r.revision === k.revision,
           ) ?? null,
         ),
       );
@@ -633,7 +633,7 @@ export function createSyncEnv(
         clone(side.deviceSyncState.find((r) => matchWhere(r, where)) ?? null),
       ),
   };
-  const syncKey = (w: Row) => w.restaurantId_commandId;
+  const syncKey = (w: Row) => w.businessId_commandId;
   client.syncCommand = {
     findUnique: ({ where }: { where: Row }) => {
       const k = syncKey(where);
@@ -641,7 +641,7 @@ export function createSyncEnv(
         clone(
           side.syncCommands.find(
             (r) =>
-              r.restaurantId === k.restaurantId && r.commandId === k.commandId,
+              r.businessId === k.businessId && r.commandId === k.commandId,
           ) ?? null,
         ),
       );
@@ -658,7 +658,7 @@ export function createSyncEnv(
       if (
         side.syncCommands.some(
           (r) =>
-            r.restaurantId === data.restaurantId &&
+            r.businessId === data.businessId &&
             r.commandId === data.commandId,
         )
       ) {
@@ -683,9 +683,9 @@ export function createSyncEnv(
   };
   client.syncCommandFailure = {
     upsert: ({ where, create }: { where: Row; create: Row }) => {
-      const k = where.restaurantId_commandId;
+      const k = where.businessId_commandId;
       let row = side.syncFailures.find(
-        (r) => r.restaurantId === k.restaurantId && r.commandId === k.commandId,
+        (r) => r.businessId === k.businessId && r.commandId === k.commandId,
       );
       if (row) row.attempts += 1;
       else {
@@ -763,7 +763,7 @@ export function createSyncEnv(
         const s = [...db.cashDrawerSessions]
           .filter(
             (d: Row) =>
-              d.restaurantId === BIZ &&
+              d.businessId === BIZ &&
               new Date(d.openedAt).getTime() <= at.getTime() &&
               (d.status === 'open' ||
                 (d.closedAt && new Date(d.closedAt).getTime() > at.getTime())),
@@ -862,7 +862,7 @@ export function createSyncEnv(
       as.device === undefined
         ? {
             id: DEVICE,
-            restaurantId: BIZ,
+            businessId: BIZ,
             userId: null,
             kind: 'shared',
             mode: 'counter',

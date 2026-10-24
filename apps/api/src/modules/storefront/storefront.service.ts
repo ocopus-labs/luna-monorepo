@@ -197,15 +197,15 @@ export class StorefrontService {
   ) {}
 
   /**
-   * `access`: the business's access state (`req.businessUser.restaurant`),
+   * `access`: the business's access state (`req.businessUser.business`),
    * for what its plan lets the guest pages show (pricing v3 §3.5–3.6).
    */
   async get(
-    restaurantId: string,
+    businessId: string,
     access: GuestFeatureState | null | undefined,
   ): Promise<StorefrontSettingsResponseDto> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: IDENTITY_SELECT,
     });
     if (!row) throw new NotFoundException('Business not found');
@@ -213,22 +213,22 @@ export class StorefrontService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     dto: UpdateStorefrontSettingsDto,
     actor: StorefrontActor,
     access: GuestFeatureState | null | undefined,
   ): Promise<StorefrontSettingsResponseDto> {
     const plan = storefrontPlanOf(access);
-    const patch = this.normalise(restaurantId, dto);
+    const patch = this.normalise(businessId, dto);
     // Featured ids are checked against this business's own menu, before the
     // transaction (a read the row lock doesn't need).
     if (patch.featured?.itemIds.length) {
-      await this.assertFeaturedOnMenu(restaurantId, patch.featured.itemIds);
+      await this.assertFeaturedOnMenu(businessId, patch.featured.itemIds);
     }
 
     const { row, previousCover, version } = await this.prisma.$transaction(
       async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'storefront', dto.expectedVersion);
         const current = resolveStorefrontSettings(settings.storefront);
         const merged: StorefrontSettings = { ...current, ...patch };
@@ -246,15 +246,15 @@ export class StorefrontService {
         const saved = bumpSettingsVersions({ ...settings, storefront: next }, [
           'storefront',
         ]);
-        const row = await tx.restaurant.update({
-          where: { id: restaurantId },
+        const row = await tx.business.update({
+          where: { id: businessId },
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
           data: { settings: saved as object },
           select: IDENTITY_SELECT,
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'storefront.updated',
             resource: 'storefront_settings',
@@ -276,10 +276,10 @@ export class StorefrontService {
 
     // After commit: drop a replaced or removed cover at the image host (best
     // effort, never fails the save), then let other devices reload.
-    if (previousCover) this.deleteCover(restaurantId, previousCover);
+    if (previousCover) this.deleteCover(businessId, previousCover);
     emitSettingsChanged(
       this.eventEmitter,
-      restaurantId,
+      businessId,
       { versions: { storefront: version } },
       ['storefront'],
     );
@@ -294,14 +294,14 @@ export class StorefrontService {
    * only pick from our own menu and token set). Same row lock and section
    * version bump as a save, so an owner's open form gets 409 and reloads.
    *
-   * Tenant safety: only `restaurantId`'s row is read and written, and the old
+   * Tenant safety: only `businessId`'s row is read and written, and the old
    * cover is deleted only from that business's own folder. `audit` runs
    * inside the transaction with the cleared keys, so the platform audit row
    * commits with the reset or not at all. The tenant audit row (the owner
    * sees it in their activity) names the keys, never the removed values.
    */
   async resetBranding(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     audit: (
       tx: Prisma.TransactionClient,
@@ -310,7 +310,7 @@ export class StorefrontService {
   ): Promise<{ clearedKeys: string[]; version: number }> {
     const { previousCover, clearedKeys, version } =
       await this.prisma.$transaction(async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         const current = resolveStorefrontSettings(settings.storefront);
         const next: StorefrontSettings = {
           ...current,
@@ -334,15 +334,15 @@ export class StorefrontService {
         const saved = bumpSettingsVersions({ ...settings, storefront: next }, [
           'storefront',
         ]);
-        await tx.restaurant.update({
-          where: { id: restaurantId },
+        await tx.business.update({
+          where: { id: businessId },
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
           data: { settings: saved as object },
           select: { id: true },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actorUserId,
             action: 'storefront.reset_by_platform',
             resource: 'storefront_settings',
@@ -357,11 +357,11 @@ export class StorefrontService {
         };
       });
 
-    if (previousCover) this.deleteCover(restaurantId, previousCover);
+    if (previousCover) this.deleteCover(businessId, previousCover);
     if (clearedKeys.length > 0) {
       emitSettingsChanged(
         this.eventEmitter,
-        restaurantId,
+        businessId,
         { versions: { storefront: version } },
         ['storefront'],
       );
@@ -374,9 +374,9 @@ export class StorefrontService {
    * with the shared upload checks (5 MB, JPEG/PNG/WebP by content). The URL is
    * then saved with `PUT …/storefront/settings`; nothing is saved here.
    */
-  uploadCover(restaurantId: string, file: UploadedImageFile | undefined) {
+  uploadCover(businessId: string, file: UploadedImageFile | undefined) {
     return this.media.uploadImageTo(file, {
-      folder: storefrontCoverFolder(restaurantId),
+      folder: storefrontCoverFolder(businessId),
       maxDimension: STOREFRONT_COVER_MAX_DIMENSION,
     });
   }
@@ -404,7 +404,7 @@ export class StorefrontService {
 
   /** The DTO → normalised section values (only the keys sent). Throws 400 with a code. */
   normalise(
-    restaurantId: string,
+    businessId: string,
     dto: UpdateStorefrontSettingsDto,
   ): StorefrontPatch {
     const patch: StorefrontPatch = {};
@@ -444,7 +444,7 @@ export class StorefrontService {
       const cloud = this.cloudinary.cloudName();
       if (
         url &&
-        (!cloud || !storefrontCoverPublicId(url, cloud, restaurantId))
+        (!cloud || !storefrontCoverPublicId(url, cloud, businessId))
       ) {
         throw new BadRequestException({
           code: 'STOREFRONT_IMAGE_NOT_OURS',
@@ -615,11 +615,11 @@ export class StorefrontService {
 
   /** Every id must be an item on THIS business's menu (tenant isolation). */
   private async assertFeaturedOnMenu(
-    restaurantId: string,
+    businessId: string,
     itemIds: readonly string[],
   ): Promise<void> {
     const menu = await this.prisma.menuItem.findFirst({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
@@ -643,11 +643,11 @@ export class StorefrontService {
   }
 
   /** Only ever this business's own cover folder (never another tenant's asset). */
-  private deleteCover(restaurantId: string, url: string): void {
+  private deleteCover(businessId: string, url: string): void {
     const publicId = storefrontCoverPublicId(
       url,
       this.cloudinary.cloudName(),
-      restaurantId,
+      businessId,
     );
     if (!publicId) return;
     // `deleteImage` swallows its own errors; this keeps a rejected promise

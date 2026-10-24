@@ -15,7 +15,7 @@ const NOW = new Date('2026-10-13T00:00:00Z');
 
 function setup(type = 'restaurant') {
   const findUnique = jest.fn().mockResolvedValue({ type });
-  const prisma = { restaurant: { findUnique } };
+  const prisma = { business: { findUnique } };
   const service = new CapabilitiesService(prisma as never, {} as never);
   return { service, findUnique };
 }
@@ -34,7 +34,7 @@ function member(
     id: 'bu1',
     role,
     permissions: [],
-    restaurant: {
+    business: {
       enabledFeatures: ALL,
       featureGraceExpiresAt: null,
       status: 'active',
@@ -279,14 +279,14 @@ describe('setup capabilities (TAURI-02)', () => {
     );
     const findUnique = jest.fn();
     const service = new CapabilitiesService(
-      { restaurant: { findUnique } } as never,
+      { business: { findUnique } } as never,
       { get, set: jest.fn() } as never,
     );
     const viaUser = await service.forUser('u-1', 'b-1');
     const viaGuard = await service.forMember('b-1', {
       role: 'staff',
       permissions: [],
-      restaurant: state,
+      business: state,
     });
     expect(viaUser).toEqual(viaGuard);
     expect(findUnique).not.toHaveBeenCalled();
@@ -299,7 +299,7 @@ describe('setup capabilities (TAURI-02)', () => {
         findUnique: jest.fn().mockResolvedValue({ id: 'u-1', banned: false }),
       },
       businessUser: { findFirst: jest.fn().mockResolvedValue(null) },
-      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     const service = new CapabilitiesService(
       prisma as never,
@@ -312,7 +312,7 @@ describe('setup capabilities (TAURI-02)', () => {
     const findUnique = jest.fn().mockResolvedValue(null);
     const service = new CapabilitiesService(
       {
-        restaurant: { findUnique },
+        business: { findUnique },
       } as never,
       {} as never,
     );
@@ -325,7 +325,7 @@ describe('setup capabilities (TAURI-02)', () => {
 describe('CapabilitiesService: memo and the type from the access state (perf PR 2)', () => {
   const withType = (role: string, type: string, extra = {}) => {
     const m = member(role, extra);
-    (m.restaurant as Record<string, unknown>).type = type;
+    (m.business as Record<string, unknown>).type = type;
     return m;
   };
 

@@ -54,7 +54,7 @@ interface StartTx {
   $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
   order: {
     findFirst(args: {
-      where: { id: string; restaurantId: string };
+      where: { id: string; businessId: string };
       select: {
         timestamps: true;
         status: true;
@@ -68,7 +68,7 @@ interface StartTx {
       balanceDue: unknown;
     } | null>;
     updateMany(args: {
-      where: { id: string; restaurantId: string };
+      where: { id: string; businessId: string };
       data: { timestamps: object };
     }): Promise<{ count: number }>;
   };
@@ -86,7 +86,7 @@ interface StartTx {
  */
 export async function markPaymentStarted(
   prisma: StartClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
   gateway: StartedGateway,
   now: Date = new Date(),
@@ -95,11 +95,11 @@ export async function markPaymentStarted(
     const locked = await lockOrderForPayment(
       tx as unknown as Parameters<typeof lockOrderForPayment>[0],
       orderId,
-      restaurantId,
+      businessId,
     );
     if (!locked) throw new NotFoundException('Order not found');
     const row = await tx.order.findFirst({
-      where: { id: orderId, restaurantId },
+      where: { id: orderId, businessId },
       select: {
         timestamps: true,
         status: true,
@@ -123,7 +123,7 @@ export async function markPaymentStarted(
       paymentStartedVia: gateway,
     };
     await tx.order.updateMany({
-      where: { id: orderId, restaurantId },
+      where: { id: orderId, businessId },
       data: { timestamps },
     });
   });

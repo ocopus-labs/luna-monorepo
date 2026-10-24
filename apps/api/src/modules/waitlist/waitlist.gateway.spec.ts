@@ -39,7 +39,7 @@ const makeGateway = (opts: Opts = {}) => {
     businessUser: {
       findFirst: jest.fn().mockResolvedValue(opts.businessUser ?? null),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         franchiseId: opts.franchiseIdOfBusiness ?? null,
         status: opts.status ?? 'active',

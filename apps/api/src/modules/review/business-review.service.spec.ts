@@ -59,7 +59,7 @@ const ITEMS = [
 function orderRow(over: Record<string, unknown> = {}) {
   return {
     id: 'o-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status: 'completed',
     orderType: 'takeaway',
     orderNumber: 'ORD-1',
@@ -116,7 +116,7 @@ function setup(
         .fn()
         .mockResolvedValue(opts.order === undefined ? orderRow() : opts.order),
     },
-    restaurant: { findUnique: jest.fn().mockResolvedValue(business) },
+    business: { findUnique: jest.fn().mockResolvedValue(business) },
     endCustomer: {
       findMany: jest.fn().mockResolvedValue([{ email: 'asha@example.in' }]),
     },
@@ -203,7 +203,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
     );
     const data = prisma.businessReview.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       endCustomerId: 'ec-1',
       rating: 4,
@@ -218,7 +218,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
       trackingToken: 'tok',
     });
     expect(prisma.businessReview.findFirst.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
     });
   });
@@ -276,7 +276,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
     );
     expect(res.dishes).toBe(2);
     expect(prisma.menuItemReview.create.mock.calls[0][0].data).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       menuItemId: 'm-naan',
       endCustomerId: 'ec-1',
@@ -288,7 +288,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
       data: { rating: 1 },
     });
     expect(prisma.menuItemReview.findFirst.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       menuItemId: 'm-naan',
       kind: 'thumbs',
@@ -370,12 +370,12 @@ describe('tracker review: the one write (plan §12.2)', () => {
       expect(res.delivery).toBe(true);
       expect(prisma.delivery.findFirst.mock.calls[0][0].where).toEqual({
         orderId: 'o-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
       });
       expect(prisma.deliveryFeedback.upsert.mock.calls[0][0]).toEqual({
-        where: { orderId: 'o-1', restaurantId: 'r-1' },
+        where: { orderId: 'o-1', businessId: 'r-1' },
         create: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           deliveryId: 'del-1',
           driverId: 'd-1',
@@ -500,7 +500,7 @@ describe('tracker review: the one write (plan §12.2)', () => {
       expect(err).toBeInstanceOf(ForbiddenException);
       expect(code(err)).toBe('REVIEW_CONFLICT_OF_INTEREST');
       expect(prisma.businessUser.count.mock.calls[0][0].where).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'active',
       });
       expect(prisma.endCustomer.findMany.mock.calls[0][0].where).toEqual({
@@ -590,7 +590,7 @@ describe('no gating (Google review policy; FTC 16 CFR 465)', () => {
     await service.publicList('apla-adda', {});
     const where = prisma.businessReview.findMany.mock.calls[0][0].where;
     expect(where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       visibility: 'public',
       hiddenAt: null,
     });
@@ -759,7 +759,7 @@ describe('the tracker sheet state', () => {
     ]);
     expect(s.delivery).toEqual({ asked: true, submitted: true });
     expect(prisma.deliveryFeedback.count.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
     });
     // Only a count was read from delivery_feedback (never its columns).
@@ -812,7 +812,7 @@ describe('the author deletes from the tracker', () => {
     await expect(service.deleteTrackerReview('tok', NOW)).resolves.toEqual({
       deleted: true,
     });
-    const scope = { restaurantId: 'r-1', orderId: 'o-1' };
+    const scope = { businessId: 'r-1', orderId: 'o-1' };
     expect(prisma.businessReview.deleteMany).toHaveBeenCalledWith({
       where: scope,
     });
@@ -951,7 +951,7 @@ describe('staff (MANAGER+)', () => {
     });
     expect(prisma.businessReview.findMany.mock.calls[0][0]).toMatchObject({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         rating: 2,
         visibility: 'private',
         hiddenAt: null,
@@ -1016,7 +1016,7 @@ describe('staff (MANAGER+)', () => {
       prisma.deliveryFeedback.groupBy,
     ]) {
       for (const call of m.mock.calls) {
-        expect(call[0].where.restaurantId).toBe('r-1');
+        expect(call[0].where.businessId).toBe('r-1');
       }
     }
   });
@@ -1036,7 +1036,7 @@ describe('staff (MANAGER+)', () => {
     });
     expect(prisma.businessReview.findFirst.mock.calls[0][0].where).toEqual({
       id: 'rev-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(prisma.businessReview.update.mock.calls[0][0].data).toEqual({
       hiddenAt: NOW,
@@ -1044,7 +1044,7 @@ describe('staff (MANAGER+)', () => {
       hiddenBy: 'u-1',
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-1',
       action: 'review.hidden',
       resource: 'business_review',
@@ -1113,7 +1113,7 @@ describe('staff (MANAGER+)', () => {
     await service.hideDish('r-1', 'mr-1', 'off_topic', actor, NOW);
     expect(prisma.menuItemReview.findFirst.mock.calls[0][0].where).toEqual({
       id: 'mr-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({
       resource: 'menu_item_review',
@@ -1150,16 +1150,16 @@ describe('staff (MANAGER+)', () => {
       driverId: 'd-2',
     });
     expect(prisma.deliveryFeedback.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       driverId: 'd-2',
       thumbs: 'down',
     });
     expect(prisma.deliveryFeedback.findMany.mock.calls[1][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       driverId: { not: null },
     });
     expect(prisma.deliveryDriver.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(res.items[0]).toMatchObject({
       driverName: 'Asif',
@@ -1186,7 +1186,7 @@ describe('account (signed-in guest)', () => {
           orderNumber: 'ORD-1',
           createdAt: new Date(NOW.getTime() - 40 * DAY),
         },
-        restaurant: {
+        business: {
           id: 'r-1',
           name: 'Apla Adda',
           slug: 'apla-adda',
@@ -1220,7 +1220,7 @@ describe('account (signed-in guest)', () => {
     const { service } = setup({
       existing: {
         id: 'rev-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         order: { createdAt: new Date(NOW.getTime() - 31 * DAY) },
       },
@@ -1235,7 +1235,7 @@ describe('platform restore', () => {
     const { prisma, service } = setup();
     prisma.businessReview.findUnique.mockResolvedValue({
       id: 'rev-1',
-      restaurantId: 'r-9',
+      businessId: 'r-9',
       hiddenReason: 'spam',
       hiddenAt: NOW,
     });
@@ -1247,11 +1247,11 @@ describe('platform restore', () => {
       platform,
     );
     expect(prisma.businessReview.updateMany).toHaveBeenCalledWith({
-      where: { id: 'rev-1', restaurantId: 'r-9' },
+      where: { id: 'rev-1', businessId: 'r-9' },
       data: { hiddenAt: null, hiddenReason: null, hiddenBy: null },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: 'r-9',
+      businessId: 'r-9',
       action: 'review.restored_by_platform',
       details: { previousReason: 'spam' },
     });
@@ -1262,7 +1262,7 @@ describe('platform restore', () => {
     const { prisma, service } = setup();
     prisma.menuItemReview.findUnique.mockResolvedValue({
       id: 'mr-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       hiddenReason: null,
       hiddenAt: null,
     });
@@ -1284,7 +1284,7 @@ describe('platform restore', () => {
         hiddenReason: 'spam',
         hiddenBy: 'u-1',
         createdAt: NOW,
-        restaurant: biz,
+        business: biz,
       },
     ]);
     prisma.businessReview.count.mockResolvedValue(1);
@@ -1297,7 +1297,7 @@ describe('platform restore', () => {
         hiddenReason: 'off_topic',
         hiddenBy: 'u-2',
         createdAt: NOW,
-        restaurant: biz,
+        business: biz,
       },
     ]);
     prisma.menuItemReview.count.mockResolvedValue(1);
@@ -1307,7 +1307,7 @@ describe('platform restore', () => {
     });
     expect(prisma.businessReview.findMany.mock.calls[0][0].where).toEqual({
       hiddenAt: { not: null },
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       hiddenReason: 'spam',
     });
     expect(res.total).toBe(2);
@@ -1323,7 +1323,7 @@ describe('platform restore', () => {
     prisma.auditLog.findMany = jest.fn().mockResolvedValue([
       {
         id: 'al-2',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'owner-1',
         resource: 'business_review',
         resourceId: 'rev-1',
@@ -1332,7 +1332,7 @@ describe('platform restore', () => {
       },
       {
         id: 'al-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'owner-1',
         resource: 'business_review',
         resourceId: 'rev-other-tenant',
@@ -1343,20 +1343,20 @@ describe('platform restore', () => {
     prisma.businessReview.findMany.mockResolvedValue([
       {
         id: 'rev-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         rating: 5,
         hiddenAt: null,
         text: 'Lovely',
       },
       {
         id: 'rev-other-tenant',
-        restaurantId: 'r-2',
+        businessId: 'r-2',
         rating: 1,
         hiddenAt: null,
         text: 'x',
       },
     ]);
-    prisma.restaurant.findMany = jest
+    prisma.business.findMany = jest
       .fn()
       .mockResolvedValue([{ id: 'r-1', name: 'A', slug: 'a', logo: null }]);
     const res = await service.adminRestoredByBusiness(
@@ -1365,7 +1365,7 @@ describe('platform restore', () => {
     );
     expect(prisma.auditLog.findMany.mock.calls[0][0].where).toMatchObject({
       action: 'review.unhidden',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(res.total).toBe(2);
     expect(res.items[0]).toMatchObject({
@@ -1437,10 +1437,10 @@ describe('pricing v3 P4: the reviews plan gate', () => {
       existing: {
         ...reviewRow(),
         id: 'rev-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         order: { createdAt: new Date(NOW.getTime() - 2 * DAY) },
-        restaurant: { name: 'Apla Adda' },
+        business: { name: 'Apla Adda' },
       },
     });
     const err = await errorOf(

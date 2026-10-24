@@ -145,7 +145,7 @@ describe('createDeviceSessionBinder', () => {
         findUnique: jest.fn(async () => ({ banned: false, banExpires: null })),
       },
       businessUser: { findFirst: jest.fn() },
-      restaurant: { findUnique: jest.fn(async () => ({ franchiseId: null })) },
+      business: { findUnique: jest.fn(async () => ({ franchiseId: null })) },
       franchise: { findUnique: jest.fn() },
       franchiseUser: { findFirst: jest.fn() },
     };
@@ -156,7 +156,7 @@ describe('createDeviceSessionBinder', () => {
   const shared = {
     id: DEVICE,
     kind: 'shared',
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     userId: null,
     revokedAt: null,
   };
@@ -184,7 +184,7 @@ describe('createDeviceSessionBinder', () => {
     expect(out?.data.deviceId).toBe(DEVICE);
     expect(prisma.businessUser.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ userId: 'u1', restaurantId: 'biz-1' }),
+        where: expect.objectContaining({ userId: 'u1', businessId: 'biz-1' }),
       }),
     );
   });
@@ -220,7 +220,7 @@ describe('createDeviceSessionBinder', () => {
     prisma.device.findUnique.mockResolvedValue({
       ...shared,
       kind: 'personal',
-      restaurantId: null,
+      businessId: null,
       userId: 'owner',
     });
     const bind = createDeviceSessionBinder(prisma as never);
@@ -255,7 +255,7 @@ describe('createDeviceSessionBinder', () => {
           data: expect.objectContaining({
             kind: 'personal',
             userId: 'u1',
-            restaurantId: null,
+            businessId: null,
             mode: null,
             name: 'Android phone',
             publicKey: 'KEY',

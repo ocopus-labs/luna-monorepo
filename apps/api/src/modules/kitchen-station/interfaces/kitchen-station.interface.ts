@@ -1,6 +1,6 @@
 export interface KitchenStation {
   id: string;
-  restaurantId: string;
+  businessId: string;
   name: string;
   displayColor: string;
   categoryIds: string[];

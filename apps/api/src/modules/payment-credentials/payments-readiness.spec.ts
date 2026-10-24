@@ -204,7 +204,7 @@ describe('PaymentCredentialsService.getMaskedCredentials', () => {
     settings: Record<string, unknown> = {},
   ) => {
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           settings,
           franchiseId: null,

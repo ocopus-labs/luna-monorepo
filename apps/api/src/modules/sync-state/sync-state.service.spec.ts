@@ -13,7 +13,7 @@ const makeService = (
   } = {},
 ) => {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue(
         opts.business === undefined
           ? {
@@ -132,22 +132,22 @@ describe('SyncStateService', () => {
   it('scopes every read by the business id and selects versions only', async () => {
     const { service, prisma, capabilities } = makeService();
     await service.forMember('biz-1', member, now);
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+    expect(prisma.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
       select: { settings: true },
     });
     expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'biz-1' },
+        where: { businessId: 'biz-1' },
         select: { revision: true, menuVersion: true },
       }),
     );
     expect(prisma.floorArea.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1' },
+      where: { businessId: 'biz-1' },
       select: { id: true, layoutVersion: true },
     });
     expect(prisma.kitchenStation.aggregate).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'biz-1' } }),
+      expect.objectContaining({ where: { businessId: 'biz-1' } }),
     );
     expect(capabilities.forMember).toHaveBeenCalledWith('biz-1', member, now);
   });

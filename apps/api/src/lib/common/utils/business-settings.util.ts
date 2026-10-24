@@ -25,7 +25,7 @@ export type BusinessSettings = Record<string, any>;
 
 type SettingsTx = Pick<
   Prisma.TransactionClient,
-  'restaurant' | '$queryRawUnsafe'
+  'business' | '$queryRawUnsafe'
 >;
 
 /**
@@ -35,14 +35,14 @@ type SettingsTx = Pick<
  */
 export async function readSettingsForUpdate(
   tx: SettingsTx,
-  restaurantId: string,
+  businessId: string,
 ): Promise<BusinessSettings> {
   await tx.$queryRawUnsafe(
     'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
-    restaurantId,
+    businessId,
   );
-  const row = await tx.restaurant.findUnique({
-    where: { id: restaurantId },
+  const row = await tx.business.findUnique({
+    where: { id: businessId },
     select: { settings: true },
   });
   if (!row) throw new NotFoundException('Business not found');

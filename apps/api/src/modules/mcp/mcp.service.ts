@@ -71,7 +71,7 @@ export class McpService implements OnModuleDestroy {
       id: string;
       name: string;
       userId: string;
-      restaurantId: string;
+      businessId: string;
       scopes: string[];
       permissions: string[];
       role?: string;
@@ -136,7 +136,7 @@ export class McpService implements OnModuleDestroy {
           // this session, so anything that can read the logs could otherwise
           // attach to a live stream.
           this.logger.log(
-            `MCP session created for key "${apiKeyContext.name}" (business: ${apiKeyContext.restaurantId})`,
+            `MCP session created for key "${apiKeyContext.name}" (business: ${apiKeyContext.businessId})`,
           );
         },
       });
@@ -191,7 +191,7 @@ export class McpService implements OnModuleDestroy {
     id: string;
     name: string;
     userId: string;
-    restaurantId: string;
+    businessId: string;
     scopes: string[];
     permissions: string[];
     role?: string;
@@ -212,7 +212,7 @@ export class McpService implements OnModuleDestroy {
     );
 
     const ctx = this.contextFactory.build({
-      businessId: apiKeyContext.restaurantId,
+      businessId: apiKeyContext.businessId,
       userId: apiKeyContext.userId,
       userName: apiKeyContext.userName,
       scopes: apiKeyContext.scopes,

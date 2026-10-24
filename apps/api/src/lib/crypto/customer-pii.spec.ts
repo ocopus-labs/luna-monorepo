@@ -247,7 +247,7 @@ describe('eraseCustomerPii', () => {
     const tx = { $executeRaw: exec() };
     const n = await eraseCustomerPii(
       tx as never,
-      { restaurantId: 'r-1', customerIds: ['c-1', 'c-2'] },
+      { businessId: 'r-1', customerIds: ['c-1', 'c-2'] },
       'u-9',
     );
 
@@ -291,7 +291,7 @@ describe('eraseCustomerPii', () => {
     const tx = { $executeRaw: exec() };
     await eraseCustomerPii(
       tx as never,
-      { restaurantIds: ['r-1', 'r-2'] },
+      { businessIds: ['r-1', 'r-2'] },
       null,
     );
     const q = sqlOf(tx.$executeRaw.mock.calls[0] as unknown[]);
@@ -308,8 +308,8 @@ describe('eraseCustomerPii', () => {
   });
 
   it.each([
-    [{ restaurantId: 'r-1', customerIds: [] as string[] }],
-    [{ restaurantIds: [] as string[] }],
+    [{ businessId: 'r-1', customerIds: [] as string[] }],
+    [{ businessIds: [] as string[] }],
   ])('returns 0 without a statement for an empty id list (%j)', async (sel) => {
     const tx = { $executeRaw: exec() };
     expect(await eraseCustomerPii(tx as never, sel, null)).toBe(0);
@@ -326,7 +326,7 @@ describe('findOrCreateCustomerByPhone', () => {
 
     const live = { in: ['active', 'inactive'] };
     const expectedWhere = () => ({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       ...(on ? { phoneIndex: blindIndex(E164) } : { phone: E164 }),
       status: live,
     });
@@ -339,7 +339,7 @@ describe('findOrCreateCustomerByPhone', () => {
         },
       };
       const found = await findOrCreateCustomerByPhone(db as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '098765 43210',
         name: 'Asha',
         createdBy: 'qr',
@@ -361,7 +361,7 @@ describe('findOrCreateCustomerByPhone', () => {
         },
       };
       await findOrCreateCustomerByPhone(db as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '9876543210',
         name: 'Asha',
         createdBy: 'online',
@@ -371,7 +371,7 @@ describe('findOrCreateCustomerByPhone', () => {
         db.customer.create.mock.calls[0][0] as { data: Record<string, unknown> }
       ).data;
       expect(data).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         name: 'Asha',
         createdBy: 'online',
         phoneLast4: '3210',
@@ -395,7 +395,7 @@ describe('findOrCreateCustomerByPhone', () => {
         },
       };
       const got = await findOrCreateCustomerByPhone(db as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+91 98765 43210',
         name: 'Asha',
         createdBy: 'qr',
@@ -417,7 +417,7 @@ describe('findOrCreateCustomerByPhone', () => {
     };
     await expect(
       findOrCreateCustomerByPhone(db as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: E164,
         name: 'A',
         createdBy: 'qr',
@@ -429,7 +429,7 @@ describe('findOrCreateCustomerByPhone', () => {
     const db = { customer: { findFirst: jest.fn(), create: jest.fn() } };
     const err = await rejectionOf(
       findOrCreateCustomerByPhone(db as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '12ab',
         name: 'A',
         createdBy: 'qr',

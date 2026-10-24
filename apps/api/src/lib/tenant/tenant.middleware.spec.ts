@@ -59,7 +59,7 @@ describe('TenantContextMiddleware', () => {
   it('opens a tenant scope for a business route and calls next inside it', () => {
     let seen: string | undefined;
     const next = () => {
-      seen = TenantContext.getRestaurantId();
+      seen = TenantContext.getBusinessId();
     };
     mw.use(
       { originalUrl: '/api/business/biz-1/orders' } as any,
@@ -68,13 +68,13 @@ describe('TenantContextMiddleware', () => {
     );
     expect(seen).toBe('biz-1');
     // Scope is not leaked after the request.
-    expect(TenantContext.getRestaurantId()).toBeUndefined();
+    expect(TenantContext.getBusinessId()).toBeUndefined();
   });
 
   it('calls next with no scope for non-tenant routes', () => {
     let scoped = true;
     const next = () => {
-      scoped = TenantContext.getRestaurantId() !== undefined;
+      scoped = TenantContext.getBusinessId() !== undefined;
     };
     mw.use({ originalUrl: '/api/admin/restaurants' } as any, {} as any, next);
     expect(scoped).toBe(false);

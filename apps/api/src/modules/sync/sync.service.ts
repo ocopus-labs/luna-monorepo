@@ -363,7 +363,7 @@ export class SyncService {
     const hub = await this.prisma.device.findFirst({
       where: {
         id: via,
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         isHub: true,
         revokedAt: null,
@@ -390,7 +390,7 @@ export class SyncService {
     const row = await this.prisma.device.findFirst({
       where: {
         id: deviceId,
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         revokedAt: null,
       },
@@ -462,7 +462,7 @@ export class SyncService {
     // checked against the grant it cites (issued to this device for this
     // business) and its own actor.
     const shared =
-      device.kind === 'shared' && device.restaurantId === businessId;
+      device.kind === 'shared' && device.businessId === businessId;
     const personal =
       device.kind === 'personal' &&
       !!device.userId &&
@@ -470,7 +470,7 @@ export class SyncService {
     if (!shared && !personal) throw refuse();
     const row = await this.prisma.device.findFirst({
       where: shared
-        ? { id: device.id, restaurantId: businessId, kind: 'shared' }
+        ? { id: device.id, businessId, kind: 'shared' }
         : { id: device.id, kind: 'personal', userId: session.user.id },
       select: { publicKey: true, keyAlgorithm: true, revokedAt: true },
     });
@@ -482,7 +482,7 @@ export class SyncService {
       const granted = await this.prisma.offlineGrant.findFirst({
         where: {
           deviceId: device.id,
-          restaurantId: businessId,
+          businessId,
           issuedTo: session.user.id,
         },
         select: { id: true },
@@ -600,7 +600,7 @@ export class SyncService {
     // 2. Exactly once: a command already finished answers what it answered.
     const stored = await this.prisma.syncCommand.findUnique({
       where: {
-        restaurantId_commandId: { restaurantId: businessId, commandId: cmd.id },
+        businessId_commandId: { businessId, commandId: cmd.id },
       },
     });
     if (stored) {
@@ -743,8 +743,8 @@ export class SyncService {
     if (isUniqueViolation(error)) {
       const winner = await this.prisma.syncCommand.findUnique({
         where: {
-          restaurantId_commandId: {
-            restaurantId: businessId,
+          businessId_commandId: {
+            businessId,
             commandId: cmd.id,
           },
         },
@@ -816,7 +816,7 @@ export class SyncService {
     try {
       await this.prisma.syncCommand.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           commandId: cmd.id,
           deviceId: cmd.deviceId,
           seq: cmd.seq,
@@ -836,8 +836,8 @@ export class SyncService {
       if (!isUniqueViolation(error)) throw error;
       const winner = await this.prisma.syncCommand.findUnique({
         where: {
-          restaurantId_commandId: {
-            restaurantId: businessId,
+          businessId_commandId: {
+            businessId,
             commandId: cmd.id,
           },
         },
@@ -860,13 +860,13 @@ export class SyncService {
     try {
       const row = await this.prisma.syncCommandFailure.upsert({
         where: {
-          restaurantId_commandId: {
-            restaurantId: businessId,
+          businessId_commandId: {
+            businessId,
             commandId: cmd.id,
           },
         },
         create: {
-          restaurantId: businessId,
+          businessId,
           commandId: cmd.id,
           deviceId: cmd.deviceId,
           kind: cmd.kind,
@@ -885,7 +885,7 @@ export class SyncService {
     commandId: string,
   ): Promise<void> {
     await this.prisma.syncCommandFailure
-      .deleteMany({ where: { restaurantId: businessId, commandId } })
+      .deleteMany({ where: { businessId, commandId } })
       .catch(() => undefined);
   }
 
@@ -907,7 +907,7 @@ export class SyncService {
   ): Promise<boolean> {
     const scope = deviceWide
       ? { deviceId: cmd.deviceId }
-      : { restaurantId: businessId, deviceId: cmd.deviceId };
+      : { businessId, deviceId: cmd.deviceId };
     // Another command already holds this seq: a device never reuses one.
     const sameSeq = await this.prisma.syncCommand.findFirst({
       where: { ...scope, seq: cmd.seq },
@@ -916,7 +916,7 @@ export class SyncService {
     if (sameSeq && sameSeq.commandId !== cmd.id) {
       await recordChainVerdict(this.prisma, {
         deviceId: cmd.deviceId,
-        restaurantId: businessId,
+        businessId,
         seq: cmd.seq,
         hash,
         broken: true,
@@ -954,7 +954,7 @@ export class SyncService {
     if (verdict.advance || verdict.broken) {
       await recordChainVerdict(this.prisma, {
         deviceId: cmd.deviceId,
-        restaurantId: businessId,
+        businessId,
         seq: cmd.seq,
         hash,
         broken: verdict.broken,
@@ -971,7 +971,7 @@ export class SyncService {
   ): Promise<void> {
     if (cmd.dependsOn.length === 0) return;
     const rows = await this.prisma.syncCommand.findMany({
-      where: { restaurantId: businessId, commandId: { in: cmd.dependsOn } },
+      where: { businessId, commandId: { in: cmd.dependsOn } },
       select: { commandId: true, outcome: true, kind: true },
     });
     const rejected = rows.filter((r) => r.outcome === 'rejected');
@@ -1071,7 +1071,7 @@ export class SyncService {
     const grantRow = await this.prisma.offlineGrant.findFirst({
       where: {
         id: cmd.grantId,
-        restaurantId: businessId,
+        businessId,
         deviceId: cmd.deviceId,
       },
       select: { claims: true, issuedAt: true, expiresAt: true },
@@ -1218,7 +1218,7 @@ export class SyncService {
     if (!signedIn) throw notSignedIn();
     const row = await this.prisma.businessUser.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         userId: cmd.actorUserId,
         status: 'active',
       },
@@ -1255,7 +1255,7 @@ export class SyncService {
   ): Promise<boolean> {
     if (!(await this.activeAt(businessId, userId, at))) return false;
     const row = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: businessId, userId },
+      where: { businessId, userId },
       select: { role: true, roleChangedAt: true, previousRole: true },
     });
     if (!row) return false;
@@ -1279,7 +1279,7 @@ export class SyncService {
     at: Date,
   ): Promise<boolean> {
     const row = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: businessId, userId },
+      where: { businessId, userId },
       select: { status: true, deactivatedAt: true, joinedAt: true },
     });
     if (!row) return false;
@@ -1322,7 +1322,7 @@ export class SyncService {
     let current = orderId;
     for (let hop = 0; hop < 5; hop++) {
       const row = await this.prisma.order.findFirst({
-        where: { id: current, restaurantId: businessId, deletedAt: null },
+        where: { id: current, businessId, deletedAt: null },
         select: { status: true, mergedIntoOrderId: true },
       });
       if (!row || row.status !== 'cancelled' || !row.mergedIntoOrderId) break;
@@ -1353,7 +1353,7 @@ export class SyncService {
       }
     }
     const ctx: OfflineContext = createOfflineContext({
-      restaurantId: businessId,
+      businessId,
       commandId: cmd.id,
       kind: cmd.kind,
       deviceId: cmd.deviceId,
@@ -1584,7 +1584,7 @@ export class SyncService {
               const current = await tx.order.findFirst({
                 where: {
                   id: orderId,
-                  restaurantId: businessId,
+                  businessId,
                   deletedAt: null,
                 },
                 select: { balanceDue: true, offlineFlags: true },
@@ -1693,8 +1693,8 @@ export class SyncService {
     if (replayedExisting) {
       const stored = await this.prisma.syncCommand.findUnique({
         where: {
-          restaurantId_commandId: {
-            restaurantId: businessId,
+          businessId_commandId: {
+            businessId,
             commandId: cmd.id,
           },
         },
@@ -1733,7 +1733,7 @@ export class SyncService {
       });
     if (!fields.hub) throw refuse();
     const hub = await this.prisma.device.findFirst({
-      where: { id: fields.hub, restaurantId: businessId, kind: 'shared' },
+      where: { id: fields.hub, businessId, kind: 'shared' },
       select: { platform: true, revokedAt: true },
     });
     if (!hub || hub.platform !== 'windows') throw refuse();
@@ -1745,7 +1745,7 @@ export class SyncService {
     // the role, so the latest designation names the hub of the moment).
     const designated = await this.prisma.auditLog.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         action: 'device.hub_designated',
         resource: 'device',
         createdAt: { lte: capturedAt },
@@ -1756,7 +1756,7 @@ export class SyncService {
     if (!designated || designated.resourceId !== fields.hub) throw refuse();
     const cleared = await this.prisma.auditLog.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         action: 'device.hub_cleared',
         resource: 'device',
         resourceId: fields.hub,
@@ -1818,7 +1818,7 @@ export class SyncService {
       let orderId: string | null = null;
       if (dto.orderId) {
         const order = await tx.order.findFirst({
-          where: { id: dto.orderId, restaurantId: businessId },
+          where: { id: dto.orderId, businessId },
           select: { id: true },
         });
         if (!order) {
@@ -1831,7 +1831,7 @@ export class SyncService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: ctx.actor.userId,
           action: `offline.${dto.event}`,
           resource: orderId ? 'order' : 'device',

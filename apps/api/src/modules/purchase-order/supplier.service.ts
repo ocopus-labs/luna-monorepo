@@ -27,7 +27,7 @@ export function supplierNameKey(name: string): string {
 
 /**
  * Suppliers (PRD 09 §5.2, BE-21, BE-INV-18). Every query is scoped by
- * `restaurantId`; names are unique per business ignoring case and spacing
+ * `businessId`; names are unique per business ignoring case and spacing
  * (409 `SUPPLIER_NAME_TAKEN`); a supplier named on a PO or reorder rule can
  * only be archived (409 `SUPPLIER_HAS_PURCHASE_ORDERS`). Contacts are
  * business data, not end-customer PII, so they are stored in plaintext.
@@ -84,12 +84,12 @@ export class SupplierService {
   }
 
   async list(
-    restaurantId: string,
+    businessId: string,
     opts: { q?: string; status?: string; limit: number; offset: number },
   ) {
     const q = opts.q?.trim();
     const where: Prisma.SupplierWhereInput = {
-      restaurantId,
+      businessId,
       ...(opts.status && { status: opts.status }),
       ...(q && {
         OR: [
@@ -104,7 +104,7 @@ export class SupplierService {
         where,
         include: {
           _count: {
-            select: { purchaseOrders: { where: { restaurantId } } },
+            select: { purchaseOrders: { where: { businessId } } },
           },
         },
         orderBy: [{ status: 'asc' }, { name: 'asc' }],
@@ -116,11 +116,11 @@ export class SupplierService {
     return { suppliers: rows.map((r) => SupplierService.view(r)), total };
   }
 
-  async get(restaurantId: string, id: string): Promise<SupplierDto> {
+  async get(businessId: string, id: string): Promise<SupplierDto> {
     const row = await this.prisma.supplier.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: {
-        _count: { select: { purchaseOrders: { where: { restaurantId } } } },
+        _count: { select: { purchaseOrders: { where: { businessId } } } },
       },
     });
     if (!row) throw new NotFoundException('Supplier not found');
@@ -128,7 +128,7 @@ export class SupplierService {
   }
 
   async create(
-    restaurantId: string,
+    businessId: string,
     dto: CreateSupplierDto,
     actor: SupplierActor,
   ): Promise<SupplierDto> {
@@ -138,7 +138,7 @@ export class SupplierService {
       const row = await this.prisma.$transaction(async (tx) => {
         const created = await tx.supplier.create({
           data: {
-            restaurantId,
+            businessId,
             name,
             nameKey: supplierNameKey(name),
             contactPerson: dto.contactPerson ?? null,
@@ -155,7 +155,7 @@ export class SupplierService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'CREATE',
             resource: 'supplier',
@@ -175,7 +175,7 @@ export class SupplierService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateSupplierDto,
     actor: SupplierActor,
@@ -186,7 +186,7 @@ export class SupplierService {
     try {
       await this.prisma.$transaction(async (tx) => {
         const before = await tx.supplier.findFirst({
-          where: { id, restaurantId },
+          where: { id, businessId },
         });
         if (!before) throw new NotFoundException('Supplier not found');
         const data: Prisma.SupplierUpdateManyMutationInput = {
@@ -211,11 +211,11 @@ export class SupplierService {
           ...(dto.notes !== undefined && { notes: dto.notes }),
           ...(dto.status !== undefined && { status: dto.status }),
         };
-        await tx.supplier.updateMany({ where: { id, restaurantId }, data });
+        await tx.supplier.updateMany({ where: { id, businessId }, data });
         const changed = Object.keys(data).filter((k) => k !== 'nameKey');
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action:
               dto.status && dto.status !== before.status
@@ -235,7 +235,7 @@ export class SupplierService {
       if (isUniqueViolation(err)) throw SupplierService.taken(name ?? '');
       throw err;
     }
-    return this.get(restaurantId, id);
+    return this.get(businessId, id);
   }
 
   /**
@@ -243,19 +243,19 @@ export class SupplierService {
    * the client offers Archive. The FKs (ON DELETE RESTRICT) refuse it too.
    */
   async remove(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: SupplierActor,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const row = await tx.supplier.findFirst({
-        where: { id, restaurantId },
+        where: { id, businessId },
         select: { id: true, name: true },
       });
       if (!row) throw new NotFoundException('Supplier not found');
       const [pos, rules] = await Promise.all([
-        tx.purchaseOrder.count({ where: { restaurantId, supplierId: id } }),
-        tx.autoReorderRule.count({ where: { restaurantId, supplierId: id } }),
+        tx.purchaseOrder.count({ where: { businessId, supplierId: id } }),
+        tx.autoReorderRule.count({ where: { businessId, supplierId: id } }),
       ]);
       if (pos + rules > 0) {
         throw new ConflictException({
@@ -269,7 +269,7 @@ export class SupplierService {
         });
       }
       await tx.supplier
-        .deleteMany({ where: { id, restaurantId } })
+        .deleteMany({ where: { id, businessId } })
         .catch((err: unknown) => {
           // A PO named it after the count (the FK is RESTRICT).
           if ((err as { code?: string })?.code === 'P2003') {
@@ -287,7 +287,7 @@ export class SupplierService {
         });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'DELETE',
           resource: 'supplier',
@@ -307,11 +307,11 @@ export class SupplierService {
    */
   async assertUsable(
     db: Pick<Prisma.TransactionClient, 'supplier'>,
-    restaurantId: string,
+    businessId: string,
     supplierId: string,
   ): Promise<{ id: string; name: string }> {
     const s = await db.supplier.findFirst({
-      where: { id: supplierId, restaurantId, status: 'active' },
+      where: { id: supplierId, businessId, status: 'active' },
       select: { id: true, name: true },
     });
     if (!s) {

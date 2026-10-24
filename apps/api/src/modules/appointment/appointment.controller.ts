@@ -9,6 +9,7 @@ import {
   Req,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   BusinessRoles,
@@ -16,6 +17,7 @@ import {
   Session,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AppointmentService } from './appointment.service';
 import {
@@ -52,6 +54,8 @@ const BOOKING_ROLES = [
 @Controller('business/:businessId/appointments')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @RequireBusinessFeature('appointments')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class AppointmentController {
   constructor(private readonly service: AppointmentService) {}
 

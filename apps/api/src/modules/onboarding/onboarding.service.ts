@@ -15,7 +15,7 @@ export class OnboardingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getStatus(businessId: string): Promise<OnboardingStatus> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { onboardingState: true, onboardingCompletedAt: true },
     });
@@ -65,7 +65,7 @@ export class OnboardingService {
     // original timestamp is the honest record of when setup finished.
     const shouldComplete = complete === true && !current.isComplete;
 
-    const updated = await this.prisma.restaurant.update({
+    const updated = await this.prisma.business.update({
       where: { id: businessId },
       data: {
         onboardingState: merged as Prisma.InputJsonValue,
@@ -100,7 +100,7 @@ export class OnboardingService {
       state: OnboardingState;
     }>
   > {
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: {
         ownerId,
         onboardingCompletedAt: null,

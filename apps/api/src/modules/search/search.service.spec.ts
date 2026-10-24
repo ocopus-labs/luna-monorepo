@@ -30,7 +30,7 @@ describe('SearchService expenses scope', () => {
       role: USER_ROLES.STAFF,
     });
     expect(prisma.expense.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       createdBy: 'u-staff',
     });
   });
@@ -55,7 +55,7 @@ describe('SearchService expenses scope', () => {
         role,
       });
       const where = prisma.expense.findMany.mock.calls[0][0].where;
-      expect(where.restaurantId).toBe('b-1');
+      expect(where.businessId).toBe('b-1');
       expect(where).not.toHaveProperty('createdBy');
     },
   );

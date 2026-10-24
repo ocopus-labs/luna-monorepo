@@ -469,13 +469,13 @@ run(
 
       // ── The server: nothing lost, nothing twice ───────────────────────
       const rows = await prisma.syncCommand.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
       });
       expect(rows).toHaveLength(78);
       expect(new Set(rows.map((r) => r.commandId)).size).toBe(78);
       expect(rows.filter((r) => r.outcome === 'rejected')).toEqual([]);
       const orders = await prisma.order.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { id: true, items: true, auditTrail: true },
       });
       expect(orders.map((o) => o.id).sort()).toEqual([...orderIds].sort());
@@ -489,7 +489,7 @@ run(
       const wide = orders.find((o) => (o.items as Json[]).length === 40);
       expect(wide).toBeDefined();
       const payments = await prisma.payment.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { id: true },
       });
       expect(payments.map((p) => p.id).sort()).toEqual([...paymentIds].sort());

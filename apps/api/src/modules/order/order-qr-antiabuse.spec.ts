@@ -54,7 +54,7 @@ const DEVICE_HASH = qrAbuseHash('device', 'device-aaaaaaaaaaaaaaaa');
 
 const qrOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderSource: 'customer_qr',
   orderType: 'dine_in',
@@ -101,7 +101,7 @@ function setup(
     tables: [
       {
         id: 't-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'occupied',
         qrPausedAt: null,
         currentSession: {
@@ -117,10 +117,10 @@ function setup(
   const blocks: any[] = [];
   db.client.qrBlock = {
     upsert: jest.fn(async ({ where, create, update }: any) => {
-      const k = where.restaurantId_kind_valueHash;
+      const k = where.businessId_kind_valueHash;
       const row = blocks.find(
         (b) =>
-          b.restaurantId === k.restaurantId &&
+          b.businessId === k.businessId &&
           b.kind === k.kind &&
           b.valueHash === k.valueHash,
       );
@@ -131,11 +131,11 @@ function setup(
   };
   db.client.table.findFirst = jest.fn(async ({ where }: any) => {
     const t = db.tables.find(
-      (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+      (x) => x.id === where.id && x.businessId === where.businessId,
     );
     return t ? { updatedAt: new Date(0), ...structuredClone(t) } : null;
   });
-  db.client.restaurant.findUnique = jest.fn(async () => ({ settings }));
+  db.client.business.findUnique = jest.fn(async () => ({ settings }));
   const service = new OrderService(
     db.client,
     { emitOrderUpdated: jest.fn(), emitOrderCreated: jest.fn() } as never,
@@ -303,7 +303,7 @@ describe('BE-OO-29: reject as spam', () => {
     expect(device.valueHash).toBe(DEVICE_HASH);
     expect(phone.valueHash).toBe(qrPhoneHash('+919876543210'));
     expect(JSON.stringify(blocks)).not.toContain('9876543210');
-    expect(device.restaurantId).toBe('r-1');
+    expect(device.businessId).toBe('r-1');
     const days = (device.expiresAt.getTime() - before) / (24 * 60 * 60 * 1000);
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThan(30.1);
@@ -425,7 +425,7 @@ describe('BE-OO-25 (review B1): a cancelled QR order leaves the host-seated tabl
       [
         {
           id: 'p-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 900,
           method: 'cash',

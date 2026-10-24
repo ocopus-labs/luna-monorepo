@@ -171,8 +171,8 @@ export class AppointmentService {
 
   // ==================== reads ====================
 
-  async list(restaurantId: string, query: ListAppointmentsQueryDto) {
-    const { timeZone } = await this.outlet(restaurantId);
+  async list(businessId: string, query: ListAppointmentsQueryDto) {
+    const { timeZone } = await this.outlet(businessId);
     const from = parseDateOnlyInTz(query.from, timeZone);
     const toDayStart = parseDateOnlyInTz(query.to, timeZone);
     // Half-open: the end lands on midnight *after* `to`, so the last day is
@@ -186,7 +186,7 @@ export class AppointmentService {
 
     return this.prisma.appointment.findMany({
       where: {
-        restaurantId,
+        businessId,
         blockStartAt: { gte: from, lt: to },
         ...(query.staffId ? { staffId: query.staffId } : {}),
         ...(query.resourceId ? { resourceId: query.resourceId } : {}),
@@ -197,8 +197,8 @@ export class AppointmentService {
     });
   }
 
-  async get(restaurantId: string, id: string) {
-    return this.getOwned(restaurantId, id);
+  async get(businessId: string, id: string) {
+    return this.getOwned(businessId, id);
   }
 
   /**
@@ -209,16 +209,16 @@ export class AppointmentService {
    * already on their books -- then hands plain data to the pure engine.
    */
   async availability(
-    restaurantId: string,
+    businessId: string,
     query: AvailabilityQueryDto,
   ): Promise<{ date: string; timeZone: string; slots: Slot[] }> {
-    const { timeZone, businessHours } = await this.outlet(restaurantId);
-    const service = await this.resolveService(restaurantId, {
+    const { timeZone, businessHours } = await this.outlet(businessId);
+    const service = await this.resolveService(businessId, {
       menuItemId: query.serviceId,
     });
 
     const staff = await this.staffFor(
-      restaurantId,
+      businessId,
       query.date,
       service,
       query.staffId,
@@ -227,8 +227,8 @@ export class AppointmentService {
     const dayStart = parseDateOnlyInTz(query.date, timeZone);
     const dayEnd = startOfDayOffsetInTz(dayStart, 1, timeZone);
     const [busy, resources] = await Promise.all([
-      this.busyBlocks(restaurantId, dayStart, dayEnd),
-      this.resourcesFor(restaurantId, service),
+      this.busyBlocks(businessId, dayStart, dayEnd),
+      this.resourcesFor(businessId, service),
     ]);
 
     try {
@@ -259,18 +259,18 @@ export class AppointmentService {
   // ==================== writes ====================
 
   async create(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     dto: CreateAppointmentDto,
   ) {
-    const { timeZone } = await this.outlet(restaurantId);
+    const { timeZone } = await this.outlet(businessId);
 
     const services = await Promise.all(
-      dto.services.map((line) => this.resolveService(restaurantId, line)),
+      dto.services.map((line) => this.resolveService(businessId, line)),
     );
-    if (dto.staffId) await this.assertStaffInTenant(restaurantId, dto.staffId);
+    if (dto.staffId) await this.assertStaffInTenant(businessId, dto.staffId);
     if (dto.customerId) {
-      await this.assertCustomerInTenant(restaurantId, dto.customerId);
+      await this.assertCustomerInTenant(businessId, dto.customerId);
     }
 
     const window = this.windowFor(dto.date, dto.startTime, timeZone, services);
@@ -279,17 +279,17 @@ export class AppointmentService {
     // Either way the exclusion constraint has the final say.
     let resourceId: string | null = null;
     if (dto.resourceId) {
-      await this.assertResourceInTenant(restaurantId, dto.resourceId);
+      await this.assertResourceInTenant(businessId, dto.resourceId);
       resourceId = dto.resourceId;
     } else {
-      resourceId = await this.pickResource(restaurantId, services, window);
+      resourceId = await this.pickResource(businessId, services, window);
     }
 
     const created = await this.prisma
       .$transaction(async (tx) => {
         const appointment = await tx.appointment.create({
           data: {
-            restaurantId,
+            businessId,
             appointmentNumber: generateAppointmentNumber(),
             customerId: dto.customerId ?? null,
             staffId: dto.staffId ?? null,
@@ -315,7 +315,7 @@ export class AppointmentService {
         });
 
         await this.audit.create(
-          restaurantId,
+          businessId,
           actorUserId,
           'appointment.create',
           'appointment',
@@ -343,12 +343,12 @@ export class AppointmentService {
   }
 
   async reschedule(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     id: string,
     dto: RescheduleAppointmentDto,
   ) {
-    const existing = await this.getOwned(restaurantId, id);
+    const existing = await this.getOwned(businessId, id);
     if (!ALLOWED_TRANSITIONS[existing.status]) {
       throw new BadRequestException(`Unknown status "${existing.status}"`);
     }
@@ -358,11 +358,11 @@ export class AppointmentService {
       );
     }
 
-    const { timeZone } = await this.outlet(restaurantId);
+    const { timeZone } = await this.outlet(businessId);
     const staffId = dto.staffId ?? existing.staffId;
-    if (dto.staffId) await this.assertStaffInTenant(restaurantId, dto.staffId);
+    if (dto.staffId) await this.assertStaffInTenant(businessId, dto.staffId);
     if (dto.resourceId) {
-      await this.assertResourceInTenant(restaurantId, dto.resourceId);
+      await this.assertResourceInTenant(businessId, dto.resourceId);
     }
     // The room it is already in, unless the caller moves it. Deliberately not
     // re-picked: a booking that has been deliberately placed in Room 2 should
@@ -389,7 +389,7 @@ export class AppointmentService {
         });
 
         await this.audit.create(
-          restaurantId,
+          businessId,
           actorUserId,
           'appointment.reschedule',
           'appointment',
@@ -413,13 +413,13 @@ export class AppointmentService {
   }
 
   async updateStatus(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     id: string,
     status: string,
     reason?: string,
   ) {
-    const existing = await this.getOwned(restaurantId, id);
+    const existing = await this.getOwned(businessId, id);
     const allowed = ALLOWED_TRANSITIONS[existing.status];
     if (!allowed) {
       throw new BadRequestException(`Unknown status "${existing.status}"`);
@@ -448,7 +448,7 @@ export class AppointmentService {
         });
 
         await this.audit.create(
-          restaurantId,
+          businessId,
           actorUserId,
           `appointment.${status}`,
           'appointment',
@@ -486,13 +486,13 @@ export class AppointmentService {
    * from the customer's reaction has been let down by the software.
    */
   async checkout(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     actorName: string,
     id: string,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    const appointment = await this.getOwned(restaurantId, id);
+    const appointment = await this.getOwned(businessId, id);
 
     if (appointment.status !== 'completed') {
       throw new BadRequestException(
@@ -509,13 +509,13 @@ export class AppointmentService {
     }
 
     const { items, performedBy, priceChanges } = await this.repriceForCheckout(
-      restaurantId,
+      businessId,
       this.snapshotServices(appointment.services),
       appointment.staffId,
     );
 
     const { order } = await this.orders.createOrder(
-      restaurantId,
+      businessId,
       actorUserId,
       actorName,
       {
@@ -543,7 +543,7 @@ export class AppointmentService {
     );
 
     await this.audit.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'appointment.checkout',
       'appointment',
@@ -565,9 +565,9 @@ export class AppointmentService {
 
   // ==================== internals ====================
 
-  private async outlet(restaurantId: string): Promise<OutletContext> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async outlet(businessId: string): Promise<OutletContext> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       // The promoted column, never `settings.timezone` -- the two can drift and
       // the column is the source of truth (schema.prisma:27-34).
       select: { timezone: true, settings: true },
@@ -583,9 +583,9 @@ export class AppointmentService {
     };
   }
 
-  private async getOwned(restaurantId: string, id: string) {
+  private async getOwned(businessId: string, id: string) {
     const appointment = await this.prisma.appointment.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: APPOINTMENT_CUSTOMER,
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
@@ -600,10 +600,10 @@ export class AppointmentService {
    * equivalent check on `businessUserId` and is a cross-tenant write path
    * because of it.
    */
-  private async assertStaffInTenant(restaurantId: string, staffId: string) {
+  private async assertStaffInTenant(businessId: string, staffId: string) {
     const staff = await this.prisma.businessUser.findFirst({
       // Removed members keep their row for history (BE-TEAM-11) but take no bookings.
-      where: { id: staffId, restaurantId, status: { not: 'removed' } },
+      where: { id: staffId, businessId, status: { not: 'removed' } },
       select: { id: true },
     });
     if (!staff) {
@@ -619,11 +619,11 @@ export class AppointmentService {
    * the exclusion constraint keys on `(restaurant_id, resource_id, …)`.
    */
   private async assertResourceInTenant(
-    restaurantId: string,
+    businessId: string,
     resourceId: string,
   ) {
     const resource = await this.prisma.resource.findFirst({
-      where: { id: resourceId, restaurantId },
+      where: { id: resourceId, businessId },
       select: { id: true, status: true },
     });
     if (!resource) {
@@ -648,7 +648,7 @@ export class AppointmentService {
    * staff constraint makes.
    */
   private async pickResource(
-    restaurantId: string,
+    businessId: string,
     services: ResolvedService[],
     at: { blockStartAt: Date; blockEndAt: Date },
   ): Promise<string | null> {
@@ -664,7 +664,7 @@ export class AppointmentService {
 
     const candidates = await this.prisma.resource.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'active',
         ...(eligible.length > 0
           ? { AND: eligible.map((ids) => ({ id: { in: ids } })) }
@@ -681,7 +681,7 @@ export class AppointmentService {
 
     const taken = await this.prisma.appointment.findMany({
       where: {
-        restaurantId,
+        businessId,
         resourceId: { in: candidates.map((c) => c.id) },
         status: { in: BLOCKING_STATUSES },
         // Half-open overlap, matching the constraint: a booking that ends
@@ -703,11 +703,11 @@ export class AppointmentService {
   }
 
   private async assertCustomerInTenant(
-    restaurantId: string,
+    businessId: string,
     customerId: string,
   ) {
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId },
+      where: { id: customerId, businessId },
       select: { id: true },
     });
     if (!customer) {
@@ -716,11 +716,11 @@ export class AppointmentService {
   }
 
   private async resolveService(
-    restaurantId: string,
+    businessId: string,
     line: { menuItemId: string; staffId?: string },
   ): Promise<ResolvedService> {
     // MenuService scopes by restaurant and 404s otherwise.
-    const item = await this.menu.getItemById(restaurantId, line.menuItemId);
+    const item = await this.menu.getItemById(businessId, line.menuItemId);
 
     const duration = item.durationMinutes;
     if (!duration || duration <= 0) {
@@ -752,7 +752,7 @@ export class AppointmentService {
    * because they are two blocks.
    */
   private async repriceForCheckout(
-    restaurantId: string,
+    businessId: string,
     lines: ResolvedService[],
     bookedStaffId: string | null,
   ): Promise<{
@@ -760,7 +760,7 @@ export class AppointmentService {
     performedBy: (string | null)[];
     priceChanges: PriceChange[];
   }> {
-    const menu = await this.menu.getMenu(restaurantId);
+    const menu = await this.menu.getMenu(businessId);
     const byId = new Map(menu.items.map((item) => [item.id, item]));
 
     const items: CheckoutItem[] = [];
@@ -900,12 +900,12 @@ export class AppointmentService {
    * only.
    */
   private async staffFor(
-    restaurantId: string,
+    businessId: string,
     date: string,
     service: ResolvedService,
     onlyStaffId?: string,
   ): Promise<StaffAvailability[]> {
-    if (onlyStaffId) await this.assertStaffInTenant(restaurantId, onlyStaffId);
+    if (onlyStaffId) await this.assertStaffInTenant(businessId, onlyStaffId);
 
     const eligible = service.eligibleStaffIds;
     if (onlyStaffId && eligible.length > 0 && !eligible.includes(onlyStaffId)) {
@@ -917,7 +917,7 @@ export class AppointmentService {
 
     const shifts = await this.prisma.shift.findMany({
       where: {
-        restaurantId,
+        businessId,
         date: dayKey,
         status: { not: 'cancelled' },
         ...(onlyStaffId ? { businessUserId: onlyStaffId } : {}),
@@ -930,7 +930,7 @@ export class AppointmentService {
     const staffIds = [...new Set(shifts.map((s) => s.businessUserId))];
     const onLeave = await this.prisma.leaveRequest.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'approved',
         businessUserId: { in: staffIds },
         startDate: { lte: dayKey },
@@ -969,13 +969,13 @@ export class AppointmentService {
    * and dropping it would offer that room to somebody else.
    */
   private async busyBlocks(
-    restaurantId: string,
+    businessId: string,
     from: Date,
     to: Date,
   ): Promise<{ staff: BusyBlock[]; resources: ResourceBusyBlock[] }> {
     const rows = await this.prisma.appointment.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: { in: BLOCKING_STATUSES },
         OR: [{ staffId: { not: null } }, { resourceId: { not: null } }],
         // Overlap, not containment: a booking that began before the window is
@@ -1019,13 +1019,13 @@ export class AppointmentService {
    * return `resourceId: null` rather than to find nothing free.
    */
   private async resourcesFor(
-    restaurantId: string,
+    businessId: string,
     service: ResolvedService,
   ): Promise<ResourceAvailability[]> {
     if (!service.requiresResource) return [];
     const rows = await this.prisma.resource.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'active',
         ...(service.eligibleResourceIds.length > 0
           ? { id: { in: service.eligibleResourceIds } }

@@ -59,7 +59,7 @@ const PRICING = priceOrder({
 
 const order = (over: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderType: 'dine_in',
   customerId: null,

@@ -241,17 +241,17 @@ describe('loadGuestFeatureState', () => {
       get: jest.fn(() => Promise.resolve(state)),
       set: jest.fn(),
     };
-    const prisma = { restaurant: { findUnique: jest.fn() } };
+    const prisma = { business: { findUnique: jest.fn() } };
     await expect(
       loadGuestFeatureState(cache as never, prisma as never, 'r-1'),
     ).resolves.toBe(state);
     expect(cache.get).toHaveBeenCalledWith('biz-features:v3:r-1');
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 
   it('without a cache resolves from the database, keyed on the business id', async () => {
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn(() =>
           Promise.resolve({
             enabledFeatures: ['online-ordering'],
@@ -281,12 +281,12 @@ describe('loadGuestFeatureState', () => {
     );
     expect(state).toMatchObject({ tier: 'FREE', grants: ['online-ordering'] });
     expect(businessFeatureGranted(state, 'online-ordering')).toBe(true);
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith(
+    expect(prisma.business.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'r-1' } }),
     );
     expect(prisma.subscription.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: 'r-1' }),
+        where: expect.objectContaining({ businessId: 'r-1' }),
       }),
     );
   });
@@ -297,7 +297,7 @@ describe('loadGuestFeatureState', () => {
       set: jest.fn(() => Promise.reject(new Error('redis down'))),
     };
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn(() =>
           Promise.resolve({
             enabledFeatures: [],

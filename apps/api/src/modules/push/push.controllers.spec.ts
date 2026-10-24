@@ -103,7 +103,7 @@ describe('PushBusinessController (business-scoped)', () => {
       businessUser: {
         role: USER_ROLES.STAFF,
         permissions: [],
-        restaurant: { enabledFeatures: ['qr-ordering'] },
+        business: { enabledFeatures: ['qr-ordering'] },
       },
     };
     await c.get('biz-A', 'sub-1', session(), req);
@@ -151,7 +151,7 @@ describe('PushEventsListener', () => {
     await l.onAwaitingApproval({ businessId: 'biz', orderId: 'o1' });
     expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({
       id: 'o1',
-      restaurantId: 'biz',
+      businessId: 'biz',
     });
     expect(fanout.add).toHaveBeenCalledWith(
       'qr_waiting',
@@ -247,12 +247,12 @@ describe('PushEventsListener', () => {
   it('never throws, and does nothing while push is off', async () => {
     const { l, fanout } = harness(undefined, false);
     await l.onAwaitingApproval({ businessId: 'biz', orderId: 'o1' });
-    await l.onCountVariance({ restaurantId: 'biz', countId: 'c1' } as any);
+    await l.onCountVariance({ businessId: 'biz', countId: 'c1' } as any);
     expect(fanout.add).not.toHaveBeenCalled();
     const broken = harness();
     broken.fanout.add.mockRejectedValue(new Error('redis down'));
     await expect(
-      broken.l.onCountVariance({ restaurantId: 'biz', countId: 'c1' } as any),
+      broken.l.onCountVariance({ businessId: 'biz', countId: 'c1' } as any),
     ).resolves.toBeUndefined();
   });
 

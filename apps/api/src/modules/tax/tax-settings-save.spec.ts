@@ -17,14 +17,14 @@ const VALID_GSTIN = '27AAPFU0939F1ZV';
 const makeMocks = (settings: Record<string, unknown> = {}) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn().mockResolvedValue({}),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn(),
     },
@@ -49,9 +49,9 @@ describe('TaxService.updateSettings', () => {
       code: 'TAX_REGISTRATION_INVALID',
       details: { error: 'Invalid GSTIN checksum' },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
-    expect(prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('refuses a malformed GSTIN format', async () => {
@@ -66,7 +66,7 @@ describe('TaxService.updateSettings', () => {
     expect(err.getResponse()).toMatchObject({
       code: 'TAX_REGISTRATION_INVALID',
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('re-checks a stored number when only the regime changes', async () => {
@@ -80,7 +80,7 @@ describe('TaxService.updateSettings', () => {
     expect(err.getResponse()).toMatchObject({
       code: 'TAX_REGISTRATION_INVALID',
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('saves a valid GSTIN under the row lock, keeping the rest of the blob', async () => {
@@ -99,8 +99,8 @@ describe('TaxService.updateSettings', () => {
       'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
-    expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
-    const call = tx.restaurant.update.mock.calls[0][0];
+    expect(tx.business.update).toHaveBeenCalledTimes(1);
+    const call = tx.business.update.mock.calls[0][0];
     expect(call.where).toEqual({ id: 'r-1' });
     expect(call.data.settings).toMatchObject({
       currency: 'INR',
@@ -125,7 +125,7 @@ describe('TaxService.updateSettings', () => {
     );
     expect(result.version).toBe(4);
     expect(result).not.toHaveProperty('expectedVersion');
-    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    const written = tx.business.update.mock.calls[0][0].data.settings;
     expect(written.versions.tax).toBe(4);
     expect(written.tax).not.toHaveProperty('expectedVersion');
     expect(written.tax.defaultTaxRate).toBe(5);
@@ -141,7 +141,7 @@ describe('TaxService.updateSettings', () => {
       code: 'SETTINGS_CONFLICT',
       details: { section: 'tax', currentVersion: 3 },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
@@ -152,7 +152,7 @@ describe('TaxService.updateSettings', () => {
       { regime: 'gst_india', registrationNumber: ' 27aapfu0939f1zv ' },
       'u-1',
     );
-    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    const written = tx.business.update.mock.calls[0][0].data.settings;
     expect(written.tax.registrationNumber).toBe(VALID_GSTIN);
     expect(result.registrationNumber).toBe(VALID_GSTIN);
     expect(
@@ -182,13 +182,13 @@ describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
         details: { maxLength: 4 },
       });
     }
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('saves a valid prefix, trimmed', async () => {
     const { service, tx } = makeMocks();
     await service.updateSettings('r-1', { invoicePrefix: ' AB12 ' }, 'u-1');
-    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    const written = tx.business.update.mock.calls[0][0].data.settings;
     expect(written.tax.invoicePrefix).toBe('AB12');
   });
 
@@ -197,7 +197,7 @@ describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
       tax: { invoicePrefix: 'RESTO-KOLKATA', regime: 'custom' },
     });
     await service.updateSettings('r-1', { defaultTaxRate: 5 }, 'u-1');
-    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    const written = tx.business.update.mock.calls[0][0].data.settings;
     expect(written.tax.invoicePrefix).toBe('RESTO-KOLKATA');
   });
 });
@@ -205,7 +205,7 @@ describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
 describe('TaxService.previewNextInvoiceNumber (MCP)', () => {
   function previewMocks(lastNumber: number | null, enabled = true) {
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           settings: {
             tax: {

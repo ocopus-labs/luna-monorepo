@@ -90,8 +90,8 @@ export class DeviceController {
   @ApiOkResponse({ type: DeviceKeysResponseDto })
   keys(@Param('businessId') businessId: string, @Req() req: Request) {
     const access = (
-      req as Request & { businessUser?: { restaurant?: unknown } }
-    ).businessUser?.restaurant as GuestFeatureState | undefined;
+      req as Request & { businessUser?: { business?: unknown } }
+    ).businessUser?.business as GuestFeatureState | undefined;
     return this.devices.keys(businessId, new Date(), {
       hubAllowed: businessFeatureGranted(access, 'lan-hub'),
     });

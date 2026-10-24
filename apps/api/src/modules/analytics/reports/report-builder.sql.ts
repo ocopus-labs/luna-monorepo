@@ -46,7 +46,7 @@ export interface BuilderFilters {
 }
 
 export interface BuilderSpec {
-  restaurantId: string;
+  businessId: string;
   currency: string;
   timeZone: string;
   window: InstantWindow;
@@ -161,7 +161,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
            ${ORDER_TOTAL_SQL} AS total, ${ORDER_TAX_SQL} AS tax,
            ${ORDER_DISCOUNT_SQL} AS discount, ${ORDER_SERVICE_CHARGE_SQL} AS service_charge
     FROM orders o
-    WHERE ${invoiceWindowSql(s.restaurantId, s.window)}
+    WHERE ${invoiceWindowSql(s.businessId, s.window)}
       AND o.currency = ${s.currency}
       ${orderFiltersSql(s.filters, false)}`;
   const invFacts = split
@@ -192,7 +192,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id
-      WHERE ${creditNoteWindowSql(s.restaurantId, s.window)}
+      WHERE ${creditNoteWindowSql(s.businessId, s.window)}
         AND o.currency = ${s.currency}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0
         ${orderFiltersSql(s.filters, false)}`;
@@ -215,7 +215,7 @@ function lineFactsSql(s: BuilderSpec): Prisma.Sql {
            ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value
     FROM orders o
     CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-    WHERE ${invoiceWindowSql(s.restaurantId, s.window)}
+    WHERE ${invoiceWindowSql(s.businessId, s.window)}
       AND o.currency = ${s.currency}
       AND ${LIVE_LINE_SQL}
       ${orderFiltersSql(s.filters, true)}

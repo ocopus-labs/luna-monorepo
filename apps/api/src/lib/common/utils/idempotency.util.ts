@@ -9,7 +9,7 @@ import { canonical } from '@ocopus/domain';
  *
  * The client mints one key per logical action (a UUID) and resends it on every
  * retry of that action. The server stores it with the row under a
- * `(restaurantId, idempotencyKey)` unique constraint: a retry finds the row and
+ * `(businessId, idempotencyKey)` unique constraint: a retry finds the row and
  * returns it instead of writing a second one, and two concurrent sends race on
  * the constraint, where exactly one wins.
  *

@@ -26,7 +26,7 @@ import {
 type RawClient = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
 
 export interface ChangeRecord {
-  restaurantId: string;
+  businessId: string;
   entity: ChangeEntity;
   entityId: string;
   op: ChangeOp;
@@ -43,7 +43,7 @@ export async function recordChange(
 ): Promise<void> {
   await tx.$executeRaw`
     INSERT INTO "change_log" ("restaurant_id", "entity", "entity_id", "op", "version")
-    VALUES (${change.restaurantId}, ${change.entity}, ${change.entityId}, ${change.op}, ${BigInt(change.version)})
+    VALUES (${change.businessId}, ${change.entity}, ${change.entityId}, ${change.op}, ${BigInt(change.version)})
   `;
 }
 
@@ -72,7 +72,7 @@ interface RawChangeRow {
  */
 export async function readChanges(
   db: RawClient,
-  restaurantId: string,
+  businessId: string,
   after: { xid: string; id: string },
   limit: number,
 ): Promise<{ rows: ChangeRow[]; xmin: string }> {
@@ -84,7 +84,7 @@ export async function readChanges(
     FROM snap
     LEFT JOIN LATERAL (
       SELECT * FROM "change_log"
-      WHERE "restaurant_id" = ${restaurantId}
+      WHERE "restaurant_id" = ${businessId}
         AND ("xid", "id") > (${after.xid}::xid8, ${after.id}::bigint)
         AND "xid" < snap.xmin
       ORDER BY "xid", "id"

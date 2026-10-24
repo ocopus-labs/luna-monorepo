@@ -166,7 +166,7 @@ describe('detectConflicts — the query', () => {
     const [{ where }] = (findMany.mock.calls as unknown[][])[0] as [
       { where: Record<string, unknown> },
     ];
-    expect(where.restaurantId).toBe(REST);
+    expect(where.businessId).toBe(REST);
     expect(where.businessUserId).toBe(STAFF);
   });
 
@@ -271,7 +271,7 @@ describe('createLeaveRequest — tenant scope', () => {
     expect(leave.startDate).toBe(MON);
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: STAFF, restaurantId: REST, status: 'active' },
+        where: { id: STAFF, businessId: REST, status: 'active' },
       }),
     );
     expect(create).toHaveBeenCalled();

@@ -13,7 +13,7 @@ const NOW = new Date('2026-11-23T10:00:00.000Z');
 function deviceRow(over: Record<string, unknown> = {}) {
   return {
     id: 'dev-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -81,7 +81,7 @@ describe('devices/keys (the outlet trust list)', () => {
     const out = await service.keys(BIZ, NOW, { hubAllowed: true });
     const where = prisma.device.findMany.mock.calls[0][0].where;
     // Tenant-scoped and shared-only: personal phones never join the hub.
-    expect(where).toMatchObject({ restaurantId: BIZ, kind: 'shared' });
+    expect(where).toMatchObject({ businessId: BIZ, kind: 'shared' });
     // The select carries public keys only (no sessions, no secrets).
     expect(
       Object.keys(prisma.device.findMany.mock.calls[0][0].select).sort(),
@@ -156,13 +156,13 @@ describe('hub designation', () => {
     const out = await service.designateHub(BIZ, 'pc', 'mgr', {}, NOW);
     expect(prisma.device.findFirst.mock.calls[0][0].where).toEqual({
       id: 'pc',
-      restaurantId: BIZ,
+      businessId: BIZ,
       kind: 'shared',
     });
     const write = prisma.device.updateMany.mock.calls[0][0];
     expect(write.where).toMatchObject({
       id: 'pc',
-      restaurantId: BIZ,
+      businessId: BIZ,
       revokedAt: null,
     });
     expect(write.data).toMatchObject({
@@ -172,7 +172,7 @@ describe('hub designation', () => {
     });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         userId: 'mgr',
         action: 'device.hub_designated',
         resourceId: 'pc',
@@ -189,9 +189,9 @@ describe('hub designation', () => {
       .mockResolvedValueOnce({ id: 'pc1' });
     await service.designateHub(BIZ, 'pc2', 'mgr', {}, NOW);
     const previousQuery = prisma.device.findFirst.mock.calls[1][0].where;
-    expect(previousQuery).toMatchObject({ restaurantId: BIZ, isHub: true });
+    expect(previousQuery).toMatchObject({ businessId: BIZ, isHub: true });
     const [clear, set] = prisma.device.updateMany.mock.calls.map((c) => c[0]);
-    expect(clear.where).toEqual({ id: 'pc1', restaurantId: BIZ });
+    expect(clear.where).toEqual({ id: 'pc1', businessId: BIZ });
     expect(clear.data).toMatchObject({
       isHub: false,
       hubStatus: Prisma.DbNull,
@@ -229,14 +229,14 @@ describe('hub designation', () => {
 
   it('refuses another business’s device as not found (no cross-tenant hint)', async () => {
     const { prisma, service } = setup();
-    // The lookup is scoped by restaurantId, so another business's id is simply absent.
+    // The lookup is scoped by businessId, so another business's id is simply absent.
     prisma.device.findFirst.mockResolvedValueOnce(null);
     await expect(
       service.designateHub(OTHER, 'dev-1', 'mgr', {}, NOW),
     ).rejects.toMatchObject({
       response: { code: 'DEVICE_NOT_FOUND' },
     });
-    expect(prisma.device.findFirst.mock.calls[0][0].where.restaurantId).toBe(
+    expect(prisma.device.findFirst.mock.calls[0][0].where.businessId).toBe(
       OTHER,
     );
   });
@@ -267,7 +267,7 @@ describe('hub designation', () => {
     const out = await service.clearHub(BIZ, 'pc', 'mgr');
     expect(out.isHub).toBe(false);
     expect(prisma.device.updateMany.mock.calls[0][0]).toMatchObject({
-      where: { id: 'pc', restaurantId: BIZ },
+      where: { id: 'pc', businessId: BIZ },
       data: { isHub: false },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data.action).toBe(
@@ -298,7 +298,7 @@ describe('hub designation', () => {
       deviceRow({ id: 'pc', isHub: true }),
     );
     await service.heartbeat(
-      { id: 'pc', kind: 'shared', restaurantId: BIZ } as never,
+      { id: 'pc', kind: 'shared', businessId: BIZ } as never,
       undefined,
       undefined,
       NOW,
@@ -313,7 +313,7 @@ describe('hub designation', () => {
     expect(prisma.device.updateMany.mock.calls[0][0]).toEqual({
       where: {
         id: 'pc',
-        restaurantId: BIZ,
+        businessId: BIZ,
         kind: 'shared',
         isHub: true,
         revokedAt: null,

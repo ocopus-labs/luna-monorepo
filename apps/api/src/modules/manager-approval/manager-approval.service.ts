@@ -75,7 +75,7 @@ export class ManagerApprovalService {
     context?: AuditContext,
   ): Promise<{ updatedAt: Date }> {
     const member = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: businessId, userId, status: 'active' },
+      where: { businessId, userId, status: 'active' },
       select: { id: true, role: true },
     });
     if (!member || !isManagerOrAbove(member.role)) {
@@ -115,7 +115,7 @@ export class ManagerApprovalService {
     const saved = await this.prisma.managerPin.upsert({
       where: { businessUserId: member.id },
       create: {
-        restaurantId: businessId,
+        businessId,
         businessUserId: member.id,
         pinHash,
       },
@@ -136,12 +136,12 @@ export class ManagerApprovalService {
   /** The caller's own PIN state here (BE-TEAM-28). Never the hash. */
   async getOwnStatus(businessId: string, userId: string) {
     const member = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: businessId, userId, status: 'active' },
+      where: { businessId, userId, status: 'active' },
       select: { id: true, role: true },
     });
     const pin = member
       ? await this.prisma.managerPin.findFirst({
-          where: { restaurantId: businessId, businessUserId: member.id },
+          where: { businessId, businessUserId: member.id },
           select: { updatedAt: true, lockedUntil: true },
         })
       : null;
@@ -169,7 +169,7 @@ export class ManagerApprovalService {
   ): Promise<void> {
     if (actorRole) {
       const target = await this.prisma.businessUser.findFirst({
-        where: { id: memberId, restaurantId: businessId },
+        where: { id: memberId, businessId },
         select: { userId: true, role: true },
       });
       if (target && target.userId !== actorUserId) {
@@ -192,7 +192,7 @@ export class ManagerApprovalService {
       }
     }
     const removed = await this.prisma.managerPin.deleteMany({
-      where: { businessUserId: memberId, restaurantId: businessId },
+      where: { businessUserId: memberId, businessId },
     });
     if (removed.count === 0) {
       throw new NotFoundException('This member has no PIN set');
@@ -214,7 +214,7 @@ export class ManagerApprovalService {
    */
   async listApprovers(businessId: string) {
     const pins = await this.prisma.managerPin.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: {
         lockedUntil: true,
         businessUser: {
@@ -222,7 +222,7 @@ export class ManagerApprovalService {
             id: true,
             role: true,
             status: true,
-            restaurantId: true,
+            businessId: true,
             user: { select: { name: true } },
           },
         },
@@ -232,7 +232,7 @@ export class ManagerApprovalService {
     return pins
       .filter(
         (p) =>
-          p.businessUser.restaurantId === businessId &&
+          p.businessUser.businessId === businessId &&
           p.businessUser.status === 'active' &&
           isManagerOrAbove(p.businessUser.role),
       )
@@ -251,7 +251,7 @@ export class ManagerApprovalService {
    */
   private async loadApprover(businessId: string, approverMemberId: string) {
     const pin = await this.prisma.managerPin.findFirst({
-      where: { businessUserId: approverMemberId, restaurantId: businessId },
+      where: { businessUserId: approverMemberId, businessId },
       include: {
         businessUser: {
           select: {
@@ -259,7 +259,7 @@ export class ManagerApprovalService {
             userId: true,
             role: true,
             status: true,
-            restaurantId: true,
+            businessId: true,
             user: { select: { name: true } },
           },
         },
@@ -267,7 +267,7 @@ export class ManagerApprovalService {
     });
     if (
       !pin ||
-      pin.businessUser.restaurantId !== businessId ||
+      pin.businessUser.businessId !== businessId ||
       pin.businessUser.status !== 'active' ||
       !isManagerOrAbove(pin.businessUser.role)
     ) {
@@ -300,7 +300,7 @@ export class ManagerApprovalService {
     }
     if (pin.failedAttempts > 0) {
       await this.prisma.managerPin.updateMany({
-        where: { id: pin.id, restaurantId: businessId },
+        where: { id: pin.id, businessId },
         data: { failedAttempts: 0 },
       });
     }
@@ -334,7 +334,7 @@ export class ManagerApprovalService {
 
     if (dto.orderId) {
       const order = await this.prisma.order.findFirst({
-        where: { id: dto.orderId, restaurantId: businessId },
+        where: { id: dto.orderId, businessId },
         select: { id: true, items: true },
       });
       if (!order) throw new NotFoundException('Order not found');
@@ -361,7 +361,7 @@ export class ManagerApprovalService {
     const expiresAt = new Date(Date.now() + APPROVAL_TTL_MS);
     const approval = await this.prisma.managerApproval.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         approverMemberId: pin.businessUser.id,
         approverUserId: pin.businessUser.userId,
         requestedByUserId,
@@ -419,7 +419,7 @@ export class ManagerApprovalService {
     businessId: string,
     requestedByUserId: string,
     dto: KioskExitApprovalDto,
-    device: { id: string; restaurantId: string | null; kind: string } | null,
+    device: { id: string; businessId: string | null; kind: string } | null,
     context?: AuditContext,
   ) {
     const pin = await this.loadApprover(businessId, dto.approverMemberId);
@@ -432,7 +432,7 @@ export class ManagerApprovalService {
       context,
     );
     const deviceId =
-      device && device.kind === 'shared' && device.restaurantId === businessId
+      device && device.kind === 'shared' && device.businessId === businessId
         ? device.id
         : null;
     await this.auditLogService.create(
@@ -465,7 +465,7 @@ export class ManagerApprovalService {
     attemptedBy?: string,
   ): Promise<void> {
     const updated = await this.prisma.managerPin.update({
-      where: { id: pinId, restaurantId: businessId },
+      where: { id: pinId, businessId },
       data: { failedAttempts: { increment: 1 } },
       select: { failedAttempts: true },
     });
@@ -473,7 +473,7 @@ export class ManagerApprovalService {
     if (locked) {
       const lockedUntil = new Date(Date.now() + PIN_LOCK_MS);
       await this.prisma.managerPin.updateMany({
-        where: { id: pinId, restaurantId: businessId },
+        where: { id: pinId, businessId },
         data: { lockedUntil, failedAttempts: 0 },
       });
       this.logger.warn(`Manager PIN ${memberId} locked at ${businessId}`);

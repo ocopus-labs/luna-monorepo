@@ -27,7 +27,7 @@ export type TableSeatOutcome =
 export async function seatOrderAtTable(
   tx: Prisma.TransactionClient,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     orderId: string;
     orderNumber: string;
@@ -43,7 +43,7 @@ export async function seatOrderAtTable(
   },
 ): Promise<TableSeatOutcome> {
   const table = await tx.table.findFirst({
-    where: { id: p.tableId, restaurantId: p.restaurantId },
+    where: { id: p.tableId, businessId: p.businessId },
     select: { id: true, status: true, currentSession: true },
   });
   // The caller has already checked the id belongs to this business.
@@ -70,7 +70,7 @@ export async function seatOrderAtTable(
       await tx.table.updateMany({
         where: {
           id: table.id,
-          restaurantId: p.restaurantId,
+          businessId: p.businessId,
           status: TABLE_STATUSES.OCCUPIED,
         },
         data: {
@@ -88,7 +88,7 @@ export async function seatOrderAtTable(
 
   const previous = table.status;
   const seated = await tx.table.updateMany({
-    where: { id: table.id, restaurantId: p.restaurantId, status: previous },
+    where: { id: table.id, businessId: p.businessId, status: previous },
     data: {
       status: TABLE_STATUSES.OCCUPIED,
       currentSession: {

@@ -170,13 +170,13 @@ function forgiving(
  */
 export function loadGuestFeatureState(
   cache: Pick<Cache, 'get' | 'set'> | undefined | null,
-  prisma: Pick<MembershipPrisma, 'restaurant'> & EntitlementPrisma,
-  restaurantId: string,
+  prisma: Pick<MembershipPrisma, 'business'> & EntitlementPrisma,
+  businessId: string,
 ): Promise<BusinessAccessState> {
   return loadBusinessAccessState(
     cache ? forgiving(cache) : NO_CACHE,
     prisma,
-    restaurantId,
+    businessId,
   );
 }
 

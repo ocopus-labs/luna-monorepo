@@ -74,14 +74,14 @@ export class ReceiptDeliveryService {
 
     // Fetch order with items and payment
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       include: {
         orderItems: true,
         payments: {
           where: { deletedAt: null },
           orderBy: { createdAt: 'desc' },
         },
-        restaurant: true,
+        business: true,
       },
     });
 
@@ -106,7 +106,7 @@ export class ReceiptDeliveryService {
       // Record failure
       const failed = await this.prisma.receiptDelivery.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           orderId,
           paymentId: latestPayment?.id || null,
           channel,
@@ -141,7 +141,7 @@ export class ReceiptDeliveryService {
     // Create delivery record
     const delivery = await this.prisma.receiptDelivery.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         orderId,
         paymentId: latestPayment?.id || null,
         channel,
@@ -162,7 +162,7 @@ export class ReceiptDeliveryService {
   async getDeliveries(businessId: string, orderId: string) {
     // Ensure order exists and belongs to this business
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
     });
 
     if (!order) {
@@ -170,7 +170,7 @@ export class ReceiptDeliveryService {
     }
 
     const rows = await this.prisma.receiptDelivery.findMany({
-      where: { restaurantId: businessId, orderId },
+      where: { businessId, orderId },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((r) => presentReceiptDelivery(r));
@@ -266,7 +266,7 @@ export class ReceiptDeliveryService {
 
 /** The order, as loaded for an invoice: items, live payments, the business. */
 export type InvoiceOrder = Prisma.OrderGetPayload<{
-  include: { orderItems: true; payments: true; restaurant: true };
+  include: { orderItems: true; payments: true; business: true };
 }>;
 
 /**
@@ -276,7 +276,7 @@ export type InvoiceOrder = Prisma.OrderGetPayload<{
  * "Erased customer" with no phone.
  */
 export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
-  const restaurant = order.restaurant;
+  const restaurant = order.business;
   const address =
     typeof restaurant.address === 'object' && restaurant.address
       ? (restaurant.address as Record<string, any>)

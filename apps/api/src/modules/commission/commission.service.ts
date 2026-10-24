@@ -29,7 +29,7 @@ export class CommissionService {
    * their AED ones would produce a figure that is wrong in every currency —
    * the same mistake `Order.currency` exists to prevent.
    */
-  async report(restaurantId: string, from: Date, to: Date) {
+  async report(businessId: string, from: Date, to: Date) {
     if (to.getTime() <= from.getTime()) {
       throw new BadRequestException('`to` must be after `from`');
     }
@@ -37,7 +37,7 @@ export class CommissionService {
     const rows = await this.prisma.staffCommission.findMany({
       // Half-open, like every other range in this codebase: `lt` on the end so
       // a row on the boundary belongs to exactly one period.
-      where: { restaurantId, earnedAt: { gte: from, lt: to } },
+      where: { businessId, earnedAt: { gte: from, lt: to } },
       include: {
         businessUser: {
           select: { id: true, user: { select: { name: true, email: true } } },
@@ -62,7 +62,7 @@ export class CommissionService {
     // colleagues are paid; here they sit behind the payroll roles on
     // `CommissionController`, which is the only place they belong.
     const team = await this.prisma.businessUser.findMany({
-      where: { restaurantId, status: 'active' },
+      where: { businessId, status: 'active' },
       select: {
         id: true,
         commissionType: true,
@@ -132,7 +132,7 @@ export class CommissionService {
    * one 15% when I'm on 40%?" is answerable from the row itself.
    */
   async statement(
-    restaurantId: string,
+    businessId: string,
     businessUserId: string,
     from: Date,
     to: Date,
@@ -142,13 +142,13 @@ export class CommissionService {
     }
 
     const member = await this.prisma.businessUser.findFirst({
-      where: { id: businessUserId, restaurantId },
+      where: { id: businessUserId, businessId },
       select: { id: true },
     });
     if (!member) throw new NotFoundException('Team member not found');
 
     const lines = await this.prisma.staffCommission.findMany({
-      where: { restaurantId, businessUserId, earnedAt: { gte: from, lt: to } },
+      where: { businessId, businessUserId, earnedAt: { gte: from, lt: to } },
       include: {
         order: { select: { orderNumber: true } },
       },
@@ -186,13 +186,13 @@ export class CommissionService {
    * paid out.
    */
   async setRate(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     businessUserId: string,
     dto: SetStaffCommissionDto,
   ) {
     const member = await this.prisma.businessUser.findFirst({
-      where: { id: businessUserId, restaurantId, status: { not: 'removed' } },
+      where: { id: businessUserId, businessId, status: { not: 'removed' } },
       select: { id: true, commissionType: true, commissionValue: true },
     });
     if (!member) throw new NotFoundException('Team member not found');
@@ -227,7 +227,7 @@ export class CommissionService {
     });
 
     await this.audit.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'commission.rate_changed',
       'business_user',

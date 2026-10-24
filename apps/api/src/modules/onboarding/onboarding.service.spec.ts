@@ -18,7 +18,7 @@ describe('OnboardingService', () => {
 
   let service: OnboardingService;
   let prisma: {
-    restaurant: {
+    business: {
       findUnique: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
@@ -27,7 +27,7 @@ describe('OnboardingService', () => {
 
   beforeEach(() => {
     prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           onboardingState: EXISTING_STATE,
           onboardingCompletedAt: null,
@@ -45,21 +45,21 @@ describe('OnboardingService', () => {
   });
 
   function stateWrittenToDb(): Record<string, unknown> {
-    expect(prisma.restaurant.update).toHaveBeenCalledTimes(1);
-    return prisma.restaurant.update.mock.calls[0][0].data
+    expect(prisma.business.update).toHaveBeenCalledTimes(1);
+    return prisma.business.update.mock.calls[0][0].data
       .onboardingState as Record<string, unknown>;
   }
 
   describe('getStatus', () => {
     it('throws when the business does not exist', async () => {
-      prisma.restaurant.findUnique.mockResolvedValue(null);
+      prisma.business.findUnique.mockResolvedValue(null);
       await expect(service.getStatus('nope')).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
 
     it('returns an empty state rather than null for a fresh business', async () => {
-      prisma.restaurant.findUnique.mockResolvedValue({
+      prisma.business.findUnique.mockResolvedValue({
         onboardingState: null,
         onboardingCompletedAt: null,
       });
@@ -72,7 +72,7 @@ describe('OnboardingService', () => {
 
     it('reports completion from the timestamp', async () => {
       const when = new Date('2026-07-01T10:00:00Z');
-      prisma.restaurant.findUnique.mockResolvedValue({
+      prisma.business.findUnique.mockResolvedValue({
         onboardingState: {},
         onboardingCompletedAt: when,
       });
@@ -138,7 +138,7 @@ describe('OnboardingService', () => {
         'user-1',
       );
 
-      const data = prisma.restaurant.update.mock.calls[0][0].data;
+      const data = prisma.business.update.mock.calls[0][0].data;
       expect(data.onboardingCompletedAt).toBeInstanceOf(Date);
       expect(status.isComplete).toBe(true);
     });
@@ -146,14 +146,14 @@ describe('OnboardingService', () => {
     it('leaves the timestamp alone when complete is not set', async () => {
       await service.updateState('biz-1', { currentStepId: 'tables' }, 'user-1');
 
-      expect(prisma.restaurant.update.mock.calls[0][0].data).not.toHaveProperty(
+      expect(prisma.business.update.mock.calls[0][0].data).not.toHaveProperty(
         'onboardingCompletedAt',
       );
     });
 
     it('never re-stamps an already-completed business', async () => {
       const original = new Date('2026-01-01T00:00:00Z');
-      prisma.restaurant.findUnique.mockResolvedValue({
+      prisma.business.findUnique.mockResolvedValue({
         onboardingState: EXISTING_STATE,
         onboardingCompletedAt: original,
       });
@@ -161,7 +161,7 @@ describe('OnboardingService', () => {
       await service.updateState('biz-1', { complete: true }, 'user-1');
 
       // Re-running the wizard on a live business must not move the timestamp.
-      expect(prisma.restaurant.update.mock.calls[0][0].data).not.toHaveProperty(
+      expect(prisma.business.update.mock.calls[0][0].data).not.toHaveProperty(
         'onboardingCompletedAt',
       );
     });
@@ -171,7 +171,7 @@ describe('OnboardingService', () => {
     it('scopes to the owner and excludes deleted businesses', async () => {
       await service.listIncompleteForOwner('user-1');
 
-      expect(prisma.restaurant.findMany.mock.calls[0][0].where).toEqual({
+      expect(prisma.business.findMany.mock.calls[0][0].where).toEqual({
         ownerId: 'user-1',
         onboardingCompletedAt: null,
         status: { not: 'deleted' },
@@ -179,7 +179,7 @@ describe('OnboardingService', () => {
     });
 
     it('defaults a null state blob to an empty object', async () => {
-      prisma.restaurant.findMany.mockResolvedValue([
+      prisma.business.findMany.mockResolvedValue([
         {
           id: 'biz-1',
           name: 'Acme',

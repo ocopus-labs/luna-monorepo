@@ -28,10 +28,10 @@ function setup(customer: Record<string, unknown>, state: string | null) {
   const prisma: any = {
     customer: {
       findFirst: jest.fn(async ({ where }: any) =>
-        where.restaurantId === BIZ ? (customers.get(where.id) ?? null) : null,
+        where.businessId === BIZ ? (customers.get(where.id) ?? null) : null,
       ),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         name: 'Cafe Uno',
         timezone: 'Asia/Kolkata',
@@ -47,12 +47,12 @@ function setup(customer: Record<string, unknown>, state: string | null) {
         async ({ where }: any) => consents.get(where.customerId) ?? null,
       ),
       findUnique: jest.fn(async ({ where }: any) => {
-        const k = where.restaurantId_customerId_channel_purpose;
+        const k = where.businessId_customerId_channel_purpose;
         const c = consents.get(k.customerId);
         return c ? { ...c } : null;
       }),
       upsert: jest.fn(async ({ where, create, update }: any) => {
-        const id = where.restaurantId_customerId_channel_purpose.customerId;
+        const id = where.businessId_customerId_channel_purpose.customerId;
         consents.set(
           id,
           consents.has(id) ? { ...consents.get(id)!, ...update } : create,
@@ -73,7 +73,7 @@ function setup(customer: Record<string, unknown>, state: string | null) {
 
 const token = (customerId = CUS) =>
   signUnsubscribeToken({
-    restaurantId: BIZ,
+    businessId: BIZ,
     customerId,
     channel: 'email',
     campaignId: CAMP,
@@ -163,7 +163,7 @@ describe('UnsubscribeService', () => {
   it('a token for another business finds nobody', async () => {
     const w = setup(live, 'granted');
     const other = signUnsubscribeToken({
-      restaurantId: '00000000-0000-4000-8000-0000000000ff',
+      businessId: '00000000-0000-4000-8000-0000000000ff',
       customerId: CUS,
       channel: 'email',
       campaignId: null,

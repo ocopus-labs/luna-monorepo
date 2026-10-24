@@ -70,7 +70,7 @@ describe('ServiceRequestController roles', () => {
           .fn()
           .mockResolvedValue({ id: 'bu-1', role, permissions: [] }),
       },
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           franchiseId: null,
           status: 'active',

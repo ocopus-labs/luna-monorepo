@@ -80,11 +80,11 @@ hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`
 (+ `FeatureAccessGuard`). For business-scoped routes:
-- Every Prisma query **must** filter by `restaurantId` (tenant isolation). There is also a
+- Every Prisma query **must** filter by `businessId` (tenant isolation; column `restaurant_id` until FND-1b). There is also a
   defense-in-depth Prisma extension, but the explicit filter is required.
 - Gate by role with `@BusinessRoles(...)` and by permission with `@RequirePermission(...)`.
 - `BusinessAccessGuard` resolves membership and attaches `req.businessUser` (role, permissions,
-  and `restaurant.enabledFeatures`).
+  and `business.enabledFeatures`).
 
 ### Feature gating (dynamic feature system)
 - To make an endpoint toggleable per business, add `@RequireBusinessFeature('<slug>')` from

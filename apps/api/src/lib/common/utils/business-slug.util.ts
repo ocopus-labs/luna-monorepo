@@ -2,7 +2,7 @@ import { isReservedBusinessSlug } from '@ocopus/domain';
 
 /** What the generator needs: does a business already hold this slug? */
 export interface BusinessSlugLookup {
-  restaurant: {
+  business: {
     findUnique(args: {
       where: { slug: string };
       select: { id: true };
@@ -39,7 +39,7 @@ export async function generateBusinessSlug(
   let counter = 1;
   while (
     isReservedBusinessSlug(slug) ||
-    (await prisma.restaurant.findUnique({
+    (await prisma.business.findUnique({
       where: { slug },
       select: { id: true },
     }))

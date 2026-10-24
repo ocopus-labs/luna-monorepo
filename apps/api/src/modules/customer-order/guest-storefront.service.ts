@@ -60,7 +60,7 @@ export class GuestStorefrontService {
     slug: string,
     now: Date = new Date(),
   ): Promise<GuestHomeResponseDto> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -204,7 +204,7 @@ export class GuestStorefrontService {
   }
 
   private async publicBusiness(slug: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true, enabledFeatures: true },
     });

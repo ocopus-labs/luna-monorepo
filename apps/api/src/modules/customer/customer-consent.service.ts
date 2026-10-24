@@ -29,7 +29,7 @@ export function noticeHash(text: string): string {
 }
 
 export interface ConsentChange {
-  restaurantId: string;
+  businessId: string;
   customerId: string;
   channel: ConsentChannel;
   to: ConsentState;
@@ -55,9 +55,9 @@ export class CustomerConsentService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** The notice a manager shows before recording consent, for this business. */
-  async notice(restaurantId: string) {
-    const biz = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async notice(businessId: string) {
+    const biz = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { name: true },
     });
     const text = consentNoticeText(biz?.name ?? 'This business');
@@ -72,8 +72,8 @@ export class CustomerConsentService {
   async applyChange(tx: Tx, change: ConsentChange): Promise<boolean> {
     const current = await tx.customerConsent.findUnique({
       where: {
-        restaurantId_customerId_channel_purpose: {
-          restaurantId: change.restaurantId,
+        businessId_customerId_channel_purpose: {
+          businessId: change.businessId,
           customerId: change.customerId,
           channel: change.channel,
           purpose: PURPOSE,
@@ -99,15 +99,15 @@ export class CustomerConsentService {
 
     await tx.customerConsent.upsert({
       where: {
-        restaurantId_customerId_channel_purpose: {
-          restaurantId: change.restaurantId,
+        businessId_customerId_channel_purpose: {
+          businessId: change.businessId,
           customerId: change.customerId,
           channel: change.channel,
           purpose: PURPOSE,
         },
       },
       create: {
-        restaurantId: change.restaurantId,
+        businessId: change.businessId,
         customerId: change.customerId,
         channel: change.channel,
         purpose: PURPOSE,
@@ -125,7 +125,7 @@ export class CustomerConsentService {
     });
     await tx.customerConsentEvent.create({
       data: {
-        restaurantId: change.restaurantId,
+        businessId: change.businessId,
         customerId: change.customerId,
         channel: change.channel,
         purpose: PURPOSE,
@@ -146,7 +146,7 @@ export class CustomerConsentService {
 
   /** The staff grant/withdraw path (`POST …/customers/:id/consents`, M+). */
   async record(
-    restaurantId: string,
+    businessId: string,
     customerId: string,
     dto: RecordCustomerConsentDto,
     viewer: CustomerViewer,
@@ -159,7 +159,7 @@ export class CustomerConsentService {
       });
     }
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId },
+      where: { id: customerId, businessId },
       select: { id: true, status: true, emailIndex: true, email: true },
     });
     if (!customer || customer.status === 'merged') {
@@ -188,12 +188,12 @@ export class CustomerConsentService {
         });
       }
     }
-    const notice = await this.notice(restaurantId);
+    const notice = await this.notice(businessId);
     const source: ConsentSource = dto.source ?? 'staff_in_person';
 
     const changed = await this.prisma.$transaction(async (tx) => {
       const did = await this.applyChange(tx, {
-        restaurantId,
+        businessId,
         customerId,
         channel: dto.channel,
         to: dto.state,
@@ -206,7 +206,7 @@ export class CustomerConsentService {
       if (did) {
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: viewer.userId,
             action: dto.state === 'granted' ? 'customer.consent_grant' : 'customer.consent_withdraw',
             resource: 'customer',
@@ -220,21 +220,21 @@ export class CustomerConsentService {
       }
       return did;
     });
-    return { changed, ...(await this.list(restaurantId, customerId)) };
+    return { changed, ...(await this.list(businessId, customerId)) };
   }
 
   /**
    * Current state per channel and the full history, PII-free: actor names are
    * staff names (not customer data), and events carry no contact details.
    */
-  async list(restaurantId: string, customerId: string) {
+  async list(businessId: string, customerId: string) {
     const [consents, events] = await Promise.all([
       this.prisma.customerConsent.findMany({
-        where: { restaurantId, customerId },
+        where: { businessId, customerId },
         orderBy: { channel: 'asc' },
       }),
       this.prisma.customerConsentEvent.findMany({
-        where: { restaurantId, customerId },
+        where: { businessId, customerId },
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
@@ -284,7 +284,7 @@ export class CustomerConsentService {
   async grantFromCheckout(
     tx: Tx,
     args: {
-      restaurantId: string;
+      businessId: string;
       customerId: string;
       noticeText: string;
       ipHash?: string | null;
@@ -292,7 +292,7 @@ export class CustomerConsentService {
     },
   ): Promise<boolean> {
     return this.applyChange(tx, {
-      restaurantId: args.restaurantId,
+      businessId: args.businessId,
       customerId: args.customerId,
       channel: 'email',
       to: 'granted',
@@ -309,16 +309,16 @@ export class CustomerConsentService {
   /** Erase: every granted channel → withdrawn (source `erasure`); events kept. */
   async withdrawAllForErase(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     customerId: string,
     actor: CustomerViewer,
   ): Promise<number> {
     const rows = await tx.customerConsent.findMany({
-      where: { restaurantId, customerId, state: 'granted' },
+      where: { businessId, customerId, state: 'granted' },
     });
     for (const r of rows) {
       await this.applyChange(tx, {
-        restaurantId,
+        businessId,
         customerId,
         channel: r.channel as ConsentChannel,
         to: 'withdrawn',
@@ -339,14 +339,14 @@ export class CustomerConsentService {
    */
   async mergeInto(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     survivorId: string,
     duplicateId: string,
     actor: CustomerViewer,
   ): Promise<Array<{ channel: string; state: ConsentState | null }>> {
     const [s, d] = await Promise.all([
-      tx.customerConsent.findMany({ where: { restaurantId, customerId: survivorId } }),
-      tx.customerConsent.findMany({ where: { restaurantId, customerId: duplicateId } }),
+      tx.customerConsent.findMany({ where: { businessId, customerId: survivorId } }),
+      tx.customerConsent.findMany({ where: { businessId, customerId: duplicateId } }),
     ]);
     const channels = new Set([...s, ...d].map((r) => r.channel));
     const out: Array<{ channel: string; state: ConsentState | null }> = [];
@@ -362,15 +362,15 @@ export class CustomerConsentService {
       if (result && result !== survivorState) {
         await tx.customerConsent.upsert({
           where: {
-            restaurantId_customerId_channel_purpose: {
-              restaurantId,
+            businessId_customerId_channel_purpose: {
+              businessId,
               customerId: survivorId,
               channel,
               purpose: PURPOSE,
             },
           },
           create: {
-            restaurantId,
+            businessId,
             customerId: survivorId,
             channel,
             purpose: PURPOSE,
@@ -383,7 +383,7 @@ export class CustomerConsentService {
         });
         await tx.customerConsentEvent.create({
           data: {
-            restaurantId,
+            businessId,
             customerId: survivorId,
             channel,
             purpose: PURPOSE,

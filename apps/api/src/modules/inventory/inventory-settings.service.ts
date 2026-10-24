@@ -31,10 +31,10 @@ export class InventorySettingsService {
   ) {}
 
   async get(
-    restaurantId: string,
+    businessId: string,
   ): Promise<InventorySettings & { version: number }> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true },
     });
     return {
@@ -44,7 +44,7 @@ export class InventorySettingsService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     input: UpdateInventorySettingsDto,
     userId: string,
     context?: { ipAddress?: string; userAgent?: string },
@@ -52,7 +52,7 @@ export class InventorySettingsService {
     const { expectedVersion, availability, tolerances, ...rest } = input;
     const { next, version, changes } = await this.prisma.$transaction(
       async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'inventory', expectedVersion);
         const current = inventorySettingsOf(settings);
         const next: InventorySettings = inventorySettingsOf({
@@ -115,13 +115,13 @@ export class InventorySettingsService {
         const saved = bumpSettingsVersions({ ...settings, inventory: next }, [
           'inventory',
         ]);
-        await tx.restaurant.update({
-          where: { id: restaurantId },
+        await tx.business.update({
+          where: { id: businessId },
           data: { settings: saved as object },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'inventory.settings_updated',
             resource: 'inventory_settings',
@@ -135,7 +135,7 @@ export class InventorySettingsService {
           current.lowPortionThreshold !== next.lowPortionThreshold
             ? await this.availability.recompute(
                 tx,
-                restaurantId,
+                businessId,
                 { all: true },
                 next.lowPortionThreshold,
               )
@@ -147,11 +147,11 @@ export class InventorySettingsService {
         };
       },
     );
-    emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    emitCatalogStockState(this.eventEmitter, businessId, changes);
     // After commit: other devices reload (BE-READ-03).
     emitSettingsChanged(
       this.eventEmitter,
-      restaurantId,
+      businessId,
       { versions: { inventory: version } },
       ['inventory'],
     );

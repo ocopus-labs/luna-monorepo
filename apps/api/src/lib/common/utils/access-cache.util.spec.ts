@@ -48,7 +48,7 @@ const makePrisma = (opts: {
   userMemberships?: string[];
   userFranchises?: string[];
 }) => ({
-  restaurant: {
+  business: {
     findUnique: jest.fn().mockResolvedValue({
       slug: opts.slug ?? 'acme',
       franchiseId: opts.franchiseId ?? null,
@@ -65,8 +65,8 @@ const makePrisma = (opts: {
     findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
       Promise.resolve(
         where.userId
-          ? (opts.userMemberships ?? []).map((restaurantId) => ({
-              restaurantId,
+          ? (opts.userMemberships ?? []).map((businessId) => ({
+              businessId,
             }))
           : (opts.members ?? []).map((userId) => ({ userId })),
       ),
@@ -215,7 +215,7 @@ describe('cached reads', () => {
       featureGraceExpiresAt: null,
     });
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           enabledFeatures: ['pos'],
           featureGraceExpiresAt: null,
@@ -231,7 +231,7 @@ describe('cached reads', () => {
     expect(state.tier).toBe('FREE');
 
     expect(state.status).toBe('suspended');
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('the state carries the order limit and the business type (perf PR 2); a billing change refreshes them', async () => {
@@ -247,7 +247,7 @@ describe('cached reads', () => {
     });
     let free = plan(300);
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           enabledFeatures: ['pos'],
           featureGraceExpiresAt: null,
@@ -280,7 +280,7 @@ describe('cached reads', () => {
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue({ banned: false }) },
       businessUser: { findFirst: jest.fn().mockResolvedValue(null) },
-      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
       franchise: { findUnique: jest.fn() },
       franchiseUser: { findFirst: jest.fn() },
     };
@@ -296,7 +296,7 @@ describe('missing business (L2)', () => {
   it('reports a missing restaurant as deleted and does not cache it', async () => {
     const { store, cache } = makeCache();
     const prisma = {
-      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
     };
 
     const state = await loadBusinessAccessState(cache, prisma as never, 'b-x');
@@ -314,7 +314,7 @@ describe('missing business (L2)', () => {
           .fn()
           .mockResolvedValue({ id: 'bu', role: 'manager', permissions: [] }),
       },
-      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
       franchise: { findUnique: jest.fn() },
       franchiseUser: { findFirst: jest.fn() },
     };
@@ -345,14 +345,14 @@ describe('invalidateOwnerBusinesses (M5)', () => {
     const { store, cache } = makeCache();
     store.set(accessCacheKeys.planFeature('api', 'b-1'), true);
     const prisma = {
-      restaurant: {
+      business: {
         findMany: jest.fn().mockResolvedValue([{ id: 'b-1', slug: 'acme' }]),
       },
     };
 
     await invalidateOwnerBusinesses(cache, prisma, 'u-owner');
 
-    expect(prisma.restaurant.findMany).toHaveBeenCalledWith({
+    expect(prisma.business.findMany).toHaveBeenCalledWith({
       where: { ownerId: 'u-owner' },
       select: { id: true, slug: true },
     });

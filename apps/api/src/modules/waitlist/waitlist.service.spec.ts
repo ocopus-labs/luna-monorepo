@@ -55,7 +55,7 @@ const makeDb = (seed: {
   const prisma: any = {
     waitlistEntry: model('entries'),
     table: model('tables'),
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         enabledFeatures: seed.features ?? ['tables', 'reservations'],
       })),
@@ -77,7 +77,7 @@ const makeDb = (seed: {
 
 const entry = (overrides: Row = {}): Row => ({
   id: 'w-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   customerName: 'Ravi',
   partySize: 3,
   status: 'waiting',
@@ -87,7 +87,7 @@ const entry = (overrides: Row = {}): Row => ({
 });
 const tableRow = (overrides: Row = {}): Row => ({
   id: 't-3',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'available',
   currentSession: null,
   ...overrides,
@@ -189,7 +189,7 @@ describe('WaitlistService — status moves', () => {
   });
 
   it("another business's entry is not found", async () => {
-    const { service } = setup({ entries: [entry({ restaurantId: 'r-2' })] });
+    const { service } = setup({ entries: [entry({ businessId: 'r-2' })] });
     await expect(service.notifyCustomer('r-1', 'w-1')).rejects.toThrow(
       'Waitlist entry not found',
     );
@@ -240,7 +240,7 @@ describe('WaitlistService — seat at a table (BE-TBL-06, Q58)', () => {
   it("another business's table is not found and nothing is written", async () => {
     const { service, db } = setup({
       entries: [entry()],
-      tables: [tableRow({ restaurantId: 'r-2' })],
+      tables: [tableRow({ businessId: 'r-2' })],
     });
     await expect(
       service.seatCustomer('r-1', 'w-1', { tableId: 't-3' }),
@@ -278,7 +278,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
   // proves the service never asks for them and never returns them.
   const fullRow = (overrides: Row = {}): Row => ({
     id: 'w-9',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     customerName: 'Ravi Kumar',
     customerPhone: '+919800000000',
     notes: 'VIP, allergic to nuts',
@@ -293,7 +293,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
     seatedAt: null,
     createdAt: hoursAgo(1),
     updatedAt: hoursAgo(1),
-    restaurant: {
+    business: {
       id: 'r-1',
       name: 'Chai Point',
       slug: 'chai-point',
@@ -379,8 +379,8 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
 
   it('keeps a real stored timezone and falls back to the default palette', async () => {
     const row = fullRow();
-    row.restaurant = {
-      ...row.restaurant,
+    row.business = {
+      ...row.business,
       timezone: 'Asia/Dubai',
       settings: { palette: 'neon' },
     };
@@ -401,7 +401,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
   it('404s like an unknown link when the business turned the waitlist off', async () => {
     for (const enabledFeatures of [['pos', 'tables'], [], undefined]) {
       const row = fullRow();
-      (row.restaurant as Row).enabledFeatures = enabledFeatures;
+      (row.business as Row).enabledFeatures = enabledFeatures;
       const err = (await trackerSetup(row)
         .service.trackPosition('tok', NOW)
         .catch((e: unknown) => e)) as HttpException;
@@ -417,7 +417,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
 
   it('a suspended business with the waitlist off still answers 404, not its status', async () => {
     const row = fullRow();
-    Object.assign(row.restaurant as Row, {
+    Object.assign(row.business as Row, {
       status: 'suspended',
       enabledFeatures: [],
     });
@@ -431,7 +431,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
 
   it('403s a suspended business and 404s a deleted one', async () => {
     const suspended = fullRow();
-    suspended.restaurant = { ...suspended.restaurant, status: 'suspended' };
+    suspended.business = { ...suspended.business, status: 'suspended' };
     await expect(
       trackerSetup(suspended).service.trackPosition('tok', NOW),
     ).rejects.toMatchObject({
@@ -440,7 +440,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
     });
 
     const deleted = fullRow();
-    deleted.restaurant = { ...deleted.restaurant, status: 'deleted' };
+    deleted.business = { ...deleted.business, status: 'deleted' };
     await expect(
       trackerSetup(deleted).service.trackPosition('tok', NOW),
     ).rejects.toMatchObject({

@@ -132,14 +132,14 @@ const GHOST = day('2026-10-03');
 describe('homeFigures (perf PR 2): one statement, same answers', () => {
   it('matches orderCounts, liveOrders, both hour series and today’s trading hours', async () => {
     const f = await homeFigures(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       range: TODAY,
       ghost: GHOST,
       today: TODAY,
     });
-    const hw = { restaurantId: R, currency: 'INR', timeZone: TZ };
+    const hw = { businessId: R, currency: 'INR', timeZone: TZ };
     expect(f.counts).toEqual(await orderCounts(client, R, TODAY));
     // PGlite hands a bare timestamp to JS in the machine's zone, so the old
     // function's Date is skewed here (Prisma reads it as UTC); compare the
@@ -171,7 +171,7 @@ describe('homeFigures (perf PR 2): one statement, same answers', () => {
 
   it('recent orders, tables, drawer, bookings and pending, tenant-scoped', async () => {
     const f = await homeFigures(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       range: TODAY,
@@ -225,7 +225,7 @@ describe('homeFigures (perf PR 2): one statement, same answers', () => {
 
   it('a business with nothing: zeros and nulls, never another tenant’s rows', async () => {
     const f = await homeFigures(client, {
-      restaurantId: 'r-empty',
+      businessId: 'r-empty',
       currency: 'INR',
       timeZone: TZ,
       range: TODAY,

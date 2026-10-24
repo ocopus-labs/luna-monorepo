@@ -95,7 +95,7 @@ const PROMPT_COMPAT_MIDDLEWARE: LanguageModelMiddleware = {
 
 export interface AgentChatRequest {
   userId: string;
-  restaurantId: string;
+  businessId: string;
   sessionId: string;
   /**
    * The user's question, already validated to text parts by the controller
@@ -173,25 +173,25 @@ export class AgentChatService {
     // this business (platform-enabled minus the owner's opt-outs, D19), so a
     // provider added since they agreed asks again (D18).
     // Compliance PR-1 kill switch, before anything else is read.
-    if (!aiTenantEnabled(req.restaurantId)) throw assistantNotAvailable();
-    const usable = await this.settings.usableProviders(req.restaurantId);
+    if (!aiTenantEnabled(req.businessId)) throw assistantNotAvailable();
+    const usable = await this.settings.usableProviders(req.businessId);
     if (!usable.length) throw noProvider();
     await this.consent.assertConsented(
-      req.restaurantId,
+      req.businessId,
       req.userId,
       usable.map((p) => p.slug),
     );
 
     const context = await this.loadContext(
       req.userId,
-      req.restaurantId,
+      req.businessId,
       req.membership,
     );
 
     // Built from the operator's role, in-process. No API key, no HTTP hop, and
     // nothing to close afterwards.
     const surface = this.tools.build({
-      restaurantId: req.restaurantId,
+      businessId: req.businessId,
       userId: req.userId,
       userName: context.userName,
       role: req.membership.role,
@@ -248,7 +248,7 @@ export class AgentChatService {
     const reservation: AllowanceReservation | undefined = req.approvals
       ? undefined
       : await this.allowance.reserve({
-          restaurantId: req.restaurantId,
+          businessId: req.businessId,
           userId: req.userId,
           sessionId: req.sessionId,
         });
@@ -454,7 +454,7 @@ export class AgentChatService {
         }
         await this.persistAssistantTurn({
           sessionId: req.sessionId,
-          restaurantId: req.restaurantId,
+          businessId: req.businessId,
           userId: req.userId,
           continuedMessageId,
           parts: responseMessage.parts,
@@ -470,7 +470,7 @@ export class AgentChatService {
     });
 
     this.logger.log(
-      `Chat stream started: business=${req.restaurantId} session=${req.sessionId} provider=${providerSlug} tools=${surface.toolCount}`,
+      `Chat stream started: business=${req.businessId} session=${req.sessionId} provider=${providerSlug} tools=${surface.toolCount}`,
     );
 
     void pipeUIMessageStreamToResponse({
@@ -654,7 +654,7 @@ export class AgentChatService {
       dataParts: plan.dataParts,
       claim: () =>
         this.sessions.claimApprovals({
-          restaurantId: req.restaurantId,
+          businessId: req.businessId,
           sessionId: req.sessionId,
           messageId: trailing.id,
           userId: req.userId,
@@ -686,7 +686,7 @@ export class AgentChatService {
     req: AgentChatRequest,
     messageId: string,
   ): Promise<AgentMessageDto[]> {
-    const ctx = { restaurantId: req.restaurantId, userId: req.userId };
+    const ctx = { businessId: req.businessId, userId: req.userId };
     const target = await this.sessions.requireMessage(ctx, messageId);
     if (target.sessionId !== req.sessionId) {
       // The message exists and this operator owns it, but it belongs to another
@@ -738,7 +738,7 @@ export class AgentChatService {
    */
   private async persistAssistantTurn(args: {
     sessionId: string;
-    restaurantId: string;
+    businessId: string;
     userId: string;
     continuedMessageId?: string;
     parts: unknown[];
@@ -755,7 +755,7 @@ export class AgentChatService {
     // not anyone read the answer. The message itself was counted when it was
     // reserved, so cancelling a turn does not sidestep the allowance.
     await this.usage.recordTokens({
-      restaurantId: args.restaurantId,
+      businessId: args.businessId,
       userId: args.userId,
       promptTokens: args.usage?.promptTokens ?? 0,
       completionTokens: args.usage?.completionTokens ?? 0,
@@ -813,7 +813,7 @@ export class AgentChatService {
         {
           messageId: stored.id,
           sessionId: args.sessionId,
-          restaurantId: args.restaurantId,
+          businessId: args.businessId,
         },
         calls,
       );
@@ -823,7 +823,7 @@ export class AgentChatService {
       if (!args.isAborted) {
         await this.maybeAutoTitle(
           args.sessionId,
-          args.restaurantId,
+          args.businessId,
           args.userId,
         );
       }
@@ -846,11 +846,11 @@ export class AgentChatService {
    */
   private async maybeAutoTitle(
     sessionId: string,
-    restaurantId: string,
+    businessId: string,
     userId: string,
   ): Promise<void> {
     const session = await this.prisma.agentSession.findFirst({
-      where: { id: sessionId, restaurantId, userId },
+      where: { id: sessionId, businessId, userId },
       select: { title: true, messageCount: true },
     });
     // Only the first exchange. Later turns wander off-topic, and re-titling a
@@ -869,7 +869,7 @@ export class AgentChatService {
 
     try {
       const { model } = await this.resolveModel(
-        await this.settings.usableProviders(restaurantId),
+        await this.settings.usableProviders(businessId),
       );
       const { text, usage } = await generateText({
         model,
@@ -884,7 +884,7 @@ export class AgentChatService {
       // Metered as tokens with no message (BE-AI-05): the operator never
       // asked for it, so it does not use the allowance.
       await this.usage.recordTokens({
-        restaurantId,
+        businessId,
         userId,
         promptTokens: usage?.inputTokens ?? 0,
         completionTokens: usage?.outputTokens ?? 0,
@@ -956,12 +956,12 @@ export class AgentChatService {
    */
   private async loadContext(
     userId: string,
-    restaurantId: string,
+    businessId: string,
     membership: { role: string },
   ) {
     const [restaurant, user] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      this.prisma.business.findUnique({
+        where: { id: businessId },
         select: { name: true, type: true, currency: true, timezone: true },
       }),
       this.prisma.user.findUnique({

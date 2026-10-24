@@ -54,7 +54,7 @@ function makeService(stored: unknown = null, membership = true) {
             : null,
         ),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ franchiseId: null }),
     },
     franchiseUser: { findFirst: jest.fn().mockResolvedValue(null) },

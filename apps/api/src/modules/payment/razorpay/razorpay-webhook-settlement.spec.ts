@@ -73,7 +73,7 @@ function setup(
     orders: [
       {
         id: ORDER_ID,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         paymentStatus: 'pending',
         status: 'pending',
@@ -155,7 +155,7 @@ describe('Razorpay webhook settlement', () => {
     expect(db.webhookEvents[0]).toMatchObject({
       provider: 'razorpay',
       eventId: `razorpay:r-1:payment.captured:${RZP_PAYMENT}`,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'processed',
     });
   });
@@ -203,7 +203,7 @@ describe('Razorpay webhook settlement', () => {
     expect(db.webhookEvents).toEqual([
       expect.objectContaining({
         eventId: `razorpay:r-2:payment.captured:${RZP_PAYMENT}`,
-        restaurantId: 'r-2',
+        businessId: 'r-2',
         status: 'ignored',
       }),
     ]);
@@ -220,7 +220,7 @@ describe('Razorpay webhook settlement', () => {
     expect(rows()).toHaveLength(1);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
     expect(
-      db.webhookEvents.find((e) => e.restaurantId === 'r-1'),
+      db.webhookEvents.find((e) => e.businessId === 'r-1'),
     ).toMatchObject({
       eventId: `razorpay:r-1:payment.captured:${RZP_PAYMENT}`,
       status: 'processed',

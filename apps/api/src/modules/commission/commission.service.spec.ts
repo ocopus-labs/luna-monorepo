@@ -66,7 +66,7 @@ describe('CommissionService', () => {
       const [{ where }] = prisma.staffCommission.findMany.mock.calls[0] as [
         { where: Record<string, unknown> },
       ];
-      expect(where.restaurantId).toBe(REST);
+      expect(where.businessId).toBe(REST);
     });
 
     it('bounds the period half-open', async () => {
@@ -177,7 +177,7 @@ describe('CommissionService', () => {
         const [{ where }] = prisma.businessUser.findMany.mock.calls[0] as [
           { where: Record<string, unknown> },
         ];
-        expect(where).toEqual({ restaurantId: REST, status: 'active' });
+        expect(where).toEqual({ businessId: REST, status: 'active' });
       });
 
       it('keeps someone who earned but has since left', async () => {
@@ -262,7 +262,7 @@ describe('CommissionService', () => {
     it('checks the member against this restaurant specifically', async () => {
       await svc.statement(REST, 'bu-1', FROM, TO);
       expect(prisma.businessUser.findFirst).toHaveBeenCalledWith({
-        where: { id: 'bu-1', restaurantId: REST },
+        where: { id: 'bu-1', businessId: REST },
         select: { id: true },
       });
     });
@@ -272,7 +272,7 @@ describe('CommissionService', () => {
       const [{ where }] = prisma.staffCommission.findMany.mock.calls[0] as [
         { where: Record<string, unknown> },
       ];
-      expect(where.restaurantId).toBe(REST);
+      expect(where.businessId).toBe(REST);
       expect(where.businessUserId).toBe('bu-1');
     });
 
@@ -396,7 +396,7 @@ describe('CommissionService', () => {
         commissionValue: 45,
       });
 
-      const [restaurantId, actorId, action, resource, resourceId, details] =
+      const [businessId, actorId, action, resource, resourceId, details] =
         audit.create.mock.calls[0] as [
           string,
           string,
@@ -405,7 +405,7 @@ describe('CommissionService', () => {
           string,
           { from: unknown; to: unknown },
         ];
-      expect([restaurantId, actorId, action, resource, resourceId]).toEqual([
+      expect([businessId, actorId, action, resource, resourceId]).toEqual([
         REST,
         ACTOR,
         'commission.rate_changed',

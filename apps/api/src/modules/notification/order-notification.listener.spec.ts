@@ -124,7 +124,7 @@ describe('OrderNotificationListener: the guest SMS switch (CX10)', () => {
     const queueSms = jest.fn().mockResolvedValue({ id: 'log-1' });
     const notifications = { queueSms } as unknown as NotificationService;
     const prisma = {
-      restaurant: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      business: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
       endCustomer: { findUnique: jest.fn().mockResolvedValue(endCustomer) },
     };
     const listener = new OrderNotificationListener(
@@ -194,7 +194,7 @@ describe('OrderNotificationListener.composeSms (send time)', () => {
   function withOrder(order: unknown, endCustomer: unknown = null) {
     const prisma = {
       order: { findFirst: jest.fn().mockResolvedValue(order) },
-      restaurant: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      business: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
       endCustomer: { findUnique: jest.fn().mockResolvedValue(endCustomer) },
     };
     const registry = new SmsComposerRegistry();
@@ -229,7 +229,7 @@ describe('OrderNotificationListener.composeSms (send time)', () => {
     );
     expect(prisma.order.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'ord-1', restaurantId: 'biz-1' },
+        where: { id: 'ord-1', businessId: 'biz-1' },
       }),
     );
     expect(out).toEqual({

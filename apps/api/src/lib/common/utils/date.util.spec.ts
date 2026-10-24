@@ -168,7 +168,7 @@ describe('date.util', () => {
     it('keys on the outlet calendar date, not the UTC one', () => {
       // 20:00 UTC on the 19th is already the 20th in IST. Postgres truncates a
       // DATE in UTC, so the naive server-local value filed this under the 19th
-      // -- and the (restaurantId, date) unique key made the wrong row update
+      // -- and the (businessId, date) unique key made the wrong row update
       // silently instead of erroring.
       const instant = new Date('2026-07-19T20:00:00Z');
       expect(dateOnlyKeyInTz(instant, IST).toISOString()).toBe(

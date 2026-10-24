@@ -334,7 +334,7 @@ export function planBusiness(
 
 // ── Reading the database ──────────────────────────────────────────────
 
-type CountRow = { restaurantId: string | null; _count: { _all: number } };
+type CountRow = { businessId: string | null; _count: { _all: number } };
 
 /** Narrow client the run needs (the real PrismaClient satisfies it). */
 export type GrandfatherPrisma = Prisma.TransactionClient & {
@@ -346,14 +346,14 @@ export type GrandfatherPrisma = Prisma.TransactionClient & {
 const countMap = (rows: ReadonlyArray<CountRow>) => {
   const m = new Map<string, number>();
   for (const r of rows)
-    if (r.restaurantId) m.set(r.restaurantId, r._count._all);
+    if (r.businessId) m.set(r.businessId, r._count._all);
   return m;
 };
 
 /**
  * Read every business's snapshot. Platform-wide reads (a one-off platform
  * job, like the trim and lapse crons): every count is grouped by
- * `restaurantId`, and every write below is scoped to one business.
+ * `businessId`, and every write below is scoped to one business.
  */
 export async function loadSnapshots(
   prisma: GrandfatherPrisma,
@@ -361,8 +361,8 @@ export async function loadSnapshots(
   onlyIds?: readonly string[],
 ): Promise<BusinessSnapshot[]> {
   const idFilter = onlyIds?.length ? { in: [...onlyIds] } : undefined;
-  const scoped = idFilter ? { restaurantId: idFilter } : {};
-  const businesses = await prisma.restaurant.findMany({
+  const scoped = idFilter ? { businessId: idFilter } : {};
+  const businesses = await prisma.business.findMany({
     where: {
       status: { not: 'deleted' },
       ...(idFilter ? { id: idFilter } : {}),
@@ -380,48 +380,48 @@ export async function loadSnapshots(
   const [visits, dishes, devices, hubs, clockIns, exportRows, rules, grants] =
     await Promise.all([
       prisma.businessReview.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: scoped,
         _count: { _all: true },
       }),
       prisma.menuItemReview.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: scoped,
         _count: { _all: true },
       }),
       prisma.device.groupBy({
-        by: ['restaurantId'],
-        where: { revokedAt: null, restaurantId: idFilter ?? { not: null } },
+        by: ['businessId'],
+        where: { revokedAt: null, businessId: idFilter ?? { not: null } },
         _count: { _all: true },
       }),
       prisma.device.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: {
           revokedAt: null,
           isHub: true,
-          restaurantId: idFilter ?? { not: null },
+          businessId: idFilter ?? { not: null },
         },
         _count: { _all: true },
       }),
       prisma.staffShift.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: { ...scoped, clockInAt: { gte: since } },
         _count: { _all: true },
       }),
       prisma.accountingExport.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: { ...scoped, provider: { not: CSV_ACCOUNTING_PROVIDER } },
         _count: { _all: true },
       }),
       prisma.autoReorderRule.groupBy({
-        by: ['restaurantId'],
+        by: ['businessId'],
         where: { ...scoped, enabled: true },
         _count: { _all: true },
       }),
       prisma.businessFeatureGrant.findMany({
         where: scoped,
         select: {
-          restaurantId: true,
+          businessId: true,
           slug: true,
           source: true,
           expiresAt: true,
@@ -453,7 +453,7 @@ export async function loadSnapshots(
     );
     const trial = ent.entitled === 'trial';
     const baseTier: FeatureTier = trial ? 'FREE' : ent.tier;
-    const rows = grants.filter((g) => g.restaurantId === b.id);
+    const rows = grants.filter((g) => g.businessId === b.id);
     const live = liveGrantsOf(
       rows.filter((g) => !g.endedAt && (!g.expiresAt || g.expiresAt > now)),
     );
@@ -503,15 +503,15 @@ export async function applyBusinessPlan(
   prisma: GrandfatherPrisma,
   plan: BusinessPlan,
 ): Promise<ApplyResult> {
-  const restaurantId = plan.businessId;
+  const businessId = plan.businessId;
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${restaurantId}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${businessId}`}))`;
     const result: ApplyResult = { inserted: [], enabled: [] };
     for (const g of plan.grants) {
       const exists = await tx.businessFeatureGrant.findUnique({
         where: {
-          restaurantId_slug_source: {
-            restaurantId,
+          businessId_slug_source: {
+            businessId,
             slug: g.slug,
             source: g.source,
           },
@@ -521,7 +521,7 @@ export async function applyBusinessPlan(
       if (exists) continue;
       const saved = await tx.businessFeatureGrant.create({
         data: {
-          restaurantId,
+          businessId,
           slug: g.slug,
           source: g.source,
           expiresAt: g.expiresAt,
@@ -538,7 +538,7 @@ export async function applyBusinessPlan(
       };
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: null,
           action: 'billing.feature_grant',
           resource: 'subscription',
@@ -550,8 +550,8 @@ export async function applyBusinessPlan(
         actorUserId: null,
         action: 'billing.feature_grant',
         targetType: 'business',
-        targetId: restaurantId,
-        restaurantId,
+        targetId: businessId,
+        businessId,
         reason:
           g.source === 'comp'
             ? `Pricing v3: ${COMP_MONTHS}-month design-partner comp`
@@ -563,25 +563,25 @@ export async function applyBusinessPlan(
     }
 
     if (plan.enable.length > 0) {
-      await tx.$queryRaw`SELECT id FROM "restaurants" WHERE id = ${restaurantId} FOR UPDATE`;
-      const row = await tx.restaurant.findUnique({
-        where: { id: restaurantId },
+      await tx.$queryRaw`SELECT id FROM "restaurants" WHERE id = ${businessId} FOR UPDATE`;
+      const row = await tx.business.findUnique({
+        where: { id: businessId },
         select: { enabledFeatures: true },
       });
       const current = row?.enabledFeatures ?? [];
       const toEnable = plan.enable.filter((s) => !current.includes(s));
       if (row && toEnable.length > 0) {
-        await tx.restaurant.update({
-          where: { id: restaurantId },
+        await tx.business.update({
+          where: { id: businessId },
           data: { enabledFeatures: [...current, ...toEnable] },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: null,
             action: 'business.feature_enabled',
             resource: 'business',
-            resourceId: restaurantId,
+            resourceId: businessId,
             details: { enabled: toEnable, byJob: GRANDFATHER_ACTOR },
           },
         });

@@ -40,7 +40,7 @@ const pay = (
   extra: Record<string, unknown> = {},
 ) => ({
   id,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: `o-${id}`,
   orderNumber: `ORD-${id}`,
   paymentNumber: `PAY-${id}`,
@@ -61,7 +61,7 @@ const refund = (
 ) => ({
   id,
   paymentId,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   amount: 30,
   reason: '',
   method: 'cash',
@@ -372,7 +372,7 @@ describe('getPayments (BE-FIN-04/-05/-25)', () => {
     });
     expect(db.client.staffShift.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', userId: 'u-staff', status: 'active' },
+        where: { businessId: 'r-1', userId: 'u-staff', status: 'active' },
       }),
     );
   });
@@ -393,7 +393,7 @@ describe('exportPayments (BE-FIN-16)', () => {
   it('returns every row with refunded and net amounts', async () => {
     const db = createFakeMoneyDb({
       restaurants: [IST_BIZ],
-      orders: [{ id: 'o-a', restaurantId: 'r-1', orderType: 'dine_in' }],
+      orders: [{ id: 'o-a', businessId: 'r-1', orderType: 'dine_in' }],
       payments: [
         pay('a', '2026-10-05T10:00:00+05:30', {
           amount: 1200,
@@ -479,7 +479,7 @@ describe('payment detail reads (PII)', () => {
   const seed = () =>
     createFakeMoneyDb({
       restaurants: [IST_BIZ],
-      orders: [{ id: 'o-a', restaurantId: 'r-1' }],
+      orders: [{ id: 'o-a', businessId: 'r-1' }],
       payments: [pay('a', '2026-10-05T10:00:00+05:30')],
     });
 

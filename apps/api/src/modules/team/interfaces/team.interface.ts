@@ -9,7 +9,7 @@ export type User = PrismaUser;
 export interface TeamMember {
   id: string;
   userId: string;
-  restaurantId: string;
+  businessId: string;
   role: string;
   status: string;
   permissions: string[];

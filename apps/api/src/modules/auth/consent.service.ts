@@ -210,15 +210,15 @@ export class ConsentService {
       where: { userId },
       orderBy: { acknowledgedAt: 'desc' },
       select: {
-        restaurantId: true,
+        businessId: true,
         version: true,
         acknowledgedAt: true,
-        restaurant: { select: { name: true } },
+        business: { select: { name: true } },
       },
     });
     return rows.map((r) => ({
-      businessId: r.restaurantId,
-      businessName: r.restaurant.name,
+      businessId: r.businessId,
+      businessName: r.business.name,
       version: r.version,
       acknowledgedAt: r.acknowledgedAt.toISOString(),
     }));
@@ -236,14 +236,14 @@ export class ConsentService {
   ): Promise<{ withdrawn: number }> {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.agentConsent.deleteMany({
-        where: { userId, restaurantId: businessId },
+        where: { userId, businessId },
       });
       if (count === 0) {
         throw new NotFoundException('No assistant consent for this business');
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'assistant.consent_withdrawn',
           resource: 'agent_consent',

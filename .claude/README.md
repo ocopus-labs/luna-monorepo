@@ -21,7 +21,7 @@ audit does not flood the main conversation.
 
 | Agent | Use it for |
 |---|---|
-| `tenant-isolation-auditor` | Prisma queries missing `restaurantId`, missing guards, client-controlled tenant ids in `apps/api`. Run before any API PR touching queries. Read-only. |
+| `tenant-isolation-auditor` | Prisma queries missing `businessId`, missing guards, client-controlled tenant ids in `apps/api`. Run before any API PR touching queries. Read-only. |
 | `money-path-reviewer` | Diffs in order/payment/pricing/coupon/tax/loyalty/inventory — checks the mandatory-tests, server-side-reprice, in-transaction-side-effects, webhook-idempotency rules. Read-only. |
 | `ui-convention-enforcer` | `apps/web` Svelte vs the enforced UI conventions (`packages/ui` components on Bits UI, design tokens, `Field`, `Section` + Skeleton). Report-only by default. |
 | `pii-boundary-auditor` | Customer PII across the encrypted `Customer` and plaintext `EndCustomer` domains — plaintext leaks, ciphertext-equality lookups, PII in logs/exports, DSR gaps. Read-only. |

@@ -326,14 +326,14 @@ export class ReportBuilderService {
   }
 
   async executeQuery(
-    restaurantId: string,
+    businessId: string,
     raw: unknown,
     now: Date = new Date(),
   ): Promise<ReportResultDto> {
     const config = this.normalise(raw);
     const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
-      restaurantId,
+      businessId,
     );
     const range = resolveAnalyticsRange(
       { from: config.filters?.from, to: config.filters?.to },
@@ -343,7 +343,7 @@ export class ReportBuilderService {
     const dims = config.dimensions as ReportDimensionKey[];
     const mets = config.metrics as ReportMetricKey[];
     const spec: BuilderSpec = {
-      restaurantId,
+      businessId,
       currency,
       timeZone,
       window: range,
@@ -366,12 +366,12 @@ export class ReportBuilderService {
       this.prisma.$queryRaw<AggRow[]>(rowsSql(spec)),
       this.prisma.$queryRaw<AggRow[]>(totalsSql(spec)),
       excludedRows(this.prisma, {
-        scope: restaurantId,
+        scope: businessId,
         currency,
         window: range,
       }),
     ]);
-    const labels = await this.labeller(restaurantId, dims, rows);
+    const labels = await this.labeller(businessId, dims, rows);
     const totalRows = Number(rows[0]?.total_rows ?? 0);
     // A split bill counts once per method it was paid by; the total counts
     // it once, so Bills isn't additive under a payment-method split.
@@ -471,7 +471,7 @@ export class ReportBuilderService {
 
   /** Labels for dimension keys: names from current records, never free text. */
   private async labeller(
-    restaurantId: string,
+    businessId: string,
     dims: ReportDimensionKey[],
     rows: AggRow[],
   ): Promise<(d: ReportDimensionKey, key: string, r: AggRow) => string> {
@@ -491,13 +491,13 @@ export class ReportBuilderService {
         ? this.prisma.user.findMany({
             where: {
               id: { in: staffIds },
-              businessUsers: { some: { restaurantId } },
+              businessUsers: { some: { businessId } },
             },
             select: { id: true, name: true },
           })
         : Promise.resolve([] as Array<{ id: string; name: string | null }>),
       dims.includes('category')
-        ? menuCategoryNames(this.prisma, restaurantId)
+        ? menuCategoryNames(this.prisma, businessId)
         : Promise.resolve(new Map<string, string>()),
     ]);
     const names = new Map(users.map((u) => [u.id, u.name?.trim() ?? '']));
@@ -528,48 +528,48 @@ export class ReportBuilderService {
   // ── Saved reports ────────────────────────────────────────────────────
 
   async saveReport(
-    restaurantId: string,
+    businessId: string,
     dto: SaveReportDto,
     userId: string,
   ): Promise<SavedReportDto> {
     const config = this.normalise(dto.config);
     const row = await this.prisma.savedReport.create({
       data: {
-        restaurantId,
+        businessId,
         name: dto.name.trim(),
         config: config as unknown as Prisma.InputJsonValue,
         isShared: dto.isShared ?? false,
         createdBy: userId,
       },
     });
-    return (await this.present(restaurantId, [row], userId))[0];
+    return (await this.present(businessId, [row], userId))[0];
   }
 
   async getSavedReports(
-    restaurantId: string,
+    businessId: string,
     userId: string,
   ): Promise<SavedReportDto[]> {
     const rows = await this.prisma.savedReport.findMany({
       where: {
-        restaurantId,
+        businessId,
         OR: [{ createdBy: userId }, { isShared: true }],
       },
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
-    return this.present(restaurantId, rows, userId);
+    return this.present(businessId, rows, userId);
   }
 
   /** BE-ANA-21: the caller's own report, or a shared one; never a colleague's private one. */
   async runSavedReport(
-    restaurantId: string,
+    businessId: string,
     reportId: string,
     userId: string,
   ): Promise<{ report: SavedReportDto; result: ReportResultDto }> {
     const report = await this.prisma.savedReport.findFirst({
       where: {
         id: reportId,
-        restaurantId,
+        businessId,
         OR: [{ createdBy: userId }, { isShared: true }],
       },
     });
@@ -579,18 +579,18 @@ export class ReportBuilderService {
         message: 'Saved report not found.',
       });
     }
-    const result = await this.executeQuery(restaurantId, report.config);
-    const [presented] = await this.present(restaurantId, [report], userId);
+    const result = await this.executeQuery(businessId, report.config);
+    const [presented] = await this.present(businessId, [report], userId);
     return { report: presented, result };
   }
 
   async deleteSavedReport(
-    restaurantId: string,
+    businessId: string,
     reportId: string,
     userId: string,
   ): Promise<{ message: string }> {
     const deleted = await this.prisma.savedReport.deleteMany({
-      where: { id: reportId, restaurantId, createdBy: userId },
+      where: { id: reportId, businessId, createdBy: userId },
     });
     if (deleted.count !== 1) {
       throw new NotFoundException({
@@ -602,7 +602,7 @@ export class ReportBuilderService {
   }
 
   private async present(
-    restaurantId: string,
+    businessId: string,
     rows: Array<{
       id: string;
       name: string;
@@ -616,7 +616,7 @@ export class ReportBuilderService {
     const ids = [...new Set(rows.map((r) => r.createdBy))];
     const users = ids.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: ids }, businessUsers: { some: { restaurantId } } },
+          where: { id: { in: ids }, businessUsers: { some: { businessId } } },
           select: { id: true, name: true },
         })
       : [];

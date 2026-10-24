@@ -119,7 +119,7 @@ function world(
   } = {},
 ) {
   const { store, insertOrder } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         name: 'Shop',

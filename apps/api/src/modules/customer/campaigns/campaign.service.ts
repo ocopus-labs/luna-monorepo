@@ -94,7 +94,7 @@ export class CampaignService {
 
   private async load(businessId: string, id: string): Promise<CampaignRow> {
     const c = await this.prisma.campaign.findFirst({
-      where: { id, restaurantId: businessId },
+      where: { id, businessId },
       include: { segment: { select: { id: true, name: true } } },
     });
     if (!c) this.notFound();
@@ -108,7 +108,7 @@ export class CampaignService {
     if (!campaignIds.length) return out;
     const rows = await this.prisma.campaignRecipient.groupBy({
       by: ['campaignId', 'status', 'errorCode', 'excludedReason'],
-      where: { restaurantId: businessId, campaignId: { in: campaignIds } },
+      where: { businessId, campaignId: { in: campaignIds } },
       _count: { _all: true },
     });
     for (const id of campaignIds) out.set(id, emptyFigures());
@@ -193,7 +193,7 @@ export class CampaignService {
 
   async getCampaigns(businessId: string) {
     const rows = await this.prisma.campaign.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { createdAt: 'desc' },
       include: { segment: { select: { id: true, name: true } } },
       take: 200,
@@ -231,7 +231,7 @@ export class CampaignService {
     }
     if (dto.segmentId) {
       const seg = await this.prisma.customerSegment.findFirst({
-        where: { id: dto.segmentId, restaurantId: businessId },
+        where: { id: dto.segmentId, businessId },
         select: { id: true },
       });
       if (!seg)
@@ -242,7 +242,7 @@ export class CampaignService {
     }
     const row = await this.prisma.campaign.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         segmentId: dto.segmentId ?? null,
         audience: dto.segmentId ? 'segment' : 'all',
         name: dto.name.trim(),
@@ -275,7 +275,7 @@ export class CampaignService {
       });
     }
     await this.prisma.campaign.deleteMany({
-      where: { id, restaurantId: businessId, status: c.status },
+      where: { id, businessId, status: c.status },
     });
     if (userId)
       await this.audit(businessId, userId, 'campaign.delete', id, {
@@ -292,7 +292,7 @@ export class CampaignService {
       Array<{ sent: number }>
     >(Prisma.sql`
       SELECT sent FROM marketing_send_counters
-      WHERE restaurant_id = ${ctx.restaurantId} AND day = ${day}::date AND channel = 'email'`);
+      WHERE restaurant_id = ${ctx.businessId} AND day = ${day}::date AND channel = 'email'`);
     return Number(rows[0]?.sent ?? 0);
   }
 
@@ -312,7 +312,7 @@ export class CampaignService {
     }
     if (segment) {
       const s = await this.prisma.customerSegment.findFirst({
-        where: { id: segment, restaurantId: businessId },
+        where: { id: segment, businessId },
         select: { id: true },
       });
       if (!s)
@@ -325,7 +325,7 @@ export class CampaignService {
       ? null
       : await this.dispatch.membersSql(
           {
-            restaurantId: businessId,
+            businessId,
             segmentId: segment,
             audience: segment ? 'segment' : 'all',
           },
@@ -451,7 +451,7 @@ export class CampaignService {
     try {
       moved = await this.prisma.$transaction(async (tx) => {
         const r = await tx.campaign.updateMany({
-          where: { id, restaurantId: businessId, status: { in: SENDABLE } },
+          where: { id, businessId, status: { in: SENDABLE } },
           data: {
             status: at ? 'scheduled' : 'sending',
             idempotencyKey: dto.idempotencyKey,
@@ -474,7 +474,7 @@ export class CampaignService {
         if (!at) {
           const built = await this.dispatch.buildRecipients(tx, c, ctx);
           await tx.campaign.updateMany({
-            where: { id, restaurantId: businessId },
+            where: { id, businessId },
             data: {
               audienceSnapshot: snapshot(
                 built.counts,
@@ -484,7 +484,7 @@ export class CampaignService {
           });
         }
         return tx.campaign.findFirstOrThrow({
-          where: { id, restaurantId: businessId },
+          where: { id, businessId },
           include: { segment: { select: { id: true, name: true } } },
         });
       });
@@ -555,7 +555,7 @@ export class CampaignService {
   async unschedule(businessId: string, id: string, viewer: CustomerViewer) {
     const c = await this.load(businessId, id);
     const r = await this.prisma.campaign.updateMany({
-      where: { id, restaurantId: businessId, status: 'scheduled' },
+      where: { id, businessId, status: 'scheduled' },
       data: {
         status: 'draft',
         scheduledAt: null,
@@ -593,7 +593,7 @@ export class CampaignService {
     // A campaign paused before its scheduled time ever fired has no
     // recipients yet: it goes back to scheduled (its own time, or now).
     const built = await this.prisma.campaignRecipient.count({
-      where: { campaignId: id, restaurantId: businessId },
+      where: { campaignId: id, businessId },
     });
     const future = !!c.scheduledAt && c.scheduledAt.getTime() > now.getTime();
     if (
@@ -604,7 +604,7 @@ export class CampaignService {
     }
     const runAt = built === 0 && future ? c.scheduledAt : now;
     const r = await this.prisma.campaign.updateMany({
-      where: { id, restaurantId: businessId, status: 'paused' },
+      where: { id, businessId, status: 'paused' },
       data:
         built === 0
           ? {
@@ -635,7 +635,7 @@ export class CampaignService {
       const moved = await tx.campaign.updateMany({
         where: {
           id,
-          restaurantId: businessId,
+          businessId,
           status: { in: ['sending', 'paused', 'scheduled'] },
         },
         data: {
@@ -649,7 +649,7 @@ export class CampaignService {
       await tx.campaignRecipient.updateMany({
         where: {
           campaignId: id,
-          restaurantId: businessId,
+          businessId,
           status: { in: ['pending', 'deferred'] },
         },
         data: { status: 'cancelled' },
@@ -699,7 +699,7 @@ export class CampaignService {
     const c = await this.load(businessId, id);
     const ctx = await this.context(businessId);
     const token = signUnsubscribeToken({
-      restaurantId: businessId,
+      businessId,
       customerId: 'test',
       channel: 'email',
       campaignId: c.id,
@@ -765,13 +765,13 @@ export class CampaignService {
         Prisma.sql`SELECT settings FROM restaurants WHERE id = ${businessId} FOR UPDATE`,
       );
       const current = (rows[0]?.settings ?? {}) as Record<string, unknown>;
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { settings: { ...current, campaigns: next } as object },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: viewer.userId,
           action: 'campaign.settings_update',
           resource: 'business',
@@ -800,7 +800,7 @@ export class CampaignService {
     await this.prisma.auditLog
       .create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action,
           resource: 'campaign',

@@ -91,7 +91,7 @@ const rk = () => `legacy-refund-key-${++rkSeq}`;
 
 const seedOrder = () => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'paid',
   status: 'active',
@@ -101,7 +101,7 @@ const seedOrder = () => ({
 });
 const rzpPayment = () => ({
   id: 'p-rzp',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-RZP',
@@ -115,7 +115,7 @@ const rzpPayment = () => ({
 const stalePending = () => ({
   id: 'ref-x',
   paymentId: 'p-rzp',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   amount: 40,
   reason: '',
   method: 'upi',

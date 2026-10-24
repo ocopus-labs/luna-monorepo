@@ -15,6 +15,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { GuestContactInterceptor } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -56,6 +57,8 @@ import {
 @UseInterceptors(GuestContactInterceptor)
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class CustomerOrderController {
   constructor(private readonly customerOrderService: CustomerOrderService) {}
 

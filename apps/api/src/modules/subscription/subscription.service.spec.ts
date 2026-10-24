@@ -25,21 +25,21 @@ function setup(
       { id: 'u-owner', ...user },
       { id: 'u-other', emailVerified: true, createdAt: new Date('2026-01-01') },
     ],
-    restaurant: [
+    business: [
       seedBusiness('biz-1', 'u-owner'),
       seedBusiness('biz-2', 'u-owner'),
       seedBusiness('biz-3', 'u-other'),
     ],
   });
   const service = new SubscriptionService(db as any, {} as any);
-  const start = (restaurantId: string, ownerId = 'u-owner', gstin?: string) =>
+  const start = (businessId: string, ownerId = 'u-owner', gstin?: string) =>
     db.$transaction((tx: any) =>
-      service.startBusinessPlan(tx, { restaurantId, ownerId, gstin, now: NOW }),
+      service.startBusinessPlan(tx, { businessId, ownerId, gstin, now: NOW }),
     );
   const live = (id: string) =>
     db.tables.subscription.filter(
       (s: any) =>
-        s.restaurantId === id &&
+        s.businessId === id &&
         ['trialing', 'active', 'past_due', 'on_hold'].includes(s.status),
     );
   return { db, service, start, live };
@@ -140,7 +140,7 @@ describe('trials, once per owner', () => {
     );
     t.db.tables.subscription.push({
       id: 'p',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       billingUserId: 'u-owner',
       planId: 'plan-pro',
       status: 'active',
@@ -159,14 +159,14 @@ describe('lapses (hourly job)', () => {
   it('trial end → Free row, grant ended, grace for PRO features left on', async () => {
     const t = setup();
     await t.start('biz-1');
-    t.db.tables.restaurant[0].enabledFeatures = ['pos', 'orders', 'kds'];
+    t.db.tables.business[0].enabledFeatures = ['pos', 'orders', 'kds'];
     const later = new Date(NOW.getTime() + 15 * DAY);
     await expect(t.service.handleLapses(later)).resolves.toBe(1);
     expect(t.live('biz-1')).toEqual([
       expect.objectContaining({ source: 'free' }),
     ]);
     expect(t.db.tables.trialGrant[0]).toMatchObject({ endReason: 'ended' });
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt.getTime()).toBe(
+    expect(t.db.tables.business[0].featureGraceExpiresAt.getTime()).toBe(
       later.getTime() + 7 * DAY,
     );
   });
@@ -176,7 +176,7 @@ describe('lapses (hourly job)', () => {
     t.db.tables.subscription.push(
       {
         id: 'c1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         billingUserId: 'u-owner',
         planId: 'plan-pro',
         status: 'active',
@@ -186,7 +186,7 @@ describe('lapses (hourly job)', () => {
       },
       {
         id: 'c2',
-        restaurantId: 'biz-2',
+        businessId: 'biz-2',
         billingUserId: 'u-owner',
         planId: 'plan-pro',
         status: 'active',
@@ -204,7 +204,7 @@ describe('lapses (hourly job)', () => {
     const t = setup();
     t.db.tables.subscription.push({
       id: 'x',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       billingUserId: 'u-owner',
       planId: 'plan-pro',
       status: 'canceled',
@@ -437,7 +437,7 @@ describe('features within a tier: pricing v3 default-on toggles', () => {
 describe('feature grants (pricing v3 §2.2)', () => {
   const grant = (over: Record<string, unknown>) => ({
     id: `g-${String(over.slug)}`,
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     source: 'comp',
     expiresAt: new Date(NOW.getTime() + 30 * DAY),
     endedAt: null,
@@ -459,13 +459,13 @@ describe('feature grants (pricing v3 §2.2)', () => {
   it('a trial lapsing to Free with a live tier:PRO comp opens no grace', async () => {
     const t = setup();
     await t.start('biz-1');
-    t.db.tables.restaurant[0].enabledFeatures = ['pos', 'orders', 'kds'];
+    t.db.tables.business[0].enabledFeatures = ['pos', 'orders', 'kds'];
     t.db.tables.businessFeatureGrant.push(
       grant({ slug: 'tier:PRO', expiresAt: new Date(NOW.getTime() + 180 * DAY) }),
     );
     await t.service.handleLapses(new Date(NOW.getTime() + 15 * DAY));
     expect(t.live('biz-1')).toEqual([expect.objectContaining({ source: 'free' })]);
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt).toBeNull();
+    expect(t.db.tables.business[0].featureGraceExpiresAt).toBeNull();
     // ...and the business still resolves to Pro while the comp lasts.
     const e = await t.service.getEntitlement('biz-1', new Date(NOW.getTime() + 15 * DAY));
     expect(e.tier).toBe('PRO');
@@ -477,13 +477,13 @@ describe('feature grants (pricing v3 §2.2)', () => {
     await t.db.$transaction((tx: any) =>
       t.service.createFreeRow(tx, 'biz-1', 'u-owner', null),
     );
-    t.db.tables.restaurant[0].enabledFeatures = ['pos', 'orders', 'kds'];
+    t.db.tables.business[0].enabledFeatures = ['pos', 'orders', 'kds'];
     const end = new Date(NOW.getTime() + 30 * DAY);
     t.db.tables.businessFeatureGrant.push(
       grant({ slug: 'kds', expiresAt: end }),
       grant({
         id: 'g-other-biz',
-        restaurantId: 'biz-3',
+        businessId: 'biz-3',
         slug: 'kds',
         expiresAt: new Date(NOW.getTime() + 300 * DAY),
       }),
@@ -498,7 +498,7 @@ describe('feature grants (pricing v3 §2.2)', () => {
     const [ended, other] = t.db.tables.businessFeatureGrant;
     expect(ended).toMatchObject({ endedAt: later, endReason: 'expired' });
     expect(other.endedAt).toBeNull();
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt.getTime()).toBe(
+    expect(t.db.tables.business[0].featureGraceExpiresAt.getTime()).toBe(
       later.getTime() + 7 * DAY,
     );
     // Idempotent.

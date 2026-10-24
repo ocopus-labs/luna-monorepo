@@ -10,7 +10,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
-
+  UseInterceptors,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
@@ -27,6 +27,7 @@ import {
   Sanitize,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/kitchen-stations')
@@ -34,6 +35,8 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 @Sanitize()
 // PRO-tier (registry minimumTier): the plan grant is checked by FeatureAccessGuard.
 @RequireBusinessFeature('kds')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class KitchenStationController {
   constructor(private readonly kitchenStationService: KitchenStationService) {}
 
@@ -42,7 +45,11 @@ export class KitchenStationController {
    * Settings can offer Reactivate (BE-SET-15). KDS clients omit it.
    */
   @Get()
-  @ApiQuery({ name: 'includeInactive', required: false, enum: ['true', 'false'] })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    enum: ['true', 'false'],
+  })
   async findAll(
     @Param('businessId') businessId: string,
     @Query('includeInactive') includeInactive?: string,

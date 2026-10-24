@@ -123,7 +123,7 @@ interface UpdatedRow {
 
 export async function postMovements(
   tx: Prisma.TransactionClient,
-  restaurantId: string,
+  businessId: string,
   movements: readonly MovementInput[],
 ): Promise<PostedMovement[]> {
   const ordered = movements
@@ -151,7 +151,7 @@ export async function postMovements(
     // the average uses the old on hand and old average (§9.4).
     const rows = await tx.$queryRaw<UpdatedRow[]>(Prisma.sql`
       WITH p AS (
-        SELECT ${m.inventoryItemId}::text AS id, ${restaurantId}::text AS rid,
+        SELECT ${m.inventoryItemId}::text AS id, ${businessId}::text AS rid,
                ${qty}::numeric AS qty, ${cost}::numeric AS cost,
                ${!!m.floorAtZero}::boolean AS floor,
                ${!!m.keepLastCost}::boolean AS keep_last
@@ -178,7 +178,7 @@ export async function postMovements(
     if (rows.length !== 1) {
       if (m.floorAtZero) {
         const current = await tx.inventoryItem.findFirst({
-          where: { id: m.inventoryItemId, restaurantId },
+          where: { id: m.inventoryItemId, businessId },
           select: { stockBase: true },
         });
         if (current) {
@@ -209,7 +209,7 @@ export async function postMovements(
 
     const row = await tx.stockTransaction.create({
       data: {
-        restaurantId,
+        businessId,
         inventoryItemId: m.inventoryItemId,
         type: LEGACY_TYPE[m.kind],
         quantity: roundQty(m.qtyBase.abs()).toFixed(3),

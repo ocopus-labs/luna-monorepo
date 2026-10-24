@@ -209,7 +209,7 @@ export class BusinessController {
 export class OrderService {
   constructor(private authService: AuthService) {}
 
-  async createOrder(userId: string, restaurantId: string, orderData: any) {
+  async createOrder(userId: string, businessId: string, orderData: any) {
     // Check permission before proceeding
     const canCreate = await this.authService.userHasPermission(
       userId,
@@ -245,7 +245,7 @@ export class RestaurantController {
   @Get(':id')
   async getRestaurant(@Param('id') id: string, @Session() session) {
     return {
-      restaurantId: id,
+      businessId: id,
       viewedBy: session.user.email,
     };
   }

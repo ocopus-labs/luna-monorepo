@@ -72,14 +72,14 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
   const db: {
     row: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       categories: MenuData;
       revision: number;
     };
   } = {
     row: {
       id: 'menu-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       categories: baseBlob(),
       revision: 5,
     },

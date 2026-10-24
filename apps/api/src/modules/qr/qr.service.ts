@@ -38,7 +38,7 @@ export class QrService {
   async getUpiSettings(
     businessId: string,
   ): Promise<UpiSettings & { version: number }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true },
     });
@@ -82,14 +82,14 @@ export class QrService {
           { ...existingSettings, upi: newUpi },
           ['upi'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: businessId },
           data: { settings: nextSettings as object },
         });
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'upi.settings_updated',
             resource: 'upi',
@@ -190,7 +190,7 @@ export class QrService {
     const written = await this.prisma.table.updateMany({
       where: {
         id: table.id,
-        restaurantId: businessId,
+        businessId,
         qrToken: table.qrToken,
       },
       data: {
@@ -226,7 +226,7 @@ export class QrService {
     tableId: string,
   ): Promise<{ dataUrl: string; url: string; created: boolean }> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
+      where: { id: tableId, businessId },
       select: QrService.QR_TABLE_SELECT,
     });
     if (!table) throw new NotFoundException('Table not found');
@@ -253,7 +253,7 @@ export class QrService {
     businessId: string,
   ): Promise<{ count: number; created: number; total: number }> {
     const tables = await this.prisma.table.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { tableNumber: 'asc' },
       select: QrService.QR_TABLE_SELECT,
     });
@@ -289,7 +289,7 @@ export class QrService {
     userId: string,
   ): Promise<{ dataUrl: string; url: string }> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
+      where: { id: tableId, businessId },
       select: QrService.QR_TABLE_SELECT,
     });
     if (!table) throw new NotFoundException('Table not found');
@@ -303,7 +303,7 @@ export class QrService {
 
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId,
         action: 'table.qr_rotated',
         resource: 'table',
@@ -332,7 +332,7 @@ export class QrService {
     userId: string,
   ): Promise<{ dataUrl: string; url: string }> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
+      where: { id: tableId, businessId },
       select: QrService.QR_TABLE_SELECT,
     });
     if (!table) throw new NotFoundException('Table not found');
@@ -347,7 +347,7 @@ export class QrService {
         const res = await this.prisma.table.updateMany({
           where: {
             id: table.id,
-            restaurantId: businessId,
+            businessId,
             qrToken: table.qrToken,
           },
           data: {
@@ -377,7 +377,7 @@ export class QrService {
 
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId,
         action: 'table.qr_reissued',
         resource: 'table',
@@ -403,7 +403,7 @@ export class QrService {
     tableId: string,
   ): Promise<{ qrCode: object | null }> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
+      where: { id: tableId, businessId },
       select: { qrCode: true, shortCode: true },
     });
 
@@ -446,13 +446,13 @@ export class QrService {
         tableNumber: true,
         qrToken: true,
         qrCode: true,
-        restaurant: { select: { slug: true, status: true } },
+        business: { select: { slug: true, status: true } },
       },
     });
-    if (!table?.qrCode || !table.restaurant) return null;
-    if (table.restaurant.status === 'deleted') return null;
+    if (!table?.qrCode || !table.business) return null;
+    if (table.business.status === 'deleted') return null;
     return {
-      slug: table.restaurant.slug,
+      slug: table.business.slug,
       tableNumber: table.tableNumber,
       token: table.qrToken,
     };

@@ -39,14 +39,14 @@ export class OrderEventListener {
       let orderId = event.orderId;
       if (!orderId && event.paymentId) {
         const payment = await this.prisma.payment.findFirst({
-          where: { id: event.paymentId, restaurantId: event.businessId },
+          where: { id: event.paymentId, businessId: event.businessId },
           select: { orderId: true },
         });
         orderId = payment?.orderId ?? null;
       }
       if (!orderId) return;
       const order = await this.prisma.order.findFirst({
-        where: { id: orderId, restaurantId: event.businessId },
+        where: { id: orderId, businessId: event.businessId },
         include: ORDER_TABLE_INCLUDE,
       });
       if (!order) return;

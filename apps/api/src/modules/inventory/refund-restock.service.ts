@@ -40,7 +40,7 @@ interface OrderLineJson {
 
 type Db = Pick<
   Prisma.TransactionClient,
-  'order' | 'stockTransaction' | 'inventoryItem' | 'restaurant'
+  'order' | 'stockTransaction' | 'inventoryItem' | 'business'
 >;
 
 type CostOf = (lineId: string, itemId: string) => Decimal | null;
@@ -91,7 +91,7 @@ export class RefundRestockService {
    */
   private static async ledgerOf(
     db: Db,
-    restaurantId: string,
+    businessId: string,
     lines: readonly OrderLineJson[],
   ): Promise<{
     done: Map<string, number>;
@@ -102,7 +102,7 @@ export class RefundRestockService {
     const rows = ids.length
       ? await db.stockTransaction.findMany({
           where: {
-            restaurantId,
+            businessId,
             orderLineId: { in: ids },
             kind: { in: ['sale', 'sale_reversal', 'return_restock'] },
           },
@@ -193,11 +193,11 @@ export class RefundRestockService {
 
   /** The lines of an order that hold stock items, for the refund dialog. */
   async restockable(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
   ): Promise<{ lines: RestockableLineDto[] }> {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId },
+      where: { id: orderId, businessId },
       select: { items: true },
     });
     if (!order) return { lines: [] };
@@ -211,7 +211,7 @@ export class RefundRestockService {
     ];
     const items = itemIds.length
       ? await this.prisma.inventoryItem.findMany({
-          where: { restaurantId, id: { in: itemIds } },
+          where: { businessId, id: { in: itemIds } },
           select: {
             id: true,
             name: true,
@@ -225,7 +225,7 @@ export class RefundRestockService {
     const byId = new Map(items.map((i) => [i.id, i]));
     const ledger = await RefundRestockService.ledgerOf(
       this.prisma,
-      restaurantId,
+      businessId,
       lines,
     );
     const out: RestockableLineDto[] = [];
@@ -271,7 +271,7 @@ export class RefundRestockService {
    */
   async plan(
     db: Db,
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     requests: readonly RestockRequest[],
     opts: { lenient?: boolean } = {},
@@ -282,7 +282,7 @@ export class RefundRestockService {
   }> {
     const none = { planned: [], skipped: [], costOf: () => null };
     if (!requests.length) return none;
-    const flags = await loadInventoryFlags(db, restaurantId);
+    const flags = await loadInventoryFlags(db, businessId);
     if (!flags.enabled) {
       if (opts.lenient) {
         return {
@@ -302,7 +302,7 @@ export class RefundRestockService {
       });
     }
     const order = await db.order.findFirst({
-      where: { id: orderId, restaurantId },
+      where: { id: orderId, businessId },
       select: { items: true },
     });
     const lines = RefundRestockService.linesOf(order?.items);
@@ -311,7 +311,7 @@ export class RefundRestockService {
       (
         await db.inventoryItem.findMany({
           where: {
-            restaurantId,
+            businessId,
             trackStock: true,
             id: {
               in: [
@@ -327,7 +327,7 @@ export class RefundRestockService {
         })
       ).map((i) => i.id),
     );
-    const ledger = await RefundRestockService.ledgerOf(db, restaurantId, lines);
+    const ledger = await RefundRestockService.ledgerOf(db, businessId, lines);
     const planned: PlannedLine[] = [];
     const skipped: SkippedRestock[] = [];
     for (const r of requests) {
@@ -387,7 +387,7 @@ export class RefundRestockService {
    */
   async post(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     input: {
       orderId: string;
       orderNumber?: string | null;
@@ -400,7 +400,7 @@ export class RefundRestockService {
   ): Promise<CatalogStockStateChange[]> {
     const { planned, skipped, costOf } = await this.plan(
       tx,
-      restaurantId,
+      businessId,
       input.orderId,
       input.requests,
       { lenient: input.lenient },
@@ -408,7 +408,7 @@ export class RefundRestockService {
     if (skipped.length) {
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: input.performedById,
           action: 'inventory.restock_skipped',
           resource: 'refund',
@@ -440,11 +440,11 @@ export class RefundRestockService {
         idempotencyKey: `restock:${input.refundId}:${p.line.id}:${part.inventoryItemId}`,
       })),
     );
-    await postMovements(tx, restaurantId, movements);
-    const flags = await loadInventoryFlags(tx, restaurantId);
+    await postMovements(tx, businessId, movements);
+    const flags = await loadInventoryFlags(tx, businessId);
     return this.availability.recompute(
       tx,
-      restaurantId,
+      businessId,
       {
         inventoryItemIds: [...new Set(movements.map((m) => m.inventoryItemId))],
       },
@@ -452,7 +452,7 @@ export class RefundRestockService {
     );
   }
 
-  emit(restaurantId: string, changes: readonly CatalogStockStateChange[]) {
-    emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+  emit(businessId: string, changes: readonly CatalogStockStateChange[]) {
+    emitCatalogStockState(this.eventEmitter, businessId, changes);
   }
 }

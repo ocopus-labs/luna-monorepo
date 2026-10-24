@@ -95,7 +95,7 @@ function rowStatusFor(rzp: string): 'active' | 'past_due' | 'on_hold' | null {
 interface ApplyResult {
   status: Exclude<RzpWebhookOutcome, 'processing'>;
   reason?: string;
-  restaurantId?: string | null;
+  businessId?: string | null;
   notice?: { kind: 'payment_failed' | 'on_hold'; subscriptionId: string };
   planChanged?: { from: string; to: string; isUpgrade: boolean };
   documentId?: string;
@@ -327,7 +327,7 @@ export class RzpBillingWebhookService {
             status: r.status,
             processedAt: now,
             errorMessage: r.reason ?? null,
-            restaurantId: r.restaurantId ?? undefined,
+            businessId: r.businessId ?? undefined,
             nextAttemptAt: null,
           },
         });
@@ -403,13 +403,13 @@ export class RzpBillingWebhookService {
   }
 
   private async afterCommit(r: ApplyResult) {
-    if (r.restaurantId) {
-      await this.lifecycle.invalidateBusiness(r.restaurantId);
+    if (r.businessId) {
+      await this.lifecycle.invalidateBusiness(r.businessId);
       if (r.planChanged) {
         this.eventEmitter?.emit(
           'subscription.plan_changed',
           new SubscriptionPlanChangedEvent(
-            r.restaurantId,
+            r.businessId,
             'razorpay',
             r.planChanged.from,
             r.planChanged.to,
@@ -598,13 +598,13 @@ export class RzpBillingWebhookService {
       // charge (tenant audit).
       if (
         sub.notes.restaurant_id &&
-        sub.notes.restaurant_id !== paid.restaurantId
+        sub.notes.restaurant_id !== paid.businessId
       ) {
         throw new RzpPermanentError(
           `Razorpay subscription ${sub.id} notes name another business`,
         );
       }
-      await this.lockKey(tx, `billing:${paid.restaurantId}`);
+      await this.lockKey(tx, `billing:${paid.businessId}`);
       const fresh = await tx.subscription.findUnique({
         where: { id: paid.id },
       });
@@ -613,7 +613,7 @@ export class RzpBillingWebhookService {
 
     const found = await tx.subscription.findUnique({
       where: { pendingRzpSubscriptionId: sub.id },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     if (!found) {
       // A captured charge is never `ignored` (money moved): a person looks.
@@ -635,15 +635,15 @@ export class RzpBillingWebhookService {
         `Razorpay subscription ${sub.id} (${sub.status}) matches no checkout of ours`,
       );
     }
-    const restaurantId = found.restaurantId;
+    const businessId = found.businessId;
     // Every subscription we create names its business; one without the
     // note wasn't made by our checkout (tenant audit: fail closed).
-    if (sub.notes.restaurant_id !== restaurantId) {
+    if (sub.notes.restaurant_id !== businessId) {
       throw new RzpPermanentError(
         `Razorpay subscription ${sub.id} notes don't name this business`,
       );
     }
-    await this.lockKey(tx, `billing:${restaurantId}`);
+    await this.lockKey(tx, `billing:${businessId}`);
     // Re-read under the lock: the lapse job may have just closed it.
     const pendingRow = await tx.subscription.findUnique({
       where: { id: found.id },
@@ -653,7 +653,7 @@ export class RzpBillingWebhookService {
     if (snapshot.source === 'event') {
       const seen = str(metaOf(pendingRow).rzpStatus);
       if (seen && rzpStateRank(sub.status) < rzpStateRank(seen)) {
-        return { status: 'stale', restaurantId };
+        return { status: 'stale', businessId };
       }
     }
 
@@ -699,7 +699,7 @@ export class RzpBillingWebhookService {
           },
         },
       });
-      return { status: 'processed', restaurantId };
+      return { status: 'processed', businessId };
     }
     if (['cancelled', 'expired', 'completed'].includes(sub.status)) {
       // Abandoned, or a conversion the owner cancelled from their bank or
@@ -722,7 +722,7 @@ export class RzpBillingWebhookService {
           metadata: rest as Prisma.InputJsonValue,
         },
       });
-      return { status: 'processed', restaurantId };
+      return { status: 'processed', businessId };
     }
     // `created`: still waiting for the owner.
     await tx.subscription.update({
@@ -731,7 +731,7 @@ export class RzpBillingWebhookService {
         metadata: { ...meta, rzpStatus: sub.status },
       },
     });
-    return { status: 'processed', restaurantId };
+    return { status: 'processed', businessId };
   }
 
   /**
@@ -748,13 +748,13 @@ export class RzpBillingWebhookService {
     eventAt: Date,
     now: Date,
   ): Promise<ApplyResult> {
-    const restaurantId = pendingRow.restaurantId;
+    const businessId = pendingRow.businessId;
     const { plan, interval, recurringPaise } = await this.planForRzpPlan(
       tx,
       sub.planId,
     );
     const live = await tx.subscription.findFirst({
-      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
     });
     const otherPaid =
       live &&
@@ -796,7 +796,7 @@ export class RzpBillingWebhookService {
       : null;
     const created = await tx.subscription.create({
       data: {
-        restaurantId,
+        businessId,
         billingUserId: sub.notes.billing_user_id ?? carry.billingUserId,
         planId: plan.id,
         status,
@@ -835,14 +835,14 @@ export class RzpBillingWebhookService {
         } as Prisma.InputJsonValue,
       },
     });
-    await tx.restaurant.update({
-      where: { id: restaurantId },
+    await tx.business.update({
+      where: { id: businessId },
       data: { featureGraceExpiresAt: null },
     });
     if (created.endedAt)
-      await this.lifecycle.ensureLiveRow(tx, restaurantId, now);
+      await this.lifecycle.ensureLiveRow(tx, businessId, now);
     await recordMrr(tx, {
-      restaurantId,
+      businessId,
       subscriptionId: created.id,
       after: mrrOfRow(created),
       currency: created.currency,
@@ -858,7 +858,7 @@ export class RzpBillingWebhookService {
     );
     return {
       status: 'processed',
-      restaurantId,
+      businessId,
       documentId: charge,
       planChanged: {
         from: live?.planId ?? pendingRow.planId,
@@ -878,7 +878,7 @@ export class RzpBillingWebhookService {
     now: Date,
   ): Promise<ApplyResult> {
     const sub = snapshot.sub;
-    const restaurantId = row.restaurantId;
+    const businessId = row.businessId;
     // An event's own entity (fetch failed) never moves a row backwards.
     if (snapshot.source === 'event' && row.lastEventAt) {
       const older = eventAt.getTime() < row.lastEventAt.getTime();
@@ -896,10 +896,10 @@ export class RzpBillingWebhookService {
           eventAt,
         );
         return doc || this.chargeOf(payload)
-          ? { status: 'processed', restaurantId, documentId: doc }
+          ? { status: 'processed', businessId, documentId: doc }
           : {
               status: 'stale',
-              restaurantId,
+              businessId,
               reason: 'older than applied (event entity)',
             };
       }
@@ -916,8 +916,8 @@ export class RzpBillingWebhookService {
           where: { id: row.id },
           data: { endedAt: now },
         });
-        await this.lifecycle.ensureLiveRow(tx, restaurantId, now);
-        return { status: 'processed', restaurantId };
+        await this.lifecycle.ensureLiveRow(tx, businessId, now);
+        return { status: 'processed', businessId };
       }
       // A charge that reaches a cancelled row still gets its invoice: the
       // money moved. One made before the cancel (unordered delivery) is
@@ -930,18 +930,18 @@ export class RzpBillingWebhookService {
         const before =
           !!charge.createdAt && !!endedAt && charge.createdAt <= endedAt;
         if (before)
-          return { status: 'processed', restaurantId, documentId: doc };
+          return { status: 'processed', businessId, documentId: doc };
         this.logger.error(
           `BILLING_NEEDS_ATTENTION provider=razorpay sub=${sub.id} reason="charged after the row ended"`,
         );
         return {
           status: 'needs_attention',
-          restaurantId,
+          businessId,
           documentId: doc,
           reason: 'charged after the row ended',
         };
       }
-      return { status: 'stale', restaurantId, reason: `row is ${row.status}` };
+      return { status: 'stale', businessId, reason: `row is ${row.status}` };
     }
 
     const meta = metaOf(row);
@@ -963,8 +963,8 @@ export class RzpBillingWebhookService {
           data: { ...base, status: 'active', pastDueEndsAt: null },
         });
         if (row.status === 'past_due' || row.status === 'on_hold') {
-          await tx.restaurant.update({
-            where: { id: restaurantId },
+          await tx.business.update({
+            where: { id: businessId },
             data: { featureGraceExpiresAt: null },
           });
         }
@@ -990,7 +990,7 @@ export class RzpBillingWebhookService {
           where: { id: row.id },
           data: { ...base, status: 'on_hold' },
         });
-        await this.lifecycle.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
+        await this.lifecycle.setFeatureGraceInTx(tx, businessId, 'FREE', now);
         if (row.status !== 'on_hold') {
           notice = { kind: 'on_hold', subscriptionId: row.id };
         }
@@ -1013,7 +1013,7 @@ export class RzpBillingWebhookService {
             ...(keeps ? {} : { endedAt: now }),
           },
         });
-        if (!keeps) await this.lifecycle.ensureLiveRow(tx, restaurantId, now);
+        if (!keeps) await this.lifecycle.ensureLiveRow(tx, businessId, now);
         break;
       }
       case 'completed':
@@ -1029,7 +1029,7 @@ export class RzpBillingWebhookService {
             pendingPlanEffectiveAt: null,
           },
         });
-        await this.lifecycle.ensureLiveRow(tx, restaurantId, now);
+        await this.lifecycle.ensureLiveRow(tx, businessId, now);
         if (sub.status === 'completed') {
           this.logger.error(
             `BILLING_NEEDS_ATTENTION provider=razorpay sub=${sub.id} reason="subscription completed (total_count reached)"`,
@@ -1050,7 +1050,7 @@ export class RzpBillingWebhookService {
     );
     if (after) {
       await recordMrr(tx, {
-        restaurantId,
+        businessId,
         subscriptionId: after.id,
         after: mrrOfRow(after),
         currency: after.currency,
@@ -1058,7 +1058,7 @@ export class RzpBillingWebhookService {
         cause: `razorpay:${payload.event}`,
       });
     }
-    return { status: 'processed', restaurantId, notice, documentId };
+    return { status: 'processed', businessId, notice, documentId };
   }
 
   // ── Charges and invoices (BE-RZP-10) ───────────────────────────────────
@@ -1141,7 +1141,7 @@ export class RzpBillingWebhookService {
       );
     }
     const fields = {
-      restaurantId: row.restaurantId,
+      businessId: row.businessId,
       subscriptionId: row.id,
       status: 'succeeded',
       amountPaise: payment.amountPaise,
@@ -1211,7 +1211,7 @@ export class RzpBillingWebhookService {
           gatewayPaymentId: payment.id,
         },
       },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     // Not mirrored yet: `subscription.charged` records it (and the
     // refundable authorisation payment of a future-start mandate is never a
@@ -1225,7 +1225,7 @@ export class RzpBillingWebhookService {
         feeTaxPaise: payment.feeTaxPaise ?? undefined,
       },
     });
-    return { status: 'processed', restaurantId: existing.restaurantId };
+    return { status: 'processed', businessId: existing.businessId };
   }
 
   /**
@@ -1270,7 +1270,7 @@ export class RzpBillingWebhookService {
           dodoRefundId: refundId,
           dodoPaymentId: paymentId,
           paymentId: payment.id,
-          restaurantId: payment.restaurantId,
+          businessId: payment.businessId,
           amountPaise: amount,
           currency: payment.currency,
           refundedAt,
@@ -1279,7 +1279,7 @@ export class RzpBillingWebhookService {
       skipDuplicates: true,
     });
     if (inserted.count === 0) {
-      return { status: 'processed', restaurantId: payment.restaurantId };
+      return { status: 'processed', businessId: payment.businessId };
     }
     const refunds = await tx.subscriptionRefund.findMany({
       where: { paymentId: payment.id },
@@ -1316,14 +1316,14 @@ export class RzpBillingWebhookService {
         );
         return {
           status: 'needs_attention',
-          restaurantId: payment.restaurantId,
+          businessId: payment.businessId,
           reason: `refund recorded; credit note not issued: ${err.reason}`,
         };
       }
     }
     return {
       status: 'processed',
-      restaurantId: payment.restaurantId,
+      businessId: payment.businessId,
       documentId,
     };
   }

@@ -10,7 +10,7 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
   const rows: Array<Record<string, any>> = [
     {
       id: 's-1',
-      restaurantId: 'r-A',
+      businessId: 'r-A',
       name: 'Fresh Farms',
       nameKey: 'fresh farms',
       contactPerson: null,
@@ -29,7 +29,7 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
   ];
   const audits: Array<Record<string, any>> = [];
   const own = (w: any) => (r: any) =>
-    r.restaurantId === w.restaurantId &&
+    r.businessId === w.businessId &&
     (w.id === undefined || r.id === w.id) &&
     (w.status === undefined || r.status === w.status);
   const prisma: any = {
@@ -47,7 +47,7 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
         if (
           rows.some(
             (r) =>
-              r.restaurantId === data.restaurantId &&
+              r.businessId === data.businessId &&
               r.nameKey === data.nameKey,
           )
         ) {
@@ -110,12 +110,12 @@ describe('SupplierService', () => {
       status: 'active',
     });
     expect(t.rows.at(-1)).toMatchObject({
-      restaurantId: 'r-A',
+      businessId: 'r-A',
       nameKey: 'dairy direct',
     });
     expect(t.audits).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         action: 'CREATE',
         resource: 'supplier',
       }),
@@ -155,10 +155,10 @@ describe('SupplierService', () => {
     const t = setup();
     await t.service.list('r-A', { limit: 20, offset: 0 });
     expect(t.prisma.supplier.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'r-A',
+      businessId: 'r-A',
     });
     expect(t.prisma.supplier.count.mock.calls[0][0].where).toMatchObject({
-      restaurantId: 'r-A',
+      businessId: 'r-A',
     });
     await expect(t.service.get('r-B', 's-1')).rejects.toThrow(/not found/i);
   });
@@ -178,7 +178,7 @@ describe('SupplierService', () => {
     });
     expect(t.prisma.supplier.updateMany.mock.calls[0][0].where).toEqual({
       id: 's-1',
-      restaurantId: 'r-A',
+      businessId: 'r-A',
     });
   });
 
@@ -218,7 +218,7 @@ describe('SupplierService', () => {
       resourceId: 's-1',
     });
     expect(t.prisma.purchaseOrder.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-A', supplierId: 's-1' },
+      where: { businessId: 'r-A', supplierId: 's-1' },
     });
   });
 

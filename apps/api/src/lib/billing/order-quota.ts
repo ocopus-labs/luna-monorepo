@@ -8,7 +8,7 @@ import {
 import { businessMonthRange } from './period';
 
 export type OrderQuotaTx = EntitlementPrisma & {
-  restaurant: Pick<Prisma.TransactionClient['restaurant'], 'findUnique'>;
+  business: Pick<Prisma.TransactionClient['business'], 'findUnique'>;
   usageRecord: Pick<
     Prisma.TransactionClient['usageRecord'],
     | 'createMany'
@@ -110,7 +110,7 @@ export const ONLINE_ORDER_LIMIT_MESSAGE =
  */
 export async function consumeOrderQuota(
   tx: OrderQuotaTx,
-  restaurantId: string,
+  businessId: string,
   opts: {
     now?: Date;
     channel?: 'staff' | 'online';
@@ -133,8 +133,8 @@ export async function consumeOrderQuota(
     opts.timezone !== undefined
       ? opts.timezone
       : (
-          await tx.restaurant.findUnique({
-            where: { id: restaurantId },
+          await tx.business.findUnique({
+            where: { id: businessId },
             select: { timezone: true },
           })
         )?.timezone;
@@ -144,7 +144,7 @@ export async function consumeOrderQuota(
   if (hinted !== null) {
     const rows = await tx.usageRecord.updateManyAndReturn({
       where: {
-        restaurantId,
+        businessId,
         periodStart: start,
         ...(hinted === -1 ? {} : { ordersCount: { lt: hinted } }),
       },
@@ -154,7 +154,7 @@ export async function consumeOrderQuota(
     if (rows.length > 0) return { used: rows[0].ordersCount, limit: hinted };
   }
 
-  const entitlement = await resolveEntitlement(tx, restaurantId, now);
+  const entitlement = await resolveEntitlement(tx, businessId, now);
   const limit = entitlement.limits.ordersPerMonth;
 
   // The month's row, created on first use. A new key can overlap a row kept
@@ -163,17 +163,17 @@ export async function consumeOrderQuota(
   // row starts from the highest overlapping count, so neither a deploy nor
   // a timezone change hands out a fresh 300.
   const existing = await tx.usageRecord.findUnique({
-    where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
+    where: { businessId_periodStart: { businessId, periodStart: start } },
     select: { ordersCount: true },
   });
   if (!existing) {
-    const carried = await carriedOrderCount(tx, restaurantId, start, end);
+    const carried = await carriedOrderCount(tx, businessId, start, end);
     // INSERT … ON CONFLICT DO NOTHING: never a unique violation, which would
     // abort the surrounding transaction.
     await tx.usageRecord.createMany({
       data: [
         {
-          restaurantId,
+          businessId,
           periodStart: start,
           periodEnd: end,
           ordersCount: carried,
@@ -184,7 +184,7 @@ export async function consumeOrderQuota(
   }
 
   const where: Prisma.UsageRecordWhereInput = {
-    restaurantId,
+    businessId,
     periodStart: start,
     ...(limit === -1 ? {} : { ordersCount: { lt: limit } }),
   };
@@ -194,14 +194,14 @@ export async function consumeOrderQuota(
   });
 
   const row = await tx.usageRecord.findUnique({
-    where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
+    where: { businessId_periodStart: { businessId, periodStart: start } },
     select: { ordersCount: true },
   });
   const used = row?.ordersCount ?? 0;
 
   if (updated.count === 0 && opts.allowOver) {
     await tx.usageRecord.updateMany({
-      where: { restaurantId, periodStart: start },
+      where: { businessId, periodStart: start },
       data: { ordersCount: { increment: 1 } },
     });
     return { used: used + 1, limit, over: true };
@@ -221,7 +221,7 @@ export async function consumeOrderQuota(
         metric: 'ordersPerMonth',
         limit,
         used,
-        businessId: restaurantId,
+        businessId,
       },
     });
   }
@@ -237,13 +237,13 @@ export async function carriedOrderCount(
   db: {
     usageRecord: Pick<Prisma.TransactionClient['usageRecord'], 'findMany'>;
   },
-  restaurantId: string,
+  businessId: string,
   start: Date,
   end: Date,
 ): Promise<number> {
   const rows = await db.usageRecord.findMany({
     where: {
-      restaurantId,
+      businessId,
       periodStart: { lt: end },
       periodEnd: { gt: start },
     },

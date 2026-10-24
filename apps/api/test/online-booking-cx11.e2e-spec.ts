@@ -98,7 +98,7 @@ d('CX11 online bookings on pos_test', () => {
       [businessId, slug],
       [otherBusinessId, `${slug}-b`],
     ]) {
-      await prisma.restaurant.create({
+      await prisma.business.create({
         data: {
           id,
           name: `Bookings ${run}`,
@@ -142,17 +142,17 @@ d('CX11 online bookings on pos_test', () => {
     const ids = [businessId, otherBusinessId];
     await prisma.$executeRaw`DELETE FROM "outbox_events" WHERE "type" LIKE 'booking.%' AND "payload"->>'businessId' IN (${businessId}, ${otherBusinessId})`;
     await prisma.businessReview.deleteMany({
-      where: { restaurantId: { in: ids } },
+      where: { businessId: { in: ids } },
     });
     await prisma.reservation.deleteMany({
-      where: { restaurantId: { in: ids } },
+      where: { businessId: { in: ids } },
     });
-    await prisma.qrBlock.deleteMany({ where: { restaurantId: { in: ids } } });
+    await prisma.qrBlock.deleteMany({ where: { businessId: { in: ids } } });
     await prisma.endCustomer.deleteMany({
       where: { id: { in: guests.map((g) => g.id) } },
     });
     await deleteTestAuditRows(prisma, ids);
-    await prisma.restaurant.deleteMany({ where: { id: { in: ids } } });
+    await prisma.business.deleteMany({ where: { id: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -184,7 +184,7 @@ d('CX11 online bookings on pos_test', () => {
     }
     const rows = await prisma.reservation.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         reservationDate: date,
         reservationTime: '20:00',
       },
@@ -229,7 +229,7 @@ d('CX11 online bookings on pos_test', () => {
       role: 'manager',
     });
     const blocks = await prisma.qrBlock.count({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(blocks).toBe(2);
     await expect(create(g, '18:00')).rejects.toMatchObject({
@@ -285,7 +285,7 @@ d('CX11 online bookings on pos_test', () => {
   it('a booking review is one per booking, private by default; trackers are swept after the date', async () => {
     const row = await prisma.reservation.findFirstOrThrow({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'pending',
         reservationTime: '20:00',
       },

@@ -23,7 +23,7 @@ const code = (c: string) => ({
 
 const shiftRow = (over: Record<string, unknown> = {}) => ({
   id: 'cs-1',
-  restaurantId: 'b-1',
+  businessId: 'b-1',
   userId: 'u-s',
   status: 'active',
   clockInAt: new Date(Date.now() - 2 * HOUR),
@@ -66,7 +66,7 @@ function setup() {
     user: {
       findMany: jest.fn().mockResolvedValue([{ id: 'u-m', name: 'Ravi' }]),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ franchiseId: null }),
     },
     franchiseUser: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -83,7 +83,7 @@ describe('clock in (BE-TEAM-12)', () => {
     const shift = await service.clockIn('b-1', STAFF);
     expect(shift.status).toBe('active');
     expect(prisma.staffShift.create).toHaveBeenCalledWith({
-      data: { restaurantId: 'b-1', userId: 'u-s', status: 'active' },
+      data: { businessId: 'b-1', userId: 'u-s', status: 'active' },
     });
     expect(audit.create).toHaveBeenCalledWith(
       'b-1',
@@ -152,7 +152,7 @@ describe('clock out (BE-TEAM-12)', () => {
     const args = prisma.staffShift.updateMany.mock.calls[0][0];
     expect(args.where).toEqual({
       id: 'cs-1',
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       status: 'active',
     });
     expect(args.data).toMatchObject({
@@ -219,7 +219,7 @@ describe('current shift and the auto-closed notice', () => {
     expect(res.autoClosedNotice?.id).toBe('cs-old');
     const noticeWhere = prisma.staffShift.findFirst.mock.calls[1][0].where;
     expect(noticeWhere).toMatchObject({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       userId: 'u-s',
       autoClosed: true,
       editedAt: null,
@@ -244,11 +244,11 @@ describe('on duty and history (BE-TEAM-13, -14)', () => {
       shifts: [{ shiftId: 'cs-1', businessUserId: 'bu-s', name: 'Priya' }],
     });
     expect(prisma.staffShift.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       status: 'active',
     });
     expect(
-      prisma.businessUser.findMany.mock.calls[0][0].where.restaurantId,
+      prisma.businessUser.findMany.mock.calls[0][0].where.businessId,
     ).toBe('b-1');
   });
 
@@ -261,10 +261,10 @@ describe('on duty and history (BE-TEAM-13, -14)', () => {
     });
     expect(prisma.businessUser.findFirst.mock.calls[0][0].where).toEqual({
       id: 'bu-s',
-      restaurantId: 'b-1',
+      businessId: 'b-1',
     });
     expect(prisma.staffShift.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       userId: 'u-s',
       clockInAt: {
         gte: new Date('2026-10-05T18:30:00.000Z'),
@@ -426,7 +426,7 @@ describe('corrections (BE-TEAM-15)', () => {
     ).rejects.toThrow('not found');
     expect(prisma.staffShift.findFirst.mock.calls[0][0].where).toEqual({
       id: 'cs-x',
-      restaurantId: 'b-1',
+      businessId: 'b-1',
     });
   });
 });

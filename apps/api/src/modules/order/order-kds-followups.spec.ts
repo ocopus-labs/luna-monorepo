@@ -60,7 +60,7 @@ const completedOrder = (
   minutesAgo = 3,
 ) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'completed',
   paymentStatus: 'paid',
@@ -241,7 +241,7 @@ describe('BE-ORD-11 daily order number', () => {
 
   it('uses a timezone the caller already read, without reading the business', async () => {
     const { db } = setup({ orders: [] });
-    const findUnique = jest.spyOn(db.client.restaurant, 'findUnique');
+    const findUnique = jest.spyOn(db.client.business, 'findUnique');
     // r-2 is stored as UTC; the caller's Asia/Kolkata wins, and nothing is read.
     const known = await assignDailyNumber(
       db.client,
@@ -429,7 +429,7 @@ describe('BE-ORD-08 review: a recalled order only goes out by completing again',
     });
     db.tables.push({
       id: 't-5',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'occupied',
       currentSession: { orderId: 'o-new' },
     });

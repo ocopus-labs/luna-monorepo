@@ -70,7 +70,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
     createdAt: Date;
     total?: number;
     customerInfo?: object;
-    restaurantId?: string;
+    businessId?: string;
     customerId?: string;
     currency?: string;
     status?: string;
@@ -83,7 +83,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         invoiceNumber: `INV-${id}`,
         invoicedAt: opts.createdAt,
         status: opts.status ?? 'completed',
-        restaurantId: opts.restaurantId ?? bizId,
+        businessId: opts.businessId ?? bizId,
         orderType: 'delivery',
         customerId: opts.customerId,
         customerInfo: opts.customerInfo ?? {
@@ -128,7 +128,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       })),
     });
     for (const id of businesses) {
-      await prisma.restaurant.create({
+      await prisma.business.create({
         data: {
           id,
           name: `Retention ${run}`,
@@ -151,7 +151,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
     await deleteTestAuditRows(prisma, businesses);
     await prisma.consentRecord.deleteMany({ where: { userId: { in: users } } });
     await prisma.session.deleteMany({ where: { userId: { in: users } } });
-    await prisma.restaurant.deleteMany({ where: { id: { in: businesses } } });
+    await prisma.business.deleteMany({ where: { id: { in: businesses } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
     await prisma.$disconnect();
   });
@@ -221,7 +221,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         [91, 89].map((days) =>
           prisma.notificationLog.create({
             data: {
-              restaurantId: bizId,
+              businessId: bizId,
               type: 'email',
               channel: 'resend',
               recipient: 'someone@example.test',
@@ -248,7 +248,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         [91, 89].map((days) =>
           prisma.receiptDelivery.create({
             data: {
-              restaurantId: bizId,
+              businessId: bizId,
               orderId: o.id,
               channel: 'email',
               recipient: 'priya@example.test',
@@ -277,7 +277,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         const o = await order({ createdAt: ago((days + 1) * DAY) });
         return prisma.delivery.create({
           data: {
-            restaurantId: bizId,
+            businessId: bizId,
             orderId: o.id,
             status,
             customerAddress: '12 MG Road',
@@ -327,7 +327,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         [182, 178].map((days) =>
           prisma.reservation.create({
             data: {
-              restaurantId: bizId,
+              businessId: bizId,
               customerName: 'Priya Guest',
               customerPhone: '+919820000001',
               customerEmail: 'priya@example.test',
@@ -345,7 +345,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
         [181, 179].map((days) =>
           prisma.waitlistEntry.create({
             data: {
-              restaurantId: bizId,
+              businessId: bizId,
               customerName: 'Priya Guest',
               customerPhone: '+919820000001',
               partySize: 2,
@@ -416,7 +416,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       });
       const buyer = await prisma.customer.create({
         data: {
-          restaurantId: bizId,
+          businessId: bizId,
           name: 'Acme Traders',
           phone: '+919820099999',
           taxId: '29AAACA1234A1Z5',
@@ -435,7 +435,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       }) =>
         prisma.payment.create({
           data: {
-            restaurantId: bizId,
+            businessId: bizId,
             orderId: o.id,
             orderNumber: o.orderNumber,
             paymentNumber: `P-${uid()}`,
@@ -555,13 +555,13 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
 
   describe('inactive guests: off by default, 48 h notice when on', () => {
     async function guest(
-      restaurantId: string,
+      businessId: string,
       label: string,
       idleYears: number,
     ) {
       const c = await prisma.customer.create({
         data: {
-          restaurantId,
+          businessId,
           name: `Guest ${label}`,
           phone: `+9198200${String(++n).padStart(5, '0')}`,
           email: `${label}-${run}@example.test`,
@@ -587,7 +587,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       const active = await guest(optInBizId, 'active', 3);
       await order({
         createdAt: ago(100 * DAY),
-        restaurantId: optInBizId,
+        businessId: optInBizId,
         customerId: active.id,
       });
       const fresh = await guest(optInBizId, 'fresh', 1);
@@ -595,7 +595,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       sent.length = 0;
       await retention.run(NOW, { ...RUN, only: ['inactive-guests'] });
       expect(sent).toHaveLength(1);
-      const stamped = await prisma.restaurant.findUniqueOrThrow({
+      const stamped = await prisma.business.findUniqueOrThrow({
         where: { id: optInBizId },
       });
       expect(stamped.guestEraseNoticeAt).not.toBeNull();
@@ -640,13 +640,13 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       ).toBe('active');
       expect(
         (
-          await prisma.restaurant.findUniqueOrThrow({
+          await prisma.business.findUniqueOrThrow({
             where: { id: optInBizId },
           })
         ).guestEraseNoticeAt,
       ).toBeNull();
       const audit = await prisma.auditLog.findFirst({
-        where: { restaurantId: optInBizId, action: 'customer.retention_erase' },
+        where: { businessId: optInBizId, action: 'customer.retention_erase' },
       });
       expect(audit?.details).toMatchObject({ customers: 1, inactiveYears: 2 });
       expect(JSON.stringify(audit?.details)).not.toMatch(
@@ -660,26 +660,26 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       await prisma.businessUser.createMany({
         data: [
           {
-            restaurantId: bizId,
+            businessId: bizId,
             userId: leftOldId,
             role: 'staff',
             status: 'removed',
             removedAt: ago(31 * DAY),
           },
           {
-            restaurantId: bizId,
+            businessId: bizId,
             userId: leftNewId,
             role: 'staff',
             status: 'removed',
             removedAt: ago(29 * DAY),
           },
-          { restaurantId: bizId, userId: staffId, role: 'manager' },
+          { businessId: bizId, userId: staffId, role: 'manager' },
         ],
       });
       const rec = (userId: string) =>
         prisma.notificationRecipient.create({
           data: {
-            restaurantId: bizId,
+            businessId: bizId,
             userId,
             createdById: ownerId,
             channel: 'email',
@@ -726,7 +726,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       ];
       await prisma.agentConsent.create({
         data: {
-          restaurantId: bizId,
+          businessId: bizId,
           userId: erasedNewId,
           version: '1',
           providers: [],
@@ -754,7 +754,7 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       for (const ms of at) {
         await prisma.auditLog.create({
           data: {
-            restaurantId: bizId,
+            businessId: bizId,
             userId: staffId,
             action: 'order.create',
             resource: 'order',
@@ -765,26 +765,26 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       }
       await prisma.$queryRaw`SELECT "audit_chain_seal"(${bizId}, 1000)`;
       const before = await prisma.auditLog.count({
-        where: { restaurantId: bizId },
+        where: { businessId: bizId },
       });
 
       // A legal hold stops it.
-      await prisma.restaurant.update({
+      await prisma.business.update({
         where: { id: bizId },
         data: { legalHoldUntil: new Date(NOW.getTime() + DAY) },
       });
       await retention.run(NOW, { ...RUN, only: ['audit-logs'] });
       expect(
-        await prisma.auditLog.count({ where: { restaurantId: bizId } }),
+        await prisma.auditLog.count({ where: { businessId: bizId } }),
       ).toBe(before);
-      await prisma.restaurant.update({
+      await prisma.business.update({
         where: { id: bizId },
         data: { legalHoldUntil: null },
       });
 
       await retention.run(NOW, { ...RUN, only: ['audit-logs'] });
       const left = await prisma.auditLog.findMany({
-        where: { restaurantId: bizId },
+        where: { businessId: bizId },
         select: { createdAt: true },
       });
       const cut = ago(RETENTION.auditPurgeDays * DAY).getTime();

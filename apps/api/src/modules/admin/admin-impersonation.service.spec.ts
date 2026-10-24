@@ -79,7 +79,7 @@ function setup(
     },
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     franchiseUser: { findMany: jest.fn().mockResolvedValue([]) },
-    restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+    business: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
   };
   const betterAuth = {

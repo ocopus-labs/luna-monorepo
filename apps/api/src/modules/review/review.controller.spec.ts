@@ -133,7 +133,7 @@ describe('delivery ratings never reach a public payload', () => {
 describe('public dish reviews follow the owner (CX9)', () => {
   it('answers nothing while reviews or dish ratings are private', async () => {
     const reviews = {
-      getRestaurantIdBySlug: jest.fn().mockResolvedValue('r-1'),
+      getBusinessIdBySlug: jest.fn().mockResolvedValue('r-1'),
       dishReviewsPublic: jest.fn().mockResolvedValue(false),
       listItemReviews: jest.fn(),
     };

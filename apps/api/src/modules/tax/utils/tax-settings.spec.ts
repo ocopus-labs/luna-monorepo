@@ -111,16 +111,16 @@ function numberingTx(row: Record<string, unknown>) {
     counters,
     noteCounters,
     row,
-    restaurant: { findUnique: jest.fn(() => Promise.resolve(tx.row)) },
+    business: { findUnique: jest.fn(() => Promise.resolve(tx.row)) },
     invoiceCounter: {
       upsert: jest.fn(({ where }: any) => {
-        const key = where.restaurantId_financialYear.financialYear as string;
+        const key = where.businessId_financialYear.financialYear as string;
         const next = (counters.get(key) ?? 0) + 1;
         counters.set(key, next);
         return Promise.resolve({ lastNumber: next });
       }),
       findUnique: jest.fn(({ where }: any) => {
-        const n = counters.get(where.restaurantId_financialYear.financialYear);
+        const n = counters.get(where.businessId_financialYear.financialYear);
         return Promise.resolve(n === undefined ? null : { lastNumber: n });
       }),
     },
@@ -226,20 +226,20 @@ describe('TaxService reads and saves the resolved FY start', () => {
   const makeService = (row: Record<string, unknown>) => {
     const tx = {
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue(row),
         update: jest.fn().mockResolvedValue({}),
       },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
-      restaurant: { findUnique: jest.fn().mockResolvedValue(row) },
+      business: { findUnique: jest.fn().mockResolvedValue(row) },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
     };
     return { service: new TaxService(prisma as any), tx };
   };
-  const savedTax = (tx: { restaurant: { update: jest.Mock } }) =>
-    (tx.restaurant.update.mock.calls[0][0] as any).data.settings.tax;
+  const savedTax = (tx: { business: { update: jest.Mock } }) =>
+    (tx.business.update.mock.calls[0][0] as any).data.settings.tax;
 
   it('GET shows April for an Indian business that never chose', async () => {
     const { service } = makeService({ ...INDIA, settings: {} });

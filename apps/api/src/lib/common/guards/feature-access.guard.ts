@@ -54,11 +54,11 @@ export class FeatureAccessGuard implements CanActivate {
     const businessUser = request.businessUser;
 
     // If no business context (non-business route), skip
-    if (!businessUser?.restaurant) {
+    if (!businessUser?.business) {
       return true;
     }
 
-    const restaurant = businessUser.restaurant as BusinessAccessState;
+    const restaurant = businessUser.business as BusinessAccessState;
     const enabledFeatures: string[] = restaurant.enabledFeatures || [];
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
     // Pricing v3 §2.2: per-business grants (grandfather / comp / add-on).

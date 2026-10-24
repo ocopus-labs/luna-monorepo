@@ -111,7 +111,7 @@ export interface ValidatedApiKey {
   id: string;
   name: string;
   userId: string;
-  restaurantId: string;
+  businessId: string;
   /** The key's scopes, narrowed to what the business and minter allow *now*. */
   scopes: string[];
   /** The key's permissions ∩ the minter's current effective permissions. */
@@ -150,9 +150,9 @@ function grantableScopes(role: string): string[] {
 }
 
 /** Usable now: not revoked and not expired (BE-KEY-04). */
-function usableWhere(restaurantId: string, now: Date) {
+function usableWhere(businessId: string, now: Date) {
   return {
-    restaurantId,
+    businessId,
     isActive: true,
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
   };
@@ -249,20 +249,20 @@ export class ApiKeyService {
    * (AI-04). Cached briefly because validation runs on every MCP request;
    * `invalidateBusinessBilling` drops the entry on every plan change.
    */
-  private async hasApiPlan(restaurantId: string): Promise<boolean> {
-    const key = accessCacheKeys.planFeature(API_PLAN_FEATURE, restaurantId);
+  private async hasApiPlan(businessId: string): Promise<boolean> {
+    const key = accessCacheKeys.planFeature(API_PLAN_FEATURE, businessId);
     const cached = await this.cacheManager.get<boolean>(key);
     if (typeof cached === 'boolean') return cached;
     const allowed = await this.subscriptionService.checkBusinessFeatureAccess(
-      restaurantId,
+      businessId,
       API_PLAN_FEATURE,
     );
     await this.cacheManager.set(key, allowed, PLAN_CACHE_TTL_MS);
     return allowed;
   }
 
-  private async assertApiPlan(restaurantId: string): Promise<void> {
-    if (!(await this.hasApiPlan(restaurantId))) {
+  private async assertApiPlan(businessId: string): Promise<void> {
+    if (!(await this.hasApiPlan(businessId))) {
       throw new ForbiddenException({
         code: 'PLAN_FEATURE_REQUIRED',
         feature: API_PLAN_FEATURE,
@@ -279,12 +279,12 @@ export class ApiKeyService {
    */
   private async assertCanMint(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
     scopes: readonly string[],
     permissions: readonly string[],
   ): Promise<void> {
     this.assertKeyRole(actor.role);
-    await this.assertApiPlan(restaurantId);
+    await this.assertApiPlan(businessId);
 
     // Ceiling = the caller's *effective* permissions (role defaults minus
     // anything an owner revoked from them), not the role defaults (AI-03).
@@ -310,7 +310,7 @@ export class ApiKeyService {
 
   private auditRow(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
     action: string,
     key: {
       id: string;
@@ -323,7 +323,7 @@ export class ApiKeyService {
     extra: Record<string, unknown> = {},
   ) {
     return {
-      restaurantId,
+      businessId,
       userId: actor.userId,
       action,
       resource: API_KEY_AUDIT_RESOURCE,
@@ -344,10 +344,10 @@ export class ApiKeyService {
 
   async generate(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
     dto: CreateApiKeyDto,
   ): Promise<{ key: string; apiKey: Record<string, unknown> }> {
-    await this.assertCanMint(actor, restaurantId, dto.scopes, dto.permissions);
+    await this.assertCanMint(actor, businessId, dto.scopes, dto.permissions);
     const expiresAt = assertExpiry(new Date(dto.expiresAt));
     const { rawKey, displayPrefix } = mintRawKey();
     const keyHash = createHash('sha256').update(rawKey).digest('hex');
@@ -355,9 +355,9 @@ export class ApiKeyService {
     const apiKey = await this.prisma.$transaction(async (tx) => {
       // One mint at a time per business, so two parallel creates can't both
       // see 4 of 5 and land a sixth key.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`api_keys:${restaurantId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`api_keys:${businessId}`}))`;
       const usable = await tx.apiKey.count({
-        where: usableWhere(restaurantId, new Date()),
+        where: usableWhere(businessId, new Date()),
       });
       if (usable >= API_KEY_LIMIT) {
         throw new ConflictException({
@@ -372,7 +372,7 @@ export class ApiKeyService {
           keyPrefix: displayPrefix,
           keyHash,
           userId: actor.userId,
-          restaurantId,
+          businessId,
           scopes: dto.scopes,
           permissions: dto.permissions,
           expiresAt,
@@ -382,7 +382,7 @@ export class ApiKeyService {
       await tx.auditLog.create({
         data: this.auditRow(
           actor,
-          restaurantId,
+          businessId,
           API_KEY_AUDIT_ACTIONS.created,
           created,
         ),
@@ -390,7 +390,7 @@ export class ApiKeyService {
       return created;
     });
 
-    this.notifyOwners(actor, restaurantId, apiKey, 'created');
+    this.notifyOwners(actor, businessId, apiKey, 'created');
     return { key: rawKey, apiKey };
   }
 
@@ -434,7 +434,7 @@ export class ApiKeyService {
       id: string;
       name: string;
       userId: string;
-      restaurantId: string;
+      businessId: string;
       scopes: string[];
       permissions: string[];
       rateLimit: number;
@@ -464,12 +464,12 @@ export class ApiKeyService {
         this.cacheManager,
         this.prisma,
         apiKey.userId,
-        apiKey.restaurantId,
+        apiKey.businessId,
       ),
       loadBusinessAccessState(
         this.cacheManager,
         this.prisma,
-        apiKey.restaurantId,
+        apiKey.businessId,
       ),
     ]);
 
@@ -479,7 +479,7 @@ export class ApiKeyService {
     if (isBusinessBlocked(business.status)) {
       throw new ApiKeyRejectedException('business_status');
     }
-    if (!(await this.hasApiPlan(apiKey.restaurantId))) {
+    if (!(await this.hasApiPlan(apiKey.businessId))) {
       throw new ApiKeyRejectedException('plan');
     }
 
@@ -510,7 +510,7 @@ export class ApiKeyService {
       id: apiKey.id,
       name: apiKey.name,
       userId: apiKey.userId,
-      restaurantId: apiKey.restaurantId,
+      businessId: apiKey.businessId,
       scopes,
       permissions,
       role: membership.role,
@@ -548,11 +548,11 @@ export class ApiKeyService {
    */
   async catalogue(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
   ): Promise<ApiKeyCatalogue> {
     this.assertKeyRole(actor.role);
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { type: true },
     });
     return buildApiKeyCatalogue(business?.type ?? 'restaurant');
@@ -568,7 +568,7 @@ export class ApiKeyService {
    */
   async list(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ keys: ApiKeyListRow[]; limit: number; activeCount: number }> {
     this.assertKeyRole(actor.role);
     const now = new Date();
@@ -576,8 +576,8 @@ export class ApiKeyService {
     const [rows, activeCount, business, hasPlan] = await Promise.all([
       this.prisma.apiKey.findMany({
         where: ownerView
-          ? { restaurantId }
-          : { restaurantId, userId: actor.userId },
+          ? { businessId }
+          : { businessId, userId: actor.userId },
         select: {
           ...KEY_SELECT,
           user: { select: { id: true, name: true, email: true } },
@@ -585,9 +585,9 @@ export class ApiKeyService {
         },
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.apiKey.count({ where: usableWhere(restaurantId, now) }),
-      loadBusinessAccessState(this.cacheManager, this.prisma, restaurantId),
-      this.hasApiPlan(restaurantId),
+      this.prisma.apiKey.count({ where: usableWhere(businessId, now) }),
+      loadBusinessAccessState(this.cacheManager, this.prisma, businessId),
+      this.hasApiPlan(businessId),
     ]);
 
     const minters = [
@@ -600,7 +600,7 @@ export class ApiKeyService {
           this.cacheManager,
           this.prisma,
           userId,
-          restaurantId,
+          businessId,
         );
         standing.set(userId, !!m && API_KEY_ROLES.includes(m.role));
       }),
@@ -644,18 +644,18 @@ export class ApiKeyService {
 
   /**
    * Owners may revoke any key in the business; managers only their own. The
-   * lookup is scoped to `restaurantId`, so a key id from another business is a
+   * lookup is scoped to `businessId`, so a key id from another business is a
    * 404 whoever asks. Revoking a key that is already revoked is a no-op.
    */
   async revoke(
     keyId: string,
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
   ): Promise<void> {
     this.assertKeyRole(actor.role);
     const where = isOwnerRole(actor.role)
-      ? { id: keyId, restaurantId }
-      : { id: keyId, restaurantId, userId: actor.userId };
+      ? { id: keyId, businessId }
+      : { id: keyId, businessId, userId: actor.userId };
     const apiKey = await this.prisma.apiKey.findFirst({
       where,
       select: KEY_SELECT,
@@ -677,7 +677,7 @@ export class ApiKeyService {
       await tx.auditLog.create({
         data: this.auditRow(
           actor,
-          restaurantId,
+          businessId,
           API_KEY_AUDIT_ACTIONS.revoked,
           apiKey,
         ),
@@ -701,7 +701,7 @@ export class ApiKeyService {
   async rotate(
     keyId: string,
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ key: string; apiKey: Record<string, unknown> }> {
     this.assertKeyRole(actor.role);
     const now = new Date();
@@ -709,7 +709,7 @@ export class ApiKeyService {
       where: {
         id: keyId,
         userId: actor.userId,
-        ...usableWhere(restaurantId, now),
+        ...usableWhere(businessId, now),
       },
       select: KEY_SELECT,
     });
@@ -719,7 +719,7 @@ export class ApiKeyService {
     // carry forward a revoked grant, and a refused one leaves the key as is.
     await this.assertCanMint(
       actor,
-      restaurantId,
+      businessId,
       existing.scopes,
       existing.permissions,
     );
@@ -732,7 +732,7 @@ export class ApiKeyService {
       const { count } = await tx.apiKey.updateMany({
         where: {
           id: keyId,
-          restaurantId,
+          businessId,
           userId: actor.userId,
           isActive: true,
         },
@@ -750,7 +750,7 @@ export class ApiKeyService {
           keyPrefix: displayPrefix,
           keyHash,
           userId: actor.userId,
-          restaurantId,
+          businessId,
           scopes: existing.scopes,
           permissions: existing.permissions,
           rateLimit: existing.rateLimit,
@@ -761,7 +761,7 @@ export class ApiKeyService {
       await tx.auditLog.create({
         data: this.auditRow(
           actor,
-          restaurantId,
+          businessId,
           API_KEY_AUDIT_ACTIONS.rotated,
           created,
           {
@@ -774,7 +774,7 @@ export class ApiKeyService {
     });
 
     await this.sessions.closeForKey(keyId);
-    this.notifyOwners(actor, restaurantId, apiKey, 'rotated');
+    this.notifyOwners(actor, businessId, apiKey, 'rotated');
     return { key: rawKey, apiKey };
   }
 
@@ -787,7 +787,7 @@ export class ApiKeyService {
   async setExpiry(
     keyId: string,
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
     dto: UpdateApiKeyExpiryDto,
   ): Promise<ApiKeyListRow['expiresAt']> {
     this.assertKeyRole(actor.role);
@@ -796,7 +796,7 @@ export class ApiKeyService {
     const where = {
       id: keyId,
       ...(isOwnerRole(actor.role) ? {} : { userId: actor.userId }),
-      ...usableWhere(restaurantId, now),
+      ...usableWhere(businessId, now),
     };
     const existing = await this.prisma.apiKey.findFirst({
       where,
@@ -823,7 +823,7 @@ export class ApiKeyService {
       await tx.auditLog.create({
         data: this.auditRow(
           actor,
-          restaurantId,
+          businessId,
           API_KEY_AUDIT_ACTIONS.expirySet,
           { ...existing, expiresAt },
           {
@@ -843,13 +843,13 @@ export class ApiKeyService {
    */
   async activity(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ items: ApiKeyActivityRow[] }> {
     this.assertKeyRole(actor.role);
     let resourceIds: string[] | undefined;
     if (!isOwnerRole(actor.role)) {
       const own = await this.prisma.apiKey.findMany({
-        where: { restaurantId, userId: actor.userId },
+        where: { businessId, userId: actor.userId },
         select: { id: true },
       });
       resourceIds = own.map((k) => k.id);
@@ -857,7 +857,7 @@ export class ApiKeyService {
     }
     const rows = await this.prisma.auditLog.findMany({
       where: {
-        restaurantId,
+        businessId,
         resource: API_KEY_AUDIT_RESOURCE,
         ...(resourceIds ? { resourceId: { in: resourceIds } } : {}),
       },
@@ -901,7 +901,7 @@ export class ApiKeyService {
    */
   private notifyOwners(
     actor: ApiKeyActor,
-    restaurantId: string,
+    businessId: string,
     key: {
       name: string;
       keyPrefix: string;
@@ -914,8 +914,8 @@ export class ApiKeyService {
     const mail = this.mail;
     void (async () => {
       const [business, minter, owners] = await Promise.all([
-        this.prisma.restaurant.findUnique({
-          where: { id: restaurantId },
+        this.prisma.business.findUnique({
+          where: { id: businessId },
           select: { name: true, slug: true, type: true },
         }),
         this.prisma.user.findUnique({
@@ -924,7 +924,7 @@ export class ApiKeyService {
         }),
         this.prisma.businessUser.findMany({
           where: {
-            restaurantId,
+            businessId,
             role: USER_ROLES.RESTAURANT_OWNER,
             status: 'active',
           },

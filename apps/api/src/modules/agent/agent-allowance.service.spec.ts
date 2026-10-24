@@ -58,7 +58,7 @@ function setup(
   );
   const service = new AgentAllowanceService(db.prisma as never, mail as never);
   const reserve = (userId = 'u-1', sessionId = 's-1') =>
-    service.reserve({ restaurantId: RID, userId, sessionId });
+    service.reserve({ businessId: RID, userId, sessionId });
   return { db, mail, service, reserve };
 }
 
@@ -233,7 +233,7 @@ describe('AgentAllowanceService', () => {
       const t = setup();
       await seedUsed(t, 1000);
       await t.service.grant({
-        restaurantId: RID,
+        businessId: RID,
         source: 'comp',
         messages: 200,
         createdById: 'admin-1',
@@ -252,7 +252,7 @@ describe('AgentAllowanceService', () => {
     it('a grant on a period nobody used yet still records the plan grant', async () => {
       const t = setup();
       await t.service.grant({
-        restaurantId: RID,
+        businessId: RID,
         source: 'comp',
         messages: 50,
       });
@@ -268,7 +268,7 @@ describe('AgentAllowanceService', () => {
       t.db.periods[0].warned80At = new Date();
       t.db.periods[0].warned100At = new Date();
       await t.service.grant({
-        restaurantId: RID,
+        businessId: RID,
         source: 'comp',
         messages: 10,
       });
@@ -281,7 +281,7 @@ describe('AgentAllowanceService', () => {
     it('refuses a grant that is not a positive whole number', async () => {
       const t = setup();
       await expect(
-        t.service.grant({ restaurantId: RID, source: 'comp', messages: 0 }),
+        t.service.grant({ businessId: RID, source: 'comp', messages: 0 }),
       ).rejects.toBeInstanceOf(HttpException);
     });
 

@@ -56,17 +56,17 @@ export class GatewayAttemptService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  private changed(restaurantId: string, orderId: string): void {
+  private changed(businessId: string, orderId: string): void {
     emitOrderMoneyChanged(
       this.eventEmitter,
-      new OrderMoneyChangedEvent(restaurantId, orderId, 'gateway_attempt'),
+      new OrderMoneyChangedEvent(businessId, orderId, 'gateway_attempt'),
     );
   }
 
   /** Refuse to start another charge while an armed one guards the order. */
-  async assertCanStart(restaurantId: string, orderId: string): Promise<void> {
+  async assertCanStart(businessId: string, orderId: string): Promise<void> {
     const armed = await this.prisma.pendingGatewayAttempt.findFirst({
-      where: { restaurantId, orderId, state: 'armed' },
+      where: { businessId, orderId, state: 'armed' },
       select: { id: true },
     });
     if (armed) throw gatewayAttemptPending();
@@ -78,7 +78,7 @@ export class GatewayAttemptService {
    * one for another charge exists.
    */
   async start(
-    restaurantId: string,
+    businessId: string,
     input: {
       orderId: string;
       gateway: Gateway;
@@ -89,11 +89,11 @@ export class GatewayAttemptService {
     },
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      if (!(await lockOrderForPayment(tx, input.orderId, restaurantId))) {
+      if (!(await lockOrderForPayment(tx, input.orderId, businessId))) {
         throw new NotFoundException('Order not found');
       }
       const existing = await tx.pendingGatewayAttempt.findFirst({
-        where: { restaurantId, orderId: input.orderId },
+        where: { businessId, orderId: input.orderId },
       });
       if (existing?.state === 'armed') {
         // Never disarm: the same charge stays armed, another is refused.
@@ -114,12 +114,12 @@ export class GatewayAttemptService {
       };
       if (existing) {
         await tx.pendingGatewayAttempt.updateMany({
-          where: { id: existing.id, restaurantId },
+          where: { id: existing.id, businessId },
           data,
         });
       } else {
         await tx.pendingGatewayAttempt.create({
-          data: { ...data, restaurantId, orderId: input.orderId },
+          data: { ...data, businessId, orderId: input.orderId },
         });
       }
     });
@@ -133,20 +133,20 @@ export class GatewayAttemptService {
    * refund), even for a charge whose row was replaced by another device.
    */
   async arm(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     input: ArmGatewayAttemptDto,
     opts: { strict: boolean },
   ): Promise<GatewayAttemptDto | null> {
     const armed = await this.prisma.$transaction(async (tx) => {
-      if (!(await lockOrderForPayment(tx, orderId, restaurantId))) {
+      if (!(await lockOrderForPayment(tx, orderId, businessId))) {
         // Lenient (confirm/verify): settlement answers for a missing or
         // deleted order itself (PAYMENT_NOT_APPLIED keeps captured money).
         if (!opts.strict) return null;
         throw new NotFoundException('Order not found');
       }
       const existing = await tx.pendingGatewayAttempt.findFirst({
-        where: { restaurantId, orderId },
+        where: { businessId, orderId },
       });
       if (!existing) {
         if (opts.strict) {
@@ -166,7 +166,7 @@ export class GatewayAttemptService {
       }
       const now = new Date();
       await tx.pendingGatewayAttempt.updateMany({
-        where: { id: existing.id, restaurantId },
+        where: { id: existing.id, businessId },
         data: {
           state: 'armed',
           armedAt: existing.armedAt ?? now,
@@ -180,7 +180,7 @@ export class GatewayAttemptService {
       });
       return { ...existing, state: 'armed', armedAt: existing.armedAt ?? now };
     });
-    if (armed && armed.state === 'armed') this.changed(restaurantId, orderId);
+    if (armed && armed.state === 'armed') this.changed(businessId, orderId);
     return armed ? this.view(armed, null) : null;
   }
 
@@ -192,7 +192,7 @@ export class GatewayAttemptService {
    * clears a row armed with (or still waiting for) another.
    */
   async clearNotTaken(
-    restaurantId: string,
+    businessId: string,
     orderId: string | null,
     match: { stripeIntentId?: string; razorpayPaymentId?: string },
   ): Promise<void> {
@@ -203,31 +203,31 @@ export class GatewayAttemptService {
         : null;
     if (!where) return;
     const rows = await this.prisma.pendingGatewayAttempt.findMany({
-      where: { restaurantId, ...(orderId && { orderId }), ...where },
+      where: { businessId, ...(orderId && { orderId }), ...where },
       select: { id: true, orderId: true },
     });
     for (const row of rows) {
       await this.prisma.pendingGatewayAttempt.deleteMany({
-        where: { id: row.id, restaurantId, ...where },
+        where: { id: row.id, businessId, ...where },
       });
-      this.changed(restaurantId, row.orderId);
+      this.changed(businessId, row.orderId);
     }
   }
 
   /** The armed attempt guarding an order, for every device (ORD-FR-23). */
   async get(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
   ): Promise<{ attempt: GatewayAttemptDto | null }> {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: { id: true },
     });
     if (!order) throw new NotFoundException('Order not found');
     const row = await this.prisma.pendingGatewayAttempt.findFirst({
-      where: { restaurantId, orderId, state: 'armed' },
+      where: { businessId, orderId, state: 'armed' },
     });
-    return { attempt: row ? await this.viewWithName(restaurantId, row) : null };
+    return { attempt: row ? await this.viewWithName(businessId, row) : null };
   }
 
   /**
@@ -235,16 +235,16 @@ export class GatewayAttemptService {
    * same way confirm/verify would (idempotent on the gateway payment id).
    */
   async check(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     staffId: string,
   ): Promise<GatewayAttemptCheckResponseDto> {
     const row = await this.prisma.pendingGatewayAttempt.findFirst({
-      where: { restaurantId, orderId, state: 'armed' },
+      where: { businessId, orderId, state: 'armed' },
     });
     if (!row) {
       const order = await this.prisma.order.findFirst({
-        where: { id: orderId, restaurantId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
         select: { id: true },
       });
       if (!order) throw new NotFoundException('Order not found');
@@ -255,18 +255,18 @@ export class GatewayAttemptService {
       };
     }
     const gateway = row.gateway as Gateway;
-    const attempt = await this.viewWithName(restaurantId, row);
+    const attempt = await this.viewWithName(businessId, row);
     try {
       const settled =
         gateway === 'stripe'
-          ? await this.stripeSettlement.settle(restaurantId, {
+          ? await this.stripeSettlement.settle(businessId, {
               paymentIntentId: row.reference,
               expectedOrderId: orderId,
               source: 'confirm',
               processedBy: staffId,
             })
           : row.gatewayPaymentId
-            ? await this.razorpaySettlement.settle(restaurantId, {
+            ? await this.razorpaySettlement.settle(businessId, {
                 razorpayOrderId: row.reference,
                 razorpayPaymentId: row.gatewayPaymentId,
                 expectedOrderId: orderId,
@@ -283,11 +283,11 @@ export class GatewayAttemptService {
       }
       // A replay (already recorded by the webhook) settles nothing new, so
       // the settling transaction didn't run: clear it here.
-      await clearGatewayAttempts(this.prisma, restaurantId, orderId, [
+      await clearGatewayAttempts(this.prisma, businessId, orderId, [
         row.reference,
         ...(row.gatewayPaymentId ? [row.gatewayPaymentId] : []),
       ]);
-      this.changed(restaurantId, orderId);
+      this.changed(businessId, orderId);
       const extra = settled as {
         refundRequired?: boolean;
         excessAmount?: number;
@@ -306,7 +306,7 @@ export class GatewayAttemptService {
     } catch (error) {
       if (error instanceof GatewayChargeNotTakenException) {
         await this.clearNotTaken(
-          restaurantId,
+          businessId,
           orderId,
           gateway === 'stripe'
             ? { stripeIntentId: row.reference }
@@ -348,7 +348,7 @@ export class GatewayAttemptService {
    * the clear is audited on the order and in the audit log, with the reason.
    */
   async clear(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     staffId: string,
     reason: string,
@@ -357,22 +357,22 @@ export class GatewayAttemptService {
     const trimmed = reason.trim();
     if (!trimmed) throw new BadRequestException('A reason is required.');
     await this.prisma.$transaction(async (tx) => {
-      if (!(await lockOrderForPayment(tx, orderId, restaurantId))) {
+      if (!(await lockOrderForPayment(tx, orderId, businessId))) {
         throw new NotFoundException('Order not found');
       }
       const row = await tx.pendingGatewayAttempt.findFirst({
-        where: { restaurantId, orderId },
+        where: { businessId, orderId },
       });
       if (!row) {
         throw new NotFoundException('There is no payment guard on this order.');
       }
       const order = await tx.order.findFirst({
-        where: { id: orderId, restaurantId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
         select: { auditTrail: true, orderNumber: true },
       });
       if (!order) throw new NotFoundException('Order not found');
       await tx.pendingGatewayAttempt.deleteMany({
-        where: { id: row.id, restaurantId },
+        where: { id: row.id, businessId },
       });
       const details = {
         gateway: row.gateway,
@@ -393,12 +393,12 @@ export class GatewayAttemptService {
         },
       ];
       await tx.order.updateMany({
-        where: { id: orderId, restaurantId },
+        where: { id: orderId, businessId },
         data: { auditTrail: auditTrail as Prisma.InputJsonValue[] },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: staffId,
           action: 'payment.gateway_attempt_cleared',
           resource: 'order',
@@ -409,7 +409,7 @@ export class GatewayAttemptService {
         },
       });
     });
-    this.changed(restaurantId, orderId);
+    this.changed(businessId, orderId);
     return {
       cleared: true,
       message: 'Payment guard cleared. You can take payment again.',
@@ -417,14 +417,14 @@ export class GatewayAttemptService {
   }
 
   private async viewWithName(
-    restaurantId: string,
+    businessId: string,
     row: PendingGatewayAttempt,
   ): Promise<GatewayAttemptDto> {
     let name: string | null = null;
     if (row.startedBy) {
       // Only a member of this business is named.
       const member = await this.prisma.businessUser.findFirst({
-        where: { restaurantId, userId: row.startedBy },
+        where: { businessId, userId: row.startedBy },
         select: { user: { select: { name: true } } },
       });
       name = member?.user?.name ?? null;

@@ -142,7 +142,7 @@ describe('BE-ORD-09 revenue on stats and summary', () => {
 describe('GET …/orders/counts (perf PR 2)', () => {
   const withPos = (role?: string, features: string[] = ['pos']) => ({
     businessUser: role
-      ? { role, restaurant: { enabledFeatures: features } }
+      ? { role, business: { enabledFeatures: features } }
       : undefined,
   });
 

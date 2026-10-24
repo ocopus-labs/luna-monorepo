@@ -35,7 +35,7 @@ const codeOf = (err: any) => err?.getResponse?.()?.code;
 
 const order = (o: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   dailyNumber: 4,
   orderSource: 'customer_qr',
@@ -55,7 +55,7 @@ const order = (o: Record<string, unknown> = {}) => ({
 
 function setup(row: Record<string, unknown>) {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ id: 'r-1', status: 'active' })),
     },
     order: {

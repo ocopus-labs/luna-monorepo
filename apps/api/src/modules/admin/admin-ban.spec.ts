@@ -67,11 +67,11 @@ const makeService = (
     session: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
     pushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
     businessUser: {
-      findMany: jest.fn().mockResolvedValue([{ restaurantId: 'b-1' }]),
+      findMany: jest.fn().mockResolvedValue([{ businessId: 'b-1' }]),
       updateMany: jest.fn(),
     },
     franchiseUser: { findMany: jest.fn().mockResolvedValue([]) },
-    restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+    business: { findMany: jest.fn().mockResolvedValue([]) },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   // Interactive transactions run against the same mock (tx === prisma).
@@ -196,13 +196,13 @@ describe('ownership transfer resets permission lists (M2)', () => {
       banned: false,
     });
     const tx = {
-      restaurant: { update: jest.fn() },
+      business: { update: jest.fn() },
       businessUser: { upsert: jest.fn(), updateMany: jest.fn() },
       auditLog: { create: jest.fn() },
       platformAuditLog: { create: jest.fn() },
     };
     Object.assign(prisma, {
-      restaurant: {
+      business: {
         findUnique: jest
           .fn()
           .mockResolvedValue({ id: 'b-1', ownerId: 'u-old', slug: 'acme' }),
@@ -236,7 +236,7 @@ describe('ownership transfer resets permission lists (M2)', () => {
     expect(tx.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'admin.business.transfer_ownership',
-        restaurantId: 'b-1',
+        businessId: 'b-1',
       }),
     });
     // Billing follows the business after commit (§3.6).
@@ -249,7 +249,7 @@ describe('ownership transfer resets permission lists (M2)', () => {
   it('refuses a banned new owner', async () => {
     const { service, prisma } = makeService({ id: 'u-new', banned: true });
     Object.assign(prisma, {
-      restaurant: {
+      business: {
         findUnique: jest
           .fn()
           .mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),

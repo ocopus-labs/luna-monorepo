@@ -85,7 +85,7 @@ export class DeliveryZoneService {
   ) {
     const others = await this.prisma.deliveryZone.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         isActive: true,
         ...(exceptZoneId && { id: { not: exceptZoneId } }),
       },
@@ -108,7 +108,7 @@ export class DeliveryZoneService {
     await this.assertNoOverlap(businessId, ring);
     const zone = await this.prisma.deliveryZone.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         name: String(dto.name ?? '').trim(),
         polygon: ring as unknown as object,
         deliveryFee: moneyString(dto.deliveryFee ?? 0, 'deliveryFee'),
@@ -125,7 +125,7 @@ export class DeliveryZoneService {
 
   async updateZone(businessId: string, zoneId: string, dto: ZoneInput) {
     const zone = await this.prisma.deliveryZone.findFirst({
-      where: { id: zoneId, restaurantId: businessId },
+      where: { id: zoneId, businessId },
     });
 
     if (!zone) {
@@ -163,7 +163,7 @@ export class DeliveryZoneService {
 
   async getZones(businessId: string) {
     return this.prisma.deliveryZone.findMany({
-      where: { restaurantId: businessId, isActive: true },
+      where: { businessId, isActive: true },
       orderBy: { name: 'asc' },
     });
   }
@@ -172,7 +172,7 @@ export class DeliveryZoneService {
 
   async getBands(businessId: string) {
     const bands = await this.prisma.deliveryBand.findMany({
-      where: { restaurantId: businessId, isActive: true },
+      where: { businessId, isActive: true },
       orderBy: { maxKm: 'asc' },
     });
     return bands.map((b) => DeliveryZoneService.presentBand(b));
@@ -221,7 +221,7 @@ export class DeliveryZoneService {
       });
     }
     if (bands.length > 0) {
-      const business = await this.prisma.restaurant.findUnique({
+      const business = await this.prisma.business.findUnique({
         where: { id: businessId },
         select: { address: true },
       });
@@ -236,7 +236,7 @@ export class DeliveryZoneService {
 
     const saved = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.deliveryBand.findMany({
-        where: { restaurantId: businessId, isActive: true },
+        where: { businessId, isActive: true },
         select: { id: true },
       });
       const existingIds = new Set(existing.map((b) => b.id));
@@ -252,26 +252,26 @@ export class DeliveryZoneService {
         };
         if (b.id && existingIds.has(b.id)) {
           await tx.deliveryBand.updateMany({
-            where: { id: b.id, restaurantId: businessId },
+            where: { id: b.id, businessId },
             data,
           });
           keep.add(b.id);
         } else {
           await tx.deliveryBand.create({
-            data: { restaurantId: businessId, ...data },
+            data: { businessId, ...data },
           });
         }
       }
       const retired = [...existingIds].filter((id) => !keep.has(id));
       if (retired.length > 0) {
         await tx.deliveryBand.updateMany({
-          where: { restaurantId: businessId, id: { in: retired } },
+          where: { businessId, id: { in: retired } },
           data: { isActive: false },
         });
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actorId,
           action: 'delivery.bands_updated',
           resource: 'delivery_band',
@@ -286,7 +286,7 @@ export class DeliveryZoneService {
         },
       });
       return tx.deliveryBand.findMany({
-        where: { restaurantId: businessId, isActive: true },
+        where: { businessId, isActive: true },
         orderBy: { maxKm: 'asc' },
       });
     });
@@ -310,7 +310,7 @@ export class DeliveryZoneService {
     lng: number,
   ) {
     const zones = await this.prisma.deliveryZone.findMany({
-      where: { restaurantId: businessId, isActive: true },
+      where: { businessId, isActive: true },
     });
 
     return this.findZoneForPoint(zones, lat, lng);
@@ -323,7 +323,7 @@ export class DeliveryZoneService {
    */
   async calculateDeliveryFee(businessId: string, lat: number, lng: number) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { enabledFeatures: true, address: true },
     });

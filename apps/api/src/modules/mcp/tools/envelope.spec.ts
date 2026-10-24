@@ -67,8 +67,8 @@ describe('inferFormat', () => {
 
 describe('deriveColumns', () => {
   const rows = [
-    { id: 'a', restaurantId: 'r1', name: 'One', price: 10, tags: ['x'] },
-    { id: 'b', restaurantId: 'r1', name: 'Two', price: 20, tags: [] },
+    { id: 'a', businessId: 'r1', name: 'One', price: 10, tags: ['x'] },
+    { id: 'b', businessId: 'r1', name: 'Two', price: 20, tags: [] },
   ];
 
   it('puts preferred keys first, in the order given', () => {

@@ -44,7 +44,7 @@ export class OrderNotificationListener {
   private async storefrontSettings(businessId: string): Promise<unknown> {
     if (!this.prisma) return {};
     try {
-      const row = await this.prisma.restaurant.findUnique({
+      const row = await this.prisma.business.findUnique({
         where: { id: businessId },
         select: { settings: true },
       });
@@ -138,7 +138,7 @@ export class OrderNotificationListener {
     const { orderId, status } = job.refs;
     if (!this.prisma || !orderId || !status) return { skip: 'bad-job' };
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: job.restaurantId },
+      where: { id: orderId, businessId: job.restaurantId },
       select: {
         orderNumber: true,
         orderChannel: true,

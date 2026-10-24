@@ -49,7 +49,7 @@ const TERMS = {
 
 const seedOrder = (extra: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'paid',
   status: 'completed',
@@ -81,7 +81,7 @@ const seedOrder = (extra: Record<string, unknown> = {}) => ({
 
 const payment = () => ({
   id: 'p-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-1',
@@ -153,17 +153,17 @@ function setup(
   const redemptions = [
     {
       id: 'cr-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       couponId: 'cp-1',
       orderId: 'o-1',
       releasedAt: null as Date | null,
       releaseReason: null as string | null,
     },
   ];
-  const coupon = { id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 };
+  const coupon = { id: 'cp-1', businessId: 'r-1', redemptionCount: 1 };
   const couponWrites: Array<{ tx: number | null }> = [];
   const isLive = (where: any) => (r: any) =>
-    r.restaurantId === where.restaurantId &&
+    r.businessId === where.businessId &&
     (where.orderId === undefined || r.orderId === where.orderId) &&
     (where.id === undefined || r.id === where.id) &&
     r.releasedAt == null;
@@ -181,7 +181,7 @@ function setup(
     updateMany: ({ where, data }: any) => {
       const hit =
         where.id === coupon.id &&
-        where.restaurantId === coupon.restaurantId &&
+        where.businessId === coupon.businessId &&
         coupon.redemptionCount > (where.redemptionCount?.gt ?? -Infinity);
       if (hit) coupon.redemptionCount -= data.redemptionCount.decrement;
       couponWrites.push({ tx: txNow() });
@@ -414,7 +414,7 @@ describe('gateway refund: loyalty settles leniently (the money already went back
     expect(db.orders[0].paymentStatus).toBe('refunded');
     expect(db.auditLogs).toContainEqual(
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'loyalty.refund_settle_pending',
         resource: 'order',
         resourceId: 'o-1',

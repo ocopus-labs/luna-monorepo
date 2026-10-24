@@ -1020,7 +1020,7 @@ export class AdminController {
       userId,
       resource,
       action,
-      restaurantId: businessId,
+      businessId,
       startDate: optionalDate(startDate),
       endDate: optionalDate(endDate),
     };

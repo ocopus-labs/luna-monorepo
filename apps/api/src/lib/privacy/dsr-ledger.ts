@@ -30,7 +30,7 @@ type Db = Pick<Prisma.TransactionClient, 'dataSubjectRequest'>;
 export interface OpenDsrInput {
   subjectKind: DsrSubjectKind;
   subjectId?: string | null;
-  restaurantId?: string | null;
+  businessId?: string | null;
   kind: DsrKind;
   channel: DsrChannel;
   regime?: DsrRegime;
@@ -66,7 +66,7 @@ export async function openDsr(
       reference: dsrReference(receivedAt ?? now, id),
       subjectKind: input.subjectKind,
       subjectId: input.subjectId ?? null,
-      restaurantId: input.restaurantId ?? null,
+      businessId: input.businessId ?? null,
       kind: input.kind,
       channel: input.channel,
       regime,
@@ -106,7 +106,7 @@ export interface CloseDsrInput {
 }
 
 /**
- * Close an open request. `scope.restaurantId` (an owner closing their
+ * Close an open request. `scope.businessId` (an owner closing their
  * guest's request) must match the row; `null` scope is Luna's admin.
  * Returns null when nothing open matched.
  */
@@ -114,13 +114,13 @@ export async function closeDsr(
   db: Db,
   id: string,
   input: CloseDsrInput,
-  scope: { restaurantId: string } | null = null,
+  scope: { businessId: string } | null = null,
   now: Date = new Date(),
 ): Promise<DataSubjectRequest | null> {
   const where: Prisma.DataSubjectRequestWhereInput = {
     id,
     status: { in: [...DSR_OPEN_STATUSES] },
-    ...(scope ? { restaurantId: scope.restaurantId } : {}),
+    ...(scope ? { businessId: scope.businessId } : {}),
   };
   const res = await db.dataSubjectRequest.updateMany({
     where,
@@ -142,11 +142,11 @@ export async function closeDsr(
  */
 export async function loadOpenGuestDsr(
   db: Db,
-  restaurantId: string,
+  businessId: string,
   id: string,
 ): Promise<DataSubjectRequest> {
   const row = await db.dataSubjectRequest.findFirst({
-    where: { id, restaurantId, status: { in: [...DSR_OPEN_STATUSES] } },
+    where: { id, businessId, status: { in: [...DSR_OPEN_STATUSES] } },
   });
   if (!row) {
     throw new NotFoundException({

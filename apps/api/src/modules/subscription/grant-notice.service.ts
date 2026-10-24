@@ -57,7 +57,7 @@ export class GrantNoticeService {
         ],
       },
       select: {
-        restaurantId: true,
+        businessId: true,
         slug: true,
         source: true,
         createdAt: true,
@@ -72,7 +72,7 @@ export class GrantNoticeService {
     const groups = new Map<
       string,
       {
-        restaurantId: string;
+        businessId: string;
         source: string;
         expiresAt: Date;
         stage: GrantNoticeStage;
@@ -82,9 +82,9 @@ export class GrantNoticeService {
     for (const g of grants) {
       const stage = grantNoticeStage(g, now);
       if (!stage || !g.expiresAt) continue;
-      const key = grantNoticeKey(stage, g.source, g.restaurantId, g.expiresAt);
+      const key = grantNoticeKey(stage, g.source, g.businessId, g.expiresAt);
       const group = groups.get(key) ?? {
-        restaurantId: g.restaurantId,
+        businessId: g.businessId,
         source: g.source,
         expiresAt: g.expiresAt,
         stage,
@@ -112,7 +112,7 @@ export class GrantNoticeService {
   private async notifyGroup(
     key: string,
     group: {
-      restaurantId: string;
+      businessId: string;
       source: string;
       expiresAt: Date;
       stage: GrantNoticeStage;
@@ -120,8 +120,8 @@ export class GrantNoticeService {
     },
     now: Date,
   ): Promise<NoticeResult | 'skipped'> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: group.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: group.businessId },
       select: {
         id: true,
         name: true,

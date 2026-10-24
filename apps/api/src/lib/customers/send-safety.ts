@@ -261,10 +261,10 @@ export function recipientExclusion(input: {
  */
 export async function pauseCampaignsForFeatureOff(
   tx: { campaign: { updateMany: (args: any) => Promise<{ count: number }> } },
-  restaurantId: string,
+  businessId: string,
 ): Promise<number> {
   const r = await tx.campaign.updateMany({
-    where: { restaurantId, status: { in: ['scheduled', 'sending', 'paused'] } },
+    where: { businessId, status: { in: ['scheduled', 'sending', 'paused'] } },
     data: {
       status: 'paused',
       pausedReason: 'FEATURE_DISABLED',

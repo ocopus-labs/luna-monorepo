@@ -154,7 +154,7 @@ export function summariseCreditNotes(
  */
 export async function loadCreditNotes(
   prisma: { refund: Pick<Prisma.TransactionClient['refund'], 'findMany'> },
-  restaurantId: string,
+  businessId: string,
   range: {
     start: Date;
     end: Date;
@@ -166,15 +166,15 @@ export async function loadCreditNotes(
   const ecom = range.taxRegime === 'ecom_9_5';
   const refunds = await prisma.refund.findMany({
     where: {
-      restaurantId,
+      businessId,
       status: 'completed',
       refundedAt: { gte: range.start, lt: range.end },
       // Only invoiced orders get credit notes: a refunded deposit on an order
       // that was never fully paid (and so never invoiced) is not one.
       payment: {
-        restaurantId,
+        businessId,
         order: {
-          restaurantId,
+          businessId,
           deletedAt: null,
           ...(range.currency ? { currency: range.currency } : {}),
           taxRegime: ecom ? 'ecom_9_5' : { not: 'ecom_9_5' },

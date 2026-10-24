@@ -13,7 +13,7 @@ import type { ReservationService } from './reservation.service';
  */
 const stored = () => ({
   id: 'res-1',
-  restaurantId: 'biz-1',
+  businessId: 'biz-1',
   customerName: 'Priya',
   customerPhone: '+919876543210',
   customerEmail: 'priya@example.test',
