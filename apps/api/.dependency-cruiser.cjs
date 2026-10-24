@@ -198,3 +198,8 @@ module.exports = {
     },
   },
 };
+
+// The layer lists, for src/app-packs.spec.ts (BND-3: the boot packs must be
+// these pack layers). Non-enumerable so dependency-cruiser's config schema
+// never sees an extra key.
+Object.defineProperty(module.exports, 'LAYERS', { value: LAYERS, enumerable: false });

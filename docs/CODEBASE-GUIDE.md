@@ -83,6 +83,15 @@ hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
 - `boundaries:ratchet` rewrites the baseline but refuses while any violation is new, so it can
   only shrink. `--accept-new` overrides that for a deliberate exception (say so in the PR); CI
   still fails if the file grew overall.
+- **Each pack boots on its own (BND-3).** `AppModule.forPacks(packs)` is `AppModule` with only
+  core plus the listed packs (`restaurant`, `salon`, `retail`; lists in `apps/api/src/app-packs.ts`,
+  which `app-packs.spec.ts` checks against the `pack-*` layers). `AppModule` itself stays the
+  production boot with every pack. A new pack module goes in a layer **and** in `PACK_MODULES`.
+  `apps/api/test/pack-boot.e2e-spec.ts` (CI job `pack-boot`, pos_test only) boots `[]` and each
+  pack with Nest's testing module and hits `/health` and core routes: lint can't prove a pack
+  boots alone, this does. Pack modules still dragged in with their pack off (today McpModule and
+  CustomerOrderModule pull in six restaurant modules) are the `KNOWN_LEAKS` ratchet there; remove
+  a coupling, then shrink the table. `PACK_BOOT_STRICT=1` ignores it (CI's allowed-failure step).
 
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`
