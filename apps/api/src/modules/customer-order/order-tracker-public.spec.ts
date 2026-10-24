@@ -7,9 +7,6 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 jest.mock('src/modules/order/order.gateway', () => ({
   OrderGateway: class OrderGateway {},
 }));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
-}));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},
 }));

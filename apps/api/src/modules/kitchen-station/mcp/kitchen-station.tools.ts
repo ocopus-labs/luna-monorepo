@@ -1,6 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { KitchenStationService } from '../kitchen-station.service';
+
+/** The core MCP context plus the kitchen station service (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & {
+  kitchenStationService: KitchenStationService;
+};
 
 export function registerKitchenStationTools(
   server: McpServer,

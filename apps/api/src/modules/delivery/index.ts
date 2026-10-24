@@ -7,6 +7,7 @@ export {
   trackingExpiresAt,
 } from './delivery.service';
 export { DeliveryZoneService } from './delivery-zone.service';
+export { DeliveryGuestCheckout } from './delivery-guest-checkout';
 export {
   presentDeliveryBoard,
   presentDeliveryBoardItem,

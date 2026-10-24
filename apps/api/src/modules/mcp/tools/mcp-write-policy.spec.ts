@@ -13,6 +13,7 @@ import {
   isWritePermission,
 } from '@ocopus/domain';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
+import { allPackMcpTools } from '../../../../test/helpers/mcp-pack-tools';
 
 /**
  * BE-KEY-09 (AI-08): an MCP key has nobody approving each call, so a
@@ -52,6 +53,8 @@ function register(
     hasPermission: (p: string) => permissions.includes(p),
     canDestruct: () => scopes.includes('destructive'),
     audit: jest.fn(),
+    // BND-3b: the packs' tool groups, as the full-pack app provides them.
+    packTools: allPackMcpTools(),
   } as unknown as McpContext;
   registerAllTools(server, ctx);
   return tools;

@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { ReservationService } from '../reservation.service';
+
+/** The core MCP context plus the reservation service (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & { reservationService: ReservationService };
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   presentReservationContact,

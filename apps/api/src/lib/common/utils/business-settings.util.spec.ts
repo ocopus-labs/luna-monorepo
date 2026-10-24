@@ -2,7 +2,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
-import { QrService } from 'src/modules/qr/qr.service';
+import { UpiService } from 'src/modules/payment/upi/upi.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 import { readSettingsForUpdate } from './business-settings.util';
@@ -79,7 +79,7 @@ describe('Restaurant.settings writers merge under the row lock', () => {
       timezone: 'Asia/Kolkata',
       paymentMethods: ['cash'],
     });
-    const qr = new QrService(prisma as never);
+    const qr = new UpiService(prisma as never);
     const tax = new TaxService(prisma as never);
     const loyalty = new LoyaltyService(prisma as never);
 

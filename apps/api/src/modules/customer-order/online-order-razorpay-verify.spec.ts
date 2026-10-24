@@ -2,6 +2,19 @@
 // customer-auth, coupon, lib/common) that transitively load controllers and
 // the ESM-only better-auth dep. Stub them so the real service loads in
 // isolation — verifyOnlineRazorpayPayment only touches prisma + razorpay.
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -20,9 +33,6 @@ jest.mock('src/modules/tax/tax.service', () => ({
 jest.mock('src/modules/tax/utils/tax-calculator', () => ({
   calculateTaxForOrder: jest.fn(),
 }));
-jest.mock('src/modules/delivery/delivery-zone.service', () => ({
-  DeliveryZoneService: class DeliveryZoneService {},
-}));
 jest.mock('src/modules/payment-credentials', () => ({
   PaymentCredentialsService: class PaymentCredentialsService {},
 }));
@@ -30,6 +40,7 @@ jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
   StripeGateway: class StripeGateway {},
 }));
 jest.mock('src/modules/payment', () => ({
+  ...require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
   RazorpayService: class RazorpayService {},
 }));
 jest.mock('src/modules/customer-auth', () => ({

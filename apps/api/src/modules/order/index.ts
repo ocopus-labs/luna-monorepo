@@ -14,3 +14,5 @@ export {
   assertComboSellable,
   type PricingMenuItem,
 } from './order-line-pricing';
+export { OrderGateway } from './order.gateway';
+export { buildOrderReceipt } from './order-receipt';

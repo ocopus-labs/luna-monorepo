@@ -3,3 +3,4 @@ export { McpService } from './mcp.service';
 export { RateLimitedException, FixedWindowRateLimiter } from './rate-limiter';
 export { ApiKeyService } from './api-key.service';
 export { McpContextFactory, type McpContextInput } from './mcp-context.factory';
+export type { McpContext } from './interfaces';

@@ -1,16 +1,6 @@
-export interface UpiSettings {
-  enabled: boolean;
-  vpa: string;
-  merchantName: string;
-}
-
-export const DEFAULT_UPI_SETTINGS: UpiSettings = {
-  enabled: false,
-  vpa: '',
-  merchantName: '',
-};
-
-export interface QrCodeResult {
-  dataUrl: string;
-  upiString: string;
-}
+// BND-3b: UPI settings and the payment QR moved to commerce (payment).
+export {
+  DEFAULT_UPI_SETTINGS,
+  type QrCodeResult,
+  type UpiSettings,
+} from 'src/modules/payment';

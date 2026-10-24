@@ -1,8 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { UpiSettings } from 'src/modules/qr';
+import type { UpiSettings } from 'src/modules/payment';
 import { canReadTableQr } from '@ocopus/domain';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { QrService } from '../qr.service';
+import type { UpiService } from 'src/modules/payment';
+
+/** The core MCP context plus the QR service and commerce's UPI service (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & {
+  qrService: QrService;
+  upiService: UpiService;
+};
 
 export function registerQrTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('qr')) return;
@@ -13,7 +21,7 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
       'Get the UPI payment settings (enabled flag, VPA, merchant name) used to build payment QR codes',
       {},
       async () => {
-        const result = await ctx.qrService.getUpiSettings(ctx.businessId);
+        const result = await ctx.upiService.getUpiSettings(ctx.businessId);
         await ctx.audit('qr.upi_settings_read', 'qr', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -52,7 +60,7 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
           .describe('Optional transaction note shown in the payer app'),
       },
       async ({ amount, note }) => {
-        const result = await ctx.qrService.generatePaymentQr(
+        const result = await ctx.upiService.generatePaymentQr(
           ctx.businessId,
           amount,
           note,
@@ -114,7 +122,7 @@ export function registerQrTools(server: McpServer, ctx: McpContext) {
         if (vpa !== undefined) updates.vpa = vpa;
         if (merchantName !== undefined) updates.merchantName = merchantName;
 
-        const result = await ctx.qrService.updateUpiSettings(
+        const result = await ctx.upiService.updateUpiSettings(
           ctx.businessId,
           updates,
           ctx.userId,

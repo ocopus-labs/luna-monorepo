@@ -13,3 +13,4 @@ export * from './usage-tracking.service';
 export * from './feature-grant.service';
 export * from './interfaces';
 export * from './dto';
+export { DodoService } from './dodo';

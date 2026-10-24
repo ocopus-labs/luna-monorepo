@@ -1,6 +1,22 @@
 import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
+jest.mock('src/modules/payment', () =>
+  require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
+);
 jest.mock('src/lib/billing/order-quota', () => ({
   ...jest.requireActual('src/lib/billing/order-quota'),
   consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
@@ -19,9 +35,6 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 }));
 jest.mock('src/modules/order/order.gateway', () => ({
   OrderGateway: class OrderGateway {},
-}));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
 }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},

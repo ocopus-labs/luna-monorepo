@@ -23,6 +23,7 @@ import {
 } from 'src/lib/billing/guest-feature';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
+import { DeliveryGuestCheckout } from 'src/modules/delivery/delivery-guest-checkout';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -57,7 +58,10 @@ d('pricing v3 P4 gates on pos_test', () => {
       } as never,
       { isOrderPaymentConfigured: () => false } as never,
       { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
-      { getZones: jest.fn().mockResolvedValue([]) } as never,
+      // BND-3b: checkout's delivery port, as the delivery pack provides it.
+      new DeliveryGuestCheckout({
+        getZones: jest.fn().mockResolvedValue([]),
+      } as never),
       { getCredential: jest.fn().mockResolvedValue(null) } as never,
       none,
       none,

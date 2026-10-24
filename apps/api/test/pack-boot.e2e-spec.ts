@@ -7,9 +7,8 @@
 //
 // Zero boundary-lint violations don't prove a pack boots alone (packwerk's
 // lesson): Nest resolves the module graph at runtime, so this boot is the
-// proof. It also lists which pack modules the module graph still drags in
-// transitively when their pack is off (`KNOWN_LEAKS`): a ratchet, so a new
-// leak fails here, and removing one fails until the table is shrunk.
+// proof. It also checks that no pack module is dragged in transitively when
+// its pack is off (`KNOWN_LEAKS`, empty since BND-3b).
 //
 // Opt-in, and it refuses any database but pos_test (CI: the `pack-boot` job's
 // throwaway `pos_test` service database):
@@ -56,45 +55,27 @@ const BOOTS: { name: string; packs: PackName[] }[] = [
 
 /**
  * Pack modules still loaded when their pack is off, because a core module (or
- * another pack's) imports them, measured 2026-10-25 on origin/dev after ORD-2
- * (#289). Each is a coupling to invert behind a port/hook, as ORD-2 did for
- * order -> table/delivery. A ratchet: the test fails if a new module leaks,
- * and fails when one stops leaking until it is removed here.
+ * another pack's) imports them. A ratchet: the test fails if a module leaks
+ * that isn't listed here, and fails when a listed one stops leaking.
  *
- * What drags them in (Nest `imports`, see .dependency-cruiser-known-violations
- * `core-imports-pack`):
- * - `McpModule` (platform) imports Delivery, KitchenStation, Qr, Reservation,
- *   Table and Waitlist: `McpContextFactory` injects one service of each for
- *   the assistant's tools (204 tools reach them through `McpContext`).
- *   Fix: a pack-registered tool provider (multi-provider token), so each pack
- *   contributes its own tools and services.
- * - `CustomerOrderModule` (commerce) imports Qr (`QrService.getUpiSettings` /
- *   `generatePaymentQr`: the UPI part of QrService is commerce and belongs in
- *   payment) and Delivery (`DeliveryZoneService`, delivery-record,
- *   zone-charge, tracking rules for online checkout).
- * - `OnlineBookingModule` (salon pack) imports Reservation: online bookings
- *   are `Reservation` rows (`pack-salon-imports-other-pack` in the baseline).
+ * Empty since BND-3b. BND-3 (#296) measured six restaurant modules (Delivery,
+ * KitchenStation, Qr, Reservation, Table, Waitlist) leaking into `[]`,
+ * `['salon']` and `['retail']`; each coupling is now inverted behind a port
+ * the pack provides:
+ * - `McpModule`: each pack registers its assistant tools under
+ *   `MCP_TOOL_PROVIDERS` (src/lib/packs/mcp-tools.port.ts).
+ * - `CustomerOrderModule`: UPI settings and the payment QR moved to commerce
+ *   (`UpiModule` in payment); delivery goes through `GUEST_DELIVERY`
+ *   (src/lib/packs/guest-delivery.port.ts), refused without the pack.
+ * - `OnlineBookingModule`: the table status sync after a guest cancels goes
+ *   through `BOOKING_TABLE_SYNC` (src/lib/packs/booking-table-sync.port.ts).
  *
- * `PACK_BOOT_STRICT=1` ignores this table (CI's allowed-failure step), so the
- * job shows what still blocks a clean `[]` boot.
+ * Should a leak ever have to be accepted for a while, list it here per boot;
+ * `PACK_BOOT_STRICT=1` ignores this table.
  */
-const RESTAURANT_LEAKS = [
-  'DeliveryModule',
-  'KitchenStationModule',
-  'QrModule',
-  'ReservationModule',
-  'TableModule',
-  'WaitlistModule',
-];
+const ALLOWED_LEAKS: Record<string, string[]> = {};
 const KNOWN_LEAKS: Record<string, string[]> =
-  process.env.PACK_BOOT_STRICT === '1'
-    ? {}
-    : {
-        '[] (core only)': RESTAURANT_LEAKS,
-        "['restaurant']": [],
-        "['salon']": RESTAURANT_LEAKS,
-        "['retail']": RESTAURANT_LEAKS,
-      };
+  process.env.PACK_BOOT_STRICT === '1' ? {} : ALLOWED_LEAKS;
 const leaks = (name: string): string[] => KNOWN_LEAKS[name] ?? [];
 
 /** Every module class in the booted container. */

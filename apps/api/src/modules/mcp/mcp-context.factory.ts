@@ -1,10 +1,15 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
+import { findPackProviders } from 'src/lib/packs/pack-providers';
+import {
+  MCP_TOOL_PROVIDERS,
+  type McpToolProvider,
+} from 'src/lib/packs/mcp-tools.port';
 import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { OrderService } from 'src/modules/order';
 import { MenuService } from 'src/modules/menu';
-import { TableService } from 'src/modules/table';
 import {
   CountService,
   InventoryService,
@@ -24,10 +29,6 @@ import {
   SegmentService,
   CampaignService,
 } from 'src/modules/customer';
-import { ReservationService } from 'src/modules/reservation';
-import { WaitlistService } from 'src/modules/waitlist';
-import { DeliveryService, DeliveryZoneService } from 'src/modules/delivery';
-import { KitchenStationService } from 'src/modules/kitchen-station';
 import { LoyaltyService } from 'src/modules/loyalty';
 import { CouponService } from 'src/modules/coupon';
 import { CashDrawerService } from 'src/modules/cash-drawer';
@@ -44,7 +45,6 @@ import { ScheduleService } from 'src/modules/schedule';
 import { NotificationService } from 'src/modules/notification';
 import { AnnouncementService } from 'src/modules/announcement';
 import { ReviewService } from 'src/modules/review';
-import { QrService } from 'src/modules/qr';
 import { OnboardingService } from 'src/modules/onboarding';
 import { McpContext } from './interfaces';
 import { DESTRUCTIVE_SCOPE } from './scopes';
@@ -76,13 +76,13 @@ export interface McpContextInput {
  * Builds the context the 204 MCP tools execute against.
  *
  * This class exists to hold the fan-out. Every tool reaches its feature service
- * through `McpContext`, so something has to inject all 37 of them; before B2
+ * through `McpContext`, so something has to inject the core's feature services; before B2
  * that was `McpService`, which meant the assistant could not build a context
  * without going through the HTTP loopback and an operator API key. Pulling the
  * wiring out lets `AgentToolsService` build one directly.
  *
- * It does not *reduce* the fan-out — backend audit §4.4 stands, and this class
- * is now the single place that would have to change to fix it.
+ * The vertical packs' services are not here (BND-3b): each pack registers its
+ * own tools under `MCP_TOOL_PROVIDERS` and they arrive on `ctx.packTools`.
  */
 @Injectable()
 export class McpContextFactory {
@@ -92,7 +92,6 @@ export class McpContextFactory {
     private readonly prisma: PrismaService,
     private readonly orderService: OrderService,
     private readonly menuService: MenuService,
-    private readonly tableService: TableService,
     private readonly inventoryService: InventoryService,
     private readonly paymentService: PaymentService,
     private readonly analyticsService: AnalyticsService,
@@ -104,11 +103,6 @@ export class McpContextFactory {
     private readonly customerService: CustomerService,
     private readonly segmentService: SegmentService,
     private readonly campaignService: CampaignService,
-    private readonly reservationService: ReservationService,
-    private readonly waitlistService: WaitlistService,
-    private readonly deliveryService: DeliveryService,
-    private readonly deliveryZoneService: DeliveryZoneService,
-    private readonly kitchenStationService: KitchenStationService,
     private readonly loyaltyService: LoyaltyService,
     private readonly couponService: CouponService,
     private readonly cashDrawerService: CashDrawerService,
@@ -125,11 +119,26 @@ export class McpContextFactory {
     private readonly notificationService: NotificationService,
     private readonly announcementService: AnnouncementService,
     private readonly reviewService: ReviewService,
-    private readonly qrService: QrService,
     private readonly onboardingService: OnboardingService,
     @Optional() private readonly countService?: CountService,
     @Optional() private readonly varianceService?: VarianceService,
+    @Optional() private readonly discovery?: DiscoveryService,
   ) {}
+
+  /** Found once, after bootstrap: providers don't change while running. */
+  private packToolProviders: readonly McpToolProvider[] | null = null;
+
+  /**
+   * The loaded packs' tool providers (BND-3b, `MCP_TOOL_PROVIDERS`): the
+   * restaurant pack's tables, reservations, waitlist, delivery, kitchen and
+   * QR tools. None when no pack provides any.
+   */
+  private packTools(): readonly McpToolProvider[] {
+    this.packToolProviders ??= this.discovery
+      ? findPackProviders<McpToolProvider>(this.discovery, MCP_TOOL_PROVIDERS)
+      : [];
+    return this.packToolProviders;
+  }
 
   /**
    * Record that a state-changing tool is *about* to run, and refuse to let it
@@ -305,6 +314,7 @@ export class McpContextFactory {
       ...(input.role ? { role: input.role } : {}),
       readOnlyScopes: input.readOnlyScopes ?? [],
       source: input.source,
+      packTools: this.packTools(),
       ...(input.source === 'mcp'
         ? {
             toolAudit: {
@@ -366,7 +376,6 @@ export class McpContextFactory {
       // Injected services
       orderService: this.orderService,
       menuService: this.menuService,
-      tableService: this.tableService,
       inventoryService: this.inventoryService,
       paymentService: this.paymentService,
       analyticsService: this.analyticsService,
@@ -378,11 +387,6 @@ export class McpContextFactory {
       customerService: this.customerService,
       segmentService: this.segmentService,
       campaignService: this.campaignService,
-      reservationService: this.reservationService,
-      waitlistService: this.waitlistService,
-      deliveryService: this.deliveryService,
-      deliveryZoneService: this.deliveryZoneService,
-      kitchenStationService: this.kitchenStationService,
       loyaltyService: this.loyaltyService,
       couponService: this.couponService,
       cashDrawerService: this.cashDrawerService,
@@ -399,7 +403,6 @@ export class McpContextFactory {
       notificationService: this.notificationService,
       announcementService: this.announcementService,
       reviewService: this.reviewService,
-      qrService: this.qrService,
       onboardingService: this.onboardingService,
       countService: this.countService,
       varianceService: this.varianceService,

@@ -1,10 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpContext } from '../interfaces';
+import type {
+  McpRegister,
+  McpToolProvider,
+} from 'src/lib/packs/mcp-tools.port';
 import { scopeHasWriteAccess } from '@ocopus/domain';
 import { isMcpMoneyTool, isReadOnlyToolName } from '../destructive-tools';
 import { registerOrderTools } from './order.tools';
 import { registerMenuTools } from './menu.tools';
-import { registerTableTools } from './table.tools';
 import { registerInventoryTools } from './inventory.tools';
 import { registerPaymentTools } from './payment.tools';
 import { registerAnalyticsTools } from './analytics.tools';
@@ -12,10 +15,6 @@ import { registerTeamTools } from './team.tools';
 import { registerExpenseTools } from './expense.tools';
 import { registerSearchTools } from './search.tools';
 import { registerCustomerTools } from './customer.tools';
-import { registerReservationTools } from './reservation.tools';
-import { registerWaitlistTools } from './waitlist.tools';
-import { registerDeliveryTools } from './delivery.tools';
-import { registerKitchenStationTools } from './kitchen-station.tools';
 import { registerLoyaltyTools } from './loyalty.tools';
 import { registerCouponTools } from './coupon.tools';
 import { registerCampaignTools } from './campaign.tools';
@@ -31,7 +30,6 @@ import { registerNotificationTools } from './notification.tools';
 import { presentContactDeep } from 'src/lib/crypto';
 import { registerAnnouncementTools } from './announcement.tools';
 import { registerReviewTools } from './review.tools';
-import { registerQrTools } from './qr.tools';
 import { registerOnboardingTools } from './onboarding.tools';
 
 /**
@@ -45,10 +43,15 @@ import { registerOnboardingTools } from './onboarding.tools';
  * additionally gated on `ctx.canDestruct()`, which is true only when the key
  * was minted with the explicit `destructive` scope.
  */
-type ToolGroup = [
-  scope: string,
-  register: (s: McpServer, c: McpContext) => void,
-];
+type ToolGroup = [scope: string, register: McpRegister | typeof PACK];
+
+/**
+ * A slot a vertical pack fills (BND-3b): the pack registers the group under
+ * `MCP_TOOL_PROVIDERS` and it arrives on `ctx.packTools`. The slot only keeps
+ * the order the tools are offered in (what a model and an MCP client see)
+ * the same as when these groups lived here; with the pack off it is empty.
+ */
+const PACK = Symbol('pack tool group');
 
 /**
  * Every tool group with the one scope its register function gates on. The
@@ -59,7 +62,7 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
   // Core operations
   ['orders', registerOrderTools],
   ['menu', registerMenuTools],
-  ['tables', registerTableTools],
+  ['tables', PACK],
   ['inventory', registerInventoryTools],
   ['payments', registerPaymentTools],
   ['analytics', registerAnalyticsTools],
@@ -69,10 +72,10 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
 
   // Customer-facing operations
   ['customers', registerCustomerTools],
-  ['reservations', registerReservationTools],
-  ['waitlist', registerWaitlistTools],
-  ['delivery', registerDeliveryTools],
-  ['kitchen', registerKitchenStationTools],
+  ['reservations', PACK],
+  ['waitlist', PACK],
+  ['delivery', PACK],
+  ['kitchen', PACK],
 
   // Money & loyalty
   ['loyalty', registerLoyaltyTools],
@@ -93,9 +96,36 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
   ['notifications', registerNotificationTools],
   ['announcements', registerAnnouncementTools],
   ['reviews', registerReviewTools],
-  ['qr', registerQrTools],
+  ['qr', PACK],
   ['onboarding', registerOnboardingTools],
 ];
+
+/**
+ * The core groups with the packs' groups in their slots, then any pack group
+ * without a slot, in provider order.
+ */
+function toolGroups(
+  packs: readonly McpToolProvider[],
+): Array<[string, McpRegister]> {
+  const fromPacks = packs.flatMap((p) => p.toolGroups);
+  const out: Array<[string, McpRegister]> = [];
+  const placed = new Set<unknown>();
+  for (const [scope, register] of TOOL_GROUPS) {
+    if (register !== PACK) {
+      out.push([scope, register]);
+      continue;
+    }
+    for (const g of fromPacks) {
+      if (g.scope !== scope) continue;
+      out.push([g.scope, g.register]);
+      placed.add(g);
+    }
+  }
+  for (const g of fromPacks) {
+    if (!placed.has(g)) out.push([g.scope, g.register]);
+  }
+  return out;
+}
 
 /**
  * A tool result with every order/payment `customerInfo` presented as staff
@@ -276,7 +306,7 @@ function mcpWritePolicyView(
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   const readOnly = new Set(ctx.readOnlyScopes ?? []);
   const sealed = guestContactView(server);
-  for (const [scope, register] of TOOL_GROUPS) {
+  for (const [scope, register] of toolGroups(ctx.packTools ?? [])) {
     // Fails closed: anything that isn't the in-app assistant (which has its
     // own approval gate) gets the MCP write policy.
     const base =

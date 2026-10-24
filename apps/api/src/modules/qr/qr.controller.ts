@@ -11,6 +11,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
+import { UpiService } from 'src/modules/payment';
 import { QrService } from './qr.service';
 import { ApiOkResponse } from '@nestjs/swagger';
 import {
@@ -28,7 +29,11 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 @Controller('business/:businessId/qr')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class QrController {
-  constructor(private readonly qrService: QrService) {}
+  constructor(
+    private readonly qrService: QrService,
+    // BND-3b: UPI settings and the payment QR live in commerce (payment).
+    private readonly upiService: UpiService,
+  ) {}
 
   @Get('settings')
   @BusinessRoles(
@@ -39,7 +44,7 @@ export class QrController {
   )
   @ApiOkResponse({ type: UpiSettingsResponseDto })
   async getSettings(@Param('businessId') businessId: string) {
-    const settings = await this.qrService.getUpiSettings(businessId);
+    const settings = await this.upiService.getUpiSettings(businessId);
     return { settings };
   }
 
@@ -56,7 +61,7 @@ export class QrController {
     @Body() dto: UpdateUpiSettingsDto,
     @Session() session: UserSession,
   ) {
-    const settings = await this.qrService.updateUpiSettings(
+    const settings = await this.upiService.updateUpiSettings(
       businessId,
       dto,
       session.user.id,
@@ -76,7 +81,7 @@ export class QrController {
     @Param('businessId') businessId: string,
     @Body() dto: GeneratePaymentQrDto,
   ) {
-    const result = await this.qrService.generatePaymentQr(
+    const result = await this.upiService.generatePaymentQr(
       businessId,
       dto.amount,
       dto.transactionNote,

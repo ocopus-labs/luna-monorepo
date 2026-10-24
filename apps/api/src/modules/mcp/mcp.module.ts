@@ -1,20 +1,16 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from 'src/modules/prisma/prisma.module';
-import { OrderModule } from 'src/modules/order/order.module';
-import { MenuModule } from 'src/modules/menu/menu.module';
-import { TableModule } from 'src/modules/table/table.module';
-import { InventoryModule } from 'src/modules/inventory/inventory.module';
-import { PaymentModule } from 'src/modules/payment/payment.module';
-import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
-import { TeamModule } from 'src/modules/team/team.module';
-import { ExpenseModule } from 'src/modules/expense/expense.module';
+import { DiscoveryModule } from '@nestjs/core';
+import { PrismaModule } from 'src/modules/prisma';
+import { OrderModule } from 'src/modules/order';
+import { MenuModule } from 'src/modules/menu';
+import { InventoryModule } from 'src/modules/inventory';
+import { PaymentModule } from 'src/modules/payment';
+import { AnalyticsModule } from 'src/modules/analytics';
+import { TeamModule } from 'src/modules/team';
+import { ExpenseModule } from 'src/modules/expense';
 import { SearchModule } from 'src/modules/search';
-import { BusinessModule } from 'src/modules/business/business.module';
+import { BusinessModule } from 'src/modules/business';
 import { CustomerModule } from 'src/modules/customer';
-import { ReservationModule } from 'src/modules/reservation';
-import { WaitlistModule } from 'src/modules/waitlist';
-import { DeliveryModule } from 'src/modules/delivery';
-import { KitchenStationModule } from 'src/modules/kitchen-station';
 import { LoyaltyModule } from 'src/modules/loyalty';
 import { CouponModule } from 'src/modules/coupon';
 import { CashDrawerModule } from 'src/modules/cash-drawer';
@@ -29,7 +25,6 @@ import { StaffScheduleModule } from 'src/modules/schedule';
 import { NotificationModule } from 'src/modules/notification';
 import { AnnouncementModule } from 'src/modules/announcement';
 import { ReviewModule } from 'src/modules/review';
-import { QrModule } from 'src/modules/qr';
 import { OnboardingModule } from 'src/modules/onboarding';
 import { MailModule } from 'src/modules/mail';
 import { McpController } from './mcp.controller';
@@ -39,12 +34,18 @@ import { ApiKeyService } from './api-key.service';
 import { McpContextFactory } from './mcp-context.factory';
 import { McpSessionStore } from './mcp-session-store';
 
+/**
+ * The MCP server and the assistant's tool context. Core only (BND-3b): the
+ * vertical packs' tools (tables, reservations, waitlist, delivery, kitchen,
+ * QR) are registered by the packs under `MCP_TOOL_PROVIDERS` and found
+ * through `DiscoveryModule`, so this module imports no pack.
+ */
 @Module({
   imports: [
+    DiscoveryModule,
     PrismaModule,
     OrderModule,
     MenuModule,
-    TableModule,
     InventoryModule,
     PaymentModule,
     AnalyticsModule,
@@ -53,10 +54,6 @@ import { McpSessionStore } from './mcp-session-store';
     SearchModule,
     BusinessModule,
     CustomerModule,
-    ReservationModule,
-    WaitlistModule,
-    DeliveryModule,
-    KitchenStationModule,
     LoyaltyModule,
     CouponModule,
     CashDrawerModule,
@@ -70,7 +67,6 @@ import { McpSessionStore } from './mcp-session-store';
     NotificationModule,
     AnnouncementModule,
     ReviewModule,
-    QrModule,
     OnboardingModule,
     MailModule,
   ],

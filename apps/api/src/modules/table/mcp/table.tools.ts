@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { TableService } from '../table.service';
+
+/** The core MCP context plus the table pack's service (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & { tableService: TableService };
 import { toStaffTable } from '@ocopus/domain';
 
 export function registerTableTools(server: McpServer, ctx: McpContext) {
