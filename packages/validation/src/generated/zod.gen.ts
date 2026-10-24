@@ -5169,6 +5169,32 @@ export const zIncidentClockDto = z.object({
     statutory: z.boolean()
 });
 
+export const zInstantSaleTenderDto = z.object({
+    amount: z.number().gte(0.01).lte(999999.99),
+    approvalCode: z.string().optional(),
+    cardLast4: z.string().optional(),
+    cashReceived: z.number().gte(0).lte(999999.99).optional(),
+    method: z.enum([
+        'other',
+        'cash',
+        'razorpay',
+        'upi',
+        'card',
+        'aggregator',
+        'stripe',
+        'wallet',
+        'net_banking'
+    ]),
+    tipAmount: z.number().gte(0).lte(999999.99).optional(),
+    transactionReference: z.string().max(255).optional(),
+    upiReference: z.string().optional()
+});
+
+export const zInstantSaleSettleDto = z.object({
+    lateCash: z.boolean().optional(),
+    payments: z.array(zInstantSaleTenderDto)
+});
+
 export const zInstantWindowDto = z.object({
     end: z.iso.datetime(),
     from: z.string(),
@@ -6674,6 +6700,7 @@ export const zCreateOrderDto = z.object({
         'urgent'
     ]).optional(),
     serviceCharge: z.number().gte(0).optional(),
+    settle: zInstantSaleSettleDto.optional(),
     tableChoice: z.enum(['seat_booking', 'walk_in']).optional(),
     tableId: z.string().optional(),
     tableNumber: z.string().optional(),
@@ -7081,12 +7108,6 @@ export const zOrderDto = z.object({
     updatedAt: z.iso.datetime()
 });
 
-export const zCreateOrderResponseDto = z.object({
-    idempotentReplay: z.boolean().optional(),
-    message: z.string(),
-    order: zOrderDto
-});
-
 export const zOrderListResponseDto = z.object({
     orders: z.array(zOrderDto),
     total: z.number()
@@ -7456,6 +7477,21 @@ export const zCreateSplitPaymentResponseDto = z.object({
     ]),
     payments: z.array(zPaymentDto),
     remainingBalance: z.number()
+});
+
+export const zInstantSaleResultDto = z.object({
+    change: z.number().optional(),
+    drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
+    lateCash: zLateCashDto.optional(),
+    payments: z.array(zPaymentDto)
+});
+
+export const zCreateOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    message: z.string(),
+    order: zOrderDto,
+    sale: zInstantSaleResultDto.optional()
 });
 
 export const zPaymentListRowDto = z.object({

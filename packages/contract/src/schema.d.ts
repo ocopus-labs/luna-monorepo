@@ -15923,6 +15923,15 @@ export interface components {
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
             serviceCharge?: number;
             /**
+             * @description ORD-3: an instant sale. The order is created, its payments recorded (cash
+             *     into the open drawer), invoiced and completed in one transaction. Only
+             *     for `direct`-flow types (`counter`); the payments must cover the server's
+             *     total exactly (409 `INSTANT_SALE_TOTAL_MISMATCH` with the right figure).
+             *     A retry with the same `idempotencyKey` returns the same order, never a
+             *     second payment.
+             */
+            settle?: components["schemas"]["InstantSaleSettleDto"];
+            /**
              * @description QA P1-6: the dine-in table is reserved for a booking due now (within
              *     the hour, or late). The first request without this is refused with 409
              *     `TABLE_RESERVED_NOW` (details: the booking's name, time and party
@@ -15946,6 +15955,11 @@ export interface components {
             idempotentReplay?: boolean;
             message: string;
             order: components["schemas"]["OrderDto"];
+            /**
+             * @description ORD-3: present on the request that made an instant sale (not on a
+             *     replay, whose `order` is already paid and completed).
+             */
+            sale?: components["schemas"]["InstantSaleResultDto"];
         };
         CreatePairingCodeDto: {
             /**
@@ -18636,6 +18650,42 @@ export interface components {
         };
         IncompleteOnboardingListDto: {
             businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
+        };
+        InstantSaleResultDto: {
+            /** @description Cash change due back over the cash tenders. */
+            change?: number;
+            /** @description Cash tenders only (BE-FIN-24): false when the cash reached no drawer. */
+            drawerRecorded?: boolean;
+            /** @description Present when `drawerRecorded` is false and the business uses drawers. */
+            drawerWarning?: components["schemas"]["DrawerWarningDto"];
+            /** @description QA P0-3: a manager's `lateCash` landed in this closed drawer session. */
+            lateCash?: components["schemas"]["LateCashDto"];
+            /** @description One row per tender, in request order. */
+            payments: components["schemas"]["PaymentDto"][];
+        };
+        InstantSaleSettleDto: {
+            /**
+             * @description QA P0-3: MANAGER+ only. With no drawer open, the cash goes in as late
+             *     cash in the most recent session instead of a 409 `CASH_DRAWER_CLOSED`.
+             */
+            lateCash?: boolean;
+            payments: components["schemas"]["InstantSaleTenderDto"][];
+        };
+        InstantSaleTenderDto: {
+            amount: number;
+            /** @description OFF-06, offline sync only: the approval code on the terminal slip. */
+            approvalCode?: string;
+            /** @description OFF-06, offline sync only: a card's last 4 digits (never more card data). */
+            cardLast4?: string;
+            /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
+            cashReceived?: number;
+            /** @enum {string} */
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            /** @description QA P0-5: beside the bill, never in `amount`. */
+            tipAmount?: number;
+            transactionReference?: string;
+            /** @description OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4. */
+            upiReference?: string;
         };
         InstantWindowDto: {
             /**

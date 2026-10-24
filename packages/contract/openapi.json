@@ -12626,6 +12626,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "settle": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstantSaleSettleDto"
+              }
+            ],
+            "description": "ORD-3: an instant sale. The order is created, its payments recorded (cash\ninto the open drawer), invoiced and completed in one transaction. Only\nfor `direct`-flow types (`counter`); the payments must cover the server's\ntotal exactly (409 `INSTANT_SALE_TOTAL_MISMATCH` with the right figure).\nA retry with the same `idempotencyKey` returns the same order, never a\nsecond payment."
+          },
           "tableChoice": {
             "description": "QA P1-6: the dine-in table is reserved for a booking due now (within\nthe hour, or late). The first request without this is refused with 409\n`TABLE_RESERVED_NOW` (details: the booking's name, time and party\nsize); staff then choose: `seat_booking` seats that booking with this\norder, `walk_in` seats a walk-in and leaves the booking waiting. A\nbooking later today never asks: the walk-in sits and the table goes\nback to `reserved` when they leave.",
             "enum": [
@@ -12663,6 +12671,14 @@
           },
           "order": {
             "$ref": "#/components/schemas/OrderDto"
+          },
+          "sale": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstantSaleResultDto"
+              }
+            ],
+            "description": "ORD-3: present on the request that made an instant sale (not on a\nreplay, whose `order` is already paid and completed)."
           }
         },
         "required": [
@@ -21877,6 +21893,119 @@
         },
         "required": [
           "businesses"
+        ],
+        "type": "object"
+      },
+      "InstantSaleResultDto": {
+        "properties": {
+          "change": {
+            "description": "Cash change due back over the cash tenders.",
+            "type": "number"
+          },
+          "drawerRecorded": {
+            "description": "Cash tenders only (BE-FIN-24): false when the cash reached no drawer.",
+            "type": "boolean"
+          },
+          "drawerWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerWarningDto"
+              }
+            ],
+            "description": "Present when `drawerRecorded` is false and the business uses drawers."
+          },
+          "lateCash": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LateCashDto"
+              }
+            ],
+            "description": "QA P0-3: a manager's `lateCash` landed in this closed drawer session."
+          },
+          "payments": {
+            "description": "One row per tender, in request order.",
+            "items": {
+              "$ref": "#/components/schemas/PaymentDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "payments"
+        ],
+        "type": "object"
+      },
+      "InstantSaleSettleDto": {
+        "properties": {
+          "lateCash": {
+            "description": "QA P0-3: MANAGER+ only. With no drawer open, the cash goes in as late\ncash in the most recent session instead of a 409 `CASH_DRAWER_CLOSED`.",
+            "type": "boolean"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/InstantSaleTenderDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "payments"
+        ],
+        "type": "object"
+      },
+      "InstantSaleTenderDto": {
+        "properties": {
+          "amount": {
+            "maximum": 999999.99,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "approvalCode": {
+            "description": "OFF-06, offline sync only: the approval code on the terminal slip.",
+            "type": "string"
+          },
+          "cardLast4": {
+            "description": "OFF-06, offline sync only: a card's last 4 digits (never more card data).",
+            "type": "string"
+          },
+          "cashReceived": {
+            "description": "Cash handed over; the change is `cashReceived - amount - tipAmount`.",
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          },
+          "method": {
+            "enum": [
+              "other",
+              "cash",
+              "razorpay",
+              "upi",
+              "card",
+              "aggregator",
+              "stripe",
+              "wallet",
+              "net_banking"
+            ],
+            "type": "string"
+          },
+          "tipAmount": {
+            "description": "QA P0-5: beside the bill, never in `amount`.",
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          },
+          "transactionReference": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "upiReference": {
+            "description": "OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "amount"
         ],
         "type": "object"
       },
