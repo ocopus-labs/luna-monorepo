@@ -106,7 +106,7 @@ function options(v: unknown): PriceBookOption[] | undefined {
   return Array.isArray(v) ? list(v).map(option) : undefined;
 }
 
-/** The pricing projection of a menu blob (`menu_items.categories`). */
+/** The pricing projection of a menu (`MenuData`, e.g. the assembled catalog rows). */
 export function priceBookOf(menuData: unknown): PriceBook {
   const data = isObj(menuData) ? menuData : {};
   const items = list(data.items).map((i): PriceBookItem => {

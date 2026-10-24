@@ -26,7 +26,7 @@ function makePrismaMock() {
   return {
     business: { findUnique: jest.fn() },
     order: { findFirst: jest.fn() },
-    menuItem: { findFirst: jest.fn() },
+    catalogHead: { findFirst: jest.fn() },
     menuItemReview: {
       upsert: jest.fn(),
       findMany: jest.fn(),

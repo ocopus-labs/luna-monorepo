@@ -21,7 +21,7 @@ import {
   type ReviewHideReason,
 } from '@ocopus/domain';
 import { assertBusinessPubliclyUsable } from 'src/lib/common';
-import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+import { readCatalogItems } from 'src/modules/catalog';
 import { SubmitReviewDto } from './dto/review.dto';
 
 export interface RatingAggregate {
@@ -286,10 +286,8 @@ export class ReviewService {
     businessId: string,
   ): Promise<Record<string, string>> {
     // CAT-5: the live items' names from the catalog rows (items only, one
-    // statement); the compat copy with CATALOG_READS=json.
-    const menu = await readCatalogItems(this.prisma, businessId, {
-      source: catalogReadSource(),
-    });
+    // statement).
+    const menu = await readCatalogItems(this.prisma, businessId);
     const map: Record<string, string> = {};
     for (const i of menu.items || []) map[i.id] = i.name;
     return map;

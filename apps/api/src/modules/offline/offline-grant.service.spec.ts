@@ -152,7 +152,7 @@ function setup(
         return { count: before - pins.length };
       }),
     },
-    menuItem: { findFirst: jest.fn(async () => ({ revision: 9 })) },
+    catalogHead: { findFirst: jest.fn(async () => ({ revision: 9 })) },
     offlineGrant: { create: jest.fn(async ({ data }) => data) },
     auditLog: { create: jest.fn(async () => ({})) },
   };
@@ -360,9 +360,7 @@ describe('OfflineGrantService.issue', () => {
       NOW,
     );
     expect((await decode(service, res.grant)).deviceCode).toBe('E');
-    expect(prisma.device.findMany.mock.calls[0][0].where.businessId).toBe(
-      BIZ,
-    );
+    expect(prisma.device.findMany.mock.calls[0][0].where.businessId).toBe(BIZ);
     expect(prisma.device.updateMany).toHaveBeenCalledWith({
       where: { id: DEV, businessId: BIZ, seriesCode: null },
       data: { seriesCode: 'E' },

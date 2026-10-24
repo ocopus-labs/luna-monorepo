@@ -100,7 +100,7 @@ function setup(avg = '0.38') {
       createMany: jest.fn(async ({ data }: any) => written.lines.push(...data)),
     },
     auditLog: { create: jest.fn() },
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn().mockResolvedValue({ categories: menuBlob }),
     },
     business: {

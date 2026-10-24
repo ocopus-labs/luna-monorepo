@@ -79,7 +79,6 @@ export class FakeCatalogRepository {
           revision,
           menu,
           changes: 0,
-          healed: false,
         });
       }
       const ex = explodeMenu(draft, {
@@ -103,7 +102,6 @@ export class FakeCatalogRepository {
         revision: next,
         menu: after,
         changes: plan.changes,
-        healed: false,
       });
     } catch (e) {
       return Promise.reject(e as Error);

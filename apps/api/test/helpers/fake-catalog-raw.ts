@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
+import { explodeMenu } from 'src/modules/catalog/catalog-shape';
 
-/** The stored head row a unit spec keeps (what `menuItem.findFirst` returns). */
+/** The stored blob a unit spec keeps (what its `catalogHead.findFirst` mock returns). */
 interface StoredHead {
   categories?: unknown;
   revision?: number | null;
@@ -30,39 +31,54 @@ export function sqlText(q: unknown): string {
 export const isCatalogRead = (q: unknown): boolean =>
   /catalog_head AS \(/.test(sqlText(q));
 
+/** The fake catalog id the blob's rows are exploded into. */
+export const FAKE_CATALOG_ID = 'fake-catalog';
+
 /**
- * What the catalog read statement returns for a business whose rows are
- * stale: the head and the compat copy (so `readGuestMenu`,
- * `readPricingMenu`, `readCatalogItems` serve `menuResponseOf(copy)`,
- * exactly the pre-CAT-5 JSON read). No head → no row.
+ * What a catalog read statement returns for a spec's stored blob (CAT-7a:
+ * the rows are the only source, so the blob is exploded into rows, as a
+ * catalog write would store it): the head and every row of the blob, which
+ * `readGuestMenu`, `readPricingMenu`, `readCatalogItems` assemble and narrow
+ * themselves. No head → no row. (Kept under its pre-CAT-7a name.)
  */
 export function staleCatalogRow(head: StoredHead | null | undefined) {
   if (!head) return [];
+  const info = {
+    revision: Number(head.revision ?? 0),
+    menuVersion:
+      typeof head.menuVersion === 'number' ||
+      typeof head.menuVersion === 'string'
+        ? Number(head.menuVersion)
+        : 1,
+  };
+  const ex = explodeMenu(head.categories ?? {}, {
+    businessId: 'fake',
+    catalogId: FAKE_CATALOG_ID,
+    head: info,
+    now: '2026-01-01T00:00:00.000Z',
+  });
+  const rows: Partial<typeof ex.rows> = { ...ex.rows };
+  delete rows.head;
   return [
     {
       head: {
-        revision: Number(head.revision ?? 0),
-        menuVersion:
-          typeof head.menuVersion === 'number' ||
-          typeof head.menuVersion === 'string'
-            ? String(head.menuVersion)
-            : '1',
+        revision: info.revision,
+        menuVersion: String(info.menuVersion),
         lastPublished: null,
-        stale: true,
         stamp: null,
+        catalogId: FAKE_CATALOG_ID,
       },
-      json: head.categories ?? null,
-      rows: null,
-      overrides: null,
+      rows,
+      overrides: [],
     },
   ];
 }
 
 /**
  * For guest/customer unit specs (CAT-5) that keep the stored menu as a
- * `menuItem.findFirst` mock: wraps (or adds) the fake client's `$queryRaw`
- * so every catalog read statement answers from that mock as the real
- * reader answers for stale rows (the compat copy). Other raw statements go
+ * `catalogHead.findFirst` mock: wraps (or adds) the fake client's
+ * `$queryRaw` so every catalog read statement answers with that blob's
+ * rows (`staleCatalogRow`). Other raw statements go
  * to the spec's own `$queryRaw` (or resolve `[]`). The rows path itself is
  * covered by `catalog-reader.spec.ts` and the `catalog-reads` /
  * `catalog-guest-reads` e2e on pos_test. Returns the client.
@@ -72,7 +88,7 @@ export function withStaleCatalogReads<T extends object>(
   load?: Load,
 ): T {
   const c = client as Record<string, unknown> & {
-    menuItem?: { findFirst?: (...a: unknown[]) => unknown };
+    catalogHead?: { findFirst?: (...a: unknown[]) => unknown };
     $queryRaw?: (...a: unknown[]) => unknown;
   };
   const original = c.$queryRaw;
@@ -81,8 +97,8 @@ export function withStaleCatalogReads<T extends object>(
   const read: Load =
     load ??
     ((businessId) =>
-      c.menuItem?.findFirst
-        ? c.menuItem.findFirst({
+      c.catalogHead?.findFirst
+        ? c.catalogHead.findFirst({
             where: { businessId },
             orderBy: { createdAt: 'asc' },
             select: { categories: true },

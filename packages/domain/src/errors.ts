@@ -1474,13 +1474,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: "catalog",
     description:
-      "CAT-8b: franchise HQ asked to adopt an outlet's own item into a brand item, and something refuses it (nothing was written). `details.blockers` = [{ code, message, details? }], codes: `no_brand_catalog`, `currency_mismatch`, `catalog_rows_stale`, `local_item_not_found`, `local_item_in_combo`, `brand_item_out_of_scope`, `brand_item_archived`, `brand_item_hidden`, `already_adopted`, `recipe_conflict`, `option_recipe_unmapped` (`details.options`), `option_map_invalid`. `POST …/catalog/adopt/preview` returns the same list without writing.",
-  },
-  CATALOG_REPAIR_REQUIRED: {
-    httpStatus: 409,
-    area: "catalog",
-    description:
-      "CAT-3: the business's catalog rows could not be rebuilt from its stored menu (duplicate option ids or another blocked backfill gate), so catalog edits are refused until support repairs the menu. Reads still work.",
+      "CAT-8b: franchise HQ asked to adopt an outlet's own item into a brand item, and something refuses it (nothing was written). `details.blockers` = [{ code, message, details? }], codes: `no_brand_catalog`, `currency_mismatch`, `local_item_not_found`, `local_item_in_combo`, `brand_item_out_of_scope`, `brand_item_archived`, `brand_item_hidden`, `already_adopted`, `recipe_conflict`, `option_recipe_unmapped` (`details.options`), `option_map_invalid`. `POST …/catalog/adopt/preview` returns the same list without writing.",
   },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,

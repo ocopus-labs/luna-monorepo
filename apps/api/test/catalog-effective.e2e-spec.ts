@@ -309,7 +309,7 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
         menu.getItemById(biz, 'brand-burger'),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(
-        (await guestMenu(prisma, biz, {}, new MenuCache())).items.some((i) =>
+        (await guestMenu(prisma, biz, new MenuCache())).items.some((i) =>
           i.id.startsWith('brand-'),
         ),
       ).toBe(false);
@@ -402,7 +402,7 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     expect(() =>
       resolveCartItems(cartMenu, [{ ...line, basePrice: 200 }]),
     ).toThrow();
-    const publicMenu = await guestMenu(prisma, company, {}, new MenuCache());
+    const publicMenu = await guestMenu(prisma, company, new MenuCache());
     expect(publicMenu.items.find((i) => i.id === 'brand-burger')?.price).toBe(
       180,
     );

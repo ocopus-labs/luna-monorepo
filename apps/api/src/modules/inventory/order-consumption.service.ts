@@ -15,11 +15,7 @@ import {
   type StockSnapshot,
 } from 'src/lib/inventory';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
-import {
-  PRICING_COMBO_DEPTH,
-  catalogReadSource,
-  readPricingMenu,
-} from 'src/modules/catalog';
+import { PRICING_COMBO_DEPTH, readPricingMenu } from 'src/modules/catalog';
 import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import { loadCatalogRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
@@ -109,8 +105,7 @@ export class OrderConsumptionService {
    * The catalog items lines to pin need: `known` when it covers every line
    * (CAT-6, no statement), else the lines' pricing menu from the catalog
    * rows (their items and combo components, `PRICING_COMBO_DEPTH` deep:
-   * deeper than the walk below; one statement; the compat copy with stale
-   * rows or `CATALOG_READS=json`). Deleted (archived) and hidden items are
+   * deeper than the walk below; one statement). Deleted (archived) and hidden items are
    * absent either way, as they were from the copy.
    */
   private static async menuItemsFor(
@@ -128,7 +123,6 @@ export class OrderConsumptionService {
       businessId,
       lineItemIds,
       PRICING_COMBO_DEPTH,
-      { source: catalogReadSource() },
     );
     return new Map(
       (menu.items as unknown as ConsumptionMenuItem[]).map((mi) => [mi.id, mi]),

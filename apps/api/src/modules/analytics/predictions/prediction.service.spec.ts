@@ -94,7 +94,7 @@ function setup() {
         { inventoryItemId: 'milk', _sum: { qtyBase: D('-14000') } },
       ]),
     },
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn().mockResolvedValue({
         categories: {
           items: [

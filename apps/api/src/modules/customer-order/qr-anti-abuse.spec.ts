@@ -227,7 +227,7 @@ function world(
         async ({ where }: any) => blocks.find((b) => matches(b, where)) ?? null,
       ),
     },
-    menuItem: { findFirst: jest.fn(async () => ({ categories: MENU })) },
+    catalogHead: { findFirst: jest.fn(async () => ({ categories: MENU })) },
     customer: {
       findFirst: jest.fn(async () => ({ id: 'c-1' })),
       findUnique: jest.fn(async () => ({ id: 'c-1' })),

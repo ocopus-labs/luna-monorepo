@@ -1,4 +1,5 @@
 import { SearchService } from './search.service';
+import { staleCatalogRow } from '../../../test/helpers/fake-catalog-raw';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 /**
@@ -76,7 +77,7 @@ describe('SearchService expenses scope', () => {
 /**
  * CAT-5: menu search reads the live catalog items whose name matches (one
  * scoped statement, `ILIKE` with the text escaped), with category names.
- * Before CAT-5 it read the compat copy as a category array and never
+ * Before CAT-5 it read the JSON menu as a category array and never
  * matched.
  */
 /** The first statement a mocked `$queryRaw` got. */
@@ -93,21 +94,11 @@ describe('SearchService menu items (CAT-5)', () => {
     ],
   };
   const make = () => {
-    // Answering as stale rows (the compat copy), which every caller
-    // filters the same way as rows.
-    const $queryRaw = jest.fn().mockResolvedValue([
-      {
-        head: {
-          revision: 1,
-          menuVersion: '1',
-          lastPublished: null,
-          stale: true,
-        },
-        json: copy,
-        rows: null,
-        overrides: null,
-      },
-    ]);
+    // Answering with the blob's rows (the statement's narrowing is SQL,
+    // covered on pos_test; the service filters what it gets the same way).
+    const $queryRaw = jest
+      .fn()
+      .mockResolvedValue(staleCatalogRow({ categories: copy, revision: 1 }));
     return { $queryRaw, service: new SearchService({ $queryRaw } as never) };
   };
 

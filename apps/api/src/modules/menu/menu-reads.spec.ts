@@ -11,14 +11,13 @@ jest.mock('../inventory/inventory.service', () => ({
 }));
 jest.mock('uuid', () => ({ v4: () => 'uuid-1' }));
 
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { MenuService } from './menu.service';
 
 /**
- * CAT-4: MenuService reads come from `CatalogReader` (rows) unless the kill
- * switch `CATALOG_READS=json` is set, which restores the pre-CAT-4 read of
- * the compat copy. The reader's SQL is covered by `catalog-reader.spec.ts`
- * and `test/catalog-reads.e2e-spec.ts`.
+ * CAT-4 / CAT-7a: MenuService reads come from `CatalogReader` (rows), the
+ * only source (no kill switch, no JSON copy). The reader's SQL is covered by
+ * `catalog-reader.spec.ts` and `test/catalog-reads.e2e-spec.ts`.
  */
 
 const JSON_MENU = {
@@ -43,7 +42,7 @@ const ROWS_MENU = {
 
 function setup() {
   const prisma = {
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn().mockResolvedValue({
         categories: JSON_MENU,
         menuVersion: 1,
@@ -76,14 +75,8 @@ function setup() {
 }
 
 describe('MenuService reads (CAT-4)', () => {
-  const saved = process.env.CATALOG_READS;
-  afterEach(() => {
-    if (saved === undefined) delete process.env.CATALOG_READS;
-    else process.env.CATALOG_READS = saved;
-  });
-
-  it('reads from the rows by default', async () => {
-    delete process.env.CATALOG_READS;
+  it('reads from the rows, whatever CATALOG_READS says (the kill switch is gone)', async () => {
+    process.env.CATALOG_READS = 'json';
     const { service, prisma, reader } = setup();
     expect((await service.getMenu('b-1')).items[0].name).toBe('Rows item');
     await service.getPricingMenu('b-1', ['i-1']);
@@ -109,32 +102,9 @@ describe('MenuService reads (CAT-4)', () => {
       offset: 5,
     });
     expect(page).toMatchObject({ total: 9, page: 2, hasMore: true });
-    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
-  });
-
-  it('a page whose rows are stale falls back to the compat-copy query', async () => {
-    const { service, prisma, reader } = setup();
-    reader.itemsPage.mockResolvedValue(null);
-    await service.getItems('b-1', undefined, {});
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-  });
-
-  it('CATALOG_READS=json reads the compat copy, as before CAT-4', async () => {
-    process.env.CATALOG_READS = 'json';
-    const { service, reader } = setup();
-    expect((await service.getMenu('b-1')).items[0].name).toBe('Json item');
-    const priced = await service.getPricingMenu('b-1', ['i-1']);
-    expect(priced.categories[0].id).toBe('c-json');
-    expect((await service.getItemBySku('b-1', 's1')).name).toBe('Json item');
-    expect((await service.getItemByBarcode('b-1', 'b1')).name).toBe(
-      'Json item',
-    );
-    await expect(service.getItemBySku('b-1', 'nope')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    expect((await service.getCategories('b-1'))[0].id).toBe('c-json');
-    for (const fn of Object.values(reader)) expect(fn).not.toHaveBeenCalled();
+    delete process.env.CATALOG_READS;
   });
 
   it('getItemsByIds keeps only the named items', async () => {

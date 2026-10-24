@@ -20,6 +20,7 @@ import { AppointmentService } from 'src/modules/appointment/appointment.service'
 import { recordMenuRevision } from 'src/lib/sync/price-book';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -130,13 +131,8 @@ d('FND-0a golden salon flow on pos_test', () => {
     await prisma.resource.create({
       data: { id: chairId, businessId, name: 'Chair 1' },
     });
-    const menu = await prisma.menuItem.create({
-      data: {
-        businessId,
-        categories: SALON_MENU,
-        revision: 1,
-      },
-    });
+    // CAT-7a: the catalog is rows only.
+    const menu = await seedCatalogFromBlob(prisma, businessId, SALON_MENU);
     await recordMenuRevision(prisma, businessId, menu.revision, SALON_MENU);
   });
 
@@ -324,8 +320,6 @@ d('FND-0a golden salon flow on pos_test', () => {
     await expect(
       appointments.checkout(businessId, ownerId, 'Owner', booked.id),
     ).rejects.toThrow(/already been checked out/);
-    expect(
-      await prisma.order.count({ where: { businessId } }),
-    ).toBe(1);
+    expect(await prisma.order.count({ where: { businessId } })).toBe(1);
   });
 });

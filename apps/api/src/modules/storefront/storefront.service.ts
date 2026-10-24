@@ -53,7 +53,7 @@ import {
   type UploadedImageFile,
 } from 'src/modules/media';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+import { readCatalogItems } from 'src/modules/catalog';
 import type {
   StorefrontSettingsResponseDto,
   UpdateStorefrontSettingsDto,
@@ -617,10 +617,9 @@ export class StorefrontService {
     itemIds: readonly string[],
   ): Promise<void> {
     // CAT-5: the named live items of this business's catalog (one
-    // statement; the compat copy with CATALOG_READS=json).
+    // statement).
     const menu = await readCatalogItems(this.prisma, businessId, {
       ids: itemIds,
-      source: catalogReadSource(),
     });
     const known = new Set(
       (Array.isArray(menu.items) ? menu.items : [])

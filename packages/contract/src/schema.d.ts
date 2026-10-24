@@ -13325,7 +13325,7 @@ export interface components {
         };
         AdoptBlockerDto: {
             /** @enum {string} */
-            code: "no_brand_catalog" | "currency_mismatch" | "catalog_rows_stale" | "local_item_not_found" | "local_item_in_combo" | "brand_item_out_of_scope" | "brand_item_archived" | "brand_item_hidden" | "already_adopted" | "recipe_conflict" | "option_recipe_unmapped" | "option_map_invalid";
+            code: "no_brand_catalog" | "currency_mismatch" | "local_item_not_found" | "local_item_in_combo" | "brand_item_out_of_scope" | "brand_item_archived" | "brand_item_hidden" | "already_adopted" | "recipe_conflict" | "option_recipe_unmapped" | "option_map_invalid";
             details?: {
                 [key: string]: unknown;
             };

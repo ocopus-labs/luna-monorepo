@@ -271,7 +271,6 @@ export class BrandCatalogRepository {
       revision: 0,
       menu: current,
       changes: 0,
-      healed: false,
       members: [],
     });
     if (result === NO_CATALOG_CHANGE) {
@@ -353,7 +352,6 @@ export class BrandCatalogRepository {
       revision: 0,
       menu,
       changes: plan.changes,
-      healed: false,
       members,
     };
   }

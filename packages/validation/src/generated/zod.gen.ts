@@ -924,7 +924,6 @@ export const zAdoptBlockerDto = z.object({
     code: z.enum([
         'no_brand_catalog',
         'currency_mismatch',
-        'catalog_rows_stale',
         'local_item_not_found',
         'local_item_in_combo',
         'brand_item_out_of_scope',

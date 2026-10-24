@@ -12,9 +12,9 @@ import {
   menuResponseOf,
   readCatalogItems,
   readGuestMenu,
+  readMenu,
   readPricingMenu,
   stableStringify,
-  PRICING_COMBO_DEPTH,
   type RawDb,
   type ValueDiff,
 } from 'src/modules/catalog';
@@ -27,16 +27,17 @@ import {
 import { publicMenuCategories, qrMenuCategories } from './public-menu';
 
 /**
- * CAT-5 parity (foundations plan §3.8): what guests and the CAT-5 lookups
- * read from the catalog rows equals what they read from the JSON compat
- * copy, per business:
+ * CAT-5 parity (foundations plan §3.8), rows only since CAT-7a: what guests
+ * and the CAT-5 lookups read through their narrowed statements equals what
+ * the staff full menu (`readMenu`, the same rows) gives under the same
+ * projection, per business:
  *
  * - the online / browse menu, the QR table menu and every dish page,
  *   through the guest projection, under the CAT-2 rule (every value exact,
  *   entity arrays matched by id); array order differences are reported as
  *   `orderDrift` (guest pages show the order they get);
  * - guest cart pricing (`resolveCartItems`, what the quote and checkout
- *   charge) over the cart's pricing menu from rows vs the whole copy, for
+ *   charge) over the cart's pricing menu vs the full menu, for
  *   carts covering every item, option and attached group;
  * - the item lookups (search, review names, ticket translations, the
  *   featured-dish check): live items' id, name, category and translations.
@@ -57,10 +58,8 @@ export interface GuestParity {
   lookups: ValueDiff[];
   /**
    * Informational, as the CAT-2 normaliser's raw order drift: projections
-   * equal as sets (entities matched by id) but in another array order.
-   * Rows order options by `sortOrder` then id, so a copy never rewritten
-   * since CAT-3 whose options carry no `sortOrder` lists them differently;
-   * the next catalog write rewrites the copy in the rows' order.
+   * equal as sets (entities matched by id) but in another array order
+   * (both sides are the rows, so this is expected to stay 0).
    */
   orderDrift: { online: boolean; qr: boolean; dishes: number };
 }
@@ -177,8 +176,9 @@ export async function guestParityOne(
   db: RawDb,
   businessId: string,
 ): Promise<GuestParity> {
-  const json = (await readGuestMenu(db, businessId, { source: 'json' })).menu;
-  const rows = (await readGuestMenu(db, businessId, { source: 'rows' })).menu;
+  // `json` = the staff full menu (the reference); `rows` = the guest read.
+  const json = await readMenu(db, businessId);
+  const rows = (await readGuestMenu(db, businessId)).menu ?? json;
 
   const exact = (a: unknown, b: unknown) =>
     stableStringify(wire(a)) === stableStringify(wire(b));
@@ -198,19 +198,15 @@ export async function guestParityOne(
   for (const item of json.items ?? []) {
     if (typeof item?.id !== 'string') continue;
     dishes.checked++;
-    const one = (
-      await readGuestMenu(db, businessId, { itemId: item.id, source: 'rows' })
-    ).menu;
+    const one = (await readGuestMenu(db, businessId, { itemId: item.id })).menu;
     const l = publicMenuCategories(json, { onlyItemId: item.id });
     const r = publicMenuCategories(one, { onlyItemId: item.id });
     if (diffValues(wire(l), wire(r)).length) dishes.mismatched.push(item.id);
     else if (!exact(l, r)) orderDrift.dishes++;
   }
 
-  // Guest carts: the old read (the whole copy) vs the cart's pricing menu.
-  const full = (await readPricingMenu(db, businessId, [], PRICING_COMBO_DEPTH, {
-    source: 'json',
-  })) as unknown as CustomerMenuJson;
+  // Guest carts: the full menu vs the cart's pricing menu.
+  const full = json as unknown as CustomerMenuJson;
   const carts = cartsFor(full);
   const subsets = new Map<string, CustomerMenuJson>();
   for (const lines of carts) {
@@ -234,18 +230,8 @@ export async function guestParityOne(
   );
 
   const lookups = diffValues(
-    lookupView(
-      await readCatalogItems(db, businessId, {
-        categories: true,
-        source: 'json',
-      }),
-    ),
-    lookupView(
-      await readCatalogItems(db, businessId, {
-        categories: true,
-        source: 'rows',
-      }),
-    ),
+    lookupView(json),
+    lookupView(await readCatalogItems(db, businessId, { categories: true })),
   );
 
   return {

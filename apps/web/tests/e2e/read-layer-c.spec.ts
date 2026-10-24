@@ -110,27 +110,25 @@ test.beforeAll(async () => {
   await setFeature(host, 'kds', true);
   // Photos on our (test) cloud for three items and the logo.
   await db(async (c) => {
-    const { rows } = await c.query<{ id: string; categories: { items: Record<string, unknown>[] } }>(
-      'select id, categories from menu_items where business_id = $1 order by created_at asc limit 1',
-      [host.business.id],
-    );
-    const row = rows[0]!;
     const photos: Record<string, string> = {
       [menu.paneer]: ORIGINAL('rlc-paneer'),
       [menu.dosa]: ORIGINAL('rlc-dosa'),
       [menu.chai]: ORIGINAL('rlc-chai'),
     };
-    row.categories.items = row.categories.items.map((i) =>
-      photos[i.id as string] ? { ...i, image: photos[i.id as string] } : i,
+    // CAT-7a: the catalog rows are the only source, so the photos go on the
+    // item rows. The head keeps its revision; touching `updated_at` moves its
+    // stamp, so no server menu cache serves the old menu.
+    for (const [itemId, image] of Object.entries(photos)) {
+      await c.query(
+        `update catalog_items set image = $3
+          where catalog_id = (select id from catalogs where business_id = $1) and id = $2`,
+        [host.business.id, itemId, image],
+      );
+    }
+    await c.query(
+      `update menu_items set updated_at = now() at time zone 'UTC' where business_id = $1`,
+      [host.business.id],
     );
-    // A legacy JSON-only write (relational catalog, CAT-6): the catalog rows
-    // no longer reflect the head (rows_revision cleared), so every read takes
-    // this compat copy, as during a rolling deploy, until the next catalog
-    // write heals the rows from it. The revision (and its price book) stays.
-    await c.query('update menu_items set categories = $2, rows_revision = null where id = $1', [
-      row.id,
-      row.categories,
-    ]);
     await c.query('update businesses set logo = $2 where id = $1', [host.business.id, LOGO]);
   });
   // An open kitchen order for the board.
@@ -157,7 +155,9 @@ test('READ-05: photos come from the service worker cache on a second load and of
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
       if (!navigator.serviceWorker.controller) {
-        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        await new Promise((r) =>
+          navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }),
+        );
       }
     });
     await page.reload();
@@ -166,14 +166,23 @@ test('READ-05: photos come from the service worker cache on a second load and of
     await expect(tile(page, 'Paneer tikka')).toBeVisible();
 
     // The worker kept the photos the till showed, plus the prefetched menu.
-    await expect.poll(async () => (await imageCacheUrls(page)).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
+    await expect
+      .poll(async () => (await imageCacheUrls(page)).length, { timeout: 20_000 })
+      .toBeGreaterThanOrEqual(3);
     const cached = await imageCacheUrls(page);
     for (const id of ['rlc-paneer', 'rlc-dosa', 'rlc-chai']) {
-      expect(cached.some((u) => u.includes(`/catalog-images/${id}.png`)), id).toBe(true);
+      expect(
+        cached.some((u) => u.includes(`/catalog-images/${id}.png`)),
+        id,
+      ).toBe(true);
     }
     // Only preset variants of our folders: never an original or an avatar.
     for (const u of cached) {
-      expect(u).toMatch(new RegExp(`^https://res\\.cloudinary\\.com/${CLOUD}/image/upload/[^/]+(/[^/]+)?/v\\d+/(catalog-images|business-logos|floor-plans)/`));
+      expect(u).toMatch(
+        new RegExp(
+          `^https://res\\.cloudinary\\.com/${CLOUD}/image/upload/[^/]+(/[^/]+)?/v\\d+/(catalog-images|business-logos|floor-plans)/`,
+        ),
+      );
     }
 
     // Second load: no request for a cached photo reaches the network.
@@ -192,7 +201,10 @@ test('READ-05: photos come from the service worker cache on a second load and of
     await context.setOffline(false);
 
     // Sign-out (the real account menu) empties the image cache before leaving.
-    await page.getByRole('button', { name: /account menu$/ }).first().click();
+    await page
+      .getByRole('button', { name: /account menu$/ })
+      .first()
+      .click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await page.waitForURL((url) => url.pathname.startsWith('/login'));
     expect(await imageCacheUrls(page)).toEqual([]);
@@ -229,10 +241,13 @@ test('READ-08: the app opens with no network to the POS menu and the KDS board, 
               req.onsuccess = () => resolve(req.result);
               req.onerror = () => reject(req.error);
             });
-            const rows = await new Promise<{ ns: string; key: string; codec: string }[]>((resolve) => {
-              const req = db.transaction('entries').objectStore('entries').getAll();
-              req.onsuccess = () => resolve(req.result as { ns: string; key: string; codec: string }[]);
-            });
+            const rows = await new Promise<{ ns: string; key: string; codec: string }[]>(
+              (resolve) => {
+                const req = db.transaction('entries').objectStore('entries').getAll();
+                req.onsuccess = () =>
+                  resolve(req.result as { ns: string; key: string; codec: string }[]);
+              },
+            );
             db.close();
             return rows
               .filter((r) => r.key === 'session' || r.key.includes('"shell"'))
@@ -250,7 +265,10 @@ test('READ-08: the app opens with no network to the POS menu and the KDS board, 
     // The API becomes unreachable and the device reports itself offline.
     await context.route(`${API}/**`, (route) => route.abort('internetdisconnected'));
     await page.addInitScript(() => {
-      Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false, configurable: true });
+      Object.defineProperty(Navigator.prototype, 'onLine', {
+        get: () => false,
+        configurable: true,
+      });
     });
 
     // Cold start of the till: saved menu, read only.
@@ -260,7 +278,9 @@ test('READ-08: the app opens with no network to the POS menu and the KDS board, 
     await expect(banner).toContainText('Offline · showing what this device saved');
     await expect(banner).toContainText('wait for the connection');
     await expect(tile(page, 'Paneer tikka')).toBeVisible({ timeout: 10_000 });
-    await tile(page, 'Masala chai').click().catch(() => undefined);
+    await tile(page, 'Masala chai')
+      .click()
+      .catch(() => undefined);
     const order = page.getByRole('complementary', { name: 'Order' });
     await expect(order.getByText('Masala chai')).toHaveCount(0);
     for (const name of [/^Charge/, /^Send to kitchen/]) {

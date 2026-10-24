@@ -34,7 +34,7 @@ function setup(opts: { role?: string; brand?: boolean } = {}) {
           opts.role === undefined ? null : { role: opts.role },
         ),
     },
-    menuItem: { updateMany: jest.fn() },
+    catalogHead: { updateMany: jest.fn() },
     $executeRaw: jest.fn(),
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
@@ -80,7 +80,7 @@ describe('CAT-8b deprecated sync-menu / menu-template = link to brand', () => {
       expect.anything(),
       ['f-1'],
     );
-    expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.updateMany).not.toHaveBeenCalled();
     expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(events.emit).toHaveBeenCalledTimes(2);
   });

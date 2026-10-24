@@ -48,7 +48,7 @@ function setup(opts: Setup = {}) {
   };
   const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn(async () => identity()) },
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn(async () => ({
         categories: { items: opts.menuItems ?? [{ id: 'i1' }, { id: 'i2' }] },
       })),
@@ -293,7 +293,7 @@ describe('StorefrontService.update', () => {
         actor,
         PRO,
       );
-      expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
+      expect(prisma.catalogHead.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { businessId: 'r-1' } }),
       );
     });
@@ -318,7 +318,7 @@ describe('StorefrontService.update', () => {
         actor,
         PRO,
       );
-      expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+      expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
     });
   });
 

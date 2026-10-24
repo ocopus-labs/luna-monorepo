@@ -105,7 +105,7 @@ const makeService = (members: FU[], franchiseStatus = 'active') => {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
-    menuItem: { updateMany: jest.fn() },
+    catalogHead: { updateMany: jest.fn() },
     user: {
       findUnique: jest
         .fn()
@@ -309,7 +309,7 @@ describe('B3 — settings pushes answer 409 FEATURE_UNAVAILABLE', () => {
       });
       expect(prisma.franchise.update).not.toHaveBeenCalled();
       expect(prisma.business.updateMany).not.toHaveBeenCalled();
-      expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
+      expect(prisma.catalogHead.updateMany).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
   );

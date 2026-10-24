@@ -75,7 +75,7 @@ const makeService = (membership: { role: Role } | null) => {
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
     },
-    menuItem: {
+    catalogHead: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
     },
@@ -169,7 +169,7 @@ describe('FranchiseService.pushMenuToLocations', () => {
     await expect(
       service.pushMenuToLocations('f-1', 'u-outsider'),
     ).rejects.toThrow(ForbiddenException);
-    expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.updateMany).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 

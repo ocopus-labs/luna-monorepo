@@ -165,27 +165,27 @@ test.beforeAll(async () => {
     ),
   );
   await db(async (c) => {
-    const { rows } = await c.query<{
-      id: string;
-      categories: { items: Record<string, unknown>[] };
-    }>(
-      'select id, categories from menu_items where business_id = $1 order by created_at asc limit 1',
+    // CAT-7a: the catalog rows are the only source, so the legacy cost is
+    // planted in them (the food pack's cost, the service pack's commission).
+    // The head keeps its revision (and price book); touching `updated_at`
+    // moves its stamp, so no server menu cache serves the old menu.
+    await c.query(
+      `insert into catalog_item_food (catalog_id, item_id, food_cost)
+       select c.id, $2, 41.5 from catalogs c where c.business_id = $1
+       on conflict (catalog_id, item_id) do update set food_cost = excluded.food_cost`,
+      [host.business.id, menu.paneer],
+    );
+    await c.query(
+      `insert into catalog_item_service (catalog_id, item_id, commission_type, commission_value)
+       select c.id, $2, 'percentage', 8 from catalogs c where c.business_id = $1
+       on conflict (catalog_id, item_id) do update
+         set commission_type = excluded.commission_type, commission_value = excluded.commission_value`,
+      [host.business.id, menu.paneer],
+    );
+    await c.query(
+      `update menu_items set updated_at = now() at time zone 'UTC' where business_id = $1`,
       [host.business.id],
     );
-    const row = rows[0]!;
-    row.categories.items = row.categories.items.map((i) =>
-      i.id === menu.paneer
-        ? { ...i, foodCost: 41.5, commissionType: 'percentage', commissionValue: 8 }
-        : i,
-    );
-    // A legacy JSON-only write (relational catalog, CAT-6): the catalog rows
-    // no longer reflect the head (rows_revision cleared), so every read takes
-    // this compat copy, as during a rolling deploy, until the next catalog
-    // write heals the rows from it. The revision (and its price book) stays.
-    await c.query('update menu_items set categories = $2, rows_revision = null where id = $1', [
-      row.id,
-      row.categories,
-    ]);
   });
 });
 

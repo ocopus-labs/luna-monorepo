@@ -257,7 +257,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
       business: {
         findUnique: jest.fn().mockResolvedValue({ currency: 'INR' }),
       },
-      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      catalogHead: { findFirst: jest.fn().mockResolvedValue(null) },
       customer: { findFirst: jest.fn().mockResolvedValue(null) },
       businessUser: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) =>

@@ -11,13 +11,11 @@ import { recordChange, recordMenuRevision } from 'src/lib/sync';
 import { priceBookOf } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
-import { planBusiness } from './catalog-backfill';
 import { canonicalMenu, diffValues } from './catalog-normalise';
-import { catalogReadSource, readMenu } from './catalog-reader';
+import { readMenu } from './catalog-reader';
 import {
   applyRowDiff,
   CatalogRowVersionError,
-  insertLeftovers,
   loadWritableCatalog,
   syncBrandPosTabsInTx,
   type RawDb,
@@ -88,8 +86,6 @@ export interface CatalogWriteResult<T> {
   menu: MenuResponse;
   /** Row statements' rows changed (for logs and tests). */
   changes: number;
-  /** True when the rows were rebuilt from the JSON first (§3.5 step 2). */
-  healed: boolean;
 }
 
 interface HeadLock {
@@ -100,8 +96,6 @@ interface HeadLock {
   ownCatalogId: string | null;
   menuVersion: string;
   lastPublished: string | null;
-  /** The compat copy holds no entity at all (a head never written to). */
-  emptyCopy: boolean | null;
 }
 
 /** Prisma surfaces a Postgres error from raw SQL with its SQLSTATE in meta. */
@@ -119,6 +113,11 @@ function sqlState(e: unknown): string | undefined {
 }
 
 const CATALOG_TX = { timeout: 30_000, maxWait: 10_000 } as const;
+
+/** The head points at the business's own catalog and the rows reflect it. */
+function headCurrent(head: HeadLock, ownCatalogId: string): boolean {
+  return head.catalogId === ownCatalogId && head.rowsRevision === head.revision;
+}
 
 /**
  * The HTTP error a failed catalog write surfaces as: a row version moved
@@ -144,18 +143,16 @@ export function catalogWriteError(e: unknown): unknown {
  * CAT-3 (foundations plan §3.5): every catalog write of a business, as rows.
  * One transaction per write:
  *
- * 1. lock the business's head row (`menu_items`, oldest, `FOR UPDATE`): it
- *    serialises catalog writes per business;
- * 2. self-heal: when the rows are behind the head (`rows_revision <
- *    revision`, i.e. a legacy JSON-only writer ran during a rolling deploy or
- *    after a rollback) or missing, re-explode the JSON compat copy into rows;
+ * 1. lock the business's head row (`menu_items`, one per business,
+ *    `FOR UPDATE`): it serialises catalog writes per business;
+ * 2. the rows are the only source of truth (CAT-7a): a business without a
+ *    catalog gets an empty one created; nothing is ever rebuilt from JSON;
  * 3. read the business's own rows (one statement, local write scope) and
  *    check `expectedVersion` (409 `CATALOG_VERSION_CONFLICT`);
  * 4. apply the mutation to the menu assembled from those rows, explode it
  *    and write only the rows that changed, each versioned UPDATE checked at
  *    its read version;
- * 5. bump `revision`, set `rows_revision = revision` and the compat copy
- *    `menu_items.categories = assembleMenu(rows)` in one statement;
+ * 5. bump `revision` and set `rows_revision = revision` in one statement;
  * 6. `recordChange(menu)` and the price book of the new revision, built from
  *    the assembled menu.
  *
@@ -164,8 +161,7 @@ export function catalogWriteError(e: unknown): unknown {
  *
  * Only the business's **own** catalog is ever written: the brand catalog is
  * outside the write scope, so a member outlet can't edit it through an
- * outlet route (brand writes are CAT-8, HQ only). The compat copy is the own
- * catalog's rows (what a pre-CAT-3 build reads). LOC-1: the writer also reads
+ * outlet route (brand writes are CAT-8, HQ only). LOC-1: the writer also reads
  * (same statement) the brand rows and the outlet overrides, builds the price
  * book of the new revision from the **effective** menu (own ∪ brand,
  * overrides applied: what `GET …/menu` serves) and refuses a new own row
@@ -218,15 +214,9 @@ export class CatalogRepository {
   async lockHeadInTx(
     tx: Prisma.TransactionClient,
     businessId: string,
-  ): Promise<{ revision: number; rowsCurrent: boolean }> {
+  ): Promise<{ revision: number }> {
     const head = await this.lockHead(tx, businessId);
-    return {
-      revision: head.revision,
-      rowsCurrent:
-        head.catalogId !== null &&
-        head.catalogId === head.ownCatalogId &&
-        head.rowsRevision === head.revision,
-    };
+    return { revision: head.revision };
   }
 
   private async writeInTx<T>(
@@ -246,28 +236,21 @@ export class CatalogRepository {
     };
 
     const loaded = await loadWritableCatalog(tx, businessId, info);
-    let before = loaded.rows;
-    let healed = false;
+    const before = loaded.rows;
     let changes = 0;
-    // §3.5 step 2. A head naming another catalog than the business's own is
-    // never trusted: the rows are rebuilt into the own catalog.
+    // CAT-7a: the rows are the truth. A head not pointing at them yet (a
+    // business's first catalog write) is pointed at them; one claiming the
+    // rows are behind can only be a pre-CAT-3 writer, which no longer
+    // exists: logged, never "healed" from anywhere.
+    const repoint = !headCurrent(head, catalogId);
     if (
-      head.catalogId !== catalogId ||
-      head.rowsRevision === null ||
-      head.rowsRevision < head.revision
+      head.rowsRevision !== null &&
+      head.rowsRevision < head.revision &&
+      head.catalogId === catalogId
     ) {
-      const plan = await this.heal(
-        tx,
-        businessId,
-        catalogId,
-        head,
-        info,
-        before,
-        now,
+      this.logger.warn(
+        `catalog head of ${businessId} said rows r${head.rowsRevision} < r${head.revision}; the rows are the truth`,
       );
-      before = plan.rows;
-      changes += plan.changes;
-      healed = true;
     }
 
     const current = assembleMenu(before);
@@ -280,14 +263,13 @@ export class CatalogRepository {
     const result = mutate(draft, layout.ctx);
 
     if (result === NO_CATALOG_CHANGE) {
-      if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
+      if (repoint) await this.markRowsCurrent(tx, businessId, head, catalogId);
       return {
         result: undefined as unknown as T,
         written: false,
         revision: head.revision,
         menu: current,
         changes,
-        healed,
       };
     }
 
@@ -333,14 +315,13 @@ export class CatalogRepository {
     const plan = planRowWrite(before, ex.rows, now);
     const tabChanges = brandTabChanges(loaded.brand.posTabs, brandTabs);
     if (plan.changes === 0 && tabChanges === 0) {
-      if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
+      if (repoint) await this.markRowsCurrent(tx, businessId, head, catalogId);
       return {
         result,
         written: false,
         revision: head.revision,
         menu: current,
         changes,
-        healed,
       };
     }
     // LOC-1: a new own row must not take a wire id the brand catalog uses
@@ -367,12 +348,12 @@ export class CatalogRepository {
     const revision = head.revision + 1;
     plan.rows.head = { ...info, revision };
     const menu = assembleMenu(plan.rows);
-    const compat = menuDataOf(menu);
+    const own = menuDataOf(menu);
     // Backstop (money path): what the rows will charge is what the edit
     // said. Never expected to fire; a mismatch rolls the write back.
     const drift = diffValues(
       canonicalMenu(priceBookOf(draft)),
-      canonicalMenu(priceBookOf(compat)),
+      canonicalMenu(priceBookOf(own)),
     );
     if (drift.length) {
       this.logger.error(
@@ -385,8 +366,7 @@ export class CatalogRepository {
     }
     await tx.$executeRaw`
       UPDATE menu_items
-         SET categories = ${JSON.stringify(compat)}::jsonb,
-             revision = ${revision},
+         SET revision = ${revision},
              rows_revision = ${revision},
              catalog_id = ${catalogId},
              updated_at = (now() AT TIME ZONE 'UTC')
@@ -395,7 +375,7 @@ export class CatalogRepository {
     // commit with it (offline-write-brief §4.1, §5.2). LOC-1: the price book
     // is the effective menu's (own ∪ brand, overrides applied), exactly what
     // `GET …/menu` serves at this revision; for a business with no brand
-    // catalog and no overrides that is the compat copy itself.
+    // catalog and no overrides that is the own menu itself.
     await recordChange(tx, {
       businessId,
       entity: 'menu',
@@ -407,18 +387,14 @@ export class CatalogRepository {
       tx,
       businessId,
       revision,
-      // Under the CATALOG_READS=json kill switch reads serve the compat
-      // copy, so the price book must be that too.
-      catalogReadSource() === 'json'
-        ? compat
-        : effectiveMenuData(
-            plan.rows,
-            { ...loaded, brand: { ...loaded.brand, posTabs: brandTabs } },
-            catalogId,
-            compat,
-          ),
+      effectiveMenuData(
+        plan.rows,
+        { ...loaded, brand: { ...loaded.brand, posTabs: brandTabs } },
+        catalogId,
+        own,
+      ),
     );
-    return { result, written: true, revision, menu, changes, healed };
+    return { result, written: true, revision, menu, changes };
   }
 
   // ── LOC-1: revisions moved by the effective catalog ───────────────────
@@ -430,18 +406,12 @@ export class CatalogRepository {
    * (`writeOverrideInTx`), or a franchise join / leave (`lockBrandCatalogsInTx`
    * first, then the membership update, then this, in one transaction).
    *
-   * Under the head lock: `revision + 1` (and `rows_revision` with it when the
-   * rows were current, so reads stay on the rows), the change-feed row, and
-   * the price book of the new revision built from what `GET …/menu` now
-   * serves (one `readMenu` inside the transaction). The head's stamp moves
-   * with the revision, so every per-process menu cache refetches. A business
-   * without a head gets one (empty, on fresh empty rows), so a new outlet
-   * joining a brand sees the brand items at once.
-   *
-   * It never heals stale rows (a legacy JSON-only write behind the rows):
-   * those keep serving the compat copy, and the price book is the copy's,
-   * until the next catalog write rebuilds them. So a membership change can't
-   * be refused by `CATALOG_REPAIR_REQUIRED`.
+   * Under the head lock: `revision + 1` (and `rows_revision` with it), the
+   * change-feed row, and the price book of the new revision built from what
+   * `GET …/menu` now serves (one `readMenu` inside the transaction). The
+   * head's stamp moves with the revision, so every per-process menu cache
+   * refetches. A business without a head gets one (and an empty catalog),
+   * so a new outlet joining a brand sees the brand items at once.
    *
    * The caller emits `catalog:changed` after commit (`emitCatalogChanged`
    * with every scope).
@@ -454,17 +424,11 @@ export class CatalogRepository {
     const catalogId =
       head.ownCatalogId ?? (await this.createCatalog(tx, businessId));
     const revision = head.revision + 1;
-    // Fresh = the rows reflect the head; an empty head never written by the
-    // catalog writer (just created, or created by publish) is fresh too: its
-    // rows (none) equal its copy (empty).
-    const fresh =
-      (head.catalogId === catalogId && head.rowsRevision === head.revision) ||
-      (head.catalogId === null && head.emptyCopy === true);
     await tx.$executeRaw`
       UPDATE menu_items
          SET revision = ${revision},
-             rows_revision = CASE WHEN ${fresh} THEN ${revision} ELSE rows_revision END,
-             catalog_id = CASE WHEN ${fresh} THEN ${catalogId} ELSE catalog_id END,
+             rows_revision = ${revision},
+             catalog_id = ${catalogId},
              updated_at = (now() AT TIME ZONE 'UTC')
        WHERE id = ${head.id} AND business_id = ${businessId}`;
     await recordChange(tx, {
@@ -474,10 +438,8 @@ export class CatalogRepository {
       op: 'upsert',
       version: revision,
     });
-    // What the reads serve now (rows or, when stale, the copy): one statement.
-    const menu = await readMenu(tx, businessId, {
-      source: catalogReadSource(),
-    });
+    // What the reads serve now: one statement.
+    const menu = await readMenu(tx, businessId);
     await recordMenuRevision(tx, businessId, revision, menuDataOf(menu));
     return revision;
   }
@@ -755,8 +717,10 @@ export class CatalogRepository {
   }
 
   /**
-   * The business's head row (oldest, as `getMenu` picks it), locked, plus
-   * its own catalog's id. Creates the head when the business has none.
+   * The business's head row (one per business: UNIQUE(business_id), CAT-7a),
+   * locked, plus its own catalog's id. Creates the head when the business
+   * has none (`ON CONFLICT DO NOTHING`: two first writes racing both end up
+   * locking the one head).
    */
   private async lockHead(tx: RawDb, businessId: string): Promise<HeadLock> {
     const select = () => tx.$queryRaw<HeadLock[]>`
@@ -764,12 +728,7 @@ export class CatalogRepository {
              h.catalog_id AS "catalogId",
              (SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}) AS "ownCatalogId",
              h.menu_version::text AS "menuVersion",
-             to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished",
-             (SELECT bool_and(CASE WHEN jsonb_typeof(h.categories -> k) = 'array'
-                                   THEN jsonb_array_length(h.categories -> k) = 0
-                                   ELSE h.categories -> k IS NULL END)
-                FROM unnest(ARRAY['categories', 'items', 'modifierGroups', 'groups']) k)
-               AND (h.categories -> 'posLayout') IS NULL AS "emptyCopy"
+             to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished"
         FROM menu_items h
        WHERE h.business_id = ${businessId}
        ORDER BY h.created_at ASC, h.id ASC
@@ -778,10 +737,9 @@ export class CatalogRepository {
     let [head] = await select();
     if (!head) {
       await tx.$executeRaw`
-        INSERT INTO menu_items (id, business_id, categories, menu_version, revision, updated_at)
-        VALUES (${randomUUID()}, ${businessId},
-                ${JSON.stringify({ categories: [], items: [], modifierGroups: [], groups: [] })}::jsonb,
-                1.0, 0, (now() AT TIME ZONE 'UTC'))`;
+        INSERT INTO menu_items (id, business_id, menu_version, revision, updated_at)
+        VALUES (${randomUUID()}, ${businessId}, 1.0, 0, (now() AT TIME ZONE 'UTC'))
+        ON CONFLICT (business_id) DO NOTHING`;
       [head] = await select();
     }
     return { ...head, revision: Number(head.revision ?? 0) };
@@ -796,60 +754,6 @@ export class CatalogRepository {
     const [row] = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM catalogs WHERE business_id = ${businessId}`;
     return row.id;
-  }
-
-  /**
-   * §3.5 step 2: rebuild the rows from the JSON compat copy (the legacy
-   * writer's truth) as a row diff, so versions move only on rows that
-   * actually differ. Refused when the JSON can't be exploded faithfully (a
-   * blocked backfill gate): nothing is written.
-   */
-  private async heal(
-    tx: RawDb,
-    businessId: string,
-    catalogId: string,
-    head: HeadLock,
-    info: CatalogHeadInfo,
-    before: RowSet,
-    now: string,
-  ) {
-    const [row] = await tx.$queryRaw<
-      {
-        categories: unknown;
-        staff: string[] | null;
-        resources: string[] | null;
-      }[]
-    >`
-      SELECT h.categories,
-             (SELECT array_agg(u.id) FROM business_users u WHERE u.business_id = ${businessId}) AS staff,
-             (SELECT array_agg(r.id) FROM resources r WHERE r.business_id = ${businessId}) AS resources
-        FROM menu_items h WHERE h.id = ${head.id} AND h.business_id = ${businessId}`;
-    const { ex, blockedBy } = planBusiness(row?.categories, {
-      businessId,
-      catalogId,
-      head: info,
-      now,
-      knownStaffIds: new Set(row?.staff ?? []),
-      knownResourceIds: new Set(row?.resources ?? []),
-    });
-    if (blockedBy.length) {
-      this.logger.error(
-        `catalog rows for ${businessId} can't be rebuilt from the menu JSON (${blockedBy.join(',')})`,
-      );
-      throw new ConflictException({
-        code: 'CATALOG_REPAIR_REQUIRED',
-        message:
-          'This menu needs a repair before it can be edited. Contact support.',
-      });
-    }
-    const plan = planRowWrite(before, ex.rows, now);
-    await applyRowDiff(tx, businessId, catalogId, plan.diff);
-    if (ex.leftovers.length)
-      await insertLeftovers(tx, businessId, ex.leftovers);
-    this.logger.log(
-      `catalog rows for ${businessId} rebuilt from the menu JSON (rows r${head.rowsRevision ?? '-'} → r${head.revision}, ${plan.changes} row change(s))`,
-    );
-    return plan;
   }
 
   /**
@@ -967,7 +871,7 @@ export function canonicaliseMoney(menu: MenuData): void {
   for (const g of menu.modifierGroups ?? []) options(g.options);
 }
 
-/** The JSON sections of a menu response (the compat copy's shape). */
+/** The `MenuData` sections of a menu response (what the price book reads). */
 export function menuDataOf(menu: MenuResponse): MenuData {
   return {
     categories: menu.categories,
@@ -1037,15 +941,15 @@ export function assertNoNewIdCollisions(
 /**
  * The menu data the price book of a new revision is built from: the
  * effective menu (own rows `own` ∪ the brand rows read with them, the
- * outlet's overrides applied, local winning id collisions), or `compat`
- * itself when there is nothing beyond the own rows (every single-outlet
- * business: byte-identical to before LOC-1).
+ * outlet's overrides applied, local winning id collisions), or `ownMenu`
+ * (the own rows assembled) itself when there is nothing beyond the own
+ * rows (every single-outlet business: byte-identical to before LOC-1).
  */
 export function effectiveMenuData(
   own: RowSet,
   loaded: Pick<WritableCatalog, 'brand' | 'overrides'>,
   ownCatalogId: string,
-  compat: MenuData,
+  ownMenu: MenuData,
 ): MenuData {
   const b = loaded.brand;
   const brandRows =
@@ -1054,7 +958,7 @@ export function effectiveMenuData(
     b.optionGroups.length +
     b.options.length +
     b.groups.length;
-  if (brandRows === 0 && loaded.overrides.length === 0) return compat;
+  if (brandRows === 0 && loaded.overrides.length === 0) return ownMenu;
   return menuDataOf(
     assembleMenu(mergeRowSets(own, b), loaded.overrides, {
       localCatalogId: ownCatalogId,

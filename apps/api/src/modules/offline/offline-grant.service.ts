@@ -186,7 +186,7 @@ export class OfflineGrantService {
 
     const [staff, menu, deviceCode] = await Promise.all([
       this.grantStaff(businessId, deviceId, settings),
-      this.prisma.menuItem.findFirst({
+      this.prisma.catalogHead.findFirst({
         where: { businessId },
         orderBy: { createdAt: 'asc' },
         select: { revision: true },
@@ -336,7 +336,7 @@ export class OfflineGrantService {
         where: { id: userId },
         select: { name: true },
       }),
-      this.prisma.menuItem.findFirst({
+      this.prisma.catalogHead.findFirst({
         where: { businessId },
         orderBy: { createdAt: 'asc' },
         select: { revision: true },

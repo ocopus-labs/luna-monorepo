@@ -33,7 +33,7 @@ export async function createCatalogTables(db: Db): Promise<void> {
     ALTER TABLE businesses ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'INR';
     CREATE TABLE catalogs (id text PRIMARY KEY, business_id text UNIQUE, franchise_id text UNIQUE,
       currency text);
-    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
+    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL UNIQUE,
       revision integer NOT NULL DEFAULT 1, rows_revision integer, catalog_id text,
       created_at timestamp(3) NOT NULL DEFAULT now(), updated_at timestamp(3) NOT NULL DEFAULT now());
     CREATE TABLE catalog_categories (catalog_id text NOT NULL, id text NOT NULL, name text NOT NULL,
@@ -49,9 +49,8 @@ export async function createCatalogTables(db: Db): Promise<void> {
 }
 
 /**
- * A business's catalog as rows, with a head whose rows are current, and
- * the compat copy (`menu_items.categories`) of the live part, as the CAT-3
- * writer leaves them.
+ * A business's catalog as rows, with a head whose rows are current, as the
+ * catalog writer leaves them (CAT-7a: no JSON copy).
  */
 export async function seedCatalog(
   db: Db,
@@ -90,15 +89,9 @@ export async function seedCatalog(
       ],
     );
   }
-  const copy = {
-    categories,
-    items: items
-      .filter((i) => !i.archived)
-      .map(({ archived: _archived, ...i }) => i),
-  };
   await db.query(
-    `INSERT INTO menu_items (id, business_id, categories, revision, rows_revision, catalog_id)
-     VALUES ($1, $2, $3, 1, 1, $4)`,
-    [`head-${businessId}`, businessId, JSON.stringify(copy), catalogId],
+    `INSERT INTO menu_items (id, business_id, revision, rows_revision, catalog_id)
+     VALUES ($1, $2, 1, 1, $3)`,
+    [`head-${businessId}`, businessId, catalogId],
   );
 }
