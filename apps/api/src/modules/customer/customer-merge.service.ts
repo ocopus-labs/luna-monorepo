@@ -262,7 +262,7 @@ export class CustomerMergeService {
     // can't deadlock or interleave.
     await tx.$queryRaw`
       SELECT "id" FROM "customers"
-      WHERE "restaurant_id" = ${businessId}
+      WHERE "business_id" = ${businessId}
         AND "id" IN (${dto.survivorId}, ${dto.duplicateId})
       ORDER BY "id" FOR UPDATE`;
     const replay = await this.findReplay(tx, businessId, dto);

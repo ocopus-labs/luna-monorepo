@@ -74,7 +74,7 @@ async function main() {
              address::jsonb ->> 'country' AS country,
              settings::jsonb -> 'tax' ->> 'regime' AS regime,
              settings::jsonb -> 'tax' -> 'financialYearStart' AS fy_start
-      FROM restaurants`;
+      FROM businesses`;
 
     const isIndian = (r: Row) =>
       isIndianBusiness({

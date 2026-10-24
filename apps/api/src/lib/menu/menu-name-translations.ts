@@ -23,7 +23,7 @@ interface RawRunner {
 
 /**
  * The names of the given menu items that have any translation, read from
- * this business's menu only (`restaurant_id`). One small query: Postgres
+ * this business's menu only (`business_id`). One small query: Postgres
  * picks the few item objects out of the menu JSON, so the whole menu is
  * never sent. Never throws: on any error the map is empty.
  */
@@ -48,7 +48,7 @@ export async function loadMenuNameTranslations(
       CASE WHEN jsonb_typeof(m.categories->'items') = 'array'
            THEN m.categories->'items' ELSE '[]'::jsonb END
     ) elem
-    WHERE m.restaurant_id = ${businessId}
+    WHERE m.business_id = ${businessId}
       AND elem->'translations' IS NOT NULL
       AND elem->>'id' IN (${Prisma.join(ids)})`,
     )

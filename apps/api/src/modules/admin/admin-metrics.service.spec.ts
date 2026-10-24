@@ -81,7 +81,7 @@ async function order(
   n++;
   const id = `o${n}`;
   await db.query(
-    `INSERT INTO orders (id, restaurant_id, order_number, invoice_number, invoiced_at, created_at, deleted_at,
+    `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at, deleted_at,
        currency, status, payment_status, order_source, pricing, items)
      VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,'completed',$8,'pos',$9,'[]')`,
     [
@@ -97,7 +97,7 @@ async function order(
     ],
   );
   await db.query(
-    `INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`,
+    `INSERT INTO payments (id, business_id, order_id) VALUES ($1,$2,$3)`,
     [`pay-${id}`, rid, id],
   );
   return id;
@@ -106,7 +106,7 @@ async function order(
 async function refund(rid: string, orderId: string, amount: number, at: Date) {
   n++;
   await db.query(
-    `INSERT INTO refunds (id, restaurant_id, payment_id, status, amount, credit_note_amount, refunded_at)
+    `INSERT INTO refunds (id, business_id, payment_id, status, amount, credit_note_amount, refunded_at)
      VALUES ($1,$2,$3,'completed',$4,NULL,$5)`,
     [`rf${n}`, rid, `pay-${orderId}`, amount, at],
   );
@@ -118,13 +118,13 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', staff_id text,
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
-    CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
   `);
   // Range under test: 1–5 Oct 2026, each business on its own clock.

@@ -292,7 +292,7 @@ export class CampaignService {
       Array<{ sent: number }>
     >(Prisma.sql`
       SELECT sent FROM marketing_send_counters
-      WHERE restaurant_id = ${ctx.businessId} AND day = ${day}::date AND channel = 'email'`);
+      WHERE business_id = ${ctx.businessId} AND day = ${day}::date AND channel = 'email'`);
     return Number(rows[0]?.sent ?? 0);
   }
 
@@ -762,7 +762,7 @@ export class CampaignService {
     }
     await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ settings: unknown }>>(
-        Prisma.sql`SELECT settings FROM restaurants WHERE id = ${businessId} FOR UPDATE`,
+        Prisma.sql`SELECT settings FROM businesses WHERE id = ${businessId} FOR UPDATE`,
       );
       const current = (rows[0]?.settings ?? {}) as Record<string, unknown>;
       await tx.business.update({

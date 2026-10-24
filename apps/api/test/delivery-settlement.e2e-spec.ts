@@ -208,7 +208,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     await prisma.invoiceCounter.deleteMany({ where });
     await prisma
       .$executeRawUnsafe(
-        `DELETE FROM sales_day_dirty WHERE restaurant_id = $1`,
+        `DELETE FROM sales_day_dirty WHERE business_id = $1`,
         businessId,
       )
       .catch(() => undefined);

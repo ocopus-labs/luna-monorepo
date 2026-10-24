@@ -238,7 +238,7 @@ export function createFakeMoneyDb(seed: {
     );
     if (clash) {
       throw new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on (restaurant_id, idempotency_key)',
+        'Unique constraint failed on (business_id, idempotency_key)',
         { code: 'P2002', clientVersion: 'fake' },
       );
     }
@@ -336,7 +336,7 @@ export function createFakeMoneyDb(seed: {
       if (!/FOR UPDATE/i.test(sql)) {
         throw new Error(`fake-money-db: lock query is not FOR UPDATE: ${sql}`);
       }
-      // QA-3 follow-up: the table lock an auto-accept takes (`"id" = $1 AND restaurant_id = $2`).
+      // QA-3 follow-up: the table lock an auto-accept takes (`"id" = $1 AND business_id = $2`).
       if (sql.includes('"tables"')) {
         db.locks += 1;
         db.lockLog.push('tables');
@@ -345,11 +345,11 @@ export function createFakeMoneyDb(seed: {
         );
         return Promise.resolve(row ? [{ id: row.id }] : []);
       }
-      // BE-FIN-03: the open drawer session lock (`restaurant_id = $1`).
+      // BE-FIN-03: the open drawer session lock (`business_id = $1`).
       if (sql.includes('"cash_drawer_sessions"')) {
         db.locks += 1;
         db.lockLog.push('cash_drawer');
-        // OFF-06 / QA P0-3: one session by id (`"id" = $1 AND restaurant_id = $2`).
+        // OFF-06 / QA P0-3: one session by id (`"id" = $1 AND business_id = $2`).
         if (/WHERE "id" = \$1/.test(sql)) {
           const row = db.cashDrawerSessions.find(
             (c) => c.id === id && c.businessId === businessId,
@@ -563,7 +563,7 @@ export function createFakeMoneyDb(seed: {
           )
         ) {
           throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (restaurant_id, idempotency_key)',
+            'Unique constraint failed on (business_id, idempotency_key)',
             { code: 'P2002', clientVersion: 'fake' },
           );
         }
@@ -576,7 +576,7 @@ export function createFakeMoneyDb(seed: {
           )
         ) {
           throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (restaurant_id, client_key)',
+            'Unique constraint failed on (business_id, client_key)',
             { code: 'P2002', clientVersion: 'fake' },
           );
         }
@@ -589,7 +589,7 @@ export function createFakeMoneyDb(seed: {
           )
         ) {
           throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (restaurant_id, credit_note_number)',
+            'Unique constraint failed on (business_id, credit_note_number)',
             { code: 'P2002', clientVersion: 'fake' },
           );
         }

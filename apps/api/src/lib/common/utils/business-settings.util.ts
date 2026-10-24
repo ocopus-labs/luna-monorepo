@@ -38,7 +38,7 @@ export async function readSettingsForUpdate(
   businessId: string,
 ): Promise<BusinessSettings> {
   await tx.$queryRawUnsafe(
-    'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+    'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
     businessId,
   );
   const row = await tx.business.findUnique({

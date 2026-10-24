@@ -222,7 +222,7 @@ test('deny and expiry: the till hears both; an expired request can’t be approv
   const late = await create();
   await db(
     // Prisma keeps UTC in timestamp(3) columns.
-    `update manager_approval_requests set expires_at = (now() at time zone 'utc') - interval '1 minute' where id = $1 and restaurant_id = $2`,
+    `update manager_approval_requests set expires_at = (now() at time zone 'utc') - interval '1 minute' where id = $1 and business_id = $2`,
     [late.id, host.business.id],
   );
   const s = await staff.call<{ status: string }>(
@@ -281,7 +281,7 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   // The E8 fan-out was logged for the owner, with no amount or discount in it.
   const request = (
     await db<{ id: string }>(
-      `select id from manager_approval_requests where restaurant_id = $1 and status = 'pending' order by created_at desc limit 1`,
+      `select id from manager_approval_requests where business_id = $1 and status = 'pending' order by created_at desc limit 1`,
       [host.business.id],
     )
   )[0]!;
@@ -289,7 +289,7 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   for (let i = 0; i < 40 && !log; i++) {
     log = (
       await db<{ subject: string; body: string; metadata: Record<string, unknown> }>(
-        `select subject, body, metadata from notification_logs where restaurant_id = $1 and type = 'push' and metadata->>'event' = 'approval_request' and metadata->>'path' like '%' || $2 order by created_at desc limit 1`,
+        `select subject, body, metadata from notification_logs where business_id = $1 and type = 'push' and metadata->>'event' = 'approval_request' and metadata->>'path' like '%' || $2 order by created_at desc limit 1`,
         [host.business.id, request.id],
       )
     )[0];
@@ -329,7 +329,7 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   };
   const row = (
     await db<{ pricing: Record<string, unknown>; discounts_applied: unknown }>(
-      `select pricing, discounts_applied from orders where id = $1 and restaurant_id = $2`,
+      `select pricing, discounts_applied from orders where id = $1 and business_id = $2`,
       [order.order.id, host.business.id],
     )
   )[0]!;
@@ -338,7 +338,7 @@ test('end to end: STAFF asks on a phone, the owner approves on Owner home, the t
   expect(Number(row.pricing.discountValue)).toBe(25);
   expect(Number(row.pricing.discountAmount)).toBe(10);
   const used = await db<{ used_at: Date | null; via: string }>(
-    `select a.used_at, r.decided_via as via from manager_approval_requests r join manager_approvals a on a.id = r.approval_id where r.id = $1 and r.restaurant_id = $2`,
+    `select a.used_at, r.decided_via as via from manager_approval_requests r join manager_approvals a on a.id = r.approval_id where r.id = $1 and r.business_id = $2`,
     [request.id, host.business.id],
   );
   expect(used[0]?.used_at).toBeTruthy();

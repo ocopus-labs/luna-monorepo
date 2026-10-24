@@ -600,7 +600,7 @@ export class DailySummarySenderService {
     if (recipients.length === 0) return;
     // Claim under the row lock so two schedulers never both send it.
     const claimed = await this.prisma.$executeRaw`
-      UPDATE "restaurants"
+      UPDATE "businesses"
       SET "settings" = jsonb_set(
         COALESCE("settings", '{}'::jsonb),
         '{notifications,dailySummary,pausedNoticeAt}',
@@ -632,7 +632,7 @@ export class DailySummarySenderService {
     )?.notifications?.dailySummary;
     if (!ds?.pausedNoticeAt) return;
     await this.prisma.$executeRaw`
-      UPDATE "restaurants"
+      UPDATE "businesses"
       SET "settings" = "settings" #- '{notifications,dailySummary,pausedNoticeAt}'
       WHERE "id" = ${b.id}`;
   }

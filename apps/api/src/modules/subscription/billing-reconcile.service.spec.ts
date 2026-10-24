@@ -106,7 +106,7 @@ describe('compareWithDodo', () => {
 function world(opts: {
   rows: Array<Record<string, unknown>>;
   open?: Array<{ id: string; subscriptionId: string; field: string }>;
-  ledger?: Array<{ restaurant_id: string; mrr_after_paise: number }>;
+  ledger?: Array<{ business_id: string; mrr_after_paise: number }>;
   dodo: Record<string, GatewaySubscriptionSnapshot | Error>;
 }) {
   const drifts: Array<{
@@ -216,9 +216,9 @@ describe('BillingReconcileService.run', () => {
         { id: 'old-3', subscriptionId: 'r3', field: 'status' },
       ],
       ledger: [
-        { restaurant_id: 'b1', mrr_after_paise: 249900 },
-        { restaurant_id: 'b2', mrr_after_paise: 249900 },
-        { restaurant_id: 'b4', mrr_after_paise: 249900 },
+        { business_id: 'b1', mrr_after_paise: 249900 },
+        { business_id: 'b2', mrr_after_paise: 249900 },
+        { business_id: 'b4', mrr_after_paise: 249900 },
       ],
       dodo: {
         d1: snap({
@@ -256,7 +256,7 @@ describe('BillingReconcileService.run', () => {
   it('flags a ledger that disagrees with the row it should mirror', async () => {
     const w = world({
       rows: [dbRow('r1', 'b1', 'd1')],
-      ledger: [{ restaurant_id: 'b1', mrr_after_paise: 0 }],
+      ledger: [{ business_id: 'b1', mrr_after_paise: 0 }],
       dodo: { d1: snap({ subscriptionId: 'd1' }) },
     });
     await w.svc.run('admin-1', NOW);
@@ -275,7 +275,7 @@ describe('BillingReconcileService.run', () => {
     const w = world({
       rows: [dbRow('r1', 'b1', 'd1')],
       open: [{ id: 'f1', subscriptionId: 'r1', field: 'cancel_at_period_end' }],
-      ledger: [{ restaurant_id: 'b1', mrr_after_paise: 249900 }],
+      ledger: [{ business_id: 'b1', mrr_after_paise: 249900 }],
       dodo: {
         d1: snap({ subscriptionId: 'd1', cancelAtNextBillingDate: true }),
       },

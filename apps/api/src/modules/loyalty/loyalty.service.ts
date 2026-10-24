@@ -1132,11 +1132,11 @@ export class LoyaltyService {
   ): Promise<number> {
     const since = new Date(now.getTime() - lookbackDays * 86400000);
     const rows = await this.prisma.$queryRaw<
-      Array<{ id: string; restaurant_id: string; customer_id: string }>
+      Array<{ id: string; business_id: string; customer_id: string }>
     >`
-      SELECT o."id", o."restaurant_id", o."customer_id"
+      SELECT o."id", o."business_id", o."customer_id"
       FROM "orders" o
-      JOIN "restaurants" r ON r."id" = o."restaurant_id"
+      JOIN "businesses" r ON r."id" = o."business_id"
       WHERE (
           (o."status" = 'completed' AND o."actual_completion_time" >= ${since})
           OR (
@@ -1160,7 +1160,7 @@ export class LoyaltyService {
     for (const r of rows) {
       try {
         if (
-          await this.awardPointsForOrder(r.restaurant_id, r.customer_id, r.id)
+          await this.awardPointsForOrder(r.business_id, r.customer_id, r.id)
         ) {
           awarded++;
         }
@@ -1547,7 +1547,7 @@ export class LoyaltyService {
       SELECT COALESCE(SUM(a."points"), 0)::BIGINT AS points, COUNT(*)::BIGINT AS members
       FROM "loyalty_accounts" a
       JOIN "customers" c ON c."id" = a."customer_id"
-      WHERE a."restaurant_id" = ${businessId}
+      WHERE a."business_id" = ${businessId}
         AND c."status" NOT IN ('erased', 'merged')`;
     const [period] = await this.prisma.$queryRaw<
       Array<{
@@ -1561,7 +1561,7 @@ export class LoyaltyService {
         COALESCE(SUM(CASE WHEN t."type" = 'redeem' THEN -t."points" ELSE 0 END), 0)::BIGINT AS redeemed,
         COALESCE(SUM(CASE WHEN t."type" = 'redeem_release' THEN t."points" ELSE 0 END), 0)::BIGINT AS released
       FROM "loyalty_transactions" t
-      WHERE t."restaurant_id" = ${businessId}
+      WHERE t."business_id" = ${businessId}
         AND t."created_at" >= ${range.from} AND t."created_at" < ${range.to}`;
     const in30 = new Date(Date.now() + 30 * 86400000);
     const [expiring] = await this.prisma.$queryRaw<
@@ -1572,12 +1572,12 @@ export class LoyaltyService {
       JOIN (
         SELECT t."loyalty_account_id", SUM(t."points") AS due
         FROM "loyalty_transactions" t
-        WHERE t."restaurant_id" = ${businessId}
+        WHERE t."business_id" = ${businessId}
           AND t."expired" = false AND t."points" > 0
           AND t."expires_at" IS NOT NULL AND t."expires_at" <= ${in30}
         GROUP BY t."loyalty_account_id"
       ) e ON e."loyalty_account_id" = a."id"
-      WHERE a."restaurant_id" = ${businessId}`;
+      WHERE a."business_id" = ${businessId}`;
     const weekly = await this.prisma.$queryRaw<
       Array<{ week: Date; earned: bigint; redeemed: bigint }>
     >`
@@ -1586,7 +1586,7 @@ export class LoyaltyService {
         COALESCE(SUM(CASE WHEN t."type" = 'redeem' THEN -t."points"
                           WHEN t."type" = 'redeem_release' THEN -t."points" ELSE 0 END), 0)::BIGINT AS redeemed
       FROM "loyalty_transactions" t
-      WHERE t."restaurant_id" = ${businessId}
+      WHERE t."business_id" = ${businessId}
         AND t."created_at" >= ${range.from} AND t."created_at" < ${range.to}
       GROUP BY 1 ORDER BY 1`;
     const tiers = await this.prisma.loyaltyTier.findMany({
@@ -1709,12 +1709,12 @@ export class LoyaltyService {
         FROM (
           SELECT DISTINCT ON (a2."id") a2."id" AS account_id, t."id", t."min_points"
           FROM "loyalty_accounts" a2
-          JOIN "loyalty_tiers" t ON t."restaurant_id" = a2."restaurant_id"
-          WHERE a2."restaurant_id" = ${businessId} AND t."min_points" <= a2."lifetime_points"
+          JOIN "loyalty_tiers" t ON t."business_id" = a2."business_id"
+          WHERE a2."business_id" = ${businessId} AND t."min_points" <= a2."lifetime_points"
           ORDER BY a2."id", t."min_points" DESC
         ) pick
         WHERE pick.account_id = a."id"
-          AND a."restaurant_id" = ${businessId}
+          AND a."business_id" = ${businessId}
           AND (
             a."tier_id" IS NULL
             OR (SELECT cur."min_points" FROM "loyalty_tiers" cur WHERE cur."id" = a."tier_id") < pick."min_points"
@@ -2030,7 +2030,7 @@ export class LoyaltyService {
       SELECT substring(t."idempotency_key" from '[^:]+$') AS promotion_id,
              COALESCE(SUM(t."points"), 0)::BIGINT AS points
       FROM "loyalty_transactions" t
-      WHERE t."restaurant_id" = ${businessId} AND t."source_type" = 'promotion'
+      WHERE t."business_id" = ${businessId} AND t."source_type" = 'promotion'
       GROUP BY 1`;
     const byId = new Map(
       awarded.map((a) => [a.promotion_id, Number(a.points)]),

@@ -91,7 +91,7 @@ export const ONLINE_ORDER_LIMIT_MESSAGE =
  * created if missing, then incremented with the limit in the WHERE clause:
  *
  *   UPDATE usage_records SET orders_count = orders_count + 1
- *   WHERE restaurant_id = $1 AND period_start = $2 AND orders_count < $limit
+ *   WHERE business_id = $1 AND period_start = $2 AND orders_count < $limit
  *
  * Postgres re-checks the predicate after waiting on the row lock, so two
  * concurrent 300th orders on Free can't both pass: the second sees 300 and

@@ -71,7 +71,7 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
   const days = weeks * 7;
   const takers = await db(async (c) => {
     const r = await c.query<{ staff_id: string | null }>(
-      `select distinct staff_id from orders where restaurant_id = $1 and staff_id is not null`,
+      `select distinct staff_id from orders where business_id = $1 and staff_id is not null`,
       [rid],
     );
     return [...r.rows.map((x) => x.staff_id as string), s.manager.userId, s.staff.userId];
@@ -80,7 +80,7 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
   await db(async (c) => {
     const tpl = await c.query<{ id: string }>(
       `select o.id from orders o
-        where o.restaurant_id = $1 and o.deleted_at is null and o.status = 'completed'
+        where o.business_id = $1 and o.deleted_at is null and o.status = 'completed'
           and o.payment_status = 'paid'
           and exists (select 1 from payments p where p.order_id = o.id and p.status = 'completed')
         order by o.created_at limit 60`,
@@ -167,7 +167,7 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
 
     // Stock: costed sales every day and some waste, cloned from an opening row.
     const item = await c.query<{ id: string }>(
-      `select id from stock_transactions where restaurant_id = $1 order by performed_at limit 1`,
+      `select id from stock_transactions where business_id = $1 order by performed_at limit 1`,
       [rid],
     );
     const src = item.rows[0]?.id;

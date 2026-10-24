@@ -63,13 +63,13 @@ export class AuditChainService {
   @Cron(CronExpression.EVERY_MINUTE)
   @CronLock('audit:chain-seal', { ttlMs: 5 * 60_000 })
   async sealPending(): Promise<{ businesses: number; rows: number }> {
-    const pending = await this.prisma.$queryRaw<{ restaurant_id: string }[]>`
-      SELECT DISTINCT "restaurant_id" FROM "audit_logs"
+    const pending = await this.prisma.$queryRaw<{ business_id: string }[]>`
+      SELECT DISTINCT "business_id" FROM "audit_logs"
       WHERE "hash" IS NULL
       LIMIT ${BUSINESSES_PER_TICK}`;
     let rows = 0;
-    for (const { restaurant_id } of pending) {
-      rows += await this.sealBusiness(restaurant_id);
+    for (const { business_id } of pending) {
+      rows += await this.sealBusiness(business_id);
     }
     rows += await this.sealPlatform();
     return { businesses: pending.length, rows };

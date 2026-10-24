@@ -26,7 +26,7 @@ const BACKOFF_MAX_MS = 60 * 60_000;
 export const REPAIR_HOUR = 4;
 
 interface DueDay {
-  restaurant_id: string;
+  business_id: string;
   day: string;
   ids: string[];
   timezone: string | null;
@@ -84,13 +84,13 @@ export class SalesRollupService {
     let due: DueDay[];
     try {
       due = await this.prisma.$queryRaw<DueDay[]>(Prisma.sql`
-        SELECT e.restaurant_id,
+        SELECT e.business_id,
                to_char(e.business_day, 'YYYY-MM-DD') AS day,
                (array_agg(e.id::text ORDER BY e.id))[1:${MAX_IDS}] AS ids,
                MAX(r.timezone) AS timezone
         FROM sales_daily_events e
-        JOIN restaurants r ON r.id = e.restaurant_id
-        GROUP BY e.restaurant_id, e.business_day
+        JOIN businesses r ON r.id = e.business_id
+        GROUP BY e.business_id, e.business_day
         HAVING MAX(e.created_at) < ${new Date(now.getTime() - ROLLUP_QUIET_MS)}
             OR MIN(e.created_at) < ${new Date(now.getTime() - ROLLUP_MAX_WAIT_MS)}
         ORDER BY e.business_day ASC, MIN(e.created_at) ASC
@@ -108,11 +108,11 @@ export class SalesRollupService {
       // Today is never read from the rollup: it is computed once it closes
       // (its events wait), so a busy till isn't recomputed every 30 s.
       if (d.day >= formatDateOnlyInTz(now, tz)) continue;
-      const key = `${d.restaurant_id}|${d.day}`;
+      const key = `${d.business_id}|${d.day}`;
       const wait = this.backoff.get(key);
       if (wait && wait.until > now.getTime()) continue;
       tried += 1;
-      const ok = await this.recompute(d.restaurant_id, d.day, tz, d.ids);
+      const ok = await this.recompute(d.business_id, d.day, tz, d.ids);
       if (ok) {
         this.backoff.delete(key);
         done += 1;
@@ -167,7 +167,7 @@ export class SalesRollupService {
           if (eventIds.length) {
             await tx.$executeRaw(Prisma.sql`
               DELETE FROM sales_daily_events
-              WHERE restaurant_id = ${businessId}
+              WHERE business_id = ${businessId}
                 AND id IN (${Prisma.join(eventIds.map((id) => Prisma.sql`${id}::bigint`))})`);
           }
           return result;

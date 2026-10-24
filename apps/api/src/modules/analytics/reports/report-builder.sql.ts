@@ -140,7 +140,7 @@ function allocationSql(): Prisma.Sql {
         SELECT p.method, ${APPLIED_SQL} AS applied
         FROM payments p
         WHERE p.order_id = i.order_id
-          AND p.restaurant_id = i.rid
+          AND p.business_id = i.rid
           AND p.deleted_at IS NULL
           AND p.status IN (${Prisma.join([...RECEIVED_PAYMENT_STATUSES])})
           AND p.verification IS DISTINCT FROM 'disputed'
@@ -155,7 +155,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
     ? Prisma.sql`WHERE f.method = ${s.filters.paymentMethod}`
     : Prisma.empty;
   const inv = Prisma.sql`
-    SELECT o.id AS order_id, o.restaurant_id AS rid, o.staff_id,
+    SELECT o.id AS order_id, o.business_id AS rid, o.staff_id,
            COALESCE(o.order_source, 'pos') AS source,
            ${INVOICE_TIME_SQL} AS ts,
            ${ORDER_TOTAL_SQL} AS total, ${ORDER_TAX_SQL} AS tax,

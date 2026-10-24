@@ -229,7 +229,7 @@ export class AgentSessionService {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT s.id
       FROM agent_sessions s
-      WHERE s.restaurant_id = ${ctx.businessId}
+      WHERE s.business_id = ${ctx.businessId}
         AND s.user_id = ${ctx.userId}
         AND s.deleted_at IS NULL
         AND (

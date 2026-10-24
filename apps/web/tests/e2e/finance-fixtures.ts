@@ -184,7 +184,7 @@ export async function seedPendingGatewayRefund(
 ): Promise<void> {
   await db((c) =>
     c.query(
-      `insert into refunds (id, payment_id, restaurant_id, amount, reason, method, refunded_by, status, gateway, idempotency_key, refunded_at, created_at, updated_at)
+      `insert into refunds (id, payment_id, business_id, amount, reason, method, refunded_by, status, gateway, idempotency_key, refunded_at, created_at, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, 'Customer cancelled', 'upi', $4, 'pending', 'razorpay', $5, timezone('utc', now()), timezone('utc', now()), timezone('utc', now()))`,
       [paymentId, host.business.id, amount, userId, `refund:${paymentId}:9`],
     ),
@@ -200,7 +200,7 @@ export async function seedFailedRefund(
 ): Promise<void> {
   await db((c) =>
     c.query(
-      `insert into refunds (id, payment_id, restaurant_id, amount, reason, method, refunded_by, status, gateway, failure_reason, refunded_at, created_at, updated_at)
+      `insert into refunds (id, payment_id, business_id, amount, reason, method, refunded_by, status, gateway, failure_reason, refunded_at, created_at, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, '', 'upi', $4, 'failed', 'razorpay', 'Refund amount exceeds the captured amount', timezone('utc', now()) - interval '20 minutes', now(), now())`,
       [paymentId, host.business.id, amount, userId],
     ),
@@ -223,7 +223,7 @@ export async function seedClosedSession(
 ): Promise<void> {
   await db((c) =>
     c.query(
-      `insert into cash_drawer_sessions (id, restaurant_id, opened_by_id, closed_by_id, status, opening_amount, expected_amount, actual_amount, difference, notes, opened_at, closed_at, created_at, updated_at)
+      `insert into cash_drawer_sessions (id, business_id, opened_by_id, closed_by_id, status, opening_amount, expected_amount, actual_amount, difference, notes, opened_at, closed_at, created_at, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, 'closed', $4, $5, $6, $7, $8, $9, $10, timezone('utc', now()), timezone('utc', now()))`,
       [
         host.business.id,

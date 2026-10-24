@@ -76,7 +76,7 @@ describe('InventorySettingsService.update: tolerances', () => {
     });
     // Written through tx, under the row lock, other sections untouched.
     expect(m.tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
     expect(m.prisma.business.update).not.toHaveBeenCalled();

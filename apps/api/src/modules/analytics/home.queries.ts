@@ -13,7 +13,7 @@ import {
 
 /**
  * Small tenant-scoped reads the home composes (M27, M30, recent orders).
- * Every query filters `restaurant_id` and `deleted_at`.
+ * Every query filters `business_id` and `deleted_at`.
  */
 
 export interface RecentOrderRow {
@@ -110,7 +110,7 @@ export async function liveOrders(
            WHERE li->>'status' IN ('pending', 'preparing')
          ) AS cooking
     ) k
-    WHERE o.restaurant_id = ${businessId}
+    WHERE o.business_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.status IN (${Prisma.join([...OPEN_ORDER_STATUSES])})`);
   const r = rows[0];
@@ -150,7 +150,7 @@ export async function tradingHours(
     SELECT MIN(${localHourSql(Prisma.sql`o.created_at`, timeZone)}) AS first,
            MAX(${localHourSql(Prisma.sql`o.created_at`, timeZone)}) AS last
     FROM orders o
-    WHERE o.restaurant_id = ${businessId}
+    WHERE o.business_id = ${businessId}
       AND o.deleted_at IS NULL
       AND o.status <> 'cancelled'
       AND o.created_at >= ${w.start} AND o.created_at < ${w.end}`);
@@ -292,7 +292,7 @@ function hourBuckets(rows: unknown): HourBucket[] {
  * and (when asked) table occupancy, the drawer line, the next booking and
  * the pending-approval count. Each part is a scalar subquery with the SAME
  * predicates as the function it replaces (the spec runs both on one
- * database and compares). Every subquery filters this `restaurant_id`.
+ * database and compares). Every subquery filters this `business_id`.
  * Instants come back as epoch milliseconds (the columns are UTC
  * `timestamp(3)`), so JSON never re-interprets a zone.
  */
@@ -311,7 +311,7 @@ export async function homeFigures(
              COUNT(*)::int AS orders,
              COALESCE(SUM(${ORDER_TOTAL_SQL}) FILTER (WHERE o.currency = ${q.currency}), 0)::text AS value
       FROM orders o
-      WHERE o.restaurant_id = ${rid}
+      WHERE o.business_id = ${rid}
         AND o.deleted_at IS NULL
         AND o.status <> 'cancelled'
         AND o.created_at >= ${w.start} AND o.created_at < ${w.end}
@@ -325,7 +325,7 @@ export async function homeFigures(
         'completed', COUNT(*) FILTER (WHERE o.status IN ('completed', 'refunded')),
         'cancelled', COUNT(*) FILTER (WHERE o.status = 'cancelled'))
       FROM orders o
-      WHERE o.restaurant_id = ${rid}
+      WHERE o.business_id = ${rid}
         AND o.deleted_at IS NULL
         AND o.created_at >= ${q.range.start} AND o.created_at < ${q.range.end}
     ) AS counts`,
@@ -342,7 +342,7 @@ export async function homeFigures(
              WHERE li->>'status' IN ('pending', 'preparing')
            ) AS cooking
       ) k
-      WHERE o.restaurant_id = ${rid}
+      WHERE o.business_id = ${rid}
         AND o.deleted_at IS NULL
         AND o.status IN (${open})
     ) AS live`,
@@ -351,7 +351,7 @@ export async function homeFigures(
     Prisma.sql`(
       SELECT json_build_object('first', MIN(${hour}), 'last', MAX(${hour}))
       FROM orders o
-      WHERE o.restaurant_id = ${rid}
+      WHERE o.business_id = ${rid}
         AND o.deleted_at IS NULL
         AND o.status <> 'cancelled'
         AND o.created_at >= ${q.today.start} AND o.created_at < ${q.today.end}
@@ -365,7 +365,7 @@ export async function homeFigures(
                o.status, o.payment_status, o.table_number,
                (EXTRACT(EPOCH FROM o.created_at) * 1000)::bigint AS created
         FROM orders o
-        WHERE o.restaurant_id = ${rid}
+        WHERE o.business_id = ${rid}
           AND o.deleted_at IS NULL
           AND o.created_at >= ${q.range.start} AND o.created_at < ${q.range.end}
         ORDER BY o.created_at DESC, o.id DESC
@@ -381,7 +381,7 @@ export async function homeFigures(
         'total_capacity', COALESCE(SUM(t.capacity), 0),
         'occupied_capacity', COALESCE(SUM(t.capacity) FILTER (WHERE t.status = ${TABLE_STATUSES.OCCUPIED}), 0))
       FROM tables t
-      WHERE t.restaurant_id = ${rid}
+      WHERE t.business_id = ${rid}
     ) AS tables`);
   }
   if (q.drawer) {
@@ -393,21 +393,21 @@ export async function homeFigures(
             'opened_by', u.name)
           FROM cash_drawer_sessions s
           LEFT JOIN users u ON u.id = s.opened_by_id
-          WHERE s.restaurant_id = ${rid} AND s.status = 'open'
+          WHERE s.business_id = ${rid} AND s.status = 'open'
           ORDER BY s.opened_at DESC
           LIMIT 1),
         'last_closed', (
           SELECT json_build_object(
             'closed_at', (EXTRACT(EPOCH FROM s.closed_at) * 1000)::bigint)
           FROM cash_drawer_sessions s
-          WHERE s.restaurant_id = ${rid} AND s.status = 'closed'
+          WHERE s.business_id = ${rid} AND s.status = 'closed'
           ORDER BY s.closed_at DESC
           LIMIT 1))
     ) AS drawer`);
   }
   if (q.reservations) {
     const { todayKey, nowTime } = q.reservations;
-    const where = Prisma.sql`r.restaurant_id = ${rid}
+    const where = Prisma.sql`r.business_id = ${rid}
       AND r.reservation_date = ${todayKey}
       AND r.status IN (${Prisma.join([...HOLDING_RESERVATION])})
       AND r.reservation_time >= ${nowTime}`;
@@ -416,7 +416,7 @@ export async function homeFigures(
         'next', (
           SELECT json_build_object('time', r.reservation_time, 'party_size', r.party_size, 'table_number', t.table_number)
           FROM reservations r
-          LEFT JOIN tables t ON t.id = r.table_id AND t.restaurant_id = r.restaurant_id
+          LEFT JOIN tables t ON t.id = r.table_id AND t.business_id = r.business_id
           WHERE ${where}
           ORDER BY r.reservation_time ASC, r.id ASC
           LIMIT 1),
@@ -426,7 +426,7 @@ export async function homeFigures(
   if (q.pending) {
     parts.push(Prisma.sql`(
       SELECT COUNT(*)::int FROM orders o
-      WHERE o.restaurant_id = ${rid}
+      WHERE o.business_id = ${rid}
         AND o.status = 'pending_approval'
         AND o.deleted_at IS NULL
     ) AS pending`);

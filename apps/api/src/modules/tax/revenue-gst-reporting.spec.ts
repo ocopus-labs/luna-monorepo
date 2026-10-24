@@ -316,9 +316,9 @@ describe('revenue (order stats, trend, customer LTV)', () => {
     expect(q).toBeDefined();
     const sql = q.text.replace(/\s+/g, ' ');
     // Tenant-scoped on invoices AND credit notes; completed refunds only.
-    expect(sql).toMatch(/o\.restaurant_id IN \(\$\d+\)/);
-    expect(sql).toMatch(/rf\.restaurant_id IN \(\$\d+\)/);
-    expect(sql).toContain('p.restaurant_id = rf.restaurant_id');
+    expect(sql).toMatch(/o\.business_id IN \(\$\d+\)/);
+    expect(sql).toMatch(/rf\.business_id IN \(\$\d+\)/);
+    expect(sql).toContain('p.business_id = rf.business_id');
     expect(sql).toContain("rf.status = 'completed'");
     expect(sql).toContain('o.deleted_at IS NULL');
     // The business currency is a bound filter: other currencies never summed.

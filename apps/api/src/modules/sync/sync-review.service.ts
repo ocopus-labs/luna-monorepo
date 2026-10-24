@@ -375,7 +375,7 @@ export class SyncReviewService {
             ),
             "offline_reviewed_at" = ${at},
             "offline_reviewed_by" = ${userId}
-        WHERE "id" = ${order.id} AND "restaurant_id" = ${businessId}
+        WHERE "id" = ${order.id} AND "business_id" = ${businessId}
         RETURNING "offline_reviewed_flags"
       `;
       const reviewed = flagsOf(updated[0]?.offline_reviewed_flags ?? acknowledged);

@@ -72,7 +72,7 @@ describe('GET …/analytics/channels', () => {
       const sql = sqlText(q);
       expect(sql).toContain("'app:' || COALESCE(o.channel, 'other')");
       expect(sql).toContain('o.currency =');
-      expect(sql).toMatch(/restaurant_id IN \(/);
+      expect(sql).toMatch(/business_id IN \(/);
       expect((q as Prisma.Sql).values).toContain('r-1');
     }
 

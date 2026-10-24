@@ -36,7 +36,7 @@ const ORDER_STAFF_SELECT = { id: true, name: true } as const;
  * OFF-02a (offline-write-brief §5.3–5.4): the POS change feed.
  *
  * Every read is scoped by the business id `BusinessAccessGuard` authorised:
- * the change rows by `restaurant_id`, and the inlined rows (orders, tables,
+ * the change rows by `business_id`, and the inlined rows (orders, tables,
  * stock states) by `businessId` again, so an id in another business's log
  * can never pull that business's row. Inlined rows go through the same
  * projections a device store uses (`toPersistedOrder`, the staff table

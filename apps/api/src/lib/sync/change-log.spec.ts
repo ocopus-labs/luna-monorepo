@@ -282,7 +282,7 @@ dbDescribe('change log (Postgres)', () => {
     });
   });
   afterAll(async () => {
-    await prisma.$executeRaw`DELETE FROM "change_log" WHERE "restaurant_id" IN (${bizA}, ${bizB})`;
+    await prisma.$executeRaw`DELETE FROM "change_log" WHERE "business_id" IN (${bizA}, ${bizB})`;
     await prisma.$disconnect();
   });
 
@@ -435,7 +435,7 @@ dbDescribe('change log (Postgres)', () => {
     await prisma.$transaction((tx) => recordChange(tx, change(bizB, 'old')));
     await prisma.$executeRaw`
       UPDATE "change_log" SET "created_at" = now() - interval '30 days'
-      WHERE "restaurant_id" = ${bizB} AND "entity_id" = 'old'`;
+      WHERE "business_id" = ${bizB} AND "entity_id" = 'old'`;
     const n = await pruneChangeLog(
       prisma,
       new Date(Date.now() - 7 * 86_400_000),

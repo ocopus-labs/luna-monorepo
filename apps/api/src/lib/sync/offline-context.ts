@@ -213,7 +213,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
             SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), ARRAY[]::text[])
             FROM unnest("offline_flags" || ${flags}::text[]) AS f
           )
-          WHERE "id" = ${orderId} AND "restaurant_id" = ${businessId}
+          WHERE "id" = ${orderId} AND "business_id" = ${businessId}
         `;
       }
       const order = orderId

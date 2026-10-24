@@ -55,7 +55,7 @@ async function main() {
       SELECT id, timezone, currency,
              address::jsonb ->> 'country' AS country,
              settings::jsonb -> 'tax' ->> 'regime' AS regime
-      FROM restaurants`;
+      FROM businesses`;
 
     const unset = rows.filter((r) => isUnsetTimeZone(r.timezone));
     const candidates = unset.filter((r) =>

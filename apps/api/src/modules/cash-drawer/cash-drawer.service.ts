@@ -41,9 +41,9 @@ import {
 const USER_SELECT = { select: { id: true, name: true } } as const;
 
 /** The open session for a business, row-locked until the transaction ends. */
-const LOCK_OPEN_SESSION_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "restaurant_id" = $1 AND "status" = 'open' ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
+const LOCK_OPEN_SESSION_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "business_id" = $1 AND "status" = 'open' ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
 /** OFF-06: one session by id (a closed one receiving late cash), tenant-scoped. */
-const LOCK_SESSION_BY_ID_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE`;
+const LOCK_SESSION_BY_ID_SQL = `SELECT "id" FROM "cash_drawer_sessions" WHERE "id" = $1 AND "business_id" = $2 FOR UPDATE`;
 
 type SessionRow = Prisma.CashDrawerSessionGetPayload<{
   include: { openedBy: typeof USER_SELECT; closedBy: typeof USER_SELECT };

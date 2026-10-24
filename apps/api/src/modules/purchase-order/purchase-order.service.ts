@@ -532,8 +532,8 @@ export class PurchaseOrderService {
     >(Prisma.sql`
       SELECT r."purchase_order_id" AS po_id, sum(l."value") AS value
       FROM "purchase_receipt_lines" l
-      JOIN "purchase_receipts" r ON r."id" = l."receipt_id" AND r."restaurant_id" = l."restaurant_id"
-      WHERE l."restaurant_id" = ${businessId}
+      JOIN "purchase_receipts" r ON r."id" = l."receipt_id" AND r."business_id" = l."business_id"
+      WHERE l."business_id" = ${businessId}
         AND r."purchase_order_id" IN (${Prisma.join(poIds)})
       GROUP BY r."purchase_order_id"`);
     return new Map(rows.map((r) => [r.po_id, dec(r.value ?? 0)]));
@@ -610,7 +610,7 @@ export class PurchaseOrderService {
         );
         const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
           SELECT coalesce(max("number"), 0)::int + 1 AS next
-          FROM "purchase_orders" WHERE "restaurant_id" = ${businessId}`;
+          FROM "purchase_orders" WHERE "business_id" = ${businessId}`;
         const orderNumber = formatPurchaseOrderNumber(next);
         const now = new Date();
         const po = await tx.purchaseOrder.create({
@@ -718,7 +718,7 @@ export class PurchaseOrderService {
   ): Promise<PurchaseOrderDto> {
     const timeZone = await this.timeZoneOf(businessId);
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
         where: { id: poId, businessId },
       });
@@ -944,7 +944,7 @@ export class PurchaseOrderService {
 
     const result = await this.prisma
       .$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
         const po = await tx.purchaseOrder.findFirst({
           where: { id: poId, businessId },
           include: {
@@ -1256,7 +1256,7 @@ export class PurchaseOrderService {
     actor: PurchaseActor,
   ): Promise<PurchaseOrderDto> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
         where: { id: poId, businessId },
         select: { status: true, orderNumber: true },
@@ -1579,7 +1579,7 @@ export class PurchaseOrderService {
       );
       const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
         SELECT coalesce(max("number"), 0)::int + 1 AS next
-        FROM "purchase_orders" WHERE "restaurant_id" = ${businessId}`;
+        FROM "purchase_orders" WHERE "business_id" = ${businessId}`;
       const orderNumber = formatPurchaseOrderNumber(next);
       const po = await tx.purchaseOrder.create({
         data: {

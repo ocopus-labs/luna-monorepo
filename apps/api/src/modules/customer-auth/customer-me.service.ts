@@ -216,7 +216,7 @@ export class CustomerMeService {
    * progress, the last ten moves and how to earn and use points. Scoped by
    * the guest's own per-business `Customer` rows (`end_customer_id`), so
    * another guest's accounts can never appear; each business is then read
-   * with that row's `(restaurant_id, customer_id)` pair. A business with the
+   * with that row's `(business_id, customer_id)` pair. A business with the
    * `loyalty` feature off, or one a guest can no longer open, drops out.
    *
    * `slug` keeps one business (the points line on its guest pages).

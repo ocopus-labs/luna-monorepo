@@ -45,16 +45,16 @@ export class InactiveGuestService {
   /** Live customers of one business with no activity since `cut`. */
   private dueSql(businessId: string, cut: Date): Prisma.Sql {
     const t = utcTimestamp(cut);
-    return Prisma.sql`c."restaurant_id" = ${businessId}
+    return Prisma.sql`c."business_id" = ${businessId}
       AND c."status" IN ('active', 'inactive') AND c."erased_at" IS NULL
       AND c."created_at" < ${t} AND c."updated_at" < ${t}
-      AND NOT EXISTS (SELECT 1 FROM "orders" o WHERE o."restaurant_id" = c."restaurant_id"
+      AND NOT EXISTS (SELECT 1 FROM "orders" o WHERE o."business_id" = c."business_id"
                       AND o."customer_id" = c."id" AND o."created_at" >= ${t})
-      AND NOT EXISTS (SELECT 1 FROM "orders" w WHERE w."restaurant_id" = c."restaurant_id"
+      AND NOT EXISTS (SELECT 1 FROM "orders" w WHERE w."business_id" = c."business_id"
                       AND c."phone_index" IS NOT NULL
                       AND w."customer_info"->>'phoneIndex' = c."phone_index"
                       AND w."created_at" >= ${t})
-      AND NOT EXISTS (SELECT 1 FROM "appointments" a WHERE a."restaurant_id" = c."restaurant_id"
+      AND NOT EXISTS (SELECT 1 FROM "appointments" a WHERE a."business_id" = c."business_id"
                       AND a."customer_id" = c."id" AND a."created_at" >= ${t})`;
   }
 

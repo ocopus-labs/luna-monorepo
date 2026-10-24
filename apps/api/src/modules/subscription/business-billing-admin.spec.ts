@@ -470,7 +470,7 @@ describe('admin comp', () => {
   });
 });
 
-describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
+describe('movePlan (business_id NOT NULL: no swap through NULL)', () => {
   const COMP_UNTIL = new Date('2026-11-01T00:00:00Z');
   function moveWorld() {
     const db = createFakeBillingDb({

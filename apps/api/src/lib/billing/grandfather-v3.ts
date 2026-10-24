@@ -563,7 +563,7 @@ export async function applyBusinessPlan(
     }
 
     if (plan.enable.length > 0) {
-      await tx.$queryRaw`SELECT id FROM "restaurants" WHERE id = ${businessId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "businesses" WHERE id = ${businessId} FOR UPDATE`;
       const row = await tx.business.findUnique({
         where: { id: businessId },
         select: { enabledFeatures: true },

@@ -76,7 +76,7 @@ async function main() {
               await prisma.$queryRaw<Array<{ day: string }>>`
                 SELECT to_char(business_day, 'YYYY-MM-DD') AS day
                 FROM sales_daily_days
-                WHERE restaurant_id = ${b.id}
+                WHERE business_id = ${b.id}
                   AND business_day BETWEEN ${start}::date AND ${end}::date`
             ).map((r) => r.day),
           )

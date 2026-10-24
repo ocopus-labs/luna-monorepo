@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ForbiddenException, PayloadTooLargeException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
+import { asRenamedByFnd1b } from '../../../../test/helpers/fnd1b-history';
 import type { Prisma } from '@prisma/client';
 import { FINANCE_EXPORT_MAX_ROWS, USER_ROLES } from '@ocopus/domain';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
@@ -88,7 +89,7 @@ async function order(
   items: unknown[] = [],
 ) {
   await db.query(
-    `INSERT INTO orders (id, restaurant_id, order_number, invoice_number, invoiced_at, created_at,
+    `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at,
        currency, status, payment_status, order_source, order_type, customer_info, pricing, items)
      VALUES ($1,$2,$3,$4,$5,$5,'INR','completed','paid','pos','dine_in',$6,$7,$8)`,
     [
@@ -103,7 +104,7 @@ async function order(
     ],
   );
   await db.query(
-    `INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`,
+    `INSERT INTO payments (id, business_id, order_id) VALUES ($1,$2,$3)`,
     [`pay-${id}`, R, id],
   );
 }
@@ -111,30 +112,32 @@ async function order(
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
-    CREATE TABLE restaurants (id text PRIMARY KEY, timezone text NOT NULL DEFAULT 'UTC');
+    CREATE TABLE businesses (id text PRIMARY KEY, timezone text NOT NULL DEFAULT 'UTC');
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', order_type text,
       staff_id text, customer_id text, customer_info jsonb NOT NULL DEFAULT '{}',
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
-    CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text);
-    CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
+    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
       updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
   await db.exec(
-    readFileSync(
-      join(
-        __dirname,
-        '../../../../prisma/migrations/20261022100000_analytics_rollup/migration.sql',
+    asRenamedByFnd1b(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../../prisma/migrations/20261022100000_analytics_rollup/migration.sql',
+        ),
+        'utf8',
       ),
-      'utf8',
     ),
   );
-  await db.query(`INSERT INTO restaurants VALUES ($1, $2)`, [R, TZ]);
+  await db.query(`INSERT INTO businesses VALUES ($1, $2)`, [R, TZ]);
   const line = (name: string, total: number) => ({
     menuItemId: `mi-${name}`,
     name,

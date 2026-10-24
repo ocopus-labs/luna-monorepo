@@ -145,7 +145,7 @@ describe('BusinessService.update with nested settings', () => {
       'u-1',
     );
     expect(m.tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'biz-1',
     );
     const data = written(m);

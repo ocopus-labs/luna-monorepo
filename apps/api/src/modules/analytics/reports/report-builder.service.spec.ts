@@ -65,7 +65,7 @@ async function order(
   } = {},
 ) {
   await db.query(
-    `INSERT INTO orders (id, restaurant_id, order_number, invoice_number, invoiced_at, created_at,
+    `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at,
        currency, status, payment_status, order_source, staff_id, pricing, items)
      VALUES ($1,$2,$3,$4,$5,$5,'INR','completed','paid',$6,$7,$8,$9)`,
     [
@@ -84,7 +84,7 @@ async function order(
     opts.payments ?? [['cash', total]]
   ).entries()) {
     await db.query(
-      `INSERT INTO payments (id, restaurant_id, order_id, method, amount, status)
+      `INSERT INTO payments (id, business_id, order_id, method, amount, status)
        VALUES ($1,$2,$3,$4,$5,'completed')`,
       [`pay-${id}-${i}`, R, id, method, amount],
     );
@@ -102,18 +102,18 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(`
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', staff_id text,
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL,
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL,
       method text NOT NULL DEFAULT 'cash', amount numeric(10,2) NOT NULL DEFAULT 0,
       status text NOT NULL DEFAULT 'completed', deleted_at timestamp(3),
       settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}', verification text);
-    CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
+    CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
+    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
       updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
   await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [

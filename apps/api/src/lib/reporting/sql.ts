@@ -95,7 +95,7 @@ export function invoiceWindowSql(
   scope: RestaurantScope,
   w: InstantWindow,
 ): Prisma.Sql {
-  return Prisma.sql`${inScope(Prisma.sql`o.restaurant_id`, scope)}
+  return Prisma.sql`${inScope(Prisma.sql`o.business_id`, scope)}
     AND o.deleted_at IS NULL
     AND (
       (o.supplied_at >= ${w.start} AND o.supplied_at < ${w.end})
@@ -120,11 +120,11 @@ export function creditNoteWindowSql(
   scope: RestaurantScope,
   w: InstantWindow,
 ): Prisma.Sql {
-  return Prisma.sql`${inScope(Prisma.sql`rf.restaurant_id`, scope)}
+  return Prisma.sql`${inScope(Prisma.sql`rf.business_id`, scope)}
     AND rf.status = 'completed'
     AND rf.refunded_at >= ${w.start} AND rf.refunded_at < ${w.end}
-    AND p.restaurant_id = rf.restaurant_id
-    AND o.restaurant_id = rf.restaurant_id
+    AND p.business_id = rf.business_id
+    AND o.business_id = rf.business_id
     AND o.deleted_at IS NULL
     AND (o.invoice_number IS NOT NULL
          OR o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])}))`;
@@ -151,7 +151,7 @@ export function creditNoteRowsSql(
   w: InstantWindow,
 ): Prisma.Sql {
   return Prisma.sql`
-    SELECT rf.restaurant_id AS rid,
+    SELECT rf.business_id AS rid,
            o.currency,
            o.order_source,
            o.staff_id,
@@ -172,7 +172,7 @@ export function invoiceRowsSql(
   w: InstantWindow,
 ): Prisma.Sql {
   return Prisma.sql`
-    SELECT o.restaurant_id AS rid,
+    SELECT o.business_id AS rid,
            o.currency,
            o.order_source,
            o.staff_id,
@@ -217,8 +217,8 @@ export const ORDER_CREDITED_LATERAL_SQL = Prisma.sql`LEFT JOIN LATERAL (
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       WHERE p.order_id = o.id
-        AND p.restaurant_id = o.restaurant_id
+        AND p.business_id = o.business_id
         AND p.deleted_at IS NULL
-        AND rf.restaurant_id = o.restaurant_id
+        AND rf.business_id = o.business_id
         AND rf.status = 'completed'
     ) r ON TRUE`;

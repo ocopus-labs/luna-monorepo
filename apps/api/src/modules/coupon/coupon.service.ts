@@ -700,7 +700,7 @@ export class CouponService {
     const audience = input.audience ?? 'public';
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "coupons"
-      WHERE "id" = ${input.couponId} AND "restaurant_id" = ${input.businessId}
+      WHERE "id" = ${input.couponId} AND "business_id" = ${input.businessId}
       FOR UPDATE`;
     const coupon = locked.length
       ? await tx.coupon.findFirst({
@@ -792,7 +792,7 @@ export class CouponService {
       // UPDATE is compatible with that but still serializes two checkouts.
       await tx.$queryRaw`
         SELECT "id" FROM "customers"
-        WHERE "id" = ${order.customerId} AND "restaurant_id" = ${input.businessId}
+        WHERE "id" = ${order.customerId} AND "business_id" = ${input.businessId}
         FOR NO KEY UPDATE`;
       const prior = await tx.order.count({
         where: {

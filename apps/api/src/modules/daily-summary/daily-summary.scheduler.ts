@@ -74,7 +74,7 @@ export class DailySummaryScheduler {
     const recipients = await this.prisma.$executeRaw(Prisma.sql`
       DELETE FROM notification_recipients nr
       USING business_users bu
-      WHERE bu.restaurant_id = nr.restaurant_id
+      WHERE bu.business_id = nr.business_id
         AND bu.user_id = nr.user_id
         AND bu.status = 'removed'
         AND bu.removed_at < now() - make_interval(days => ${DAILY_SUMMARY_LIMITS.leftRetentionDays})`);
@@ -111,7 +111,7 @@ export class DailySummaryScheduler {
   private async candidates(): Promise<Candidate[]> {
     return this.prisma.$queryRaw<Candidate[]>(Prisma.sql`
       SELECT r.id, r.timezone
-      FROM restaurants r
+      FROM businesses r
       JOIN pg_timezone_names tz ON tz.name = r.timezone
       WHERE r.status = 'active'
         AND (r.settings->'notifications'->'dailySummary'->>'enabled') = 'true'
@@ -122,7 +122,7 @@ export class DailySummaryScheduler {
               ELSE TIME '09:00' END)
         AND EXISTS (
           SELECT 1 FROM notification_recipients nr
-          WHERE nr.restaurant_id = r.id
+          WHERE nr.business_id = r.id
             AND nr.status = 'active'
             AND NOT EXISTS (
               SELECT 1 FROM daily_summary_deliveries d

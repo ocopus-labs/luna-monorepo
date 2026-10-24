@@ -278,20 +278,20 @@ test('tracker as order detail: refund started, receipt and order again', async (
   refunded = await placeOnlineOrder(page.request, GUEST, apla, { name: account!.name, phone: account!.phone });
   const paymentId = randomUUID();
   await db(async (c) => {
-    const o = await c.query<{ order_number: string; restaurant_id: string }>(
-      'select order_number, restaurant_id from orders where id = $1',
+    const o = await c.query<{ order_number: string; business_id: string }>(
+      'select order_number, business_id from orders where id = $1',
       [refunded.orderId],
     );
-    const { order_number, restaurant_id } = o.rows[0]!;
+    const { order_number, business_id } = o.rows[0]!;
     await c.query(
-      `insert into payments (id, restaurant_id, order_id, order_number, payment_number, amount, method, status, customer_info, tax_details, updated_at)
+      `insert into payments (id, business_id, order_id, order_number, payment_number, amount, method, status, customer_info, tax_details, updated_at)
        values ($1, $2, $3, $4, $5, 126, 'upi', 'completed', '{}', '{}', now())`,
-      [paymentId, restaurant_id, refunded.orderId, order_number, `PAY-E2E-${paymentId.slice(0, 8)}`],
+      [paymentId, business_id, refunded.orderId, order_number, `PAY-E2E-${paymentId.slice(0, 8)}`],
     );
     await c.query(
-      `insert into refunds (id, payment_id, restaurant_id, amount, reason, method, refunded_by, status, refunded_at)
+      `insert into refunds (id, payment_id, business_id, amount, reason, method, refunded_by, status, refunded_at)
        values ($1, $2, $3, 126, 'Kitchen closed early', 'original', 'e2e', 'pending', now())`,
-      [randomUUID(), paymentId, restaurant_id],
+      [randomUUID(), paymentId, business_id],
     );
     await c.query(
       "update orders set status = 'cancelled', payment_status = 'paid', timestamps = timestamps || '{\"cancelledAt\":\"2026-10-22T06:00:00.000Z\"}'::jsonb where id = $1",

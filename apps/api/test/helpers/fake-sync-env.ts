@@ -457,7 +457,7 @@ export function createSyncEnv(
       const [deviceId, businessId, seq, hash, broken] = vals;
       // OFF-04b: the personal-device upsert has no per-business guard.
       const deviceWide = !text.includes(
-        'WHERE "device_sync_state"."restaurant_id"',
+        'WHERE "device_sync_state"."business_id"',
       );
       const row = side.deviceSyncState.find((r) => r.deviceId === deviceId);
       if (!row) {
@@ -502,7 +502,7 @@ export function createSyncEnv(
           o.idempotencyKey === data.idempotencyKey,
       )
     ) {
-      throw unique('(restaurant_id, idempotency_key)');
+      throw unique('(business_id, idempotency_key)');
     }
     const row = {
       offlineFlags: [],
@@ -662,7 +662,7 @@ export function createSyncEnv(
             r.commandId === data.commandId,
         )
       ) {
-        throw unique('(restaurant_id, command_id)');
+        throw unique('(business_id, command_id)');
       }
       const row = {
         appliedAt: new Date(),

@@ -5,7 +5,7 @@ import { TenantContext } from './tenant-context';
 /**
  * Models that carry a `businessId` and must never leak across tenants. Kept in
  * sync with the isolation set the schema enforces (every model here has a
- * `businessId` field, column `restaurant_id` until FND-1b).
+ * `businessId` field, column `business_id` since FND-1b).
  */
 export const TENANT_MODELS = new Set<string>([
   'Order',

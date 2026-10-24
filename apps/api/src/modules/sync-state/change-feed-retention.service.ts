@@ -62,7 +62,7 @@ export class ChangeFeedRetentionService {
       DELETE FROM "menu_revisions" m
       WHERE EXISTS (
         SELECT 1 FROM "menu_revisions" n
-        WHERE n."restaurant_id" = m."restaurant_id"
+        WHERE n."business_id" = m."business_id"
           AND n."revision" > m."revision"
           AND n."published_at" < ${versionsBefore}
       )
@@ -71,7 +71,7 @@ export class ChangeFeedRetentionService {
       DELETE FROM "tax_settings_history" h
       WHERE EXISTS (
         SELECT 1 FROM "tax_settings_history" n
-        WHERE n."restaurant_id" = h."restaurant_id"
+        WHERE n."business_id" = h."business_id"
           AND (n."effective_at", n."id") > (h."effective_at", h."id")
           AND n."effective_at" < ${versionsBefore}
       )

@@ -42,7 +42,7 @@ export async function recordChange(
   change: ChangeRecord,
 ): Promise<void> {
   await tx.$executeRaw`
-    INSERT INTO "change_log" ("restaurant_id", "entity", "entity_id", "op", "version")
+    INSERT INTO "change_log" ("business_id", "entity", "entity_id", "op", "version")
     VALUES (${change.businessId}, ${change.entity}, ${change.entityId}, ${change.op}, ${BigInt(change.version)})
   `;
 }
@@ -68,7 +68,7 @@ interface RawChangeRow {
 /**
  * Up to `limit` committed changes of one business after `(xid, id)`, in
  * (xid, id) order, plus the snapshot xmin of the read (the safe head).
- * Tenant-scoped: `restaurant_id` is always the authorised business.
+ * Tenant-scoped: `business_id` is always the authorised business.
  */
 export async function readChanges(
   db: RawClient,
@@ -84,7 +84,7 @@ export async function readChanges(
     FROM snap
     LEFT JOIN LATERAL (
       SELECT * FROM "change_log"
-      WHERE "restaurant_id" = ${businessId}
+      WHERE "business_id" = ${businessId}
         AND ("xid", "id") > (${after.xid}::xid8, ${after.id}::bigint)
         AND "xid" < snap.xmin
       ORDER BY "xid", "id"

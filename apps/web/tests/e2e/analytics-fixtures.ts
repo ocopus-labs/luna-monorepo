@@ -254,7 +254,7 @@ export async function seedTradingDay(
   await openDrawer(host.call, host, 2000);
   await db((c) =>
     c.query(
-      `update cash_drawer_sessions set opened_at = $2 where restaurant_id = $1 and status = 'open'`,
+      `update cash_drawer_sessions set opened_at = $2 where business_id = $1 and status = 'open'`,
       [host.business.id, istInstant(0, '08:55').toISOString()],
     ),
   );
@@ -352,7 +352,7 @@ export async function seedMinimal(host: Owner): Promise<FinanceMenu> {
   await setFeature(host, 'tables', false).catch(() => {});
   await db((c) =>
     c.query(
-      `update restaurants set enabled_features = array(select unnest(enabled_features) except select unnest($2::text[])) where id = $1`,
+      `update businesses set enabled_features = array(select unnest(enabled_features) except select unnest($2::text[])) where id = $1`,
       [
         host.business.id,
         ['tables', 'kds', 'reservations', 'inventory', 'expenses', 'team', 'qr-ordering'],

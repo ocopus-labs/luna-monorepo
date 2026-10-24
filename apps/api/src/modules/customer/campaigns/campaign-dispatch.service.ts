@@ -163,7 +163,7 @@ export class CampaignDispatchService {
     );
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO campaign_recipients
-        (id, restaurant_id, campaign_id, customer_id, channel, status, created_at, updated_at)
+        (id, business_id, campaign_id, customer_id, channel, status, created_at, updated_at)
       SELECT gen_random_uuid()::text, ${ctx.businessId}, ${campaign.id}, x.customer_id,
              'email', 'pending', now(), now()
       FROM (${reasons}) x
@@ -537,7 +537,7 @@ export class CampaignDispatchService {
           const month = `${day.slice(0, 7)}-01`;
           const [row] = await tx.$queryRaw<Array<{ sent: number | null }>>(
             Prisma.sql`SELECT COALESCE(SUM(sent), 0)::int AS sent FROM marketing_send_counters
-              WHERE restaurant_id = ${ctx.businessId} AND channel = 'email'
+              WHERE business_id = ${ctx.businessId} AND channel = 'email'
                 AND day >= ${month}::date AND day < (${month}::date + interval '1 month')`,
           );
           if (Number(row?.sent ?? 0) >= monthlyAllowance) {
@@ -545,9 +545,9 @@ export class CampaignDispatchService {
           }
         }
         const counted = await tx.$queryRaw<Array<{ sent: number }>>(Prisma.sql`
-          INSERT INTO marketing_send_counters (restaurant_id, day, channel, sent, updated_at)
+          INSERT INTO marketing_send_counters (business_id, day, channel, sent, updated_at)
           VALUES (${ctx.businessId}, ${day}::date, 'email', 1, now())
-          ON CONFLICT (restaurant_id, day, channel) DO UPDATE
+          ON CONFLICT (business_id, day, channel) DO UPDATE
             SET sent = marketing_send_counters.sent + 1, updated_at = now()
             WHERE marketing_send_counters.sent < ${ctx.settings.dailyCap}
           RETURNING sent`);
@@ -644,7 +644,7 @@ export class CampaignDispatchService {
   private uncount(businessId: string, day: string) {
     return this.prisma.$executeRaw(Prisma.sql`
       UPDATE marketing_send_counters SET sent = GREATEST(0, sent - 1), updated_at = now()
-      WHERE restaurant_id = ${businessId} AND day = ${day}::date AND channel = 'email'`);
+      WHERE business_id = ${businessId} AND day = ${day}::date AND channel = 'email'`);
   }
 
   /**

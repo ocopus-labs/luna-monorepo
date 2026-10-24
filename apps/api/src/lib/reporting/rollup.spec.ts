@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { asRenamedByFnd1b } from '../../../test/helpers/fnd1b-history';
 import type { Prisma } from '@prisma/client';
 import { buildGstReturn } from 'src/modules/tax/utils/gst-return';
 import { loadCreditNotes } from 'src/modules/tax/utils/credit-notes';
@@ -115,7 +116,7 @@ interface Seed {
 
 async function order(s: Seed) {
   await db.query(
-    `INSERT INTO orders (id, restaurant_id, order_number, invoice_number, invoiced_at, created_at,
+    `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at,
        currency, status, payment_status, order_source, pricing, items)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [
@@ -134,7 +135,7 @@ async function order(s: Seed) {
     ],
   );
   await db.query(
-    `INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`,
+    `INSERT INTO payments (id, business_id, order_id) VALUES ($1,$2,$3)`,
     [`pay-${s.id}`, s.rid ?? R, s.id],
   );
 }
@@ -147,7 +148,7 @@ async function refund(
   opts: { creditNote?: number; status?: string } = {},
 ) {
   await db.query(
-    `INSERT INTO refunds (id, restaurant_id, payment_id, status, amount, credit_note_amount, refunded_at)
+    `INSERT INTO refunds (id, business_id, payment_id, status, amount, credit_note_amount, refunded_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [
       id,
@@ -175,7 +176,7 @@ async function recomputeRange(from: string, to: string, at = `${TODAY} 06:00`) {
   }
   await db.query(
     `UPDATE sales_daily_days SET computed_at = $1::timestamp
-     WHERE restaurant_id = $2 AND business_day BETWEEN $3::date AND $4::date`,
+     WHERE business_id = $2 AND business_day BETWEEN $3::date AND $4::date`,
     [at, R, from, to],
   );
 }
@@ -193,31 +194,33 @@ beforeAll(async () => {
   db = new PGlite();
   client = clientOf(db);
   await db.exec(`
-    CREATE TABLE restaurants (id text PRIMARY KEY, timezone text NOT NULL DEFAULT 'UTC');
+    CREATE TABLE businesses (id text PRIMARY KEY, timezone text NOT NULL DEFAULT 'UTC');
     CREATE TABLE orders (
-      id text PRIMARY KEY, restaurant_id text NOT NULL, order_number text NOT NULL,
+      id text PRIMARY KEY, business_id text NOT NULL, order_number text NOT NULL,
       invoice_number text, invoiced_at timestamp(3), supplied_at timestamp(3), created_at timestamp(3) NOT NULL,
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', staff_id text,
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
-    CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
+    CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
       updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
   // The real migration, so the spec breaks if the table shapes drift.
   await db.exec(
-    readFileSync(
-      join(
-        __dirname,
-        '../../../prisma/migrations/20261022100000_analytics_rollup/migration.sql',
+    asRenamedByFnd1b(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../prisma/migrations/20261022100000_analytics_rollup/migration.sql',
+        ),
+        'utf8',
       ),
-      'utf8',
     ),
   );
   await db.query(
-    `INSERT INTO restaurants VALUES ($1, $2), ($3, $2), ('r-bad', 'Not/AZone')`,
+    `INSERT INTO businesses VALUES ($1, $2), ($3, $2), ('r-bad', 'Not/AZone')`,
     [R, TZ, OTHER],
   );
   await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
@@ -371,7 +374,7 @@ async function gstFor(range: ReturnType<typeof parseFinanceRange>) {
   const orders = (await db.query<Row>(`SELECT * FROM orders`)).rows.map(
     (o) => ({
       id: o.id,
-      businessId: o.restaurant_id,
+      businessId: o.business_id,
       orderNumber: o.order_number,
       invoiceNumber: o.invoice_number,
       invoicedAt: o.invoiced_at,
@@ -392,13 +395,13 @@ async function gstFor(range: ReturnType<typeof parseFinanceRange>) {
       const p: Row = payments.find((x) => x.id === r.payment_id) ?? {};
       return {
         id: r.id,
-        businessId: r.restaurant_id,
+        businessId: r.business_id,
         status: r.status,
         amount: r.amount,
         creditNoteAmount: r.credit_note_amount,
         refundedAt: r.refunded_at,
         payment: {
-          businessId: p.restaurant_id,
+          businessId: p.business_id,
           deletedAt: p.deleted_at,
           order: orders.find((o) => o.id === p.order_id) ?? null,
         },
@@ -541,7 +544,7 @@ describe('what is read live', () => {
 
   it('a dirty day goes live and the figure is unchanged', async () => {
     await db.query(
-      `INSERT INTO sales_daily_events (restaurant_id, business_day) VALUES ($1, '2026-10-05')`,
+      `INSERT INTO sales_daily_events (business_id, business_day) VALUES ($1, '2026-10-05')`,
       [R],
     );
     const plan = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
@@ -577,7 +580,7 @@ describe('what is read live', () => {
 
   it('a day computed on another timezone goes live (the business moved zones)', async () => {
     await db.query(
-      `UPDATE sales_daily_days SET time_zone = 'UTC' WHERE restaurant_id = $1 AND business_day = '2026-10-12'`,
+      `UPDATE sales_daily_days SET time_zone = 'UTC' WHERE business_id = $1 AND business_day = '2026-10-12'`,
       [R],
     );
     const plan = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
@@ -614,7 +617,7 @@ describe('what is read live', () => {
 
   it('the other tenant is never in this business’s rollup', async () => {
     const rows = await db.query<{ n: number }>(
-      `SELECT COUNT(*)::int AS n FROM sales_daily WHERE restaurant_id = $1`,
+      `SELECT COUNT(*)::int AS n FROM sales_daily WHERE business_id = $1`,
       [OTHER],
     );
     expect(rows.rows[0].n).toBe(0);
@@ -630,7 +633,7 @@ describe('recomputeSalesDay', () => {
         await db.query(
           `SELECT currency, order_source, invoice_count, invoice_value::text, credit_note_value::text,
                   orders_placed, orders_cancelled
-           FROM sales_daily WHERE restaurant_id = $1 AND business_day = '2026-10-04'
+           FROM sales_daily WHERE business_id = $1 AND business_day = '2026-10-04'
            ORDER BY currency, order_source`,
           [R],
         )
@@ -682,7 +685,7 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     const days = (
       await db.query<{ d: string }>(
         `SELECT DISTINCT to_char(business_day, 'YYYY-MM-DD') AS d FROM sales_daily_events
-         WHERE restaurant_id = $1 ORDER BY 1`,
+         WHERE business_id = $1 ORDER BY 1`,
         [R],
       )
     ).rows.map((r) => r.d);
@@ -731,24 +734,24 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
 
   it('a failing insert rolls back to the savepoint: the transaction still commits', async () => {
     await db.transaction(async (tx) => {
-      await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
+      await tx.query(`INSERT INTO businesses VALUES ('r-tx', 'UTC')`);
       // 'r-bad' has an invalid zone: the marker's insert raises.
       await markOrderSalesDays(clientOf(tx), 'r-bad', ['sale']);
       // The transaction is not aborted: the next statement works.
       await tx.query(
-        `UPDATE restaurants SET timezone = 'UTC' WHERE id = 'r-tx'`,
+        `UPDATE businesses SET timezone = 'UTC' WHERE id = 'r-tx'`,
       );
     });
-    const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
+    const r = await db.query(`SELECT id FROM businesses WHERE id = 'r-tx'`);
     expect(r.rows).toHaveLength(1);
-    await db.query(`DELETE FROM restaurants WHERE id = 'r-tx'`);
+    await db.query(`DELETE FROM businesses WHERE id = 'r-tx'`);
   });
 
   it('{ savepoint: false } is one statement, and a failing insert fails its transaction (perf PR 2)', async () => {
     const texts: string[] = [];
     await expect(
       db.transaction(async (tx) => {
-        await tx.query(`INSERT INTO restaurants VALUES ('r-tx', 'UTC')`);
+        await tx.query(`INSERT INTO businesses VALUES ('r-tx', 'UTC')`);
         const c = clientOf(tx);
         await markOrderSalesDays(
           {
@@ -767,7 +770,7 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     ).rejects.toThrow();
     expect(texts).toHaveLength(1);
     expect(texts[0]).not.toContain('SAVEPOINT');
-    const r = await db.query(`SELECT id FROM restaurants WHERE id = 'r-tx'`);
+    const r = await db.query(`SELECT id FROM businesses WHERE id = 'r-tx'`);
     expect(r.rows).toHaveLength(0);
   });
 
@@ -781,7 +784,7 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     const days = (
       await db.query<{ d: string }>(
         `SELECT DISTINCT to_char(business_day, 'YYYY-MM-DD') AS d FROM sales_daily_events
-         WHERE restaurant_id = $1 ORDER BY 1`,
+         WHERE business_id = $1 ORDER BY 1`,
         [R],
       )
     ).rows.map((r) => r.d);

@@ -363,7 +363,7 @@ describe('EndCustomerAnonymizationService', () => {
       // Two tenant-bounded walk-in erases plus the linked-profile erase.
       expect(sql).toHaveLength(3);
       const byBusiness = sql
-        .filter((q) => /"restaurant_id" = \$\d+ AND "id" IN/.test(q.text))
+        .filter((q) => /"business_id" = \$\d+ AND "id" IN/.test(q.text))
         .map((q) =>
           q.values.filter((v) => typeof v === 'string' && /^(r|c)-/.test(v)),
         );
@@ -416,7 +416,7 @@ describe('EndCustomerAnonymizationService', () => {
       tx.$queryRaw.mockImplementation((strings: TemplateStringsArray) =>
         Promise.resolve(
           strings.join('?').includes('c."tax_id"')
-            ? [{ id: 'c-1', restaurant_id: 'r-1', tax_id: 'v1:k:sealed' }]
+            ? [{ id: 'c-1', business_id: 'r-1', tax_id: 'v1:k:sealed' }]
             : [],
         ),
       );

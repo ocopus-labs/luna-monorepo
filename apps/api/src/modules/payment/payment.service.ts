@@ -2104,7 +2104,7 @@ export class PaymentService {
     if (!orderLocked) throw new NotFoundException('Payment not found');
 
     const lockedRows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT "id" FROM "payments" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
+      `SELECT "id" FROM "payments" WHERE "id" = $1 AND "business_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
       paymentId,
       businessId,
     );

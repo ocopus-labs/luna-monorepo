@@ -3,13 +3,13 @@ import { deleteTestAuditRows } from './audit-maintenance';
 
 /**
  * Cleanup for the FND-0a golden nets (pos_test only): every row any table
- * holds for the test businesses, found by its `restaurant_id` column rather
+ * holds for the test businesses, found by its `business_id` column rather
  * than a hand-kept list, so a new side-effect table can't leak rows. Tables
  * are retried until a pass deletes nothing (FK order), audit rows go through
  * `deleteTestAuditRows`, then the businesses themselves.
  */
 
-const SKIP = new Set(['audit_logs', 'restaurants']);
+const SKIP = new Set(['audit_logs', 'businesses']);
 
 async function tenantTables(prisma: PrismaService): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ table_name: string }[]>`
@@ -18,7 +18,7 @@ async function tenantTables(prisma: PrismaService): Promise<string[]> {
       JOIN information_schema.tables t
         ON t.table_schema = c.table_schema AND t.table_name = c.table_name
      WHERE c.table_schema = 'public'
-       AND c.column_name = 'restaurant_id'
+       AND c.column_name = 'business_id'
        AND t.table_type = 'BASE TABLE'
      ORDER BY c.table_name`;
   return rows.map((r) => r.table_name).filter((t) => !SKIP.has(t));
@@ -39,16 +39,16 @@ export async function rowsLeft(
   const left: Record<string, number> = {};
   for (const table of [...(await tenantTables(prisma)), 'audit_logs']) {
     const [{ n }] = await prisma.$queryRawUnsafe<{ n: number }[]>(
-      `SELECT count(*)::int AS n FROM "${table}" WHERE restaurant_id = ANY($1::text[])`,
+      `SELECT count(*)::int AS n FROM "${table}" WHERE business_id = ANY($1::text[])`,
       businessIds,
     );
     if (n > 0) left[table] = n;
   }
   const [{ n }] = await prisma.$queryRawUnsafe<{ n: number }[]>(
-    `SELECT count(*)::int AS n FROM "restaurants" WHERE id = ANY($1::text[])`,
+    `SELECT count(*)::int AS n FROM "businesses" WHERE id = ANY($1::text[])`,
     businessIds,
   );
-  if (n > 0) left.restaurants = n;
+  if (n > 0) left.businesses = n;
   return left;
 }
 
@@ -67,7 +67,7 @@ export async function purgeBusinesses(
     for (const table of pending) {
       try {
         await prisma.$executeRawUnsafe(
-          `DELETE FROM "${table}" WHERE restaurant_id = ANY($1::text[])`,
+          `DELETE FROM "${table}" WHERE business_id = ANY($1::text[])`,
           businessIds,
         );
       } catch {

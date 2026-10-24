@@ -353,7 +353,7 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
   agent_messages: { parts: 'json' },
   agent_tool_calls: { error_text: 'text' },
   // Gateway secrets live in the settings JSON (payment-credentials).
-  restaurants: { settings: 'json' },
+  businesses: { settings: 'json' },
   franchises: { settings: 'json' },
 };
 

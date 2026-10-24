@@ -374,7 +374,7 @@ async function main() {
   if (!/^[A-Z]{1,2}-\d{4}$/.test(o.offlineRef ?? ''))
     throw new Error(`no device reference: ${o.offlineRef}`);
   const cmds = (
-    await db.query('select kind from sync_commands where restaurant_id = $1 order by seq', [
+    await db.query('select kind from sync_commands where business_id = $1 order by seq', [
       business.id,
     ])
   ).rows.map((r) => r.kind);

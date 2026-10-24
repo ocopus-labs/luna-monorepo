@@ -257,7 +257,7 @@ test.describe('OFF-07: manager approvals offline @spa', () => {
             await c.query(
               `select o.id, o.discounts_applied as discounts, o.offline_flags as flags, u.id as owner_id
                  from orders o join users u on u.email = $2
-                where o.restaurant_id = $1`,
+                where o.business_id = $1`,
               [host.business.id, host.email],
             )
           ).rows[0] as {
@@ -275,7 +275,7 @@ test.describe('OFF-07: manager approvals offline @spa', () => {
           (
             await c.query(
               `select details from audit_logs
-                where restaurant_id = $1 and action = 'sync.command_applied'
+                where business_id = $1 and action = 'sync.command_applied'
                   and details->>'kind' = 'order.create'`,
               [host.business.id],
             )

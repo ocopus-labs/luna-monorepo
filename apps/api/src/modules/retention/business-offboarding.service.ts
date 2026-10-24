@@ -75,7 +75,7 @@ export class BusinessOffboardingService {
     const closingMs = RETENTION.businessClosingDays * DAY_MS;
     const legacyCut = utcTimestamp(new Date(now.getTime() - closingMs));
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "restaurants"
+      SELECT "id" FROM "businesses"
       WHERE "status" = 'deleted' AND "pii_erased_at" IS NULL
         AND (("closing_purge_after" IS NOT NULL AND "closing_purge_after" <= ${t})
              OR ("closing_purge_after" IS NULL AND "updated_at" <= ${legacyCut}))
@@ -91,7 +91,7 @@ export class BusinessOffboardingService {
       daysBefore(now, RETENTION.invoiceFieldYears * 365),
     );
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "restaurants"
+      SELECT "id" FROM "businesses"
       WHERE "status" = 'deleted' AND "pii_erased_at" IS NOT NULL
         AND "pii_erased_at" <= ${cut}
         AND ("legal_hold_until" IS NULL OR "legal_hold_until" <= ${t})
@@ -164,7 +164,7 @@ export class BusinessOffboardingService {
         const [row] = await tx.$queryRaw<
           { status: string; pii_erased_at: Date | null }[]
         >`
-          SELECT "status", "pii_erased_at" FROM "restaurants"
+          SELECT "status", "pii_erased_at" FROM "businesses"
           WHERE "id" = ${businessId} FOR UPDATE`;
         if (!row || row.status !== 'deleted') {
           throw new Error('OFFBOARD_NOT_DELETED');
@@ -190,19 +190,19 @@ export class BusinessOffboardingService {
 
     // Guest free text and links the erase helpers don't cover.
     await tx.$executeRaw`UPDATE "orders" SET "delivery_notes" = NULL, "feedback" = NULL
-      WHERE "restaurant_id" = ${id} AND ("delivery_notes" IS NOT NULL OR "feedback" IS NOT NULL)`;
+      WHERE "business_id" = ${id} AND ("delivery_notes" IS NOT NULL OR "feedback" IS NOT NULL)`;
     await tx.$executeRaw`UPDATE "deliveries" SET "latitude" = NULL, "longitude" = NULL, "notes" = NULL,
       "customer_name" = NULL, "customer_phone" = 'REDACTED', "customer_address" = 'REDACTED',
       "failed_reason" = NULL, "rider_lat" = NULL, "rider_lng" = NULL, "rider_located_at" = NULL,
       "rider_token" = NULL, "rider_token_expires_at" = NULL
-      WHERE "restaurant_id" = ${id}`;
+      WHERE "business_id" = ${id}`;
     await tx.$executeRaw`UPDATE "receipt_deliveries" SET "recipient" = 'REDACTED'
-      WHERE "restaurant_id" = ${id} AND "recipient" <> 'REDACTED'`;
+      WHERE "business_id" = ${id} AND "recipient" <> 'REDACTED'`;
     await tx.$executeRaw`UPDATE "reservations" SET "notes" = NULL, "special_requests" = NULL
-      WHERE "restaurant_id" = ${id}`;
-    await tx.$executeRaw`UPDATE "waitlist_entries" SET "notes" = NULL WHERE "restaurant_id" = ${id}`;
+      WHERE "business_id" = ${id}`;
+    await tx.$executeRaw`UPDATE "waitlist_entries" SET "notes" = NULL WHERE "business_id" = ${id}`;
     await tx.$executeRaw`UPDATE "appointments" SET "notes" = NULL, "cancellation_reason" = NULL
-      WHERE "restaurant_id" = ${id}`;
+      WHERE "business_id" = ${id}`;
     await tx.menuItemReview.deleteMany({ where: { businessId: id } });
     // CX8: visit reviews (guest text and names) and private delivery ratings.
     await tx.businessReview.deleteMany({ where: { businessId: id } });
@@ -214,12 +214,12 @@ export class BusinessOffboardingService {
     // untouched). Raw SQL so `updated_at` stays.
     const staffNames =
       await tx.$executeRaw`UPDATE "orders" SET "staff_name" = ${OFFBOARDED_STAFF_NAME}
-      WHERE "restaurant_id" = ${id} AND "staff_name" IS NOT NULL
+      WHERE "business_id" = ${id} AND "staff_name" IS NOT NULL
         AND "staff_name" <> ${OFFBOARDED_STAFF_NAME}`;
     await tx.$executeRaw`UPDATE "purchase_receipts" SET "received_by_name" = ${OFFBOARDED_STAFF_NAME}
-      WHERE "restaurant_id" = ${id} AND "received_by_name" IS NOT NULL`;
+      WHERE "business_id" = ${id} AND "received_by_name" IS NOT NULL`;
     await tx.$executeRaw`UPDATE "tables" SET "current_session" = NULL
-      WHERE "restaurant_id" = ${id} AND "current_session" IS NOT NULL`;
+      WHERE "business_id" = ${id} AND "current_session" IS NOT NULL`;
 
     // Devices: shared devices are the business's; deleting them deletes their
     // sessions, PIN registrations, grants, sync rows and push addresses (FK
@@ -227,10 +227,10 @@ export class BusinessOffboardingService {
     // (`devices_owner_check`) and is its person's.
     await tx.offlineGrant.deleteMany({ where: { businessId: id } });
     await tx.devicePinUser.deleteMany({ where: { businessId: id } });
-    await tx.$executeRaw`DELETE FROM "device_pairing_codes" WHERE "restaurant_id" = ${id}`;
-    await tx.$executeRaw`DELETE FROM "device_sync_state" WHERE "restaurant_id" = ${id}`;
+    await tx.$executeRaw`DELETE FROM "device_pairing_codes" WHERE "business_id" = ${id}`;
+    await tx.$executeRaw`DELETE FROM "device_sync_state" WHERE "business_id" = ${id}`;
     const devices = await tx.$executeRaw`DELETE FROM "devices"
-      WHERE "restaurant_id" = ${id}`;
+      WHERE "business_id" = ${id}`;
     // Raw SQL bypasses the device-cache extension (perf PR 2): drop every
     // cached device record (all instances), now and once more after commit.
     deviceRecordCache.invalidate(null);
@@ -344,10 +344,10 @@ export class BusinessOffboardingService {
       await tx.platformInvoice.deleteMany({
         where: { businessId, issuedAt: { lt: invoiceCut } },
       });
-      // Tables keyed by restaurant_id without a cascading FK.
+      // Tables keyed by business_id without a cascading FK.
       for (const table of PURGE_TABLES) {
         await tx.$executeRaw(
-          Prisma.sql`DELETE FROM ${Prisma.raw(`"${table}"`)} WHERE "restaurant_id" = ${businessId}`,
+          Prisma.sql`DELETE FROM ${Prisma.raw(`"${table}"`)} WHERE "business_id" = ${businessId}`,
         );
       }
       await tx.business.delete({ where: { id: businessId } });
@@ -363,7 +363,7 @@ export class BusinessOffboardingService {
   }
 }
 
-/** Tables with a `restaurant_id` and no cascading foreign key to restaurants. */
+/** Tables with a `business_id` and no cascading foreign key to businesses. */
 export const PURGE_TABLES = [
   'change_log',
   'sync_commands',

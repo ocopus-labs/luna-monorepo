@@ -782,7 +782,7 @@ describe('MenuService.getItems: search runs in the database (GAPS-17)', () => {
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
-    expect(text).toContain('"restaurant_id" = ?');
+    expect(text).toContain('"business_id" = ?');
     expect(text).toContain('ILIKE');
     expect(text).toContain("t.elem->>'categoryId' = ?");
     expect(text).toContain("IS DISTINCT FROM 'false'::jsonb");

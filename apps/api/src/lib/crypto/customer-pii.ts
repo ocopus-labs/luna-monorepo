@@ -255,10 +255,10 @@ export async function eraseCustomerPii(
   let where: Prisma.Sql;
   if ('customerIds' in selector) {
     if (selector.customerIds.length === 0) return 0;
-    where = Prisma.sql`"restaurant_id" = ${selector.businessId} AND "id" IN (${Prisma.join(selector.customerIds)})`;
+    where = Prisma.sql`"business_id" = ${selector.businessId} AND "id" IN (${Prisma.join(selector.customerIds)})`;
   } else if ('businessIds' in selector) {
     if (selector.businessIds.length === 0) return 0;
-    where = Prisma.sql`"restaurant_id" IN (${Prisma.join(selector.businessIds)})`;
+    where = Prisma.sql`"business_id" IN (${Prisma.join(selector.businessIds)})`;
   } else {
     where = Prisma.sql`"end_customer_id" = ${selector.endCustomerId}`;
   }

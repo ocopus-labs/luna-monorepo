@@ -1322,7 +1322,7 @@ export class BusinessService {
     businessId: string,
   ): Promise<{ enabledFeatures: string[]; type: string; slug: string }> {
     await tx.$queryRawUnsafe(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       businessId,
     );
     const business = await tx.business.findUnique({

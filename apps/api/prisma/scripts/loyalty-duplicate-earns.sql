@@ -28,7 +28,7 @@ WITH earns AS (
   WHERE t.type = 'earn' AND t.order_id IS NOT NULL
 )
 SELECT
-  a.restaurant_id,
+  a.business_id,
   e.loyalty_account_id,
   a.customer_id,
   e.order_id,
@@ -40,4 +40,4 @@ SELECT
 FROM earns e
 JOIN loyalty_accounts a ON a.id = e.loyalty_account_id
 WHERE e.rn > 1
-ORDER BY a.restaurant_id, e.loyalty_account_id, e.order_id, e.created_at;
+ORDER BY a.business_id, e.loyalty_account_id, e.order_id, e.created_at;

@@ -212,7 +212,7 @@ test.describe('OFF-06: offline tenders @spa', () => {
           (
             await c.query(
               `select method, verification, amount::float as amount, receipt->>'cardLast4' as last4
-               from payments where restaurant_id = $1 order by method`,
+               from payments where business_id = $1 order by method`,
               [host.business.id],
             )
           ).rows as {
@@ -234,7 +234,7 @@ test.describe('OFF-06: offline tenders @spa', () => {
           (
             await c.query(
               `select id, expected_amount::float as expected, difference::float as difference
-               from cash_drawer_sessions where restaurant_id = $1 and status = 'closed'`,
+               from cash_drawer_sessions where business_id = $1 and status = 'closed'`,
               [host.business.id],
             )
           ).rows[0] as { id: string; expected: number; difference: number },
@@ -268,7 +268,7 @@ test.describe('OFF-06: offline tenders @spa', () => {
       await db((c) =>
         c.query(
           `update devices set outbox_pending = 3, outbox_pending_at = now() at time zone 'utc'
-            where restaurant_id = $1`,
+            where business_id = $1`,
           [host.business.id],
         ),
       );

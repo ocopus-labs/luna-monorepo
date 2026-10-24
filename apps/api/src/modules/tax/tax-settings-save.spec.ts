@@ -96,7 +96,7 @@ describe('TaxService.updateSettings', () => {
     );
 
     expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
     expect(tx.business.update).toHaveBeenCalledTimes(1);

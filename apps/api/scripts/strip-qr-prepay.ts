@@ -58,7 +58,7 @@ async function main() {
     // Either key present, whatever its value (a stored null or false is
     // removed too: the key no longer exists).
     const rows = await prisma.$queryRaw<{ id: string; slug: string }[]>`
-      SELECT id, slug FROM restaurants
+      SELECT id, slug FROM businesses
       WHERE settings::jsonb -> 'ordering' ?| ${[...LEGACY_ORDERING_KEYS]}::text[]
       ORDER BY slug`;
 

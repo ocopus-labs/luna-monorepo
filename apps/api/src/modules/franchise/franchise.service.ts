@@ -1256,7 +1256,7 @@ export class FranchiseService {
       SELECT w.id, COUNT(o.id)::int AS orders
       FROM (VALUES ${values}) AS w(id, s, e)
       LEFT JOIN orders o
-        ON o.restaurant_id = w.id
+        ON o.business_id = w.id
        AND o.deleted_at IS NULL
        AND o.status <> 'cancelled'
        AND o.created_at >= w.s AND o.created_at < w.e

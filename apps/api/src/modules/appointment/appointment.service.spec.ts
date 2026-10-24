@@ -73,7 +73,7 @@ Invalid \`prisma.appointment.create()\` invocation:
 
 
 Error occurred during query execution:
-ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23P01", message: "conflicting key value violates exclusion constraint \\"appointments_staff_overlap_excl\\"", severity: "ERROR", detail: Some("Key (restaurant_id, staff_id, tstzrange(block_start_at, block_end_at))=(...) conflicts with existing key (...)."), column: None, hint: None }), transient: false })`,
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23P01", message: "conflicting key value violates exclusion constraint \\"appointments_staff_overlap_excl\\"", severity: "ERROR", detail: Some("Key (business_id, staff_id, tstzrange(block_start_at, block_end_at))=(...) conflicts with existing key (...)."), column: None, hint: None }), transient: false })`,
     { clientVersion: 'test' },
   );
 }
@@ -1058,7 +1058,7 @@ describe('AppointmentService', () => {
         // `appointments.resource_id` references `resources(id)` with no tenant
         // component -- the same hole `staff_id` has. Without this check, one
         // salon's booking could hold another salon's room against its own
-        // diary, because the constraint keys on (restaurant_id, resource_id).
+        // diary, because the constraint keys on (business_id, resource_id).
         prisma.resource.findFirst.mockResolvedValue(null);
         await expect(
           svc.create(REST, ACTOR, createDto({ resourceId: 'res-elsewhere' })),

@@ -171,7 +171,7 @@ export async function postMovements(
           ELSE 'in_stock' END,
         "updated_at" = now()
       FROM p
-      WHERE i."id" = p.id AND i."restaurant_id" = p.rid
+      WHERE i."id" = p.id AND i."business_id" = p.rid
         AND (NOT p.floor OR ${NEW_STOCK} >= 0)
       RETURNING i."stock_base", i."stock_base" - p.qty AS prev_stock, i."avg_cost_base"`);
 

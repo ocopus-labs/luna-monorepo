@@ -199,7 +199,7 @@ describe('SyncReviewService', () => {
     expect(res.openFlags).toEqual([]);
     // Merged in SQL, scoped to the business.
     const [strings, ...values] = tx.$queryRaw.mock.calls[0]!;
-    expect((strings as unknown as string[]).join('?')).toMatch(/UPDATE "orders"[\s\S]*"restaurant_id"/);
+    expect((strings as unknown as string[]).join('?')).toMatch(/UPDATE "orders"[\s\S]*"business_id"/);
     expect(values).toEqual([['repriced'], expect.any(Date), 'u-mgr', 'o-1', BIZ]);
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

@@ -169,7 +169,7 @@ test.beforeAll(async () => {
       id: string;
       categories: { items: Record<string, unknown>[] };
     }>(
-      'select id, categories from menu_items where restaurant_id = $1 order by created_at asc limit 1',
+      'select id, categories from menu_items where business_id = $1 order by created_at asc limit 1',
       [host.business.id],
     );
     const row = rows[0]!;

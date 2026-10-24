@@ -317,7 +317,7 @@ export async function sweepOrderGuestContacts(
          OR (NOT ${statutory} AND (p."customer_info" ?| ${GUEST_COPY_KEYS_SQL}
                                    OR p."billing_address" IS NOT NULL)))`;
   const fromPayments = Prisma.sql`"payments" p JOIN "orders" o
-    ON o."id" = p."order_id" AND o."restaurant_id" = p."restaurant_id"`;
+    ON o."id" = p."order_id" AND o."business_id" = p."business_id"`;
   const payments = await runBatched(
     opts,
     () =>
@@ -367,15 +367,15 @@ export async function sweepDepartedRecipients(
   // creation) is past the term.
   const due = Prisma.sql`NOT EXISTS (
       SELECT 1 FROM "business_users" bu
-      WHERE bu."restaurant_id" = nr."restaurant_id" AND bu."user_id" = nr."user_id"
+      WHERE bu."business_id" = nr."business_id" AND bu."user_id" = nr."user_id"
         AND bu."status" <> ${TEAM_MEMBER_REMOVED})
     AND NOT EXISTS (
-      SELECT 1 FROM "restaurants" r
-      WHERE r."id" = nr."restaurant_id" AND r."owner_id" = nr."user_id")
+      SELECT 1 FROM "businesses" r
+      WHERE r."id" = nr."business_id" AND r."owner_id" = nr."user_id")
     AND COALESCE((
       SELECT max(COALESCE(bu."removed_at", bu."deactivated_at", bu."updated_at"))
       FROM "business_users" bu
-      WHERE bu."restaurant_id" = nr."restaurant_id" AND bu."user_id" = nr."user_id"
+      WHERE bu."business_id" = nr."business_id" AND bu."user_id" = nr."user_id"
     ), nr."created_at") < ${cut}`;
   const o = await runBatched(
     opts,
@@ -466,12 +466,12 @@ export async function sweepAuditLogs(
   const cut = utcTimestamp(cutDate);
   const nowTs = utcTimestamp(now);
   const businesses = await db.$queryRaw<{ id: string; n: number }[]>`
-    SELECT a."restaurant_id" AS id, count(*)::int AS n
-    FROM "audit_logs" a JOIN "restaurants" r ON r."id" = a."restaurant_id"
+    SELECT a."business_id" AS id, count(*)::int AS n
+    FROM "audit_logs" a JOIN "businesses" r ON r."id" = a."business_id"
     WHERE a."created_at" < ${cut} AND a."chain_seq" IS NOT NULL
       AND (r."legal_hold_until" IS NULL OR r."legal_hold_until" <= ${nowTs})
-    GROUP BY a."restaurant_id"
-    ORDER BY a."restaurant_id"
+    GROUP BY a."business_id"
+    ORDER BY a."business_id"
     LIMIT ${opts.maxBatches}`;
   const due = businesses.reduce((s, b) => s + Number(b.n), 0);
   if (opts.dryRun || businesses.length === 0) {

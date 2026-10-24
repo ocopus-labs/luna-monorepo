@@ -147,9 +147,9 @@ export class AgentAllowanceService {
       // grant in the ledger beside it.
       const created = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO "ai_allowance_periods"
-          ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
+          ("id", "business_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
         VALUES (${randomUUID()}, ${input.businessId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
-        ON CONFLICT ("restaurant_id", "period_key") DO NOTHING
+        ON CONFLICT ("business_id", "period_key") DO NOTHING
         RETURNING "id"`;
       if (created.length) {
         await tx.aiAllowanceLedger.create({
@@ -161,14 +161,14 @@ export class AgentAllowanceService {
       // reservation for this business and period queues here.
       const [row] = await tx.$queryRaw<PeriodRow[]>`
         SELECT "used", "plan_limit", "bonus" FROM "ai_allowance_periods"
-        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}
+        WHERE "business_id" = ${input.businessId} AND "period_key" = ${period.key}
         FOR UPDATE`;
 
       // An upgrade (or downgrade) mid-period applies at once.
       if (row.plan_limit !== period.planLimit) {
         await tx.$executeRaw`
           UPDATE "ai_allowance_periods" SET "plan_limit" = ${period.planLimit}, "updated_at" = NOW()
-          WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
+          WHERE "business_id" = ${input.businessId} AND "period_key" = ${period.key}`;
         await tx.aiAllowanceLedger.create({
           data: planGrant(
             input.businessId,
@@ -188,9 +188,9 @@ export class AgentAllowanceService {
       // applies below the limit, so a full day returns no row.
       const charged = await tx.$queryRaw<{ messages: number }[]>`
         INSERT INTO "agent_usage_daily"
-          ("id", "restaurant_id", "user_id", "date", "messages", "updated_at")
+          ("id", "business_id", "user_id", "date", "messages", "updated_at")
         VALUES (${randomUUID()}, ${input.businessId}, ${input.userId}, CAST(${day} AS date), 1, NOW())
-        ON CONFLICT ("restaurant_id", "user_id", "date") DO UPDATE
+        ON CONFLICT ("business_id", "user_id", "date") DO UPDATE
           SET "messages" = "agent_usage_daily"."messages" + 1, "updated_at" = NOW()
           WHERE ${personLimit}::int IS NULL OR "agent_usage_daily"."messages" < ${personLimit}::int
         RETURNING "messages"`;
@@ -200,7 +200,7 @@ export class AgentAllowanceService {
 
       await tx.$executeRaw`
         UPDATE "ai_allowance_periods" SET "used" = "used" + 1, "updated_at" = NOW()
-        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
+        WHERE "business_id" = ${input.businessId} AND "period_key" = ${period.key}`;
       await tx.aiAllowanceLedger.create({
         data: {
           businessId: input.businessId,
@@ -246,10 +246,10 @@ export class AgentAllowanceService {
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
           UPDATE "ai_allowance_periods" SET "used" = GREATEST("used" - 1, 0), "updated_at" = NOW()
-          WHERE "restaurant_id" = ${reservation.businessId} AND "period_key" = ${reservation.periodKey}`;
+          WHERE "business_id" = ${reservation.businessId} AND "period_key" = ${reservation.periodKey}`;
         await tx.$executeRaw`
           UPDATE "agent_usage_daily" SET "messages" = GREATEST("messages" - 1, 0), "updated_at" = NOW()
-          WHERE "restaurant_id" = ${reservation.businessId} AND "user_id" = ${reservation.userId}
+          WHERE "business_id" = ${reservation.businessId} AND "user_id" = ${reservation.userId}
             AND "date" = CAST(${reservation.day} AS date)`;
         await tx.aiAllowanceLedger.create({
           data: {
@@ -299,9 +299,9 @@ export class AgentAllowanceService {
       // so the ledger always reconciles to the counter.
       const created = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO "ai_allowance_periods"
-          ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
+          ("id", "business_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
         VALUES (${randomUUID()}, ${input.businessId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
-        ON CONFLICT ("restaurant_id", "period_key") DO NOTHING
+        ON CONFLICT ("business_id", "period_key") DO NOTHING
         RETURNING "id"`;
       if (created.length) {
         await tx.aiAllowanceLedger.create({
@@ -313,7 +313,7 @@ export class AgentAllowanceService {
         UPDATE "ai_allowance_periods"
           SET "bonus" = "bonus" + ${input.messages}, "warned_80_at" = NULL,
               "warned_100_at" = NULL, "updated_at" = NOW()
-        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
+        WHERE "business_id" = ${input.businessId} AND "period_key" = ${period.key}`;
       await tx.aiAllowanceLedger.create({
         data: {
           businessId: input.businessId,
@@ -465,11 +465,11 @@ export class AgentAllowanceService {
             ? await this.prisma.$executeRaw`
                 UPDATE "ai_allowance_periods" SET "warned_100_at" = NOW(),
                   "warned_80_at" = COALESCE("warned_80_at", NOW())
-                WHERE "restaurant_id" = ${businessId} AND "period_key" = ${period.key}
+                WHERE "business_id" = ${businessId} AND "period_key" = ${period.key}
                   AND "warned_100_at" IS NULL`
             : await this.prisma.$executeRaw`
                 UPDATE "ai_allowance_periods" SET "warned_80_at" = NOW()
-                WHERE "restaurant_id" = ${businessId} AND "period_key" = ${period.key}
+                WHERE "business_id" = ${businessId} AND "period_key" = ${period.key}
                   AND "warned_80_at" IS NULL`;
         if (claimed !== 1) return;
         await this.emailOwners(businessId, period, threshold, used, total);

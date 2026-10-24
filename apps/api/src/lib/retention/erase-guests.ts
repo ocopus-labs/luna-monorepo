@@ -26,13 +26,13 @@ export interface RetentionEraseSummary {
 
 function scopeSql(scope: RetentionEraseScope): Prisma.Sql {
   return 'customerIds' in scope
-    ? Prisma.sql`c."restaurant_id" = ${scope.businessId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
-    : Prisma.sql`c."restaurant_id" IN (${Prisma.join(scope.businessIds)})`;
+    ? Prisma.sql`c."business_id" = ${scope.businessId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
+    : Prisma.sql`c."business_id" IN (${Prisma.join(scope.businessIds)})`;
 }
 
 export interface StatutoryTaxId {
   id: string;
-  restaurant_id: string;
+  business_id: string;
   tax_id: string;
 }
 
@@ -53,10 +53,10 @@ export async function readStatutoryTaxIds(
   if ('customerIds' in scope && scope.customerIds.length === 0) return [];
   if ('businessIds' in scope && scope.businessIds.length === 0) return [];
   return tx.$queryRaw<StatutoryTaxId[]>`
-    SELECT c."id", c."restaurant_id", c."tax_id" FROM "customers" c
+    SELECT c."id", c."business_id", c."tax_id" FROM "customers" c
     WHERE ${scopeSql(scope)} AND c."tax_id" IS NOT NULL
       AND EXISTS (SELECT 1 FROM "orders" o
-                  WHERE o."restaurant_id" = c."restaurant_id" AND o."customer_id" = c."id"
+                  WHERE o."business_id" = c."business_id" AND o."customer_id" = c."id"
                     AND o."invoice_number" IS NOT NULL AND o."status" <> 'cancelled'
                     AND o."created_at" >= ${utcTimestamp(invoiceCutoff)})`;
 }
@@ -68,7 +68,7 @@ export async function restoreStatutoryTaxIds(
 ): Promise<void> {
   for (const k of rows) {
     await tx.$executeRaw`UPDATE "customers" SET "tax_id" = ${k.tax_id}
-      WHERE "id" = ${k.id} AND "restaurant_id" = ${k.restaurant_id}`;
+      WHERE "id" = ${k.id} AND "business_id" = ${k.business_id}`;
   }
 }
 
@@ -114,7 +114,7 @@ export async function eraseGuestsForRetention(
   await tx.$executeRaw`
     UPDATE "orders" o SET "feedback" = NULL
     FROM "customers" c
-    WHERE o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
+    WHERE o."customer_id" = c."id" AND o."business_id" = c."business_id"
       AND ${inScope} AND o."feedback" IS NOT NULL`;
   // CX8: the same orders' reviews, as in the DSR erase: the guest's words and
   // shown name go (stars stay, unlinked), dish comments go, and the private
@@ -123,22 +123,22 @@ export async function eraseGuestsForRetention(
     UPDATE "business_reviews" r SET "text" = NULL, "display_name" = NULL,
       "end_customer_id" = NULL
     FROM "orders" o JOIN "customers" c
-      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
-    WHERE r."order_id" = o."id" AND r."restaurant_id" = o."restaurant_id"
+      ON o."customer_id" = c."id" AND o."business_id" = c."business_id"
+    WHERE r."order_id" = o."id" AND r."business_id" = o."business_id"
       AND ${inScope}
       AND (r."text" IS NOT NULL OR r."display_name" IS NOT NULL
            OR r."end_customer_id" IS NOT NULL)`;
   await tx.$executeRaw`
     UPDATE "menu_item_reviews" r SET "comment" = NULL
     FROM "orders" o JOIN "customers" c
-      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
-    WHERE r."order_id" = o."id" AND r."restaurant_id" = o."restaurant_id"
+      ON o."customer_id" = c."id" AND o."business_id" = c."business_id"
+    WHERE r."order_id" = o."id" AND r."business_id" = o."business_id"
       AND ${inScope} AND r."comment" IS NOT NULL`;
   await tx.$executeRaw`
     DELETE FROM "delivery_feedback" f
     USING "orders" o JOIN "customers" c
-      ON o."customer_id" = c."id" AND o."restaurant_id" = c."restaurant_id"
-    WHERE f."order_id" = o."id" AND f."restaurant_id" = o."restaurant_id"
+      ON o."customer_id" = c."id" AND o."business_id" = c."business_id"
+    WHERE f."order_id" = o."id" AND f."business_id" = o."business_id"
       AND ${inScope}`;
   // Bookings carry no customer id: matched by the phone index, before
   // eraseCustomerPii nulls it.

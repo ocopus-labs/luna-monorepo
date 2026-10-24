@@ -37,7 +37,7 @@ import { BusinessService } from './business.service';
  * a failed enable leaves A on.
  */
 
-const LOCK_SQL = 'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE';
+const LOCK_SQL = 'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE';
 const CORE = getFeatureTypeConfig('restaurant').coreFeatures;
 const FREE_SLOTS = getFeatureTypeConfig('restaurant').freeExtraSlots;
 

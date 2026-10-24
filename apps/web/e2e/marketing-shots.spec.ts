@@ -715,7 +715,7 @@ async function seedExtras(s: Seed): Promise<void> {
 
   // A few of this month's expenses (once: a reused seed already has them).
   const already = await db(async (cl) => {
-    const r = await cl.query<{ n: string }>('select count(*)::text as n from expenses where restaurant_id = $1', [host.business.id]);
+    const r = await cl.query<{ n: string }>('select count(*)::text as n from expenses where business_id = $1', [host.business.id]);
     return Number(r.rows[0]?.n ?? 0);
   }).catch(() => 0);
   const c = already > 0 ? null : await soft(seedCategories(host));

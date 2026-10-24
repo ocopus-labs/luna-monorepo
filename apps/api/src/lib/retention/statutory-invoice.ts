@@ -66,7 +66,7 @@ export function statutoryInvoiceSql(
        THEN (${a}."pricing"->>'total')::numeric ELSE 0 END) >= ${RETENTION.largeB2cInvoiceInr})
     OR (jsonb_typeof(${a}."customer_info") = 'object' AND ${a}."customer_info" ?| ${textArray(BUYER_GSTIN_KEYS)})
     OR EXISTS (SELECT 1 FROM "customers" bc WHERE bc."id" = ${a}."customer_id"
-               AND bc."restaurant_id" = ${a}."restaurant_id" AND bc."tax_id" IS NOT NULL)
+               AND bc."business_id" = ${a}."business_id" AND bc."tax_id" IS NOT NULL)
   ))`;
 }
 

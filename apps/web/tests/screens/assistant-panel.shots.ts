@@ -108,18 +108,18 @@ async function seedUsage(f: AssistantFixture): Promise<void> {
       for (const [uid, messages] of rows) {
         if (!messages) continue;
         await c.query(
-          `insert into agent_usage_daily (id, restaurant_id, user_id, date, messages, prompt_tokens, completion_tokens, updated_at)
+          `insert into agent_usage_daily (id, business_id, user_id, date, messages, prompt_tokens, completion_tokens, updated_at)
            values (gen_random_uuid()::text, $1, $2, $3::date, $4, $5, $6, now())
-           on conflict (restaurant_id, user_id, date) do update set messages = $4, prompt_tokens = $5, completion_tokens = $6`,
+           on conflict (business_id, user_id, date) do update set messages = $4, prompt_tokens = $5, completion_tokens = $6`,
           [f.host.business.id, uid, day, messages, messages * 2100, messages * 320],
         );
         seededTotal += messages;
       }
     }
     await c.query(
-      `insert into ai_allowance_periods (id, restaurant_id, period_key, period_start, period_end, plan_limit, used, updated_at)
+      `insert into ai_allowance_periods (id, business_id, period_key, period_start, period_end, plan_limit, used, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3, $4, 1000, $5, now())
-       on conflict (restaurant_id, period_key) do update set used = $5, warned_80_at = now(), warned_100_at = now()`,
+       on conflict (business_id, period_key) do update set used = $5, warned_80_at = now(), warned_100_at = now()`,
       [f.host.business.id, key, start, end, seededTotal],
     );
   });
@@ -130,7 +130,7 @@ async function setUsed(f: AssistantFixture, used: number): Promise<void> {
   await db((c) =>
     c.query(
       `update ai_allowance_periods set used = $3, warned_80_at = now(), warned_100_at = now()
-       where restaurant_id = $1 and period_key = $2`,
+       where business_id = $1 and period_key = $2`,
       [f.host.business.id, key, used],
     ),
   );
@@ -141,9 +141,9 @@ async function setPersonToday(f: AssistantFixture, email: string, messages: numb
   const day = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   await db((c) =>
     c.query(
-      `insert into agent_usage_daily (id, restaurant_id, user_id, date, messages, updated_at)
+      `insert into agent_usage_daily (id, business_id, user_id, date, messages, updated_at)
        values (gen_random_uuid()::text, $1, $2, $3::date, $4, now())
-       on conflict (restaurant_id, user_id, date) do update set messages = $4`,
+       on conflict (business_id, user_id, date) do update set messages = $4`,
       [f.host.business.id, uid, day, messages],
     ),
   );
@@ -377,13 +377,13 @@ test('assistant panel screens', async ({ browser }) => {
       `update subscriptions set plan_id = (select id from subscription_plans where slug = 'pro'),
          status = 'active', source = 'admin', comp_until = now() + interval '30 days',
          trial_end = null
-       where restaurant_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
+       where business_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
       [f.host.business.id],
     ),
   );
   await db((c) =>
     c.query(
-      `update restaurants set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1`,
+      `update businesses set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1`,
       [f.host.business.id, ['ai-assistant']],
     ),
   );

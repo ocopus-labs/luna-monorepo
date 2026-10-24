@@ -37,7 +37,7 @@ async function main() {
     const businesses = await prisma.$queryRaw<
       { slug: string; status: string | null }[]
     >`
-      SELECT slug, status FROM restaurants
+      SELECT slug, status FROM businesses
       WHERE lower(slug) = ANY(${slugs}::text[])
       ORDER BY slug`;
     const pages = GUEST_BUSINESS_PAGES.map((s) => s.toLowerCase());
@@ -45,7 +45,7 @@ async function main() {
       { slug: string; table_number: string }[]
     >`
       SELECT r.slug, t.table_number FROM tables t
-      JOIN restaurants r ON r.id = t.restaurant_id
+      JOIN businesses r ON r.id = t.business_id
       WHERE lower(trim(t.table_number)) = ANY(${pages}::text[])
       ORDER BY r.slug, t.table_number`;
 

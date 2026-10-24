@@ -13,7 +13,7 @@
 |---|---|
 | **Tamper evidence** | Each business's `audit_logs` rows form one SHA-256 hash chain (`chain_seq`, `prev_hash`, `hash`). `platform_audit_logs` is one chain of its own. |
 | **Append-only** | Trigger `audit_logs_guard` on `audit_logs`:<br>• **INSERT** clears any chain values the writer sent.<br>• **UPDATE** is refused (`AUDIT_APPEND_ONLY`), except the sealer setting the chain columns once.<br>• **DELETE** is refused (`AUDIT_IN_TERM`) unless the row is sealed and older than **one year**.<br>• **TRUNCATE** is refused.<br>`platform_audit_logs` was already append-only. It now lets the sealer set its chain columns, and refuses everything else as before. |
-| **No cascade** | `audit_logs.restaurant_id` is `ON DELETE RESTRICT` (it was `CASCADE`). A business can't be hard-deleted while it has audit rows, and its rows can't be deleted inside the term, so a business can't be hard-deleted for a year after its last audited action. No API path hard-deletes a business today: `business.delete` is a soft delete (status). The retention and offboarding engine (PR-3) purges rows past the term first, then the business. |
+| **No cascade** | `audit_logs.business_id` (`restaurant_id` before FND-1b) is `ON DELETE RESTRICT` (it was `CASCADE`). A business can't be hard-deleted while it has audit rows, and its rows can't be deleted inside the term, so a business can't be hard-deleted for a year after its last audited action. No API path hard-deletes a business today: `business.delete` is a soft delete (status). The retention and offboarding engine (PR-3) purges rows past the term first, then the business. |
 | **Erasure doesn't rewrite audit rows** | Compliance PR-1's tombstone: `anonymizeUser` keeps the `users` row anonymised and never touches `audit_logs`. `test/staff-erasure.e2e-spec.ts` passes with the guard on, so it would fail if erasure issued an UPDATE. A hard `DELETE FROM users` of someone with audit rows now fails clearly: the FK's `SET NULL` is an UPDATE the guard refuses. |
 | **Intents are appended** | The MCP and assistant `completeIntent` used to UPDATE the intent row's `details.status`. It now appends `<action>.outcome` with `details.intentId`. |
 
@@ -32,11 +32,18 @@
 The SQL function `audit_log_row_hash(…)` computes:
 
 ```
-sha256( 'luna-audit-v1' | f(prev_hash) | f(chain_seq) | f(id) | f(restaurant_id)
+sha256( 'luna-audit-v1' | f(prev_hash) | f(chain_seq) | f(id) | f(business_id)
         | f(user_id) | f(action) | f(resource) | f(resource_id)
         | f(details::text) | f(ip_address) | f(user_agent)
         | f(created_at as YYYY-MM-DDTHH24:MI:SS.MS) )
 ```
+
+The hash takes positional values, never column names: FND-1b's physical
+rename (`restaurant_id` → `business_id`, migration
+`20261212100000_physical_business_rename`) left `audit_log_row_hash` and
+`platform_audit_row_hash` untouched, and rows sealed before it verify after
+it (rehearsed on pos_test: 2,303 business chains and the platform chain gave
+the same `audit_chain_verify` results before and after).
 
 - `f(v)` is `<length>:<value>`, and NULL is `-`. Length-prefixing means no value can shift a field boundary.
 - `details::text` is Postgres's canonical jsonb text (keys sorted).

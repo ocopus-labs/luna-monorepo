@@ -55,9 +55,9 @@ export async function backfillBusinessReviews(
     const n = await db.$executeRaw`
       WITH moved AS (
         INSERT INTO "business_reviews" (
-          "id", "restaurant_id", "order_id", "end_customer_id", "rating", "text",
+          "id", "business_id", "order_id", "end_customer_id", "rating", "text",
           "visibility", "source", "created_at", "updated_at")
-        SELECT gen_random_uuid()::text, o."restaurant_id", o."id", c."end_customer_id",
+        SELECT gen_random_uuid()::text, o."business_id", o."id", c."end_customer_id",
           (o."feedback"->>'rating')::int,
           NULLIF(btrim(left(o."feedback"->>'comment', 1000)), ''),
           'private', 'backfill',
@@ -67,15 +67,15 @@ export async function backfillBusinessReviews(
           CURRENT_TIMESTAMP
         FROM "orders" o
         LEFT JOIN "customers" c
-          ON c."id" = o."customer_id" AND c."restaurant_id" = o."restaurant_id"
+          ON c."id" = o."customer_id" AND c."business_id" = o."business_id"
         WHERE ${DUE}
         ORDER BY o."id"
         LIMIT ${batchSize}
         ON CONFLICT ("order_id") DO NOTHING
-        RETURNING "order_id", "restaurant_id")
+        RETURNING "order_id", "business_id")
       UPDATE "orders" o SET "feedback" = NULL
       FROM moved m
-      WHERE o."id" = m."order_id" AND o."restaurant_id" = m."restaurant_id"`;
+      WHERE o."id" = m."order_id" AND o."business_id" = m."business_id"`;
     batches++;
     inserted += n;
     if (n < batchSize) break;

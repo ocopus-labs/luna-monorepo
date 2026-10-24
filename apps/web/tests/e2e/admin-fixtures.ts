@@ -82,7 +82,7 @@ export async function liveRowOf(businessId: string) {
     const r = await c.query(
       `select s.id, s.status, s.source, p.slug, s.comp_until
          from subscriptions s join subscription_plans p on p.id = s.plan_id
-        where s.restaurant_id = $1 and s.status in ('trialing','active','past_due','on_hold')`,
+        where s.business_id = $1 and s.status in ('trialing','active','past_due','on_hold')`,
       [businessId],
     );
     return r.rows[0] as { id: string; status: string; source: string; slug: string } | undefined;
@@ -97,7 +97,7 @@ export async function platformActions(
   return db(async (c) => {
     const r = await c.query(
       `select action, reason from platform_audit_logs
-        where created_at >= ($1::timestamptz at time zone 'UTC') and ($2::text is null or restaurant_id = $2) and ($3::text is null or target_id = $3)
+        where created_at >= ($1::timestamptz at time zone 'UTC') and ($2::text is null or business_id = $2) and ($3::text is null or target_id = $3)
         order by created_at`,
       [since.toISOString(), filter.restaurantId ?? null, filter.targetId ?? null],
     );

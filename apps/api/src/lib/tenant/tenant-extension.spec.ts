@@ -234,7 +234,7 @@ describe('createTenantExtension — shadow vs enforce', () => {
 });
 
 /**
- * FND-1: the Prisma field is `businessId` now (column `restaurant_id` until
+ * FND-1: the Prisma field is `businessId` now (column `business_id` since
  * FND-1b). The extension compares and injects by string key, so a missed key
  * would silently turn the defence in depth off; these pin the new key end to
  * end through the real handler.

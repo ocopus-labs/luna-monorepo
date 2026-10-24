@@ -42,7 +42,7 @@ async function onPlan(businessId: string, slug: 'enterprise' | 'pro'): Promise<v
     c.query(
       `update subscriptions set plan_id = (select id from subscription_plans where slug = $2),
          source = 'admin', comp_until = now() + interval '30 days'
-       where restaurant_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
+       where business_id = $1 and status in ('trialing', 'active', 'past_due', 'on_hold')`,
       [businessId, slug],
     ),
   );
@@ -262,12 +262,12 @@ test('api keys screens', async ({ browser }) => {
   async function trimToFour(tenant: Owner) {
     await db(async (c) => {
       await c.query(
-        `delete from audit_logs where restaurant_id = $1 and resource = 'api_key'
+        `delete from audit_logs where business_id = $1 and resource = 'api_key'
            and details->>'name' ~ '^(Reveal|Unsaved) '`,
         [tenant.business.id],
       );
       await c.query(
-        `delete from api_keys where restaurant_id = $1 and name ~ '^(Reveal|Unsaved) '`,
+        `delete from api_keys where business_id = $1 and name ~ '^(Reveal|Unsaved) '`,
         [tenant.business.id],
       );
     });

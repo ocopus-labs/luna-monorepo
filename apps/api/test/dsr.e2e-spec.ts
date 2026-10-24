@@ -424,13 +424,13 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     // Scan every row of the business (bar the audit tables).
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT DISTINCT table_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND column_name = 'restaurant_id'
+      WHERE table_schema = 'public' AND column_name = 'business_id'
         AND table_name NOT IN ('audit_logs', 'platform_audit_logs', 'data_subject_requests')`;
     const leaks: string[] = [];
     const keptOnInvoice: string[] = [];
     for (const { table_name } of tables) {
       const rows = await prisma.$queryRawUnsafe<{ j: string }[]>(
-        `SELECT row_to_json(t)::text AS j FROM "${table_name.replace(/"/g, '')}" t WHERE t."restaurant_id" = $1`,
+        `SELECT row_to_json(t)::text AS j FROM "${table_name.replace(/"/g, '')}" t WHERE t."business_id" = $1`,
         bizId,
       );
       for (const raw of rows) {

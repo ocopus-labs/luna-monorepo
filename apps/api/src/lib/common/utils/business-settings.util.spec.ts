@@ -175,7 +175,7 @@ describe('Restaurant.settings writers merge under the row lock', () => {
     );
     expect(order).toEqual(['lock', 'read']);
     expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       'r-9',
     );
   });

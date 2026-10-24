@@ -15,7 +15,7 @@ describe('AuditChainService', () => {
         const sql = strings.join('?');
         queries.push(sql);
         if (sql.includes('DISTINCT')) {
-          return [{ restaurant_id: 'b1' }, { restaurant_id: 'b2' }];
+          return [{ business_id: 'b1' }, { business_id: 'b2' }];
         }
         return [{ n: seals.shift() ?? 0 }];
       }),

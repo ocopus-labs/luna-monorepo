@@ -586,7 +586,7 @@ export class AdminService {
     const business = await this.prisma.$transaction(async (tx) => {
       // FOR UPDATE: the offboarding erase holds this row lock, so a restore
       // can't land on top of it.
-      await tx.$queryRaw`SELECT "id" FROM "restaurants" WHERE "id" = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "businesses" WHERE "id" = ${id} FOR UPDATE`;
       const previous = await tx.business.findUnique({
         where: { id },
         select: { status: true, piiErasedAt: true, closingPurgeAfter: true },
