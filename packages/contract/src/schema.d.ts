@@ -9947,6 +9947,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt (HQ-confirmed): archive the outlet's item, move its recipes, stock
+         *     states and favorites to the brand item and write the alias reports group
+         *     through, in one transaction. 409 `CATALOG_ADOPT_REFUSED` with
+         *     `details.blockers` when the preview would not be ok.
+         */
+        post: operations["BrandCatalogController_adopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/adopt/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_previewAdopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/categories": {
         parameters: {
             query?: never;
@@ -10258,7 +10296,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
+        /** @deprecated */
         patch: operations["FranchiseController_updateMenuTemplate"];
         trace?: never;
     };
@@ -10319,6 +10357,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @deprecated */
         post: operations["FranchiseController_syncMenu"];
         delete?: never;
         options?: never;
@@ -13242,6 +13281,76 @@ export interface components {
             source: string;
             status: string;
         };
+        AdoptBlockerDto: {
+            /** @enum {string} */
+            code: "no_brand_catalog" | "currency_mismatch" | "catalog_rows_stale" | "local_item_not_found" | "local_item_in_combo" | "brand_item_out_of_scope" | "brand_item_archived" | "brand_item_hidden" | "already_adopted" | "recipe_conflict" | "option_recipe_unmapped" | "option_map_invalid";
+            details?: {
+                [key: string]: unknown;
+            };
+            message: string;
+        };
+        AdoptBrandItemRefDto: {
+            catalogId: string;
+            id: string;
+            name: string;
+        };
+        AdoptFavoritesDto: {
+            merged: number;
+            moved: number;
+        };
+        AdoptIntoBrandDto: {
+            /** @description The brand item it becomes. */
+            brandItemId: string;
+            /** @description The member outlet. */
+            businessId: string;
+            /** @description The outlet's own item (archived by the adopt; history keeps it). */
+            localItemId: string;
+            /**
+             * @description The outlet item's option id → the brand item's option id, for option
+             *     recipes the server can't match by id or by name.
+             */
+            optionMap?: {
+                [key: string]: string;
+            };
+        };
+        AdoptItemRefDto: {
+            id: string;
+            name: string;
+        };
+        AdoptPlanDto: {
+            /** @description Empty = the adopt would go through. */
+            blockers: components["schemas"]["AdoptBlockerDto"][];
+            brandItem: components["schemas"]["AdoptBrandItemRefDto"] | null;
+            businessId: string;
+            favorites: components["schemas"]["AdoptFavoritesDto"];
+            franchiseId: string;
+            groups: string[];
+            localItem: components["schemas"]["AdoptItemRefDto"] | null;
+            recipes: components["schemas"]["AdoptRecipeMoveDto"][];
+            revision: components["schemas"]["AdoptRevisionDto"];
+            stockStateItemIds: string[];
+        };
+        AdoptPreviewResponseDto: {
+            /** @description True when the adopt would go through (no blockers). */
+            ok: boolean;
+            plan: components["schemas"]["AdoptPlanDto"];
+        };
+        AdoptRecipeMoveDto: {
+            fromOptionId: string | null;
+            ownerType: string;
+            recipeId: string;
+            toOptionId: string | null;
+        };
+        AdoptResponseDto: {
+            message: string;
+            plan: components["schemas"]["AdoptPlanDto"];
+            /** @description The outlet's catalog revision after the adopt. */
+            revision: number;
+        };
+        AdoptRevisionDto: {
+            current: number;
+            next: number;
+        };
         AgentChatDto: {
             /**
              * @description Answers to the trailing turn's pending approvals (v1.7). Sent alone: the
@@ -14019,6 +14128,19 @@ export interface components {
             catalog: components["schemas"]["BrandCatalogInfoDto"];
             /** @description The brand rows as a menu (ids shared by every member outlet). */
             menu: components["schemas"]["MenuResponseDto"];
+        };
+        BrandLinkOutletDto: {
+            businessId: string;
+            /** @description False when the outlet's currency isn't the brand menu's (no brand items there). */
+            linked: boolean;
+            /** @description Its catalog revision after the link (its menu caches refetch). */
+            revision: number;
+        };
+        BrandLinkResponseDto: {
+            /** @description Always true: use the brand catalog API (`/franchise/:id/catalog`). */
+            deprecated: boolean;
+            message: string;
+            outlets: components["schemas"]["BrandLinkOutletDto"][];
         };
         BrandPolicyResponseDto: {
             catalog: components["schemas"]["BrandCatalogInfoDto"];
@@ -42629,6 +42751,56 @@ export interface operations {
             };
         };
     };
+    BrandCatalogController_adopt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptIntoBrandDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_previewAdopt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptIntoBrandDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptPreviewResponseDto"];
+                };
+            };
+        };
+    };
     BrandCatalogController_createCategory: {
         parameters: {
             query?: never;
@@ -43253,7 +43425,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BrandLinkResponseDto"];
+                };
             };
         };
     };
@@ -43385,7 +43559,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BrandLinkResponseDto"];
+                };
             };
         };
     };

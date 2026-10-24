@@ -34,8 +34,8 @@ import { FranchiseService } from './franchise.service';
  * knew a franchise UUID — they took no userId and never checked membership.
  * These tests pin the fix: every franchise-id-scoped method must reject a
  * non-member, reads are open to any active member, and mutations are
- * owner-only. `pushMenuToLocations` gets extra coverage because it is a
- * destructive cross-location write.
+ * owner-only. `pushMenuToLocations` (now the CAT-8b link-to-brand alias)
+ * gets extra coverage because it reaches every location.
  */
 
 type Role = 'franchise_owner' | 'manager' | 'viewer';
@@ -184,26 +184,8 @@ describe('FranchiseService.pushMenuToLocations', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
   );
-
-  it('answers 409 FEATURE_UNAVAILABLE to the owner and writes nothing (B2, until F7)', async () => {
-    const { service, prisma, eventEmitter } = makeService({
-      role: 'franchise_owner',
-    });
-
-    await expect(
-      service.pushMenuToLocations('f-1', 'u-owner'),
-    ).rejects.toMatchObject({
-      status: 409,
-      response: {
-        code: 'FEATURE_UNAVAILABLE',
-        details: { feature: 'franchise_menu' },
-      },
-    });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
-    expect(eventEmitter.emit).not.toHaveBeenCalled();
-  });
+  // The owner's call is the CAT-8b link-to-brand alias:
+  // franchise-link-brand.spec.ts.
 });
 
 describe('FranchiseService.validateFranchiseAccess', () => {

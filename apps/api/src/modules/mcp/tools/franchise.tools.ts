@@ -83,8 +83,8 @@ async function requireFranchiseAccess(
 /**
  * Franchise tools.
  *
- * Deliberately omitted: pushMenuToLocations (documented in the service as a
- * known-broken data-loss path), create (needs an ownerId plus plan gating),
+ * Deliberately omitted: pushMenuToLocations (now the CAT-8b "link to brand"
+ * alias, same as update-franchise-menu-template), create (needs an ownerId plus plan gating),
  * getEffectiveSettings (pure sync helper), validateFranchiseAccess (guard
  * helper) and getLocationComparison (duplicate of getAggregatedAnalytics).
  */
@@ -337,7 +337,7 @@ export function registerFranchiseTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'update-franchise-menu-template',
-      'Unavailable until the central brand menu ships (answers FEATURE_UNAVAILABLE).',
+      'Deprecated: links every outlet to the brand menu (outlets read it directly; the template is ignored, nothing is copied). Edit the brand menu with the brand catalog routes.',
       {
         franchiseId: z.string().describe('The franchise UUID'),
         template: z

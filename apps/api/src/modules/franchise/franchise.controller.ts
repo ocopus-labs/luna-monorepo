@@ -9,6 +9,7 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Header,
   NotFoundException,
   UsePipes,
   ValidationPipe,
@@ -30,8 +31,13 @@ import {
   FranchiseAnalyticsResponseDto,
   FranchiseCompareResponseDto,
   FranchiseAuditTrailResponseDto,
+  BrandLinkResponseDto,
 } from './dto';
-import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
 import { Sanitize, UserSession } from 'src/lib/common';
 
 // TODO(pricing v3 §3.9): franchise routes have no :businessId, so the
@@ -271,12 +277,19 @@ export class FranchiseController {
     return this.franchiseService.updateSettings(id, settings, session.user.id);
   }
 
-  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
+  /**
+   * Deprecated (CAT-8b): a thin alias of "link every outlet to the brand
+   * catalog" (`sync-menu`). The body is ignored; nothing is copied. Edit the
+   * brand menu through `/franchise/:franchiseId/catalog`.
+   */
   @Patch(':id/menu-template')
+  @Header('Deprecation', 'true')
+  @ApiOperation({ deprecated: true })
+  @ApiOkResponse({ type: BrandLinkResponseDto })
   async updateMenuTemplate(
     @Param('id') id: string,
     @Session() session: UserSession,
-  ): Promise<never> {
+  ): Promise<BrandLinkResponseDto> {
     return this.franchiseService.updateMenuTemplate(
       id,
       undefined,
@@ -308,14 +321,25 @@ export class FranchiseController {
 
   // ==================== Menu Sync ====================
 
-  /** 409 FEATURE_UNAVAILABLE until the central menu (F7, B2). */
+  /**
+   * Deprecated (CAT-8b): "link these outlets (default: all) to the brand
+   * catalog". Outlets read the brand rows directly (shared ids), so this
+   * copies nothing: it bumps each outlet's catalog revision so its devices
+   * refetch, and says which outlets get the brand (same currency).
+   */
   @Post(':id/sync-menu')
+  @Header('Deprecation', 'true')
+  @ApiOperation({ deprecated: true })
+  @ApiCreatedResponse({ type: BrandLinkResponseDto })
   async syncMenu(
     @Param('id') id: string,
-    // Still validated, so the route keeps its contract for F7; unused (B2).
-    @Body() _dto: SyncMenuDto,
+    @Body() dto: SyncMenuDto,
     @Session() session: UserSession,
-  ): Promise<never> {
-    return this.franchiseService.pushMenuToLocations(id, session.user.id);
+  ): Promise<BrandLinkResponseDto> {
+    return this.franchiseService.pushMenuToLocations(
+      id,
+      session.user.id,
+      dto.locationIds,
+    );
   }
 }

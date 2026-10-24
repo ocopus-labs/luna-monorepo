@@ -158,6 +158,7 @@ model Business {
   catalog                 Catalog?
   catalogPosTabs          CatalogPosTab[]
   catalogOutletOverrides  CatalogOutletOverride[]
+  catalogItemAliases      CatalogItemAlias[]
   catalogServiceStaff     CatalogItemServiceStaff[]
   catalogServiceResources CatalogItemServiceResource[]
   catalogLeftovers        CatalogBackfillLeftover[]
@@ -627,6 +628,7 @@ model CatalogItem {
   inlineGroups     CatalogOptionGroup[]
   optionGroups     CatalogItemOptionGroup[]
   groupLinks       CatalogGroupItem[]
+  aliases          CatalogItemAlias[]
 
   @@id([catalogId, id])
   @@index([catalogId, categoryId, sortOrder])
@@ -862,6 +864,28 @@ model CatalogOutletOverride {
   @@id([businessId, catalogId, targetKind, targetId])
   @@index([catalogId, targetKind, targetId])
   @@map("catalog_outlet_overrides")
+}
+
+/// CAT-8b ("adopt into brand", foundations plan §3.3): an outlet's old local
+/// item id (`alias_id`, archived in its own catalog) → the brand item it was
+/// adopted into (`catalog_id`, `item_id`). History keeps the old id (orders,
+/// `sales_daily_items`, reviews); reports group the old id under the brand
+/// item through this row. Tenant model (carries business_id). Written only by
+/// the adopt transaction (`CatalogAdoptRepository`).
+model CatalogItemAlias {
+  businessId String   @map("business_id")
+  aliasId    String   @map("alias_id")
+  catalogId  String   @map("catalog_id")
+  itemId     String   @map("item_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by")
+
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([businessId, aliasId])
+  @@index([catalogId, itemId])
+  @@map("catalog_item_aliases")
 }
 
 /// SKU/barcode registry, unique per scope: `f:<franchiseId>` for brand rows,

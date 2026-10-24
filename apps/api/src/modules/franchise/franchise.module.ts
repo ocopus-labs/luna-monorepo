@@ -7,6 +7,7 @@ import { SubscriptionModule } from '../subscription/subscription.module';
 import { UploadModule } from 'src/lib/common/upload';
 import { CatalogModule } from 'src/modules/catalog';
 import { MenuModule } from 'src/modules/menu';
+import { InventoryModule } from 'src/modules/inventory';
 import { BrandCatalogController } from './brand-catalog.controller';
 import { BrandCatalogService } from './brand-catalog.service';
 
@@ -24,6 +25,8 @@ import { BrandCatalogService } from './brand-catalog.service';
     CatalogModule,
     // CAT-8a: brand-catalog writes reuse the CAT-3 menu mutations.
     MenuModule,
+    // CAT-8b: an adopt recomputes the outlet's stock states in its transaction.
+    InventoryModule,
     forwardRef(() => SubscriptionModule),
   ],
   controllers: [FranchiseController, BrandCatalogController],

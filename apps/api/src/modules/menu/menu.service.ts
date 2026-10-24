@@ -68,6 +68,7 @@ import {
   catalogReadSource,
   emptyMenuResponse,
   type CatalogWriteResult,
+  type CatalogMutation,
   type ExpectedVersion,
 } from 'src/modules/catalog';
 import { MENU_TEMPLATES } from './config/menu-templates';
@@ -329,7 +330,7 @@ export class MenuService {
   private async writeCatalog<T>(
     target: CatalogWriteOwner,
     sections: readonly MenuSection[],
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     expect: ExpectedVersion[] = [],
   ): Promise<CatalogWriteResult<T>> {
     if (isBrandOwner(target)) {
@@ -2085,9 +2086,18 @@ export class MenuService {
     const { result: posLayout } = await this.writeCatalog(
       businessId,
       ['posLayout'],
-      (draft) => {
-        const categoryIds = new Set(draft.categories.map((c) => c.id));
-        const groupIds = new Set((draft.groups ?? []).map((g) => g.id));
+      (draft, ctx) => {
+        // CAT-8b: an outlet may lay out its brand's categories and quick
+        // groups too (those on its effective menu); the writer keeps those
+        // tabs as brand rows.
+        const categoryIds = new Set([
+          ...draft.categories.map((c) => c.id),
+          ...ctx.brandCategoryIds,
+        ]);
+        const groupIds = new Set([
+          ...(draft.groups ?? []).map((g) => g.id),
+          ...ctx.brandGroupIds,
+        ]);
         const layout: POSLayout = {
           tabs: dto.tabs
             .filter((t) =>

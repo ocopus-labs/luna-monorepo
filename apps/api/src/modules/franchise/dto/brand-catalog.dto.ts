@@ -4,6 +4,7 @@ import {
   IsArray,
   IsIn,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Length,
@@ -73,4 +74,133 @@ export class BrandPolicyResponseDto {
   catalog!: BrandCatalogInfoDto;
   /** Outlets whose overrides the new policy cleared (their revision moved). */
   outletsUpdated!: number;
+}
+
+/**
+ * CAT-8b: adopt an outlet's own item into a brand item
+ * (`POST /franchise/:id/catalog/adopt[/preview]`).
+ */
+export class AdoptIntoBrandDto {
+  /** The member outlet. */
+  @IsString()
+  @Length(1, 64)
+  businessId!: string;
+
+  /** The outlet's own item (archived by the adopt; history keeps it). */
+  @IsString()
+  @Length(1, 128)
+  localItemId!: string;
+
+  /** The brand item it becomes. */
+  @IsString()
+  @Length(1, 128)
+  brandItemId!: string;
+
+  /**
+   * The outlet item's option id → the brand item's option id, for option
+   * recipes the server can't match by id or by name.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+  })
+  @IsOptional()
+  @IsObject()
+  optionMap?: Record<string, string>;
+}
+
+export class AdoptBlockerDto {
+  @ApiProperty({
+    enum: [
+      'no_brand_catalog',
+      'currency_mismatch',
+      'catalog_rows_stale',
+      'local_item_not_found',
+      'local_item_in_combo',
+      'brand_item_out_of_scope',
+      'brand_item_archived',
+      'brand_item_hidden',
+      'already_adopted',
+      'recipe_conflict',
+      'option_recipe_unmapped',
+      'option_map_invalid',
+    ],
+  })
+  code!: string;
+  message!: string;
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true })
+  details?: Record<string, unknown>;
+}
+
+export class AdoptItemRefDto {
+  id!: string;
+  name!: string;
+}
+
+export class AdoptBrandItemRefDto extends AdoptItemRefDto {
+  catalogId!: string;
+}
+
+export class AdoptRecipeMoveDto {
+  recipeId!: string;
+  ownerType!: string;
+  @ApiProperty({ type: String, nullable: true })
+  fromOptionId!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  toOptionId!: string | null;
+}
+
+export class AdoptFavoritesDto {
+  moved!: number;
+  merged!: number;
+}
+
+export class AdoptRevisionDto {
+  current!: number;
+  next!: number;
+}
+
+export class AdoptPlanDto {
+  businessId!: string;
+  franchiseId!: string;
+  @ApiProperty({ type: AdoptItemRefDto, nullable: true })
+  localItem!: AdoptItemRefDto | null;
+  @ApiProperty({ type: AdoptBrandItemRefDto, nullable: true })
+  brandItem!: AdoptBrandItemRefDto | null;
+  /** Empty = the adopt would go through. */
+  blockers!: AdoptBlockerDto[];
+  recipes!: AdoptRecipeMoveDto[];
+  favorites!: AdoptFavoritesDto;
+  groups!: string[];
+  stockStateItemIds!: string[];
+  revision!: AdoptRevisionDto;
+}
+
+export class AdoptPreviewResponseDto {
+  /** True when the adopt would go through (no blockers). */
+  ok!: boolean;
+  plan!: AdoptPlanDto;
+}
+
+export class AdoptResponseDto {
+  message!: string;
+  plan!: AdoptPlanDto;
+  /** The outlet's catalog revision after the adopt. */
+  revision!: number;
+}
+
+/** CAT-8b: one outlet a deprecated `sync-menu` / `menu-template` call linked. */
+export class BrandLinkOutletDto {
+  businessId!: string;
+  /** Its catalog revision after the link (its menu caches refetch). */
+  revision!: number;
+  /** False when the outlet's currency isn't the brand menu's (no brand items there). */
+  linked!: boolean;
+}
+
+export class BrandLinkResponseDto {
+  /** Always true: use the brand catalog API (`/franchise/:id/catalog`). */
+  deprecated!: boolean;
+  message!: string;
+  outlets!: BrandLinkOutletDto[];
 }

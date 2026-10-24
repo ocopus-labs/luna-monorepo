@@ -132,6 +132,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   catalog catalogs
   catalogPosTabs catalog_pos_tabs [not null]
   catalogOutletOverrides catalog_outlet_overrides [not null]
+  catalogItemAliases catalog_item_aliases [not null]
   catalogServiceStaff catalog_item_service_staff [not null]
   catalogServiceResources catalog_item_service_resources [not null]
   catalogLeftovers catalog_backfill_leftovers [not null]
@@ -504,6 +505,7 @@ Table catalog_items {
   inlineGroups catalog_option_groups [not null]
   optionGroups catalog_item_option_groups [not null]
   groupLinks catalog_group_items [not null]
+  aliases catalog_item_aliases [not null]
 
   indexes {
     (catalogId, id) [pk]
@@ -737,6 +739,28 @@ Table catalog_outlet_overrides {
 
   Note: 'An outlet\'s override of a catalog row (price, availability, hidden, sort).
 Tenant model. SQL CHECK `target_kind` in item | option | variant.'
+}
+
+Table catalog_item_aliases {
+  businessId String [not null]
+  aliasId String [not null]
+  catalogId String [not null]
+  itemId String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  createdBy String
+  business businesses [not null]
+  item catalog_items [not null]
+
+  indexes {
+    (businessId, aliasId) [pk]
+  }
+
+  Note: 'CAT-8b ("adopt into brand", foundations plan §3.3): an outlet\'s old local
+item id (`alias_id`, archived in its own catalog) → the brand item it was
+adopted into (`catalog_id`, `item_id`). History keeps the old id (orders,
+`sales_daily_items`, reviews); reports group the old id under the brand
+item through this row. Tenant model (carries business_id). Written only by
+the adopt transaction (`CatalogAdoptRepository`).'
 }
 
 Table catalog_codes {
@@ -4409,6 +4433,10 @@ Ref: catalog_pos_tabs.catalogId > catalogs.id [delete: Cascade]
 Ref: catalog_outlet_overrides.businessId > businesses.id [delete: Cascade]
 
 Ref: catalog_outlet_overrides.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_item_aliases.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_item_aliases.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
 
 Ref: catalog_codes.catalogId > catalogs.id [delete: Cascade]
 

@@ -84,6 +84,15 @@ const NOT_IN_FRANCHISE = {
 
 /** A catalog-moving transaction's budget (the catalog writer's). */
 const MEMBERSHIP_TX = { timeout: 30_000, maxWait: 10_000 } as const;
+/** A link bumps every named outlet (a menu read and a price book each). */
+const BRAND_LINK_TX = { timeout: 120_000, maxWait: 10_000 } as const;
+
+/** CAT-8b: what a (deprecated) `sync-menu` / `menu-template` call did. */
+export interface BrandLinkResult {
+  deprecated: true;
+  message: string;
+  outlets: Array<{ businessId: string; revision: number; linked: boolean }>;
+}
 /**
  * Deleting a franchise bumps every outlet (a menu read and a price book
  * each) in one transaction: a wider budget (about 50 outlets, §3.5).
@@ -1439,16 +1448,18 @@ export class FranchiseService {
     throw featureUnavailable('franchise_settings');
   }
 
-  /** B2: the menu template is replaced by the central menu (F7). */
+  /**
+   * Deprecated (CAT-8b): the old menu template is gone; the brand catalog
+   * (`/franchise/:id/catalog`) replaces it. Kept as a thin alias of
+   * `linkOutletsToBrand` for every outlet: any body is ignored (never
+   * written anywhere, so B2 can't come back).
+   */
   async updateMenuTemplate(
     franchiseId: string,
     _template: unknown,
     userId: string,
-  ): Promise<never> {
-    await this.validateFranchiseAccess(userId, franchiseId, [
-      'franchise_owner',
-    ]);
-    throw featureUnavailable('franchise_menu');
+  ): Promise<BrandLinkResult> {
+    return this.linkOutletsToBrand(franchiseId, userId);
   }
 
   // ==================== Audit Trail ====================
@@ -1550,21 +1561,77 @@ export class FranchiseService {
   // ==================== Menu Sync ====================
 
   /**
-   * B2: off until the central menu (F7). The old sync overwrote each outlet's
+   * Deprecated (CAT-8b): `sync-menu` now means "link the outlets to the brand
+   * catalog" (`linkOutletsToBrand`). The old sync overwrote each outlet's
    * whole MenuData with the unvalidated template, replacing the item ids that
-   * orders, recipes and `sales_daily_items` refer to, and wrote the template
-   * into the price book used for offline pricing.
+   * orders, recipes and `sales_daily_items` refer to (B2); nothing is copied
+   * any more.
    */
   async pushMenuToLocations(
     franchiseId: string,
     userId: string,
-  ): Promise<never> {
+    locationIds?: readonly string[],
+  ): Promise<BrandLinkResult> {
+    return this.linkOutletsToBrand(franchiseId, userId, locationIds);
+  }
+
+  /**
+   * CAT-8b "link to brand" (franchise-plan F3/F7 as shared rows): every
+   * member outlet already reads the brand catalog (own ∪ brand, LOC-1), so
+   * linking copies nothing and writes no catalog row. It checks the brand
+   * catalog exists, then (brand row locked, then the outlets' heads in id
+   * order, §3.5) bumps each named member outlet's catalog revision (change
+   * feed + the price book of its effective menu) so every device refetches
+   * a menu carrying the brand items, and reports which outlets get the brand
+   * (same currency). `locationIds` are re-scoped to the franchise: an id
+   * outside it is ignored. Founding/HQ owner only.
+   */
+  async linkOutletsToBrand(
+    franchiseId: string,
+    userId: string,
+    locationIds?: readonly string[],
+  ): Promise<BrandLinkResult> {
     await this.validateFranchiseAccess(
       userId,
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    throw featureUnavailable('franchise_menu');
+    const catalog = this.catalog;
+    if (!catalog) throw featureUnavailable('franchise_menu');
+    const only = locationIds?.length ? [...new Set(locationIds)] : null;
+    const outlets = await this.prisma.$transaction(async (tx) => {
+      const locked = await catalog.lockBrandCatalogsInTx(tx, [franchiseId]);
+      if (!locked.length) {
+        throw new NotFoundException(
+          'This brand has no menu yet. Create the brand menu first.',
+        );
+      }
+      const rows = await tx.$queryRaw<
+        Array<{ id: string; linked: boolean }>
+      >`SELECT b.id, (b.currency = c.currency) AS linked
+          FROM businesses b
+          JOIN catalogs c ON c.franchise_id = b.franchise_id
+         WHERE b.franchise_id = ${franchiseId}
+           AND b.status <> 'deleted'
+           AND (${only === null} OR b.id = ANY(${only ?? []}::text[]))
+         ORDER BY b.id`;
+      const out: BrandLinkResult['outlets'] = [];
+      for (const r of rows) {
+        out.push({
+          businessId: r.id,
+          revision: await catalog.bumpRevisionInTx(tx, r.id),
+          linked: r.linked,
+        });
+      }
+      return out;
+    }, BRAND_LINK_TX);
+    this.emitMembershipCatalogChanged(outlets);
+    return {
+      deprecated: true,
+      message:
+        'Outlets read the brand menu directly; nothing was copied. Use /franchise/:id/catalog to edit the brand menu.',
+      outlets,
+    };
   }
 
   /** B3: off until F7 (see `updateSettings`). */

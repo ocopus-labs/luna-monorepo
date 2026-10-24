@@ -37,6 +37,9 @@ import {
 } from 'src/modules/menu';
 import { BrandCatalogService } from './brand-catalog.service';
 import {
+  AdoptIntoBrandDto,
+  AdoptPreviewResponseDto,
+  AdoptResponseDto,
   BrandCatalogCreatedResponseDto,
   BrandCatalogResponseDto,
   BrandPolicyResponseDto,
@@ -104,6 +107,47 @@ export class BrandCatalogController {
     @Session() session: UserSession,
   ) {
     return this.brand.setPolicy(franchiseId, dto, session.user.id);
+  }
+
+  // ── CAT-8b: adopt an outlet's own item into a brand item ──
+
+  /**
+   * Dry run: what adopting would change at the outlet, and what refuses it
+   * (`ok` false + `plan.blockers`). Writes nothing.
+   */
+  @Post('adopt/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdoptPreviewResponseDto })
+  async previewAdopt(
+    @Param('franchiseId') franchiseId: string,
+    @Body() dto: AdoptIntoBrandDto,
+    @Session() session: UserSession,
+  ) {
+    return this.brand.previewAdopt(franchiseId, dto, session.user.id);
+  }
+
+  /**
+   * Adopt (HQ-confirmed): archive the outlet's item, move its recipes, stock
+   * states and favorites to the brand item and write the alias reports group
+   * through, in one transaction. 409 `CATALOG_ADOPT_REFUSED` with
+   * `details.blockers` when the preview would not be ok.
+   */
+  @Post('adopt')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdoptResponseDto })
+  async adopt(
+    @Param('franchiseId') franchiseId: string,
+    @Body() dto: AdoptIntoBrandDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const out = await this.brand.adopt(
+      franchiseId,
+      dto,
+      session.user.id,
+      BrandCatalogController.ctx(req),
+    );
+    return { message: 'Item adopted into the brand menu', ...out };
   }
 
   // ── Categories ──

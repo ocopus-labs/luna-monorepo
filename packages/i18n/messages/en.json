@@ -4530,6 +4530,7 @@
   "err_catalog_override_locked": "Your brand locks this setting, so this outlet can't change it.",
   "err_catalog_price_out_of_band": "This price is outside the range your brand allows.",
   "err_catalog_repair_required": "This menu needs a repair before it can be changed. Contact support.",
+  "err_catalog_adopt_refused": "This item can't be moved to the brand menu yet. Check the reasons shown and try again.",
   "err_catalog_version_conflict": "Someone else saved this first. Reload to see their changes.",
   "err_changes_cursor_expired": "This device was away too long. It will reload all its data.",
   "err_changes_cursor_invalid": "This device needs a fresh copy of the data. It will reload it.",

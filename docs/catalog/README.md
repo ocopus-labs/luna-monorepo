@@ -5,8 +5,10 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-8a.** HQ writes the brand catalog and outlets override it
-(below, "Brand catalog API"). Reads and the price book serve each business's
+**Status: CAT-8b.** HQ writes the brand catalog and outlets override it
+(below, "Brand catalog API"); HQ can adopt an outlet's own item into a
+brand item, outlets lay out brand categories on their POS, and the old
+franchise menu push routes now mean "link to brand" (below, "CAT-8b"). Reads and the price book serve each business's
 **effective catalog** (own ∪ brand, outlet overrides applied; below). Every
 catalog write goes to the rows
 (`CatalogRepository`, below); the rows are the source of truth and
@@ -63,13 +65,14 @@ old franchise sync copied ids), so keys are composite. Money is
 | `catalog_outlet_overrides` | `(business_id, catalog_id, target_kind, target_id)` | an outlet's price / availability / hidden / sort for an item, option or variant |
 | `catalog_codes` | `(scope_key, kind, code)` | SKU/barcode registry; `scope_key` `f:<franchiseId>` (brand) or `b:<businessId>` (local) |
 | `catalog_backfill_leftovers` | `id` | audit only: blob fields CAT-2 did not carry over |
+| `catalog_item_aliases` | `(business_id, alias_id)` | CAT-8b (migration `20261215100000_cat8b_item_aliases`): an outlet's adopted local item id → `(catalog_id, item_id)` of the brand item; FK to `catalog_items`; tenant model |
 
 `menu_items` stays the per-business **catalog head** (revision counter,
 price-book anchor) and gains `catalog_id` and `rows_revision` (the revision
 the rows reflect, for self-healing after a legacy JSON-only write, §3.5).
 
 Later PRs add variants (`catalog_variants`, `catalog_item_axes`,
-`catalog_variant_values`, CAT-9) and `catalog_item_aliases` (CAT-8).
+`catalog_variant_values`, CAT-9).
 
 SQL-only (not in `schema.prisma`; `prisma migrate diff` ignores both, so the
 drift check is unaffected): the CHECK constraints (owner, price policy/band,
@@ -312,6 +315,8 @@ the transaction that changed it; `CatalogRepository`):
 | override write | `writeOverrideInTx` | the outlet |
 | brand-catalog write (CAT-8) | `bumpFranchiseMembersInTx` (locks the brand `catalogs` row, then member heads in id order) | every member outlet |
 | franchise join / leave / franchise delete / outlet created under a franchise | `lockBrandCatalogsInTx` + `bumpRevisionInTx` (`FranchiseService`) | the outlet(s) |
+| adopt into brand (CAT-8b) | `lockBrandCatalogsInTx` + `CatalogAdoptRepository.apply` (the CAT-3 writer) | the outlet |
+| deprecated `sync-menu` / `menu-template` (CAT-8b) | `lockBrandCatalogsInTx` + `bumpRevisionInTx` | the named outlets |
 
 `bumpRevisionInTx` locks the head (creating an empty one, on fresh empty
 rows, for an outlet that has none, so a new outlet sees the brand at once),
@@ -333,10 +338,22 @@ either committed or will see the brand row in its own read and refuse).
 table-by-table load of its effective catalog; a business with no brand rows
 and no overrides is still compared byte-for-byte with its compat copy.
 
-Known limit (still open after CAT-8a): a POS tab naming a brand category or
-group would be an outlet row with the brand `catalog_id`, which the writer
-doesn't load; brand POS tabs must be handled before an outlet may lay them
-out.
+**Brand POS tabs (CAT-8b).** An outlet may lay out its brand's categories
+and quick groups: such a tab is an outlet row (`catalog_pos_tabs`,
+`business_id` = the outlet) whose `catalog_id` is the brand catalog. The
+writer reads them with the brand rows (`loadWritableCatalog` →
+`brand.posTabs`), puts them into the draft's layout (so every mutation sees
+the whole layout), and after the mutation takes them out again
+(`splitBrandTabs`): a tab naming an own category / group is an own row; one
+naming a brand category / group on the outlet's **effective** menu (or a
+brand tab already, still naming the same target) is a brand row, written
+beside the own diff by `syncBrandPosTabsInTx` (delete before, upsert after
+the own diff; every statement bound to the outlet and to the brand part of
+its read scope). `savePOSLayout` accepts brand targets
+(`CatalogMutationContext.brandCategoryIds/brandGroupIds`, the second
+argument of every catalog mutation). Any other outlet write keeps them; a
+change to them alone is a write (revision bump, price book). Leaving the
+franchise deletes them with the overrides (`clearBrandOverridesInTx`).
 
 ## Brand catalog API (CAT-8a)
 
@@ -431,11 +448,82 @@ is refused (403 `FRANCHISE_ACCESS_DENIED`) unless the outlet chose
 outlets read their compat copy (own rows only, no brand items) and the bump
 records that copy as the price book.
 
-**Not in 8a (CAT-8b):** `catalog_item_aliases` and "adopt into brand",
-`sync-menu` / `menu-template` (still 409 `FEATURE_UNAVAILABLE`), F3's
-"link to brand". Plan gate: franchise-plan F4 (`franchiseCoverage`) isn't
-built; brand routes are gated by HQ role only (creating a franchise stays
+Plan gate: franchise-plan F4 (`franchiseCoverage`) isn't built; brand
+routes are gated by HQ role only (creating a franchise stays
 Enterprise-gated).
+
+## CAT-8b: adopt into brand, aliases, link to brand
+
+**Adopt** (`POST /franchise/:franchiseId/catalog/adopt`, dry run
+`…/adopt/preview`; body `{ businessId, localItemId, brandItemId,
+optionMap? }`; franchise owner only; a franchisee outlet only with
+`hq_access = manager`, else 403; an outlet outside the franchise 404). Code:
+`catalog-adopt.ts` (`CatalogAdoptRepository.plan` / `apply`), orchestrated
+by `BrandCatalogService.adopt`. One transaction:
+
+1. lock the brand `catalogs` row, then the outlet's head (§3.5 order), and
+   re-run the plan under the locks;
+2. archive X in the outlet's own catalog through the CAT-3 writer (same id;
+   out of its quick groups), which bumps the revision, writes the change
+   feed and the price book of the new revision (Y, not X; older price books
+   keep X, so offline commands citing them still re-price);
+3. move the outlet's recipes of X to Y: the base recipe as is; each option
+   recipe to Y's option given by `optionMap`, else the same option id, else
+   the one option of the same list with the same name (case and spaces
+   ignored). No match, an ambiguous match, or Y already having that recipe
+   refuses the whole adopt; recipes with `menu_item_id` NULL (library
+   options) are untouched;
+4. recompute `catalog_stock_state` for X and Y (`StockAvailabilityService`,
+   X's rows go);
+5. move staff favorites to Y (one per person);
+6. write the alias, an outlet audit row (`catalog.adopted`);
+   `catalog:changed` and the stock-state event after commit.
+
+Refused (409 `CATALOG_ADOPT_REFUSED`, nothing written, `details.blockers`)
+for: no brand menu, the outlet's currency ≠ the brand's, stale rows, X not a
+live own item, X a component of a live own combo, Y not on the outlet's menu
+(another brand, shadowed by an own id), archived or hidden there, already
+adopted, a recipe that can't move. The preview returns `{ ok, plan }` with
+the same blockers, the recipe moves, favorites, quick groups, stock-state
+ids and the revision before/after, in a read-only transaction.
+
+**History and reports.** Orders, `sales_daily_items`, reviews and
+appointments keep X. Reports group X under Y through the alias, inside the
+same statement (`catalogItemAliasesSql` joined on the line's
+`menu_item_id`): `itemLinesSql` (item sales, category sales, trends, home,
+daily summary, reports; live and rolled days) via `aliasedLinesSql`, and the
+report builder's line facts (menu-item and category dimensions; the
+category filter applies to the mapped category). An aliased line takes Y's
+id and, while Y is on the outlet's menu, Y's category; quantities and
+values are untouched, so totals are identical. A business that never
+adopted gets the same rows as before. Franchise HQ top items (franchise
+plan F5) aren't built; when they are, they read `itemLinesSql` and get the
+grouping for free.
+
+Known limit: an offline order captured with X before the adopt and synced
+after it is priced from its own price book (unchanged), but stock
+consumption looks recipes up by X, which now has none, so it deducts
+nothing for that line.
+
+**`sync-menu` / `menu-template` (franchise F1 B2): deprecated aliases of
+"link to brand".** Chosen over removal for the smaller blast radius: the
+routes, `SyncMenuDto`, the MCP tool `update-franchise-menu-template` and the
+contract operations stay (an old caller gets an answer, not a 404), and the
+new behaviour writes no catalog row. `FranchiseService.linkOutletsToBrand`:
+franchise owner only; 404 without a brand menu; brand row locked, then each
+named member outlet (`locationIds`, re-scoped to the franchise; default
+all) bumped (change feed + price book of its effective menu) so devices
+refetch; returns `{ deprecated: true, outlets: [{ businessId, revision,
+linked }] }` (`linked` false = another currency). `menu-template` ignores
+its body. Both send `Deprecation: true` and are `deprecated` in the
+OpenAPI.
+
+**F3 "outlet from template".** The franchise module exposes one creation
+path, `POST /franchise/:id/businesses/create`: "from brand" = the new
+outlet is a member, so it reads the brand catalog at once (LOC-1 bump on
+creation): linked, nothing copied. "From outlet" (copy another outlet's own
+rows with new ids) isn't exposed by the franchise module and is left to the
+franchise plan's F3.
 
 ## Guest, storefront and lookup reads (CAT-5)
 
@@ -602,3 +690,8 @@ columns are additive and unread by older builds.
 
 CAT-4 reads: set `CATALOG_READS=json` and restart (the compat copy is
 current), or revert the PR; nothing to migrate back.
+
+CAT-8b: `20261215100000_cat8b_item_aliases/rollback.sql` drops
+`catalog_item_aliases` (reports stop grouping adopted items; the items
+stay archived and their recipes stay on the brand item). Reverting the code
+alone is safe: nothing else reads the table.

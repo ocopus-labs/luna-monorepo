@@ -4140,6 +4140,271 @@
         ],
         "type": "object"
       },
+      "AdoptBlockerDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "no_brand_catalog",
+              "currency_mismatch",
+              "catalog_rows_stale",
+              "local_item_not_found",
+              "local_item_in_combo",
+              "brand_item_out_of_scope",
+              "brand_item_archived",
+              "brand_item_hidden",
+              "already_adopted",
+              "recipe_conflict",
+              "option_recipe_unmapped",
+              "option_map_invalid"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "AdoptBrandItemRefDto": {
+        "properties": {
+          "catalogId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "catalogId"
+        ],
+        "type": "object"
+      },
+      "AdoptFavoritesDto": {
+        "properties": {
+          "merged": {
+            "type": "number"
+          },
+          "moved": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "moved",
+          "merged"
+        ],
+        "type": "object"
+      },
+      "AdoptIntoBrandDto": {
+        "properties": {
+          "brandItemId": {
+            "description": "The brand item it becomes.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "businessId": {
+            "description": "The member outlet.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "localItemId": {
+            "description": "The outlet's own item (archived by the adopt; history keeps it).",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "optionMap": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The outlet item's option id → the brand item's option id, for option\nrecipes the server can't match by id or by name.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "businessId",
+          "localItemId",
+          "brandItemId"
+        ],
+        "type": "object"
+      },
+      "AdoptItemRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AdoptPlanDto": {
+        "properties": {
+          "blockers": {
+            "description": "Empty = the adopt would go through.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptBlockerDto"
+            },
+            "type": "array"
+          },
+          "brandItem": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptBrandItemRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "favorites": {
+            "$ref": "#/components/schemas/AdoptFavoritesDto"
+          },
+          "franchiseId": {
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "localItem": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdoptItemRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/AdoptRecipeMoveDto"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/AdoptRevisionDto"
+          },
+          "stockStateItemIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "localItem",
+          "brandItem",
+          "businessId",
+          "franchiseId",
+          "blockers",
+          "recipes",
+          "favorites",
+          "groups",
+          "stockStateItemIds",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "AdoptPreviewResponseDto": {
+        "properties": {
+          "ok": {
+            "description": "True when the adopt would go through (no blockers).",
+            "type": "boolean"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdoptPlanDto"
+          }
+        },
+        "required": [
+          "ok",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "AdoptRecipeMoveDto": {
+        "properties": {
+          "fromOptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerType": {
+            "type": "string"
+          },
+          "recipeId": {
+            "type": "string"
+          },
+          "toOptionId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromOptionId",
+          "toOptionId",
+          "recipeId",
+          "ownerType"
+        ],
+        "type": "object"
+      },
+      "AdoptResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdoptPlanDto"
+          },
+          "revision": {
+            "description": "The outlet's catalog revision after the adopt.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "plan",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "AdoptRevisionDto": {
+        "properties": {
+          "current": {
+            "type": "number"
+          },
+          "next": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "current",
+          "next"
+        ],
+        "type": "object"
+      },
       "AgentChatDto": {
         "properties": {
           "approvals": {
@@ -6829,6 +7094,50 @@
         "required": [
           "catalog",
           "menu"
+        ],
+        "type": "object"
+      },
+      "BrandLinkOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "linked": {
+            "description": "False when the outlet's currency isn't the brand menu's (no brand items there).",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Its catalog revision after the link (its menu caches refetch).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessId",
+          "revision",
+          "linked"
+        ],
+        "type": "object"
+      },
+      "BrandLinkResponseDto": {
+        "properties": {
+          "deprecated": {
+            "description": "Always true: use the brand catalog API (`/franchise/:id/catalog`).",
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/BrandLinkOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deprecated",
+          "message",
+          "outlets"
         ],
         "type": "object"
       },
@@ -75518,6 +75827,87 @@
         ]
       }
     },
+    "/api/v1/franchise/{franchiseId}/catalog/adopt": {
+      "post": {
+        "operationId": "BrandCatalogController_adopt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptIntoBrandDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Adopt (HQ-confirmed): archive the outlet's item, move its recipes, stock\nstates and favorites to the brand item and write the alias reports group\nthrough, in one transaction. 409 `CATALOG_ADOPT_REFUSED` with\n`details.blockers` when the preview would not be ok.",
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/adopt/preview": {
+      "post": {
+        "operationId": "BrandCatalogController_previewAdopt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptIntoBrandDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
     "/api/v1/franchise/{franchiseId}/catalog/categories": {
       "post": {
         "operationId": "BrandCatalogController_createCategory",
@@ -76575,6 +76965,7 @@
     },
     "/api/v1/franchise/{id}/menu-template": {
       "patch": {
+        "deprecated": true,
         "operationId": "FranchiseController_updateMenuTemplate",
         "parameters": [
           {
@@ -76588,10 +76979,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandLinkResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "409 FEATURE_UNAVAILABLE until the central menu (F7, B2).",
+        "summary": "",
         "tags": [
           "Franchise"
         ]
@@ -76756,6 +77154,7 @@
     },
     "/api/v1/franchise/{id}/sync-menu": {
       "post": {
+        "deprecated": true,
         "operationId": "FranchiseController_syncMenu",
         "parameters": [
           {
@@ -76779,9 +77178,17 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandLinkResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "",
         "tags": [
           "Franchise"
         ]
