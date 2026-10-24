@@ -567,7 +567,9 @@ function checkPayload(input: CaptureInput): void {
         if (!settlesAtCreate(p.orderType)) invalid('Only a counter sale carries payments.');
         const settle = onlyKeys(p.settle, SETTLE_KEYS, 'the sale');
         if (!Array.isArray(settle.payments) || settle.payments.length > INSTANT_SALE_MAX_TENDERS) {
-          invalid(`0–${INSTANT_SALE_MAX_TENDERS} payments.`);
+          invalid(
+            `At most ${INSTANT_SALE_MAX_TENDERS} payments (none only for a sale with nothing to pay).`,
+          );
         }
         for (const t of settle.payments as unknown[]) {
           tenderOf(onlyKeys(t, TENDER_KEYS, 'a payment'));
