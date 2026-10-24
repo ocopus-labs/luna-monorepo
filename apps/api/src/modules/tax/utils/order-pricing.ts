@@ -7,6 +7,7 @@ export {
   lineTaxInfo,
   toPricingLines,
   businessPricingSettings,
+  withTaxRules,
 } from '@ocopus/domain';
 export type {
   PricingLine,

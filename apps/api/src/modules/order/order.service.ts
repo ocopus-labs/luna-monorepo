@@ -176,6 +176,7 @@ import {
   lineTaxInfo,
   priceOrder,
   toPricingLines,
+  withTaxRules,
   type PricingDiscount,
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
@@ -617,13 +618,12 @@ export class OrderService {
    * fact of the supply date). Null = the current settings (also when no
    * history row covers the capture: there is no backfill before OFF-02a).
    */
-  private async taxAtCapture(
-    businessId: string,
-    offline: OfflineContext | undefined,
-  ): Promise<TaxInputsRow | null> {
-    // Captured online, or a capture time the server can't trust (outside
-    // the grant, in the future): the current settings. A device clock must
-    // never pick an older, lower rate.
+  /**
+   * The offline capture time when the server can trust it, else null:
+   * captured online, a suspect clock, or a time outside the grant or in the
+   * future. A device clock must never pick an older, lower rate.
+   */
+  static trustedCaptureAt(offline: OfflineContext | undefined): Date | null {
     if (!offline || offline.online || offline.flags.has('clock_suspect')) {
       return null;
     }
@@ -636,6 +636,16 @@ export class OrderService {
     ) {
       return null;
     }
+    return offline.capturedAt;
+  }
+
+  private async taxAtCapture(
+    businessId: string,
+    offline: OfflineContext | undefined,
+  ): Promise<TaxInputsRow | null> {
+    // Captured online, or a capture time the server can't trust: the
+    // current settings.
+    if (!OrderService.trustedCaptureAt(offline)) return null;
     const [inForce, later] = await Promise.all([
       this.prisma.taxSettingsHistory.findFirst({
         where: {
@@ -2122,6 +2132,7 @@ export class OrderService {
       return {
         id: `line-${i}`,
         name: line.name,
+        quantity: line.quantity,
         totalPrice: line.totalPrice,
         taxRate: info.taxRate,
         ...(info.taxCode && { taxCode: info.taxCode }),
@@ -2187,7 +2198,8 @@ export class OrderService {
         ...(delivery && { deliveryFee: delivery.fee }),
         // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
         ...(delivery && { deliveryFeeTaxed: true }),
-        tax: tax.context,
+        // TAX-1: the rate rules in force now, as `createOrder` stamps them.
+        tax: withTaxRules(tax.context, new Date()),
       });
     let pricing: OrderPricing = priceWith();
     const discounted = roundMoney(pricing.subtotal - pricing.discountAmount);
@@ -2210,6 +2222,14 @@ export class OrderService {
       pricing.loyaltyRedemption = { ...lr, value: pricing.pointsDiscount ?? 0 };
     }
     if (promos.coupon) pricing.coupon = promos.coupon.terms;
+    // TAX-1: a line a rate rule re-rated (the apparel slab) shows the rate
+    // it is charged at, not the item's configured one.
+    const chargedRate = new Map(
+      (pricing.taxBreakdown?.items ?? []).map((i) => [i.itemId, i.taxRate]),
+    );
+    for (const q of quoteLines) {
+      q.taxRate = chargedRate.get(`line-${q.lineIndex}`) ?? q.taxRate;
+    }
     return {
       pricing,
       currency: outlet?.currency ?? 'INR',
@@ -2588,6 +2608,13 @@ export class OrderService {
       item.taxRate = info.taxRate;
       if (info.taxCode) item.taxCode = info.taxCode;
     }
+    // TAX-1: the rate rules in force when the sale happened: a trusted
+    // offline capture, else now. Stamped on the context so every re-price
+    // of this order reads the same rule set and date.
+    const taxContext = withTaxRules(
+      tax.context,
+      OrderService.trustedCaptureAt(offline) ?? new Date(),
+    );
 
     // Above the STAFF cap the discount needs a manager's PIN approval; it is
     // checked here and used (single-use) inside the order transaction.
@@ -2660,7 +2687,7 @@ export class OrderService {
         ...(delivery && { deliveryFee: delivery.fee }),
         // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
         ...(delivery && { deliveryFeeTaxed: true }),
-        tax: tax.context,
+        tax: taxContext,
       });
     let pricing: OrderPricing = priceWith();
     const discountedSubtotal = roundMoney(

@@ -257,6 +257,11 @@ function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
       : {}),
     // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
     ...(prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
+    // TAX-1: an order the device made reads the rate rules in force at its
+    // capture; a server order reads its own stamp (`taxContext.taxRules`),
+    // and one priced before TAX-1 (no stamp) stays without rules, as on the
+    // server.
+    ...(order.source !== 'server' && { supplyAt: order.createdAt }),
     tax: prior?.taxContext ?? ctx.tax,
   });
   return settle({ ...order, pricing });

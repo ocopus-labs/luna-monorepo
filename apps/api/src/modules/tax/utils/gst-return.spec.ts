@@ -1,4 +1,4 @@
-import { priceOrder } from './order-pricing';
+import { priceOrder, withTaxRules } from './order-pricing';
 import {
   buildGstReturn,
   hsnDescription,
@@ -160,6 +160,111 @@ describe('BE-FIN-27: slabs and HSN per line', () => {
     expect(cola).toMatchObject({ quantity: 4, rate: 18, taxableValue: 200 });
     // Two invoices with a line at each rate.
     expect(ret.rateSummary.map((r) => r.invoiceCount)).toEqual([2, 2]);
+  });
+});
+
+describe('TAX-1: slab-rated apparel lands in the rate it was charged at', () => {
+  // Two blazers (HSN 6203, configured 5%) sold on 24 Oct 2026: one at full
+  // price (₹2,800 → 18%), one with 15% off (₹2,380 → 5%); plus 3 tees
+  // (HSN 6109) at ₹999 (5%, per piece, though the line is ₹2,997).
+  const tax = withTaxRules(GST_INTRA, '2026-10-24T06:00:00Z');
+  const full = priceOrder({
+    lines: [
+      {
+        id: 'b1',
+        name: 'Linen blazer',
+        amount: 2800,
+        quantity: 1,
+        taxRate: 5,
+        taxCode: '620333',
+      },
+      {
+        id: 't1',
+        name: 'Cotton tee',
+        amount: 2997,
+        quantity: 3,
+        taxRate: 5,
+        taxCode: '6109',
+      },
+    ],
+    tax,
+  });
+  const discounted = priceOrder({
+    lines: [
+      {
+        id: 'b2',
+        name: 'Linen blazer',
+        amount: 2800,
+        quantity: 1,
+        taxRate: 5,
+        taxCode: '620333',
+      },
+    ],
+    discount: { type: 'percentage', value: 15 },
+    tax,
+  });
+  const invoices = () => [
+    invoice(full, {
+      items: [
+        { id: 'b1', name: 'Linen blazer', quantity: 1, totalPrice: 2800 },
+        { id: 't1', name: 'Cotton tee', quantity: 3, totalPrice: 2997 },
+      ],
+    }),
+    invoice(discounted, {
+      items: [
+        { id: 'b2', name: 'Linen blazer', quantity: 1, totalPrice: 2800 },
+      ],
+    }),
+  ];
+
+  it('the rate-wise summary has the 18% blazer and the 5% lines', () => {
+    const ret = build(invoices());
+    expect(ret.rateSummary).toEqual([
+      expect.objectContaining({
+        rate: 5,
+        invoiceCount: 2,
+        taxableValue: 5377, // 2,997 + 2,380
+        cgst: 134.43, // 74.93 + 59.50
+        sgst: 134.43,
+        totalTax: 268.86,
+      }),
+      expect.objectContaining({
+        rate: 18,
+        invoiceCount: 1,
+        taxableValue: 2800,
+        cgst: 252,
+        sgst: 252,
+        totalTax: 504,
+      }),
+    ]);
+    expect(ret.invoices).toMatchObject({
+      taxableValue: 8177,
+      totalTax: 772.86,
+    });
+  });
+
+  it('the HSN summary splits one HSN by the rate each piece was charged at', () => {
+    const ret = build(invoices());
+    const rows = ret.hsnSummary.filter((h) => h.hsnCode.startsWith('62'));
+    expect(rows).toEqual([
+      expect.objectContaining({
+        hsnCode: '620333',
+        rate: 5,
+        quantity: 1,
+        taxableValue: 2380,
+      }),
+      expect.objectContaining({
+        hsnCode: '620333',
+        rate: 18,
+        quantity: 1,
+        taxableValue: 2800,
+      }),
+    ]);
+    expect(ret.hsnSummary.find((h) => h.hsnCode === '6109')).toMatchObject({
+      rate: 5,
+      quantity: 3,
+      taxableValue: 2997,
+    });
   });
 });
 

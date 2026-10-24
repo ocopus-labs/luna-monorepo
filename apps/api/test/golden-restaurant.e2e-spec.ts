@@ -283,10 +283,18 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     stock?: { parts: Array<{ inventoryItemId: string; qtyBase: string }> };
   };
   const linesOf = (items: unknown) => items as Line[];
-  /** The pricing without per-order ids (breakdown lines carry line ids). */
+  /**
+   * The pricing without per-order ids (breakdown lines carry line ids) and
+   * without the order's own clock (TAX-1: the rate-rule stamp's supply time).
+   */
   const pricingShape = (pricing: unknown) =>
     JSON.parse(
-      JSON.stringify(pricing).replace(/"itemId":"[^"]+"/g, '"itemId":"<line>"'),
+      JSON.stringify(pricing)
+        .replace(/"itemId":"[^"]+"/g, '"itemId":"<line>"')
+        .replace(
+          /"supplyAt":"\d{4}-\d{2}-\d{2}T[^"]+Z"/g,
+          '"supplyAt":"<instant>"',
+        ),
     ) as Record<string, unknown>;
   const ledger = async () =>
     (
@@ -343,6 +351,9 @@ d('FND-0a golden restaurant flow on pos_test', () => {
       regime: 'gst_india',
       regionCode: '27',
       placeOfSupply: '27',
+      // TAX-1: the rate-rule set the order is priced under (no line matches
+      // a rule here, so the money is as before).
+      taxRules: { set: 'in-gst', version: 1, supplyAt: '<instant>' },
     },
     taxBreakdown: {
       regime: 'gst_india',

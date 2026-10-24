@@ -54,6 +54,7 @@ import {
   priceSubmittedLines,
   reducerContextFrom,
   toPricingLines,
+  withTaxRules,
   type LocalOrder,
   type OfflineCommand,
   type PricedLine,
@@ -412,8 +413,79 @@ const CONTRACT_CASES: Omit<Case, 'menu'>[] = [
   },
 ];
 
+/**
+ * TAX-1: an apparel/footwear shop under the India slab (5% ≤ ₹2,500 per
+ * piece / pair, 18% above, from 22 Sep 2025; docs/tax/gst-rate-rules.md).
+ * Items carry the rate a shop would configure (5%); the rules re-rate them
+ * per unit after the discount and service charge are allocated. The capture
+ * (2026-10-24) is after the slab came in.
+ */
+const APPAREL: Menu = {
+  revision: 3,
+  categories: [{ id: 'c-wear', name: 'Clothing', requiresKitchen: false }],
+  items: [
+    { id: 'm-tee', name: 'Cotton tee', price: 999, categoryId: 'c-wear', taxCode: '61091000', customTaxRate: 5 },
+    { id: 'm-jacket', name: 'Wool jacket', price: 3200, categoryId: 'c-wear', taxCode: '6201', customTaxRate: 5 },
+    { id: 'm-blazer', name: 'Linen blazer', price: 2800, categoryId: 'c-wear', taxCode: '620333', customTaxRate: 5 },
+    { id: 'm-kurta', name: 'Kurta', price: 1500, categoryId: 'c-wear', taxCode: '6211', customTaxRate: 5 },
+    { id: 'm-edge', name: 'Saree (at the line)', price: 2500, categoryId: 'c-wear', taxCode: '6211', customTaxRate: 5 },
+    { id: 'm-over', name: 'Saree (a paisa over)', price: 2500.01, categoryId: 'c-wear', taxCode: '6211', customTaxRate: 5 },
+    { id: 'm-shoe', name: 'Leather shoes (pair)', price: 2600, categoryId: 'c-wear', taxCode: '6403 99 90', customTaxRate: 5 },
+    { id: 'm-insole', name: 'Insoles', price: 3000, categoryId: 'c-wear', taxCode: '6406', customTaxRate: 18 },
+    { id: 'm-worn', name: 'Vintage coat (worn clothing)', price: 3000, categoryId: 'c-wear', taxCode: '6309', customTaxRate: 5 },
+    { id: 'm-quilt-set', name: 'Bedsheet set', price: 2400, categoryId: 'c-wear', taxCode: '6304', customTaxRate: 5 },
+    { id: 'm-coffee', name: 'Coffee (café corner)', price: 180, categoryId: 'c-wear', taxCode: '996331', customTaxRate: 5 },
+    { id: 'm-nohsn', name: 'Alteration', price: 3000, categoryId: 'c-wear', customTaxRate: 18 },
+  ],
+};
+
+const SLAB_CASES: Omit<Case, 'menu'>[] = [
+  { id: 'slab:below-line', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-tee', 3, 999)] },
+  { id: 'slab:above-line', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-jacket', 1, 3200)] },
+  // ₹2,800 less 15% = ₹2,380 a piece: the discount takes it to 5%.
+  {
+    id: 'slab:discount-crosses-down',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    discount: { type: 'percentage', value: 15 },
+    lines: [L('m-blazer', 1, 2800)],
+  },
+  // A fixed ₹250 on ₹2,800 + ₹999: allocated pro rata, the blazer keeps about ₹2,616 (18%).
+  {
+    id: 'slab:fixed-discount-allocated',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    discount: { type: 'fixed', value: 250 },
+    lines: [L('m-blazer', 1, 2800), L('m-tee', 1, 999)],
+  },
+  // Per unit, not per line: 2 × ₹1,500 is ₹3,000 a line but ₹1,500 a piece (5%).
+  { id: 'slab:per-unit-not-per-line', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-kurta', 2, 1500)] },
+  { id: 'slab:exactly-2500', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-edge', 2, 2500)] },
+  { id: 'slab:a-paisa-over', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-over', 1, 2500.01)] },
+  // Footwear by the pair; parts of footwear (6406) keep the item's own rate.
+  { id: 'slab:footwear-and-parts', kit: 'gstIntra', orderType: 'takeaway', lines: [L('m-shoe', 2, 2600), L('m-insole', 1, 3000)] },
+  // Carve-outs and no-rule lines keep their configured rate.
+  {
+    id: 'slab:carve-outs-and-no-rule',
+    kit: 'gstIntra',
+    orderType: 'takeaway',
+    lines: [L('m-worn', 1, 3000), L('m-coffee', 2, 180), L('m-nohsn', 1, 3000), L('m-quilt-set', 1, 2400)],
+  },
+  // Dine-in service charge (10%) is part of the taxable value: ₹2,400 → ₹2,640 a set (18%).
+  { id: 'slab:service-charge-crosses-up', kit: 'gstIntra', orderType: 'dine_in', lines: [L('m-quilt-set', 1, 2400)] },
+  {
+    id: 'slab:inter-state-igst',
+    kit: 'gstInter',
+    orderType: 'takeaway',
+    discount: { type: 'percentage', value: 10 },
+    lines: [L('m-jacket', 1, 3200), L('m-blazer', 1, 2800), L('m-tee', 2, 999)],
+  },
+  // A flat-rate business has no rate rules.
+  { id: 'slab:flat-kit-no-rules', kit: 'flat5sc10', orderType: 'takeaway', lines: [L('m-jacket', 1, 3200)] },
+];
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
-  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu() };
+  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu(), apparel: APPAREL };
   const cases: Case[] = [];
   for (const key of Object.keys(MENU_TEMPLATES)) {
     const m = templateMenu(key);
@@ -437,6 +509,7 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
     },
   );
   for (const c of CONTRACT_CASES) cases.push({ ...c, menu: 'contract' });
+  for (const c of SLAB_CASES) cases.push({ ...c, menu: 'apparel' });
   return { menus, cases };
 }
 
@@ -517,20 +590,40 @@ function viaDomain(menu: Menu, lines: SubmittedLine[]): { lines: ReturnType<type
   }
 }
 
-/** What `OrderService.createOrder` prices a till order at (no customer, no promos but a manual discount). */
-function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, lineIds: string[]) {
+/**
+ * What `OrderService.createOrder` prices a till order at (no customer, no
+ * promos but a manual discount). TAX-1: `stamped` = the server, whose context
+ * carries the rule-set stamp (`withTaxRules` at the capture); the plain one
+ * passes the capture as `supplyAt`, as the device does, so it compares 1:1
+ * with the reducer. Both must charge the same.
+ */
+function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, lineIds: string[], capturedAt: string, stamped = false) {
   const items = lines.map((p, i) => {
     const tax = lineTaxInfo(ctx.tax, p.menuItem as { taxCode?: string; customTaxRate?: number }, ctx.taxDefaults);
-    return { id: lineIds[i]!, name: p.name, totalPrice: p.totalPrice, taxRate: tax.taxRate, ...(tax.taxCode && { taxCode: tax.taxCode }) };
+    return {
+      id: lineIds[i]!,
+      name: p.name,
+      quantity: p.quantity,
+      totalPrice: p.totalPrice,
+      taxRate: tax.taxRate,
+      ...(tax.taxCode && { taxCode: tax.taxCode }),
+    };
   });
   return priceOrder({
     lines: toPricingLines(items),
     ...(c.discount && { discount: c.discount }),
     ...(ctx.serviceChargeRate != null && { serviceChargeRate: ctx.serviceChargeRate }),
     orderType: c.orderType,
-    tax: ctx.tax,
+    ...(stamped ? { tax: withTaxRules(ctx.tax, capturedAt) } : { supplyAt: capturedAt, tax: ctx.tax }),
   });
 }
+
+/** A pricing without its echoed context (the stamp is the only difference allowed). */
+const moneyOf = (p: Record<string, unknown> | null | undefined) => {
+  if (!p) return p;
+  const { taxContext: _ctx, ...rest } = p;
+  return rest;
+};
 
 /** The order fields the golden keeps (ids/timestamps are fixed inputs, not outputs). */
 function orderGolden(o: Record<string, unknown>) {
@@ -571,7 +664,8 @@ function runCase(c: Case, n: number, menus: Record<string, Menu>) {
   return {
     api,
     domain,
-    serverPricing: 'lines' in api ? json(serverOrderPricing(apiPriceSubmittedLines(menu as unknown as PricingMenu, c.lines), c, ctx, (cmd.payload.offline as { lineIds: string[] }).lineIds)) : null,
+    serverPricing: 'lines' in api ? json(serverOrderPricing(apiPriceSubmittedLines(menu as unknown as PricingMenu, c.lines), c, ctx, (cmd.payload.offline as { lineIds: string[] }).lineIds, cmd.capturedAt)) : null,
+    serverStamped: 'lines' in api ? json(serverOrderPricing(apiPriceSubmittedLines(menu as unknown as PricingMenu, c.lines), c, ctx, (cmd.payload.offline as { lineIds: string[] }).lineIds, cmd.capturedAt, true)) : null,
     reduced: reduced ? json(reduced) : null,
     hubModule,
     hubBundle,
@@ -633,9 +727,68 @@ describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle',
         expect(r.reduced).not.toBeNull();
         expect(r.reduced!.items.map((i) => i.totalPrice)).toEqual(r.api.lines.map((l) => l.totalPrice));
         expect(r.reduced!.pricing).toEqual(r.serverPricing);
+        // TAX-1: the server's stamped context charges exactly what the
+        // device's capture-time rules do.
+        expect(moneyOf(r.serverStamped as unknown as Record<string, unknown>)).toEqual(
+          moneyOf(r.reduced!.pricing as unknown as Record<string, unknown>),
+        );
       }
     });
   }
+
+  // TAX-1: the slab cases charge what Notification 9/2025-CT(Rate) says, on
+  // the server, the reducer and the hub alike (rates per line, rule ids).
+  const SLAB_EXPECT: Record<string, Array<[number, string | undefined]>> = {
+    'slab:below-line': [[5, 'in-apparel-61-lte']],
+    'slab:above-line': [[18, 'in-apparel-62-gt']],
+    'slab:discount-crosses-down': [[5, 'in-apparel-62-lte']],
+    'slab:fixed-discount-allocated': [
+      [18, 'in-apparel-62-gt'],
+      [5, 'in-apparel-61-lte'],
+    ],
+    'slab:per-unit-not-per-line': [[5, 'in-apparel-62-lte']],
+    'slab:exactly-2500': [[5, 'in-apparel-62-lte']],
+    'slab:a-paisa-over': [[18, 'in-apparel-62-gt']],
+    'slab:footwear-and-parts': [
+      [18, 'in-footwear-6403-gt'],
+      [18, undefined],
+    ],
+    'slab:carve-outs-and-no-rule': [
+      [5, undefined],
+      [5, undefined],
+      [18, undefined],
+      [5, 'in-madeups-63-lte'],
+    ],
+    'slab:service-charge-crosses-up': [[18, 'in-madeups-63-gt']],
+    'slab:inter-state-igst': [
+      [18, 'in-apparel-62-gt'],
+      [18, 'in-apparel-62-gt'],
+      [5, 'in-apparel-61-lte'],
+    ],
+  };
+  for (const [id, expected] of Object.entries(SLAB_EXPECT)) {
+    it(`${id}: rated per unit after discount allocation`, () => {
+      const r = results.get(id)!;
+      for (const pricing of [r.reduced!.pricing, r.serverPricing, r.serverStamped] as Array<{
+        taxBreakdown?: { items: Array<{ taxRate: number; taxRule?: string }> };
+        taxRules?: { set: string; version: number; supplyDate: string };
+      }>) {
+        expect(pricing.taxBreakdown!.items.map((i) => [i.taxRate, i.taxRule])).toEqual(expected);
+        if (expected.some(([, rule]) => rule)) {
+          expect(pricing.taxRules).toEqual({ set: 'in-gst', version: 1, supplyDate: '2026-10-24' });
+        } else {
+          expect(pricing.taxRules).toBeUndefined();
+        }
+      }
+    });
+  }
+
+  it('slab:flat-kit-no-rules: a flat-rate business keeps its one rate', () => {
+    const p = results.get('slab:flat-kit-no-rules')!.reduced!.pricing;
+    expect(p.taxBreakdown).toBeUndefined();
+    expect(p.taxRules).toBeUndefined();
+    expect(p.taxAmount).toBe(160);
+  });
 
   it('matches the frozen goldens (UPDATE_PRICING_PARITY=1 rewrites them)', () => {
     const golden = {
