@@ -35,6 +35,10 @@ jest.mock('src/modules/tax', () => ({
   ).resolvePlaceOfSupply,
   resolveTaxSettings: jest.requireActual('src/modules/tax/utils/tax-settings')
     .resolveTaxSettings,
+  // ORD-4: the payment service takes the credit-note allocator from the barrel.
+  assignCreditNoteNumberInTx: jest.requireActual(
+    'src/modules/tax/utils/credit-note-number',
+  ).assignCreditNoteNumberInTx,
 }));
 jest.mock('src/modules/inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},

@@ -16,6 +16,7 @@ import {
   BadRequestException,
   ParseUUIDPipe,
   UseInterceptors,
+  Inject,
 } from '@nestjs/common';
 // Direct path: route specs mock the 'src/lib/common' barrel.
 import { AllowClosingBusiness } from 'src/lib/common/decorators/allow-inactive-business.decorator';
@@ -53,6 +54,10 @@ import {
 import { OrderService } from './order.service';
 import { OrderRejectionService } from './order-rejection.service';
 import {
+  ORDER_INVOICE_LOOKUP,
+  type OrderInvoiceLookup,
+} from 'src/lib/orders/returns';
+import {
   CreateOrderDto,
   UpdateOrderStatusDto,
   AddItemsToOrderDto,
@@ -72,6 +77,7 @@ import {
   RecallOrderDto,
   ListOrdersQueryDto,
   OrderFiltersQueryDto,
+  OrderByInvoiceQueryDto,
   ActiveOrdersQueryDto,
   OrderStatsQueryDto,
 } from './dto';
@@ -136,6 +142,8 @@ export class OrderController {
   constructor(
     private readonly orderService: OrderService,
     private readonly rejection: OrderRejectionService,
+    @Inject(ORDER_INVOICE_LOOKUP)
+    private readonly invoices: OrderInvoiceLookup,
   ) {}
 
   @Post()
@@ -454,6 +462,27 @@ export class OrderController {
       'Cache-Control': 'no-store',
     });
     return res.send(csv);
+  }
+
+  /**
+   * ORD-4: find a bill by its tax invoice number (exact match within the
+   * business, e.g. `INV2627/000123`), to start a return. MANAGER+, like
+   * returns and refunds. 404 when no order of this business has it.
+   */
+  @Get('by-invoice')
+  @ApiOkResponse({ type: OrderDetailResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async getOrderByInvoice(
+    @Param('businessId') businessId: string,
+    @Query() q: OrderByInvoiceQueryDto,
+  ) {
+    const orderId = await this.invoices.orderIdByInvoice(businessId, q.number);
+    return this.orderService.getOrderById(businessId, orderId);
   }
 
   @Get('by-number/:orderNumber')

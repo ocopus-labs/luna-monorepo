@@ -451,6 +451,46 @@ describe('credit notes and net liability', () => {
     expect(Math.round((CGST + SGST) * 100)).toBe(167);
   });
 
+  it('ORD-4: a line return’s note uses its own taxable value and tax (mixed rates, delivery fee), components in proportion', () => {
+    // Shirt 800 @5 % (tax 40) + jacket 3000 @18 % (tax 540), plus an
+    // untaxed 100 delivery fee: invoice 4480. The shirt comes back: 840.
+    const mixed = priceOrder({
+      lines: [
+        { id: 'shirt', name: 'Shirt', amount: 800, taxRate: 5 },
+        { id: 'jacket', name: 'Jacket', amount: 3000, taxRate: 18 },
+      ],
+      deliveryFee: 100,
+      tax: GST_INTRA,
+    });
+    const note = creditNoteFor(
+      {
+        id: 'rf-ret',
+        amount: 840,
+        creditNoteAmount: 840,
+        creditNoteTaxable: 800,
+        creditNoteTax: 40,
+        refundedAt: new Date('2026-10-12T08:00:00Z'),
+        payment: {
+          order: {
+            id: 'o',
+            orderNumber: 'O',
+            invoiceNumber: 'I',
+            pricing: mixed,
+          },
+        },
+      },
+      'Asia/Kolkata',
+    )!;
+    // Pro-rata would have said taxable 750, tax 90 (and reversed 50 of tax
+    // the shirt never carried).
+    expect(note).toMatchObject({
+      value: 840,
+      taxableValue: 800,
+      totalTax: 40,
+      components: { CGST: 20, SGST: 20 },
+    });
+  });
+
   it('dates the credit note in the business timezone', () => {
     // 19:00 UTC on 31 Oct is 00:30 IST on 1 Nov.
     const note = creditNoteFor(

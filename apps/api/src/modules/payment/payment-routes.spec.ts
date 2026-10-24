@@ -4,15 +4,11 @@
 // which loads controllers/guards the stubbed src/lib/common lacks.
 jest.mock('src/modules/inventory', () => ({
   RefundRestockService: class RefundRestockService {},
-}));
-jest.mock('src/modules/inventory/inventory.module', () => ({
   InventoryModule: class InventoryModule {},
 }));
 // Loyalty settles refunds inside the refund transaction (BE-CUS-21).
-jest.mock('src/modules/loyalty/loyalty.module', () => ({
+jest.mock('src/modules/loyalty', () => ({
   LoyaltyModule: class LoyaltyModule {},
-}));
-jest.mock('src/modules/loyalty/loyalty.service', () => ({
   LoyaltyService: class LoyaltyService {},
 }));
 jest.mock('@thallesp/nestjs-better-auth', () => ({
@@ -30,13 +26,11 @@ jest.mock('src/lib/common', () => ({
   generatePaymentNumber: jest.fn(),
   generateReceiptNumber: jest.fn(),
 }));
-jest.mock('src/modules/prisma/prisma.module', () => ({
+jest.mock('src/modules/prisma', () => ({
   PrismaModule: class PrismaModule {},
-}));
-jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
-jest.mock('src/modules/business/business.module', () => ({
+jest.mock('src/modules/business', () => ({
   BusinessModule: class BusinessModule {},
 }));
 jest.mock('src/modules/tax', () => ({

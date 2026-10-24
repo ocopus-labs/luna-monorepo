@@ -149,11 +149,16 @@ async function refund(
   orderId: string,
   amount: number,
   at: string,
-  opts: { creditNote?: number; status?: string } = {},
+  opts: {
+    creditNote?: number;
+    status?: string;
+    /** ORD-4: a line return's own credit-note split. */
+    own?: { taxable: number; tax: number };
+  } = {},
 ) {
   await db.query(
-    `INSERT INTO refunds (id, business_id, payment_id, status, amount, credit_note_amount, refunded_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    `INSERT INTO refunds (id, business_id, payment_id, status, amount, credit_note_amount, refunded_at, credit_note_taxable, credit_note_tax)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [
       id,
       R,
@@ -162,6 +167,8 @@ async function refund(
       amount,
       opts.creditNote ?? null,
       ist(at),
+      opts.own?.taxable ?? null,
+      opts.own?.tax ?? null,
     ],
   );
 }
@@ -207,7 +214,7 @@ beforeAll(async () => {
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
   `);
   // The real migration, so the spec breaks if the table shapes drift.
   await db.exec(
@@ -305,6 +312,12 @@ beforeAll(async () => {
   await refund('rf-g1', 'g1', 333.33, '2026-10-10 12:00');
   await refund('rf-g2', 'g2', 120, '2026-10-11 12:00', { creditNote: 100 });
   await refund('rf-pend', 'g2', 50, '2026-10-11 13:00', { status: 'pending' });
+  // ORD-4: a line return's note carries its own taxable value and tax (not
+  // the invoice's pro-rata split); rollup, live and GST must all read them.
+  await refund('rf-ret', 'sale', 21, '2026-10-12 11:00', {
+    creditNote: 21,
+    own: { taxable: 20, tax: 1 },
+  });
   await order({
     id: 'sept',
     createdAt: '2026-09-28 12:00',
@@ -396,6 +409,8 @@ async function gstFor(range: ReturnType<typeof parseFinanceRange>) {
         status: r.status,
         amount: r.amount,
         creditNoteAmount: r.credit_note_amount,
+        creditNoteTaxable: r.credit_note_taxable,
+        creditNoteTax: r.credit_note_tax,
         refundedAt: r.refunded_at,
         payment: {
           businessId: p.business_id,
@@ -469,9 +484,10 @@ describe('rollup = live = GST (October, to the paisa)', () => {
     expect(rolled.taxableValue).toBe(gst.net.taxableValue);
     expect(rolled.tax).toBe(gst.netTaxLiability);
     // The worked figure in the PR: gross 1000 + 1000 + 350 + 498.75 + 118 =
-    // 2,966.75; credit notes 300 + 118 + 333.33 + 100 + 105 = 956.33.
+    // 2,966.75; credit notes 300 + 118 + 333.33 + 100 + 105 + 21 (ORD-4
+    // return) = 977.33.
     expect(rolled.grossSales).toBe(2966.75);
-    expect(rolled.netSales).toBe(2010.42);
+    expect(rolled.netSales).toBe(1989.42);
     // The USD invoice is excluded and counted, from the rollup too.
     expect(rolled.excluded).toEqual({ count: 1, currencies: ['USD'] });
   });
@@ -609,7 +625,7 @@ describe('what is read live', () => {
     expect(plan.rolled).toEqual([]);
     expect(plan.live).toHaveLength(1);
     const f = await rolledSalesFigures(broken, rq('2026-10-01', '2026-10-31'));
-    expect(f.netSales).toBe(2010.42);
+    expect(f.netSales).toBe(1989.42);
   });
 
   it('the other tenant is never in this business’s rollup', async () => {

@@ -4,7 +4,7 @@ import { decryptJsonField } from 'src/lib/crypto/field-encryption';
 import type { ReportingClient } from './sales';
 import { money } from './sales';
 import {
-  CREDIT_NOTE_RATIO_SQL,
+  CREDIT_NOTE_TAX_SQL,
   CREDIT_NOTE_VALUE_SQL,
   INVOICE_TIME_SQL,
   ORDER_DISCOUNT_SQL,
@@ -74,7 +74,7 @@ function registerSql(
              o.order_number, COALESCE(o.order_source, 'pos'),
              o.order_type, o.status,
              NULL, NULL, NULL,
-             (-ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2))::text,
+             (-${CREDIT_NOTE_TAX_SQL})::text,
              ${CREDIT_NOTE_VALUE_SQL}::text,
              (-${CREDIT_NOTE_VALUE_SQL})::text,
              o.currency, o.customer_info, rf.id

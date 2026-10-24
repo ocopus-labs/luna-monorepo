@@ -91,6 +91,8 @@ model Business {
   owner                   User                         @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   franchise               Franchise?                   @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
   refunds                 Refund[]
+  salesReturns            SalesReturn[]
+  salesReturnLines        SalesReturnLine[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
   reservations            Reservation[]
@@ -1881,6 +1883,7 @@ model Order {
   guestPushSubscriptions  GuestPushSubscription[]
   appointment             Appointment?
   staffCommissions        StaffCommission[]
+  salesReturns            SalesReturn[]
   gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([businessId, idempotencyKey])
@@ -2144,6 +2147,12 @@ model Refund {
   /// FY label of `creditNoteNumber` (`2026-27`), from the refund date in the
   /// business time zone.
   creditNoteFinancialYear String?   @map("credit_note_financial_year")
+  /// ORD-4: the credit note's own taxable value and tax, set on a line
+  /// return's refunds (the returned lines' values, split over the payments
+  /// the return touched). GST reports use them when set; null (every
+  /// amount-only refund) = pro-rata to the invoice, as before.
+  creditNoteTaxable       Decimal?  @map("credit_note_taxable") @db.Decimal(10, 2)
+  creditNoteTax           Decimal?  @map("credit_note_tax") @db.Decimal(10, 2)
   payment                 Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   business                Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
@@ -2159,6 +2168,80 @@ model Refund {
   /// they were refunded, per business.
   @@index([businessId, status, refundedAt])
   @@map("refunds")
+}
+
+/// ORD-4 (foundations plan §4): a return of lines of a paid order. The
+/// server computes its value from the order's stored `pricing` (each line's
+/// taxable value after its share of the order discount, plus its tax) × the
+/// quantity returned; the client sends lines and quantities only. The money
+/// goes back as one `refunds` row per payment touched (largest holding
+/// first), each with its own GST credit note from the business's note series,
+/// in the transaction that writes this row (`refund_ids`). The invoice itself
+/// is never changed.
+model SalesReturn {
+  id              String            @id @default(uuid())
+  businessId      String            @map("business_id")
+  orderId         String            @map("order_id")
+  /// `refund` (money back to the payments). ORD-5 adds `exchange_credit`.
+  settlement      String            @default("refund")
+  /// The order's currency, stamped at write time.
+  currency        String
+  /// Σ lines: taxable value, tax and value (taxable + tax) returned.
+  taxableValue    Decimal           @map("taxable_value") @db.Decimal(12, 2)
+  taxValue        Decimal           @map("tax_value") @db.Decimal(12, 2)
+  totalValue      Decimal           @map("total_value") @db.Decimal(12, 2)
+  /// The refunds this return wrote, in the order they were made.
+  refundIds       String[]          @default([]) @map("refund_ids")
+  /// Free text with contact details scrubbed (`scrubContactDetails`).
+  reason          String?
+  /// Client key (a UUID) resent on every retry; a retry returns this row.
+  idempotencyKey  String            @map("idempotency_key")
+  /// Fingerprint of the first request: the same key with another body is a
+  /// 409 `IDEMPOTENCY_KEY_REUSED`.
+  idempotencyHash String            @map("idempotency_hash")
+  createdBy       String            @map("created_by")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines           SalesReturnLine[]
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, orderId])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("sales_returns")
+}
+
+/// ORD-4: one order line of a `sales_returns` row. The quantity returned so
+/// far per line (Σ `quantity` over its rows, read under the order lock) caps
+/// what can still be returned; damaged goods that never go back to stock
+/// count too, which is why the cap is not read from the stock ledger.
+model SalesReturnLine {
+  id           String      @id @default(uuid())
+  returnId     String      @map("return_id")
+  businessId   String      @map("business_id")
+  orderId      String      @map("order_id")
+  /// The order line's id (`orders.items[].id`).
+  orderLineId  String      @map("order_line_id")
+  menuItemId   String?     @map("menu_item_id")
+  /// The line's name when it was sold.
+  name         String
+  quantity     Int
+  /// Units on the order line when it was returned.
+  lineQuantity Int         @map("line_quantity")
+  /// The rate the line was charged at, percent.
+  taxRate      Decimal     @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  taxableValue Decimal     @map("taxable_value") @db.Decimal(12, 2)
+  taxValue     Decimal     @map("tax_value") @db.Decimal(12, 2)
+  totalValue   Decimal     @map("total_value") @db.Decimal(12, 2)
+  /// The units went back on the shelf (`return_restock`, sourced by the return).
+  restock      Boolean     @default(false)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  salesReturn  SalesReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  business     Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+  @@index([businessId, orderId, orderLineId])
+  @@map("sales_return_lines")
 }
 
 model Table {

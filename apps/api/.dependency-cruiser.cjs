@@ -88,6 +88,7 @@ const LAYERS = {
     'payment-credentials',
     'purchase-order',
     'receipt',
+    'returns', // ORD-4 line returns
     'review',
     'storefront',
     'tax',

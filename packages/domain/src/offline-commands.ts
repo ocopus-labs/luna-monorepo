@@ -36,6 +36,26 @@ export const OFFLINE_COMMAND_KINDS = [
 ] as const;
 export type OfflineCommandKind = (typeof OFFLINE_COMMAND_KINDS)[number];
 
+/**
+ * ORD-4 (foundations plan §4): money going back is online only. A return
+ * prices its lines from the server's stored invoice and issues credit notes
+ * in the refund's transaction, and a refund must be checked against what the
+ * payments still hold, so neither can be captured on a device and replayed
+ * later. The sync path answers these kinds `rejected` with
+ * `OFFLINE_RETURN_NOT_ALLOWED` (a clearer answer than an unknown kind).
+ */
+export const OFFLINE_REFUSED_COMMAND_KINDS = [
+  'order.return',
+  'payment.refund',
+] as const;
+
+export function isOfflineRefusedCommandKind(v: unknown): boolean {
+  return (
+    typeof v === 'string' &&
+    (OFFLINE_REFUSED_COMMAND_KINDS as readonly string[]).includes(v)
+  );
+}
+
 export function isOfflineCommandKind(v: unknown): v is OfflineCommandKind {
   return (
     typeof v === 'string' &&

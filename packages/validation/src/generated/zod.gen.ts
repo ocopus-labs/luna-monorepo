@@ -2886,6 +2886,24 @@ export const zCreateResourceDto = z.object({
     ]).optional()
 });
 
+export const zCreateReturnLineDto = z.object({
+    orderLineId: z.string().max(64),
+    qty: z.number().gte(1).lte(10000),
+    restock: z.boolean().optional()
+});
+
+export const zCreateReturnDto = z.object({
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    lines: z.array(zCreateReturnLineDto).min(1).max(200),
+    orderId: z.string().max(64),
+    reason: z.string().max(500).optional(),
+    refundMethod: z.enum([
+        'other',
+        'cash',
+        'original'
+    ]).optional()
+});
+
 export const zCreateSecurityIncidentDto = z.object({
     affectedBusinessIds: z.array(z.string()).max(1000).optional(),
     affectedGuestCount: z.number().gte(0).nullish(),
@@ -9169,6 +9187,50 @@ export const zRetryDeliveryDto = z.object({
     driverId: z.string()
 });
 
+export const zReturnDrawerWarningDto = z.object({
+    code: z.enum(['CASH_NOT_IN_DRAWER']),
+    message: z.string()
+});
+
+export const zReturnRefundWarningDto = z.object({
+    code: z.enum(['REFUND_CASH_FOR_NON_CASH']),
+    message: z.string(),
+    paidBy: z.string()
+});
+
+export const zReturnableLineDto = z.object({
+    menuItemId: z.string().nullable(),
+    name: z.string(),
+    orderLineId: z.string(),
+    quantity: z.number(),
+    returnableQty: z.number(),
+    returnableValue: z.number(),
+    returnedQty: z.number(),
+    taxRate: z.number(),
+    taxValue: z.number(),
+    taxableValue: z.number(),
+    totalValue: z.number()
+});
+
+export const zReturnablePaymentDto = z.object({
+    method: z.string(),
+    paymentId: z.string(),
+    refundable: z.number()
+});
+
+export const zReturnableOrderResponseDto = z.object({
+    currency: z.string(),
+    invoiceNumber: z.string().nullable(),
+    invoicedAt: z.iso.datetime().nullable(),
+    lines: z.array(zReturnableLineDto),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    paymentStatus: z.string(),
+    payments: z.array(zReturnablePaymentDto),
+    refundable: z.number(),
+    returnable: z.boolean()
+});
+
 export const zRevealDto = z.object({
     reason: z.string().min(3).max(500)
 });
@@ -9452,6 +9514,59 @@ export const zSalesOrderCountsDto = z.object({
     completed: z.number(),
     open: z.number(),
     orders: z.number()
+});
+
+export const zSalesReturnLineDto = z.object({
+    id: z.string(),
+    lineQuantity: z.number(),
+    menuItemId: z.string().nullable(),
+    name: z.string(),
+    orderLineId: z.string(),
+    quantity: z.number(),
+    restock: z.boolean(),
+    taxRate: z.string(),
+    taxValue: z.string(),
+    taxableValue: z.string(),
+    totalValue: z.string()
+});
+
+export const zSalesReturnRefundDto = z.object({
+    amount: z.number(),
+    creditNoteFinancialYear: z.string().nullable(),
+    creditNoteNumber: z.string().nullable(),
+    method: z.string(),
+    paymentId: z.string(),
+    refundId: z.string()
+});
+
+export const zSalesReturnDto = z.object({
+    businessId: z.string(),
+    createdAt: z.iso.datetime(),
+    createdBy: z.string(),
+    currency: z.string(),
+    id: z.string(),
+    lines: z.array(zSalesReturnLineDto),
+    orderId: z.string(),
+    reason: z.string().nullable(),
+    refundIds: z.array(z.string()),
+    refunds: z.array(zSalesReturnRefundDto),
+    settlement: z.string(),
+    taxValue: z.string(),
+    taxableValue: z.string(),
+    totalValue: z.string()
+});
+
+export const zCreateReturnResponseDto = z.object({
+    drawerRecorded: z.boolean().optional(),
+    drawerWarning: zReturnDrawerWarningDto.optional(),
+    idempotentReplay: z.boolean().optional(),
+    orderPaymentStatus: z.string(),
+    refundWarning: zReturnRefundWarningDto.optional(),
+    salesReturn: zSalesReturnDto
+});
+
+export const zSalesReturnListResponseDto = z.object({
+    returns: z.array(zSalesReturnDto)
 });
 
 export const zSalesStripDto = z.object({
@@ -16935,6 +17050,16 @@ export const zOrderControllerGetTopSellingItemsQuery = z.object({
     days: z.string()
 });
 
+export const zOrderControllerGetOrderByInvoicePath = z.object({
+    businessId: z.string()
+});
+
+export const zOrderControllerGetOrderByInvoiceQuery = z.object({
+    number: z.string().min(1).max(64)
+});
+
+export const zOrderControllerGetOrderByInvoiceResponse = zOrderDetailResponseDto;
+
 export const zOrderControllerGetOrderByNumberPath = z.object({
     businessId: z.string(),
     orderNumber: z.string()
@@ -17843,6 +17968,39 @@ export const zResourceControllerUpdatePath = z.object({
 export const zBusinessControllerRestorePath = z.object({
     businessId: z.string()
 });
+
+export const zReturnsControllerListReturnsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReturnsControllerListReturnsQuery = z.object({
+    orderId: z.string().max(64).optional(),
+    limit: z.number().gte(1).lte(100).optional()
+});
+
+export const zReturnsControllerListReturnsResponse = zSalesReturnListResponseDto;
+
+export const zReturnsControllerCreateReturnBody = zCreateReturnDto;
+
+export const zReturnsControllerCreateReturnPath = z.object({
+    businessId: z.string()
+});
+
+export const zReturnsControllerCreateReturnResponse = zCreateReturnResponseDto;
+
+export const zReturnsControllerGetReturnablePath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zReturnsControllerGetReturnableResponse = zReturnableOrderResponseDto;
+
+export const zReturnsControllerGetReturnPath = z.object({
+    businessId: z.string(),
+    returnId: z.string()
+});
+
+export const zReturnsControllerGetReturnResponse = zSalesReturnDto;
 
 export const zReviewControllerAdminListPath = z.object({
     businessId: z.string()

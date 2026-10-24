@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 868,
+  "routeCount": 873,
   "routes": [
     {
       "method": "GET",
@@ -12862,6 +12862,32 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/orders/by-invoice",
+      "routePath": "/business/:businessId/orders/by-invoice",
+      "controller": "OrderController",
+      "handler": "getOrderByInvoice",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/orders/by-number/:orderNumber",
       "routePath": "/business/:businessId/orders/by-number/:orderNumber",
       "controller": "OrderController",
@@ -14955,6 +14981,119 @@
         "restaurant_owner",
         "franchise_owner",
         "super_admin"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/returns",
+      "routePath": "/business/:businessId/returns",
+      "controller": "ReturnsController",
+      "handler": "listReturns",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/returns",
+      "routePath": "/business/:businessId/returns",
+      "controller": "ReturnsController",
+      "handler": "createReturn",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 6
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/returns/:returnId",
+      "routePath": "/business/:businessId/returns/:returnId",
+      "controller": "ReturnsController",
+      "handler": "getReturn",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/returns/returnable/:orderId",
+      "routePath": "/business/:businessId/returns/returnable/:orderId",
+      "controller": "ReturnsController",
+      "handler": "getReturnable",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,

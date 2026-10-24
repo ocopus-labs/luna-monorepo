@@ -123,7 +123,7 @@ beforeAll(async () => {
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text);
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
   `);
   await db.exec(
     asRenamedByFnd1b(

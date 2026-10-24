@@ -3,7 +3,7 @@ import { RECEIVED_PAYMENT_STATUSES } from '@ocopus/domain';
 import { catalogItemAliasesSql } from 'src/modules/catalog';
 import {
   CREDIT_NOTE_VALUE_SQL,
-  CREDIT_NOTE_RATIO_SQL,
+  CREDIT_NOTE_TAX_SQL,
   INVOICE_TIME_SQL,
   LIVE_LINE_SQL,
   ORDER_DISCOUNT_SQL,
@@ -198,7 +198,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
              0::numeric AS gross, 0::numeric AS tax, 0::numeric AS discount,
              0::numeric AS service_charge,
              ${CREDIT_NOTE_VALUE_SQL} AS cv,
-             ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2) AS cn_tax
+             ${CREDIT_NOTE_TAX_SQL} AS cn_tax
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id

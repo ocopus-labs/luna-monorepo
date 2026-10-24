@@ -7,15 +7,16 @@ import { OrderService } from './order.service';
 import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import { DisplayService } from './display.service';
 import { OrderGateway } from './order.gateway';
-import { PrismaModule } from 'src/modules/prisma/prisma.module';
-import { BusinessModule } from 'src/modules/business/business.module';
-import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
-import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
-import { CouponModule } from 'src/modules/coupon/coupon.module';
-import { TaxModule } from 'src/modules/tax/tax.module';
-import { InventoryModule } from 'src/modules/inventory/inventory.module';
-import { MenuModule } from 'src/modules/menu/menu.module';
-import { PaymentModule } from 'src/modules/payment/payment.module';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
+import { SubscriptionModule } from 'src/modules/subscription';
+import { LoyaltyModule } from 'src/modules/loyalty';
+import { CouponModule } from 'src/modules/coupon';
+import { TaxModule } from 'src/modules/tax';
+import { InventoryModule } from 'src/modules/inventory';
+import { MenuModule } from 'src/modules/menu';
+import { PaymentModule } from 'src/modules/payment';
+import { ReturnsModule } from 'src/modules/returns';
 import { OrderRejectionService } from './order-rejection.service';
 import { SettledOrderSweepService } from './settled-order-sweep.service';
 import { OrderEventListener } from 'src/lib/events/order.listener';
@@ -35,6 +36,8 @@ import { PrintService } from 'src/lib/common';
     InventoryModule,
     MenuModule,
     PaymentModule,
+    // ORD-4: line returns (and the by-invoice lookup the controller serves).
+    ReturnsModule,
     BullModule.registerQueue({ name: 'order-events' }),
   ],
   controllers: [OrderController, DisplayController],

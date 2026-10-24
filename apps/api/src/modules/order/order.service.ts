@@ -8176,6 +8176,23 @@ export class OrderService {
             },
           });
         }
+        // ORD-4: a bill that took a return stays closed: reopened, it could
+        // be re-priced under the values its returns were priced from.
+        // Only a bill that took money can have one (no extra statement else).
+        if (
+          !fromServing &&
+          ['paid', 'partially_refunded', 'refunded'].includes(
+            existing.paymentStatus,
+          ) &&
+          (await tx.salesReturn.count({ where: { businessId, orderId } })) > 0
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_NOT_ALLOWED',
+            message:
+              'This bill already has a return, so it can’t be reopened. Start a new order instead.',
+            details: { status: existing.status, hasReturns: true },
+          });
+        }
 
         const at = now.toISOString();
         const timestamps = (existing.timestamps ?? {}) as Record<

@@ -1975,6 +1975,36 @@ export const ERROR_CODES = {
     description:
       "Not an error: `refundWarning.code` on a successful cash refund of a non-cash payment (QA P2-13). The cash left the drawer; the client shows it as a warning.",
   },
+  REFUND_EXCEEDS_REFUNDABLE: {
+    httpStatus: 400,
+    area: "refunds",
+    description:
+      "ORD-4 (R13): the refund's amount is more than the payment still holds (its amount less refunds and pending gateway refunds, as the server computes it). `details`: `requested`, `refundable`. The only way a refund fails on its amount.",
+  },
+  RETURN_ORDER_NOT_RETURNABLE: {
+    httpStatus: 409,
+    area: "refunds",
+    description:
+      "ORD-4: this order can't take a return: it is not paid (`paid` / `partially_refunded`), it was cancelled, or it is an app (aggregator) order. `details`: `status`, `paymentStatus`.",
+  },
+  RETURN_LINE_INVALID: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "ORD-4: a returned line isn't on the bill (or was cancelled), is named twice, or asks for more units than are left to return (earlier returns included). `details`: `orderLineId`, `returnableQty`.",
+  },
+  RETURN_EXCEEDS_REFUNDABLE: {
+    httpStatus: 409,
+    area: "refunds",
+    description:
+      "ORD-4: the returned lines are worth more than the bill's payments still hold (part of it was refunded already). `details`: `value`, `refundable`.",
+  },
+  RETURN_GATEWAY_REFUND_UNSUPPORTED: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "ORD-4: part of the bill was paid through an online gateway (Razorpay / Stripe), which a return can't refund in its transaction. Return with `refundMethod: cash` or `other`, or refund that payment on its own. `details`: `paymentId`, `paidBy`.",
+  },
 
   // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
   DRAWER_ALREADY_OPEN: {
@@ -3013,6 +3043,12 @@ export const ERROR_CODES = {
     area: "devices",
     description:
       "This tender can’t be recorded offline: only cash, a card on a standalone terminal (last 4 + approval code) and UPI on a static QR (OFF-06), and only tenders in the person’s grant.",
+  },
+  OFFLINE_RETURN_NOT_ALLOWED: {
+    httpStatus: null,
+    area: "devices",
+    description:
+      "ORD-4: a sync command of kind `order.return` or `payment.refund` (`OFFLINE_REFUSED_COMMAND_KINDS`): returns and refunds are online only, so the command is `rejected`. Make it again once the device is online.",
   },
   REFUND_NOT_ALLOWED: {
     httpStatus: 409,

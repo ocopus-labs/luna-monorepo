@@ -777,6 +777,14 @@ export class RecallOrderDto {
   reason?: string;
 }
 
+/** ORD-4: `GET …/orders/by-invoice?number=INV2627/000123` (exact, trimmed). */
+export class OrderByInvoiceQueryDto {
+  @IsString()
+  @Length(1, 64)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  number: string;
+}
+
 /**
  * Filters shared by `GET …/orders` and `GET …/orders/summary`. Dates are ISO
  * 8601 instants: the caller converts its business-timezone day boundaries

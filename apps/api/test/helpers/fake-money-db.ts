@@ -433,8 +433,39 @@ export function createFakeMoneyDb(seed: {
         }
         return Promise.resolve(out);
       },
-      findMany: ({ where }: { where: Where }) =>
-        Promise.resolve(clone(db.payments.filter((p) => matches(p, where)))),
+      // ORD-4: the return refunds read and re-read payments with their order.
+      findFirstOrThrow: ({
+        where,
+        include,
+      }: {
+        where: Where;
+        include?: { order?: boolean };
+      }) => {
+        const row = db.payments.find((p) => matches(p, where));
+        if (!row) return Promise.reject(new Error('No Payment found'));
+        const out = clone(row);
+        if (include?.order) {
+          out.order = clone(db.orders.find((o) => o.id === row.orderId));
+        }
+        return Promise.resolve(out);
+      },
+      findMany: ({
+        where,
+        include,
+      }: {
+        where: Where;
+        include?: { order?: boolean };
+      }) =>
+        Promise.resolve(
+          clone(db.payments.filter((p) => matches(p, where))).map((p: Row) =>
+            include?.order
+              ? {
+                  ...p,
+                  order: clone(db.orders.find((o) => o.id === p.orderId)),
+                }
+              : p,
+          ),
+        ),
       count: ({ where }: { where: Where }) =>
         Promise.resolve(db.payments.filter((p) => matches(p, where)).length),
       groupBy: (args: AggArgs & { where: Where }) =>
@@ -544,6 +575,11 @@ export function createFakeMoneyDb(seed: {
         return Promise.resolve(clone(rows[0] ?? null));
       },
     },
+    // ORD-4: returns are written by the returns service (its own specs); the
+    // order path only asks whether a bill has any (recall refuses then).
+    salesReturn: {
+      count: () => Promise.resolve(0),
+    },
     refund: {
       create: ({ data }: { data: Row }) => {
         const row: Row = {
@@ -571,8 +607,7 @@ export function createFakeMoneyDb(seed: {
           row.clientKey &&
           db.refunds.some(
             (r) =>
-              r.businessId === row.businessId &&
-              r.clientKey === row.clientKey,
+              r.businessId === row.businessId && r.clientKey === row.clientKey,
           )
         ) {
           throw new Prisma.PrismaClientKnownRequestError(
@@ -612,8 +647,7 @@ export function createFakeMoneyDb(seed: {
           clone(
             db.refunds.find(
               (r) =>
-                r.businessId === k.businessId &&
-                r.clientKey === k.clientKey,
+                r.businessId === k.businessId && r.clientKey === k.clientKey,
             ) ?? null,
           ),
         );

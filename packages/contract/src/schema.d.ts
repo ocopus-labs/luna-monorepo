@@ -6383,6 +6383,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/by-invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ORD-4: find a bill by its tax invoice number (exact match within the
+         *     business, e.g. `INV2627/000123`), to start a return. MANAGER+, like
+         *     returns and refunds. 404 when no order of this business has it.
+         */
+        get: operations["OrderController_getOrderByInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/by-number/{orderNumber}": {
         parameters: {
             query?: never;
@@ -7937,6 +7958,60 @@ export interface paths {
          *     PR-3). Owners, for a closure an owner started.
          */
         post: operations["BusinessController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReturnsController_listReturns"];
+        put?: never;
+        /**
+         * Return lines of a paid order. The value is computed by the server from
+         *     the order's stored pricing and refunded over the bill's payments
+         *     (largest first), one GST credit note per payment touched.
+         */
+        post: operations["ReturnsController_createReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/returns/returnable/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The order's lines with what can still come back, valued by the server. */
+        get: operations["ReturnsController_getReturnable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/returns/{returnId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReturnsController_getReturn"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16180,6 +16255,50 @@ export interface components {
             /** @enum {string} */
             type?: "other" | "equipment" | "chair" | "room";
         };
+        CreateReturnDto: {
+            /**
+             * @description Client-minted key (a UUID) for this one return, resent unchanged on every
+             *     retry: a retry returns the return already recorded
+             *     (`idempotentReplay: true`); the same key with another body is a 409
+             *     `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey: string;
+            lines: components["schemas"]["CreateReturnLineDto"][];
+            orderId: string;
+            /** @description Optional, at most 500 characters; emails and phone numbers are removed. */
+            reason?: string;
+            /**
+             * @description Where the money goes: `original` (default) back to each payment's own
+             *     method; `cash` out of the drawer (a reason is required when part of the
+             *     bill wasn't paid in cash); `other` already handed back outside the app.
+             *     A bill paid through an online gateway can't take an `original` return
+             *     (422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).
+             * @enum {string}
+             */
+            refundMethod?: "other" | "cash" | "original";
+        };
+        CreateReturnLineDto: {
+            /** @description The order line's id (`items[].id`). */
+            orderLineId: string;
+            /** @description Units coming back, at most what is left to return on the line. */
+            qty: number;
+            /**
+             * @description Put the units back on the shelf ("Back to stock"). Off for damaged
+             *     goods: they are still returned and refunded, just not restocked. Lines
+             *     with no stock item are skipped.
+             */
+            restock?: boolean;
+        };
+        CreateReturnResponseDto: {
+            drawerRecorded?: boolean;
+            drawerWarning?: components["schemas"]["ReturnDrawerWarningDto"];
+            idempotentReplay?: boolean;
+            /** @description Order payment status after the return (`partially_refunded`, `refunded`). */
+            orderPaymentStatus: string;
+            /** @description A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
+            refundWarning?: components["schemas"]["ReturnRefundWarningDto"];
+            salesReturn: components["schemas"]["SalesReturnDto"];
+        };
         CreateSecurityIncidentDto: {
             affectedBusinessIds?: string[];
             affectedGuestCount?: number | null;
@@ -22538,6 +22657,57 @@ export interface components {
         RetryDeliveryDto: {
             driverId: string;
         };
+        ReturnDrawerWarningDto: {
+            /** @enum {string} */
+            code: "CASH_NOT_IN_DRAWER";
+            message: string;
+        };
+        ReturnRefundWarningDto: {
+            /** @enum {string} */
+            code: "REFUND_CASH_FOR_NON_CASH";
+            message: string;
+            paidBy: string;
+        };
+        ReturnableLineDto: {
+            menuItemId: string | null;
+            name: string;
+            orderLineId: string;
+            /** @description Units on the line. */
+            quantity: number;
+            /** @description Units that can still come back. */
+            returnableQty: number;
+            /** @description What returning everything still returnable is worth. */
+            returnableValue: number;
+            /** @description Units returned so far. */
+            returnedQty: number;
+            /** @description The rate the line was charged at, percent. */
+            taxRate: number;
+            taxValue: number;
+            /** @description The whole line as sold: taxable value, tax and value. */
+            taxableValue: number;
+            totalValue: number;
+        };
+        ReturnableOrderResponseDto: {
+            currency: string;
+            invoiceNumber: string | null;
+            /** Format: date-time */
+            invoicedAt: string | null;
+            lines: components["schemas"]["ReturnableLineDto"][];
+            orderId: string;
+            orderNumber: string;
+            paymentStatus: string;
+            payments: components["schemas"]["ReturnablePaymentDto"][];
+            /** @description Σ payments' `refundable`. */
+            refundable: number;
+            /** @description Whether a return can be made at all (paid, not cancelled, not an app order). */
+            returnable: boolean;
+        };
+        ReturnablePaymentDto: {
+            method: string;
+            paymentId: string;
+            /** @description Money this payment still holds towards the bill. */
+            refundable: number;
+        };
         RevealDto: {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
@@ -22818,6 +22988,49 @@ export interface components {
             open: number;
             /** @description M10: created in the range, not cancelled, not deleted. */
             orders: number;
+        };
+        SalesReturnDto: {
+            businessId: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            currency: string;
+            id: string;
+            lines: components["schemas"]["SalesReturnLineDto"][];
+            orderId: string;
+            reason: string | null;
+            refundIds: string[];
+            refunds: components["schemas"]["SalesReturnRefundDto"][];
+            settlement: string;
+            taxValue: string;
+            taxableValue: string;
+            totalValue: string;
+        };
+        SalesReturnLineDto: {
+            id: string;
+            lineQuantity: number;
+            menuItemId: string | null;
+            name: string;
+            orderLineId: string;
+            quantity: number;
+            restock: boolean;
+            /** @description Decimals as strings, e.g. "95.24". */
+            taxRate: string;
+            taxValue: string;
+            taxableValue: string;
+            totalValue: string;
+        };
+        SalesReturnListResponseDto: {
+            returns: components["schemas"]["SalesReturnDto"][];
+        };
+        SalesReturnRefundDto: {
+            amount: number;
+            creditNoteFinancialYear: string | null;
+            /** @description The GST credit note (`INV2627/C000012`), when the order was invoiced. */
+            creditNoteNumber: string | null;
+            method: string;
+            paymentId: string;
+            refundId: string;
         };
         SalesStripDto: {
             averageBill: components["schemas"]["AnalyticsAverageFigureDto"];
@@ -37258,6 +37471,29 @@ export interface operations {
             };
         };
     };
+    OrderController_getOrderByInvoice: {
+        parameters: {
+            query: {
+                number: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDetailResponseDto"];
+                };
+            };
+        };
+    };
     OrderController_getOrderByNumber: {
         parameters: {
             query?: never;
@@ -39761,6 +39997,99 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReturnsController_listReturns: {
+        parameters: {
+            query?: {
+                orderId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReturnListResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_createReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReturnDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateReturnResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_getReturnable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnableOrderResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_getReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                returnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReturnDto"];
+                };
             };
         };
     };

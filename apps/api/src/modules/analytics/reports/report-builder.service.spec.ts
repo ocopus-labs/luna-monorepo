@@ -116,7 +116,7 @@ beforeAll(async () => {
       status text NOT NULL DEFAULT 'completed', deleted_at timestamp(3),
       settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}', verification text);
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
   `);
   await createCatalogTables(db);
   await seedCatalog(db, R, { categories: [{ id: 'cat-main', name: 'Mains' }] });
