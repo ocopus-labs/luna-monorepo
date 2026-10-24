@@ -148,6 +148,8 @@ function setup(
     payments?: any[];
     tables?: any[];
     reservations?: any[];
+    /** The business type (ORD-3 counter gating); absent = a food business. */
+    businessType?: string;
   } = {},
 ) {
   const db: FakeMoneyDb = createFakeMoneyDb({
@@ -161,6 +163,7 @@ function setup(
         currency: 'INR',
         settings: { taxRate: '5', serviceCharge: 10 },
         enabledFeatures: ['tables'],
+        ...(seed.businessType && { type: seed.businessType }),
       },
     ],
   });
@@ -3409,7 +3412,8 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
   it.each(['counter', 'service'])(
     '%s: a kitchen item is stamped ready to serve and the order stays active (never `ready`)',
     async (orderType) => {
-      const s = setup({ orders: [] });
+      // ORD-3: an open counter order exists only outside food businesses.
+      const s = setup({ orders: [], businessType: 'retail' });
       const { order } = await create(s, orderType, sourceFor(orderType));
       const row = s.order(order.id);
       expect(row.orderType).toBe(orderType);
@@ -3421,8 +3425,15 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
     },
   );
 
-  it('the service charge: service keeps it (as dine-in did), counter has none', async () => {
+  it('ORD-3: a food business refuses an open counter order (instant sale only)', async () => {
     const s = setup({ orders: [] });
+    await expect(create(s, 'counter')).rejects.toMatchObject({
+      response: { code: 'COUNTER_SALE_NEEDS_PAYMENT' },
+    });
+  });
+
+  it('the service charge: service keeps it (as dine-in did), counter has none', async () => {
+    const s = setup({ orders: [], businessType: 'retail' });
     const service = (await create(s, 'service', sourceFor('service'))).order;
     const dine = (await create(s, 'dine_in')).order;
     const counter = (await create(s, 'counter')).order;

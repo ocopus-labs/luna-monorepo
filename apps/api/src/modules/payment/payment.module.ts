@@ -22,6 +22,7 @@ import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { GatewayAttemptService } from './gateway-attempt.service';
 import { GatewayAttemptController } from './gateway-attempt.controller';
+import { INSTANT_SALE_PAYMENTS } from 'src/lib/orders/instant-sale';
 
 @Module({
   imports: [
@@ -48,8 +49,11 @@ import { GatewayAttemptController } from './gateway-attempt.controller';
     StripeGateway,
     StripeSettlementService,
     GatewayAttemptService,
+    // ORD-3: the order core's instant sale port.
+    { provide: INSTANT_SALE_PAYMENTS, useExisting: PaymentService },
   ],
   exports: [
+    INSTANT_SALE_PAYMENTS,
     PaymentService,
     GatewayAttemptService,
     RazorpayService,

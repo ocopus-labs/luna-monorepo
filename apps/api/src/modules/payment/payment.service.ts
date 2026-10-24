@@ -84,6 +84,11 @@ import {
   offlineCapUsed,
   type OfflineContext,
 } from 'src/lib/sync/offline-context';
+import type {
+  InstantSalePayments,
+  InstantSaleSettle,
+  InstantSaleTenders,
+} from 'src/lib/orders/instant-sale';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -263,7 +268,7 @@ export interface PaymentTxOutcome {
 }
 
 @Injectable()
-export class PaymentService {
+export class PaymentService implements InstantSalePayments {
   private readonly logger = new Logger(PaymentService.name);
 
   constructor(
@@ -1124,6 +1129,189 @@ export class PaymentService {
    * fingerprint existed are accepted). Nothing is written: no second drawer
    * entry, no second invoice number.
    */
+  // ── Instant sale (ORD-3) ─────────────────────────────────────────────
+
+  /**
+   * ORD-3: the instant sale's checks before its transaction opens: each
+   * tender is a method staff may record (never a gateway or the app), cash
+   * handed over covers its amount and tip, the offline-only card and UPI
+   * details ride only an offline sync command, a client-minted payment id is
+   * not taken, and (online) cash has a drawer to go into. The transaction
+   * re-checks the balance under the order's lock.
+   */
+  async prepareInstantSale(
+    businessId: string,
+    settle: InstantSaleSettle,
+    context?: PaymentRequestContext,
+    offline?: OfflineContext,
+  ): Promise<void> {
+    const offlineCapture = !!offline && !offline.online;
+    for (const t of settle.payments) {
+      PaymentService.assertManualMethod(t.method);
+      if (
+        t.method === 'cash' &&
+        t.cashReceived !== undefined &&
+        t.cashReceived !== null &&
+        roundMoney(t.cashReceived - t.amount - tipFromRequest(t.tipAmount)) < 0
+      ) {
+        throw new BadRequestException(
+          'Cash received is less than payment amount',
+        );
+      }
+      if (
+        !offlineCapture &&
+        (t.cardLast4 !== undefined ||
+          t.approvalCode !== undefined ||
+          t.upiReference !== undefined)
+      ) {
+        throw new BadRequestException(
+          'Card terminal and UPI details are recorded only with an offline sale.',
+        );
+      }
+    }
+    const ids = offline?.fields.paymentIds ?? [];
+    if (ids.length > 0) {
+      const taken = await this.prisma.payment.findFirst({
+        where: { id: { in: ids } },
+        select: { id: true },
+      });
+      if (taken) throw PaymentService.offlineIdConflict();
+    }
+    // QA P0-3, as `createPayment`: cash taken online needs an open drawer
+    // (a synced command is money already taken: never refused here).
+    if (!offline && settle.payments.some((t) => t.method === 'cash')) {
+      await this.assertDrawerReadyForCash(
+        businessId,
+        settle.lateCash,
+        context,
+      );
+    }
+  }
+
+  /**
+   * ORD-3: record an instant sale's tenders **inside the order's create
+   * transaction**, each through the same body as `createPayment`
+   * ({@link applyPaymentTx}): re-validated against the locked order's
+   * balance, cash into the open drawer (offline: the session open at
+   * capture, late cash otherwise), the invoice number with the tender that
+   * settles the bill (`invoicedAt` and `suppliedAt` stamped by
+   * `invoicedAtStamp`/`supplyTimeStamp`), the rollup, the loyalty earn and
+   * the audit rows. A failure rolls the whole sale back, order included.
+   * Payment rows are keyed `sale:<orderId>:<n>`: the order's own idempotency
+   * key guards a retry, so a replay never reaches here.
+   */
+  async recordInstantSaleTx(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      staffId: string;
+      orderId: string;
+      settle: InstantSaleSettle;
+      context?: PaymentRequestContext;
+      offline?: OfflineContext;
+    },
+  ): Promise<InstantSaleTenders> {
+    const { businessId, staffId, orderId, settle, context, offline } = p;
+    // One command row holds one cap (`sync_commands.cap_*`). An offline sale
+    // whose discount took the above-STAFF cap and whose money now takes the
+    // takings cap keeps the money's (it bounds every later offline sale):
+    // the discount goes to the manager as a flag instead (the device sends
+    // such a sale as two commands; only an odd one gets here).
+    if (
+      offline &&
+      !offline.online &&
+      offline.cap?.bucket === 'discount_above_staff' &&
+      settle.payments.some((t) =>
+        (OFFLINE_SYNC_TENDERS as readonly string[]).includes(t.method),
+      )
+    ) {
+      offline.flags.add('discount_over_offline_cap');
+      offline.notes.instantSaleDiscountCap = {
+        amount: offline.cap.amount,
+        counted: false,
+      };
+      offline.cap = undefined;
+    }
+    const outcomes: PaymentTxOutcome[] = [];
+    let change = 0;
+    let drawerRecorded: boolean | undefined;
+    let lateCashSessionId: string | undefined;
+    for (const [i, t] of settle.payments.entries()) {
+      const dto: CreatePaymentDto = {
+        orderId,
+        amount: t.amount,
+        method: t.method,
+        idempotencyKey: `sale:${orderId}:${i}`,
+        ...(t.cashReceived !== undefined && { cashReceived: t.cashReceived }),
+        ...(t.tipAmount !== undefined && { tipAmount: t.tipAmount }),
+        ...(t.transactionReference && {
+          transactionReference: t.transactionReference,
+        }),
+        ...(settle.lateCash !== undefined && { lateCash: settle.lateCash }),
+      };
+      const tip = tipFromRequest(t.tipAmount);
+      const tenderChange =
+        t.method === 'cash' && t.cashReceived
+          ? roundMoney(t.cashReceived - t.amount - tip)
+          : 0;
+      if (tenderChange < 0) {
+        throw new BadRequestException(
+          'Cash received is less than payment amount',
+        );
+      }
+      const offlineMoney =
+        !!offline &&
+        !offline.online &&
+        (OFFLINE_SYNC_TENDERS as readonly string[]).includes(t.method);
+      const outcome = await this.applyPaymentTx(tx, {
+        businessId,
+        staffId,
+        dto,
+        context,
+        offline,
+        fingerprint: paymentFingerprint(dto),
+        paymentNumber: generatePaymentNumber(),
+        change: tenderChange,
+        tip,
+        offlineMoney,
+        offlineCash: offlineMoney && t.method === 'cash',
+        paymentId: offline?.fields.paymentIds?.[i],
+        tender: {
+          ...(t.cardLast4 && { cardLast4: t.cardLast4 }),
+          ...(t.approvalCode && { approvalCode: t.approvalCode }),
+          ...(t.upiReference && { upiReference: t.upiReference }),
+        },
+        embedded: true,
+      });
+      outcomes.push(outcome);
+      change = roundMoney(change + tenderChange);
+      if (outcome.drawerRecorded !== undefined) {
+        drawerRecorded = (drawerRecorded ?? true) && outcome.drawerRecorded;
+      }
+      lateCashSessionId ??= outcome.lateCashSessionId;
+    }
+    return {
+      outcomes,
+      change,
+      ...(drawerRecorded !== undefined && { drawerRecorded }),
+      ...(lateCashSessionId && { lateCashSessionId }),
+    };
+  }
+
+  /**
+   * ORD-3: after the instant sale committed: open screens hear the money
+   * change, and the cashier gets the warning when cash reached no drawer.
+   * Never throws.
+   */
+  async afterInstantSale(
+    businessId: string,
+    orderId: string,
+    drawerRecorded: boolean | undefined,
+  ): Promise<DrawerWarning | undefined> {
+    this.notifyOrderChanged(businessId, { orderId }, 'payment');
+    return this.drawerWarningFor(businessId, drawerRecorded, 'payment');
+  }
+
   /**
    * The payment transaction's body (`createPayment`): lock and re-read the
    * order, write the payment, invoice the order when it settles (number,
