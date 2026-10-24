@@ -17,6 +17,9 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
+import { emitCatalogChanged } from 'src/lib/events/catalog.events';
+import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
+import { CatalogRepository } from 'src/modules/catalog';
 import {
   BUSINESS_CREATED_EVENT,
   BusinessCreatedEvent,
@@ -109,7 +112,37 @@ export class BusinessService {
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
     // Relays `settings:changed` to other devices (BE-READ-03).
     @Optional() private readonly eventEmitter?: EventEmitter2,
+    // LOC-1: a franchise member's currency decides whether its brand
+    // catalog applies, so a currency change bumps its catalog revision.
+    @Optional() private readonly catalog?: CatalogRepository,
   ) {}
+
+  /**
+   * LOC-1: the brand catalog is in a member outlet's effective catalog only
+   * while their currencies match, so a member's currency change moves its
+   * effective catalog: bump its catalog revision (price book, change feed,
+   * menu caches) in the same transaction. Only the head is locked (never the
+   * brand catalog row, which joins take before the business row).
+   */
+  private async bumpCatalogOnCurrencyChange(
+    tx: Prisma.TransactionClient,
+    before: { currency: string; franchiseId: string | null } | null,
+    after: { id: string; currency: string; franchiseId: string | null },
+  ): Promise<number | undefined> {
+    if (!this.catalog || !before || !after.franchiseId) return undefined;
+    if (before.currency === after.currency) return undefined;
+    return this.catalog.bumpRevisionInTx(tx, after.id);
+  }
+
+  private emitCatalogBump(businessId: string, revision: number | undefined) {
+    if (revision === undefined) return;
+    emitCatalogChanged(
+      this.eventEmitter,
+      businessId,
+      revision,
+      CATALOG_CHANGE_SCOPES,
+    );
+  }
 
   /**
    * Creates a business, optionally as a location under a franchise.
@@ -540,11 +573,18 @@ export class BusinessService {
         )
       : [];
 
+    let catalogRevision: number | undefined;
     const business = await this.prisma.$transaction(async (tx) => {
       // Always under the row lock: identity is versioned in the settings
       // blob (BE-SET-02), and a nested settings write merges into the blob
       // as committed, so a parallel save of another section isn't lost.
       let currentSettings = await readSettingsForUpdate(tx, id);
+      const before = dto.settings
+        ? await tx.business.findUnique({
+            where: { id },
+            select: { currency: true, franchiseId: true },
+          })
+        : null;
       if (touchesIdentity) {
         assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
         currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
@@ -573,11 +613,14 @@ export class BusinessService {
         }
       }
 
-      return tx.business.update({
+      const row = await tx.business.update({
         where: { id },
         data: updateData,
       });
+      catalogRevision = await this.bumpCatalogOnCurrencyChange(tx, before, row);
+      return row;
     });
+    this.emitCatalogBump(id, catalogRevision);
 
     // Re-validate features when business type changes
     if (dto.type && dto.type !== oldType) {
@@ -617,8 +660,13 @@ export class BusinessService {
     const sections = prepareSettingsChanges(changes);
 
     // Merge under the business row lock (business-settings.util).
+    let catalogRevision: number | undefined;
     const updated = await this.prisma.$transaction(async (tx) => {
       const currentSettings = await readSettingsForUpdate(tx, id);
+      const before = await tx.business.findUnique({
+        where: { id },
+        select: { currency: true, franchiseId: true },
+      });
       for (const section of new Set(sections)) {
         assertSettingsVersion(
           currentSettings,
@@ -659,7 +707,7 @@ export class BusinessService {
       // This endpoint can change currency/timezone without going through
       // `update()`, so it needs the same column mirroring or the columns
       // drift silently away from the blob.
-      return tx.business.update({
+      const row = await tx.business.update({
         where: { id },
         data: {
           settings: updatedSettings,
@@ -671,7 +719,10 @@ export class BusinessService {
             : {}),
         },
       });
+      catalogRevision = await this.bumpCatalogOnCurrencyChange(tx, before, row);
+      return row;
     });
+    this.emitCatalogBump(id, catalogRevision);
 
     await this.auditLogService.create(
       id,

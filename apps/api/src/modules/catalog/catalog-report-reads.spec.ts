@@ -54,7 +54,7 @@ beforeAll(async () => {
     A,
   ]);
   await db.query(
-    `INSERT INTO catalogs (id, franchise_id) VALUES ('brand', $1)`,
+    `INSERT INTO catalogs (id, franchise_id, currency) VALUES ('brand', $1, 'INR')`,
     [FRANCHISE],
   );
   await db.query(

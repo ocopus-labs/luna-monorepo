@@ -12,7 +12,13 @@
 --      never sees outlet data from before it); NULL when not in a franchise.
 --    Backfill (F2's): every current member is a company outlet with manager
 --    access, joined at its row's updated_at.
--- 2. CAT-3 follow-up: the CAT-1 FK catalog_combo_components → catalog_items
+-- 2. `catalogs.currency`: the currency a brand catalog's prices are in
+--    (NULL on a local catalog: the outlet's own). A brand catalog is in an
+--    outlet's read scope only when the outlet's currency is the brand's, so a
+--    brand price is never charged in another currency. Existing brand
+--    catalogs (none expected) take their members' most common currency, else
+--    INR.
+-- 3. CAT-3 follow-up: the CAT-1 FK catalog_combo_components → catalog_items
 --    (component) becomes DEFERRABLE INITIALLY DEFERRED, so deleting a business
 --    or catalog that has combos in one statement no longer fails (Postgres
 --    checked the NO ACTION FK before the catalogs cascade reached the combo
@@ -43,6 +49,22 @@ UPDATE "businesses"
        "franchise_joined_at" = "updated_at"
  WHERE "franchise_id" IS NOT NULL
    AND "franchise_relation" IS NULL;
+
+ALTER TABLE "catalogs" ADD COLUMN "currency" TEXT;
+
+UPDATE "catalogs" c
+   SET "currency" = COALESCE(
+         (SELECT b."currency" FROM "businesses" b
+           WHERE b."franchise_id" = c."franchise_id"
+           GROUP BY b."currency"
+           ORDER BY count(*) DESC, b."currency"
+           LIMIT 1),
+         'INR')
+ WHERE c."franchise_id" IS NOT NULL AND c."currency" IS NULL;
+
+ALTER TABLE "catalogs"
+  ADD CONSTRAINT "catalogs_brand_currency_check"
+    CHECK ("franchise_id" IS NULL OR "currency" IS NOT NULL);
 
 ALTER TABLE "catalog_combo_components"
   ALTER CONSTRAINT "catalog_combo_components_catalog_id_component_item_id_fkey"

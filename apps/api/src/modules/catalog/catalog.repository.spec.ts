@@ -569,6 +569,51 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
     expect(t.filter((x) => x.includes('"menu_revisions"'))).toHaveLength(2);
   });
 
+  it('a brand write naming a member outlet id is refused after every member head is locked', async () => {
+    const { repo, tx, text } = setup({ members: ['biz-a'] });
+    tx.$queryRaw.mockImplementation((...args: unknown[]) => {
+      const q = sqlOf(args);
+      if (/FROM businesses WHERE franchise_id/.test(q.sql)) {
+        return Promise.resolve([{ id: 'biz-a' }]);
+      }
+      if (q.sql.includes('WITH members AS')) {
+        return Promise.resolve([
+          { items: ['x'], categories: [], modifierGroups: [], groups: [] },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    await expect(
+      repo.bumpFranchiseMembersInTx(tx as never, 'fr-1', {
+        newIds: { items: ['x'] },
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'CATALOG_ID_COLLISION',
+      }) as unknown,
+    });
+    void text;
+  });
+
+  it('a partial override keeps the fields it does not name', async () => {
+    const { repo, tx, statements } = setup();
+    await repo.writeOverrideInTx(tx as never, BIZ, {
+      catalogId: BRAND_CAT,
+      targetKind: 'item',
+      targetId: 'b1',
+      price: '90',
+    });
+    const ins = statements.find((s) =>
+      s.sql.includes('INSERT INTO catalog_outlet_overrides'),
+    );
+    expect(ins.sql).toMatch(
+      /hidden = CASE WHEN \? THEN EXCLUDED\.hidden\s+ELSE catalog_outlet_overrides\.hidden END/,
+    );
+    // price named, the others not: true, false, false, false.
+    const flags = ins.values.filter((v) => typeof v === 'boolean');
+    expect(flags.slice(-4)).toEqual([true, false, false, false]);
+  });
+
   it('a bump keeps stale rows stale (never heals, so a franchise leave is never refused)', async () => {
     const { repo, tx, statements } = setup({ rowsRevision: 5 });
     expect(await repo.bumpRevisionInTx(tx as never, BIZ)).toBe(8);

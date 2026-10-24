@@ -288,6 +288,49 @@ describe('LOC-1 effective catalog (assembleMenu over own ∪ brand)', () => {
   });
 });
 
+describe('LOC-1 barcode / SKU collisions (local wins)', () => {
+  const local = rowsOf('local', {
+    categories: LOCAL.categories,
+    items: [{ ...LOCAL.items[0], barcode: '890100000001' }],
+  });
+  const brand = rowsOf('brand', {
+    categories: BRAND.categories,
+    items: [
+      { ...BRAND.items[0], barcode: '890100000001' },
+      { ...BRAND.items[1], sku: 'SKU-1' },
+    ],
+  });
+
+  it('drops a brand item carrying a live local code; keeps the rest', () => {
+    const menu = assembleMenu(mergeRowSets(local, brand), [], {
+      localCatalogId: 'local',
+    });
+    expect(menu.items.map((i) => i.id).sort()).toEqual(['b-hidden', 'l-tea']);
+  });
+
+  it('an archived local item frees its code for the brand item', () => {
+    const archived = structuredClone(local);
+    archived.items[0].archivedAt = '2026-10-02T00:00:00.000Z';
+    const menu = assembleMenu(mergeRowSets(archived, brand), [], {
+      localCatalogId: 'local',
+    });
+    expect(menu.items.map((i) => i.id)).toContain('b-burger');
+  });
+
+  it('refuses a brand code newly put on an own item, not one it already had', () => {
+    const before = rowsOf('local', LOCAL);
+    const diff = emptyRowDiff();
+    diff.items.update.push({
+      row: { ...before.items[0], barcode: '890100000001' },
+      version: 1,
+    });
+    expect(() => assertNoNewIdCollisions(diff, brand, before)).toThrow(
+      ConflictException,
+    );
+    expect(() => assertNoNewIdCollisions(diff, brand, local)).not.toThrow();
+  });
+});
+
 describe('LOC-1 write-time id-collision guard', () => {
   const brand = rowsOf('brand', BRAND);
 

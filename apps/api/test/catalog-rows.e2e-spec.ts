@@ -80,7 +80,7 @@ d('relational catalog tables (CAT-1) on pos_test', () => {
     await business(otherId, false);
     await prisma.catalog.createMany({
       data: [
-        { id: brandCatalog, franchiseId },
+        { id: brandCatalog, franchiseId, currency: 'INR' },
         { id: memberCatalog, businessId: memberId },
         { id: otherCatalog, businessId: otherId },
       ],
@@ -112,10 +112,16 @@ d('relational catalog tables (CAT-1) on pos_test', () => {
       );
       expect(
         await failure(
-          prisma.$executeRaw`INSERT INTO catalogs (id, business_id, franchise_id, updated_at)
-            VALUES (${randomUUID()}, ${otherId}, ${franchiseId}, now())`,
+          prisma.$executeRaw`INSERT INTO catalogs (id, business_id, franchise_id, currency, updated_at)
+            VALUES (${randomUUID()}, ${otherId}, ${franchiseId}, 'INR', now())`,
         ),
       ).toContain('catalogs_owner_check');
+      // LOC-1: a brand catalog needs its currency.
+      expect(
+        await failure(
+          prisma.$executeRaw`UPDATE catalogs SET currency = NULL WHERE id = ${brandCatalog}`,
+        ),
+      ).toContain('catalogs_brand_currency_check');
     });
 
     it('is one per business and one per franchise', async () => {

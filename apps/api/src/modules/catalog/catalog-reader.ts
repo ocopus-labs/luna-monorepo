@@ -102,7 +102,8 @@ const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
  * key): its head row's id, revision (every catalog write bumps it, and so
  * does every brand-catalog write, override write and franchise join or leave
  * for the outlets it reaches, LOC-1), rows revision, catalog, menu version,
- * publish time and update time, plus the business's franchise (belt and
+ * publish time and update time, plus the business's franchise and currency
+ * (which decide whether the brand catalog applies; belt and
  * braces: a membership change that somehow skipped the bump still moves the
  * stamp). `concat_ws` skips NULLs, so a business outside a franchise keeps
  * exactly its pre-LOC-1 stamp.
@@ -111,7 +112,7 @@ const STAMP = Prisma.sql`concat_ws('|', h.id, h.revision, h.rows_revision, h.cat
                      h.menu_version::text,
                      to_char(h.last_published, ${Prisma.raw(ISO)}),
                      to_char(h.updated_at, ${Prisma.raw(ISO)}),
-                     (SELECT b.franchise_id FROM businesses b WHERE b.id = h.business_id))`;
+                     (SELECT b.franchise_id || ':' || b.currency FROM businesses b WHERE b.id = h.business_id))`;
 
 /**
  * `catalog_head`: the business's head row, oldest first, with `stale` (the
@@ -234,17 +235,56 @@ const fromJson = (r: { head: CatalogHeadInfo; json: unknown }) =>
 const inCte = (cols: string, cte: string) =>
   Prisma.raw(`(${cols}) IN (SELECT catalog_id, id FROM ${cte})`);
 
+/** The business's own catalog (the head's, whenever the rows are used). */
+const OWN = Prisma.sql`(SELECT "catalogId" FROM catalog_head)`;
+
 /**
  * `catalog_gsel`: the option groups the selected items use: their inline
- * lists and the library groups attached to them.
+ * lists and the library groups attached to them, plus (LOC-1) every own
+ * library group sharing an id with a selected brand group, so the assembly
+ * sees the collision and drops the brand item exactly as the full menu does.
  */
-const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel AS (
+const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel0 AS (
     SELECT g.catalog_id, g.id FROM catalog_option_groups g
      WHERE ${inCte('g.catalog_id, g.owner_item_id', 'catalog_sel')}
     UNION
     SELECT a.catalog_id, a.group_id AS id FROM catalog_item_option_groups a
      WHERE ${inCte('a.catalog_id, a.item_id', 'catalog_sel')}
+  ), catalog_gsel AS (
+    SELECT catalog_id, id FROM catalog_gsel0
+    UNION
+    SELECT g.catalog_id, g.id FROM catalog_option_groups g
+     WHERE g.catalog_id = ${OWN} AND g.owner_item_id IS NULL
+       AND g.id IN (SELECT id FROM catalog_gsel0 WHERE catalog_id IS DISTINCT FROM ${OWN})
   )`;
+
+/**
+ * LOC-1: `catalog_sel AS (<base> ∪ own twins)`: the selected rows of `base`
+ * plus every own item sharing an id (the item itself or a combo component)
+ * or a live barcode / SKU with a selected brand item, so a narrowed read (order pricing, guest
+ * cart pricing, code lookups, a dish, a page) resolves local-vs-brand
+ * collisions exactly as the full menu: local wins, whatever else is in the
+ * basket.
+ */
+function withOwnTwins(base: string): Prisma.Sql {
+  const b = Prisma.raw(base);
+  return Prisma.sql`catalog_sel AS (
+    SELECT catalog_id, id FROM ${b}
+    UNION
+    SELECT t.catalog_id, t.id FROM catalog_items t
+     WHERE t.catalog_id = ${OWN}
+       AND t.id IN (SELECT id FROM ${b} WHERE catalog_id IS DISTINCT FROM ${OWN})
+    UNION
+    SELECT t.catalog_id, t.id FROM catalog_items t
+      JOIN catalog_items i
+        ON (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL
+     WHERE t.catalog_id = ${OWN} AND t.archived_at IS NULL
+       AND ((t.barcode IS NOT NULL AND t.barcode = i.barcode)
+         OR (t.sku IS NOT NULL AND t.sku = i.sku))
+  )`;
+}
 
 /** Tables an item-narrowed read loads (no quick groups, POS tabs or codes). */
 const ITEM_KEYS: readonly RowKey[] = [
@@ -262,9 +302,14 @@ const ITEM_KEYS: readonly RowKey[] = [
 
 /** Per-table filters to the items in `catalog_sel` and what they need. */
 const ITEM_FILTERS: Partial<Record<RowKey, Prisma.Sql>> = {
+  // The selected items' categories, plus (LOC-1) an own category sharing
+  // an id with a selected brand item's category (local wins).
   categories: Prisma.sql`(t.catalog_id, t.id) IN (
       SELECT i.catalog_id, i.category_id FROM catalog_items i
-       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')})`,
+       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')})
+    OR (t.catalog_id = (SELECT "catalogId" FROM catalog_head) AND t.id IN (
+      SELECT i.category_id FROM catalog_items i
+       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')}))`,
   items: inCte('t.catalog_id, t.id', 'catalog_sel'),
   food: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
   service: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
@@ -328,7 +373,8 @@ function selectionByIds(
     { length: depth + 1 },
     (_, d) => `SELECT catalog_id, id FROM catalog_sel${d}`,
   ).join(' UNION ');
-  ctes.push(Prisma.sql`catalog_sel AS (${Prisma.raw(union)})`);
+  ctes.push(Prisma.sql`catalog_selx AS (${Prisma.raw(union)})`);
+  ctes.push(withOwnTwins('catalog_selx'));
   return ctes;
 }
 
@@ -340,17 +386,19 @@ function selectionByCode(
 ): Prisma.Sql[] {
   // Matches the partial UNIQUE (catalog_id, barcode|sku) WHERE … AND
   // archived_at IS NULL: an index probe per catalog, never a scan. A code
-  // both the own and the brand catalog carry (catalog_codes refuses it at
-  // write time) resolves to the own item, deterministically (LOC-1).
+  // both the own and the brand catalog carry (catalog_codes keys them
+  // apart, `b:` vs `f:` scope; CAT-8 adds the cross-scope check) resolves to
+  // the own item, deterministically (LOC-1).
   const col = Prisma.raw(kind === 'sku' ? 't.sku' : 't.barcode');
   return [
-    Prisma.sql`catalog_sel AS (
+    Prisma.sql`catalog_code AS (
       SELECT t.catalog_id, t.id FROM catalog_items t
         JOIN catalog_scope s ON s.id = t.catalog_id
        WHERE ${col} = ${code} AND ${col} IS NOT NULL AND t.archived_at IS NULL
        ORDER BY (t.catalog_id IS NOT DISTINCT FROM (SELECT "catalogId" FROM catalog_head)) DESC,
                 t.catalog_id
        LIMIT 1)`,
+    withOwnTwins('catalog_code'),
   ];
 }
 
@@ -494,17 +542,18 @@ export async function readItemsPage(
           ON o.business_id = ${businessId} AND o.catalog_id = t.catalog_id
          AND o.target_kind = 'item' AND o.target_id = t.id
        WHERE ${Prisma.join(conds, ' AND ')})`,
-    Prisma.sql`catalog_sel AS (
+    Prisma.sql`catalog_page AS (
       SELECT catalog_id, id, sort, created_at FROM catalog_match
        ORDER BY sort, created_at, id
        LIMIT ${query.limit} OFFSET ${query.offset})`,
+    withOwnTwins('catalog_page'),
     GROUP_SELECTION_CTE,
   ];
   const extra = Prisma.sql`,
     CASE WHEN ${FRESH} THEN (SELECT count(*) FROM catalog_match)::int END AS total,
     CASE WHEN ${FRESH} THEN (SELECT COALESCE(json_agg(json_build_array(catalog_id, id)
                                 ORDER BY sort, created_at, id), '[]'::json)
-                               FROM catalog_sel) END AS "order"`;
+                               FROM catalog_page) END AS "order"`;
   const [row] = await db.$queryRaw<ReadRow[]>(
     withCatalogScope(businessId, itemRowsSelect(businessId, extra), ctes),
   );

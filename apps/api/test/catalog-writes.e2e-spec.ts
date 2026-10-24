@@ -139,7 +139,9 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await business(bizA, 'restaurant', true);
     await business(bizSalon, 'salon', false);
     // A brand catalog with one item the member outlet must not write.
-    await prisma.catalog.create({ data: { id: brandCatalog, franchiseId } });
+    await prisma.catalog.create({
+      data: { id: brandCatalog, franchiseId, currency: 'INR' },
+    });
     await prisma.catalogCategory.create({
       data: { catalogId: brandCatalog, id: 'brand-cat', name: 'Brand' },
     });

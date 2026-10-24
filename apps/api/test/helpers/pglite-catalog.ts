@@ -30,7 +30,9 @@ export async function createCatalogTables(db: Db): Promise<void> {
   await db.exec(`
     CREATE TABLE IF NOT EXISTS businesses (id text PRIMARY KEY);
     ALTER TABLE businesses ADD COLUMN IF NOT EXISTS franchise_id text;
-    CREATE TABLE catalogs (id text PRIMARY KEY, business_id text UNIQUE, franchise_id text UNIQUE);
+    ALTER TABLE businesses ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'INR';
+    CREATE TABLE catalogs (id text PRIMARY KEY, business_id text UNIQUE, franchise_id text UNIQUE,
+      currency text);
     CREATE TABLE menu_items (id text PRIMARY KEY, business_id text NOT NULL, categories jsonb NOT NULL,
       revision integer NOT NULL DEFAULT 1, rows_revision integer, catalog_id text,
       created_at timestamp(3) NOT NULL DEFAULT now(), updated_at timestamp(3) NOT NULL DEFAULT now());

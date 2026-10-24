@@ -426,6 +426,8 @@ Table catalogs {
 free | band (±priceBandPct %) | locked.']
   priceBandPct Decimal
   lockedFields String[] [not null, note: 'Brand catalogs only: item fields an outlet may not override.']
+  currency String [note: 'LOC-1: brand catalogs only (CHECK in SQL): the currency its prices are
+in. Outlets in another currency don\'t get the brand catalog.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   business businesses

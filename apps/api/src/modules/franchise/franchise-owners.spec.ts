@@ -294,6 +294,25 @@ describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
   });
 });
 
+describe('FranchiseService — membership changes are conditional in the transaction (LOC-1)', () => {
+  it('an outlet that moved to another franchise meanwhile is not unlinked (404, no bump)', async () => {
+    const { service, prisma } = makeService([owner('u-1')]);
+    prisma.business.updateMany.mockResolvedValue({ count: 0 });
+    const bump = jest.fn();
+    (service as unknown as { catalog: unknown }).catalog = {
+      lockBrandCatalogsInTx: jest.fn(),
+      bumpRevisionInTx: bump,
+    };
+    await expect(service.removeBusiness('f-1', 'b-1', 'u-1')).rejects.toThrow(
+      /not found in this franchise/,
+    );
+    expect(prisma.business.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'b-1', franchiseId: 'f-1' } }),
+    );
+    expect(bump).not.toHaveBeenCalled();
+  });
+});
+
 describe('FranchiseService — delete and status are founder-only (R2-M2)', () => {
   it('a co-owner cannot delete the franchise', async () => {
     const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);

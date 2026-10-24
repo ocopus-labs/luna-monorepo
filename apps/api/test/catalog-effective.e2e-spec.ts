@@ -46,6 +46,7 @@ import {
   resolveCartItems,
 } from 'src/modules/customer-order/customer-cart-pricing';
 import { FranchiseService } from 'src/modules/franchise/franchise.service';
+import { BusinessService } from 'src/modules/business/business.service';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 
@@ -202,10 +203,10 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     // Brand catalogs (HQ writes are CAT-8; rows inserted directly, then the
     // §3.5 member fan-out the brand writer must call).
     await prisma.catalog.create({
-      data: { id: brandCatalog, franchiseId: brandF },
+      data: { id: brandCatalog, franchiseId: brandF, currency: 'INR' },
     });
     await prisma.catalog.create({
-      data: { id: brandCatalogG, franchiseId: brandG },
+      data: { id: brandCatalogG, franchiseId: brandG, currency: 'INR' },
     });
     await brandWrite(brandF, async () => {
       await prisma.catalogCategory.create({
@@ -594,6 +595,241 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     }
   });
 
+  it('narrowed reads resolve every collision kind like the full menu, whatever the basket', async () => {
+    // Own twins the brand rows will collide with.
+    const localGroup = await menu.createModifierGroup(
+      company,
+      {
+        name: 'Local extras',
+        required: false,
+        multiSelect: true,
+        options: [{ name: 'Honey', price: 5 }],
+      },
+      'u-1',
+    );
+    await menu.createItem(
+      company,
+      {
+        name: 'Scanned tea',
+        price: 35,
+        categoryId: localCat,
+        barcode: '890100000001',
+      },
+      'u-1',
+    );
+    const kinds = ['brand-catdup', 'brand-gdup', 'brand-combo', 'brand-scan'];
+    await brandWrite(brandF, async () => {
+      // A brand category sharing the company outlet's category id.
+      await prisma.catalogCategory.create({
+        data: { catalogId: brandCatalog, id: localCat, name: 'Brand twin cat' },
+      });
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'brand-catdup',
+          categoryId: localCat,
+          name: 'In twin cat',
+          price: '11',
+        },
+      });
+      // A brand library group sharing the outlet's group id.
+      await prisma.catalogOptionGroup.create({
+        data: {
+          catalogId: brandCatalog,
+          id: localGroup.id,
+          name: 'Brand extras',
+        },
+      });
+      await prisma.catalogOption.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'gold',
+          groupId: localGroup.id,
+          name: 'Gold',
+          price: '500',
+        },
+      });
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'brand-gdup',
+          categoryId: 'brand-cat',
+          name: 'Uses twin group',
+          price: '12',
+        },
+      });
+      await prisma.catalogItemOptionGroup.create({
+        data: {
+          catalogId: brandCatalog,
+          itemId: 'brand-gdup',
+          groupId: localGroup.id,
+          position: 0,
+        },
+      });
+      // A brand combo whose component id is a local item's id.
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: localTea,
+          categoryId: 'brand-cat',
+          name: 'Brand tea',
+          price: '99',
+        },
+      });
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'brand-combo',
+          categoryId: 'brand-cat',
+          name: 'Combo',
+          price: '150',
+          isCombo: true,
+        },
+      });
+      await prisma.catalogComboComponent.create({
+        data: {
+          catalogId: brandCatalog,
+          comboItemId: 'brand-combo',
+          position: 0,
+          componentItemId: localTea,
+          quantity: '1',
+          name: 'Tea',
+        },
+      });
+      // A brand item carrying a local item's barcode.
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'brand-scan',
+          categoryId: 'brand-cat',
+          name: 'Brand scan',
+          price: '13',
+          barcode: '890100000001',
+        },
+      });
+    });
+    try {
+      const full = await wire(company);
+      for (const id of kinds) {
+        expect(full.items.some((i) => i.id === id)).toBe(false);
+        // Alone in the basket (no local twin named): still refused.
+        const pricing = await menu.getPricingMenu(company, [id]);
+        expect(pricing.items.some((i) => i.id === id)).toBe(false);
+        expect(() =>
+          priceSubmittedLines(pricing as never, [
+            { menuItemId: id, name: id, quantity: 1 },
+          ]),
+        ).toThrow();
+        const cart = await loadCustomerMenu(prisma, company, [id]);
+        expect((cart.items ?? []).some((i) => i.id === id)).toBe(false);
+        // Mixed with a plain brand item: same answer.
+        const mixed = await menu.getPricingMenu(company, [id, 'brand-cola']);
+        expect(mixed.items.some((i) => i.id === id)).toBe(false);
+        expect(mixed.items.map((i) => i.id)).toContain('brand-cola');
+      }
+      // The scan finds the own item, and the price book agrees.
+      expect((await menu.getItemByBarcode(company, '890100000001')).name).toBe(
+        'Scanned tea',
+      );
+      const book = await priceBook(company, await revisionOf(company));
+      for (const id of kinds)
+        expect(book.items.some((i) => i.id === id)).toBe(false);
+      // The franchisee outlet (no twins) sells all four.
+      const f = await menu.getPricingMenu(franchisee, kinds);
+      // (plus the combo's component, which pricing reads too).
+      expect(f.items.map((i) => i.id)).toEqual(expect.arrayContaining(kinds));
+    } finally {
+      await brandWrite(brandF, async () => {
+        await prisma.catalogItem.deleteMany({
+          where: { catalogId: brandCatalog, id: { in: [...kinds, localTea] } },
+        });
+        await prisma.catalogOptionGroup.deleteMany({
+          where: { catalogId: brandCatalog, id: localGroup.id },
+        });
+        await prisma.catalogCategory.deleteMany({
+          where: { catalogId: brandCatalog, id: localCat },
+        });
+      });
+    }
+  });
+
+  it('a brand barcode is refused on an own item at write time', async () => {
+    await brandWrite(brandF, () =>
+      prisma.catalogItem.update({
+        where: { catalogId_id: { catalogId: brandCatalog, id: 'brand-cola' } },
+        data: { barcode: 'BRAND-ONLY-7' },
+      }),
+    );
+    await expect(
+      menu.updateItem(company, localTea, { barcode: 'BRAND-ONLY-7' }, 'u-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('a partial override keeps what it does not name (a price-only write never un-hides)', async () => {
+    const write = (o: Record<string, unknown>) =>
+      prisma.$transaction((tx) =>
+        repo.writeOverrideInTx(tx, franchisee, {
+          catalogId: brandCatalog,
+          targetKind: 'item',
+          targetId: 'brand-cola',
+          ...o,
+        } as never),
+      );
+    await write({ price: '55' });
+    await write({ isAvailable: false });
+    let cola = (await wire(franchisee)).items.find(
+      (i) => i.id === 'brand-cola',
+    );
+    expect(cola).toMatchObject({ price: 55, isAvailable: false });
+    await write({ hidden: true });
+    await write({ price: '54' });
+    expect(
+      (await wire(franchisee)).items.some((i) => i.id === 'brand-cola'),
+    ).toBe(false);
+    await write({ hidden: false, isAvailable: null, price: null });
+    cola = (await wire(franchisee)).items.find((i) => i.id === 'brand-cola');
+    expect(cola.price).toBe(65);
+    expect(cola.isAvailable).not.toBe(false);
+  });
+
+  it('a brand catalog applies only to outlets in its currency; a currency change bumps the revision', async () => {
+    const usd = randomUUID();
+    businesses.push(usd);
+    await business(usd, brandF, 'company');
+    await prisma.business.update({
+      where: { id: usd },
+      data: { currency: 'USD' },
+    });
+    await prisma.$transaction((tx) => repo.bumpRevisionInTx(tx, usd));
+    expect((await wire(usd)).items.some((i) => i.id.startsWith('brand-'))).toBe(
+      false,
+    );
+    expect((await menu.getPricingMenu(usd, ['brand-burger'])).items).toEqual(
+      [],
+    );
+    const cache = new Map<string, unknown>();
+    const businessService = new BusinessService(
+      prisma,
+      {} as never,
+      {} as never,
+      { create: () => Promise.resolve(undefined) } as never,
+      {
+        get: (k: string) => Promise.resolve(cache.get(k)),
+        set: (k: string, v: unknown) => Promise.resolve(void cache.set(k, v)),
+        del: (k: string) => Promise.resolve(void cache.delete(k)),
+      } as never,
+      { emit: (...a: unknown[]) => events.push(a) } as never,
+      repo,
+    );
+    const before = await revisionOf(usd);
+    await businessService.updateSettings(usd, { currency: 'INR' }, ownerId);
+    expect(await revisionOf(usd)).toBe(before + 1);
+    const m = await wire(usd);
+    expect(m.items.map((i) => i.id)).toContain('brand-burger');
+    const book = await priceBook(usd, before + 1);
+    expect(book.items.some((i) => i.id === 'brand-burger')).toBe(true);
+  });
+
   it('statement counts: GET menu ≤ 2 (1 on a hit), pricing menu 1, for a member', async () => {
     await prisma.$transaction((tx) => repo.bumpRevisionInTx(tx, company));
     const miss = await countQueries(() => menu.getMenu(company));
@@ -615,12 +851,16 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     expect(after).toBe(before + 1);
     const m = await wire(company);
     expect(m.revision).toBe(after);
-    expect(m.items.map((i) => i.name)).toEqual(['Masala tea']);
+    expect(m.items.map((i) => i.name).sort()).toEqual([
+      'Masala tea',
+      'Scanned tea',
+    ]);
     expect(
       (await menu.getPricingMenu(company, ['brand-burger'])).items,
     ).toEqual([]);
     const book = await priceBook(company, after);
-    expect(book.items.map((i) => i.id)).toEqual([localTea]);
+    expect(book.items.some((i) => i.id.startsWith('brand-'))).toBe(false);
+    expect(book.items.map((i) => i.id)).toContain(localTea);
     expect(
       events.some(
         ([name, e]) =>
@@ -648,8 +888,12 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     await franchises.addBusiness(brandF, { businessId: company }, ownerId);
     expect(await revisionOf(company)).toBe(after + 1);
     const back = await wire(company);
-    // The old override comes back with the brand (it was never deleted).
-    expect(back.items.find((i) => i.id === 'brand-burger')?.price).toBe(180);
+    // Its old overrides went with the leave: the brand price again.
+    expect(back.items.find((i) => i.id === 'brand-burger')?.price).toBe(200);
+    const [{ n: left0 }] = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM catalog_outlet_overrides
+       WHERE business_id = ${company}`;
+    expect(left0).toBe(0);
     expect(
       (await priceBook(company, after + 1)).items.some(
         (i) => i.id === 'brand-cola',

@@ -84,6 +84,11 @@ const NOT_IN_FRANCHISE = {
 
 /** A catalog-moving transaction's budget (the catalog writer's). */
 const MEMBERSHIP_TX = { timeout: 30_000, maxWait: 10_000 } as const;
+/**
+ * Deleting a franchise bumps every outlet (a menu read and a price book
+ * each) in one transaction: a wider budget (about 50 outlets, §3.5).
+ */
+const FRANCHISE_DELETE_TX = { timeout: 120_000, maxWait: 10_000 } as const;
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -580,8 +585,10 @@ export class FranchiseService {
               ...NOT_IN_FRANCHISE,
             },
           });
-          // The brand catalog leaves every outlet's effective catalog.
+          // The brand catalog leaves every outlet's effective catalog (and
+          // their overrides of it go).
           for (const businessId of ids) {
+            await this.catalog?.clearBrandOverridesInTx(tx, businessId, id);
             bumps.push({
               businessId,
               revision: await this.catalog?.bumpRevisionInTx(tx, businessId),
@@ -599,7 +606,7 @@ export class FranchiseService {
           });
         }
         return ids;
-      }, MEMBERSHIP_TX),
+      }, FRANCHISE_DELETE_TX),
     );
     this.emitMembershipCatalogChanged(bumps);
 
@@ -648,13 +655,21 @@ export class FranchiseService {
     // catalog locked first.
     const { updated, revision } = await this.prisma.$transaction(async (tx) => {
       await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
-      const row = await tx.business.update({
-        where: { id: dto.businessId },
+      // Conditional on "still in no franchise" inside the transaction: a
+      // concurrent join elsewhere can't be silently overwritten.
+      const moved = await tx.business.updateMany({
+        where: { id: dto.businessId, franchiseId: null },
         data: {
           franchiseId,
           configSource: dto.configSource || 'hybrid',
           ...COMPANY_OUTLET(),
         },
+      });
+      if (moved.count !== 1) {
+        throw new ConflictException('Business is already part of a franchise');
+      }
+      const row = await tx.business.findUniqueOrThrow({
+        where: { id: dto.businessId },
       });
       return {
         updated: row,
@@ -710,8 +725,20 @@ export class FranchiseService {
     });
     // LOC-1: the new outlet's catalog head (empty) at a revision whose price
     // book carries the brand catalog, so it sells brand items at once.
-    const revision = await this.bumpAfterJoin(business.id, franchiseId);
-    this.emitMembershipCatalogChanged([{ businessId: business.id, revision }]);
+    // The business already exists: a failed bump must not fail the call
+    // (a retry would create a second outlet). Until the next catalog write
+    // or bump the outlet just has no menu head (nothing to sell); its first
+    // write records an effective price book anyway.
+    try {
+      const revision = await this.bumpAfterJoin(business.id, franchiseId);
+      this.emitMembershipCatalogChanged([
+        { businessId: business.id, revision },
+      ]);
+    } catch (e) {
+      this.logger.warn(
+        `Catalog revision bump for new outlet ${business.id} failed: ${(e as Error).message}`,
+      );
+    }
 
     await invalidateBusinessAccess(this.cacheManager, this.prisma, business.id);
     this.logger.log(
@@ -741,10 +768,16 @@ export class FranchiseService {
     // unlink and the revision bump commit together.
     const revision = await this.prisma.$transaction(async (tx) => {
       await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
-      await tx.business.update({
-        where: { id: businessId },
+      // Conditional on "still in this franchise" inside the transaction: an
+      // owner of franchise X can never unlink an outlet that moved to Y.
+      const left = await tx.business.updateMany({
+        where: { id: businessId, franchiseId },
         data: { franchiseId: null, configSource: 'local', ...NOT_IN_FRANCHISE },
       });
+      if (left.count !== 1) {
+        throw new NotFoundException('Business not found in this franchise');
+      }
+      await this.catalog?.clearBrandOverridesInTx(tx, businessId, franchiseId);
       return this.catalog?.bumpRevisionInTx(tx, businessId);
     }, MEMBERSHIP_TX);
     this.emitMembershipCatalogChanged([{ businessId, revision }]);

@@ -13,7 +13,7 @@ import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
 import { planBusiness } from './catalog-backfill';
 import { canonicalMenu, diffValues } from './catalog-normalise';
-import { readMenu } from './catalog-reader';
+import { catalogReadSource, readMenu } from './catalog-reader';
 import {
   applyRowDiff,
   CatalogRowVersionError,
@@ -27,6 +27,8 @@ import { withCatalogScope } from './catalog-scope';
 import {
   assembleMenu,
   catalogIdCollisions,
+  codesOf,
+  liveCodes,
   explodeMenu,
   hasCatalogIdCollisions,
   mergeRowSets,
@@ -268,7 +270,7 @@ export class CatalogRepository {
     }
     // LOC-1: a new own row must not take a wire id the brand catalog uses
     // (the wire carries no catalog; reads would drop the brand row).
-    assertNoNewIdCollisions(plan.diff, loaded.brand);
+    assertNoNewIdCollisions(plan.diff, loaded.brand, before);
     await applyRowDiff(tx, businessId, catalogId, plan.diff);
     changes += plan.changes;
 
@@ -315,7 +317,11 @@ export class CatalogRepository {
       tx,
       businessId,
       revision,
-      effectiveMenuData(plan.rows, loaded, catalogId, compat),
+      // Under the CATALOG_READS=json kill switch reads serve the compat
+      // copy, so the price book must be that too.
+      catalogReadSource() === 'json'
+        ? compat
+        : effectiveMenuData(plan.rows, loaded, catalogId, compat),
     );
     return { result, written: true, revision, menu, changes, healed };
   }
@@ -374,7 +380,9 @@ export class CatalogRepository {
       version: revision,
     });
     // What the reads serve now (rows or, when stale, the copy): one statement.
-    const menu = await readMenu(tx, businessId);
+    const menu = await readMenu(tx, businessId, {
+      source: catalogReadSource(),
+    });
     await recordMenuRevision(tx, businessId, revision, menuDataOf(menu));
     return revision;
   }
@@ -419,10 +427,44 @@ export class CatalogRepository {
   async bumpFranchiseMembersInTx(
     tx: Prisma.TransactionClient,
     franchiseId: string,
+    opts: {
+      /**
+       * Wire ids the brand write just created: refused (409
+       * `CATALOG_ID_COLLISION`, rolling the brand write back) when a member
+       * outlet's own catalog uses one. Checked after every member head is
+       * locked, so an outlet write racing the brand write has either
+       * committed (and is seen here) or waits and then sees the brand row in
+       * its own read (its own check refuses it).
+       */
+      newIds?: Parameters<CatalogRepository['brandIdCollisionsInTx']>[2];
+    } = {},
   ): Promise<Array<{ businessId: string; revision: number }>> {
     await this.lockBrandCatalogsInTx(tx, [franchiseId]);
     const members = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM businesses WHERE franchise_id = ${franchiseId} ORDER BY id`;
+    if (members.length) {
+      // Every member head, in business-id order (§3.5 lock order).
+      await tx.$queryRaw`
+        SELECT h.id FROM menu_items h
+         WHERE h.business_id = ANY(${members.map((m) => m.id)}::text[])
+         ORDER BY h.business_id, h.created_at, h.id
+           FOR UPDATE`;
+    }
+    if (opts.newIds) {
+      const hit = await this.brandIdCollisionsInTx(
+        tx,
+        franchiseId,
+        opts.newIds,
+      );
+      if (hasCatalogIdCollisions(hit)) {
+        throw new ConflictException({
+          code: 'CATALOG_ID_COLLISION',
+          message:
+            'This id is already used by an item of one of your outlets. Use another id.',
+          details: hit,
+        });
+      }
+    }
     const out: Array<{ businessId: string; revision: number }> = [];
     for (const { id } of members) {
       out.push({
@@ -441,6 +483,10 @@ export class CatalogRepository {
    * follow it. The target must exist in that catalog. The policy checks
    * (band, locked fields) and the HTTP route are CAT-8's; this is the one
    * write path, so the revision can't be forgotten.
+   *
+   * A partial write keeps what it doesn't name: an absent field (undefined)
+   * leaves the stored override as it is (a price-only write never un-hides
+   * an item); `null` clears it back to the row's value.
    */
   async writeOverrideInTx(
     tx: Prisma.TransactionClient,
@@ -481,8 +527,14 @@ export class CatalogRepository {
             FROM ${table} t JOIN catalog_scope s ON s.id = t.catalog_id
            WHERE t.catalog_id = ${o.catalogId} AND t.id = ${o.targetId}
           ON CONFLICT (business_id, catalog_id, target_kind, target_id) DO UPDATE
-             SET price = EXCLUDED.price, is_available = EXCLUDED.is_available,
-                 hidden = EXCLUDED.hidden, sort_order = EXCLUDED.sort_order,
+             SET price = CASE WHEN ${o.price !== undefined} THEN EXCLUDED.price
+                              ELSE catalog_outlet_overrides.price END,
+                 is_available = CASE WHEN ${o.isAvailable !== undefined} THEN EXCLUDED.is_available
+                                     ELSE catalog_outlet_overrides.is_available END,
+                 hidden = CASE WHEN ${o.hidden !== undefined} THEN EXCLUDED.hidden
+                               ELSE catalog_outlet_overrides.hidden END,
+                 sort_order = CASE WHEN ${o.sortOrder !== undefined} THEN EXCLUDED.sort_order
+                                   ELSE catalog_outlet_overrides.sort_order END,
                  version = catalog_outlet_overrides.version + 1,
                  updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
       ),
@@ -494,9 +546,32 @@ export class CatalogRepository {
   }
 
   /**
+   * LOC-1: an outlet left the franchise (or it was deleted): its overrides
+   * of that franchise's brand catalog go with it, so a later rejoin starts
+   * from the brand's prices, never from a months-old outlet price.
+   */
+  async clearBrandOverridesInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    franchiseId: string,
+  ): Promise<number> {
+    return tx.$executeRaw`
+      DELETE FROM catalog_outlet_overrides o
+       USING catalogs c
+       WHERE o.business_id = ${businessId} AND o.catalog_id = c.id
+         AND c.franchise_id = ${franchiseId}`;
+  }
+
+  /**
    * CAT-8's guard for brand writes (the reverse of the outlet writer's
    * check): the wire ids a new brand row would take, which a member outlet's
    * own catalog already uses. Refuse the brand write when it isn't empty.
+   *
+   * Franchise-wide by design (no business scope): it answers only for the
+   * ids the caller supplies. Callers must take `franchiseId` from an HQ
+   * route already checked with `validateFranchiseAccess`, never from an
+   * outlet route or a body field. The same holds for
+   * `bumpFranchiseMembersInTx` and `lockBrandCatalogsInTx`.
    */
   async brandIdCollisionsInTx(
     tx: Prisma.TransactionClient,
@@ -725,7 +800,11 @@ export function menuDataOf(menu: MenuResponse): MenuData {
  * catalog already uses. Existing collisions (none can be created any more)
  * don't block edits; reads resolve them with the local row winning.
  */
-export function assertNoNewIdCollisions(diff: RowDiff, brand: RowSet): void {
+export function assertNoNewIdCollisions(
+  diff: RowDiff,
+  brand: RowSet,
+  before?: RowSet,
+): void {
   if (
     !brand.items.length &&
     !brand.categories.length &&
@@ -733,6 +812,24 @@ export function assertNoNewIdCollisions(diff: RowDiff, brand: RowSet): void {
     !brand.groups.length
   ) {
     return;
+  }
+  // A barcode / SKU a live brand item carries, newly put on an own item
+  // (the `b:` / `f:` catalog_codes scopes don't see each other).
+  const brandCodes = liveCodes(brand.items);
+  const had = new Map(
+    (before?.items ?? []).map((i) => [i.id, new Set(codesOf(i))]),
+  );
+  const changed = [
+    ...diff.items.insert,
+    ...diff.items.update.map((u) => u.row),
+  ].filter((i) => i.archivedAt === undefined);
+  for (const i of changed) {
+    const old = had.get(i.id);
+    if (codesOf(i).some((c) => brandCodes.has(c) && !old?.has(c))) {
+      throw new ConflictException(
+        'A barcode or SKU in this change is already used by an item of your brand menu',
+      );
+    }
   }
   const hit: CatalogIdCollisions = catalogIdCollisions(
     {

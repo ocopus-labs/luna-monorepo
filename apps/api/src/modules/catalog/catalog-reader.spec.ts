@@ -100,6 +100,29 @@ describe('CatalogReader (CAT-4)', () => {
     }
   });
 
+  it('narrowed reads load the own twins of selected brand rows (LOC-1: local wins whatever the basket)', async () => {
+    const d = db(fresh({ total: 0, order: [] }));
+    await readPricingMenu(d as never, BIZ, ['i-1']);
+    await readItemByCode(d as never, BIZ, 'barcode', '111');
+    await readItemsPage(d as never, BIZ, { limit: 10, offset: 0 });
+    for (const sql of d.statements) {
+      const t = sql.sql.replace(/\s+/g, ' ');
+      // Own items sharing an id or a live code with a selected brand item.
+      expect(t).toMatch(
+        /catalog_sel AS \( SELECT catalog_id, id FROM catalog_(selx|code|page) UNION/,
+      );
+      expect(t).toMatch(/t\.barcode = i\.barcode/);
+      // Own library groups sharing an id with a selected brand group.
+      expect(t).toMatch(
+        /catalog_gsel AS \( SELECT catalog_id, id FROM catalog_gsel0 UNION/,
+      );
+      // Own categories sharing an id with a selected brand item's category.
+      expect(t).toMatch(
+        /OR \(t\.catalog_id = \(SELECT "catalogId" FROM catalog_head\) AND t\.id IN/,
+      );
+    }
+  });
+
   it('assembles the menu from the rows (versions carried)', async () => {
     const menu = await readMenu(db(fresh()) as never, BIZ);
     expect(menu.revision).toBe(3);

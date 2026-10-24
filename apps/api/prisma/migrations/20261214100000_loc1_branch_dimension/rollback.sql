@@ -1,5 +1,5 @@
 -- LOC-1 rollback: the exact reverse of migration.sql in this folder.
--- Drops the three F2 columns (if F2 has merged since, do NOT run this: F2
+-- Drops catalogs.currency and the three F2 columns (if F2 has merged since, do NOT run this: F2
 -- owns them then) and makes the combo component FK immediate again. Deletes
 -- this migration's _prisma_migrations row so `migrate deploy` would apply it
 -- again. Restart the API (or RECONNECT PgBouncer) afterwards: `businesses`
@@ -12,6 +12,10 @@ SET LOCAL lock_timeout = '15s';
 ALTER TABLE "catalog_combo_components"
   ALTER CONSTRAINT "catalog_combo_components_catalog_id_component_item_id_fkey"
   NOT DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "catalogs"
+  DROP CONSTRAINT IF EXISTS "catalogs_brand_currency_check",
+  DROP COLUMN IF EXISTS "currency";
 
 ALTER TABLE "businesses"
   DROP CONSTRAINT IF EXISTS "businesses_hq_access_check",

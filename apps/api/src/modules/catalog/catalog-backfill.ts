@@ -592,7 +592,7 @@ async function effectiveMenuOf(
   const overrides = await loadOverrides(db, businessId);
   const [{ n }] = await db.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM catalogs c
-      JOIN businesses b ON b.franchise_id = c.franchise_id
+      JOIN businesses b ON b.franchise_id = c.franchise_id AND b.currency = c.currency
      WHERE b.id = ${businessId}`;
   if (n === 0 && overrides.length === 0) return null;
   const all = await loadCatalogRows(db, businessId, headInfo(head));

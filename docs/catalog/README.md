@@ -28,7 +28,10 @@ CAT-7a stops writing it.
   below). A single-outlet business has one catalog and no overrides, and its
   reads and price book are byte-identical to before LOC-1.
 - Membership is `businesses.franchise_id` (company and franchisee outlets
-  alike). LOC-1 also adds franchise-plan F2's `franchise_relation`
+  alike). A brand catalog's prices are in its `catalogs.currency` (required
+  on brand catalogs): it is in an outlet's scope only while the outlet's
+  currency is the same, so a brand price is never charged in another
+  currency; an outlet's currency change bumps its revision. LOC-1 also adds franchise-plan F2's `franchise_relation`
   (`company` | `franchisee`), `hq_access` (`console` | `manager`) and
   `franchise_joined_at` (NULL outside a franchise), with F2's names and
   backfill, so F2 skips them.
@@ -269,9 +272,15 @@ admin count) serves **own ∪ brand** with the business's overrides:
   `brandIdCollisionsInTx`. Any collision that exists anyway is resolved
   deterministically, **local wins** (`effectiveRowSet`): the colliding
   brand row is dropped, and so is every brand item that would resolve to
-  local rows on the wire (its category or an attached group was dropped, or
-  a combo part names a local id). Barcode/SKU lookups prefer the own item.
-  The report fragments keep one row per id the same way.
+  local rows on the wire (its category or an attached group was dropped, a
+  combo part names a local id, or it carries a live local barcode/SKU).
+  Narrowed reads (order and guest cart pricing, code lookups, a dish, a page)
+  also load the own **twins** of the brand rows they select (same item id,
+  combo part id, category id, library group id or live code), so they drop
+  exactly what the full menu drops, whatever else is in the basket. A
+  brand barcode/SKU newly put on an own item is a 409 (the `b:`/`f:`
+  `catalog_codes` scopes can't see each other). The report fragments keep
+  one row per id (id collisions only).
 - **Price book**: the writer reads the brand rows and the overrides in its
   one read statement (`loadWritableCatalog`, `catalog_brand_scope` = read
   scope minus write scope) and records the price book of the new revision
@@ -280,7 +289,9 @@ admin count) serves **own ∪ brand** with the business's overrides:
   copy, as before. The compat copy itself stays the own rows without
   overrides (what a pre-CAT-3 build reads; `CATALOG_READS=json` and stale
   rows therefore serve the own catalog only, without brand items or
-  overrides).
+  overrides, and under the kill switch the price book is that copy too, so
+  offline re-pricing matches. Flipping the switch at a franchise outlet
+  changes its prices).
 - **Writes** stay own-catalog only for outlets (brand writes are CAT-8, HQ
   only). A brand item at an outlet is a 404 to the outlet's edit routes.
 
@@ -302,8 +313,14 @@ the change-feed row and the price book of what `readMenu` now serves. It
 never heals stale rows, so a franchise leave can't be refused by
 `CATALOG_REPAIR_REQUIRED`. Callers emit `catalog:changed` (every scope)
 after commit. Lock order everywhere: brand catalog row, then outlet heads.
-Overrides keyed to a brand catalog stay stored when the outlet leaves
-(out of the read scope, so inert) and apply again if it rejoins.
+Leaving a franchise (or its deletion) deletes the outlet's overrides of
+that brand catalog in the same transaction, so a rejoin starts from brand
+prices. An override write is partial: a field it doesn't name keeps its
+stored value (`null` clears it), so a price-only write never un-hides an
+item. A brand write passes the ids it created as `newIds` to
+`bumpFranchiseMembersInTx`, which checks them against every member's own
+catalog only after locking every member head (an outlet write racing it has
+either committed or will see the brand row in its own read and refuse).
 
 **Parity**: `catalog:parity` compares a member's reads with an independent
 table-by-table load of its effective catalog; a business with no brand rows
@@ -472,7 +489,7 @@ copy (CAT-3 … CAT-7a); CAT-7b drops the JSON column.
 the API (or `RECONNECT` PgBouncer) after applying either script.
 
 LOC-1: `20261214100000_loc1_branch_dimension/rollback.sql` drops the three
-F2 columns and makes the combo FK immediate again (don't run it once F2 has
+F2 columns and `catalogs.currency` and makes the combo FK immediate again (don't run it once F2 has
 merged: F2 owns the columns then). Reverting the code alone is safe too: the
 columns are additive and unread by older builds.
 

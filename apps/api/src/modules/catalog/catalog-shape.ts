@@ -1330,6 +1330,16 @@ export const hasCatalogIdCollisions = (c: CatalogIdCollisions): boolean =>
 
 type RowLists = Record<Exclude<keyof RowSet, 'head'>, unknown[]>;
 
+/** An item's barcode / SKU as `b:<code>` / `s:<code>` keys. */
+export const codesOf = (i: Pick<ItemRow, 'barcode' | 'sku'>): string[] => [
+  ...(i.barcode ? [`b:${i.barcode}`] : []),
+  ...(i.sku ? [`s:${i.sku}`] : []),
+];
+
+/** The barcode / SKU keys of the live (not archived) items. */
+export const liveCodes = (items: readonly ItemRow[]): Set<string> =>
+  new Set(items.filter((i) => i.archivedAt === undefined).flatMap(codesOf));
+
 const rowListKeys = (r: RowSet) =>
   (Object.keys(r) as Array<keyof RowSet>).filter(
     (k): k is keyof RowLists => k !== 'head',
@@ -1365,9 +1375,10 @@ export function mergeRowSets(a: RowSet, b: RowSet): RowSet {
  * library option group or quick group whose id a local one uses is dropped,
  * and so is every brand item that would resolve to local rows on the wire:
  * its own id is a local item's, its category or an attached group was
- * dropped, or a combo component names a local item's id (pricing could
- * otherwise charge one catalog's item with another's options). Quick-group
- * entries naming a dropped item go too.
+ * dropped, a combo component names a local item's id, or (live) it carries
+ * a barcode or SKU a live local item carries (a scan would otherwise find
+ * two items at two prices). Quick-group entries naming a dropped item go
+ * too.
  *
  * Rows of one catalog only (every single-outlet business) come back as the
  * same object, so their reads are byte-identical to before LOC-1.
@@ -1391,7 +1402,10 @@ export function effectiveRowSet(
   const local = rowsWhere(rows, isLocal);
   const brand = rowsWhere(rows, (c) => !isLocal(c));
   const hit = catalogIdCollisions(local, brand);
-  if (!hasCatalogIdCollisions(hit)) return rows;
+  const localCodes = liveCodes(local.items);
+  const codeHit = (i: ItemRow) =>
+    i.archivedAt === undefined && codesOf(i).some((c) => localCodes.has(c));
+  if (!hasCatalogIdCollisions(hit) && !brand.items.some(codeHit)) return rows;
 
   const localItems = new Set(local.items.map((i) => i.id));
   const droppedCategories = new Set(hit.categories);
@@ -1408,6 +1422,7 @@ export function effectiveRowSet(
     const key = rowKey(i.catalogId, i.id);
     if (
       localItems.has(i.id) ||
+      codeHit(i) ||
       droppedCategories.has(i.categoryId) ||
       (attached.get(key) ?? []).some((a) => droppedGroups.has(a.groupId)) ||
       (components.get(key) ?? []).some((c) => localItems.has(c.componentItemId))

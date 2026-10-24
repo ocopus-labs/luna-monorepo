@@ -541,6 +541,9 @@ model Catalog {
   priceBandPct Decimal? @map("price_band_pct") @db.Decimal(5, 2)
   /// Brand catalogs only: item fields an outlet may not override.
   lockedFields String[] @default([]) @map("locked_fields")
+  /// LOC-1: brand catalogs only (CHECK in SQL): the currency its prices are
+  /// in. Outlets in another currency don't get the brand catalog.
+  currency     String?
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
