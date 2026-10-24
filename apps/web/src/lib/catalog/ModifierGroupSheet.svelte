@@ -66,10 +66,12 @@
     if (open) conflict = null;
   });
 
-  /** Their version: close the sheet and refresh the list behind it. */
+  /**
+   * Their version, in place: the group comes from the live groups query, so
+   * the refetch rebuilds this form from it (dropping this edit).
+   */
   async function reloadLatest() {
     conflict = null;
-    open = false;
     await invalidateCatalog(queryClient, catalog.businessId);
   }
 

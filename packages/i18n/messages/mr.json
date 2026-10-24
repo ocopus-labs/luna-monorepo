@@ -1853,6 +1853,7 @@
   "catalog_conflict_body": "तुमचे बदल अजून इथेच आहेत. त्यांची आवृत्ती पाहण्यासाठी रीलोड करा, किंवा तुमचे बदल त्यावर सेव्ह करा.",
   "catalog_conflict_keep": "माझे बदल ठेवा",
   "catalog_conflict_reload": "रीलोड करा",
+  "catalog_conflict_reload_close": "बंद करा आणि रीलोड करा",
   "catalog_conflict_title": "तुम्ही बदल करत असताना दुसऱ्या कोणीतरी हे सेव्ह केले",
   "catalog_copy_failed": "प्रत करण्यासाठी आयटम लोड करता आला नाही",
   "catalog_copy_of": "{name} ची प्रत",

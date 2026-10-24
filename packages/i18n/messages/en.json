@@ -1853,6 +1853,7 @@
   "catalog_conflict_body": "Your changes are still here. Reload to see their version, or save yours over it.",
   "catalog_conflict_keep": "Keep my edit",
   "catalog_conflict_reload": "Reload",
+  "catalog_conflict_reload_close": "Close and reload",
   "catalog_conflict_title": "Someone else saved this while you were editing",
   "catalog_copy_failed": "Couldn't load the item to copy",
   "catalog_copy_of": "Copy of {name}",

@@ -72,7 +72,7 @@ export default tseslint.config(
         },
         {
           selector:
-            'MemberExpression[object.property.name=/^(prisma|tx|db|client)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]',
+            'MemberExpression[object.property.name=/^(prisma|tx|db|client|trx)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]',
           message:
             'Catalog rows keyed by catalog_id are not tenant-scoped: access them only through src/modules/catalog (CatalogRepository / CatalogScope).',
         },

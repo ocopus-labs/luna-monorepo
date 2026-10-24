@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CatalogRepository, NO_CATALOG_CHANGE } from './catalog.repository';
 import { isCatalogWriteScoped } from './catalog-scope';
@@ -121,10 +121,14 @@ function setup(
       const q = sqlOf(args);
       statements.push(q);
       // A versioned UPDATE … FROM (VALUES …) reports one row per tuple.
-      const tuples = (q.sql.match(/::int\)/g) ?? []).length;
-      return Promise.resolve(
-        q.sql.startsWith('WITH') && q.sql.includes('UPDATE') ? tuples : 1,
-      );
+      if (/^WITH[\s\S]*UPDATE "catalog_/.test(q.sql)) {
+        return Promise.resolve((q.sql.match(/::int\)/g) ?? []).length);
+      }
+      // A (guarded) INSERT reports one row per VALUES tuple.
+      if (q.sql.includes('INSERT INTO "catalog_')) {
+        return Promise.resolve((q.sql.match(/\),\s*\(/g) ?? []).length + 1);
+      }
+      return Promise.resolve(1);
     }),
   };
   const prisma = {
@@ -299,5 +303,76 @@ describe('CatalogRepository.write (CAT-3)', () => {
       price: 111,
       version: 4,
     });
+  });
+});
+
+describe('CatalogRepository.write: money is stored exactly or refused (CAT-3)', () => {
+  const setPrice =
+    (price: number) => (m: { items: { id: string; price: number }[] }) => {
+      m.items[0].price = price;
+    };
+
+  it.each([
+    [0.1 + 0.2, 0.3],
+    [1.15 * 3, 3.45],
+  ])('float noise %p is stored as %p, never as 0', async (noisy, exact) => {
+    const { repo, statements } = setup();
+    const out = await repo.write(BIZ, setPrice(noisy));
+    expect(out.menu.items[0].price).toBe(exact);
+    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    const pricing = JSON.parse(book.values[2] as string) as {
+      items: { id: string; price: number }[];
+    };
+    expect(pricing.items.find((i) => i.id === 'i1').price).toBe(exact);
+  });
+
+  it.each([1.23456, 1e11, -0.00001])(
+    'an unstorable price %p is a 400 and writes nothing',
+    async (price) => {
+      const { repo, tx } = setup();
+      const err = await repo
+        .write(BIZ, setPrice(price))
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an option price with float noise is stored exactly', async () => {
+    const { repo } = setup();
+    const out = await repo.write(BIZ, (m) => {
+      (m.items[0] as { modifiers?: unknown }).modifiers = {
+        addOns: [{ id: 'o-x', name: 'Cheese', price: 0.1 + 0.2, sortOrder: 1 }],
+      };
+    });
+    expect(out.menu.items[0].modifiers?.addOns?.[0].price).toBe(0.3);
+  });
+
+  it('a duplicate barcode introduced by an edit is a 409, nobody loses theirs', async () => {
+    const base = blob();
+    (base.items[0] as { barcode?: string }).barcode = '890001';
+    const { repo, tx } = setup({ rows: rowsOf(base) });
+    const err = await repo
+      .write(BIZ, (m) => {
+        (m.items[1] as { barcode?: string }).barcode = '890001';
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('refuses to heal a menu whose JSON the rows would price differently (parity only)', async () => {
+    const json = blob();
+    json.items[0].price = 1.23456; // not representable in numeric(14,4)
+    const { repo, tx } = setup({ rowsRevision: 6, json });
+    const err = await repo
+      .write(BIZ, (m) => {
+        m.items[1].name = 'X';
+      })
+      .catch((e: unknown) => e);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_REPAIR_REQUIRED',
+    });
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 });

@@ -364,23 +364,47 @@ function bind<T>(c: Col<T>, row: T): Prisma.Sql {
   return Prisma.sql`${v}::${Prisma.raw(c.cast)}`;
 }
 
+/** A guarded insert: rows land only if `catalogId` is in the write scope. */
+interface InsertGuard {
+  businessId: string;
+  catalogId: string;
+  /** Every row must be written (false for `ON CONFLICT DO NOTHING`). */
+  exact: boolean;
+}
+
 async function insertRows<T>(
   db: RawDb,
   table: string,
   cols: Col<T>[],
   rows: readonly T[],
   suffix: Prisma.Sql = Prisma.empty,
+  guard?: InsertGuard,
 ): Promise<void> {
   if (!rows.length) return;
   const names = Prisma.raw(cols.map((c) => `"${c.name}"`).join(', '));
   const per = Math.max(1, Math.floor(MAX_PARAMS / cols.length));
   for (let i = 0; i < rows.length; i += per) {
-    const values = rows
-      .slice(i, i + per)
-      .map(
-        (row) => Prisma.sql`(${Prisma.join(cols.map((c) => bind(c, row)))})`,
-      );
-    await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}${suffix}`;
+    const chunk = rows.slice(i, i + per);
+    const values = chunk.map(
+      (row) => Prisma.sql`(${Prisma.join(cols.map((c) => bind(c, row)))})`,
+    );
+    if (!guard) {
+      await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}${suffix}`;
+      continue;
+    }
+    // CAT-3: the rows land only when `catalogId` is the business's own
+    // catalog (the local-only write scope), in the same statement.
+    const n = await db.$executeRaw(
+      withCatalogWriteScope(
+        guard.businessId,
+        Prisma.sql`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names})
+          SELECT * FROM (VALUES ${Prisma.join(values)}) AS v(${names})
+           WHERE EXISTS (SELECT 1 FROM catalog_write_scope s WHERE s.id = ${guard.catalogId})${suffix}`,
+      ),
+    );
+    if (n === 0 || (guard.exact && n !== chunk.length)) {
+      throw new Error('catalog is not the business own catalog');
+    }
   }
 }
 
@@ -820,6 +844,7 @@ async function upsertRows(
   db: RawDb,
   spec: TableSpec<unknown>,
   rows: readonly unknown[],
+  guard: Omit<InsertGuard, 'exact'>,
 ): Promise<void> {
   const rest = spec.cols.filter((c) => !spec.key.includes(c.name));
   const pk = Prisma.raw(spec.key.map((k) => `"${k}"`).join(', '));
@@ -828,7 +853,10 @@ async function upsertRows(
         rest.map((c) => `"${c.name}" = EXCLUDED."${c.name}"`).join(', '),
       )}`
     : Prisma.sql` ON CONFLICT (${pk}) DO NOTHING`;
-  await insertRows(db, spec.table, spec.cols, rows, suffix);
+  await insertRows(db, spec.table, spec.cols, rows, suffix, {
+    ...guard,
+    exact: rest.length > 0,
+  });
 }
 
 /**
@@ -871,8 +899,12 @@ export async function applyRowDiff(
       update: VersionedUpdate<unknown>[];
     };
     await updateVersioned(db, businessId, catalogId, spec, d.update);
-    await insertRows(db, spec.table, spec.cols, d.insert);
-    await upsertRows(db, spec, d.upsert);
+    const guard = { businessId, catalogId };
+    await insertRows(db, spec.table, spec.cols, d.insert, Prisma.empty, {
+      ...guard,
+      exact: true,
+    });
+    await upsertRows(db, spec, d.upsert, guard);
   }
 }
 

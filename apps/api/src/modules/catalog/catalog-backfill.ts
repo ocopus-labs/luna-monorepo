@@ -414,18 +414,19 @@ export async function runPurge(
     async (tx) => {
       // Lock every targeted head first: no catalog write can land between
       // the check and the delete.
-      const heads = await tx.$queryRaw<{ businessId: string }[]>`
-        SELECT DISTINCT business_id AS "businessId" FROM (
-          SELECT business_id FROM menu_items
-           WHERE ${scope('business_id')} AND catalog_id IS NOT NULL
-           ORDER BY business_id, id
-           FOR UPDATE
-        ) h`;
+      // Every business that owns a catalog here is checked (its heads
+      // locked), whatever its head row names.
+      const owners = await tx.$queryRaw<{ businessId: string }[]>`
+        SELECT business_id AS "businessId" FROM catalogs
+         WHERE business_id IS NOT NULL AND ${scope('business_id')}
+         ORDER BY business_id`;
       const unsafe: string[] = [];
-      for (const { businessId } of heads) {
+      for (const { businessId } of owners) {
+        await tx.$queryRaw`
+          SELECT id FROM menu_items WHERE business_id = ${businessId}
+           ORDER BY id FOR UPDATE`;
         const p = await parityOne(tx, businessId);
-        if (p.missing) continue;
-        if (!p.ok || p.stale) unsafe.push(businessId);
+        if (p.missing || !p.ok || p.stale) unsafe.push(businessId);
       }
       if (unsafe.length) {
         throw new PurgeRefusedError(
@@ -514,11 +515,14 @@ export async function parityOne(
   // The compat JSON is the business's own catalog (CAT-3 writes only the
   // own catalog; brand rows join the effective menu in LOC-1), so compare
   // against the own rows, never a franchise brand catalog's.
+  const [own] = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM catalogs WHERE business_id = ${businessId}`;
+  const ownId = own?.id ?? '';
   const rows = await loadCatalogRows(db, businessId, headInfo(head), {
-    onlyCatalogId: head.catalogId,
+    onlyCatalogId: ownId,
   });
   const overrides = (await loadOverrides(db, businessId)).filter(
-    (o) => o.catalogId === head.catalogId,
+    (o) => o.catalogId === ownId,
   );
   const actual = assembleMenu(rows, overrides);
   const parity = menuParity(head.categories, headInfo(head), rows, overrides);

@@ -1,10 +1,17 @@
 import { randomUUID } from 'crypto';
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { recordChange, recordMenuRevision } from 'src/lib/sync';
+import { priceBookOf } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
 import { planBusiness } from './catalog-backfill';
+import { canonicalMenu, diffValues } from './catalog-normalise';
 import {
   applyRowDiff,
   CatalogRowVersionError,
@@ -183,7 +190,7 @@ export class CatalogRepository {
     const result = mutate(draft);
 
     if (result === NO_CATALOG_CHANGE) {
-      if (healed) await this.markRowsCurrent(tx, head, catalogId);
+      if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
       return {
         result: undefined as unknown as T,
         written: false,
@@ -194,6 +201,9 @@ export class CatalogRepository {
       };
     }
 
+    // Float noise from a client's arithmetic (3.4499999999999997) is the
+    // 4-decimal value it stands for; anything still unstorable is refused.
+    canonicaliseMoney(draft);
     const ex = explodeMenu(draft, {
       businessId,
       catalogId,
@@ -205,14 +215,25 @@ export class CatalogRepository {
       // reconciles them); this is a bug, never user input.
       throw new Error('catalog write produced a blocked row set');
     }
+    // The rows are the truth now: a value they can't hold (a price beyond
+    // numeric(14,4), a duplicate code) is refused, never dropped or stored
+    // as 0. The menu read from rows has none, so it came from this edit.
     if (ex.leftovers.length) {
-      this.logger.warn(
-        `catalog write for ${businessId} dropped ${ex.leftovers.length} unstorable value(s)`,
+      if (ex.leftovers.every((l) => l.reason === 'G4-duplicate-code')) {
+        throw new ConflictException(
+          'A barcode or SKU in this change is already used by another item',
+        );
+      }
+      throw new BadRequestException(
+        `These values can't be stored: ${ex.leftovers
+          .map((l) => l.path)
+          .slice(0, 5)
+          .join(', ')}`,
       );
     }
     const plan = planRowWrite(before, ex.rows, now);
     if (plan.changes === 0) {
-      if (healed) await this.markRowsCurrent(tx, head, catalogId);
+      if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
       return {
         result,
         written: false,
@@ -229,6 +250,21 @@ export class CatalogRepository {
     plan.rows.head = { ...info, revision };
     const menu = assembleMenu(plan.rows);
     const compat = menuDataOf(menu);
+    // Backstop (money path): what the rows will charge is what the edit
+    // said. Never expected to fire; a mismatch rolls the write back.
+    const drift = diffValues(
+      canonicalMenu(priceBookOf(draft)),
+      canonicalMenu(priceBookOf(compat)),
+    );
+    if (drift.length) {
+      this.logger.error(
+        `catalog write for ${businessId} would change prices: ${drift
+          .slice(0, 3)
+          .map((d) => d.path)
+          .join(', ')}`,
+      );
+      throw new Error('catalog write would change prices');
+    }
     await tx.$executeRaw`
       UPDATE menu_items
          SET categories = ${JSON.stringify(compat)}::jsonb,
@@ -314,7 +350,7 @@ export class CatalogRepository {
       SELECT h.categories,
              (SELECT array_agg(u.id) FROM business_users u WHERE u.business_id = ${businessId}) AS staff,
              (SELECT array_agg(r.id) FROM resources r WHERE r.business_id = ${businessId}) AS resources
-        FROM menu_items h WHERE h.id = ${head.id}`;
+        FROM menu_items h WHERE h.id = ${head.id} AND h.business_id = ${businessId}`;
     const { ex, blockedBy } = planBusiness(row?.categories, {
       businessId,
       catalogId,
@@ -343,10 +379,15 @@ export class CatalogRepository {
     return plan;
   }
 
-  private async markRowsCurrent(tx: RawDb, head: HeadLock, catalogId: string) {
+  private async markRowsCurrent(
+    tx: RawDb,
+    businessId: string,
+    head: HeadLock,
+    catalogId: string,
+  ) {
     await tx.$executeRaw`
       UPDATE menu_items SET rows_revision = revision, catalog_id = ${catalogId}
-       WHERE id = ${head.id}`;
+       WHERE id = ${head.id} AND business_id = ${businessId}`;
   }
 }
 
@@ -380,6 +421,44 @@ export function checkExpectedVersions(
       });
     }
   }
+}
+
+const MONEY_KEYS = [
+  'price',
+  'mrp',
+  'foodCost',
+  'customTaxRate',
+  'commissionValue',
+] as const;
+
+/** `v` as the 4-decimal number it stands for, when it is only float noise away. */
+function noiseless(v: unknown): unknown {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return v;
+  const r = Number(v.toFixed(4));
+  return Math.abs(v - r) <= 1e-9 * Math.max(1, Math.abs(v)) ? r : v;
+}
+
+/**
+ * Money fields of a menu draft with float noise removed
+ * (`0.1 + 0.2` → 0.3), in place. A value further from 4 decimals than noise
+ * is left alone, so explode refuses it (never stored as 0).
+ */
+export function canonicaliseMoney(menu: MenuData): void {
+  const fix = (o: Record<string, unknown>) => {
+    for (const k of MONEY_KEYS) if (k in o) o[k] = noiseless(o[k]);
+  };
+  const options = (list: unknown) => {
+    if (Array.isArray(list)) {
+      for (const o of list) if (o && typeof o === 'object') fix(o as never);
+    }
+  };
+  for (const item of menu.items ?? []) {
+    fix(item as unknown as Record<string, unknown>);
+    const m = item.modifiers as Record<string, unknown> | undefined;
+    if (m)
+      for (const slot of ['sizes', 'spiceLevels', 'addOns']) options(m[slot]);
+  }
+  for (const g of menu.modifierGroups ?? []) options(g.options);
 }
 
 /** The JSON sections of a menu response (the compat copy's shape). */

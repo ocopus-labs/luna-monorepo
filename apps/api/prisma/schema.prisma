@@ -498,7 +498,7 @@ model MenuItem {
   /// until the CAT-2 backfill creates the business's catalog.
   catalogId     String?   @map("catalog_id")
   /// CAT-1 (§3.5): the `revision` the catalog rows reflect. A row writer that
-  /// finds `rowsRevision < revision - 1` re-explodes the JSON first (a legacy
+  /// finds `rowsRevision < revision` (before its own bump) re-explodes the JSON first (a legacy
   /// JSON-only writer ran). NULL = rows never written.
   rowsRevision  Int?      @map("rows_revision")
   createdAt     DateTime  @default(now()) @map("created_at")

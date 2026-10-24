@@ -492,6 +492,35 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await expect(
       prisma.$transaction((tx) => applyRowDiff(tx, bizA, brandCatalog, diff)),
     ).rejects.toThrow();
+    // … and inserts / upserts naming it land nowhere (guarded in SQL).
+    const insert = emptyRowDiff();
+    insert.items.insert.push({
+      catalogId: brandCatalog,
+      id: `smuggled-${run}`,
+      categoryId: 'brand-cat',
+      name: 'Smuggled',
+      price: '1',
+      isCombo: false,
+      sortOrder: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await expect(
+      prisma.$transaction((tx) => applyRowDiff(tx, bizA, brandCatalog, insert)),
+    ).rejects.toThrow(/own catalog/);
+    const upsert = emptyRowDiff();
+    upsert.food.upsert.push({
+      catalogId: brandCatalog,
+      itemId: 'brand-item',
+      isVegetarian: true,
+    });
+    await expect(
+      prisma.$transaction((tx) => applyRowDiff(tx, bizA, brandCatalog, upsert)),
+    ).rejects.toThrow(/own catalog/);
+    const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT (SELECT count(*) FROM catalog_items WHERE catalog_id = ${brandCatalog})::int
+           + (SELECT count(*) FROM catalog_item_food WHERE catalog_id = ${brandCatalog})::int AS n`;
+    expect(n).toBe(1);
     const [brand] = await prisma.$queryRaw<{ name: string; price: string }[]>`
       SELECT name, price::text FROM catalog_items
        WHERE catalog_id = ${brandCatalog} AND id = 'brand-item'`;

@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { menuForRole } from '@ocopus/domain';
 import { z } from 'zod';
+import { CATALOG_MAX_PRICE } from 'src/modules/menu';
 import { McpContext } from '../interfaces';
 import {
   paginatedTableResult,
@@ -8,6 +9,21 @@ import {
   tableResult,
   type ColumnOptions,
 } from './envelope';
+
+/**
+ * A catalog price, as the REST DTOs take it: ≥ 0, ≤ CATALOG_MAX_PRICE, at
+ * most two decimals (CAT-3: the rows store exact decimals, so a value they
+ * can't hold is refused instead of guessed at).
+ */
+const catalogPrice = () =>
+  z
+    .number()
+    .min(0)
+    .max(CATALOG_MAX_PRICE)
+    .refine(
+      (v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6,
+      'at most two decimal places',
+    );
 
 const MENU_ITEM_COLUMNS: ColumnOptions = {
   prefer: ['name', 'category', 'price', 'isAvailable', 'preparationTime'],
@@ -123,7 +139,7 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
       'Update the price of a menu item',
       {
         itemId: z.string().describe('The menu item ID'),
-        price: z.number().min(0).describe('New price'),
+        price: catalogPrice().describe('New price'),
       },
       async ({ itemId, price }) => {
         const result = await ctx.menuService.updateItem(
@@ -147,7 +163,7 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
       {
         itemId: z.string().describe('The menu item ID'),
         name: z.string().optional().describe('New item name'),
-        price: z.number().min(0).optional().describe('New price'),
+        price: catalogPrice().optional().describe('New price'),
         description: z.string().optional().describe('New description'),
         image: z.string().url().optional().describe('New image URL'),
         isAvailable: z
@@ -191,7 +207,7 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
       'Create a new menu item in a category',
       {
         name: z.string().describe('Item name'),
-        price: z.number().min(0).describe('Item price'),
+        price: catalogPrice().describe('Item price'),
         categoryId: z.string().describe('Category ID to add the item to'),
         description: z.string().optional().describe('Item description'),
         image: z.string().url().optional().describe('Image URL for the item'),

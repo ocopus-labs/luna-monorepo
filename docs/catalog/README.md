@@ -125,6 +125,16 @@ seed, default categories, POS layout). One transaction per write
 6. `change_log` and the price book of the new revision (from the assembled
    menu).
 
+**Money is stored exactly or refused.** Float noise from a client's
+arithmetic (`0.1 + 0.2`) is canonicalised to the 4-decimal value it stands
+for; a value the rows can't hold (more than 4 decimals, beyond
+numeric(14,4)) is a 400 and a duplicate barcode/SKU a 409, never dropped or
+stored as 0. Before the head update, `priceBookOf(edited menu)` must equal
+`priceBookOf(compat copy)` (a backstop; a mismatch rolls the write back).
+Every row statement is bound to the write scope: updates and deletes join
+it, inserts and upserts are `INSERT … SELECT … WHERE EXISTS (catalog_write_scope)`
+and fail when the catalog isn't the business's own.
+
 An item edit is 8 statements (BEGIN, lock, read, UPDATE item, head, change
 log, price book, COMMIT). `catalog:changed` goes out after commit, image
 uploads happen before. Two concurrent edits of different rows both survive
