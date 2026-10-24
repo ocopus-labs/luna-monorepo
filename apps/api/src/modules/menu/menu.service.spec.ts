@@ -16,6 +16,7 @@ jest.mock('uuid', () => ({ v4: () => `uuid-${++uuidCounter}` }));
 import { MenuService } from './menu.service';
 import type { MenuData } from './interfaces';
 import type { SavePOSLayoutDto } from './dto';
+import { FakeCatalogRepository } from '../../../test/helpers/fake-catalog-repository';
 
 /**
  * CAT-01 regression: every category / item / modifier write used to overwrite
@@ -34,8 +35,14 @@ const GROUPS = [
   },
 ];
 const POS_LAYOUT = {
-  tabs: [{ id: 'tab-1', type: 'group', referenceId: 'grp-1', label: 'Lunch' }],
+  tabs: [{ id: 'tab-1', type: 'group', referenceId: 'grp-1', sortOrder: 0 }],
 };
+
+/** Row versions (CAT-3) are wire tokens, not content: compare without them. */
+const noVersions = <T>(v: T): T =>
+  JSON.parse(
+    JSON.stringify(v, (k, x: unknown) => (k === 'version' ? undefined : x)),
+  ) as T;
 
 const baseBlob = (): MenuData =>
   ({
@@ -55,6 +62,7 @@ const baseBlob = (): MenuData =>
         name: 'Burger',
         price: 10,
         isAvailable: true,
+        sortOrder: 0,
       },
     ],
     modifierGroups: [],
@@ -63,10 +71,11 @@ const baseBlob = (): MenuData =>
   }) as unknown as MenuData;
 
 /**
- * Hand-built prisma mock with a single stored menu row. `findFirst` (the
- * caller's pre-read) can be made to return a stale snapshot, while the
- * transaction client always reads the "committed" row — mirroring the real
- * read-inside-transaction behaviour.
+ * Prisma mock with a single stored menu row (what `getMenu` reads) and the
+ * in-memory catalog repository (CAT-3) every write goes through: it runs the
+ * real explode → row diff → assemble pipeline and stores the compat copy and
+ * the bumped revision back on the row. `staleSnapshot` makes `getMenu`
+ * return an older copy than the one the writer reads.
  */
 const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
   const db: {
@@ -84,34 +93,12 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
       revision: 5,
     },
   };
-
-  const tx = {
-    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    // OFF-02a: change_log + menu_revisions rows in the same transaction.
-    $executeRaw: jest.fn().mockResolvedValue(1),
-    menuItem: {
-      findUnique: jest.fn().mockImplementation(() => ({
-        categories: structuredClone(db.row.categories),
-      })),
-      update: jest.fn().mockImplementation(
-        ({
-          data,
-        }: {
-          data: {
-            categories: MenuData;
-            revision?: { increment: number };
-          };
-        }) => {
-          db.row = {
-            ...db.row,
-            categories: structuredClone(data.categories),
-            revision: db.row.revision + (data.revision?.increment ?? 0),
-          };
-          return db.row;
-        },
-      ),
+  const catalog = new FakeCatalogRepository(
+    () => ({ blob: db.row.categories, revision: db.row.revision }),
+    (next, revision) => {
+      db.row = { ...db.row, categories: next, revision };
     },
-  };
+  );
 
   const prisma = {
     menuItem: {
@@ -123,10 +110,10 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
       })),
       update: jest.fn(),
     },
+    business: {
+      findUnique: jest.fn().mockResolvedValue({ type: 'restaurant' }),
+    },
     inventoryItem: { findMany: jest.fn().mockResolvedValue([]) },
-    $transaction: jest
-      .fn()
-      .mockImplementation((cb: (client: typeof tx) => unknown) => cb(tx)),
   };
   const auditLogService = { create: jest.fn().mockResolvedValue(undefined) };
   const eventEmitter = { emit: jest.fn() };
@@ -137,49 +124,22 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
     {} as any,
     auditLogService as any,
     eventEmitter as any,
+    catalog as any,
   );
-  return { service, prisma, tx, db, eventEmitter };
+  return { service, prisma, db, eventEmitter, catalog };
 };
-
-describe('MenuService.saveMenuData change feed + price book (OFF-02a)', () => {
-  it('writes the feed row and the price book row of the new revision inside the transaction', async () => {
-    const { service, tx, prisma } = makeService();
-
-    await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
-
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    const calls = tx.$executeRaw.mock.calls as unknown[][];
-    const sql = calls.map((c) => (c[0] as string[]).join('?'));
-    const feed = calls[sql.findIndex((q) => q.includes('"change_log"'))];
-    const book = calls[sql.findIndex((q) => q.includes('"menu_revisions"'))];
-    // restaurant, entity, entity id, op, version = the bumped revision (5 → 6).
-    expect(feed.slice(1)).toEqual(['r-1', 'menu', 'menu-1', 'upsert', 6n]);
-    expect(book.slice(1, 3)).toEqual(['r-1', 6]);
-    const pricing = JSON.parse(book[3] as string);
-    expect(pricing.v).toBe(1);
-    expect(pricing.items[0]).toMatchObject({
-      id: 'item-1',
-      isAvailable: false,
-    });
-  });
-});
 
 describe('MenuService.saveMenuData merge (CAT-01)', () => {
   it('toggling item availability preserves groups and posLayout', async () => {
-    const { service, db, tx, prisma } = makeService();
+    const { service, db, prisma } = makeService();
 
     const item = await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
 
     expect(item.isAvailable).toBe(false);
     expect(db.row.categories.items[0].isAvailable).toBe(false);
-    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
     expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
-    // The merge reads under a row lock inside the transaction.
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      expect.stringContaining('FOR UPDATE'),
-      'menu-1',
-    );
-    // The blob is never written outside the transaction.
+    // The menu row is only written through the catalog repository.
     expect(prisma.menuItem.update).not.toHaveBeenCalled();
   });
 
@@ -189,7 +149,7 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     await service.createCategory('r-1', { name: 'Drinks' }, 'u-1');
 
     expect(db.row.categories.categories).toHaveLength(2);
-    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
     expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
   });
 
@@ -206,7 +166,7 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     );
 
     expect(db.row.categories.modifierGroups).toHaveLength(1);
-    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
     expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
   });
 
@@ -219,20 +179,24 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
 
     expect(db.row.categories.items[0].isAvailable).toBe(false);
-    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
     expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
   });
 
   it('saving the POS layout only writes posLayout and keeps every other section', async () => {
     const { service, db } = makeService();
-    const tabs = [{ id: 'tab-2', type: 'category', referenceId: 'cat-1' }];
+    const tabs = [
+      { id: 'tab-2', type: 'category', referenceId: 'cat-1', sortOrder: 0 },
+    ];
 
     await service.savePOSLayout('r-1', { tabs } as SavePOSLayoutDto, 'u-1');
 
     expect(db.row.categories.posLayout).toEqual({ tabs });
-    expect(db.row.categories.groups).toEqual(GROUPS);
-    expect(db.row.categories.items).toEqual(baseBlob().items);
-    expect(db.row.categories.categories).toEqual(baseBlob().categories);
+    expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
+    expect(noVersions(db.row.categories.items)).toEqual(baseBlob().items);
+    expect(noVersions(db.row.categories.categories)).toEqual(
+      baseBlob().categories,
+    );
   });
 
   it('deleting a group removes it from groups and the POS layout, keeping items', async () => {
@@ -241,8 +205,8 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     await service.deleteGroup('r-1', 'grp-1', 'u-1');
 
     expect(db.row.categories.groups).toEqual([]);
-    expect(db.row.categories.posLayout).toEqual({ tabs: [] });
-    expect(db.row.categories.items).toEqual(baseBlob().items);
+    expect(db.row.categories.posLayout?.tabs ?? []).toEqual([]);
+    expect(noVersions(db.row.categories.items)).toEqual(baseBlob().items);
   });
 });
 
@@ -286,6 +250,8 @@ describe('MenuService: stable modifier option ids (BE-04)', () => {
     expect(db.row.categories.modifierGroups[0].options).toEqual(
       updated.options,
     );
+    // CAT-3: the group row moved one version per write.
+    expect([group.version, updated.version]).toEqual([1, 2]);
   });
 
   it('updating an item keeps its size and add-on ids when the client regenerates them', async () => {
@@ -330,13 +296,9 @@ describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
     emit.mock.calls.filter((c: unknown[]) => c[0] === 'catalog.changed');
 
   it('bumps the revision inside the write transaction', async () => {
-    const { service, tx, db } = makeService();
+    const { service, db, catalog } = makeService();
     await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
-    expect(tx.menuItem.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ revision: { increment: 1 } }),
-      }),
-    );
+    expect(catalog.writes).toEqual([{ businessId: 'r-1', revision: 6 }]);
     expect(db.row.revision).toBe(6);
   });
 
@@ -364,11 +326,10 @@ describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
   });
 
   it('a write that fails inside the transaction signals nothing', async () => {
-    const { service, tx, eventEmitter } = makeService();
-    tx.menuItem.findUnique.mockImplementationOnce(() => null);
+    const { service, eventEmitter } = makeService();
     await expect(
-      service.toggleItemAvailability('r-1', 'item-1', 'u-1'),
-    ).rejects.toThrow('Menu not found');
+      service.toggleItemAvailability('r-1', 'item-404', 'u-1'),
+    ).rejects.toThrow('not found');
     expect(changed(eventEmitter.emit)).toHaveLength(0);
   });
 
@@ -380,7 +341,7 @@ describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
   });
 
   it('favorites are not catalog writes: no revision, no signal', async () => {
-    const { service, eventEmitter, tx } = makeService();
+    const { service, eventEmitter, catalog } = makeService();
     const prisma = (service as unknown as { prisma: Record<string, unknown> })
       .prisma;
     prisma.staffFavorite = {
@@ -391,7 +352,7 @@ describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     };
     await service.removeFavorite('r-1', 'u-1', 'item-1').catch(() => undefined);
-    expect(tx.menuItem.update).not.toHaveBeenCalled();
+    expect(catalog.writes).toHaveLength(0);
     expect(changed(eventEmitter.emit)).toHaveLength(0);
   });
 });

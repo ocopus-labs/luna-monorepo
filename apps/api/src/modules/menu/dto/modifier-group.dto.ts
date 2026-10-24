@@ -161,4 +161,14 @@ export class UpdateModifierGroupDto {
   @Type(() => MenuNameTranslationsDto)
   @IsOptional()
   translations?: MenuNameTranslationsDto | null;
+
+  /**
+   * CAT-3: the `version` the editor loaded. A newer stored version is a 409
+   * `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+   * wins for this row (older clients).
+   */
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  expectedVersion?: number;
 }

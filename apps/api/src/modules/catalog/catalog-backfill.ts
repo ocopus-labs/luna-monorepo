@@ -7,6 +7,7 @@ import {
   diffValues,
   menuDiff,
   stableStringify,
+  withCanonicalRemovals,
   type ValueDiff,
 } from './catalog-normalise';
 import {
@@ -168,11 +169,14 @@ export interface MenuParity {
  * and option, and per-item tax. Pure.
  */
 export function menuParity(
-  menuData: unknown,
+  rawMenuData: unknown,
   head: CatalogHeadInfo,
   rows: RowSet,
   overrides: readonly OverrideRow[] = [],
 ): MenuParity {
+  // Legacy object removals are served as their names from rows (a visible
+  // fix, not a regression): compare against that.
+  const menuData = withCanonicalRemovals(rawMenuData);
   const expected = menuResponseOf(menuData, head);
   const actual = assembleMenu(rows, overrides);
   const menuDiffs = menuDiff(expected, actual);
@@ -462,8 +466,15 @@ export async function parityOne(
       orderDrift: { items: false, categories: false },
     };
   }
-  const rows = await loadCatalogRows(db, businessId, headInfo(head));
-  const overrides = await loadOverrides(db, businessId);
+  // The compat JSON is the business's own catalog (CAT-3 writes only the
+  // own catalog; brand rows join the effective menu in LOC-1), so compare
+  // against the own rows, never a franchise brand catalog's.
+  const rows = await loadCatalogRows(db, businessId, headInfo(head), {
+    onlyCatalogId: head.catalogId,
+  });
+  const overrides = (await loadOverrides(db, businessId)).filter(
+    (o) => o.catalogId === head.catalogId,
+  );
   const actual = assembleMenu(rows, overrides);
   const parity = menuParity(head.categories, headInfo(head), rows, overrides);
   const raw = (head.categories ?? {}) as Record<string, unknown>;

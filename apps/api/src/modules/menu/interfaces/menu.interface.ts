@@ -127,6 +127,12 @@ export interface MenuItem {
 
   createdAt: string;
   updatedAt: string;
+  /**
+   * CAT-3: the row's optimistic-concurrency version. Send it back as
+   * `expectedVersion` on an edit; a stale one is a 409
+   * `CATALOG_VERSION_CONFLICT`. Absent on menus not yet written as rows.
+   */
+  version?: number;
 }
 
 export interface MenuCategory {
@@ -141,6 +147,12 @@ export interface MenuCategory {
   requiresKitchen?: boolean;
   createdAt: string;
   updatedAt: string;
+  /**
+   * CAT-3: the row's optimistic-concurrency version. Send it back as
+   * `expectedVersion` on an edit; a stale one is a 409
+   * `CATALOG_VERSION_CONFLICT`. Absent on menus not yet written as rows.
+   */
+  version?: number;
 }
 
 export interface ModifierGroupOption {
@@ -171,6 +183,12 @@ export interface ModifierGroup {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * CAT-3: the row's optimistic-concurrency version. Send it back as
+   * `expectedVersion` on an edit; a stale one is a 409
+   * `CATALOG_VERSION_CONFLICT`. Absent on menus not yet written as rows.
+   */
+  version?: number;
 }
 
 export interface MenuGroup {
@@ -184,6 +202,12 @@ export interface MenuGroup {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /**
+   * CAT-3: the row's optimistic-concurrency version. Send it back as
+   * `expectedVersion` on an edit; a stale one is a 409
+   * `CATALOG_VERSION_CONFLICT`. Absent on menus not yet written as rows.
+   */
+  version?: number;
 }
 
 export interface POSTab {

@@ -1,12 +1,16 @@
 import { Module } from '@nestjs/common';
+import { CatalogRepository } from './catalog.repository';
 
 /**
  * The relational catalog (foundations plan §3). CAT-1 added the tables and
  * the tenant-scoping helper (`CatalogScope`); CAT-2 the explode/assemble
  * library (`catalog-shape.ts`), the parity normaliser and the backfill /
- * parity runs used by `scripts/backfill-catalog-rows.ts` and
- * `scripts/catalog-parity.ts`. No provider yet: the app reads and writes the
- * menu module's JSON (`menu_items.categories`) only, until CAT-3/CAT-4.
+ * parity runs; CAT-3 the `CatalogRepository` every `MenuService` write goes
+ * through (rows are the source of truth; `menu_items.categories` is a compat
+ * copy regenerated in the same transaction). Reads move in CAT-4/5/6.
  */
-@Module({})
+@Module({
+  providers: [CatalogRepository],
+  exports: [CatalogRepository],
+})
 export class CatalogModule {}

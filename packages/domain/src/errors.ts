@@ -24,6 +24,7 @@ export type ErrorArea =
   | "billing"
   | "rate-limit"
   | "orders"
+  | "catalog"
   | "tables"
   | "payments"
   | "refunds"
@@ -1444,6 +1445,18 @@ export const ERROR_CODES = {
     area: "orders",
     description:
       "Public dish page (`GET public/business/:slug/item/:id`): no such item on this business's menu, or its category is hidden.",
+  },
+  CATALOG_VERSION_CONFLICT: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "CAT-3: an item, category, modifier group or quick group was edited with an `expectedVersion` older than the stored row (someone else saved it first). Nothing was written. `details` = `{ kind, id, currentVersion }`; reload the row and reapply, or resend without `expectedVersion` to overwrite.",
+  },
+  CATALOG_REPAIR_REQUIRED: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "CAT-3: the business's catalog rows could not be rebuilt from its stored menu (duplicate option ids or another blocked backfill gate), so catalog edits are refused until support repairs the menu. Reads still work.",
   },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,
