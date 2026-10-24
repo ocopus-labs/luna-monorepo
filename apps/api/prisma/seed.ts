@@ -5,6 +5,27 @@ import { v4 as uuidv4 } from 'uuid';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { admin } from 'better-auth/plugins';
+import path from 'path';
+import type { MenuData } from '../src/modules/menu/interfaces';
+import type { seedCatalogMenu as SeedCatalogMenu } from '../src/modules/catalog/catalog-seed';
+
+/**
+ * The catalog seed helper (CAT-6) lives in the API source so it writes
+ * through the same `CatalogRepository` as the app. Required at runtime from
+ * where it is: `src/` under ts-node (`pnpm --filter api seed`, with
+ * tsconfig-paths) or the built `dist/modules/` beside `dist/prisma/seed.js`
+ * (the image's `RUN_SEED`), whose `src/...` paths swc already rewrote.
+ */
+const seedCatalogMenu: typeof SeedCatalogMenu = (
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require(
+    path.join(
+      __dirname,
+      __filename.endsWith('.ts') ? '../src/modules' : '../modules',
+      'catalog/catalog-seed',
+    ),
+  ) as { seedCatalogMenu: typeof SeedCatalogMenu }
+).seedCatalogMenu;
 
 // Prisma 7 no longer reads .env or DATABASE_URL by itself: it connects
 // through a driver adapter.
@@ -367,19 +388,23 @@ async function seedMenuItems() {
   for (const restaurant of restaurants) {
     console.log(`\n🍴 Seeding menu for: ${restaurant.name}`);
 
-    // Check if menu already exists
-    const existingMenu = await prisma.menuItem.findFirst({
-      where: { businessId: restaurant.id },
-    });
-
-    if (existingMenu) {
-      const menuData = existingMenu.categories as { categories: unknown[]; items: unknown[] };
-      if (menuData?.items?.length > 0) {
-        console.log(`   ⏭️  Menu already has ${menuData.items.length} items, skipping...`);
-        continue;
-      }
+    // Written through the catalog repository (rows + compat copy, CAT-6);
+    // a catalog that already has items is skipped.
+    const outcome = await seedCatalogMenu(prisma, restaurant.id, () => demoMenu());
+    if (outcome.status === 'skipped') {
+      console.log(`   ⏭️  Menu already has ${outcome.items} items, skipping...`);
+      continue;
     }
+    console.log(
+      `   ✅ Seeded ${outcome.categories} categories and ${outcome.items} menu items`,
+    );
+  }
 
+  console.log('\n🎉 Menu seeding completed!');
+}
+
+/** The demo menu (fresh ids each call). */
+function demoMenu(): Pick<MenuData, 'categories' | 'items'> {
     const now = new Date().toISOString();
 
     // Create categories
@@ -1085,31 +1110,9 @@ async function seedMenuItems() {
       },
     ];
 
-    // Upsert the menu
-    if (existingMenu) {
-      await prisma.menuItem.update({
-        where: { id: existingMenu.id },
-        data: {
-          categories: { categories, items },
-          menuVersion: 1.0,
-          lastPublished: new Date(),
-        },
-      });
-    } else {
-      await prisma.menuItem.create({
-        data: {
-          businessId: restaurant.id,
-          categories: { categories, items },
-          menuVersion: 1.0,
-          lastPublished: new Date(),
-        },
-      });
-    }
-
-    console.log(`   ✅ Seeded ${categories.length} categories and ${items.length} menu items`);
-  }
-
-  console.log('\n🎉 Menu seeding completed!');
+    // End of the demo menu: catalog-shape.spec, the domain pricing-parity
+    // test and the CAT-6 seed e2e evaluate the block above.
+    return { categories, items };
 }
 
 async function main() {

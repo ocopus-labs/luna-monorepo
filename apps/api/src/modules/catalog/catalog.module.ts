@@ -9,8 +9,9 @@ import { CatalogRepository } from './catalog.repository';
  * parity runs; CAT-3 the `CatalogRepository` every `MenuService` write goes
  * through (rows are the source of truth; `menu_items.categories` is a compat
  * copy regenerated in the same transaction); CAT-4 the `CatalogReader` the
- * core reads (menu, items, barcode/SKU, order pricing) use. Guest,
- * storefront, analytics and inventory reads move in CAT-5/6.
+ * core reads (menu, items, barcode/SKU, order pricing) use; CAT-5 the guest,
+ * storefront and lookup reads; CAT-6 the reporting, inventory, admin and
+ * seed paths (`catalog-seed.ts`).
  */
 @Module({
   providers: [CatalogRepository, CatalogReader],

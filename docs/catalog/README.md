@@ -5,15 +5,16 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-5.** Every catalog write goes to the rows
+**Status: CAT-6.** Every catalog write goes to the rows
 (`CatalogRepository`, below); the rows are the source of truth and
 `menu_items.categories` is their **compat copy**, regenerated from the rows
-in the same transaction. The core reads (`GET …/menu`, items, barcode/SKU,
-order pricing, appointments, kitchen stations, MCP; CAT-4) and the guest,
-storefront, customer, review, search and translation reads (CAT-5) read the
-rows (`CatalogReader` and the guest reads, below); analytics, reporting and
-inventory readers still read the compat copy until CAT-6. Because the copy
-is written with the rows, they agree.
+in the same transaction. Every reader reads the rows: the core reads
+(`GET …/menu`, items, barcode/SKU, order pricing, appointments, kitchen
+stations, MCP; CAT-4), the guest, storefront, customer, review, search and
+translation reads (CAT-5) and the reporting, inventory, admin and seed
+paths (CAT-6, below). The copy is read only by the stale-rows / kill-switch
+fallback, the writer's self-heal, and the backfill/parity tools, until
+CAT-7a stops writing it.
 
 ## Scope: branch = business, brand = franchise
 
@@ -202,14 +203,10 @@ them (`fillSyncMenuGaps`: the stock walk's `oversold` flag and the
 ready-to-serve stamp see what the full menu gave them; no re-pricing).
 sync-state and the offline grant keep reading the head row.
 
-**Two sources until CAT-6.** Staff and guest orders price from the rows
-(CAT-5 moved guest/QR/online cart pricing); stock consumption and the other
-CAT-6 readers still read the compat copy. They agree because the copy is written
-with the rows in the same transaction and the CAT-3 writer refuses a write
-whose price book from the rows differs from the edit's (the drift
-backstop). The paged list matches assembled items by id, which is unique
-per business while reads are own-catalog only; LOC-1 must key it by
-`(catalog_id, id)`.
+**One source since CAT-6.** Staff and guest orders price from the rows,
+and stock consumption pins its recipes from the same pricing menu (below).
+The paged list matches assembled items by id, which is unique per business
+while reads are own-catalog only; LOC-1 must key it by `(catalog_id, id)`.
 
 **Own catalog only until LOC-1.** The reads join `catalog_scope` but narrow it
 to the business's own catalog (`ownCatalog` in the reader): the compat copy,
@@ -292,6 +289,31 @@ corpus through the guest resolver. Rows order an item's options by
 `sortOrder`, then id: a copy never rewritten since CAT-3 whose options carry
 no `sortOrder` (seed/legacy data only; the API requires it) lists them in
 another order until its next catalog write.
+
+## Reporting, inventory, admin and seed (CAT-6)
+
+| Reader | Now | Statements |
+|---|---|---|
+| Item sales photos, category sales and report category names (`lib/reporting/orders.ts` `menuItemImagesSql`, `menuCategoriesSql`, `menuCategoryNames`; trends, report builder, home, owner home, daily summary) | `catalogItemImagesSql` / `catalogCategoryNamesSql`: a complete scoped statement used as a CTE body, keyed on `catalog_items` / `catalog_categories` `(catalog_id, id)` of the own catalog (no `DISTINCT ON`); live items only for photos; a hidden placeholder category has a NULL name (= "Removed category", as the copy, which doesn't list it) | unchanged (still inside the one report statement) |
+| Stock consumption (`inventory/order-consumption.service.ts`, inside the order transaction) | the order create passes its pricing menu's items (`stockMenuItems`), so pinning reads nothing; other callers (status changes, add items, merges, an offline replay priced from an older price book) read the lines' pricing menu (`readPricingMenu`, combo parts `PRICING_COMBO_DEPTH` deep), one statement as before | `POST orders` −1 with stock on (41 → 40 in the e2e); no change without stock (12) |
+| Recipe screens (`recipe.service.ts`): item recipe, costing, save | `readPricingMenu(ids, 0)` (that item and its option lists) | 1 (was 1) |
+| Recipe screens: group recipes, catalog summary, "used in" | `readMenu` | 1 (was 1) |
+| Reorder suggestions (`prediction.service.ts`) | `readCatalogItems` of the recipes' dishes | 1 (was 1) |
+| Admin business detail "Menu items" | `countCatalogItems`: live items of the own catalog (it counted head rows, i.e. 1) | +1 statement in its `Promise.all` |
+| `prisma/seed.ts` | `seedCatalogMenu` (`catalog-seed.ts`) writes through `CatalogRepository` (rows, copy, revision, change feed, price book), skips a catalog that has items, then publishes | — |
+
+Every one takes `source: catalogReadSource()`, so `CATALOG_READS=json`
+reads the copy in the same statement, and stale rows fall back the same
+way. `sales_daily` is built from the orders' stamped lines and never read
+the menu (`rebuild-sales-daily.ts` unchanged). Stock availability
+(`stock-availability.service.ts`) and `lib/inventory/cost.ts` never read
+it either: the gate gets the pricing menu from its caller.
+
+Tests: `test/catalog-analytics-reads.e2e-spec.ts` (pos_test: each reader
+from rows equals the kill-switch read, the ledger, statement counts, the
+admin count, the seed helper); the PGlite reporting specs seed rows
+(`test/helpers/pglite-catalog.ts`); unit fakes answer catalog statements as
+the reader answers stale rows (`test/helpers/fake-catalog-raw.ts`).
 
 ## Explode / assemble (CAT-2)
 

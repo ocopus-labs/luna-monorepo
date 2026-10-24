@@ -178,7 +178,14 @@ test.beforeAll(async () => {
         ? { ...i, foodCost: 41.5, commissionType: 'percentage', commissionValue: 8 }
         : i,
     );
-    await c.query('update menu_items set categories = $2 where id = $1', [row.id, row.categories]);
+    // A legacy JSON-only write (relational catalog, CAT-6): the catalog rows
+    // no longer reflect the head (rows_revision cleared), so every read takes
+    // this compat copy, as during a rolling deploy, until the next catalog
+    // write heals the rows from it. The revision (and its price book) stays.
+    await c.query('update menu_items set categories = $2, rows_revision = null where id = $1', [
+      row.id,
+      row.categories,
+    ]);
   });
 });
 

@@ -13,6 +13,11 @@ import {
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
+  catalogReadSource,
+  readMenu,
+  readPricingMenu,
+} from 'src/modules/catalog';
+import {
   dec,
   foodCostPct,
   grossForYield,
@@ -82,27 +87,38 @@ export class RecipeService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  private async menuOf(
-    businessId: string,
-    db: Pick<Prisma.TransactionClient, 'menuItem'> = this.prisma,
-  ) {
-    const row = await db.menuItem.findFirst({
-      where: { businessId },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
+  /**
+   * The business's catalog (CAT-6: from the rows, one statement; the
+   * compat copy with stale rows or `CATALOG_READS=json`). Live items only:
+   * deleted (archived) and hidden items are absent, as they were from the
+   * copy.
+   */
+  private async menuOf(businessId: string) {
+    const menu = await readMenu(this.prisma, businessId, {
+      source: catalogReadSource(),
     });
-    const blob = (row?.categories ?? {}) as {
-      items?: MenuItemJson[];
-      modifierGroups?: ModifierGroupJson[];
+    return {
+      items: menu.items as unknown as MenuItemJson[],
+      groups: menu.modifierGroups as unknown as ModifierGroupJson[],
     };
-    return { items: blob.items ?? [], groups: blob.modifierGroups ?? [] };
   }
 
+  /** One live catalog item (and its own option lists), or a 404. */
   private async itemOrFail(businessId: string, menuItemId: string) {
-    const menu = await this.menuOf(businessId);
-    const item = menu.items.find((i) => i.id === menuItemId);
+    const menu = await readPricingMenu(
+      this.prisma,
+      businessId,
+      [menuItemId],
+      0,
+      {
+        source: catalogReadSource(),
+      },
+    );
+    const item = (menu.items as unknown as MenuItemJson[]).find(
+      (i) => i.id === menuItemId,
+    );
     if (!item) throw new NotFoundException('Catalog item not found');
-    return { menu, item };
+    return { item };
   }
 
   /** Item-own options (sizes, spice levels, add-ons), id → name + slot. */

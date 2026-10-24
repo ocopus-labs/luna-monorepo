@@ -6,6 +6,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 }));
 
 import { Prisma } from '@prisma/client';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 import { RecipeService } from './recipe.service';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
@@ -112,6 +113,10 @@ function setup(avg = '0.38') {
     ...tx,
     $transaction: jest.fn(async (cb: any) => cb(tx)),
   };
+  // CAT-6: the catalog reads are one statement; answered from `menuBlob`
+  // as the reader answers stale rows (the rows path: the
+  // catalog-analytics-reads e2e on pos_test).
+  withStaleCatalogReads(prisma);
   const availability = {
     recompute: jest.fn().mockResolvedValue([]),
     statesFor: jest.fn().mockResolvedValue(new Map()),
