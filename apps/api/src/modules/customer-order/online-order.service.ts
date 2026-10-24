@@ -33,33 +33,30 @@ import {
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
-  createPendingDelivery,
-  initialEtaWindow,
-} from 'src/modules/delivery/delivery-record';
+  GUEST_DELIVERY,
+  type GuestDelivery,
+  type GuestDeliveryCharge as DeliveryCharge,
+} from 'src/lib/packs/guest-delivery.port';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import { emitGuestOrderPlaced } from 'src/lib/events/guest.events';
 import { normalizePhone } from 'src/lib/common/utils/phone.util';
 import {
-  resolveDeliveryCharge,
-  type DeliveryCharge,
-} from 'src/modules/delivery/delivery-zone-charge';
-import { OrderGateway } from 'src/modules/order/order.gateway';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
-import { TaxService } from 'src/modules/tax/tax.service';
-import { DeliveryZoneService } from 'src/modules/delivery/delivery-zone.service';
+  OrderGateway,
+  type OrderItem,
+  type OrderPricing,
+  type OrderTimestamps,
+  type OrderAuditEntry,
+} from 'src/modules/order';
+import { DodoService, UsageTrackingService } from 'src/modules/subscription';
+import { TaxService, priceOrder, toPricingLines } from 'src/modules/tax';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
-import { StripeGateway } from 'src/modules/payment/gateways/stripe.gateway';
 import {
   RazorpayService,
   RazorpaySettlementService,
+  StripeGateway,
 } from 'src/modules/payment';
-import {
-  priceOrder,
-  toPricingLines,
-} from 'src/modules/tax/utils/order-pricing';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   markPaymentStarted,
@@ -73,7 +70,7 @@ import {
   normaliseBusinessHoursInput,
   type BusinessHours,
 } from 'src/lib/common/utils/business-hours.util';
-import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { StockAvailabilityService } from 'src/modules/inventory';
 import {
   applyCartTax,
   cartServiceCharge,
@@ -141,12 +138,6 @@ import type {
   OnlineQuoteDto,
   UpdateOnlineOrderingSettingsDto,
 } from './dto';
-import type {
-  OrderItem,
-  OrderPricing,
-  OrderTimestamps,
-  OrderAuditEntry,
-} from 'src/modules/order/interfaces';
 import {
   CustomerLinkerService,
   type EndCustomerSummary,
@@ -252,7 +243,9 @@ export class OnlineOrderService {
     private readonly usageTrackingService: UsageTrackingService,
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
-    private readonly deliveryZoneService: DeliveryZoneService,
+    // BND-3b: zones, the fee for a pin and the delivery row, from the
+    // delivery pack through a port (refused when the pack is off).
+    @Inject(GUEST_DELIVERY) private readonly delivery: GuestDelivery,
     private readonly paymentCredentialsService: PaymentCredentialsService,
     private readonly stripeGateway: StripeGateway,
     private readonly razorpayService: RazorpayService,
@@ -443,7 +436,7 @@ export class OnlineOrderService {
     let deliveryZones: any[] = [];
     if (onlineConfig.acceptsDelivery) {
       try {
-        const zones = await this.deliveryZoneService.getZones(restaurant.id);
+        const zones = await this.delivery.getZones(restaurant.id);
         deliveryZones = zones.map((z) => ({
           id: z.id,
           name: z.name,
@@ -1026,7 +1019,7 @@ export class OnlineOrderService {
     // the customer record is touched, so an out-of-zone order writes nothing.
     const delivery =
       dto.orderType === 'delivery'
-        ? await resolveDeliveryCharge(
+        ? await this.delivery.resolveCharge(
             this.prisma,
             restaurant.id,
             dto.deliveryLocation,
@@ -1263,7 +1256,7 @@ export class OnlineOrderService {
         // The order's one delivery row, pending, in this transaction
         // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
         if (dto.orderType === 'delivery') {
-          await createPendingDelivery(tx, {
+          await this.delivery.createPending(tx, {
             businessId: restaurant.id,
             orderId: created.id,
             customerName: dto.customerName,
@@ -1521,7 +1514,7 @@ export class OnlineOrderService {
 
     let charge: DeliveryCharge;
     try {
-      charge = await resolveDeliveryCharge(
+      charge = await this.delivery.resolveCharge(
         this.prisma,
         restaurant.id,
         { lat: dto.lat, lng: dto.lng },
@@ -1548,7 +1541,7 @@ export class OnlineOrderService {
       subtotal !== null && charge.fee > 0
         ? freeDeliveryApplies(rules.freeAbove, subtotal)
         : false;
-    const eta = initialEtaWindow(
+    const eta = this.delivery.etaWindow(
       now,
       onlineConfig.estimatedPrepTime,
       charge.estimatedMinutes,
@@ -1663,7 +1656,7 @@ export class OnlineOrderService {
       const closed = deliveryClosedBlocker(deliveryRules, restaurant.timezone);
       if (closed) blockers.push(closed);
       try {
-        delivery = await resolveDeliveryCharge(
+        delivery = await this.delivery.resolveCharge(
           this.prisma,
           restaurant.id,
           dto.deliveryLocation,
@@ -1677,7 +1670,7 @@ export class OnlineOrderService {
         // Below the zone minimum: the pin is fine, so the fee is still known
         // and belongs in the quote the customer sees.
         if (blocker.code === 'DELIVERY_BELOW_MINIMUM') {
-          delivery = await resolveDeliveryCharge(
+          delivery = await this.delivery.resolveCharge(
             this.prisma,
             restaurant.id,
             dto.deliveryLocation,
@@ -1779,7 +1772,7 @@ export class OnlineOrderService {
     });
     const eta =
       delivery && delivery.estimatedMinutes
-        ? initialEtaWindow(
+        ? this.delivery.etaWindow(
             new Date(),
             onlineConfig.estimatedPrepTime,
             delivery.estimatedMinutes,

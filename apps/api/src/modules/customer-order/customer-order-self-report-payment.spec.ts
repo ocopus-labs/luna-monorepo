@@ -1,13 +1,26 @@
 import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // Stub heavy barrels so the real CustomerOrderService loads in isolation.
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
+jest.mock('src/modules/payment', () =>
+  require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
+);
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 jest.mock('src/modules/order/order.gateway', () => ({
   OrderGateway: class OrderGateway {},
-}));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
 }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},

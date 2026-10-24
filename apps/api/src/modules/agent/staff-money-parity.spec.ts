@@ -2,6 +2,7 @@ import { AGENT_ROLES, FEATURE_REGISTRY, USER_ROLES } from '@ocopus/domain';
 import { McpContext } from 'src/modules/mcp/interfaces';
 import { registerAllTools } from 'src/modules/mcp/tools';
 import { deriveAgentAccess } from './agent-tools.core';
+import { allPackMcpTools } from '../../../test/helpers/mcp-pack-tools';
 
 /**
  * BE-AI-12, brief §8.1 and D3: the assistant never shows STAFF a money
@@ -46,6 +47,8 @@ function toolsFor(
     canDestruct: () => access.scopes.includes('destructive'),
     audit: jest.fn().mockResolvedValue(undefined),
     ...services,
+    // BND-3b: the packs' tool groups, as the full-pack app provides them.
+    packTools: allPackMcpTools(services),
   } as unknown as McpContext;
   registerAllTools(server, ctx);
   return tools;

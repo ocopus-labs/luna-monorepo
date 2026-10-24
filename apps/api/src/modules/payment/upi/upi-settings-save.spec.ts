@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ConflictException } from '@nestjs/common';
-import { QrService } from './qr.service';
-import { UpdateUpiSettingsDto } from './dto/update-upi-settings.dto';
+import { UpiService } from './upi.service';
+import { UpdateUpiSettingsDto } from 'src/modules/qr/dto/update-upi-settings.dto';
 
 /**
  * `PUT …/qr/settings` (UPI, PRD 16 BE-SET-02). The UPI VPA is where QR
@@ -24,7 +24,7 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
     business: { findUnique: jest.fn(), update: jest.fn() },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
   };
-  const service = new QrService(prisma as any);
+  const service = new UpiService(prisma as any);
   return { service, prisma, tx };
 };
 
@@ -37,7 +37,7 @@ const written = (m: Mocks) => {
   return call.data.settings;
 };
 
-describe('QrService.updateUpiSettings', () => {
+describe('UpiService.updateUpiSettings', () => {
   it('writes under the row lock, bumps versions.upi only and returns the version', async () => {
     const m = makeMocks({ currency: 'INR', versions: { upi: 2, tax: 5 } });
     const res = await m.service.updateUpiSettings(

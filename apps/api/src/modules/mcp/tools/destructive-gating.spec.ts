@@ -1,6 +1,7 @@
 import { McpContext } from '../interfaces';
 import { registerAllTools } from './index';
 import { DESTRUCTIVE_TOOL_CASES } from '../destructive-tools';
+import { allPackMcpTools } from '../../../../test/helpers/mcp-pack-tools';
 
 /**
  * These tests pin the security contract of the MCP tool surface:
@@ -46,6 +47,8 @@ function createContext(scopes: string[], permissions: string[]): McpContext {
       return this.scopes.includes('destructive');
     },
     audit: jest.fn().mockResolvedValue(undefined),
+    // BND-3b: the packs' tool groups, as the full-pack app provides them.
+    packTools: allPackMcpTools(),
   };
 
   // The tool factories only touch services inside handlers, which these tests

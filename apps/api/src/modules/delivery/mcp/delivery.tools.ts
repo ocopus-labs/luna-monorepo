@@ -1,11 +1,19 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { DeliveryService } from '../delivery.service';
+import type { DeliveryZoneService } from '../delivery-zone.service';
+
+/** The core MCP context plus the delivery services (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & {
+  deliveryService: DeliveryService;
+  deliveryZoneService: DeliveryZoneService;
+};
 import {
   presentDeliveryBoard,
   presentDeliveryBoardItem,
-} from 'src/modules/delivery';
+} from '../delivery-board-view';
 
 /**
  * The role the delivery board's guest rule reads (QA-6 P1-2, as CX13 does

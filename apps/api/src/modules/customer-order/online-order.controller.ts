@@ -41,7 +41,7 @@ import {
   OptionalCustomerAuthGuard,
 } from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
-import { DeliveryCheckDto } from 'src/modules/delivery/dto/delivery-queries.dto';
+import { DeliveryCheckDto } from 'src/lib/orders/delivery-check.dto';
 
 /** One throttle bucket per guest device at a store (QA P0-2). */
 const perGuest = guestDeviceTracker('slug');

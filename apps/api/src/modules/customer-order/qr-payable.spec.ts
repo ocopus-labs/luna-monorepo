@@ -9,9 +9,6 @@ jest.mock('src/modules/order/order.gateway', () => ({
 jest.mock('src/modules/order/order.service', () => ({
   OrderService: class OrderService {},
 }));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
-}));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},
 }));

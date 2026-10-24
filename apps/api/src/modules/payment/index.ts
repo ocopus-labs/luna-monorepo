@@ -6,3 +6,4 @@ export { StripeSettlementService, OnlineStripeIntentDto } from './stripe';
 export * from './dto';
 export * from './interfaces';
 export * from './gateways';
+export * from './upi';

@@ -1,6 +1,5 @@
 import { OrderService } from 'src/modules/order';
 import { MenuService } from 'src/modules/menu';
-import { TableService } from 'src/modules/table';
 import {
   CountService,
   InventoryService,
@@ -20,10 +19,6 @@ import {
   SegmentService,
   CampaignService,
 } from 'src/modules/customer';
-import { ReservationService } from 'src/modules/reservation';
-import { WaitlistService } from 'src/modules/waitlist';
-import { DeliveryService, DeliveryZoneService } from 'src/modules/delivery';
-import { KitchenStationService } from 'src/modules/kitchen-station';
 import { LoyaltyService } from 'src/modules/loyalty';
 import { CouponService } from 'src/modules/coupon';
 import { CashDrawerService } from 'src/modules/cash-drawer';
@@ -40,9 +35,9 @@ import { ScheduleService } from 'src/modules/schedule';
 import { NotificationService } from 'src/modules/notification';
 import { AnnouncementService } from 'src/modules/announcement';
 import { ReviewService } from 'src/modules/review';
-import { QrService } from 'src/modules/qr';
 import { OnboardingService } from 'src/modules/onboarding';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { PrismaService } from 'src/modules/prisma';
+import type { McpToolProvider } from 'src/lib/packs/mcp-tools.port';
 
 export interface McpContext {
   businessId: string;
@@ -106,10 +101,17 @@ export interface McpContext {
     details?: Record<string, unknown>,
   ): Promise<void>;
 
+  /**
+   * Tool groups and resources the loaded vertical packs contribute
+   * (BND-3b, `MCP_TOOL_PROVIDERS`). Tables, reservations, waitlist,
+   * delivery, kitchen stations and QR live in the restaurant pack and reach
+   * their own services through these; absent packs add nothing.
+   */
+  packTools?: readonly McpToolProvider[];
+
   // Injected services
   orderService: OrderService;
   menuService: MenuService;
-  tableService: TableService;
   inventoryService: InventoryService;
   /** Stock counts and the variance report (phase B). */
   countService?: CountService;
@@ -125,11 +127,6 @@ export interface McpContext {
   customerService: CustomerService;
   segmentService: SegmentService;
   campaignService: CampaignService;
-  reservationService: ReservationService;
-  waitlistService: WaitlistService;
-  deliveryService: DeliveryService;
-  deliveryZoneService: DeliveryZoneService;
-  kitchenStationService: KitchenStationService;
   loyaltyService: LoyaltyService;
   couponService: CouponService;
   cashDrawerService: CashDrawerService;
@@ -146,7 +143,6 @@ export interface McpContext {
   notificationService: NotificationService;
   announcementService: AnnouncementService;
   reviewService: ReviewService;
-  qrService: QrService;
   onboardingService: OnboardingService;
   prisma: PrismaService;
 }

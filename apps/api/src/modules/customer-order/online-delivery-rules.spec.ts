@@ -1,6 +1,19 @@
 import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
 // The plan's order quota (counted in the order transaction) has its own
 // spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
 jest.mock('src/lib/billing/order-quota', () => ({
   ...jest.requireActual('src/lib/billing/order-quota'),
   consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
@@ -31,9 +44,6 @@ jest.mock('src/modules/order/order.gateway', () => ({
 jest.mock('src/modules/order/order.service', () => ({
   OrderService: class OrderService {},
 }));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
-}));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},
 }));
@@ -46,9 +56,6 @@ jest.mock('src/modules/tax/tax.service', () => ({
 jest.mock('src/modules/tax/utils/tax-calculator', () => ({
   calculateTaxForOrder: jest.fn(),
 }));
-jest.mock('src/modules/delivery/delivery-zone.service', () => ({
-  DeliveryZoneService: class DeliveryZoneService {},
-}));
 jest.mock('src/modules/payment-credentials', () => ({
   PaymentCredentialsService: class PaymentCredentialsService {},
 }));
@@ -56,6 +63,7 @@ jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
   StripeGateway: class StripeGateway {},
 }));
 jest.mock('src/modules/payment', () => ({
+  ...require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
   RazorpayService: class RazorpayService {},
   RazorpaySettlementService: class RazorpaySettlementService {},
 }));
@@ -91,6 +99,7 @@ import {
   mergeDeliverySettings,
 } from './online-order.service';
 import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
+import { DeliveryGuestCheckout } from 'src/modules/delivery/delivery-guest-checkout';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -324,7 +333,10 @@ function harness(
     } as never,
     none,
     { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
-    { getZones: jest.fn().mockResolvedValue(zones) } as never,
+    // BND-3b: checkout's delivery port, as the delivery pack provides it.
+    new DeliveryGuestCheckout({
+      getZones: jest.fn().mockResolvedValue(zones),
+    } as never),
     credentials as never,
     none,
     none,

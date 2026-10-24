@@ -34,9 +34,12 @@ import {
   type OnlineBookingSettings,
   type ReservationStatus,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { ReservationService } from 'src/modules/reservation';
-import { isNoticeAccepted } from 'src/modules/customer-auth/customer-me.service';
+import { PrismaService } from 'src/modules/prisma';
+import {
+  BOOKING_TABLE_SYNC,
+  type BookingTableSync,
+} from 'src/lib/packs/booking-table-sync.port';
+import { isNoticeAccepted } from 'src/modules/customer-auth';
 import { assertBusinessPubliclyUsable } from 'src/lib/common/utils/access-cache.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
@@ -186,7 +189,10 @@ export class OnlineBookingService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() private readonly reservations?: ReservationService,
+    // BND-3b: the restaurant pack's table status sync, through a port.
+    @Optional()
+    @Inject(BOOKING_TABLE_SYNC)
+    private readonly reservations?: BookingTableSync,
     @Optional() private readonly events?: EventEmitter2,
     @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}

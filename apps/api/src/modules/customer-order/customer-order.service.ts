@@ -9,7 +9,6 @@ import {
   publicStorefront,
   trackerStorefront,
 } from 'src/lib/storefront';
-import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
@@ -35,22 +34,29 @@ import {
   Optional,
 } from '@nestjs/common';
 // The file, not the barrel: the barrel loads controllers Jest can't parse.
-import { OrderService } from 'src/modules/order/order.service';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { OrderGateway } from 'src/modules/order/order.gateway';
-import { QrService } from 'src/modules/qr/qr.service';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
-import { TaxService } from 'src/modules/tax/tax.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
+  OrderGateway,
+  OrderService,
+  buildOrderReceipt,
+  type OrderItem,
+  type OrderPricing,
+  type OrderTimestamps,
+  type OrderAuditEntry,
+} from 'src/modules/order';
+import { UpiService } from 'src/modules/payment';
+import { DodoService, UsageTrackingService } from 'src/modules/subscription';
+import {
+  TaxService,
   priceOrder,
   toPricingLines,
-} from 'src/modules/tax/utils/order-pricing';
+  validateRegistrationNumber,
+} from 'src/modules/tax';
 import type { Prisma } from '@prisma/client';
 import { assertTableQrToken } from 'src/lib/tables';
 import { v4 as uuidv4 } from 'uuid';
@@ -64,12 +70,6 @@ import type {
   CustomerQuoteDto,
   UpdateOrderingSettingsDto,
 } from './dto';
-import type {
-  OrderItem,
-  OrderPricing,
-  OrderTimestamps,
-  OrderAuditEntry,
-} from 'src/modules/order/interfaces';
 import {
   assertBusinessPubliclyUsable,
   assertSameRequest,
@@ -109,11 +109,11 @@ import {
   SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
-import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { StockAvailabilityService } from 'src/modules/inventory';
 import {
   guestRiderPosition,
   trackingExpiresAt,
-} from 'src/modules/delivery/delivery-tracking-rules';
+} from 'src/lib/orders/delivery-tracking-rules';
 import {
   applyCartTax,
   cartServiceCharge,
@@ -130,7 +130,6 @@ import {
   onlineOrderingConfigOf,
   selfOrderDisabled,
 } from './online-order-rules';
-import { buildOrderReceipt } from 'src/modules/order/order-receipt';
 import { unpaidOrderExpiresAt } from './online-order-expiry.service';
 import {
   PhoneBurstLimiter,
@@ -228,7 +227,8 @@ export class CustomerOrderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly orderGateway: OrderGateway,
-    private readonly qrService: QrService,
+    // BND-3b: UPI settings and the payment QR are commerce's (payment).
+    private readonly upi: UpiService,
     private readonly usageTrackingService: UsageTrackingService,
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
@@ -384,9 +384,7 @@ export class CustomerOrderService {
     const currency =
       restaurant.currency || (settings?.currency as string) || 'INR';
     // UPI prepay needs a configured VPA; only the flag is public.
-    const upi = await this.qrService
-      .getUpiSettings(restaurant.id)
-      .catch(() => null);
+    const upi = await this.upi.getUpiSettings(restaurant.id).catch(() => null);
 
     let table: PublicTableState | undefined;
     if (tableNumber) {
@@ -1977,11 +1975,7 @@ export class CustomerOrderService {
         'An amount or a tracking token is required',
       );
     }
-    return this.qrService.generatePaymentQr(
-      restaurant.id,
-      Number(qrAmount),
-      qrNote,
-    );
+    return this.upi.generatePaymentQr(restaurant.id, Number(qrAmount), qrNote);
   }
 
   /**

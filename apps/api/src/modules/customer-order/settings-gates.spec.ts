@@ -1,6 +1,19 @@
 // Stub heavy barrels so the real services load in isolation (same set as
 // online-order-quote.spec.ts, plus the payment-credentials service file that
 // customer-order.service imports directly).
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
 jest.mock('src/lib/common/utils/daily-number.util', () => ({
   assignDailyNumber: jest.fn(),
 }));
@@ -12,9 +25,6 @@ jest.mock('src/modules/order/order.gateway', () => ({
 }));
 jest.mock('src/modules/order/order.service', () => ({
   OrderService: class OrderService {},
-}));
-jest.mock('src/modules/qr/qr.service', () => ({
-  QrService: class QrService {},
 }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},
@@ -28,9 +38,6 @@ jest.mock('src/modules/tax/tax.service', () => ({
 jest.mock('src/modules/tax/utils/tax-calculator', () => ({
   calculateTaxForOrder: jest.fn(),
 }));
-jest.mock('src/modules/delivery/delivery-zone.service', () => ({
-  DeliveryZoneService: class DeliveryZoneService {},
-}));
 jest.mock('src/modules/payment-credentials', () => ({
   PaymentCredentialsService: class PaymentCredentialsService {},
 }));
@@ -42,6 +49,7 @@ jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
   StripeGateway: class StripeGateway {},
 }));
 jest.mock('src/modules/payment', () => ({
+  ...require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
   RazorpayService: class RazorpayService {},
   RazorpaySettlementService: class RazorpaySettlementService {},
 }));

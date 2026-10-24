@@ -4,12 +4,9 @@ import {
   IsLatitude,
   IsLongitude,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
-  Max,
   MaxLength,
-  Min,
 } from 'class-validator';
 import { DRIVER_STATUSES } from '@ocopus/domain';
 
@@ -36,18 +33,5 @@ export class DeliveryFeeQueryDto {
   lng: number;
 }
 
-/** `POST public/business/:slug/delivery/check` (plan §12.2). */
-export class DeliveryCheckDto {
-  @IsLatitude()
-  lat: number;
-
-  @IsLongitude()
-  lng: number;
-
-  /** The cart's items subtotal, to say "Add ₹60 for delivery". */
-  @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(10000000)
-  subtotal?: number;
-}
+// BND-3b: guest checkout (commerce) uses it, so it lives in src/lib/orders.
+export { DeliveryCheckDto } from 'src/lib/orders/delivery-check.dto';

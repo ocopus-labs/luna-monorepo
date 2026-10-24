@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { McpContext } from '../interfaces';
+import type { McpContext as CoreMcpContext } from 'src/modules/mcp';
+import type { WaitlistService } from '../waitlist.service';
+
+/** The core MCP context plus the waitlist service (BND-3b: this pack registers its own tools). */
+type McpContext = CoreMcpContext & { waitlistService: WaitlistService };
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   presentWaitlistContact,

@@ -176,10 +176,9 @@ jobs:
   # apps/api/test/pack-boot.e2e-spec.ts boots AppModule.forPacks([]),
   # (['restaurant']), (['salon']), (['retail']) with Nest's testing module on a
   # real Postgres + Redis and hits /health plus core routes. Zero boundary-lint
-  # violations don't prove a pack boots alone; this does. Pack modules the
-  # graph still drags in with their pack off are a ratchet in the spec
-  # (KNOWN_LEAKS): the first step is required, the strict step (no allowance)
-  # is an allowed failure that lists what still blocks a clean `[]` boot.
+  # violations don't prove a pack boots alone; this does. Strict and required
+  # since BND-3b: no pack module may load while its pack is off (the spec's
+  # KNOWN_LEAKS allowance is empty and PACK_BOOT_STRICT ignores it anyway).
   pack-boot:
     name: API packs boot on their own
     runs-on: ubuntu-latest
@@ -232,12 +231,7 @@ jobs:
         working-directory: apps/api
         run: pnpm exec prisma7 migrate deploy
 
-      - name: Boot each pack (KNOWN_LEAKS allowed)
-        working-directory: apps/api
-        run: pnpm exec jest --config ./test/jest-e2e.json test/pack-boot.e2e-spec.ts
-
-      - name: Boot each pack, strict (allowed failure until the leaks are gone)
-        continue-on-error: true
+      - name: Boot each pack, strict (no pack module leaks)
         working-directory: apps/api
         env:
           PACK_BOOT_STRICT: '1'

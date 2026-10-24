@@ -6,7 +6,9 @@ import {
 } from './waitlist.controller';
 import { WaitlistService } from './waitlist.service';
 import { WaitlistGateway } from './waitlist.gateway';
-import { PrismaModule } from 'src/modules/prisma/prisma.module';
+import { PrismaModule } from 'src/modules/prisma';
+import { MCP_TOOL_PROVIDERS } from 'src/lib/packs/mcp-tools.port';
+import { WaitlistMcpTools } from './mcp/waitlist.mcp-tools';
 
 @Module({
   imports: [PrismaModule],
@@ -15,7 +17,13 @@ import { PrismaModule } from 'src/modules/prisma/prisma.module';
     WaitlistTrackingController,
     WaitlistPublicController,
   ],
-  providers: [WaitlistService, WaitlistGateway],
+  providers: [
+    WaitlistService,
+    WaitlistGateway,
+    // BND-3b: the assistant's waitlist tools, found by the core MCP module.
+    WaitlistMcpTools,
+    { provide: MCP_TOOL_PROVIDERS, useExisting: WaitlistMcpTools },
+  ],
   exports: [WaitlistService],
 })
 export class WaitlistModule {}

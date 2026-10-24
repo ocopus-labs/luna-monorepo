@@ -130,15 +130,20 @@ export function exceptionMessage(error: {
   return error.message;
 }
 
-/** A coded 400 from `resolveDeliveryCharge`, as a blocker; else null. */
+/**
+ * A coded 400 from the delivery charge (`GuestDelivery.resolveCharge`), as a
+ * blocker; else null. `ORDER_TYPE_NOT_ACCEPTED` is the refusal when the API
+ * runs without the delivery pack (BND-3b).
+ */
 export function deliveryBlockerFrom(error: unknown): OrderBlocker | null {
   if (!(error instanceof BadRequestException)) return null;
   const body = error.getResponse() as {
-    code?: string;
+    code?: OrderBlocker['code'];
     message?: string;
     details?: Record<string, unknown>;
   };
   if (
+    body?.code === 'ORDER_TYPE_NOT_ACCEPTED' ||
     body?.code === 'DELIVERY_LOCATION_REQUIRED' ||
     body?.code === 'DELIVERY_OUT_OF_ZONE' ||
     body?.code === 'DELIVERY_BELOW_MINIMUM'
