@@ -5,9 +5,10 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-1.** The tables exist and nothing reads or writes them yet. The
-JSON stays the only source of truth until CAT-3 (writes go to rows, the JSON
-becomes a compat copy) and CAT-4/5/6 (reads move to rows).
+**Status: CAT-2.** The tables exist and the backfill fills them from the JSON
+(`catalog:backfill`), but nothing in the running app reads or writes them
+yet. The JSON stays the only source of truth until CAT-3 (writes go to rows,
+the JSON becomes a compat copy) and CAT-4/5/6 (reads move to rows).
 
 ## Scope: branch = business, brand = franchise
 
@@ -88,6 +89,61 @@ format) and the three partial UNIQUE indexes.
   input.
 - Build compound keys of outlet rows from the session's business
   (`req.businessUser`), never from the request body.
+
+## Explode / assemble (CAT-2)
+
+`apps/api/src/modules/catalog/catalog-shape.ts` (pure):
+
+- `explodeMenu(menuData, ctx)` → `{ rows, leftovers, gates, notes, blocked }`.
+- `assembleMenu(rows, overrides?)` → the exact `GET …/menu` `MenuResponse`.
+
+Shape mapping:
+
+| JSON | Rows |
+|---|---|
+| `categories[]` | `catalog_categories` |
+| `items[]` (core fields, `taxCode`, `barcode`, `mrp`/`sku`/`styleCode` if present) | `catalog_items` |
+| item `isVegetarian`/`isVegan`/`isGlutenFree`/`preparationTime`/`foodCost`, `modifiers.preparation`/`removals` | `catalog_item_food` (NULL list = absent, `{}` = `[]`) |
+| item `durationMinutes`/`buffer*`/`requiresResource`/`commission*` | `catalog_item_service` |
+| item `eligibleStaffIds` / `eligibleResourceIds` | `catalog_item_service_staff` / `_resources` (outlet rows) |
+| item `modifiers.sizes`/`spiceLevels`/`addOns` | one `catalog_option_groups` row per present list (`owner_item_id`, `legacy_slot`, id `inl:<itemId>:<slot>`, an empty list kept) + `catalog_options` |
+| `modifierGroups[]` + `options` | `catalog_option_groups` (`owner_item_id` NULL) + `catalog_options` |
+| item `modifierGroupIds` | `catalog_item_option_groups` (`position`) |
+| item `comboComponents` | `catalog_combo_components` (`position`) |
+| `groups[]` (quick groups) + `itemIds` | `catalog_groups` + `catalog_group_items` (`position`) |
+| `posLayout.tabs` | `catalog_pos_tabs` |
+| item `barcode` / `sku` | `catalog_codes` (`b:<businessId>`) |
+| unknown keys, `ingredients`, duplicate copies | `catalog_backfill_leftovers` (`path` = `<reason>:<where>`) |
+
+Every id is kept. Repairs that keep today's behaviour: a dangling
+`categoryId` gets a hidden placeholder category (empty name, inactive, never
+on the wire); an item without `categoryId` goes under the hidden `__none__`
+placeholder; a combo component or quick-group item naming a deleted item
+gets an **archived** placeholder item (pricing treats it as not found, as
+today); an absent timestamp is stored as the epoch and omitted again.
+
+**Parity normaliser** (`catalog-normalise.ts`, `canonicalMenu`): key order
+ignored; `null` ≡ absent (so `requiresKitchen` absent ≡ null); numeric
+strings ≡ numbers in numeric fields; timestamps as instants; reader defaults
+(`sortOrder` 0, `price` 0, `name` "", `isCombo`/`required`/`multiSelect`
+false, `isActive` true, combo `quantity` 1; empty id lists, `modifiers: {}`
+and an empty `posLayout` ≡ absent); entity arrays compared as sets by id
+(clients sort by `sortOrder`; raw order drift is reported separately);
+`eligibleStaffIds`/`eligibleResourceIds` as sets; duplicate entries in
+`modifierGroupIds`/`itemIds` (G1 leftovers) compared de-duplicated; keys
+moved to leftovers dropped. Everything else is exact.
+
+**Backfill** (`pnpm --filter api catalog:backfill --db <name> [--apply|--purge] [--business=<id>,…] [--force] [--json]`):
+dry run by default (read-only transactions, gate report G1–G7 + counts per
+business). `--apply` writes one business per transaction behind the head-row
+lock, sets `menu_items.catalog_id` and `rows_revision = revision`, reads the
+rows back and compares; a business already at its revision is skipped. G2
+(duplicate option ids) blocks the business (the fallback key needs a
+migration). `--purge` deletes the business catalogs (rows cascade), the
+leftovers and the head columns. **Parity**: `pnpm --filter api
+catalog:parity --db <name>` (menu, price book, order pricing over generated
+carts and the FND-0a corpus; non-zero exit on any mismatch). Both take the
+database from `DATABASE_URL` only and refuse unless `--db` names it.
 
 ## Cut-over (foundations plan §3.5–3.6)
 

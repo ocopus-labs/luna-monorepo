@@ -104,6 +104,13 @@ export const RETENTION = {
    * then answers 404). The booking's contact follows `bookingContactDays`.
    */
   bookingTrackerDays: 60,
+  /**
+   * `catalog_backfill_leftovers` (CAT-2): menu fields the move to the
+   * relational catalog did not carry over (unknown keys, superseded fields,
+   * duplicate copies). Audit only, no personal data. Deleted this long after
+   * the old menu JSON column is dropped (CAT-7b); the sweep ships with it.
+   */
+  catalogBackfillLeftoverDays: 30,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -271,6 +278,15 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Assistant conversations',
     rule: `${retentionTerm(ASSISTANT_RETENTION.deletedDays)} after you delete them, or ${retentionTerm(ASSISTANT_RETENTION.inactiveDays)} after the last message`,
     enforcedBy: { kind: 'job', job: 'agent:retention' },
+  },
+  {
+    id: 'catalog-backfill-leftovers',
+    data: 'Menu fields left over from the move to the new catalog storage (audit only)',
+    rule: `Deleted ${retentionTerm(R.catalogBackfillLeftoverDays)} after the old menu storage is removed`,
+    enforcedBy: {
+      kind: 'none',
+      why: 'the old menu column is removed in CAT-7b; the deletion ships with that change',
+    },
   },
   {
     id: 'platform-invoices',

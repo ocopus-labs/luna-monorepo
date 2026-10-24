@@ -1,0 +1,1563 @@
+import type {
+  MenuCategory,
+  MenuGroup,
+  MenuItem,
+  MenuItemModifier,
+  MenuResponse,
+  ModifierGroup,
+  POSTab,
+} from 'src/modules/menu';
+
+/**
+ * The relational catalog's shape library (CAT-2, foundations plan §3.6,
+ * §3.8): pure functions between the JSON menu blob (`menu_items.categories`,
+ * `MenuData`) and the catalog rows (CAT-1 tables).
+ *
+ * - `explodeMenu(menuData, ctx)` → the rows, the fields not carried over
+ *   (`leftovers`, for `catalog_backfill_leftovers`) and the gate counts
+ *   G1–G7 the backfill dry run reports.
+ * - `assembleMenu(rows, overrides?)` → the exact `GET …/menu` response
+ *   (`MenuResponse`): inline option groups become `modifiers.sizes /
+ *   spiceLevels / addOns`, the food extension gives back `preparation` /
+ *   `removals` and the veg flags, the service extension is flattened onto the
+ *   item.
+ *
+ * Every id is kept (items, categories, library groups, options, quick
+ * groups, POS tabs). Inline lists get the deterministic group id
+ * `inl:<itemId>:<slot>`, which never reaches the wire.
+ *
+ * Representation in a `RowSet`: money and other decimals are canonical
+ * decimal strings (`"120"`, `"33.33"`, lossless for numeric(14,4));
+ * timestamps are UTC ISO strings with milliseconds; a SQL NULL is an absent
+ * key. The same shape comes back from the database (`loadCatalogRows`), so
+ * written rows can be compared with exploded ones.
+ *
+ * What the round trip does NOT preserve is spelled out by the parity
+ * normaliser (`catalog-normalise.ts`); everything else is exact.
+ */
+
+type Loose = Record<string, unknown>;
+
+export const INLINE_SLOTS = ['sizes', 'spiceLevels', 'addOns'] as const;
+export type InlineSlot = (typeof INLINE_SLOTS)[number];
+
+/** The id of an item's inline option list. Never on the wire. */
+export const inlineGroupId = (itemId: string, slot: InlineSlot): string =>
+  `inl:${itemId}:${slot}`;
+export const isInlineGroupId = (id: string): boolean => id.startsWith('inl:');
+
+/**
+ * The category of an item whose JSON had no `categoryId` (the column is NOT
+ * NULL). A hidden placeholder; the item goes back on the wire without a
+ * `categoryId`. No server ever mints this id (they are uuids).
+ */
+export const NO_CATEGORY_ID = '__none__';
+
+/** Stored for a JSON timestamp that was absent; omitted again on assembly. */
+export const ABSENT_TIMESTAMP = '1970-01-01T00:00:00.000Z';
+
+// ── Rows ────────────────────────────────────────────────────────────────
+
+export interface CatalogHeadInfo {
+  revision: number;
+  menuVersion: number;
+  lastPublished?: string;
+}
+
+export interface CategoryRow {
+  catalogId: string;
+  id: string;
+  name: string;
+  description?: string;
+  translations?: unknown;
+  image?: string;
+  sortOrder: number;
+  isActive: boolean;
+  requiresKitchen?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ItemRow {
+  catalogId: string;
+  id: string;
+  categoryId: string;
+  name: string;
+  description?: string;
+  translations?: unknown;
+  image?: string;
+  price: string;
+  mrp?: string;
+  isAvailable?: boolean;
+  isCombo: boolean;
+  requiresKitchen?: boolean;
+  taxCode?: string;
+  taxCategory?: string;
+  customTaxRate?: string;
+  barcode?: string;
+  barcodeFormat?: string;
+  sku?: string;
+  styleCode?: string;
+  sortOrder: number;
+  /** Set only on placeholders the backfill creates for dangling references. */
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FoodRow {
+  catalogId: string;
+  itemId: string;
+  isVegetarian?: boolean;
+  isVegan?: boolean;
+  isGlutenFree?: boolean;
+  preparationTime?: number;
+  foodCost?: string;
+  /** NULL (absent) ≠ empty: `modifiers.preparation: []` round-trips. */
+  preparation?: string[];
+  removals?: string[];
+}
+
+export interface ServiceRow {
+  catalogId: string;
+  itemId: string;
+  durationMinutes?: number;
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
+  requiresResource?: boolean;
+  commissionType?: string;
+  commissionValue?: string;
+}
+
+export interface ServiceStaffRow {
+  businessId: string;
+  catalogId: string;
+  itemId: string;
+  businessUserId: string;
+}
+
+export interface ServiceResourceRow {
+  businessId: string;
+  catalogId: string;
+  itemId: string;
+  resourceId: string;
+}
+
+export interface ComboRow {
+  catalogId: string;
+  comboItemId: string;
+  position: number;
+  componentItemId: string;
+  quantity: string;
+  name: string;
+}
+
+export interface OptionGroupRow {
+  catalogId: string;
+  id: string;
+  ownerItemId?: string;
+  legacySlot?: InlineSlot;
+  name: string;
+  translations?: unknown;
+  required: boolean;
+  multiSelect: boolean;
+  minSelections?: number;
+  maxSelections?: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OptionRow {
+  catalogId: string;
+  id: string;
+  groupId: string;
+  name: string;
+  translations?: unknown;
+  price: string;
+  isDefault?: boolean;
+  isAvailable?: boolean;
+  sortOrder: number;
+}
+
+export interface ItemOptionGroupRow {
+  catalogId: string;
+  itemId: string;
+  groupId: string;
+  position: number;
+}
+
+export interface GroupRow {
+  catalogId: string;
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GroupItemRow {
+  catalogId: string;
+  groupId: string;
+  itemId: string;
+  position: number;
+}
+
+export interface PosTabRow {
+  businessId: string;
+  id: string;
+  catalogId: string;
+  type: 'category' | 'group';
+  referenceId: string;
+  sortOrder: number;
+}
+
+export interface CodeRow {
+  scopeKey: string;
+  kind: 'sku' | 'barcode';
+  code: string;
+  catalogId: string;
+  targetKind: 'item' | 'variant';
+  targetId: string;
+}
+
+export interface OverrideRow {
+  businessId: string;
+  catalogId: string;
+  targetKind: 'item' | 'option' | 'variant';
+  targetId: string;
+  price?: string;
+  isAvailable?: boolean;
+  hidden: boolean;
+  sortOrder?: number;
+}
+
+/** Every row of one business's catalog(s), plus its head. */
+export interface RowSet {
+  head: CatalogHeadInfo;
+  categories: CategoryRow[];
+  items: ItemRow[];
+  food: FoodRow[];
+  service: ServiceRow[];
+  serviceStaff: ServiceStaffRow[];
+  serviceResources: ServiceResourceRow[];
+  comboComponents: ComboRow[];
+  optionGroups: OptionGroupRow[];
+  options: OptionRow[];
+  itemOptionGroups: ItemOptionGroupRow[];
+  groups: GroupRow[];
+  groupItems: GroupItemRow[];
+  posTabs: PosTabRow[];
+  codes: CodeRow[];
+}
+
+export const emptyRowSet = (head: CatalogHeadInfo): RowSet => ({
+  head,
+  categories: [],
+  items: [],
+  food: [],
+  service: [],
+  serviceStaff: [],
+  serviceResources: [],
+  comboComponents: [],
+  optionGroups: [],
+  options: [],
+  itemOptionGroups: [],
+  groups: [],
+  groupItems: [],
+  posTabs: [],
+  codes: [],
+});
+
+// ── Explode ─────────────────────────────────────────────────────────────
+
+export interface ExplodeContext {
+  businessId: string;
+  catalogId: string;
+  head: CatalogHeadInfo;
+  /** `archived_at` of the placeholders created for dangling references. */
+  now: string;
+  /**
+   * The business's member ids / resource ids. When given, an
+   * `eligibleStaffIds` / `eligibleResourceIds` entry naming none of them
+   * can't be stored (composite FK) and becomes a leftover.
+   */
+  knownStaffIds?: ReadonlySet<string>;
+  knownResourceIds?: ReadonlySet<string>;
+}
+
+export interface Leftover {
+  /** Where the value was in the blob, e.g. `items/<id>/ingredients`. */
+  path: string;
+  value: unknown;
+  /** Which gate (or note) put it here. */
+  reason: LeftoverReason;
+}
+
+export type LeftoverReason =
+  | 'G1-duplicate-id'
+  | 'G2-duplicate-option-id'
+  | 'G4-duplicate-code'
+  | 'G5-extra-head'
+  | 'G6-unknown-key'
+  | 'G6-superseded'
+  | 'G7-unrepresentable'
+  | 'dangling-reference';
+
+/**
+ * The dry-run gates (foundations plan §3.8 "CAT-2"). G5 (several head rows
+ * per business) is a database fact; the backfill fills it in.
+ */
+export interface GateCounts {
+  /** Duplicate item / category / library-group / quick-group / tab ids (later copies archived as leftovers). */
+  g1DuplicateIds: number;
+  /** Duplicate option ids within the menu (inline + library share one key space). Blocks the business. */
+  g2DuplicateOptionIds: number;
+  /** Items whose `categoryId` names no category (a hidden placeholder category keeps the id). */
+  g3DanglingCategoryIds: number;
+  /** Live barcodes / SKUs used by more than one item (later items lose it to leftovers). */
+  g4DuplicateCodes: number;
+  /** Extra `menu_items` rows of the business (filled by the backfill). */
+  g5ExtraHeadRows: number;
+  /** Unknown keys, plus superseded fields (`ingredients`), moved to leftovers. */
+  g6UnknownKeys: number;
+  /** Values that don't fit their column (money beyond numeric(14,4), non-integers, wrong types, sub-ms timestamps). */
+  g7Unrepresentable: number;
+}
+
+/** Not gates, but reported: references the rows had to repair or drop. */
+export interface ExplodeNotes {
+  itemsWithoutCategoryId: number;
+  /** Combo components / quick-group items naming no item: archived placeholder items keep them resolving. */
+  placeholderItems: number;
+  /** `modifierGroupIds` entries naming no library group (dropped to leftovers). */
+  danglingModifierGroupIds: number;
+  /** `eligibleStaffIds` / `eligibleResourceIds` naming no member / resource of the business (dropped). */
+  danglingStaffOrResourceIds: number;
+  /** Real categories that look like a hidden placeholder (empty name, inactive): they'd vanish from the wire. */
+  placeholderLookalikes: number;
+}
+
+export interface ExplodeResult {
+  rows: RowSet;
+  leftovers: Leftover[];
+  gates: GateCounts;
+  notes: ExplodeNotes;
+  /**
+   * True when the business must not be written: G2 (the fallback key needs a
+   * migration) or a real category that looks like a hidden placeholder. The
+   * backfill also blocks any business whose rows fail the in-memory parity
+   * check (`menuParity`).
+   */
+  blocked: boolean;
+}
+
+const ITEM_KEYS = new Set([
+  'id',
+  'name',
+  'description',
+  'translations',
+  'price',
+  'image',
+  'categoryId',
+  'isAvailable',
+  'isVegetarian',
+  'isVegan',
+  'isGlutenFree',
+  'requiresKitchen',
+  'isCombo',
+  'comboComponents',
+  'preparationTime',
+  'sortOrder',
+  'modifiers',
+  'modifierGroupIds',
+  'foodCost',
+  'taxCode',
+  'taxCategory',
+  'customTaxRate',
+  'barcode',
+  'barcodeFormat',
+  'mrp',
+  'sku',
+  'styleCode',
+  'durationMinutes',
+  'bufferBeforeMinutes',
+  'bufferAfterMinutes',
+  'eligibleStaffIds',
+  'commissionType',
+  'commissionValue',
+  'requiresResource',
+  'eligibleResourceIds',
+  'createdAt',
+  'updatedAt',
+]);
+/** Superseded by `recipes` (inventory-brief §6.3); no reader left. */
+const ITEM_SUPERSEDED = new Set(['ingredients']);
+const MODIFIER_KEYS = new Set([
+  'sizes',
+  'spiceLevels',
+  'addOns',
+  'preparation',
+  'removals',
+]);
+const OPTION_KEYS = new Set([
+  'id',
+  'name',
+  'price',
+  'isDefault',
+  'isAvailable',
+  'sortOrder',
+  'translations',
+]);
+const CATEGORY_KEYS = new Set([
+  'id',
+  'name',
+  'description',
+  'translations',
+  'image',
+  'sortOrder',
+  'isActive',
+  'requiresKitchen',
+  'createdAt',
+  'updatedAt',
+]);
+const LIBRARY_GROUP_KEYS = new Set([
+  'id',
+  'name',
+  'translations',
+  'required',
+  'multiSelect',
+  'minSelections',
+  'maxSelections',
+  'options',
+  'sortOrder',
+  'createdAt',
+  'updatedAt',
+]);
+const QUICK_GROUP_KEYS = new Set([
+  'id',
+  'name',
+  'description',
+  'icon',
+  'color',
+  'itemIds',
+  'sortOrder',
+  'isActive',
+  'createdAt',
+  'updatedAt',
+]);
+const COMBO_KEYS = new Set(['menuItemId', 'name', 'quantity']);
+const TAB_KEYS = new Set(['id', 'type', 'referenceId', 'sortOrder']);
+const LAYOUT_KEYS = new Set(['tabs']);
+const TOP_KEYS = new Set([
+  'categories',
+  'items',
+  'modifierGroups',
+  'groups',
+  'posLayout',
+]);
+
+/** The known keys per entity (the normaliser strips the rest from the JSON side). */
+export const KNOWN_KEYS = {
+  item: ITEM_KEYS,
+  modifiers: MODIFIER_KEYS,
+  option: OPTION_KEYS,
+  category: CATEGORY_KEYS,
+  libraryGroup: LIBRARY_GROUP_KEYS,
+  quickGroup: QUICK_GROUP_KEYS,
+  combo: COMBO_KEYS,
+  tab: TAB_KEYS,
+  layout: LAYOUT_KEYS,
+  top: TOP_KEYS,
+} as const;
+
+const isObj = (v: unknown): v is Loose =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Integer column bounds (int4). */
+const INT_MAX = 2_147_483_647;
+
+/**
+ * A JSON number (or numeric string, as `priceBookOf` accepts it) as a
+ * canonical decimal string, or `undefined` when it doesn't fit
+ * numeric(precision, scale).
+ */
+export function toDecimal(
+  v: unknown,
+  precision = 14,
+  scale = 4,
+): string | undefined {
+  let n: number;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && v.trim() !== '') n = Number(v);
+  else return undefined;
+  if (!Number.isFinite(n)) return undefined;
+  if (Math.abs(n) >= 10 ** (precision - scale)) return undefined;
+  const fixed = n.toFixed(scale);
+  if (Number(fixed) !== n) return undefined; // more decimals than the column keeps
+  return canonDecimal(fixed);
+}
+
+/** `"120.5000"` → `"120.5"`, `"-0.0000"` → `"0"`. */
+export function canonDecimal(s: string): string {
+  let t = s.trim();
+  if (t.includes('.')) t = t.replace(/0+$/, '').replace(/\.$/, '');
+  if (t === '-0' || t === '') t = '0';
+  return t;
+}
+
+/** A UTC ISO instant with milliseconds, or undefined when unparseable / sub-millisecond. */
+export function toTimestamp(v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.trim() === '') return undefined;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms)) return undefined;
+  // A fraction finer than the column's milliseconds would be truncated.
+  const frac = /\.(\d+)/.exec(v.replace(/^[^T ]*/, ''));
+  if (frac && frac[1].length > 3 && /[1-9]/.test(frac[1].slice(3))) {
+    return undefined;
+  }
+  return new Date(ms).toISOString();
+}
+
+interface Ctx {
+  leftovers: Leftover[];
+  gates: GateCounts;
+}
+
+function leftover(
+  c: Ctx,
+  path: string,
+  value: unknown,
+  reason: LeftoverReason,
+): void {
+  c.leftovers.push({ path, value, reason });
+  switch (reason) {
+    case 'G1-duplicate-id':
+      c.gates.g1DuplicateIds++;
+      break;
+    case 'G2-duplicate-option-id':
+      c.gates.g2DuplicateOptionIds++;
+      break;
+    case 'G4-duplicate-code':
+      c.gates.g4DuplicateCodes++;
+      break;
+    case 'G6-unknown-key':
+    case 'G6-superseded':
+      c.gates.g6UnknownKeys++;
+      break;
+    case 'G7-unrepresentable':
+      c.gates.g7Unrepresentable++;
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * Typed field readers. Each returns `undefined` for an absent or null value
+ * and, for a value that doesn't fit its column, records a G7 leftover and
+ * returns `undefined` (the column's NULL / default is stored instead).
+ */
+function readers(c: Ctx, base: string, raw: Loose) {
+  const bad = (key: string): undefined => {
+    leftover(c, `${base}/${key}`, raw[key], 'G7-unrepresentable');
+    return undefined;
+  };
+  const present = (key: string) => raw[key] !== undefined && raw[key] !== null;
+  return {
+    present,
+    text(key: string): string | undefined {
+      if (!present(key)) return undefined;
+      return typeof raw[key] === 'string' ? raw[key] : bad(key);
+    },
+    bool(key: string): boolean | undefined {
+      if (!present(key)) return undefined;
+      return typeof raw[key] === 'boolean' ? raw[key] : bad(key);
+    },
+    int(key: string): number | undefined {
+      if (!present(key)) return undefined;
+      const v = raw[key];
+      const n =
+        typeof v === 'number'
+          ? v
+          : typeof v === 'string' && v.trim() !== ''
+            ? Number(v)
+            : NaN;
+      return Number.isInteger(n) && Math.abs(n) <= INT_MAX ? n : bad(key);
+    },
+    decimal(key: string, precision = 14, scale = 4): string | undefined {
+      if (!present(key)) return undefined;
+      return toDecimal(raw[key], precision, scale) ?? bad(key);
+    },
+    json(key: string): unknown {
+      return present(key) ? raw[key] : undefined;
+    },
+    timestamp(key: string): string {
+      if (!present(key)) return ABSENT_TIMESTAMP;
+      return toTimestamp(raw[key]) ?? bad(key) ?? ABSENT_TIMESTAMP;
+    },
+    strings(key: string): string[] | undefined {
+      if (!present(key)) return undefined;
+      const v = raw[key];
+      if (!Array.isArray(v)) return bad(key);
+      if (v.some((s) => typeof s !== 'string')) return bad(key);
+      return [...(v as string[])];
+    },
+    unknownKeys(known: ReadonlySet<string>, superseded?: ReadonlySet<string>) {
+      for (const key of Object.keys(raw)) {
+        if (known.has(key)) continue;
+        leftover(
+          c,
+          `${base}/${key}`,
+          raw[key],
+          superseded?.has(key) ? 'G6-superseded' : 'G6-unknown-key',
+        );
+      }
+    },
+  };
+}
+
+/** `{a: undefined}` → `{}`: rows keep NULLs as absent keys. */
+function compact<T extends object>(o: T): T {
+  for (const k of Object.keys(o)) {
+    if ((o as Loose)[k] === undefined) delete (o as Loose)[k];
+  }
+  return o;
+}
+
+/** An entity id: a string, else the entity can't be stored (G7). */
+function entityId(
+  c: Ctx,
+  path: string,
+  raw: unknown,
+): { raw: Loose; id: string } | undefined {
+  if (!isObj(raw) || typeof raw.id !== 'string') {
+    leftover(c, path, raw, 'G7-unrepresentable');
+    return undefined;
+  }
+  return { raw, id: raw.id };
+}
+
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Explode a menu blob into catalog rows. Pure: the same blob and context
+ * give the same rows. Rules (and gates) per §3.8:
+ * - G1 duplicate ids: the first copy (array order, as `find` and `getMenu`
+ *   read) is kept, later copies go whole to leftovers.
+ * - G2 duplicate option ids: counted; the result is `blocked` (the plan's
+ *   fallback key `(catalog_id, group_id, id)` needs a migration).
+ * - G3 dangling `categoryId`: a hidden placeholder category (empty name,
+ *   inactive) with that id, so the item keeps its `categoryId` and the wire
+ *   is unchanged.
+ * - G4 duplicate barcode / SKU: the first live item keeps it.
+ * - G6 unknown keys and superseded fields → leftovers.
+ * - G7 values that don't fit their column → leftovers, NULL/default stored.
+ */
+export function explodeMenu(
+  menuData: unknown,
+  ctx: ExplodeContext,
+): ExplodeResult {
+  const c: Ctx = {
+    leftovers: [],
+    gates: {
+      g1DuplicateIds: 0,
+      g2DuplicateOptionIds: 0,
+      g3DanglingCategoryIds: 0,
+      g4DuplicateCodes: 0,
+      g5ExtraHeadRows: 0,
+      g6UnknownKeys: 0,
+      g7Unrepresentable: 0,
+    },
+  };
+  const notes: ExplodeNotes = {
+    itemsWithoutCategoryId: 0,
+    placeholderItems: 0,
+    danglingModifierGroupIds: 0,
+    danglingStaffOrResourceIds: 0,
+    placeholderLookalikes: 0,
+  };
+  const rows = emptyRowSet({ ...ctx.head });
+  const catalogId = ctx.catalogId;
+  const businessId = ctx.businessId;
+
+  if (menuData !== undefined && menuData !== null && !isObj(menuData)) {
+    leftover(c, '', menuData, 'G7-unrepresentable');
+  }
+  const data: Loose = isObj(menuData) ? menuData : {};
+  readers(c, '', data).unknownKeys(TOP_KEYS);
+
+  // ── Categories ──
+  const categoryIds = new Set<string>();
+  list(data.categories).forEach((raw, k) => {
+    const e = entityId(c, `categories[${k}]`, raw);
+    if (!e) return;
+    if (categoryIds.has(e.id)) {
+      leftover(c, `categories[${k}]`, raw, 'G1-duplicate-id');
+      return;
+    }
+    categoryIds.add(e.id);
+    const r = readers(c, `categories/${e.id}`, e.raw);
+    r.unknownKeys(CATEGORY_KEYS);
+    const row = compact<CategoryRow>({
+      catalogId,
+      id: e.id,
+      name: r.text('name') ?? '',
+      description: r.text('description'),
+      translations: r.json('translations'),
+      image: r.text('image'),
+      sortOrder: r.int('sortOrder') ?? 0,
+      isActive: r.bool('isActive') ?? true,
+      requiresKitchen: r.bool('requiresKitchen'),
+      createdAt: r.timestamp('createdAt'),
+      updatedAt: r.timestamp('updatedAt'),
+    });
+    if (isPlaceholderCategory(row)) notes.placeholderLookalikes++;
+    rows.categories.push(row);
+  });
+
+  // ── Library modifier groups (before items, so attachments resolve) ──
+  const optionIds = new Set<string>();
+  const libraryGroupIds = new Set<string>();
+  const groupIdsTaken = new Set<string>();
+  const addOption = (path: string, raw: unknown, groupId: string): void => {
+    const e = entityId(c, path, raw);
+    if (!e) return;
+    if (optionIds.has(e.id)) {
+      leftover(c, path, raw, 'G2-duplicate-option-id');
+      return;
+    }
+    optionIds.add(e.id);
+    const r = readers(c, `${path.replace(/\[\d+\]$/, '')}/${e.id}`, e.raw);
+    r.unknownKeys(OPTION_KEYS);
+    rows.options.push(
+      compact<OptionRow>({
+        catalogId,
+        id: e.id,
+        groupId,
+        name: r.text('name') ?? '',
+        translations: r.json('translations'),
+        price: r.decimal('price') ?? '0',
+        isDefault: r.bool('isDefault'),
+        isAvailable: r.bool('isAvailable'),
+        sortOrder: r.int('sortOrder') ?? 0,
+      }),
+    );
+  };
+
+  list(data.modifierGroups).forEach((raw, k) => {
+    const e = entityId(c, `modifierGroups[${k}]`, raw);
+    if (!e) return;
+    if (groupIdsTaken.has(e.id) || isInlineGroupId(e.id)) {
+      leftover(c, `modifierGroups[${k}]`, raw, 'G1-duplicate-id');
+      return;
+    }
+    groupIdsTaken.add(e.id);
+    libraryGroupIds.add(e.id);
+    const base = `modifierGroups/${e.id}`;
+    const r = readers(c, base, e.raw);
+    r.unknownKeys(LIBRARY_GROUP_KEYS);
+    rows.optionGroups.push(
+      compact<OptionGroupRow>({
+        catalogId,
+        id: e.id,
+        name: r.text('name') ?? '',
+        translations: r.json('translations'),
+        required: r.bool('required') ?? false,
+        multiSelect: r.bool('multiSelect') ?? false,
+        minSelections: r.int('minSelections'),
+        maxSelections: r.int('maxSelections'),
+        sortOrder: r.int('sortOrder') ?? 0,
+        createdAt: r.timestamp('createdAt'),
+        updatedAt: r.timestamp('updatedAt'),
+      }),
+    );
+    if (r.present('options') && !Array.isArray(e.raw.options)) {
+      leftover(c, `${base}/options`, e.raw.options, 'G7-unrepresentable');
+    }
+    list(e.raw.options).forEach((o, j) =>
+      addOption(`${base}/options[${j}]`, o, e.id),
+    );
+  });
+
+  // ── Items ──
+  const itemIds = new Set<string>();
+  const pendingLinks: Array<{
+    itemId: string;
+    base: string;
+    groupIds?: unknown;
+    combo?: unknown;
+  }> = [];
+  list(data.items).forEach((raw, k) => {
+    const e = entityId(c, `items[${k}]`, raw);
+    if (!e) return;
+    if (itemIds.has(e.id)) {
+      leftover(c, `items[${k}]`, raw, 'G1-duplicate-id');
+      return;
+    }
+    itemIds.add(e.id);
+    const id = e.id;
+    const base = `items/${id}`;
+    const r = readers(c, base, e.raw);
+    r.unknownKeys(ITEM_KEYS, ITEM_SUPERSEDED);
+
+    let categoryId = r.text('categoryId');
+    if (categoryId === undefined) {
+      categoryId = NO_CATEGORY_ID;
+      notes.itemsWithoutCategoryId++;
+    }
+    const item = compact<ItemRow>({
+      catalogId,
+      id,
+      categoryId,
+      name: r.text('name') ?? '',
+      description: r.text('description'),
+      translations: r.json('translations'),
+      image: r.text('image'),
+      price: r.decimal('price') ?? '0',
+      mrp: r.decimal('mrp'),
+      isAvailable: r.bool('isAvailable'),
+      isCombo: r.bool('isCombo') ?? false,
+      requiresKitchen: r.bool('requiresKitchen'),
+      taxCode: r.text('taxCode'),
+      taxCategory: r.text('taxCategory'),
+      customTaxRate: r.decimal('customTaxRate', 6, 3),
+      barcode: r.text('barcode'),
+      barcodeFormat: r.text('barcodeFormat'),
+      sku: r.text('sku'),
+      styleCode: r.text('styleCode'),
+      sortOrder: r.int('sortOrder') ?? 0,
+      createdAt: r.timestamp('createdAt'),
+      updatedAt: r.timestamp('updatedAt'),
+    });
+    rows.items.push(item);
+
+    // modifiers: inline option lists + the food pack's text lists.
+    let preparation: string[] | undefined;
+    let removals: string[] | undefined;
+    if (r.present('modifiers')) {
+      if (!isObj(e.raw.modifiers)) {
+        leftover(c, `${base}/modifiers`, e.raw.modifiers, 'G7-unrepresentable');
+      } else {
+        const mods = e.raw.modifiers;
+        const mr = readers(c, `${base}/modifiers`, mods);
+        mr.unknownKeys(MODIFIER_KEYS);
+        INLINE_SLOTS.forEach((slot, s) => {
+          if (!mr.present(slot)) return;
+          if (!Array.isArray(mods[slot])) {
+            leftover(
+              c,
+              `${base}/modifiers/${slot}`,
+              mods[slot],
+              'G7-unrepresentable',
+            );
+            return;
+          }
+          const gid = inlineGroupId(id, slot);
+          if (groupIdsTaken.has(gid)) {
+            leftover(
+              c,
+              `${base}/modifiers/${slot}`,
+              mods[slot],
+              'G1-duplicate-id',
+            );
+            return;
+          }
+          groupIdsTaken.add(gid);
+          rows.optionGroups.push({
+            catalogId,
+            id: gid,
+            ownerItemId: id,
+            legacySlot: slot,
+            name: slot,
+            required: false,
+            multiSelect: false,
+            sortOrder: s,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          });
+          (mods[slot] as unknown[]).forEach((o, j) =>
+            addOption(`${base}/modifiers/${slot}[${j}]`, o, gid),
+          );
+        });
+        preparation = mr.strings('preparation');
+        removals = mr.strings('removals');
+      }
+    }
+
+    const food = compact<FoodRow>({
+      catalogId,
+      itemId: id,
+      isVegetarian: r.bool('isVegetarian'),
+      isVegan: r.bool('isVegan'),
+      isGlutenFree: r.bool('isGlutenFree'),
+      preparationTime: r.int('preparationTime'),
+      foodCost: r.decimal('foodCost'),
+      preparation,
+      removals,
+    });
+    if (Object.keys(food).length > 2) rows.food.push(food);
+
+    const service = compact<ServiceRow>({
+      catalogId,
+      itemId: id,
+      durationMinutes: r.int('durationMinutes'),
+      bufferBeforeMinutes: r.int('bufferBeforeMinutes'),
+      bufferAfterMinutes: r.int('bufferAfterMinutes'),
+      requiresResource: r.bool('requiresResource'),
+      commissionType: r.text('commissionType'),
+      commissionValue: r.decimal('commissionValue'),
+    });
+    if (Object.keys(service).length > 2) rows.service.push(service);
+
+    const staff = r.strings('eligibleStaffIds') ?? [];
+    const seenStaff = new Set<string>();
+    staff.forEach((uid) => {
+      if (seenStaff.has(uid)) return; // a set on the wire's readers
+      seenStaff.add(uid);
+      if (ctx.knownStaffIds && !ctx.knownStaffIds.has(uid)) {
+        notes.danglingStaffOrResourceIds++;
+        leftover(c, `${base}/eligibleStaffIds`, uid, 'dangling-reference');
+        return;
+      }
+      rows.serviceStaff.push({
+        businessId,
+        catalogId,
+        itemId: id,
+        businessUserId: uid,
+      });
+    });
+    const resources = r.strings('eligibleResourceIds') ?? [];
+    const seenRes = new Set<string>();
+    resources.forEach((rid) => {
+      if (seenRes.has(rid)) return;
+      seenRes.add(rid);
+      if (ctx.knownResourceIds && !ctx.knownResourceIds.has(rid)) {
+        notes.danglingStaffOrResourceIds++;
+        leftover(c, `${base}/eligibleResourceIds`, rid, 'dangling-reference');
+        return;
+      }
+      rows.serviceResources.push({
+        businessId,
+        catalogId,
+        itemId: id,
+        resourceId: rid,
+      });
+    });
+
+    pendingLinks.push({
+      itemId: id,
+      base,
+      groupIds: r.present('modifierGroupIds')
+        ? e.raw.modifierGroupIds
+        : undefined,
+      combo: r.present('comboComponents') ? e.raw.comboComponents : undefined,
+    });
+  });
+
+  // Archived placeholder items keep dangling item references resolving to
+  // "not found" exactly as today (a combo with a deleted component stays
+  // unsellable; a quick group keeps the id).
+  const placeholderItem = (id: string, name: string) => {
+    if (itemIds.has(id)) return;
+    itemIds.add(id);
+    notes.placeholderItems++;
+    rows.items.push({
+      catalogId,
+      id,
+      categoryId: NO_CATEGORY_ID,
+      name,
+      price: '0',
+      isCombo: false,
+      sortOrder: 0,
+      archivedAt: ctx.now,
+      createdAt: ABSENT_TIMESTAMP,
+      updatedAt: ABSENT_TIMESTAMP,
+    });
+  };
+
+  for (const link of pendingLinks) {
+    if (link.groupIds !== undefined) {
+      if (!Array.isArray(link.groupIds)) {
+        leftover(
+          c,
+          `${link.base}/modifierGroupIds`,
+          link.groupIds,
+          'G7-unrepresentable',
+        );
+      } else {
+        const seen = new Set<string>();
+        link.groupIds.forEach((gid) => {
+          if (typeof gid !== 'string') {
+            leftover(
+              c,
+              `${link.base}/modifierGroupIds`,
+              gid,
+              'G7-unrepresentable',
+            );
+          } else if (!libraryGroupIds.has(gid)) {
+            notes.danglingModifierGroupIds++;
+            leftover(
+              c,
+              `${link.base}/modifierGroupIds`,
+              gid,
+              'dangling-reference',
+            );
+          } else if (seen.has(gid)) {
+            leftover(
+              c,
+              `${link.base}/modifierGroupIds`,
+              gid,
+              'G1-duplicate-id',
+            );
+          } else {
+            seen.add(gid);
+            rows.itemOptionGroups.push({
+              catalogId,
+              itemId: link.itemId,
+              groupId: gid,
+              position: seen.size - 1,
+            });
+          }
+        });
+      }
+    }
+    if (link.combo !== undefined) {
+      if (!Array.isArray(link.combo)) {
+        leftover(
+          c,
+          `${link.base}/comboComponents`,
+          link.combo,
+          'G7-unrepresentable',
+        );
+      } else {
+        let position = 0;
+        link.combo.forEach((raw, j) => {
+          const path = `${link.base}/comboComponents[${j}]`;
+          if (!isObj(raw) || typeof raw.menuItemId !== 'string') {
+            leftover(c, path, raw, 'G7-unrepresentable');
+            return;
+          }
+          const r = readers(c, path, raw);
+          r.unknownKeys(COMBO_KEYS);
+          const name = r.text('name') ?? '';
+          placeholderItem(raw.menuItemId, name);
+          rows.comboComponents.push({
+            catalogId,
+            comboItemId: link.itemId,
+            position: position++,
+            componentItemId: raw.menuItemId,
+            quantity: r.decimal('quantity', 12, 3) ?? '1',
+            name,
+          });
+        });
+      }
+    }
+  }
+
+  // ── Quick groups (MenuGroup) ──
+  const quickIds = new Set<string>();
+  list(data.groups).forEach((raw, k) => {
+    const e = entityId(c, `groups[${k}]`, raw);
+    if (!e) return;
+    if (quickIds.has(e.id)) {
+      leftover(c, `groups[${k}]`, raw, 'G1-duplicate-id');
+      return;
+    }
+    quickIds.add(e.id);
+    const base = `groups/${e.id}`;
+    const r = readers(c, base, e.raw);
+    r.unknownKeys(QUICK_GROUP_KEYS);
+    rows.groups.push(
+      compact<GroupRow>({
+        catalogId,
+        id: e.id,
+        name: r.text('name') ?? '',
+        description: r.text('description'),
+        icon: r.text('icon'),
+        color: r.text('color'),
+        sortOrder: r.int('sortOrder') ?? 0,
+        isActive: r.bool('isActive') ?? true,
+        createdAt: r.timestamp('createdAt'),
+        updatedAt: r.timestamp('updatedAt'),
+      }),
+    );
+    const ids = r.strings('itemIds') ?? [];
+    const seen = new Set<string>();
+    ids.forEach((itemId) => {
+      if (seen.has(itemId)) {
+        leftover(c, `${base}/itemIds`, itemId, 'G1-duplicate-id');
+        return;
+      }
+      seen.add(itemId);
+      placeholderItem(itemId, '');
+      rows.groupItems.push({
+        catalogId,
+        groupId: e.id,
+        itemId,
+        position: seen.size - 1,
+      });
+    });
+  });
+
+  // ── POS layout ──
+  if (data.posLayout !== undefined && data.posLayout !== null) {
+    if (!isObj(data.posLayout)) {
+      leftover(c, 'posLayout', data.posLayout, 'G7-unrepresentable');
+    } else {
+      const lr = readers(c, 'posLayout', data.posLayout);
+      lr.unknownKeys(LAYOUT_KEYS);
+      if (lr.present('tabs') && !Array.isArray(data.posLayout.tabs)) {
+        leftover(
+          c,
+          'posLayout/tabs',
+          data.posLayout.tabs,
+          'G7-unrepresentable',
+        );
+      }
+      const tabIds = new Set<string>();
+      list(data.posLayout.tabs).forEach((raw, k) => {
+        const e = entityId(c, `posLayout/tabs[${k}]`, raw);
+        if (!e) return;
+        if (tabIds.has(e.id)) {
+          leftover(c, `posLayout/tabs[${k}]`, raw, 'G1-duplicate-id');
+          return;
+        }
+        const type = e.raw.type;
+        if (
+          (type !== 'category' && type !== 'group') ||
+          typeof e.raw.referenceId !== 'string'
+        ) {
+          leftover(c, `posLayout/tabs[${k}]`, raw, 'G7-unrepresentable');
+          return;
+        }
+        tabIds.add(e.id);
+        const r = readers(c, `posLayout/tabs/${e.id}`, e.raw);
+        r.unknownKeys(TAB_KEYS);
+        rows.posTabs.push({
+          businessId,
+          id: e.id,
+          catalogId,
+          type,
+          referenceId: e.raw.referenceId,
+          sortOrder: r.int('sortOrder') ?? 0,
+        });
+      });
+    }
+  }
+
+  // ── G3: placeholder categories for dangling references ──
+  // Counted per live item whose categoryId names no category of the JSON.
+  const realCategoryIds = new Set(categoryIds);
+  for (const item of rows.items) {
+    if (
+      !item.archivedAt &&
+      item.categoryId !== NO_CATEGORY_ID &&
+      !realCategoryIds.has(item.categoryId)
+    ) {
+      c.gates.g3DanglingCategoryIds++;
+    }
+    if (categoryIds.has(item.categoryId)) continue;
+    categoryIds.add(item.categoryId);
+    rows.categories.push(placeholderCategory(catalogId, item.categoryId));
+  }
+
+  // ── G4: codes (barcode / SKU), unique among live items ──
+  const scopeKey = `b:${businessId}`;
+  for (const kind of ['barcode', 'sku'] as const) {
+    const owner = new Map<string, string>();
+    for (const item of rows.items) {
+      const code = item[kind];
+      if (item.archivedAt || code === undefined) continue;
+      if (owner.has(code)) {
+        leftover(c, `items/${item.id}/${kind}`, code, 'G4-duplicate-code');
+        delete item[kind];
+        continue;
+      }
+      owner.set(code, item.id);
+      rows.codes.push({
+        scopeKey,
+        kind,
+        code,
+        catalogId,
+        targetKind: 'item',
+        targetId: item.id,
+      });
+    }
+  }
+
+  return {
+    rows,
+    leftovers: c.leftovers,
+    gates: c.gates,
+    notes,
+    blocked:
+      c.gates.g2DuplicateOptionIds > 0 || notes.placeholderLookalikes > 0,
+  };
+}
+
+/** The hidden category that keeps a dangling `categoryId` storable. */
+export function placeholderCategory(
+  catalogId: string,
+  id: string,
+): CategoryRow {
+  return {
+    catalogId,
+    id,
+    name: '',
+    sortOrder: 0,
+    isActive: false,
+    createdAt: ABSENT_TIMESTAMP,
+    updatedAt: ABSENT_TIMESTAMP,
+  };
+}
+
+/** A category row that is a backfill placeholder: never on the wire. */
+export function isPlaceholderCategory(c: CategoryRow): boolean {
+  return (
+    c.name === '' &&
+    c.isActive === false &&
+    c.description === undefined &&
+    c.image === undefined &&
+    c.translations === undefined &&
+    c.requiresKitchen === undefined &&
+    c.sortOrder === 0 &&
+    c.createdAt === ABSENT_TIMESTAMP &&
+    c.updatedAt === ABSENT_TIMESTAMP
+  );
+}
+
+// ── Assemble ────────────────────────────────────────────────────────────
+
+const ts = (v: string): string | undefined =>
+  v === ABSENT_TIMESTAMP ? undefined : v;
+const money = (v: string): number => Number(v);
+
+function byKeys<T>(...keys: Array<(r: T) => number | string>) {
+  return (a: T, b: T): number => {
+    for (const key of keys) {
+      const x = key(a);
+      const y = key(b);
+      if (x < y) return -1;
+      if (x > y) return 1;
+    }
+    return 0;
+  };
+}
+
+function groupBy<T, K>(rows: readonly T[], key: (r: T) => K): Map<K, T[]> {
+  const out = new Map<K, T[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const list = out.get(k);
+    if (list) list.push(r);
+    else out.set(k, [r]);
+  }
+  return out;
+}
+
+const rowKey = (catalogId: string, id: string) => `${catalogId}\u0000${id}`;
+
+function wireOption(o: OptionRow, override?: OverrideRow): MenuItemModifier {
+  return compact({
+    id: o.id,
+    name: o.name,
+    price: money(override?.price ?? o.price),
+    isDefault: o.isDefault,
+    isAvailable: override?.isAvailable ?? o.isAvailable,
+    sortOrder: override?.sortOrder ?? o.sortOrder,
+    translations: o.translations,
+  });
+}
+
+/**
+ * Assemble the `GET …/menu` response from rows (§3.6). `overrides` are the
+ * outlet's (price, availability, hidden, sort order) for items and options;
+ * a single-outlet business has none.
+ *
+ * Array order: categories, library groups' options, inline options and POS
+ * tabs by `sortOrder` (ties by creation, then id); items, library groups and
+ * quick groups by creation time (the order the JSON appends them), then
+ * `sortOrder`, then id. Every client sorts by `sortOrder` itself (POS by
+ * category, sortOrder, name); the parity tool reports raw-order drift.
+ */
+export function assembleMenu(
+  rows: RowSet,
+  overrides: readonly OverrideRow[] = [],
+): MenuResponse {
+  const ov = new Map<string, OverrideRow>();
+  for (const o of overrides) {
+    if (o.targetKind === 'item' || o.targetKind === 'option') {
+      ov.set(`${o.targetKind}\u0000${rowKey(o.catalogId, o.targetId)}`, o);
+    }
+  }
+  const itemOv = (r: { catalogId: string; id: string }) =>
+    ov.get(`item\u0000${rowKey(r.catalogId, r.id)}`);
+  const optionOv = (r: { catalogId: string; id: string }) =>
+    ov.get(`option\u0000${rowKey(r.catalogId, r.id)}`);
+
+  const optionsByGroup = groupBy(rows.options, (o) =>
+    rowKey(o.catalogId, o.groupId),
+  );
+  const optionsOf = (catalogId: string, groupId: string): MenuItemModifier[] =>
+    (optionsByGroup.get(rowKey(catalogId, groupId)) ?? [])
+      .filter((o) => !optionOv(o)?.hidden)
+      .map((o) => wireOption(o, optionOv(o)))
+      .sort(
+        byKeys(
+          (o) => o.sortOrder,
+          (o) => o.id,
+        ),
+      );
+
+  const food = new Map(
+    rows.food.map((f) => [rowKey(f.catalogId, f.itemId), f]),
+  );
+  const service = new Map(
+    rows.service.map((s) => [rowKey(s.catalogId, s.itemId), s]),
+  );
+  const staff = groupBy(rows.serviceStaff, (s) =>
+    rowKey(s.catalogId, s.itemId),
+  );
+  const resources = groupBy(rows.serviceResources, (s) =>
+    rowKey(s.catalogId, s.itemId),
+  );
+  const combos = groupBy(rows.comboComponents, (cc) =>
+    rowKey(cc.catalogId, cc.comboItemId),
+  );
+  const attached = groupBy(rows.itemOptionGroups, (a) =>
+    rowKey(a.catalogId, a.itemId),
+  );
+  const inline = groupBy(
+    rows.optionGroups.filter((g) => g.ownerItemId !== undefined),
+    (g) => rowKey(g.catalogId, g.ownerItemId),
+  );
+  const groupItems = groupBy(rows.groupItems, (g) =>
+    rowKey(g.catalogId, g.groupId),
+  );
+
+  const categories: MenuCategory[] = rows.categories
+    .filter((cat) => !isPlaceholderCategory(cat))
+    .sort(
+      byKeys(
+        (cat) => cat.sortOrder,
+        (cat) => cat.createdAt,
+        (cat) => cat.id,
+      ),
+    )
+    .map(
+      (cat) =>
+        compact({
+          id: cat.id,
+          name: cat.name,
+          description: cat.description,
+          translations: cat.translations,
+          image: cat.image,
+          sortOrder: cat.sortOrder,
+          isActive: cat.isActive,
+          requiresKitchen: cat.requiresKitchen,
+          createdAt: ts(cat.createdAt),
+          updatedAt: ts(cat.updatedAt),
+        }) as MenuCategory,
+    );
+
+  const items: MenuItem[] = rows.items
+    .filter((i) => i.archivedAt === undefined && !itemOv(i)?.hidden)
+    .sort(
+      byKeys(
+        (i) => i.createdAt,
+        (i) => i.sortOrder,
+        (i) => i.id,
+      ),
+    )
+    .map((i) => {
+      const key = rowKey(i.catalogId, i.id);
+      const o = itemOv(i);
+      const f = food.get(key);
+      const s = service.get(key);
+      const modifiers: Loose = {};
+      for (const g of (inline.get(key) ?? []).sort(
+        byKeys((g) => g.sortOrder),
+      )) {
+        if (g.legacySlot)
+          modifiers[g.legacySlot] = optionsOf(g.catalogId, g.id);
+      }
+      if (f?.preparation !== undefined)
+        modifiers.preparation = [...f.preparation];
+      if (f?.removals !== undefined) modifiers.removals = [...f.removals];
+      const combo = (combos.get(key) ?? []).sort(byKeys((cc) => cc.position));
+      const groupIds = (attached.get(key) ?? []).sort(
+        byKeys((a) => a.position),
+      );
+      const staffIds = (staff.get(key) ?? []).map((x) => x.businessUserId);
+      const resourceIds = (resources.get(key) ?? []).map((x) => x.resourceId);
+      return compact({
+        id: i.id,
+        name: i.name,
+        description: i.description,
+        translations: i.translations,
+        price: money(o?.price ?? i.price),
+        image: i.image,
+        categoryId: i.categoryId === NO_CATEGORY_ID ? undefined : i.categoryId,
+        isAvailable: o?.isAvailable ?? i.isAvailable,
+        isVegetarian: f?.isVegetarian,
+        isVegan: f?.isVegan,
+        isGlutenFree: f?.isGlutenFree,
+        requiresKitchen: i.requiresKitchen,
+        isCombo: i.isCombo ? true : undefined,
+        comboComponents: combo.length
+          ? combo.map((cc) => ({
+              menuItemId: cc.componentItemId,
+              // '' = no name in the JSON (the column is NOT NULL).
+              ...(cc.name !== '' && { name: cc.name }),
+              quantity: Number(cc.quantity),
+            }))
+          : undefined,
+        preparationTime: f?.preparationTime,
+        sortOrder: o?.sortOrder ?? i.sortOrder,
+        modifiers: Object.keys(modifiers).length ? modifiers : undefined,
+        modifierGroupIds: groupIds.length
+          ? groupIds.map((a) => a.groupId)
+          : undefined,
+        foodCost: f?.foodCost !== undefined ? money(f.foodCost) : undefined,
+        taxCode: i.taxCode,
+        taxCategory: i.taxCategory,
+        customTaxRate:
+          i.customTaxRate !== undefined ? Number(i.customTaxRate) : undefined,
+        barcode: i.barcode,
+        barcodeFormat: i.barcodeFormat,
+        mrp: i.mrp !== undefined ? money(i.mrp) : undefined,
+        sku: i.sku,
+        styleCode: i.styleCode,
+        durationMinutes: s?.durationMinutes,
+        bufferBeforeMinutes: s?.bufferBeforeMinutes,
+        bufferAfterMinutes: s?.bufferAfterMinutes,
+        eligibleStaffIds: staffIds.length ? staffIds.sort() : undefined,
+        commissionType: s?.commissionType,
+        commissionValue:
+          s?.commissionValue !== undefined
+            ? money(s.commissionValue)
+            : undefined,
+        requiresResource: s?.requiresResource,
+        eligibleResourceIds: resourceIds.length
+          ? resourceIds.sort()
+          : undefined,
+        createdAt: ts(i.createdAt),
+        updatedAt: ts(i.updatedAt),
+      }) as unknown as MenuItem;
+    });
+
+  const modifierGroups: ModifierGroup[] = rows.optionGroups
+    .filter((g) => g.ownerItemId === undefined)
+    .sort(
+      byKeys(
+        (g) => g.createdAt,
+        (g) => g.sortOrder,
+        (g) => g.id,
+      ),
+    )
+    .map(
+      (g) =>
+        compact({
+          id: g.id,
+          name: g.name,
+          translations: g.translations,
+          required: g.required,
+          multiSelect: g.multiSelect,
+          minSelections: g.minSelections,
+          maxSelections: g.maxSelections,
+          options: optionsOf(g.catalogId, g.id),
+          sortOrder: g.sortOrder,
+          createdAt: ts(g.createdAt),
+          updatedAt: ts(g.updatedAt),
+        }) as ModifierGroup,
+    );
+
+  const groups: MenuGroup[] = [...rows.groups]
+    .sort(
+      byKeys(
+        (g) => g.createdAt,
+        (g) => g.sortOrder,
+        (g) => g.id,
+      ),
+    )
+    .map(
+      (g) =>
+        compact({
+          id: g.id,
+          name: g.name,
+          description: g.description,
+          icon: g.icon,
+          color: g.color,
+          itemIds: (groupItems.get(rowKey(g.catalogId, g.id)) ?? [])
+            .sort(byKeys((x) => x.position))
+            .map((x) => x.itemId),
+          sortOrder: g.sortOrder,
+          isActive: g.isActive,
+          createdAt: ts(g.createdAt),
+          updatedAt: ts(g.updatedAt),
+        }) as MenuGroup,
+    );
+
+  const tabs: POSTab[] = [...rows.posTabs]
+    .sort(
+      byKeys(
+        (t) => t.sortOrder,
+        (t) => t.id,
+      ),
+    )
+    .map((t) => ({
+      id: t.id,
+      type: t.type,
+      referenceId: t.referenceId,
+      sortOrder: t.sortOrder,
+    }));
+
+  return {
+    categories,
+    items,
+    modifierGroups,
+    groups,
+    posLayout: tabs.length ? { tabs } : undefined,
+    totalCategories: categories.length,
+    totalItems: items.length,
+    totalModifierGroups: modifierGroups.length,
+    menuVersion: rows.head.menuVersion,
+    revision: rows.head.revision,
+    lastPublished: rows.head.lastPublished,
+  };
+}
+
+/**
+ * `MenuService.getMenu` over a blob, as a pure function (the parity tool's
+ * left side): the JSON sections as stored, totals, and the head's numbers.
+ */
+export function menuResponseOf(
+  menuData: unknown,
+  head: CatalogHeadInfo,
+): MenuResponse {
+  const data = isObj(menuData) ? menuData : {};
+  const arr = <T>(v: unknown): T[] => (v as T[]) || [];
+  const categories = arr<MenuCategory>(data.categories);
+  const items = arr<MenuItem>(data.items);
+  const modifierGroups = arr<ModifierGroup>(data.modifierGroups);
+  const groups = arr<MenuGroup>(data.groups);
+  const posLayout = (data.posLayout || undefined) as MenuResponse['posLayout'];
+  return {
+    categories,
+    items,
+    modifierGroups,
+    groups,
+    posLayout,
+    totalCategories: categories.length,
+    totalItems: items.length,
+    totalModifierGroups: modifierGroups.length,
+    menuVersion: head.menuVersion,
+    revision: head.revision,
+    lastPublished: head.lastPublished,
+  };
+}

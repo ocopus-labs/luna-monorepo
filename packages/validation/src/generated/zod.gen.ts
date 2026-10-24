@@ -1536,8 +1536,8 @@ export const zAnalyticsBreakdownResponseDto = z.object({
         'method',
         'category',
         'source',
-        'staff',
-        'item'
+        'item',
+        'staff'
     ]),
     currency: z.string(),
     excluded: zAnalyticsExcludedDto.nullable(),
@@ -1575,10 +1575,10 @@ export const zBulkPriceUpdateItemDto = z.object({
 export const zBulkSetItemStatusDto = z.object({
     itemIds: z.array(z.string()).min(1).max(200),
     status: z.enum([
-        'pending',
-        'ready',
         'preparing',
-        'served'
+        'ready',
+        'served',
+        'pending'
     ])
 });
 
@@ -2195,8 +2195,8 @@ export const zConsentChoiceDto = z.object({
     granted: z.boolean(),
     type: z.enum([
         'analytics',
-        'essential',
         'marketing',
+        'essential',
         'data_processing',
         'notice_ack'
     ])
@@ -2456,8 +2456,8 @@ export const zCreateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'online',
-        'qr'
+        'qr',
+        'online'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/),
     description: z.string().max(160).optional(),
@@ -2548,10 +2548,10 @@ export const zCreateFloorAreaDto = z.object({
 export const zCreateFloorFixtureDto = z.object({
     color: z.enum([
         'info',
-        'success',
-        'warning',
         'muted',
         'border',
+        'success',
+        'warning',
         'foreground',
         'primary',
         'destructive',
@@ -3339,9 +3339,9 @@ export const zCustomerPlaceOrderDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zCustomerOrderItemDto).min(1).max(50),
     locale: z.enum([
-        'en',
         'hi',
-        'mr'
+        'mr',
+        'en'
     ]).optional(),
     location: zDeliveryLocationDto.optional(),
     specialInstructions: z.string().max(500).optional(),
@@ -3833,7 +3833,7 @@ export const zExpectedSettingsVersionsDto = z.object({
 
 export const zExpenseCategoryDeleteResponseDto = z.object({
     message: z.string(),
-    outcome: z.enum(['deleted', 'hidden'])
+    outcome: z.enum(['hidden', 'deleted'])
 });
 
 export const zExpenseCategoryRefDto = z.object({
@@ -4032,10 +4032,10 @@ export const zFloorFixtureResponseDto = z.object({
     businessId: z.string(),
     color: z.enum([
         'info',
-        'success',
-        'warning',
         'muted',
         'border',
+        'success',
+        'warning',
         'foreground',
         'primary',
         'destructive',
@@ -4115,10 +4115,10 @@ export const zFloorFixtureEnvelopeDto = z.object({
 export const zFloorLayoutFixtureDto = z.object({
     color: z.enum([
         'info',
-        'success',
-        'warning',
         'muted',
         'border',
+        'success',
+        'warning',
         'foreground',
         'primary',
         'destructive',
@@ -4329,9 +4329,9 @@ export const zGatewayAttemptCheckResponseDto = z.object({
     paymentId: z.string().optional(),
     refundRequired: z.boolean().optional(),
     state: z.enum([
+        'none',
         'pending',
         'failed',
-        'none',
         'settled'
     ])
 });
@@ -6261,9 +6261,9 @@ export const zOnlineOrderCheckoutDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
     locale: z.enum([
-        'en',
         'hi',
-        'mr'
+        'mr',
+        'en'
     ]).optional(),
     orderType: z.enum(['delivery', 'takeaway']),
     paymentMethod: z.string().max(50)
@@ -6337,8 +6337,8 @@ export const zItemCostingDto = z.object({
     price: z.string(),
     source: z.enum([
         'recipe',
-        'none',
-        'components'
+        'components',
+        'none'
     ]),
     targetPct: z.number()
 });
@@ -6353,8 +6353,8 @@ export const zItemCostingResponseDto = z.object({
     price: z.string(),
     source: z.enum([
         'recipe',
-        'none',
-        'components'
+        'components',
+        'none'
     ]),
     targetPct: z.number()
 });
@@ -6463,15 +6463,15 @@ export const zCreateOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
     ]),
     priority: z.enum([
-        'normal',
         'low',
+        'normal',
         'high',
         'urgent'
     ]).optional(),
@@ -6761,8 +6761,8 @@ export const zOrderDetailDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
@@ -6777,8 +6777,8 @@ export const zOrderDetailDto = z.object({
     payments: z.array(z.record(z.string(), z.unknown())),
     pricing: zOrderPricingDto,
     priority: z.enum([
-        'normal',
         'low',
+        'normal',
         'high',
         'urgent'
     ]),
@@ -6793,13 +6793,13 @@ export const zOrderDetailDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'refunded',
-        'pending_approval',
         'preparing',
-        'serving'
+        'ready',
+        'serving',
+        'completed',
+        'cancelled',
+        'refunded',
+        'pending_approval'
     ]),
     table: zOrderTableDto.nullish(),
     tableId: z.string().nullish(),
@@ -6843,8 +6843,8 @@ export const zOrderDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
@@ -6858,8 +6858,8 @@ export const zOrderDto = z.object({
     ]),
     pricing: zOrderPricingDto,
     priority: z.enum([
-        'normal',
         'low',
+        'normal',
         'high',
         'urgent'
     ]),
@@ -6869,13 +6869,13 @@ export const zOrderDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'refunded',
-        'pending_approval',
         'preparing',
-        'serving'
+        'ready',
+        'serving',
+        'completed',
+        'cancelled',
+        'refunded',
+        'pending_approval'
     ]),
     tableId: z.string().nullish(),
     tableNumber: z.string().nullish(),
@@ -7162,13 +7162,13 @@ export const zCreatePaymentDto = z.object({
     lateCash: z.boolean().optional(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -7187,13 +7187,13 @@ export const zPaymentDto = z.object({
     id: z.string(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -7204,9 +7204,9 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
+        'completed',
         'pending',
         'cancelled',
-        'completed',
         'failed',
         'partially_refunded',
         'refunded'
@@ -7279,9 +7279,9 @@ export const zPaymentListRowDto = z.object({
     refundedAmount: z.number(),
     selfReport: z.boolean(),
     status: z.enum([
+        'completed',
         'pending',
         'cancelled',
-        'completed',
         'failed',
         'partially_refunded',
         'refunded'
@@ -7320,8 +7320,8 @@ export const zPaymentRefundRowDto = z.object({
     refundedBy: z.string(),
     refundedByName: z.string().nullable(),
     status: z.enum([
-        'pending',
         'completed',
+        'pending',
         'failed'
     ])
 });
@@ -7848,10 +7848,10 @@ export const zPurchaseReceiptLineDto = z.object({
     value: z.string().nullable(),
     variancePct: z.string(),
     verdict: z.enum([
-        'over',
         'within',
         'short_open',
-        'short_closed'
+        'short_closed',
+        'over'
     ])
 });
 
@@ -8094,8 +8094,8 @@ export const zQuoteOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
@@ -8284,8 +8284,8 @@ export const zOptionRecipeDto = z.object({
     mode: z.enum([
         'replace',
         'scale',
-        'add',
-        'base'
+        'base',
+        'add'
     ]),
     needsReview: z.boolean(),
     optionId: z.string().nullable(),
@@ -8311,8 +8311,8 @@ export const zRecipeDto = z.object({
     mode: z.enum([
         'replace',
         'scale',
-        'add',
-        'base'
+        'base',
+        'add'
     ]),
     needsReview: z.boolean(),
     optionId: z.string().nullable(),
@@ -8387,13 +8387,13 @@ export const zProcessRefundDto = z.object({
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -9564,10 +9564,10 @@ export const zSetItemModifierGroupsDto = z.object({
 
 export const zSetItemStatusDto = z.object({
     status: z.enum([
-        'pending',
-        'ready',
         'preparing',
-        'served'
+        'ready',
+        'served',
+        'pending'
     ])
 });
 
@@ -9725,13 +9725,13 @@ export const zSplitPaymentItemDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -11575,8 +11575,8 @@ export const zUpdateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'online',
-        'qr'
+        'qr',
+        'online'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     description: z.string().max(160).optional(),
@@ -11711,10 +11711,10 @@ export const zUpdateFloorAreaDto = z.object({
 export const zUpdateFloorFixtureDto = z.object({
     color: z.enum([
         'info',
-        'success',
-        'warning',
         'muted',
         'border',
+        'success',
+        'warning',
         'foreground',
         'primary',
         'destructive',
@@ -11982,8 +11982,8 @@ export const zUpdateOnlineBookingSettingsDto = z.object({
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
-        'card',
         'online',
+        'card',
         'cash'
     ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
@@ -12003,12 +12003,12 @@ export const zUpdateOrderStatusDto = z.object({
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'refunded',
         'preparing',
-        'serving'
+        'ready',
+        'serving',
+        'completed',
+        'cancelled',
+        'refunded'
     ])
 });
 
@@ -12066,8 +12066,8 @@ export const zUpdatePrivacyRequestDto = z.object({
     assignToMe: z.boolean().optional(),
     regime: z.enum(['dpdp', 'gdpr']).optional(),
     resolution: z.enum([
-        'exempt',
         'duplicate',
+        'exempt',
         'withdrawn',
         'fulfilled',
         'partially_fulfilled',
@@ -12282,8 +12282,8 @@ export const zUpdateTableDto = z.object({
 export const zUpdateTableStatusDto = z.object({
     notes: z.string().max(500).optional(),
     status: z.enum([
-        'maintenance',
         'available',
+        'maintenance',
         'occupied',
         'reserved',
         'out_of_service'
@@ -14029,8 +14029,8 @@ export const zAnalyticsControllerGetBreakdownQuery = z.object({
         'method',
         'category',
         'source',
-        'staff',
-        'item'
+        'item',
+        'staff'
     ]),
     limit: z.string().regex(/^\d{1,2}$/).optional(),
     sort: z.enum(['quantity', 'value']).optional()
@@ -16550,13 +16550,13 @@ export const zOrderControllerGetOrdersQuery = z.object({
     offset: z.number().gte(0).optional(),
     status: z.enum([
         'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'refunded',
-        'pending_approval',
         'preparing',
-        'serving'
+        'ready',
+        'serving',
+        'completed',
+        'cancelled',
+        'refunded',
+        'pending_approval'
     ]).optional(),
     paymentStatus: z.enum([
         'pending',
@@ -16567,8 +16567,8 @@ export const zOrderControllerGetOrdersQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
@@ -16685,13 +16685,13 @@ export const zOrderControllerGetOrdersSummaryPath = z.object({
 export const zOrderControllerGetOrdersSummaryQuery = z.object({
     status: z.enum([
         'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'refunded',
-        'pending_approval',
         'preparing',
-        'serving'
+        'ready',
+        'serving',
+        'completed',
+        'cancelled',
+        'refunded',
+        'pending_approval'
     ]).optional(),
     paymentStatus: z.enum([
         'pending',
@@ -16702,8 +16702,8 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
-        'service',
         'online',
+        'service',
         'dine_in',
         'takeaway',
         'counter'
@@ -16965,19 +16965,19 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]).optional(),
     status: z.enum([
+        'completed',
         'pending',
         'cancelled',
-        'completed',
         'failed',
         'partially_refunded',
         'refunded'
@@ -17006,19 +17006,19 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
         'card',
-        'stripe',
-        'wallet',
         'cash',
         'aggregator',
+        'stripe',
+        'wallet',
         'net_banking'
     ]).optional(),
     status: z.enum([
+        'completed',
         'pending',
         'cancelled',
-        'completed',
         'failed',
         'partially_refunded',
         'refunded'
