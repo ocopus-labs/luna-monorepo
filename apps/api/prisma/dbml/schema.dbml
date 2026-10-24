@@ -249,6 +249,7 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
 
   indexes {
     (businessId, userId) [unique]
+    (id, businessId) [unique]
   }
 }
 
@@ -432,6 +433,7 @@ free | band (±priceBandPct %) | locked.']
   optionGroups catalog_option_groups [not null]
   groups catalog_groups [not null]
   outletOverrides catalog_outlet_overrides [not null]
+  posTabs catalog_pos_tabs [not null]
   codes catalog_codes [not null]
 
   Note: 'A catalog: owned by exactly one business (local) or one franchise (brand).
@@ -550,7 +552,7 @@ Table catalog_item_service_staff {
   businessUserId String [not null]
   business businesses [not null]
   item catalog_items [not null]
-  businessUser business_users [not null]
+  businessUser business_users [not null, note: 'Composite FK: the member must belong to this row\'s business.']
 
   indexes {
     (businessId, catalogId, itemId, businessUserId) [pk]
@@ -567,7 +569,7 @@ Table catalog_item_service_resources {
   resourceId String [not null]
   business businesses [not null]
   item catalog_items [not null]
-  resource resources [not null]
+  resource resources [not null, note: 'Composite FK: the resource must belong to this row\'s business.']
 
   indexes {
     (businessId, catalogId, itemId, resourceId) [pk]
@@ -693,10 +695,13 @@ Table catalog_group_items {
 Table catalog_pos_tabs {
   businessId String [not null]
   id String [not null]
+  catalogId String [not null, note: 'The catalog `referenceId` lives in (ids are unique only per catalog):
+resolve as `(catalog_id, reference_id)` under CatalogScope.']
   type String [not null]
   referenceId String [not null]
   sortOrder Int [not null, default: 0]
   business businesses [not null]
+  catalog catalogs [not null]
 
   indexes {
     (businessId, id) [pk]
@@ -2057,6 +2062,7 @@ resource for new bookings; deleting would orphan every past appointment.']
 
   indexes {
     (businessId, name) [unique]
+    (id, businessId) [unique]
   }
 
   Note: 'A chair, room or piece of equipment a booking occupies.
@@ -4363,13 +4369,13 @@ Ref: catalog_item_service_staff.businessId > businesses.id [delete: Cascade]
 
 Ref: catalog_item_service_staff.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
 
-Ref: catalog_item_service_staff.businessUserId > business_users.id [delete: Cascade]
+Ref: catalog_item_service_staff.(businessUserId, businessId) > business_users.(id, businessId) [delete: Cascade]
 
 Ref: catalog_item_service_resources.businessId > businesses.id [delete: Cascade]
 
 Ref: catalog_item_service_resources.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
 
-Ref: catalog_item_service_resources.resourceId > resources.id [delete: Cascade]
+Ref: catalog_item_service_resources.(resourceId, businessId) > resources.(id, businessId) [delete: Cascade]
 
 Ref: catalog_combo_components.(catalogId, comboItemId) > catalog_items.(catalogId, id) [delete: Cascade]
 
@@ -4392,6 +4398,8 @@ Ref: catalog_group_items.(catalogId, groupId) > catalog_groups.(catalogId, id) [
 Ref: catalog_group_items.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
 
 Ref: catalog_pos_tabs.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_pos_tabs.catalogId > catalogs.id [delete: Cascade]
 
 Ref: catalog_outlet_overrides.businessId > businesses.id [delete: Cascade]
 

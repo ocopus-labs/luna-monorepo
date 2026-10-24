@@ -64,17 +64,39 @@ export function withCatalogScope(
   return Prisma.sql`WITH ${Prisma.join(ctes, ', ')} ${statement}`;
 }
 
+/** SQL text without comments and string literals (a tripwire, not a parser). */
+function code(text: string): string {
+  return text
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/'(?:[^']|'')*'/g, "''");
+}
+
+/**
+ * The statement names the scope outside comments and literals. A tripwire
+ * against forgetting the join, NOT a guarantee: the real control is that one
+ * repository builds every catalog query from fixed fragments and its specs
+ * assert the join shape (§3.4).
+ */
 function referencesScope(sql: Prisma.Sql): boolean {
-  return new RegExp(`\\b${CATALOG_SCOPE}\\b`).test(sql.sql);
+  return new RegExp(`\\b${CATALOG_SCOPE}\\b`).test(code(sql.sql));
 }
 
 /**
  * True when `sql` is a scoped catalog statement: it opens with the
  * `catalog_scope` CTE and its body references it. Repository specs assert
- * this on every query they issue (§3.4).
+ * this on every query they issue (§3.4). With `businessId`, the scope's two
+ * bound values must also be that business, so a statement built for another
+ * business fails.
  */
-export function isCatalogScoped(sql: Prisma.Sql): boolean {
-  const text = sql.text.replace(/\s+/g, ' ').trim();
+export function isCatalogScoped(sql: Prisma.Sql, businessId?: string): boolean {
+  if (
+    businessId !== undefined &&
+    (sql.values[0] !== businessId || sql.values[1] !== businessId)
+  ) {
+    return false;
+  }
+  const text = code(sql.text).replace(/\s+/g, ' ').trim();
   const head =
     /^WITH catalog_scope AS \( SELECT c\.id FROM catalogs c WHERE c\.business_id = \$1 UNION ALL SELECT c\.id FROM catalogs c JOIN businesses b ON b\.franchise_id = c\.franchise_id WHERE b\.id = \$2 \)/;
   if (!head.test(text)) return false;

@@ -33,14 +33,14 @@ old franchise sync copied ids), so keys are composite. Money is
 | `catalog_items` | `(catalog_id, id)` | items; FK to its category; `archived_at` (delete = archive); partial UNIQUE live `barcode` and `sku` per catalog |
 | `catalog_item_food` | `(catalog_id, item_id)` | restaurant pack: veg flags, prep time, food cost, `preparation[]`, `removals[]` |
 | `catalog_item_service` | `(catalog_id, item_id)` | salon pack: duration, buffers, resource need, commission |
-| `catalog_item_service_staff` | `(business_id, catalog_id, item_id, business_user_id)` | outlet-scoped: who performs a service |
-| `catalog_item_service_resources` | `(business_id, catalog_id, item_id, resource_id)` | outlet-scoped: which chairs/rooms |
+| `catalog_item_service_staff` | `(business_id, catalog_id, item_id, business_user_id)` | outlet-scoped: who performs a service; composite FK `(business_user_id, business_id)` → `business_users(id, business_id)`, so the member must be the row's business's |
+| `catalog_item_service_resources` | `(business_id, catalog_id, item_id, resource_id)` | outlet-scoped: which chairs/rooms; composite FK `(resource_id, business_id)` → `resources(id, business_id)` |
 | `catalog_combo_components` | `(catalog_id, combo_item_id, position)` | combo parts |
 | `catalog_option_groups` | `(catalog_id, id)` | library groups (`owner_item_id` NULL) and inline lists (`owner_item_id` + `legacy_slot` sizes/spiceLevels/addOns, id `inl:<itemId>:<slot>`) |
 | `catalog_options` | `(catalog_id, id)` | options of a group |
 | `catalog_item_option_groups` | `(catalog_id, item_id, group_id)` | library groups attached to an item |
 | `catalog_groups` / `catalog_group_items` | `(catalog_id, id)` / `(catalog_id, group_id, item_id)` | MenuGroups ("Specials") |
-| `catalog_pos_tabs` | `(business_id, id)` | the outlet's POS layout |
+| `catalog_pos_tabs` | `(business_id, id)` | the outlet's POS layout; `catalog_id` + `reference_id` name the category/group (ids are per catalog) |
 | `catalog_outlet_overrides` | `(business_id, catalog_id, target_kind, target_id)` | an outlet's price / availability / hidden / sort for an item, option or variant |
 | `catalog_codes` | `(scope_key, kind, code)` | SKU/barcode registry; `scope_key` `f:<franchiseId>` (brand) or `b:<businessId>` (local) |
 | `catalog_backfill_leftovers` | `id` | audit only: blob fields CAT-2 did not carry over |
@@ -70,6 +70,24 @@ format) and the three partial UNIQUE indexes.
   repository specs assert `isCatalogScoped(sql)` on every query.
 - Brand-catalog writes go only through franchise HQ routes
   (`validateFranchiseAccess`, `hqScope`; CAT-8).
+
+### Before the first reader/writer lands (CAT-3), from the CAT-1 tenant audit
+
+- **Separate read and write scopes.** `catalog_scope` (local + brand) is a
+  *read* scope. An outlet's writes must use a local-only scope, or any member
+  outlet's manager could edit the brand catalog.
+- **Guard the catalog_id-keyed model delegates.** `prisma.catalogItem.*` and
+  friends pass through the tenant extension untouched; add a lint rule or an
+  extension that refuses them outside the catalog repository, and don't
+  traverse `catalog*` relations with `include` from tenant rows.
+- **Validate `catalog_id` on outlet rows** (`catalog_outlet_overrides`,
+  service staff/resources, `catalog_pos_tabs`, `menu_items`) against the
+  business's scope in the writing transaction (overrides: brand catalog
+  only), and still join `catalog_scope` when reading from them.
+- **Derive `catalog_codes.scope_key` from the catalog's owner**, never from
+  input.
+- Build compound keys of outlet rows from the session's business
+  (`req.businessUser`), never from the request body.
 
 ## Cut-over (foundations plan §3.5–3.6)
 

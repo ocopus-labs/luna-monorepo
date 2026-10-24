@@ -299,6 +299,8 @@ model BusinessUser {
   managerPin      ManagerPin?
 
   @@unique([businessId, userId])
+  /// Target of same-business composite FKs (CAT-1: catalog_item_service_staff).
+  @@unique([id, businessId])
   @@index([businessId])
   @@index([userId])
   @@index([role])
@@ -544,6 +546,7 @@ model Catalog {
   optionGroups    CatalogOptionGroup[]
   groups          CatalogGroup[]
   outletOverrides CatalogOutletOverride[]
+  posTabs         CatalogPosTab[]
   codes           CatalogCode[]
 
   @@map("catalogs")
@@ -667,7 +670,8 @@ model CatalogItemServiceStaff {
 
   business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   item         CatalogItem  @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
-  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+  /// Composite FK: the member must belong to this row's business.
+  businessUser BusinessUser @relation(fields: [businessUserId, businessId], references: [id, businessId], onDelete: Cascade)
 
   @@id([businessId, catalogId, itemId, businessUserId])
   @@index([businessUserId])
@@ -684,7 +688,8 @@ model CatalogItemServiceResource {
 
   business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   item     CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
-  resource Resource    @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  /// Composite FK: the resource must belong to this row's business.
+  resource Resource    @relation(fields: [resourceId, businessId], references: [id, businessId], onDelete: Cascade)
 
   @@id([businessId, catalogId, itemId, resourceId])
   @@index([resourceId])
@@ -812,13 +817,18 @@ model CatalogGroupItem {
 model CatalogPosTab {
   businessId  String @map("business_id")
   id          String
+  /// The catalog `referenceId` lives in (ids are unique only per catalog):
+  /// resolve as `(catalog_id, reference_id)` under CatalogScope.
+  catalogId   String @map("catalog_id")
   type        String
   referenceId String @map("reference_id")
   sortOrder   Int    @default(0) @map("sort_order")
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  catalog  Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
 
   @@id([businessId, id])
+  @@index([catalogId])
   @@map("catalog_pos_tabs")
 }
 
@@ -2511,6 +2521,8 @@ model Resource {
 
   /// Two chairs called "Chair 1" is a data-entry slip, not a configuration.
   @@unique([businessId, name])
+  /// Target of same-business composite FKs (CAT-1: catalog_item_service_resources).
+  @@unique([id, businessId])
   @@index([businessId, status])
   @@map("resources")
 }

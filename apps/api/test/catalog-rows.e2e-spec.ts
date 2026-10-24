@@ -249,6 +249,7 @@ d('relational catalog tables (CAT-1) on pos_test', () => {
             data: {
               businessId: memberId,
               id: 't1',
+              catalogId: memberCatalog,
               type: 'shelf',
               referenceId: 'cat-1',
             },
@@ -279,6 +280,58 @@ d('relational catalog tables (CAT-1) on pos_test', () => {
           targetId: 'bc-4',
         },
       });
+    });
+  });
+
+  describe('outlet service rows', () => {
+    it('only take a staff member or resource of the same business', async () => {
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: memberCatalog,
+          id: 'cut',
+          categoryId: 'cat-1',
+          name: 'Cut',
+          price: 300,
+        },
+      });
+      const otherMember = await prisma.businessUser.create({
+        data: { businessId: otherId, userId: ownerId, role: 'staff' },
+      });
+      const ownMember = await prisma.businessUser.create({
+        data: { businessId: memberId, userId: ownerId, role: 'staff' },
+      });
+      const otherChair = await prisma.resource.create({
+        data: { businessId: otherId, name: `Chair ${run}` },
+      });
+      const ownChair = await prisma.resource.create({
+        data: { businessId: memberId, name: `Chair ${run}` },
+      });
+      const staff = (businessUserId: string) =>
+        prisma.catalogItemServiceStaff.create({
+          data: {
+            businessId: memberId,
+            catalogId: memberCatalog,
+            itemId: 'cut',
+            businessUserId,
+          },
+        });
+      const resource = (resourceId: string) =>
+        prisma.catalogItemServiceResource.create({
+          data: {
+            businessId: memberId,
+            catalogId: memberCatalog,
+            itemId: 'cut',
+            resourceId,
+          },
+        });
+      expect(await failure(staff(otherMember.id))).toMatch(
+        /catalog_item_service_staff_business_user_id_business_id_fkey|P2003|Foreign key/,
+      );
+      expect(await failure(resource(otherChair.id))).toMatch(
+        /catalog_item_service_resources_resource_id_business_id_fkey|P2003|Foreign key/,
+      );
+      await staff(ownMember.id);
+      await resource(ownChair.id);
     });
   });
 

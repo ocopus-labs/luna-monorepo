@@ -36,6 +36,9 @@ DROP COLUMN IF EXISTS "rows_revision";
 
 DROP TABLE IF EXISTS "catalogs";
 
+DROP INDEX IF EXISTS "business_users_id_business_id_key";
+DROP INDEX IF EXISTS "resources_id_business_id_key";
+
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261213100000_catalog_rows';
 
 COMMIT;

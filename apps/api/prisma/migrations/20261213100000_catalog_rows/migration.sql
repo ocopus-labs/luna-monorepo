@@ -31,6 +31,13 @@ BEGIN
   END IF;
 END $$;
 
+-- Targets of the same-business composite FKs from the outlet service rows:
+-- a service's staff member / resource must belong to the row's business.
+-- `id` is already unique, so these never fail; both tables are small (one
+-- row per member / chair). On prod they may be built CONCURRENTLY first.
+CREATE UNIQUE INDEX "business_users_id_business_id_key" ON "business_users"("id", "business_id");
+CREATE UNIQUE INDEX "resources_id_business_id_key" ON "resources"("id", "business_id");
+
 -- menu_items stays the per-business catalog head (§3.3, §3.5).
 ALTER TABLE "menu_items" ADD COLUMN     "catalog_id" TEXT,
 ADD COLUMN     "rows_revision" INTEGER;
@@ -222,6 +229,7 @@ CREATE TABLE "catalog_group_items" (
 CREATE TABLE "catalog_pos_tabs" (
     "business_id" TEXT NOT NULL,
     "id" TEXT NOT NULL,
+    "catalog_id" TEXT NOT NULL,
     "type" TEXT NOT NULL,
     "reference_id" TEXT NOT NULL,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
@@ -294,6 +302,8 @@ CREATE INDEX "catalog_outlet_overrides_catalog_id_target_kind_target_id_idx" ON 
 
 CREATE INDEX "catalog_codes_catalog_id_target_kind_target_id_idx" ON "catalog_codes"("catalog_id", "target_kind", "target_id");
 
+CREATE INDEX "catalog_pos_tabs_catalog_id_idx" ON "catalog_pos_tabs"("catalog_id");
+
 CREATE INDEX "catalog_backfill_leftovers_business_id_idx" ON "catalog_backfill_leftovers"("business_id");
 
 CREATE INDEX "menu_items_catalog_id_idx" ON "menu_items"("catalog_id");
@@ -318,13 +328,13 @@ ALTER TABLE "catalog_item_service_staff" ADD CONSTRAINT "catalog_item_service_st
 
 ALTER TABLE "catalog_item_service_staff" ADD CONSTRAINT "catalog_item_service_staff_catalog_id_item_id_fkey" FOREIGN KEY ("catalog_id", "item_id") REFERENCES "catalog_items"("catalog_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE "catalog_item_service_staff" ADD CONSTRAINT "catalog_item_service_staff_business_user_id_fkey" FOREIGN KEY ("business_user_id") REFERENCES "business_users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "catalog_item_service_staff" ADD CONSTRAINT "catalog_item_service_staff_business_user_id_business_id_fkey" FOREIGN KEY ("business_user_id", "business_id") REFERENCES "business_users"("id", "business_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "catalog_item_service_resources" ADD CONSTRAINT "catalog_item_service_resources_business_id_fkey" FOREIGN KEY ("business_id") REFERENCES "businesses"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "catalog_item_service_resources" ADD CONSTRAINT "catalog_item_service_resources_catalog_id_item_id_fkey" FOREIGN KEY ("catalog_id", "item_id") REFERENCES "catalog_items"("catalog_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE "catalog_item_service_resources" ADD CONSTRAINT "catalog_item_service_resources_resource_id_fkey" FOREIGN KEY ("resource_id") REFERENCES "resources"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "catalog_item_service_resources" ADD CONSTRAINT "catalog_item_service_resources_resource_id_business_id_fkey" FOREIGN KEY ("resource_id", "business_id") REFERENCES "resources"("id", "business_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "catalog_combo_components" ADD CONSTRAINT "catalog_combo_components_catalog_id_combo_item_id_fkey" FOREIGN KEY ("catalog_id", "combo_item_id") REFERENCES "catalog_items"("catalog_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -347,6 +357,8 @@ ALTER TABLE "catalog_group_items" ADD CONSTRAINT "catalog_group_items_catalog_id
 ALTER TABLE "catalog_group_items" ADD CONSTRAINT "catalog_group_items_catalog_id_item_id_fkey" FOREIGN KEY ("catalog_id", "item_id") REFERENCES "catalog_items"("catalog_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "catalog_pos_tabs" ADD CONSTRAINT "catalog_pos_tabs_business_id_fkey" FOREIGN KEY ("business_id") REFERENCES "businesses"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "catalog_pos_tabs" ADD CONSTRAINT "catalog_pos_tabs_catalog_id_fkey" FOREIGN KEY ("catalog_id") REFERENCES "catalogs"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "catalog_outlet_overrides" ADD CONSTRAINT "catalog_outlet_overrides_business_id_fkey" FOREIGN KEY ("business_id") REFERENCES "businesses"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

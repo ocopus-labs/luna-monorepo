@@ -76,6 +76,36 @@ describe('CatalogScope (CAT-1, foundations plan §3.4)', () => {
     ).toBe(false);
   });
 
+  it('does not count the scope named only in a comment or a literal', () => {
+    expect(() =>
+      withCatalogScope(
+        'biz-1',
+        Prisma.sql`SELECT * FROM catalog_items WHERE true -- catalog_scope`,
+      ),
+    ).toThrow(/must join or filter on catalog_scope/);
+    expect(() =>
+      withCatalogScope(
+        'biz-1',
+        Prisma.sql`SELECT * FROM catalog_items /* catalog_scope */`,
+      ),
+    ).toThrow(/must join or filter on catalog_scope/);
+    expect(() =>
+      withCatalogScope(
+        'biz-1',
+        Prisma.sql`SELECT 'catalog_scope' AS x FROM catalog_items`,
+      ),
+    ).toThrow(/must join or filter on catalog_scope/);
+  });
+
+  it('with a businessId, isCatalogScoped checks the bound values too', () => {
+    const q = withCatalogScope(
+      'biz-1',
+      Prisma.sql`SELECT s.id FROM catalog_scope s`,
+    );
+    expect(isCatalogScoped(q, 'biz-1')).toBe(true);
+    expect(isCatalogScoped(q, 'biz-2')).toBe(false);
+  });
+
   it('exposes the helpers as one object', () => {
     expect(CatalogScope.name).toBe(CATALOG_SCOPE);
     expect(CatalogScope.cte).toBe(catalogScopeCte);
