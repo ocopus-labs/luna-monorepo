@@ -26,6 +26,16 @@ export const TENANT_MODELS = new Set<string>([
   'LoyaltyTransaction',
   'StockTransaction',
   'QrBlock',
+  // Relational catalog (CAT-1, foundations plan §3.4): only the outlet-owned
+  // rows that carry business_id. Rows keyed by catalog_id (Catalog,
+  // CatalogItem, CatalogOption, …) are deliberately NOT here: a brand catalog
+  // is shared by its member businesses, so injecting businessId would hide
+  // it. Those are read only through CatalogScope (src/modules/catalog).
+  'CatalogItemServiceStaff',
+  'CatalogItemServiceResource',
+  'CatalogPosTab',
+  'CatalogOutletOverride',
+  'CatalogBackfillLeftover',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

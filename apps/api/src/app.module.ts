@@ -33,6 +33,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BusinessModule } from './modules/business/business.module';
 import { MenuModule } from './modules/menu/menu.module';
+import { CatalogModule } from './modules/catalog';
 import { OrderModule } from './modules/order/order.module';
 import { PaymentModule } from './modules/payment/payment.module';
 import { TableModule } from './modules/table/table.module';
@@ -166,6 +167,7 @@ import { ProductAnalyticsModule } from './modules/product-analytics';
     RetentionModule,
     ProductAnalyticsModule,
     MenuModule,
+    CatalogModule,
     OrderModule,
     PaymentModule,
     TableModule,

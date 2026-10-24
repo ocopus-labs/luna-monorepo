@@ -1,4 +1,8 @@
-import { decideScope, makeAllOperationsHandler } from './tenant-extension';
+import {
+  decideScope,
+  makeAllOperationsHandler,
+  TENANT_MODELS,
+} from './tenant-extension';
 import { TenantContext } from './tenant-context';
 
 /**
@@ -293,5 +297,81 @@ describe('tenant extension keys on businessId (FND-1)', () => {
       kind: 'scoped',
       args: { where: { [LEGACY]: 'biz-2', businessId: R } },
     });
+  });
+});
+
+/**
+ * CAT-1 (foundations plan §3.4): the relational catalog splits in two.
+ * Outlet-owned rows (they carry business_id) are tenant models and get the
+ * usual scoping; rows keyed only by catalog_id are NOT, because a brand
+ * catalog is shared by its member businesses and injecting businessId would
+ * hide it (they go through CatalogScope instead).
+ */
+describe('relational catalog models (CAT-1)', () => {
+  const R = 'biz-1';
+  const OUTLET_OWNED = [
+    'CatalogItemServiceStaff',
+    'CatalogItemServiceResource',
+    'CatalogPosTab',
+    'CatalogOutletOverride',
+    'CatalogBackfillLeftover',
+  ];
+  const CATALOG_KEYED = [
+    'Catalog',
+    'CatalogCategory',
+    'CatalogItem',
+    'CatalogItemFood',
+    'CatalogItemService',
+    'CatalogComboComponent',
+    'CatalogOptionGroup',
+    'CatalogOption',
+    'CatalogItemOptionGroup',
+    'CatalogGroup',
+    'CatalogGroupItem',
+    'CatalogCode',
+  ];
+
+  it.each(OUTLET_OWNED)('%s is a tenant model', (model) => {
+    expect(TENANT_MODELS.has(model)).toBe(true);
+    expect(decideScope(model, 'findMany', { where: {} }, R)).toEqual({
+      kind: 'scoped',
+      args: { where: { businessId: R } },
+    });
+    expect(decideScope(model, 'create', { data: {} }, R)).toEqual({
+      kind: 'scoped',
+      args: { data: { businessId: R } },
+    });
+  });
+
+  it.each(OUTLET_OWNED)('%s refuses another business', (model) => {
+    expect(
+      decideScope(model, 'updateMany', { where: { businessId: 'biz-2' } }, R)
+        .kind,
+    ).toBe('violation');
+    expect(
+      decideScope(model, 'createMany', { data: [{ businessId: 'biz-2' }] }, R)
+        .kind,
+    ).toBe('violation');
+  });
+
+  it.each(CATALOG_KEYED)(
+    '%s is not a tenant model (brand rows must stay visible)',
+    (model) => {
+      expect(TENANT_MODELS.has(model)).toBe(false);
+      expect(
+        decideScope(model, 'findMany', { where: { catalogId: 'c-1' } }, R),
+      ).toEqual({ kind: 'passthrough' });
+    },
+  );
+
+  it('blocks an override write for another business under enforcement', async () => {
+    const { runOp } = extractScope({ enforce: true, businessId: R });
+    await expect(
+      runOp('CatalogOutletOverride', 'deleteMany', {
+        where: { businessId: 'biz-2' },
+      }),
+    ).rejects.toThrow(/Cross-tenant/);
+    const ok = await runOp('CatalogPosTab', 'findMany', {});
+    expect(ok.forwardedArgs).toEqual({ where: { businessId: R } });
   });
 });
