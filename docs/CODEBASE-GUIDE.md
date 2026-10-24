@@ -89,9 +89,12 @@ hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
   production boot with every pack. A new pack module goes in a layer **and** in `PACK_MODULES`.
   `apps/api/test/pack-boot.e2e-spec.ts` (CI job `pack-boot`, pos_test only) boots `[]` and each
   pack with Nest's testing module and hits `/health` and core routes: lint can't prove a pack
-  boots alone, this does. Pack modules still dragged in with their pack off (today McpModule and
-  CustomerOrderModule pull in six restaurant modules) are the `KNOWN_LEAKS` ratchet there; remove
-  a coupling, then shrink the table. `PACK_BOOT_STRICT=1` ignores it (CI's allowed-failure step).
+  boots alone, this does. No pack module may load while its pack is off (strict and required in
+  CI since BND-3b). When core needs something from a pack, don't import the pack: define a port
+  in `apps/api/src/lib/packs/` and let the pack provide it (`{ provide: TOKEN, useExisting: Impl }`,
+  found with `findPackProviders`/`findPackPort`), with a no-op or a refusal when it's absent.
+  Examples: `MCP_TOOL_PROVIDERS` (a pack's assistant tools), `GUEST_DELIVERY` (guest checkout's
+  delivery), `BOOKING_TABLE_SYNC`, `TABLE_STATS_READER`, `ORDER_LIFECYCLE_HOOKS`.
 
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`
