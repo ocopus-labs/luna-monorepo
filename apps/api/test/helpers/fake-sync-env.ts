@@ -736,37 +736,6 @@ export function createSyncEnv(
       return { overridden };
     }),
   };
-  const orders = orderServiceWithPacks(
-    client,
-    {
-      emitOrderUpdated: jest.fn(),
-      emitItemStatusChanged: jest.fn(),
-      emitOrderCreated: jest.fn(),
-    } as never,
-    {
-      checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
-    } as never,
-    {
-      seatReservationForTable: jest.fn().mockResolvedValue(undefined),
-    } as never,
-    {
-      earnOnCompletionTx: jest.fn().mockResolvedValue(undefined),
-      releaseRedemptionTx: jest.fn().mockResolvedValue(0),
-    } as never,
-    { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
-    inventory as never,
-    {
-      getPricingMenu(
-        this: { getMenu: (b: string) => unknown },
-        b: string,
-      ): unknown {
-        return this.getMenu(b);
-      },
-      getMenu: jest.fn(async () => clone(menu)),
-    } as never,
-    { emit: jest.fn() } as never,
-    {} as never,
-  );
   const payments = new PaymentService(
     client,
     (opts.invoicing
@@ -805,6 +774,40 @@ export function createSyncEnv(
         };
       }),
     } as never,
+  );
+  const orders = orderServiceWithPacks(
+    client,
+    {
+      emitOrderUpdated: jest.fn(),
+      emitItemStatusChanged: jest.fn(),
+      emitOrderCreated: jest.fn(),
+    } as never,
+    {
+      checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+    } as never,
+    {
+      seatReservationForTable: jest.fn().mockResolvedValue(undefined),
+    } as never,
+    {
+      earnOnCompletionTx: jest.fn().mockResolvedValue(undefined),
+      releaseRedemptionTx: jest.fn().mockResolvedValue(0),
+    } as never,
+    { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+    inventory as never,
+    {
+      getPricingMenu(
+        this: { getMenu: (b: string) => unknown },
+        b: string,
+      ): unknown {
+        return this.getMenu(b);
+      },
+      getMenu: jest.fn(async () => clone(menu)),
+    } as never,
+    { emit: jest.fn() } as never,
+    {} as never,
+    undefined,
+    // ORD-3: the instant sale port, as PaymentModule provides it.
+    payments,
   );
   // Read committed, coarsely: a statement outside any transaction waits for
   // the transactions in flight to finish, so it never sees (or acts on) a
