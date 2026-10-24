@@ -17,7 +17,7 @@ faqs:
   - q: "Is quick service a separate business type?"
     a: "No. Set it up as a restaurant and choose quick service; leave tables off if you don't serve at tables."
   - q: "Can customers order ahead?"
-    a: "Yes. Your takeaway ordering page takes pickup orders, paid at the counter or online through your own gateway."
+    a: "Yes, on Starter and above. Your ordering page takes pickup orders, paid at the counter or online through your own gateway."
 related:
   features: [kitchen-display, online-ordering, pos-billing]
   guides: [what-is-a-kot, upi-payments-at-restaurants]
@@ -36,4 +36,4 @@ Quick service runs on the restaurant setup: choose "Quick service (QSR)" when yo
 ## Limits to know
 
 - The order board shows numbers only, by design.
-- Delivery isn't offered.
+- Delivery from your own riders is on Growth and above; orders from delivery apps are entered by hand.

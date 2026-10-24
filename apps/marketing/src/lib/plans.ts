@@ -1,4 +1,5 @@
-import { parsePlanCatalog, type PlanCatalog } from '@ocopus/client-core';
+import { parsePlanCatalog, type PlanCatalog, type PlanLimit } from '@ocopus/client-core';
+import { planDevices } from './price-format';
 
 /**
  * Live plans (marketing-brief §4.4, D7). The build fetches
@@ -20,7 +21,13 @@ export interface TrialInfo {
 }
 
 export type PlansSnapshot =
-  | { readonly status: 'ok'; readonly catalog: PlanCatalog; readonly trial: TrialInfo | null }
+  | {
+      readonly status: 'ok';
+      readonly catalog: PlanCatalog;
+      readonly trial: TrialInfo | null;
+      /** Paired devices by plan slug (pricing v3); a plan the API sent no limit for is absent. */
+      readonly devices: Readonly<Record<string, PlanLimit>>;
+    }
   | { readonly status: 'unavailable'; readonly reason: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -78,7 +85,7 @@ export async function fetchPlans(apiOrigin: string | null, opts: FetchPlansOptio
         reason = 'the API returned no plans';
         continue;
       }
-      return { status: 'ok', catalog, trial: parseTrial(raw, trialDaysFallback) };
+      return { status: 'ok', catalog, trial: parseTrial(raw, trialDaysFallback), devices: planDevices(raw) };
     } catch (e) {
       reason = e instanceof Error ? e.message : String(e);
     }

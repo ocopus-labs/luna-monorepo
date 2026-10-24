@@ -543,8 +543,35 @@
   .plan-limits dt {
     color: var(--fg-muted);
   }
+  .plan-limits div {
+    gap: 0.75rem;
+  }
   .plan-limits dd {
     font-weight: 500;
+    white-space: nowrap;
+  }
+  .plan-adds {
+    margin-block: 0 1.5rem;
+    font-size: 0.9375rem;
+  }
+  .plan-adds-lead {
+    color: var(--fg-muted);
+  }
+  .plan-adds ul {
+    margin-top: 0.5rem;
+    display: grid;
+    gap: 0.375rem;
+  }
+  .plan-adds li {
+    padding-left: 1rem;
+    text-indent: -1rem;
+  }
+  .plan-adds li::before {
+    content: '+';
+    display: inline-block;
+    width: 1rem;
+    text-indent: 0;
+    color: var(--fg-muted);
   }
   .notice {
     padding: 1rem 1.25rem;

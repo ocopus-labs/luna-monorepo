@@ -108,10 +108,13 @@ export const MARKETING_SIGNIN_PLACEMENTS = ['header', 'menu'] as const;
 /** The marketing site's FAQ ids (`content/faq.ts`). */
 export const MARKETING_FAQ_IDS = [
   'after-trial',
+  'assistant',
   'change-plan',
   'cut',
   'data',
+  'devices',
   'failed-payment',
+  'free-page',
   'gst',
   'gst-invoice',
   'hardware',

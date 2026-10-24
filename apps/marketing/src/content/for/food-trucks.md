@@ -33,4 +33,4 @@ related:
 
 ## A lunch queue
 
-Tap the item tiles, show the UPI QR with the amount filled in, and record the payment. The cook gets a printed KOT, or, on Growth and above, a screen. A takeaway ordering page lets regulars order ahead and pick up.
+Tap the item tiles, show the UPI QR with the amount filled in, and record the payment. The cook gets a printed KOT, or, on Growth and above, a screen. On Starter and above, a takeaway ordering page lets regulars order ahead and pick up.

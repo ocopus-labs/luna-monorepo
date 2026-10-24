@@ -1,6 +1,6 @@
 # Guest pages: help for owners and managers
 
-*Settings › Guest pages* changes how your QR table menu and your online store look to guests. Owners and managers can edit it, on every plan. Nothing here changes your menu, prices or orders.
+*Settings › Guest pages* changes how your QR table menu and your online store look to guests. Owners and managers can edit it. On Free the page shows your logo, cover photo, hours, about text, contact details and social links, and guests can read the menu but not order; the theme, announcement, featured dishes and extra links need Starter or above, and removing the "Powered by Luna" mark needs Pro. Nothing here changes your menu, prices or orders.
 
 ## What you can set
 

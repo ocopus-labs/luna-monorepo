@@ -40,7 +40,7 @@ Every invitation is by email. A person can belong to more than one outlet with a
 
 Plan the week with shift templates, add shifts one at a time or in bulk, and the rota checks for clashes. Staff request leave; managers approve or reject it, and the rota shows who's off.
 
-## Attendance
+## Attendance (Growth and above)
 
 Staff clock in and out. A manager can correct a shift's times, and overtime shows up against the plan.
 

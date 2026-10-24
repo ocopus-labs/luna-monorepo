@@ -63,4 +63,4 @@ related:
 
 ## How the app answers them
 
-KOTs and GST billing are on every plan. The kitchen display is on Growth, QR ordering on Starter, and stock by recipe on Growth. Staff never see money totals. It needs an internet connection. Prices are per outlet, billed monthly, on the [pricing page](/pricing). Import your menu from a CSV, and export your data to CSV or Tally.
+KOTs and GST billing are on every plan. The kitchen display is on Growth, QR ordering on Starter, and stock by recipe on Growth. Staff never see money totals. It needs an internet connection. Prices are per outlet, billed monthly, on the [pricing page](/pricing). Import your menu from a CSV, and export your data to CSV on any plan, or to Tally on Pro.

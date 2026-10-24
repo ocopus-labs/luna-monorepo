@@ -1,20 +1,21 @@
 ---
 title: Online ordering for takeaway, with no commission
-description: "Your own takeaway ordering page: customers order ahead for pickup and pay at the counter or online through your own Razorpay or Stripe account. Pickup only."
+description: "Your own ordering page: customers order ahead for pickup and pay at the counter or online through your own Razorpay or Stripe account. Starter and above."
 h1: Takeaway ordering from your own page
 label: Online ordering (takeaway)
-summary: "Give customers a link to your own ordering page. They choose items, see your preparation time and order for pickup, then pay at the counter or online through your own payment gateway. It is pickup only: delivery isn't offered."
+summary: "Give customers a link to your own ordering page. They choose items, see your preparation time and order for pickup, then pay at the counter or online through your own payment gateway. With your own delivery switched on, they can order for delivery too."
 updated: 2026-10-11
 author: "The {name} team"
 reviewer: "Reviewed against the app on 11 October 2026"
-claims: [online-ordering, order-board, payments]
+claims: [online-ordering, order-board, payments, delivery, reviews, guest-page-themes, white-label]
+tierOf: online-ordering
 shot: online-store
 shotAlt: "The takeaway ordering page on a phone: the restaurant's menu with dishes and prices, and a cart button."
 shotFrame: phone
 order: 5
 faqs:
   - q: "Does it do delivery?"
-    a: "No. The ordering page is for pickup only. Delivery isn't offered."
+    a: "With your own riders, yes: delivery is on Growth and above, with delivery zones and charges, cash-on-delivery rules, a drivers board and a tracking link for the customer. Orders from delivery apps aren't connected."
   - q: "Do you charge a commission on online orders?"
     a: "No. Online payments go through your own Razorpay or Stripe account, straight to you. Plan prices are per outlet, not per order."
   - q: "How do customers know their order is ready?"
@@ -38,7 +39,7 @@ related:
 
 | Setting | Options |
 |---|---|
-| Order types | Takeaway (pickup). Delivery isn't offered. |
+| Order types | Takeaway (pickup); delivery on Growth and above, in your delivery zones |
 | Payment | Cash on pickup, card on pickup, or pay online |
 | Minimum order | Any amount up to ₹1,00,000 |
 | Preparation time | 1 to 300 minutes, shown to the customer |
@@ -49,7 +50,17 @@ related:
 
 For a counter where people wait, switch on the order board and open it on a screen. It shows order numbers only, never names, as they become ready, and keeps each ready order on screen for a time you choose (2 to 30 minutes, 5 by default).
 
+## Your guest page
+
+Every plan gets a guest page with your logo, cover photo, hours, contact details and the menu. On Free, guests can read it and order at the counter.
+
+| What | Plan |
+|---|---|
+| Menu, hours and contact details | Every plan |
+| Ordering, table bookings and guest reviews | Starter and above |
+| Your colours, a banner, an announcement and featured dishes | Starter and above |
+| No "Powered by {name}" mark on the page, guest emails and receipts | Pro and above |
+
 ## What it doesn't do yet
 
-- Delivery and driver dispatch.
 - Integrations with food delivery apps.

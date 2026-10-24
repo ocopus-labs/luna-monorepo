@@ -7,7 +7,7 @@ summary: "Draw your dining room once, with real table shapes and seats, then see
 updated: 2026-10-11
 author: "The {name} team"
 reviewer: "Reviewed against the app on 11 October 2026"
-claims: [tables, reservations, waitlist]
+claims: [tables, reservations, waitlist, online-bookings]
 tierOf: tables
 shot: tables-floor
 shotAlt: "The floor plan editor: tables drawn with their chairs in a main hall, coloured by status, with a legend for free, seated and booked."
@@ -18,7 +18,7 @@ faqs:
   - q: "Can I merge two tables for a big group?"
     a: "Yes. Merge tables, move a party to another table, or move items from one table's order to another."
   - q: "Can guests book a table online?"
-    a: "Not yet. Staff enter reservations, then confirm, seat, complete or cancel them, or mark a no-show. There is no public booking page."
+    a: "Yes, on Starter and above: guests book from your guest page and the booking lands on the reservations timeline. Staff confirm, seat, complete or cancel bookings, or mark a no-show."
   - q: "How does the waitlist tell guests their table is ready?"
     a: "Each waiting guest can get a tracker link that shows their place in the queue. The app doesn't send SMS, so staff tell the guest in person when the table is ready."
 related:
@@ -45,11 +45,12 @@ During service each table is coloured by status: free, seated, ordered or booked
 
 Reservations sit on a timeline. Staff create a booking, confirm it, seat it straight onto a table, then complete it, or cancel it or mark a no-show. On Free, reservations are one of the modules you can pick.
 
+On Starter and above, guests can also book a table from your guest page, and the booking lands on the same timeline.
+
 ## Waitlist
 
 When you're full, add walk-ins to the waitlist with a quoted wait. Each guest can get a tracker link that shows their place in the queue.
 
 ## What it doesn't do yet
 
-- Guests can't book online; staff enter every reservation.
 - The waitlist doesn't send SMS or WhatsApp messages.

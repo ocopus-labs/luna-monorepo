@@ -4,7 +4,7 @@ import { yearlySavingMonths, type Plan } from '@ocopus/client-core';
 import { CONFIG } from '../lib/config';
 import { CTA_LABEL, ctaHref, mailto, type Placement } from '../lib/cta';
 import type { PlansSnapshot, TrialInfo } from '../lib/plans';
-import { limitLabel, planSummary, priceView } from '../lib/pricing';
+import { assistantCell, limitCell, limitLabel, planAdds, planSummary, priceView } from '../lib/pricing';
 import { planName } from '../lib/trial';
 
 /**
@@ -30,6 +30,7 @@ const { snap, trial, mode } = Astro.props;
 // Plan names sit under the page's h1 on /pricing, under a section h2 on home.
 const Heading = mode === 'page' ? 'h2' : 'h3';
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const devices = snap.status === 'ok' ? snap.devices : {};
 
 interface Column {
   slug: string;
@@ -137,7 +138,32 @@ const iv = `interval-${mode}`;
                   {c.plan ? limitLabel(c.plan.limits.maxTeamMembers) : '—'}
                 </dd>
               </div>
+              <div>
+                <dt>Paired devices</dt>
+                <dd class="tabular" data-limit="maxDevices">
+                  {c.plan ? limitCell(devices[c.slug]) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Assistant messages</dt>
+                <dd class="tabular" data-limit="assistantMessages">
+                  {c.plan ? assistantCell(c.plan.assistantMessages) : '—'}
+                </dd>
+              </div>
             </dl>
+            {(() => {
+              const adds = planAdds(c.slug);
+              return adds.below && adds.items.length > 0 ? (
+                <div class="plan-adds">
+                  <p class="plan-adds-lead">Everything in {adds.below}, plus</p>
+                  <ul>
+                    {adds.items.map((item) => (
+                      <li>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null;
+            })()}
             <div class="mt-auto">
               <a
                 href={ctaHref(placementFor(c.slug), c.slug)}

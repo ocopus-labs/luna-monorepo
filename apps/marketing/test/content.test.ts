@@ -73,7 +73,8 @@ describe('content collections', () => {
 
   it('every claimed module has a feature page', () => {
     const claimed = new Set(features.flatMap((f) => f.data.claims as string[]));
-    for (const c of MODULE_CLAIMS) expect(claimed.has(c.slug), `${c.slug} has no feature page`).toBe(true);
+    // A plan service (priority support) has no screen and no feature page.
+    for (const c of MODULE_CLAIMS) if (!c.service) expect(claimed.has(c.slug), `${c.slug} has no feature page`).toBe(true);
   });
 
   it('uses only real screenshots', () => {

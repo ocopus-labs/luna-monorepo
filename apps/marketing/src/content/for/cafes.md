@@ -29,7 +29,7 @@ related:
 - **Labels:** tables appear as Seating and reservations as Bookings.
 - **Menu templates:** start from a café or bakery menu, then edit prices.
 - **Ready to serve:** bottled drinks and packaged snacks can skip the kitchen ticket entirely.
-- **Takeaway page:** customers can order ahead for pickup from your own ordering page.
+- **Takeaway page:** on Starter and above, customers can order ahead for pickup from your own ordering page.
 
 ## A morning rush
 

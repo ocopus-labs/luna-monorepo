@@ -108,7 +108,12 @@ describe('pricing view', () => {
   it('generates rows from the registry tiers ∩ allowlist', () => {
     const rows = featureGroups().flatMap((g) => g.rows);
     const row = (slug: string) => rows.find((r) => r.slug === slug)!;
-    expect(rows.some((r) => r.slug === 'delivery' || r.slug === 'api' || r.slug === 'white-label')).toBe(false);
+    expect(rows.some((r) => r.slug === 'franchise' || r.slug === 'custom-domain' || r.slug === 'lan-hub')).toBe(false);
+    expect(availability('growth', row('delivery'))).toBe('included');
+    expect(availability('growth', row('white-label'))).toBe('no');
+    expect(availability('pro', row('white-label'))).toBe('included');
+    expect(availability('free', row('online-ordering'))).toBe('no');
+    expect(availability('starter', row('online-ordering'))).toBe('included');
     expect(availability('free', row('pos'))).toBe('included');
     expect(availability('free', row('tables'))).toBe('included');
     expect(availability('free', row('coupons'))).toBe('pick');
@@ -131,13 +136,26 @@ describe('pricing view', () => {
 });
 
 describe('plan summaries (registry tiers)', () => {
-  it('names what each tier adds, and never Free/Contact for the wrong plan', async () => {
-    const { planSummary } = await import('../src/lib/pricing');
-    expect(planSummary('free')).toMatch(/^For a small counter/);
-    expect(planSummary('starter')).toBe('Adds reservations, QR table ordering, expenses, coupons and staff rotas.');
-    // Pricing v3 moved the assistant to Growth; the Pro copy is P7's.
-    expect(planSummary('growth')).toBe('Adds inventory with recipes, loyalty points, full reports, the kitchen display and the assistant.');
-    expect(planSummary('pro')).toBe('Adds email campaigns.');
+  it('gives each tier its theme, and lists what a paid tier adds from the registry', async () => {
+    const { planAdds, planSummary } = await import('../src/lib/pricing');
+    expect(planSummary('free')).toMatch(/^For one counter/);
     expect(planSummary('enterprise', true)).toMatch(/priced with you/);
+    expect(planAdds('free').items).toEqual([]);
+    expect(planAdds('starter').items).toEqual(expect.arrayContaining(['QR ordering at the table', 'Online ordering, no commission', 'Coupons']));
+    expect(planAdds('growth')).toMatchObject({ below: 'Starter' });
+    expect(planAdds('growth').items).toEqual(expect.arrayContaining(['Kitchen display', 'The assistant', 'Attendance', 'Your own delivery']));
+    expect(planAdds('pro').items).toEqual(expect.arrayContaining(['Email campaigns', 'Priority support']));
+    expect(planAdds('pro').items).not.toContain('The assistant');
+  });
+});
+
+describe('pricing v3 limits on the cards', () => {
+  it('reads maxDevices from the raw body, leaving out a plan that has none', async () => {
+    const { planDevices, limitCell, assistantCell } = await import('../src/lib/price-format');
+    const d = planDevices({ plans: [{ slug: 'free', maxDevices: 1 }, { slug: 'growth', maxDevices: null }, { slug: 'old' }] });
+    expect(d).toEqual({ free: { kind: 'limited', max: 1 }, growth: { kind: 'unlimited' } });
+    expect(limitCell(d.old)).toBe('—');
+    expect(assistantCell({ kind: 'limited', max: 1000 })).toBe('1,000 a month');
+    expect(assistantCell({ kind: 'not-included' })).toBe('None');
   });
 });

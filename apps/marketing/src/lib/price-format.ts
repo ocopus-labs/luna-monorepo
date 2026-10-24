@@ -1,4 +1,4 @@
-import { formatCount, formatMoney, isFreePlan, yearlyPerMonth, type Plan, type PlanLimit } from '@ocopus/client-core';
+import { formatCount, formatMoney, isFreePlan, toPlanLimit, yearlyPerMonth, type Plan, type PlanLimit } from '@ocopus/client-core';
 
 /**
  * Plan amounts and limits as shown (brief §2.3). Shared by the static pages
@@ -57,4 +57,32 @@ export function limitLabel(limit: PlanLimit): string {
   if (limit.kind === 'unlimited') return 'Unlimited';
   if (limit.kind === 'not-included') return 'Not included';
   return formatCount(limit.max);
+}
+
+/**
+ * Paired devices per plan slug (pricing v3: `maxDevices` on
+ * `GET /subscription/plans`). client-core's plan parser doesn't read it yet,
+ * so it is read here from the raw body. A plan without the field (an API
+ * from before pricing v3) is left out, and its card shows a dash rather than
+ * a guess.
+ */
+export function planDevices(raw: unknown): Readonly<Record<string, PlanLimit>> {
+  const list = raw && typeof raw === 'object' && Array.isArray((raw as { plans?: unknown }).plans) ? (raw as { plans: unknown[] }).plans : [];
+  const out: Record<string, PlanLimit> = {};
+  for (const p of list) {
+    if (!p || typeof p !== 'object') continue;
+    const { slug, maxDevices } = p as { slug?: unknown; maxDevices?: unknown };
+    if (typeof slug === 'string' && slug && maxDevices !== undefined) out[slug] = toPlanLimit(maxDevices);
+  }
+  return out;
+}
+
+/** A limit cell, or a dash when the API didn't send the limit. */
+export const limitCell = (limit: PlanLimit | undefined): string => (limit ? limitLabel(limit) : '—');
+
+/** The assistant row of a plan card: "50 a month", "Unlimited", "None". */
+export function assistantCell(limit: PlanLimit): string {
+  if (limit.kind === 'not-included') return 'None';
+  if (limit.kind === 'unlimited') return 'Unlimited';
+  return `${formatCount(limit.max)} a month`;
 }

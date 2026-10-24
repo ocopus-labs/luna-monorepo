@@ -1,6 +1,6 @@
 ---
 title: An AI assistant for your restaurant's numbers and menu
-description: "Ask about orders, menu, stock and team in plain words. It follows your role's permissions and asks before it changes anything. On Pro."
+description: "Ask about orders, menu, stock and team in plain words. It follows your role's permissions and asks before it changes anything. On Growth and above."
 h1: "The assistant: ask about your restaurant in plain words"
 label: Assistant
 summary: "Ask questions like how yesterday compared with last Tuesday or which items are running low, and get the answer from your own data. The assistant follows your role's permissions, and before it changes anything it shows what it will do and waits for you to approve."
@@ -18,7 +18,7 @@ faqs:
   - q: "Can staff use it to see sales?"
     a: "The assistant follows the permissions of the person using it. A staff member can't see through the assistant what their role doesn't show them."
   - q: "How many messages can I send?"
-    a: "Pro includes 1,000 assistant messages a month and Enterprise 5,000. The Pro trial includes 150."
+    a: "Growth includes 50 assistant messages a month, Pro 1,000 and Enterprise 5,000. The Pro trial includes 150."
   - q: "Where does my data go?"
     a: "Questions, and the data the assistant reads to answer them, go to the AI model provider that generates the replies, which may process them outside India. The assistant page says which provider before you start. Customer details it looks up are stored encrypted with the conversation."
 related:
@@ -44,11 +44,12 @@ Reading is immediate. Anything that would change your data (cancel an order, cha
 
 | Plan | Assistant messages |
 |---|---|
+| Growth | 50 a month |
 | Pro | 1,000 a month |
 | Enterprise | 5,000 a month |
 | Pro trial | 150 |
 
-The assistant is not on Free, Starter or Growth.
+The assistant is not on Free or Starter.
 
 ## Your data
 

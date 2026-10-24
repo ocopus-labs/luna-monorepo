@@ -5,6 +5,8 @@
  * say "not yet" (test/claims.test.ts checks that).
  */
 
+import { assistantSentences, devicesSentence, tierPhrase, tierSentence, type PlanFact } from '../lib/pricing';
+
 export interface FaqItem {
   /** Stable, low-cardinality id for the `faq_open` event. */
   readonly id: string;
@@ -22,7 +24,8 @@ export function objections(opts: { trialDays: number | null; trialPlan?: string 
       q: 'Will the GST be right?',
       a: [
         'Each line is taxed at its own rate, split into CGST and SGST. A restaurant bill is taxed where the meal is served, so it is CGST and SGST even for a guest from another state. Every refund issues a credit note, and invoice numbers run per outlet.',
-        "The GST page shows the month's return (B2B, B2CL, B2CS and the HSN/SAC summary) from your invoices. Export it to CSV or Tally.",
+        "The GST page shows the month's return (B2B, B2CL, B2CS and the HSN/SAC summary) from your invoices. Export it to CSV on any plan.",
+        `Tally, Zoho Books, QuickBooks and Xero files are ${tierPhrase('accounting-integrations')}.`,
       ],
     },
     {
@@ -97,8 +100,23 @@ export function objections(opts: { trialDays: number | null; trialPlan?: string 
   ];
 }
 
-/** The pricing page's questions; also collected on /faq. */
-export function pricingFaq(trial: { days: number; plan: string } | null): FaqItem[] {
+/** Guest-page features named in the Free page answer, in owners' words. */
+const GUEST_FEATURES: Readonly<Record<string, string>> = {
+  'online-ordering': 'online ordering',
+  'qr-ordering': 'QR ordering at the table',
+  'online-bookings': 'online table bookings',
+  reviews: 'guest reviews',
+};
+
+/**
+ * The pricing page's questions; also collected on /faq. Every limit is read
+ * from the plans snapshot (`facts`) and every "on Starter and above" from
+ * the feature registry, so the answers move with the plans. With no snapshot
+ * the limit answers point at the plan cards instead of guessing.
+ */
+export function pricingFaq(trial: { days: number; plan: string } | null, facts: readonly PlanFact[] | null = null): FaqItem[] {
+  const devices = devicesSentence(facts);
+  const assistant = assistantSentences(facts, trial?.plan ?? null);
   return [
     {
       id: 'trial',
@@ -108,6 +126,27 @@ export function pricingFaq(trial: { days: number; plan: string } | null): FaqIte
         : ['Trials are off right now. Start on the Free plan, with no card.'],
     },
     { id: 'after-trial', q: 'What happens when the trial ends?', a: ['You move to Free, with its limits, unless you choose a plan.'] },
+    {
+      id: 'free-page',
+      q: 'Can guests order from my page on Free?',
+      a: [
+        'No. On Free your guest page shows your menu, hours and contact details, and guests order at the counter.',
+        tierSentence(Object.keys(GUEST_FEATURES), GUEST_FEATURES),
+      ],
+    },
+    {
+      id: 'devices',
+      q: 'What counts as a device?',
+      a: [
+        'A till, kitchen screen or waiter phone that a manager pairs to the outlet in the Android or Windows app. Signing in from a browser, or on your own phone, doesn’t count.',
+        devices ?? 'Each plan card shows how many paired devices it includes.',
+      ],
+    },
+    {
+      id: 'assistant',
+      q: 'Is the assistant included?',
+      a: assistant ?? [`${tierSentence(['ai-assistant'], { 'ai-assistant': 'the assistant' })} Each plan card shows its messages a month.`],
+    },
     { id: 'gst-invoice', q: 'Do I get a GST invoice?', a: ['Yes. Add your GSTIN in billing and the invoice carries it.'] },
     { id: 'change-plan', q: 'Can I change plans?', a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'] },
     { id: 'failed-payment', q: 'What if a payment fails?', a: ['You get 7 days of grace to update your payment method before the plan changes.'] },
