@@ -90,8 +90,7 @@ import {
   markPaymentStarted,
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
-import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
-import { publicTranslations } from 'src/lib/menu/menu-name-translations';
+import { loadGuestMenu, qrMenuCategories } from './public-menu';
 import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
@@ -122,8 +121,8 @@ import {
   publicOrderItems,
   publicOrderPricing,
   loadCustomerMenu,
+  cartItemIds,
   publicStockOf,
-  withPublicStock,
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
@@ -511,69 +510,13 @@ export class CustomerOrderService {
       },
     );
 
-    const menuData = await this.prisma.menuItem.findFirst({
-      where: { businessId: restaurant.id },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
-    });
-
-    if (!menuData) {
-      return { categories: [] };
-    }
-
+    // CAT-5: the catalog rows (one statement, cached by the head's stamp),
+    // or the compat copy with CATALOG_READS=json; the guest projection
+    // either way (never a cost, code or staff field).
+    const menu = await loadGuestMenu(this.prisma, restaurant.id);
+    if (menu.items.length === 0) return { categories: [] };
     const stock = await publicStockOf(this.stockGate, restaurant, 'qr');
-
-    // menuData.categories is { categories: MenuCategory[], items: MenuItem[] }
-    // Items are flat with categoryId, NOT nested inside categories
-    const data = menuData.categories as unknown as {
-      categories: any[];
-      items: any[];
-      modifierGroups?: any[];
-    };
-    const cats = data?.categories || [];
-    const items = (data?.items || [])
-      // Sold-out items stay, flagged (BE-OO-17); place still refuses them.
-      // Same public shape as the online menu: what a diner needs, not the
-      // raw catalog row. Attached library groups, in the item's order (BE-43).
-      .map((item: any) => ({
-        id: item.id,
-        categoryId: item.categoryId,
-        name: item.name,
-        description: item.description,
-        // i18n PR 4: the dish in Hindi / Marathi (guest's language).
-        ...publicTranslations(item.translations),
-        price: item.price,
-        image: item.image,
-        // The catalog writes `isVegetarian`; older menus carry `isVeg`.
-        isVeg: item.isVegetarian ?? item.isVeg ?? null,
-        modifiers: item.modifiers || null,
-        modifierGroups: resolveAttachedModifierGroups(
-          item,
-          data?.modifierGroups,
-        ),
-        tags: item.tags || [],
-        isAvailable: item.isAvailable !== false,
-      }))
-      // Stock-based sold-out (auto-86), when inventory drives QR.
-      .map((item: any) => withPublicStock(item, stock));
-
-    const categories = cats
-      .filter((cat: any) => cat.isActive !== false)
-      .map((cat: any) => ({
-        id: cat.id,
-        name: cat.name,
-        description: cat.description,
-        ...publicTranslations(cat.translations),
-        image: cat.image,
-        items: items
-          .filter((item: any) => item.categoryId === cat.id)
-          .sort(
-            (a: any, b: any) => Number(b.isAvailable) - Number(a.isAvailable),
-          ),
-      }))
-      .filter((cat: any) => cat.items.length > 0);
-
-    return { categories };
+    return { categories: qrMenuCategories(menu, stock) };
   }
 
   /**
@@ -613,7 +556,11 @@ export class CustomerOrderService {
       },
     );
 
-    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      restaurant.id,
+      cartItemIds(dto.items),
+    );
     const { orderItems, menuItemMap } = resolveCartItems(
       menuJson,
       dto.items,
@@ -786,7 +733,11 @@ export class CustomerOrderService {
 
     // ── Server-side price validation ──
     // The same resolution the QR quote runs: menu prices, never the client's.
-    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      restaurant.id,
+      cartItemIds(dto.items),
+    );
     const { orderItems, menuItemMap } = resolveCartItems(
       menuJson,
       dto.items,

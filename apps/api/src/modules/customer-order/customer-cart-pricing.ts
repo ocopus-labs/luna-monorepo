@@ -1,6 +1,11 @@
 import type { Logger } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
-import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  PRICING_COMBO_DEPTH,
+  catalogReadSource,
+  readPricingMenu,
+  type RawDb,
+} from 'src/modules/catalog';
 import type { TaxService } from 'src/modules/tax/tax.service';
 import {
   orderItemInvalid,
@@ -59,20 +64,36 @@ export interface CartLineInput {
   modifiers?: Parameters<typeof resolveLineModifiers>[2];
 }
 
+/**
+ * The menu a guest cart is priced from (CAT-5, the staff path's
+ * `getPricingMenu`): the cart's items with their combo components (the
+ * stock walk follows them), inline and attached option groups and their
+ * categories, read from the catalog rows in ONE statement. Missing,
+ * archived and hidden items are absent, so `resolveCartItems` refuses them
+ * exactly as over the full menu. With `CATALOG_READS=json` (or stale rows)
+ * the whole compat copy, as before CAT-5. Null when the business has no
+ * menu.
+ */
 export async function loadCustomerMenu(
-  prisma: Pick<PrismaService, 'menuItem'>,
+  prisma: RawDb,
   businessId: string,
+  itemIds: readonly string[],
 ): Promise<CustomerMenuJson | null> {
-  const menuData = await prisma.menuItem.findFirst({
-    where: { businessId },
-    orderBy: { createdAt: 'asc' },
-    select: { categories: true },
-  });
-  const json: unknown = menuData?.categories ?? null;
-  // The menu blob is untyped JSON; this is the one place it is given a shape.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-  return json as CustomerMenuJson | null;
+  const menu = await readPricingMenu(
+    prisma,
+    businessId,
+    itemIds,
+    PRICING_COMBO_DEPTH,
+    { source: catalogReadSource() },
+  );
+  // The pricing menu is the wire `MenuResponse`; the resolvers read it as
+  // the loose menu JSON they always did.
+  return menu;
 }
+
+/** The menu item ids a cart names (what `loadCustomerMenu` reads). */
+export const cartItemIds = (lines: readonly { menuItemId: string }[]) =>
+  lines.map((l) => l.menuItemId);
 
 /**
  * Resolve each submitted line against the menu and build the order items at

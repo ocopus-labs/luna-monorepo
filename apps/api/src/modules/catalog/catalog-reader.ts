@@ -106,17 +106,34 @@ const isOwn = (businessId: string) =>
   Prisma.sql`s.id = (${ownCatalog(businessId)})`;
 
 /**
- * `catalog_head`: the business's head row, oldest first, with `stale` (the
- * rows can't be trusted for its revision) and the compat copy.
+ * What identifies the content of a business's full menu (the `MenuCache`
+ * key): its head row's id, revision (every catalog write bumps it), rows
+ * revision, catalog, menu version, publish time and update time.
  */
-function headCte(businessId: string): Prisma.Sql {
+const STAMP = Prisma.sql`concat_ws('|', h.id, h.revision, h.rows_revision, h.catalog_id,
+                     h.menu_version::text,
+                     to_char(h.last_published, ${Prisma.raw(ISO)}),
+                     to_char(h.updated_at, ${Prisma.raw(ISO)}))`;
+
+/**
+ * `catalog_head`: the business's head row, oldest first, with `stale` (the
+ * rows can't be trusted for its revision), its stamp and the compat copy.
+ * `compatCopy` (the `CATALOG_READS=json` kill switch, CAT-5 readers) marks
+ * it stale unconditionally, so the statement returns the compat copy and
+ * never touches the rows: the pre-CAT-5 read, at the same statement count.
+ */
+function headCte(businessId: string, compatCopy = false): Prisma.Sql {
+  const stale = compatCopy
+    ? Prisma.sql`TRUE`
+    : Prisma.sql`(h.catalog_id IS NULL
+             OR h.rows_revision IS DISTINCT FROM h.revision
+             OR NOT EXISTS (SELECT 1 FROM catalogs c
+                             WHERE c.id = h.catalog_id AND c.business_id = ${businessId}))`;
   return Prisma.sql`catalog_head AS (
     SELECT h.revision, h.menu_version::text AS "menuVersion",
            to_char(h.last_published, ${Prisma.raw(ISO)}) AS "lastPublished",
-           (h.catalog_id IS NULL
-             OR h.rows_revision IS DISTINCT FROM h.revision
-             OR NOT EXISTS (SELECT 1 FROM catalogs c
-                             WHERE c.id = h.catalog_id AND c.business_id = ${businessId})) AS stale,
+           ${STAMP} AS stamp,
+           ${stale} AS stale,
            h.categories
       FROM menu_items h
      WHERE h.business_id = ${businessId}
@@ -128,7 +145,8 @@ function headCte(businessId: string): Prisma.Sql {
 /** The head, the compat copy when stale, and `fresh` gating the row parts. */
 const HEAD_COLUMNS = Prisma.sql`
   (SELECT json_build_object('revision', revision, 'menuVersion', "menuVersion",
-                            'lastPublished', "lastPublished", 'stale', stale)
+                            'lastPublished', "lastPublished", 'stale', stale,
+                            'stamp', stamp)
      FROM catalog_head) AS head,
   (SELECT categories FROM catalog_head WHERE stale) AS json`;
 const FRESH = Prisma.sql`(SELECT NOT stale FROM catalog_head)`;
@@ -152,6 +170,7 @@ interface ReadRow {
     menuVersion: string;
     lastPublished: string | null;
     stale: boolean;
+    stamp?: string | null;
   } | null;
   json: unknown;
   rows: Partial<Record<RowKey, Loose[]>> | null;
@@ -322,6 +341,15 @@ function selectionByCode(
 
 // ── Reads (any client or transaction) ───────────────────────────────────
 
+/**
+ * Where a read comes from. `json` reads the compat copy in the same one
+ * statement (the head CTE marks the rows stale): the `CATALOG_READS=json`
+ * path of the CAT-5 readers, which have no `MenuService` in between.
+ */
+export interface ReadOptions {
+  source?: CatalogReadSource;
+}
+
 /** `GET …/menu` from rows: one statement. */
 export async function readMenu(
   db: RawDb,
@@ -365,11 +393,12 @@ export async function readPricingMenu(
   businessId: string,
   itemIds: readonly string[],
   depth = PRICING_COMBO_DEPTH,
+  opts: ReadOptions = {},
 ): Promise<MenuResponse> {
   const ids = [...new Set(itemIds.filter((id) => typeof id === 'string'))];
   const [row] = await db.$queryRaw<ReadRow[]>(
     withCatalogScope(businessId, itemRowsSelect(businessId), [
-      headCte(businessId),
+      headCte(businessId, opts.source === 'json'),
       ...selectionByIds(businessId, ids, depth),
       GROUP_SELECTION_CTE,
     ]),
@@ -506,6 +535,168 @@ export async function readCategories(
   return assembleMenu(read.rows).categories;
 }
 
+// ── Guest and lookup reads (CAT-5) ──────────────────────────────────────
+
+/**
+ * Tables the guest menu loads: what a diner's menu shows (categories,
+ * dishes, veg flags, preparation/removal lists, option groups and
+ * options). Never codes, POS tabs, quick groups, combo parts, the service
+ * pack or its staff/resources.
+ */
+const GUEST_KEYS: readonly RowKey[] = [
+  'categories',
+  'items',
+  'food',
+  'optionGroups',
+  'options',
+  'itemOptionGroups',
+];
+
+/**
+ * The guest selects: the read selects with the food pack narrowed to its
+ * diner-facing columns, so food cost never leaves the database on a guest
+ * read (the projection drops it as well).
+ */
+function guestSelects(
+  businessId: string,
+  where?: Partial<Record<RowKey, Prisma.Sql>>,
+): Record<RowKey, Prisma.Sql> {
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: ownCatalog(businessId),
+    where,
+  });
+  return {
+    ...selects,
+    food: Prisma.sql`
+      SELECT f."catalogId", f."itemId", f."isVegetarian", f."isVegan",
+             f."isGlutenFree", f.preparation, f.removals
+        FROM (${selects.food}) f`,
+  };
+}
+
+/** What a guest menu read gives: the menu, or "unchanged". */
+export interface GuestMenuRead {
+  /**
+   * The head's stamp when the menu came from fresh rows (cacheable under
+   * it); null for no head, the compat copy or a one-dish read.
+   */
+  stamp: string | null;
+  /** The menu, or null when the head still carries `knownStamp`. */
+  menu: MenuResponse | null;
+}
+
+/**
+ * The guest menu (online menu, browse menu, QR table menu, dish page;
+ * CAT-5), one statement: the diner-facing tables (`GUEST_KEYS`) of the
+ * business's own catalog, without row versions, plus the overrides. With
+ * `itemId` only that dish, its category and its option groups. With
+ * `knownStamp` (the full menu only) the rows are skipped when the head
+ * still carries that stamp (`menu: null`): a cache hit costs this one
+ * statement and nothing else. Stale rows, or `source: 'json'`, return the
+ * compat copy as it is stored.
+ *
+ * The menu still carries staff fields (tax codes, MRP, timestamps …):
+ * callers must project it (`customer-order/public-menu.ts`).
+ */
+export async function readGuestMenu(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+  opts: ReadOptions & { itemId?: string; knownStamp?: string | null } = {},
+): Promise<GuestMenuRead> {
+  const json = opts.source === 'json';
+  const one = opts.itemId !== undefined;
+  const ctes = [headCte(businessId, json)];
+  let selects: Record<RowKey, Prisma.Sql>;
+  let overrides: Prisma.Sql;
+  let fresh: Prisma.Sql;
+  if (one) {
+    ctes.push(
+      ...selectionByIds(businessId, [opts.itemId], 0),
+      GROUP_SELECTION_CTE,
+    );
+    selects = guestSelects(businessId, ITEM_FILTERS);
+    overrides = overridesJson(businessId, ITEM_OVERRIDE_FILTER);
+    fresh = FRESH;
+  } else {
+    selects = guestSelects(businessId);
+    overrides = overridesJson(businessId);
+    fresh = Prisma.sql`(SELECT NOT stale AND stamp IS DISTINCT FROM ${opts.knownStamp ?? null}::text FROM catalog_head)`;
+  }
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT ${HEAD_COLUMNS},
+        CASE WHEN ${fresh} THEN ${rowsJsonSql(selects, GUEST_KEYS)} END AS rows,
+        CASE WHEN ${fresh} THEN ${overrides} END AS overrides`,
+      ctes,
+    ),
+  );
+  if (!row?.head) return { stamp: null, menu: emptyMenuResponse() };
+  if (!row.head.stale && (row.rows === null || row.rows === undefined)) {
+    // Fresh rows, stamp unchanged: the caller's cached menu is current.
+    return { stamp: row.head.stamp ?? null, menu: null };
+  }
+  const read = interpret(row);
+  if (read.kind === 'none') return { stamp: null, menu: emptyMenuResponse() };
+  if (read.kind === 'json') return { stamp: null, menu: fromJson(read) };
+  return {
+    stamp: one ? null : (row.head.stamp ?? null),
+    menu: assembleMenu(read.rows, read.overrides),
+  };
+}
+
+/**
+ * Live items of the business (CAT-5 lookups: names for staff lists and
+ * printed tickets, the featured-dish check, search), one statement: only
+ * `catalog_items` (+ categories when asked), narrowed to `ids` and/or a
+ * name `pattern` (`ILIKE`, escaped by the caller), with the item
+ * overrides. Archived and hidden items are absent, as from the full menu.
+ * Stale rows or `source: 'json'` return the whole compat copy: callers
+ * filter the result themselves either way.
+ */
+export async function readCatalogItems(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+  opts: ReadOptions & {
+    ids?: readonly string[];
+    pattern?: string;
+    categories?: boolean;
+  } = {},
+): Promise<MenuResponse> {
+  const conds: Prisma.Sql[] = [Prisma.sql`t.archived_at IS NULL`];
+  const ovConds: Prisma.Sql[] = [Prisma.sql`t.target_kind = 'item'`];
+  if (opts.ids !== undefined) {
+    const ids = [...new Set(opts.ids.filter((id) => typeof id === 'string'))];
+    conds.push(Prisma.sql`t.id = ANY(${ids}::text[])`);
+    ovConds.push(Prisma.sql`t.target_id = ANY(${ids}::text[])`);
+  }
+  if (opts.pattern !== undefined) {
+    conds.push(Prisma.sql`t.name ILIKE ${opts.pattern}`);
+  }
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    only: ownCatalog(businessId),
+    where: { items: Prisma.join(conds, ' AND ') },
+  });
+  const keys: RowKey[] = opts.categories ? ['categories', 'items'] : ['items'];
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT ${HEAD_COLUMNS},
+        CASE WHEN ${FRESH} THEN ${rowsJsonSql(selects, keys)} END AS rows,
+        CASE WHEN ${FRESH} THEN ${overridesJson(businessId, Prisma.join(ovConds, ' AND '))} END AS overrides`,
+      [headCte(businessId, opts.source === 'json')],
+    ),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return emptyMenuResponse();
+  if (read.kind === 'json') return fromJson(read);
+  return assembleMenu(read.rows, read.overrides);
+}
+
 // ── The full-menu cache ─────────────────────────────────────────────────
 
 /**
@@ -518,10 +709,7 @@ export async function readMenuStamp(
   businessId: string,
 ): Promise<string | null> {
   const [row] = await db.$queryRaw<{ stamp: string }[]>`
-    SELECT concat_ws('|', h.id, h.revision, h.rows_revision, h.catalog_id,
-                     h.menu_version::text,
-                     to_char(h.last_published, ${Prisma.raw(ISO)}),
-                     to_char(h.updated_at, ${Prisma.raw(ISO)})) AS stamp
+    SELECT ${STAMP} AS stamp
       FROM menu_items h
      WHERE h.business_id = ${businessId}
      ORDER BY h.created_at ASC, h.id ASC
@@ -573,6 +761,17 @@ export class MenuCache {
     return this.size > 0;
   }
 
+  /** The stamp a live (unexpired) entry was stored under, if any. */
+  stampOf(businessId: string): string | undefined {
+    const hit = this.entries.get(businessId);
+    if (!hit) return undefined;
+    if (this.now() - hit.at > this.ttlMs) {
+      this.entries.delete(businessId);
+      return undefined;
+    }
+    return hit.stamp;
+  }
+
   get(businessId: string, stamp: string): MenuResponse | undefined {
     const hit = this.entries.get(businessId);
     if (!hit) return undefined;
@@ -600,6 +799,44 @@ export class MenuCache {
   clear(): void {
     this.entries.clear();
   }
+}
+
+/**
+ * The guest menus (CAT-5), per process: apart from `CatalogReader`'s staff
+ * menus (a guest menu has no versions, codes or staff fields) and reachable
+ * without DI, since the guest services read through their Prisma client.
+ */
+export const guestMenuCache = new MenuCache();
+
+/**
+ * The full guest menu of a business, ONE statement on a cache hit and on a
+ * miss: the statement carries the cached entry's stamp and skips the rows
+ * when the head still has it. With `CATALOG_READS=json` (or stale rows) the
+ * compat copy, uncached, as before CAT-5. The result is frozen.
+ */
+export async function guestMenu(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+  opts: ReadOptions = {},
+  cache: MenuCache = guestMenuCache,
+): Promise<MenuResponse> {
+  const source = opts.source ?? catalogReadSource();
+  const knownStamp =
+    source === 'rows' && cache.enabled ? cache.stampOf(businessId) : undefined;
+  const r = await readGuestMenu(db, businessId, { source, knownStamp });
+  if (r.menu === null) {
+    const hit = r.stamp !== null ? cache.get(businessId, r.stamp) : undefined;
+    if (hit) return hit;
+    // Expired between the two lookups (rare): read the rows.
+    const again = await readGuestMenu(db, businessId, { source });
+    return again.menu && again.stamp !== null
+      ? cache.set(businessId, again.stamp, again.menu)
+      : deepFreeze(again.menu ?? emptyMenuResponse());
+  }
+  if (r.stamp !== null && cache.enabled) {
+    return cache.set(businessId, r.stamp, r.menu);
+  }
+  return deepFreeze(r.menu);
 }
 
 /** The CAT-4 reads over the app's Prisma client (see the functions above). */

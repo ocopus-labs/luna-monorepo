@@ -5,14 +5,15 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-4.** Every catalog write goes to the rows
+**Status: CAT-5.** Every catalog write goes to the rows
 (`CatalogRepository`, below); the rows are the source of truth and
 `menu_items.categories` is their **compat copy**, regenerated from the rows
 in the same transaction. The core reads (`GET …/menu`, items, barcode/SKU,
-order pricing, appointments, kitchen stations, MCP) read the rows
-(`CatalogReader`, below); guest, storefront, analytics and inventory readers
-still read the compat copy until CAT-5/6. Because the copy is written with
-the rows, they agree.
+order pricing, appointments, kitchen stations, MCP; CAT-4) and the guest,
+storefront, customer, review, search and translation reads (CAT-5) read the
+rows (`CatalogReader` and the guest reads, below); analytics, reporting and
+inventory readers still read the compat copy until CAT-6. Because the copy
+is written with the rows, they agree.
 
 ## Scope: branch = business, brand = franchise
 
@@ -201,9 +202,9 @@ them (`fillSyncMenuGaps`: the stock walk's `oversold` flag and the
 ready-to-serve stamp see what the full menu gave them; no re-pricing).
 sync-state and the offline grant keep reading the head row.
 
-**Two sources until CAT-5/6.** Staff orders price from the rows; guest/QR
-cart pricing (`customer-order`), stock consumption and the other CAT-5/6
-readers still read the compat copy. They agree because the copy is written
+**Two sources until CAT-6.** Staff and guest orders price from the rows
+(CAT-5 moved guest/QR/online cart pricing); stock consumption and the other
+CAT-6 readers still read the compat copy. They agree because the copy is written
 with the rows in the same transaction and the CAT-3 writer refuses a write
 whose price book from the rows differs from the edit's (the drift
 backstop). The paged list matches assembled items by id, which is unique
@@ -244,6 +245,53 @@ and a restart, no revert; the copy stays current until CAT-7a.
 Numbers: `docs/benchmarks/2026-10-24-catalog-rows.md` (300-item menus:
 `GET menu` p95 at or below the JSON path, `POST orders` p95 within +6 %;
 `POST orders` 12 statements, `GET menu` ≤ 2).
+
+## Guest, storefront and lookup reads (CAT-5)
+
+Also in `catalog-reader.ts`, each **one statement** through the same
+`catalog_scope` + head CTEs (own catalog only, stale rows fall back to the
+copy in the same statement):
+
+| Read | Used by | Loads |
+|---|---|---|
+| `guestMenu` / `readGuestMenu` | online / browse menu, QR table menu (`customer-order/public-menu.ts` `loadGuestMenu`) | categories, items, the food pack **without `food_cost`** (re-selected column by column), option groups, options, attachments, overrides; no row versions, codes, POS tabs, quick groups, combo parts or service pack |
+| `readGuestMenu({ itemId })` | dish page (`GET public/business/:slug/item/:itemId`) | that dish, its category and option groups |
+| `readPricingMenu` (CAT-4) | guest cart pricing: `loadCustomerMenu(db, businessId, cartItemIds)` (QR quote/place, online quote/checkout) | the cart's items + combo parts, their groups and categories, the same menu staff orders price from |
+| `readPricingMenu(ids, 0)` | reorder (`customer-me.service.ts`) | the order's items and their groups |
+| `readCatalogItems` | ticket translations (`lib/menu/menu-name-translations.ts`), review item names, global search (name `ILIKE`, escaped), the storefront featured-dish check | live `catalog_items` (+ categories for search), narrowed by id and/or name, with item overrides |
+
+**Guest projection.** `public-menu.ts` builds every guest menu
+(`publicMenuCategories`, `qrMenuCategories`) from whitelisted fields only:
+dish id, name, description, public translations, price (numeric strings as
+numbers), image, veg flag, availability, tags, its option lists
+(`guestModifiers`: options as id/name/price/isDefault/isAvailable/name
+translations; removals as names) and attached groups (`guestGroup`). Never a
+cost, recipe, tax code, barcode/SKU, MRP, service/commission field, staff,
+row version or timestamp (`guest-menu-projection.spec.ts`). The projection
+is the same function over the rows and over the copy.
+
+**Guest menu cache.** `guestMenuCache` (a `MenuCache`, per process, same
+size/TTL env) holds full guest menus. The read statement carries the cached
+entry's stamp and skips the rows when the head still has it, so a guest menu
+is **one statement on a hit and on a miss**; the public menu is that plus the
+dish ratings query (≤ 2). The compat copy (stale rows, `CATALOG_READS=json`)
+is never cached. Cart pricing never uses it.
+
+**Kill switch.** The CAT-5 readers take `source` from `catalogReadSource()`;
+with `CATALOG_READS=json` the head CTE marks the rows stale (`TRUE AS
+stale`), so the same one statement returns the compat copy: the pre-CAT-5
+read, at the same statement count.
+
+**Parity.** `catalog:parity` also runs `customer-order/guest-catalog-parity.ts`
+per business: the online, QR and every dish-page projection (values exact,
+entities matched by id; array order differences reported as informational
+drift), guest carts (`resolveCartItems` over the cart's pricing menu vs the
+whole copy, for carts covering every item, option and attached group), the
+lookups (live items' id, name, category, translations), and the FND-0a
+corpus through the guest resolver. Rows order an item's options by
+`sortOrder`, then id: a copy never rewritten since CAT-3 whose options carry
+no `sortOrder` (seed/legacy data only; the API requires it) lists them in
+another order until its next catalog write.
 
 ## Explode / assemble (CAT-2)
 

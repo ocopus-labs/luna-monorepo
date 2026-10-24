@@ -267,9 +267,7 @@ describe('CatalogReader.menu (stamp, then rows on a miss)', () => {
       // The stamp is a tagged-template call, the rows read a Prisma.Sql.
       $queryRaw: jest.fn((sql: Prisma.Sql | TemplateStringsArray) =>
         Promise.resolve(
-          /concat_ws/.test(
-            Array.isArray(sql) ? sql.join('') : (sql as Prisma.Sql).sql,
-          )
+          Array.isArray(sql) && /FROM menu_items h/.test(sql.join(''))
             ? [{ stamp }]
             : [fresh()],
         ),

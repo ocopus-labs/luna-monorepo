@@ -1,4 +1,5 @@
 import { ReviewService } from './review.service';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 /**
  * The staff Reviews page's dish list: newest first, a star filter and a
@@ -7,7 +8,7 @@ import { ReviewService } from './review.service';
  */
 describe('ReviewService staff lists', () => {
   function setup() {
-    const prisma = {
+    const prisma = withStaleCatalogReads({
       order: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -43,7 +44,7 @@ describe('ReviewService staff lists', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
-    };
+    });
     return { prisma, service: new ReviewService(prisma as never) };
   }
 
@@ -61,13 +62,13 @@ describe('ReviewService staff lists', () => {
 
 describe('dish list hidden filter (CX8)', () => {
   it('only / exclude hidden ratings, scoped to the business', async () => {
-    const prisma = {
+    const prisma = withStaleCatalogReads({
       menuItemReview: {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
       menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
-    };
+    });
     const service = new ReviewService(prisma as never);
     await service.adminList('r-1', { hidden: 'only' });
     expect(prisma.menuItemReview.count).toHaveBeenLastCalledWith({

@@ -85,6 +85,7 @@ import {
 } from 'src/lib/billing/guest-feature.testing';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -252,7 +253,7 @@ function harness(
     auditLog: { create: jest.fn() },
   };
   const transaction = jest.fn((cb: (t: typeof tx) => unknown) => cb(tx));
-  const prisma = {
+  const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: menu }) },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
@@ -274,7 +275,7 @@ function harness(
     },
     qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: transaction,
-  };
+  });
   const coupons = {
     validateAndCompute: jest.fn(async (_r: string, code: string) => {
       const hit = COUPONS[code.trim().toUpperCase()];

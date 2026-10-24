@@ -82,6 +82,7 @@ import {
   publicOrderItems,
   publicOrderPricing,
   loadCustomerMenu,
+  cartItemIds,
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
@@ -995,7 +996,11 @@ export class OnlineOrderService {
     );
 
     // Server-side price validation: the same resolution the quote runs.
-    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      restaurant.id,
+      cartItemIds(dto.items),
+    );
     const { orderItems, menuItemMap } = resolveCartItems(
       menuJson,
       dto.items,
@@ -1632,7 +1637,11 @@ export class OnlineOrderService {
     const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
     if (typeBlock) blockers.push(typeBlock);
 
-    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      restaurant.id,
+      cartItemIds(dto.items),
+    );
     const { orderItems, menuItemMap } = resolveCartItems(
       menuJson,
       dto.items,

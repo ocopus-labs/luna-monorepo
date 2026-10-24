@@ -79,6 +79,7 @@ jest.mock('src/lib/common', () => ({
 import { HttpException } from '@nestjs/common';
 import { OnlineOrderService } from './online-order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 // Pricing v3 P4: the guest plan gates read the cached access state; these
 // fixtures have no subscription tables, so every feature is granted here.
@@ -97,48 +98,50 @@ jest.mock('src/lib/billing/guest-feature', () => {
 const none = {} as never;
 
 function world() {
-  const { store } = createFakeOrderStore({
-    business: {
-      findUnique: jest.fn().mockResolvedValue({
-        id: 'r-1',
-        name: 'Shop',
-        status: 'active',
-        currency: 'INR',
-        settings: {
-          taxRate: '5',
-          ordering: {
-            onlineOrdering: {
-              enabled: true,
-              acceptsTakeaway: true,
-              acceptsDelivery: true,
-              acceptedPaymentMethods: ['cash'],
-              estimatedPrepTime: 25,
+  const { store } = createFakeOrderStore(
+    withStaleCatalogReads({
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'r-1',
+          name: 'Shop',
+          status: 'active',
+          currency: 'INR',
+          settings: {
+            taxRate: '5',
+            ordering: {
+              onlineOrdering: {
+                enabled: true,
+                acceptsTakeaway: true,
+                acceptsDelivery: true,
+                acceptedPaymentMethods: ['cash'],
+                estimatedPrepTime: 25,
+              },
             },
           },
-        },
-      }),
-    },
-    menuItem: {
-      findFirst: jest.fn().mockResolvedValue({
-        categories: {
-          items: [
-            {
-              id: 'm-1',
-              name: 'Burger',
-              price: 100,
-              isAvailable: true,
-              categoryId: 'c-1',
-            },
-          ],
-        },
-      }),
-    },
-    customer: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
-      findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
-      create: jest.fn(),
-    },
-  });
+        }),
+      },
+      menuItem: {
+        findFirst: jest.fn().mockResolvedValue({
+          categories: {
+            items: [
+              {
+                id: 'm-1',
+                name: 'Burger',
+                price: 100,
+                isAvailable: true,
+                categoryId: 'c-1',
+              },
+            ],
+          },
+        }),
+      },
+      customer: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        create: jest.fn(),
+      },
+    }),
+  );
   const online = new OnlineOrderService(
     store.client,
     { emitOrderCreated: jest.fn() } as never,

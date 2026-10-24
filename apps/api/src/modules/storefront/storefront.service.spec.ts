@@ -5,6 +5,7 @@ import {
   storefrontPlanBlockedFields,
 } from './storefront.service';
 import type { UpdateStorefrontSettingsDto } from './dto/storefront-settings.dto';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
 
 /**
  * Settings › Guest pages (GC1): versioned save under the row lock, the shared
@@ -45,7 +46,7 @@ function setup(opts: Setup = {}) {
     },
     auditLog: { create: jest.fn(async (args: any) => audit.push(args.data)) },
   };
-  const prisma = {
+  const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn(async () => identity()) },
     menuItem: {
       findFirst: jest.fn(async () => ({
@@ -53,7 +54,7 @@ function setup(opts: Setup = {}) {
       })),
     },
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
-  };
+  });
   const cloudinary = {
     cloudName: () => CLOUD,
     deleteImage: jest.fn().mockResolvedValue(undefined),

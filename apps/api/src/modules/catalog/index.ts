@@ -25,17 +25,24 @@ export {
   PRICING_COMBO_DEPTH,
   catalogReadSource,
   emptyMenuResponse,
+  guestMenu,
+  guestMenuCache,
+  readCatalogItems,
   readCategories,
+  readGuestMenu,
   readItemByCode,
   readItemsPage,
   readMenu,
   readMenuStamp,
   readPricingMenu,
   type CatalogReadSource,
+  type GuestMenuRead,
   type ItemsPageQuery,
+  type ReadOptions,
 } from './catalog-reader';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
 export * from './catalog-shape';
 export * from './catalog-normalise';
 export * from './catalog-pricing-parity';
 export * from './catalog-backfill';
+export type { RawDb } from './catalog-rows.store';
