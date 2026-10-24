@@ -1,0 +1,567 @@
+import { randomUUID } from 'crypto';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import type { PricingMenu, SubmittedLine } from '@ocopus/domain';
+import { priceBookOf } from 'src/lib/sync/price-book';
+import {
+  canonicalMenu,
+  diffValues,
+  menuDiff,
+  stableStringify,
+  type ValueDiff,
+} from './catalog-normalise';
+import {
+  cartsFor,
+  comparePricing,
+  compareTax,
+  type PricingMismatch,
+} from './catalog-pricing-parity';
+import {
+  deleteCatalogRows,
+  headInfo,
+  insertLeftovers,
+  insertRowSet,
+  loadCatalogRows,
+  loadHeads,
+  loadOverrides,
+  type HeadRow,
+  type RawDb,
+} from './catalog-rows.store';
+import {
+  assembleMenu,
+  explodeMenu,
+  menuResponseOf,
+  type CatalogHeadInfo,
+  type ExplodeContext,
+  type ExplodeNotes,
+  type ExplodeResult,
+  type GateCounts,
+  type Leftover,
+  type OverrideRow,
+  type RowSet,
+} from './catalog-shape';
+
+/**
+ * The CAT-2 backfill, purge and parity runs (foundations plan §3.8), shared
+ * by `scripts/backfill-catalog-rows.ts` and `scripts/catalog-parity.ts`.
+ * Nothing in the running app calls these.
+ */
+
+export interface BusinessBackfill {
+  businessId: string;
+  status: 'written' | 'would-write' | 'up-to-date' | 'blocked' | 'failed';
+  revision: number;
+  counts: Record<string, number>;
+  gates: GateCounts;
+  notes: ExplodeNotes;
+  leftovers: number;
+  /** Why a business is `blocked`: `G2`, `placeholder-lookalike`, `parity`. */
+  blockedBy?: string[];
+  /** In-memory parity of the exploded rows (differences per check). */
+  parity?: { menu: number; priceBook: number; pricing: number; tax: number };
+  error?: string;
+}
+
+export interface BackfillReport {
+  mode: 'dry-run' | 'apply';
+  businesses: number;
+  gates: GateCounts;
+  notes: ExplodeNotes;
+  totals: Record<string, number>;
+  byStatus: Record<string, number>;
+  perBusiness: BusinessBackfill[];
+}
+
+const zeroGates = (): GateCounts => ({
+  g1DuplicateIds: 0,
+  g2DuplicateOptionIds: 0,
+  g3DanglingCategoryIds: 0,
+  g4DuplicateCodes: 0,
+  g5ExtraHeadRows: 0,
+  g6UnknownKeys: 0,
+  g7Unrepresentable: 0,
+});
+const zeroNotes = (): ExplodeNotes => ({
+  itemsWithoutCategoryId: 0,
+  placeholderItems: 0,
+  danglingModifierGroupIds: 0,
+  danglingStaffOrResourceIds: 0,
+  placeholderLookalikes: 0,
+});
+
+function add<T extends object>(into: T, from: T): void {
+  for (const [k, v] of Object.entries(from)) {
+    (into as Record<string, number>)[k] =
+      ((into as Record<string, number>)[k] ?? 0) + (v as number);
+  }
+}
+
+export function rowCounts(rows: RowSet): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rows)) {
+    if (Array.isArray(v)) out[k] = v.length;
+  }
+  out.archivedPlaceholderItems = rows.items.filter((i) => i.archivedAt).length;
+  return out;
+}
+
+/** Businesses that have a menu head, optionally limited to `only`. */
+export async function businessesWithMenus(
+  db: RawDb,
+  only?: string[],
+): Promise<string[]> {
+  const rows = only?.length
+    ? await db.$queryRaw<{ id: string }[]>`
+        SELECT DISTINCT business_id AS id FROM menu_items
+         WHERE business_id IN (${Prisma.join(only)}) ORDER BY 1`
+    : await db.$queryRaw<{ id: string }[]>`
+        SELECT DISTINCT business_id AS id FROM menu_items ORDER BY 1`;
+  return rows.map((r) => r.id);
+}
+
+async function knownIds(db: RawDb, businessId: string) {
+  const staff = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM business_users WHERE business_id = ${businessId}`;
+  const resources = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM resources WHERE business_id = ${businessId}`;
+  return {
+    knownStaffIds: new Set(staff.map((r) => r.id)),
+    knownResourceIds: new Set(resources.map((r) => r.id)),
+  };
+}
+
+/** G5: the later head rows, archived whole as leftovers. */
+function extraHeadLeftovers(heads: HeadRow[]): Leftover[] {
+  return heads.slice(1).map((h) => ({
+    path: `menu_items/${h.id}`,
+    reason: 'G5-extra-head' as const,
+    value: {
+      id: h.id,
+      createdAt: h.createdAt,
+      revision: h.revision,
+      menuVersion: h.menuVersion,
+      categories: h.categories,
+    },
+  }));
+}
+
+/** Canonical RowSet (arrays sorted) for the write-back check. */
+export function canonicalRows(rows: RowSet): string {
+  const sorted: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rows)) {
+    sorted[k] = Array.isArray(v) ? v.map((r) => stableStringify(r)).sort() : v;
+  }
+  return stableStringify(sorted);
+}
+
+export interface MenuParity {
+  ok: boolean;
+  /** Under the normaliser: `GET menu` over the JSON vs the assembled rows. */
+  menuDiffs: ValueDiff[];
+  priceBookDiffs: ValueDiff[];
+  pricing: { checked: number; mismatches: PricingMismatch[] };
+  tax: { checked: number; mismatches: string[] };
+}
+
+/**
+ * Parity of a menu blob with a menu assembled from rows: the wire (under the
+ * normaliser), the price book, order pricing over carts covering every item
+ * and option, and per-item tax. Pure.
+ */
+export function menuParity(
+  menuData: unknown,
+  head: CatalogHeadInfo,
+  rows: RowSet,
+  overrides: readonly OverrideRow[] = [],
+): MenuParity {
+  const expected = menuResponseOf(menuData, head);
+  const actual = assembleMenu(rows, overrides);
+  const menuDiffs = menuDiff(expected, actual);
+  const priceBookDiffs = diffValues(
+    canonicalMenu(priceBookOf(menuData)),
+    canonicalMenu(priceBookOf(actual)),
+  );
+  const pricing = comparePricing(expected, actual, cartsFor(menuData));
+  const tax = compareTax(expected, actual);
+  return {
+    ok:
+      menuDiffs.length === 0 &&
+      priceBookDiffs.length === 0 &&
+      pricing.mismatches.length === 0 &&
+      tax.mismatches.length === 0,
+    menuDiffs,
+    priceBookDiffs,
+    pricing,
+    tax,
+  };
+}
+
+/**
+ * Explode a business's blob and decide whether it may be written: blocked
+ * on G2, on a real category that looks like a placeholder, or when the rows
+ * would not assemble back to the same menu, price book, prices or tax (any
+ * G1/G3/G4/G7 repair that changes what the business sells or charges).
+ * Pure; the backfill writes only an unblocked plan.
+ */
+export function planBusiness(
+  menuData: unknown,
+  ctx: ExplodeContext,
+): { ex: ExplodeResult; parity: MenuParity; blockedBy: string[] } {
+  const ex = explodeMenu(menuData, ctx);
+  const parity = menuParity(menuData, ctx.head, ex.rows);
+  const blockedBy: string[] = [];
+  if (ex.gates.g2DuplicateOptionIds > 0) blockedBy.push('G2');
+  if (ex.notes.placeholderLookalikes > 0)
+    blockedBy.push('placeholder-lookalike');
+  if (!parity.ok) blockedBy.push('parity');
+  return { ex, parity, blockedBy };
+}
+
+export class BackfillMismatchError extends Error {
+  override name = 'BackfillMismatchError';
+}
+
+/**
+ * Explode and (with `apply`) write one business, in one transaction behind
+ * the head-row lock (`FOR UPDATE`, as `saveMenuData` takes), so no catalog
+ * write can land between the read and `rows_revision = revision`. The rows
+ * are read back and compared with what was exploded before commit.
+ */
+async function backfillOne(
+  prisma: PrismaClient,
+  businessId: string,
+  opts: { apply: boolean; force: boolean; now: string },
+): Promise<BusinessBackfill> {
+  const run = async (tx: RawDb): Promise<BusinessBackfill> => {
+    const heads = await loadHeads(tx, businessId, { forUpdate: opts.apply });
+    const head = heads[0];
+    if (!head) throw new Error('no menu head');
+    if (opts.apply) {
+      if (
+        !opts.force &&
+        head.catalogId &&
+        head.rowsRevision === head.revision
+      ) {
+        return {
+          businessId,
+          status: 'up-to-date',
+          revision: head.revision,
+          counts: {},
+          gates: zeroGates(),
+          notes: zeroNotes(),
+          leftovers: 0,
+        };
+      }
+    }
+    const [existing] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM catalogs WHERE business_id = ${businessId}`;
+    const catalogId = existing?.id ?? (opts.apply ? randomUUID() : 'dry-run');
+    const { ex, parity, blockedBy } = planBusiness(head.categories, {
+      businessId,
+      catalogId,
+      head: headInfo(head),
+      now: opts.now,
+      ...(await knownIds(tx, businessId)),
+    });
+    ex.gates.g5ExtraHeadRows = heads.length - 1;
+    const leftovers = [...extraHeadLeftovers(heads), ...ex.leftovers];
+    const blocked = blockedBy.length > 0;
+    const result: BusinessBackfill = {
+      businessId,
+      status: blocked ? 'blocked' : opts.apply ? 'written' : 'would-write',
+      revision: head.revision,
+      counts: rowCounts(ex.rows),
+      gates: ex.gates,
+      notes: ex.notes,
+      leftovers: leftovers.length,
+      ...(blocked && { blockedBy }),
+      parity: {
+        menu: parity.menuDiffs.length,
+        priceBook: parity.priceBookDiffs.length,
+        pricing: parity.pricing.mismatches.length,
+        tax: parity.tax.mismatches.length,
+      },
+    };
+    if (!opts.apply || blocked) return result;
+
+    if (!existing) {
+      // One catalog per business, business-owned (no brand catalogs, Q4).
+      await tx.$executeRaw`
+        INSERT INTO catalogs (id, business_id, updated_at)
+        VALUES (${catalogId}, ${businessId}, now())`;
+    }
+    await deleteCatalogRows(tx, businessId, catalogId);
+    await tx.$executeRaw`DELETE FROM catalog_backfill_leftovers WHERE business_id = ${businessId}`;
+    await insertRowSet(tx, businessId, catalogId, ex.rows);
+    await insertLeftovers(tx, businessId, leftovers);
+    await tx.$executeRaw`
+      UPDATE menu_items SET catalog_id = ${catalogId}, rows_revision = revision
+       WHERE id = ${head.id}`;
+
+    const back = await loadCatalogRows(tx, businessId, headInfo(head), {
+      onlyCatalogId: catalogId,
+    });
+    if (canonicalRows(back) !== canonicalRows(ex.rows)) {
+      throw new BackfillMismatchError(
+        'rows read back differ from the exploded rows',
+      );
+    }
+    return result;
+  };
+
+  if (!opts.apply) {
+    // Read-only transaction: the dry run cannot write.
+    return prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return run(tx);
+      },
+      { timeout: 120_000 },
+    );
+  }
+  return prisma.$transaction((tx) => run(tx), {
+    timeout: 120_000,
+    maxWait: 20_000,
+  });
+}
+
+export async function runBackfill(
+  prisma: PrismaClient,
+  opts: { apply: boolean; only?: string[]; force?: boolean; now?: Date },
+): Promise<BackfillReport> {
+  const now = (opts.now ?? new Date()).toISOString();
+  const ids = await businessesWithMenus(prisma, opts.only);
+  const report: BackfillReport = {
+    mode: opts.apply ? 'apply' : 'dry-run',
+    businesses: ids.length,
+    gates: zeroGates(),
+    notes: zeroNotes(),
+    totals: {},
+    byStatus: {},
+    perBusiness: [],
+  };
+  for (const businessId of ids) {
+    let r: BusinessBackfill;
+    try {
+      r = await backfillOne(prisma, businessId, {
+        apply: opts.apply,
+        force: opts.force ?? false,
+        now,
+      });
+    } catch (e) {
+      r = {
+        businessId,
+        status: 'failed',
+        revision: 0,
+        counts: {},
+        gates: zeroGates(),
+        notes: zeroNotes(),
+        leftovers: 0,
+        // Messages only (no SQL parameters, no menu data).
+        error:
+          e instanceof Error
+            ? `${e.name}: ${e.message.split('\n')[0].slice(0, 300)}`
+            : 'error',
+      };
+    }
+    report.perBusiness.push(r);
+    add(report.gates, r.gates);
+    add(report.notes, r.notes);
+    add(report.totals, { ...r.counts, leftovers: r.leftovers });
+    report.byStatus[r.status] = (report.byStatus[r.status] ?? 0) + 1;
+  }
+  return report;
+}
+
+/**
+ * Rollback (`--purge`): delete the backfill's catalogs (business-owned; the
+ * rows cascade), its leftovers, and clear `menu_items.catalog_id` /
+ * `rows_revision`. Brand (franchise) catalogs are never touched.
+ */
+export async function runPurge(
+  prisma: PrismaClient,
+  opts: { only?: string[] },
+): Promise<{ catalogs: number; leftovers: number; heads: number }> {
+  const only = opts.only?.length ? opts.only : undefined;
+  const scope = (col: string) =>
+    only
+      ? Prisma.sql`${Prisma.raw(col)} IN (${Prisma.join(only)})`
+      : Prisma.sql`${Prisma.raw(col)} IS NOT NULL`;
+  return prisma.$transaction(
+    async (tx) => {
+      const heads = await tx.$executeRaw`
+      UPDATE menu_items SET catalog_id = NULL, rows_revision = NULL
+       WHERE ${scope('business_id')} AND (catalog_id IS NOT NULL OR rows_revision IS NOT NULL)`;
+      const leftovers = await tx.$executeRaw`
+      DELETE FROM catalog_backfill_leftovers WHERE ${scope('business_id')}`;
+      const catalogs = await tx.$executeRaw`
+      DELETE FROM catalogs WHERE business_id IS NOT NULL AND ${scope('business_id')}`;
+      return { catalogs, leftovers, heads };
+    },
+    { timeout: 600_000 },
+  );
+}
+
+// ── Parity ──────────────────────────────────────────────────────────────
+
+export interface BusinessParity {
+  businessId: string;
+  ok: boolean;
+  /** Under the normaliser: menu JSON vs assembled rows. */
+  menuDiffs: ValueDiff[];
+  priceBookDiffs: ValueDiff[];
+  pricing: { checked: number; mismatches: PricingMismatch[] };
+  tax: { checked: number; mismatches: string[] };
+  /** Informational: item / category ids in a different raw array order. */
+  orderDrift: { items: boolean; categories: boolean };
+  /** Head moved since the backfill (`rows_revision` behind): rows are stale. */
+  stale: boolean;
+  missing?: boolean;
+}
+
+export interface ParityReport {
+  businesses: number;
+  mismatched: number;
+  missing: number;
+  stale: number;
+  orderDrift: { items: number; categories: number };
+  pricingChecks: number;
+  corpus: {
+    cases: number;
+    checks: number;
+    mismatches: number;
+    details: string[];
+  };
+  perBusiness: BusinessParity[];
+}
+
+const ids = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? v.flatMap((e) =>
+        e && typeof (e as { id?: unknown }).id === 'string'
+          ? [(e as { id: string }).id]
+          : [],
+      )
+    : [];
+
+export async function parityOne(
+  db: RawDb,
+  businessId: string,
+): Promise<BusinessParity> {
+  const [head] = await loadHeads(db, businessId);
+  const empty = { checked: 0, mismatches: [] };
+  if (!head?.catalogId) {
+    return {
+      businessId,
+      ok: false,
+      missing: true,
+      stale: false,
+      menuDiffs: [],
+      priceBookDiffs: [],
+      pricing: empty,
+      tax: { checked: 0, mismatches: [] },
+      orderDrift: { items: false, categories: false },
+    };
+  }
+  const rows = await loadCatalogRows(db, businessId, headInfo(head));
+  const overrides = await loadOverrides(db, businessId);
+  const actual = assembleMenu(rows, overrides);
+  const parity = menuParity(head.categories, headInfo(head), rows, overrides);
+  const raw = (head.categories ?? {}) as Record<string, unknown>;
+  const orderDrift = {
+    items: ids(raw.items).join() !== ids(actual.items).join(),
+    categories: ids(raw.categories).join() !== ids(actual.categories).join(),
+  };
+  return {
+    businessId,
+    ok: parity.ok,
+    stale: head.rowsRevision !== head.revision,
+    menuDiffs: parity.menuDiffs,
+    priceBookDiffs: parity.priceBookDiffs,
+    pricing: parity.pricing,
+    tax: parity.tax,
+    orderDrift,
+  };
+}
+
+/** A pricing-parity corpus case (`hub-runtime-parity.json` › `pricingParity`). */
+export interface CorpusCase {
+  id: string;
+  menu: string;
+  lines: SubmittedLine[];
+}
+
+/**
+ * The FND-0a cart corpus: each case priced over its corpus menu and over
+ * that menu exploded and assembled again.
+ */
+export function corpusParity(corpus: {
+  menus: Record<string, unknown>;
+  cases: CorpusCase[];
+}): ParityReport['corpus'] {
+  const details: string[] = [];
+  let checks = 0;
+  let mismatches = 0;
+  const assembled = new Map<string, unknown>();
+  for (const [name, menu] of Object.entries(corpus.menus)) {
+    const ex = explodeMenu(menu, {
+      businessId: 'corpus',
+      catalogId: 'corpus',
+      head: { revision: 0, menuVersion: 1 },
+      now: '2026-01-01T00:00:00.000Z',
+    });
+    assembled.set(name, assembleMenu(ex.rows));
+  }
+  for (const c of corpus.cases) {
+    const left = corpus.menus[c.menu] as PricingMenu;
+    const right = assembled.get(c.menu) as PricingMenu;
+    const r = comparePricing(left, right, [c.lines, ...cartsFor(left)]);
+    const t = compareTax(left, right);
+    checks += r.checked + t.checked;
+    mismatches += r.mismatches.length + t.mismatches.length;
+    if (r.mismatches.length || t.mismatches.length)
+      details.push(
+        `${c.id}: ${r.mismatches.length} pricing, ${t.mismatches.length} tax mismatch(es)`,
+      );
+  }
+  return { cases: corpus.cases.length, checks, mismatches, details };
+}
+
+export async function runParity(
+  prisma: PrismaClient,
+  opts: {
+    only?: string[];
+    corpus?: { menus: Record<string, unknown>; cases: CorpusCase[] };
+  },
+): Promise<ParityReport> {
+  const list = await businessesWithMenus(prisma, opts.only);
+  const report: ParityReport = {
+    businesses: list.length,
+    mismatched: 0,
+    missing: 0,
+    stale: 0,
+    orderDrift: { items: 0, categories: 0 },
+    pricingChecks: 0,
+    corpus: opts.corpus
+      ? corpusParity(opts.corpus)
+      : { cases: 0, checks: 0, mismatches: 0, details: [] },
+    perBusiness: [],
+  };
+  for (const businessId of list) {
+    // One REPEATABLE READ snapshot per business: head and rows agree.
+    const p = await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+        return parityOne(tx, businessId);
+      },
+      { timeout: 120_000 },
+    );
+    report.perBusiness.push(p);
+    if (p.missing) report.missing++;
+    else if (!p.ok) report.mismatched++;
+    if (p.stale) report.stale++;
+    if (p.orderDrift.items) report.orderDrift.items++;
+    if (p.orderDrift.categories) report.orderDrift.categories++;
+    report.pricingChecks += p.pricing.checked;
+  }
+  return report;
+}

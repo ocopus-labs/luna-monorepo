@@ -13172,7 +13172,7 @@ export interface components {
         AnalyticsBreakdownResponseDto: {
             asOf: string;
             /** @enum {string} */
-            by: "method" | "category" | "source" | "staff" | "item";
+            by: "method" | "category" | "source" | "item" | "staff";
             currency: string;
             excluded: components["schemas"]["AnalyticsExcludedDto"] | null;
             /** @enum {string} */
@@ -13855,7 +13855,7 @@ export interface components {
         BulkSetItemStatusDto: {
             itemIds: string[];
             /** @enum {string} */
-            status: "pending" | "ready" | "preparing" | "served";
+            status: "preparing" | "ready" | "served" | "pending";
         };
         BulkShiftErrorDto: {
             code: string;
@@ -14835,7 +14835,7 @@ export interface components {
         ConsentChoiceDto: {
             granted: boolean;
             /** @enum {string} */
-            type: "analytics" | "essential" | "marketing" | "data_processing" | "notice_ack";
+            type: "analytics" | "marketing" | "essential" | "data_processing" | "notice_ack";
         };
         ContactDto: {
             /** Format: email */
@@ -15119,7 +15119,7 @@ export interface components {
         CreateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "online" | "qr")[];
+            channels?: ("pos" | "qr" | "online")[];
             code: string;
             description?: string;
             /** @enum {string} */
@@ -15231,7 +15231,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -15487,9 +15487,9 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
-            priority?: "normal" | "low" | "high" | "urgent";
+            priority?: "low" | "normal" | "high" | "urgent";
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
             serviceCharge?: number;
             /**
@@ -15544,7 +15544,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
             split?: components["schemas"]["BillSplitDto"];
@@ -16149,7 +16149,7 @@ export interface components {
              *     Not part of the idempotency fingerprint.
              * @enum {string}
              */
-            locale?: "en" | "hi" | "mr";
+            locale?: "hi" | "mr" | "en";
             /**
              * @description BE-OO-28: the device's location, only if the diner allowed it. A hint
              *     for staff (`farFromStore`), never a reason to refuse the order.
@@ -17000,7 +17000,7 @@ export interface components {
              * @description `hidden` when expenses use it (soft delete), `deleted` otherwise.
              * @enum {string}
              */
-            outcome: "deleted" | "hidden";
+            outcome: "hidden" | "deleted";
         };
         ExpenseCategoryListResponseDto: {
             categories: components["schemas"]["ExpenseCategoryRowDto"][];
@@ -17232,7 +17232,7 @@ export interface components {
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
              */
-            color: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             /** Format: date-time */
             createdAt: string;
             height: number;
@@ -17254,7 +17254,7 @@ export interface components {
         };
         FloorLayoutFixtureDto: {
             /** @enum {string|null} */
-            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height: number;
             id?: string;
             /** @enum {string} */
@@ -17450,7 +17450,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "pending" | "failed" | "none" | "settled";
+            state: "none" | "pending" | "failed" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -18373,7 +18373,7 @@ export interface components {
             options: components["schemas"]["OptionCostDto"][];
             price: string;
             /** @enum {string} */
-            source: "recipe" | "none" | "components";
+            source: "recipe" | "components" | "none";
             targetPct: number;
         };
         ItemCostingResponseDto: {
@@ -18386,7 +18386,7 @@ export interface components {
             options: components["schemas"]["OptionCostDto"][];
             price: string;
             /** @enum {string} */
-            source: "recipe" | "none" | "components";
+            source: "recipe" | "components" | "none";
             targetPct: number;
         };
         ItemModifierGroupsDto: {
@@ -19486,7 +19486,7 @@ export interface components {
              *     Not part of the idempotency fingerprint.
              * @enum {string}
              */
-            locale?: "en" | "hi" | "mr";
+            locale?: "hi" | "mr" | "en";
             /** @enum {string} */
             orderType: "delivery" | "takeaway";
             paymentMethod: string;
@@ -19559,7 +19559,7 @@ export interface components {
             id: string;
             lines: components["schemas"]["RecipeLineDto"][];
             /** @enum {string} */
-            mode: "replace" | "scale" | "add" | "base";
+            mode: "replace" | "scale" | "base" | "add";
             needsReview: boolean;
             optionId: string | null;
             optionName: string;
@@ -19662,14 +19662,14 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
-            priority: "normal" | "low" | "high" | "urgent";
+            priority: "low" | "normal" | "high" | "urgent";
             /** @deprecated */
             restaurantId: string;
             /**
@@ -19686,7 +19686,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
             table?: components["schemas"]["OrderTableDto"] | null;
             tableId?: string | null;
             tableNumber?: string | null;
@@ -19747,12 +19747,12 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
-            priority: "normal" | "low" | "high" | "urgent";
+            priority: "low" | "normal" | "high" | "urgent";
             /** @deprecated */
             restaurantId: string;
             /**
@@ -19764,7 +19764,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /**
@@ -20360,7 +20360,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -20372,7 +20372,7 @@ export interface components {
             /** @deprecated */
             restaurantId: string;
             /** @enum {string} */
-            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
+            status: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -20413,7 +20413,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
+            status: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
             /** @description QA P0-5: the tip on top of `amount` (0 when none). */
             tipAmount: number;
             transactionReference: string | null;
@@ -20472,7 +20472,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "pending" | "completed" | "failed";
+            status: "completed" | "pending" | "failed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -20872,7 +20872,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -21117,7 +21117,7 @@ export interface components {
             value: string | null;
             variancePct: string;
             /** @enum {string} */
-            verdict: "over" | "within" | "short_open" | "short_closed";
+            verdict: "within" | "short_open" | "short_closed" | "over";
         };
         PushAlertDto: {
             /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
@@ -21265,7 +21265,7 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+            orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
         };
         RazorpayBillingStateDto: {
             checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
@@ -21380,7 +21380,7 @@ export interface components {
             id: string;
             lines: components["schemas"]["RecipeLineDto"][];
             /** @enum {string} */
-            mode: "replace" | "scale" | "add" | "base";
+            mode: "replace" | "scale" | "base" | "add";
             needsReview: boolean;
             optionId: string | null;
             scaleFactor: string | null;
@@ -22611,7 +22611,7 @@ export interface components {
         };
         SetItemStatusDto: {
             /** @enum {string} */
-            status: "pending" | "ready" | "preparing" | "served";
+            status: "preparing" | "ready" | "served" | "pending";
         };
         SetLegalHoldDto: {
             /** @enum {string} */
@@ -22720,7 +22720,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -24301,7 +24301,7 @@ export interface components {
         UpdateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "online" | "qr")[];
+            channels?: ("pos" | "qr" | "online")[];
             code?: string;
             description?: string;
             /** @enum {string} */
@@ -24442,7 +24442,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind?: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -24722,7 +24722,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("card" | "online" | "cash")[];
+            acceptedPaymentMethods?: ("online" | "card" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -24759,7 +24759,7 @@ export interface components {
             managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "preparing" | "serving";
+            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -24868,7 +24868,7 @@ export interface components {
              * @description Required when closing.
              * @enum {string}
              */
-            resolution?: "exempt" | "duplicate" | "withdrawn" | "fulfilled" | "partially_fulfilled" | "identity_not_verified" | "no_data" | "passed_to_restaurant";
+            resolution?: "duplicate" | "exempt" | "withdrawn" | "fulfilled" | "partially_fulfilled" | "identity_not_verified" | "no_data" | "passed_to_restaurant";
             /** @enum {string} */
             status?: "completed" | "in_progress" | "rejected" | "withdrawn";
         };
@@ -25103,7 +25103,7 @@ export interface components {
         UpdateTableStatusDto: {
             notes?: string;
             /** @enum {string} */
-            status: "maintenance" | "available" | "occupied" | "reserved" | "out_of_service";
+            status: "available" | "maintenance" | "occupied" | "reserved" | "out_of_service";
         };
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
@@ -29152,7 +29152,7 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                by: "method" | "category" | "source" | "staff" | "item";
+                by: "method" | "category" | "source" | "item" | "staff";
                 /** @description Rows to list before "Other" (1–50, default 10). Ignored for `method`. */
                 limit?: string;
                 /** @description Items and categories: rank by `quantity` (items' default) or `value`. */
@@ -36423,10 +36423,10 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+                orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */
@@ -36723,10 +36723,10 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+                orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */
@@ -37551,8 +37551,8 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
-                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -37612,8 +37612,8 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
-                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */

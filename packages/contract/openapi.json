@@ -4575,8 +4575,8 @@
               "method",
               "category",
               "source",
-              "staff",
-              "item"
+              "item",
+              "staff"
             ],
             "type": "string"
           },
@@ -6964,10 +6964,10 @@
           },
           "status": {
             "enum": [
-              "pending",
-              "ready",
               "preparing",
-              "served"
+              "ready",
+              "served",
+              "pending"
             ],
             "type": "string"
           }
@@ -10087,8 +10087,8 @@
           "type": {
             "enum": [
               "analytics",
-              "essential",
               "marketing",
+              "essential",
               "data_processing",
               "notice_ack"
             ],
@@ -11010,8 +11010,8 @@
             "items": {
               "enum": [
                 "pos",
-                "online",
-                "qr"
+                "qr",
+                "online"
               ],
               "type": "string"
             },
@@ -11358,10 +11358,10 @@
             "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
             "enum": [
               "info",
-              "success",
-              "warning",
               "muted",
               "border",
+              "success",
+              "warning",
               "foreground",
               "primary",
               "destructive",
@@ -12088,8 +12088,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "service",
               "online",
+              "service",
               "dine_in",
               "takeaway",
               "counter"
@@ -12098,8 +12098,8 @@
           },
           "priority": {
             "enum": [
-              "normal",
               "low",
+              "normal",
               "high",
               "urgent"
             ],
@@ -12217,13 +12217,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
               "card",
-              "stripe",
-              "wallet",
               "cash",
               "aggregator",
+              "stripe",
+              "wallet",
               "net_banking"
             ],
             "type": "string"
@@ -14131,9 +14131,9 @@
           "locale": {
             "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
             "enum": [
-              "en",
               "hi",
-              "mr"
+              "mr",
+              "en"
             ],
             "type": "string"
           },
@@ -17050,8 +17050,8 @@
           "outcome": {
             "description": "`hidden` when expenses use it (soft delete), `deleted` otherwise.",
             "enum": [
-              "deleted",
-              "hidden"
+              "hidden",
+              "deleted"
             ],
             "type": "string"
           }
@@ -17891,10 +17891,10 @@
             "description": "Semantic token key; null = the kind's default.",
             "enum": [
               "info",
-              "success",
-              "warning",
               "muted",
               "border",
+              "success",
+              "warning",
               "foreground",
               "primary",
               "destructive",
@@ -17993,10 +17993,10 @@
           "color": {
             "enum": [
               "info",
-              "success",
-              "warning",
               "muted",
               "border",
+              "success",
+              "warning",
               "foreground",
               "primary",
               "destructive",
@@ -18714,9 +18714,9 @@
           "state": {
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
+              "none",
               "pending",
               "failed",
-              "none",
               "settled"
             ],
             "type": "string"
@@ -21919,8 +21919,8 @@
           "source": {
             "enum": [
               "recipe",
-              "none",
-              "components"
+              "components",
+              "none"
             ],
             "type": "string"
           },
@@ -21971,8 +21971,8 @@
           "source": {
             "enum": [
               "recipe",
-              "none",
-              "components"
+              "components",
+              "none"
             ],
             "type": "string"
           },
@@ -25669,9 +25669,9 @@
           "locale": {
             "description": "i18n PR 4: the language the guest checked out in (`en` / `hi` / `mr`),\nkept on the order (`customerInfo.locale`) so later messages can use it.\nNot part of the idempotency fingerprint.",
             "enum": [
-              "en",
               "hi",
-              "mr"
+              "mr",
+              "en"
             ],
             "type": "string"
           },
@@ -25949,8 +25949,8 @@
             "enum": [
               "replace",
               "scale",
-              "add",
-              "base"
+              "base",
+              "add"
             ],
             "type": "string"
           },
@@ -26234,8 +26234,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "service",
               "online",
+              "service",
               "dine_in",
               "takeaway",
               "counter"
@@ -26264,8 +26264,8 @@
           },
           "priority": {
             "enum": [
-              "normal",
               "low",
+              "normal",
               "high",
               "urgent"
             ],
@@ -26313,13 +26313,13 @@
           "status": {
             "enum": [
               "active",
-              "cancelled",
-              "completed",
-              "ready",
-              "refunded",
-              "pending_approval",
               "preparing",
-              "serving"
+              "ready",
+              "serving",
+              "completed",
+              "cancelled",
+              "refunded",
+              "pending_approval"
             ],
             "type": "string"
           },
@@ -26483,8 +26483,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "service",
               "online",
+              "service",
               "dine_in",
               "takeaway",
               "counter"
@@ -26506,8 +26506,8 @@
           },
           "priority": {
             "enum": [
-              "normal",
               "low",
+              "normal",
               "high",
               "urgent"
             ],
@@ -26535,13 +26535,13 @@
           "status": {
             "enum": [
               "active",
-              "cancelled",
-              "completed",
-              "ready",
-              "refunded",
-              "pending_approval",
               "preparing",
-              "serving"
+              "ready",
+              "serving",
+              "completed",
+              "cancelled",
+              "refunded",
+              "pending_approval"
             ],
             "type": "string"
           },
@@ -28426,13 +28426,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
               "card",
-              "stripe",
-              "wallet",
               "cash",
               "aggregator",
+              "stripe",
+              "wallet",
               "net_banking"
             ],
             "type": "string"
@@ -28468,9 +28468,9 @@
           },
           "status": {
             "enum": [
+              "completed",
               "pending",
               "cancelled",
-              "completed",
               "failed",
               "partially_refunded",
               "refunded"
@@ -28616,9 +28616,9 @@
           },
           "status": {
             "enum": [
+              "completed",
               "pending",
               "cancelled",
-              "completed",
               "failed",
               "partially_refunded",
               "refunded"
@@ -28795,8 +28795,8 @@
           },
           "status": {
             "enum": [
-              "pending",
               "completed",
+              "pending",
               "failed"
             ],
             "type": "string"
@@ -30106,13 +30106,13 @@
           "refundMethod": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
               "card",
-              "stripe",
-              "wallet",
               "cash",
               "aggregator",
+              "stripe",
+              "wallet",
               "net_banking"
             ],
             "type": "string"
@@ -31001,10 +31001,10 @@
           },
           "verdict": {
             "enum": [
-              "over",
               "within",
               "short_open",
-              "short_closed"
+              "short_closed",
+              "over"
             ],
             "type": "string"
           }
@@ -31466,8 +31466,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "service",
               "online",
+              "service",
               "dine_in",
               "takeaway",
               "counter"
@@ -31790,8 +31790,8 @@
             "enum": [
               "replace",
               "scale",
-              "add",
-              "base"
+              "base",
+              "add"
             ],
             "type": "string"
           },
@@ -36137,10 +36137,10 @@
         "properties": {
           "status": {
             "enum": [
-              "pending",
-              "ready",
               "preparing",
-              "served"
+              "ready",
+              "served",
+              "pending"
             ],
             "type": "string"
           }
@@ -36496,13 +36496,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
               "card",
-              "stripe",
-              "wallet",
               "cash",
               "aggregator",
+              "stripe",
+              "wallet",
               "net_banking"
             ],
             "type": "string"
@@ -41872,8 +41872,8 @@
             "items": {
               "enum": [
                 "pos",
-                "online",
-                "qr"
+                "qr",
+                "online"
               ],
               "type": "string"
             },
@@ -42286,10 +42286,10 @@
             "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
             "enum": [
               "info",
-              "success",
-              "warning",
               "muted",
               "border",
+              "success",
+              "warning",
               "foreground",
               "primary",
               "destructive",
@@ -43189,8 +43189,8 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
-                "card",
                 "online",
+                "card",
                 "cash"
               ],
               "type": "string"
@@ -43259,12 +43259,12 @@
           "status": {
             "enum": [
               "active",
-              "cancelled",
-              "completed",
-              "ready",
-              "refunded",
               "preparing",
-              "serving"
+              "ready",
+              "serving",
+              "completed",
+              "cancelled",
+              "refunded"
             ],
             "type": "string"
           }
@@ -43470,8 +43470,8 @@
           "resolution": {
             "description": "Required when closing.",
             "enum": [
-              "exempt",
               "duplicate",
+              "exempt",
               "withdrawn",
               "fulfilled",
               "partially_fulfilled",
@@ -44162,8 +44162,8 @@
           },
           "status": {
             "enum": [
-              "maintenance",
               "available",
+              "maintenance",
               "occupied",
               "reserved",
               "out_of_service"
@@ -52395,8 +52395,8 @@
                 "method",
                 "category",
                 "source",
-                "staff",
-                "item"
+                "item",
+                "staff"
               ],
               "type": "string"
             }
@@ -65037,13 +65037,13 @@
             "schema": {
               "enum": [
                 "active",
-                "cancelled",
-                "completed",
-                "ready",
-                "refunded",
-                "pending_approval",
                 "preparing",
-                "serving"
+                "ready",
+                "serving",
+                "completed",
+                "cancelled",
+                "refunded",
+                "pending_approval"
               ],
               "type": "string"
             }
@@ -65071,8 +65071,8 @@
             "schema": {
               "enum": [
                 "delivery",
-                "service",
                 "online",
+                "service",
                 "dine_in",
                 "takeaway",
                 "counter"
@@ -65598,13 +65598,13 @@
             "schema": {
               "enum": [
                 "active",
-                "cancelled",
-                "completed",
-                "ready",
-                "refunded",
-                "pending_approval",
                 "preparing",
-                "serving"
+                "ready",
+                "serving",
+                "completed",
+                "cancelled",
+                "refunded",
+                "pending_approval"
               ],
               "type": "string"
             }
@@ -65632,8 +65632,8 @@
             "schema": {
               "enum": [
                 "delivery",
-                "service",
                 "online",
+                "service",
                 "dine_in",
                 "takeaway",
                 "counter"
@@ -67082,13 +67082,13 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
                 "razorpay",
+                "upi",
                 "card",
-                "stripe",
-                "wallet",
                 "cash",
                 "aggregator",
+                "stripe",
+                "wallet",
                 "net_banking"
               ],
               "type": "string"
@@ -67100,9 +67100,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "completed",
                 "pending",
                 "cancelled",
-                "completed",
                 "failed",
                 "partially_refunded",
                 "refunded"
@@ -67234,13 +67234,13 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
                 "razorpay",
+                "upi",
                 "card",
-                "stripe",
-                "wallet",
                 "cash",
                 "aggregator",
+                "stripe",
+                "wallet",
                 "net_banking"
               ],
               "type": "string"
@@ -67252,9 +67252,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "completed",
                 "pending",
                 "cancelled",
-                "completed",
                 "failed",
                 "partially_refunded",
                 "refunded"
