@@ -1536,8 +1536,8 @@ export const zAnalyticsBreakdownResponseDto = z.object({
         'method',
         'category',
         'source',
-        'item',
-        'staff'
+        'staff',
+        'item'
     ]),
     currency: z.string(),
     excluded: zAnalyticsExcludedDto.nullable(),
@@ -1957,7 +1957,8 @@ export const zCatalogQuickGroup = z.object({
     itemIds: z.array(z.string()),
     name: z.string(),
     sortOrder: z.number(),
-    updatedAt: z.string()
+    updatedAt: z.string(),
+    version: z.number().optional()
 });
 
 export const zCatalogRecipeSummaryRowDto = z.object({
@@ -2456,8 +2457,8 @@ export const zCreateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'qr',
-        'online'
+        'online',
+        'qr'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/),
     description: z.string().max(160).optional(),
@@ -2498,9 +2499,9 @@ export const zCreateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
+        'cash',
         'upi',
         'card',
-        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -3911,9 +3912,9 @@ export const zExpenseRowDto = z.object({
     paidBy: zExpensePersonDto.nullable(),
     paymentMethod: z.enum([
         'other',
+        'cash',
         'upi',
         'card',
-        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -5531,7 +5532,8 @@ export const zCatalogModifierGroup = z.object({
     required: z.boolean(),
     sortOrder: z.number(),
     translations: zMenuNameTranslationsDto.optional(),
-    updatedAt: z.string()
+    updatedAt: z.string(),
+    version: z.number().optional()
 });
 
 export const zMenuItemModifierDto = z.object({
@@ -5578,7 +5580,8 @@ export const zCatalogCategory = z.object({
     requiresKitchen: z.boolean().optional(),
     sortOrder: z.number(),
     translations: zMenuTextTranslationsDto.optional(),
-    updatedAt: z.string()
+    updatedAt: z.string(),
+    version: z.number().optional()
 });
 
 export const zCatalogItem = z.object({
@@ -5616,7 +5619,8 @@ export const zCatalogItem = z.object({
     taxCategory: z.string().optional(),
     taxCode: z.string().optional(),
     translations: zMenuTextTranslationsDto.optional(),
-    updatedAt: z.string()
+    updatedAt: z.string(),
+    version: z.number().optional()
 });
 
 export const zCategoriesMutationResponseDto = z.object({
@@ -7162,10 +7166,10 @@ export const zCreatePaymentDto = z.object({
     lateCash: z.boolean().optional(),
     method: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -7187,10 +7191,10 @@ export const zPaymentDto = z.object({
     id: z.string(),
     method: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -8387,10 +8391,10 @@ export const zProcessRefundDto = z.object({
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -8984,7 +8988,7 @@ export const zRiderCollectDto = z.object({
 export const zRiderCollectedDto = z.object({
     amount: z.string(),
     idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
-    method: z.enum(['upi', 'cash'])
+    method: z.enum(['cash', 'upi'])
 });
 
 export const zRiderLinkResponseDto = z.object({
@@ -9725,10 +9729,10 @@ export const zSplitPaymentItemDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -11532,9 +11536,9 @@ export const zUpdateBusinessSettingsDto = z.object({
         'stone'
     ]).optional(),
     paymentMethods: z.array(z.enum([
+        'cash',
         'upi',
         'card',
-        'cash',
         'digital'
     ])).min(1).optional(),
     privacy: zPrivacySettingsDto.optional(),
@@ -11559,6 +11563,7 @@ export const zUpdateCampaignSettingsDto = z.object({
 
 export const zUpdateCategoryDto = z.object({
     description: z.string().max(200).nullish(),
+    expectedVersion: z.number().gte(1).optional(),
     image: z.url().nullish(),
     isActive: z.boolean().optional(),
     name: z.string().max(50).optional(),
@@ -11575,8 +11580,8 @@ export const zUpdateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'qr',
-        'online'
+        'online',
+        'qr'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     description: z.string().max(160).optional(),
@@ -11668,9 +11673,9 @@ export const zUpdateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
+        'cash',
         'upi',
         'card',
-        'cash',
         'bank_transfer',
         'cheque'
     ]).optional(),
@@ -11769,6 +11774,7 @@ export const zUpdateFranchiseUserDto = z.object({
 export const zUpdateGroupDto = z.object({
     color: z.string().nullish(),
     description: z.string().max(500).nullish(),
+    expectedVersion: z.number().gte(1).optional(),
     icon: z.string().max(50).nullish(),
     isActive: z.boolean().optional(),
     itemIds: z.array(z.string()).max(500).optional(),
@@ -11893,6 +11899,7 @@ export const zUpdateMenuItemDto = z.object({
     durationMinutes: z.number().gte(0).lte(1440).nullish(),
     eligibleResourceIds: z.array(z.string()).max(200).nullish(),
     eligibleStaffIds: z.array(z.string()).max(200).nullish(),
+    expectedVersion: z.number().gte(1).optional(),
     image: z.url().nullish(),
     ingredients: z.array(zMenuItemIngredientDto).max(100).nullish(),
     isAvailable: z.boolean().optional(),
@@ -11914,6 +11921,7 @@ export const zUpdateMenuItemDto = z.object({
 });
 
 export const zUpdateModifierGroupDto = z.object({
+    expectedVersion: z.number().gte(1).optional(),
     maxSelections: z.number().gte(1).nullish(),
     minSelections: z.number().gte(0).nullish(),
     multiSelect: z.boolean().optional(),
@@ -11982,9 +11990,9 @@ export const zUpdateOnlineBookingSettingsDto = z.object({
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
+        'cash',
         'online',
-        'card',
-        'cash'
+        'card'
     ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
@@ -14029,8 +14037,8 @@ export const zAnalyticsControllerGetBreakdownQuery = z.object({
         'method',
         'category',
         'source',
-        'item',
-        'staff'
+        'staff',
+        'item'
     ]),
     limit: z.string().regex(/^\d{1,2}$/).optional(),
     sort: z.enum(['quantity', 'value']).optional()
@@ -16965,10 +16973,10 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -17006,10 +17014,10 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
         'other',
+        'cash',
         'razorpay',
         'upi',
         'card',
-        'cash',
         'aggregator',
         'stripe',
         'wallet',

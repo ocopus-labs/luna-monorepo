@@ -4575,8 +4575,8 @@
               "method",
               "category",
               "source",
-              "item",
-              "staff"
+              "staff",
+              "item"
             ],
             "type": "string"
           },
@@ -8746,6 +8746,10 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "version": {
+            "description": "CAT-3: optimistic-concurrency version; send back as `expectedVersion`.",
+            "type": "number"
           }
         },
         "required": [
@@ -8948,6 +8952,10 @@
           "updatedAt": {
             "description": "ISO timestamp.",
             "type": "string"
+          },
+          "version": {
+            "description": "CAT-3: optimistic-concurrency version; send back as `expectedVersion`.",
+            "type": "number"
           }
         },
         "required": [
@@ -9114,6 +9122,10 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "version": {
+            "description": "CAT-3: optimistic-concurrency version; send back as `expectedVersion`.",
+            "type": "number"
           }
         },
         "required": [
@@ -9240,6 +9252,10 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "version": {
+            "description": "CAT-3: optimistic-concurrency version; send back as `expectedVersion`.",
+            "type": "number"
           }
         },
         "required": [
@@ -11010,8 +11026,8 @@
             "items": {
               "enum": [
                 "pos",
-                "qr",
-                "online"
+                "online",
+                "qr"
               ],
               "type": "string"
             },
@@ -11202,9 +11218,9 @@
           "paymentMethod": {
             "enum": [
               "other",
+              "cash",
               "upi",
               "card",
-              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -12217,10 +12233,10 @@
           "method": {
             "enum": [
               "other",
+              "cash",
               "razorpay",
               "upi",
               "card",
-              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -17418,9 +17434,9 @@
           "paymentMethod": {
             "enum": [
               "other",
+              "cash",
               "upi",
               "card",
-              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -28426,10 +28442,10 @@
           "method": {
             "enum": [
               "other",
+              "cash",
               "razorpay",
               "upi",
               "card",
-              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -30106,10 +30122,10 @@
           "refundMethod": {
             "enum": [
               "other",
+              "cash",
               "razorpay",
               "upi",
               "card",
-              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -34110,8 +34126,8 @@
           },
           "method": {
             "enum": [
-              "upi",
-              "cash"
+              "cash",
+              "upi"
             ],
             "type": "string"
           }
@@ -36496,10 +36512,10 @@
           "method": {
             "enum": [
               "other",
+              "cash",
               "razorpay",
               "upi",
               "card",
-              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -41720,9 +41736,9 @@
             "description": "POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one.",
             "items": {
               "enum": [
+                "cash",
                 "upi",
                 "card",
-                "cash",
                 "digital"
               ],
               "type": "string"
@@ -41815,6 +41831,11 @@
             "nullable": true,
             "type": "string"
           },
+          "expectedVersion": {
+            "description": "CAT-3: the `version` the editor loaded. A newer stored version is a 409\n`CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer\nwins for this row (older clients).",
+            "minimum": 1,
+            "type": "number"
+          },
           "image": {
             "format": "uri",
             "nullable": true,
@@ -41872,8 +41893,8 @@
             "items": {
               "enum": [
                 "pos",
-                "qr",
-                "online"
+                "online",
+                "qr"
               ],
               "type": "string"
             },
@@ -42155,9 +42176,9 @@
           "paymentMethod": {
             "enum": [
               "other",
+              "cash",
               "upi",
               "card",
-              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -42410,6 +42431,11 @@
             "maxLength": 500,
             "nullable": true,
             "type": "string"
+          },
+          "expectedVersion": {
+            "description": "CAT-3: the `version` the editor loaded. A newer stored version is a 409\n`CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer\nwins for this row (older clients).",
+            "minimum": 1,
+            "type": "number"
           },
           "icon": {
             "maxLength": 50,
@@ -42840,6 +42866,11 @@
             "type": "array",
             "uniqueItems": true
           },
+          "expectedVersion": {
+            "description": "CAT-3: the `version` the editor loaded. A newer stored version is a 409\n`CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer\nwins for this row (older clients).",
+            "minimum": 1,
+            "type": "number"
+          },
           "image": {
             "description": "An https URL (or a `data:` image, uploaded server-side). `null` removes\nthe image.",
             "format": "uri",
@@ -42947,6 +42978,11 @@
       },
       "UpdateModifierGroupDto": {
         "properties": {
+          "expectedVersion": {
+            "description": "CAT-3: the `version` the editor loaded. A newer stored version is a 409\n`CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer\nwins for this row (older clients).",
+            "minimum": 1,
+            "type": "number"
+          },
           "maxSelections": {
             "minimum": 1,
             "nullable": true,
@@ -43189,9 +43225,9 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
+                "cash",
                 "online",
-                "card",
-                "cash"
+                "card"
               ],
               "type": "string"
             },
@@ -52395,8 +52431,8 @@
                 "method",
                 "category",
                 "source",
-                "item",
-                "staff"
+                "staff",
+                "item"
               ],
               "type": "string"
             }
@@ -67082,10 +67118,10 @@
             "schema": {
               "enum": [
                 "other",
+                "cash",
                 "razorpay",
                 "upi",
                 "card",
-                "cash",
                 "aggregator",
                 "stripe",
                 "wallet",
@@ -67234,10 +67270,10 @@
             "schema": {
               "enum": [
                 "other",
+                "cash",
                 "razorpay",
                 "upi",
                 "card",
-                "cash",
                 "aggregator",
                 "stripe",
                 "wallet",

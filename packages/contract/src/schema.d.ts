@@ -13172,7 +13172,7 @@ export interface components {
         AnalyticsBreakdownResponseDto: {
             asOf: string;
             /** @enum {string} */
-            by: "method" | "category" | "source" | "item" | "staff";
+            by: "method" | "category" | "source" | "staff" | "item";
             currency: string;
             excluded: components["schemas"]["AnalyticsExcludedDto"] | null;
             /** @enum {string} */
@@ -14443,6 +14443,8 @@ export interface components {
             /** @description i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
             translations?: components["schemas"]["MenuTextTranslationsDto"];
             updatedAt: string;
+            /** @description CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+            version?: number;
         };
         CatalogComboComponent: {
             menuItemId: string;
@@ -14504,6 +14506,8 @@ export interface components {
             translations?: components["schemas"]["MenuTextTranslationsDto"];
             /** @description ISO timestamp. */
             updatedAt: string;
+            /** @description CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+            version?: number;
         };
         CatalogItemIngredient: {
             costPerUnit: number;
@@ -14545,6 +14549,8 @@ export interface components {
             /** @description i18n PR 4: the name in Hindi / Marathi; absent = none. */
             translations?: components["schemas"]["MenuNameTranslationsDto"];
             updatedAt: string;
+            /** @description CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+            version?: number;
         };
         CatalogModifierGroupOption: {
             id: string;
@@ -14577,6 +14583,8 @@ export interface components {
             name: string;
             sortOrder: number;
             updatedAt: string;
+            /** @description CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
+            version?: number;
         };
         CatalogRecipeSummaryResponseDto: {
             items: components["schemas"]["CatalogRecipeSummaryRowDto"][];
@@ -15119,7 +15127,7 @@ export interface components {
         CreateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "qr" | "online")[];
+            channels?: ("pos" | "online" | "qr")[];
             code: string;
             description?: string;
             /** @enum {string} */
@@ -15178,7 +15186,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -15544,7 +15552,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             /** @description QA P2-1: this payment is one share of a split bill (see `BillSplitDto`). */
             split?: components["schemas"]["BillSplitDto"];
@@ -17105,7 +17113,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -20360,7 +20368,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -20872,7 +20880,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            refundMethod: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -22036,7 +22044,7 @@ export interface components {
             /** @description One per collection, minted by the rider page (UUID). */
             idempotencyKey: string;
             /** @enum {string} */
-            method: "upi" | "cash";
+            method: "cash" | "upi";
         };
         RiderDropoffDto: {
             address: string;
@@ -22720,7 +22728,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -24253,7 +24261,7 @@ export interface components {
              */
             palette?: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
-            paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
+            paymentMethods?: ("cash" | "upi" | "card" | "digital")[];
             /** @description Guest privacy contact and notice URL (compliance PR-5). */
             privacy?: components["schemas"]["PrivacySettingsDto"];
             /**
@@ -24283,6 +24291,12 @@ export interface components {
         };
         UpdateCategoryDto: {
             description?: string | null;
+            /**
+             * @description CAT-3: the `version` the editor loaded. A newer stored version is a 409
+             *     `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+             *     wins for this row (older clients).
+             */
+            expectedVersion?: number;
             /** Format: uri */
             image?: string | null;
             isActive?: boolean;
@@ -24301,7 +24315,7 @@ export interface components {
         UpdateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "qr" | "online")[];
+            channels?: ("pos" | "online" | "qr")[];
             code?: string;
             description?: string;
             /** @enum {string} */
@@ -24391,7 +24405,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -24474,6 +24488,12 @@ export interface components {
         UpdateGroupDto: {
             color?: string | null;
             description?: string | null;
+            /**
+             * @description CAT-3: the `version` the editor loaded. A newer stored version is a 409
+             *     `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+             *     wins for this row (older clients).
+             */
+            expectedVersion?: number;
             icon?: string | null;
             isActive?: boolean;
             /** @description Items of this menu; unknown ids are dropped. */
@@ -24609,6 +24629,12 @@ export interface components {
             /** @description Active members of this business; empty = anyone. */
             eligibleStaffIds?: string[] | null;
             /**
+             * @description CAT-3: the `version` the editor loaded. A newer stored version is a 409
+             *     `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+             *     wins for this row (older clients).
+             */
+            expectedVersion?: number;
+            /**
              * Format: uri
              * @description An https URL (or a `data:` image, uploaded server-side). `null` removes
              *     the image.
@@ -24651,6 +24677,12 @@ export interface components {
             translations?: components["schemas"]["MenuTextTranslationsDto"] | null;
         };
         UpdateModifierGroupDto: {
+            /**
+             * @description CAT-3: the `version` the editor loaded. A newer stored version is a 409
+             *     `CATALOG_VERSION_CONFLICT` and nothing is written. Absent = last writer
+             *     wins for this row (older clients).
+             */
+            expectedVersion?: number;
             maxSelections?: number | null;
             minSelections?: number | null;
             multiSelect?: boolean;
@@ -24722,7 +24754,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("online" | "card" | "cash")[];
+            acceptedPaymentMethods?: ("cash" | "online" | "card")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -29152,7 +29184,7 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                by: "method" | "category" | "source" | "item" | "staff";
+                by: "method" | "category" | "source" | "staff" | "item";
                 /** @description Rows to list before "Other" (1–50, default 10). Ignored for `method`. */
                 limit?: string;
                 /** @description Items and categories: rank by `quantity` (items' default) or `value`. */
@@ -37551,7 +37583,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -37612,7 +37644,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
