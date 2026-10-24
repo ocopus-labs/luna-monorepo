@@ -22681,7 +22681,7 @@ export interface components {
              * @description With `failed`: why (the board shows the words).
              * @enum {string}
              */
-            reason?: "other" | "refused" | "unreachable" | "wrong_address" | "closed";
+            reason?: "other" | "refused" | "closed" | "unreachable" | "wrong_address";
             /**
              * @description Picked up, On the way, Delivered or Couldn't deliver.
              * @enum {string}
@@ -27994,7 +27994,7 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
+                status?: "open" | "completed" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
@@ -38737,7 +38737,7 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
+                status?: "open" | "completed" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";

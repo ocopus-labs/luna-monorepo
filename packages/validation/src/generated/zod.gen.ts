@@ -9306,9 +9306,9 @@ export const zRiderStatusDto = z.object({
     reason: z.enum([
         'other',
         'refused',
+        'closed',
         'unreachable',
-        'wrong_address',
-        'closed'
+        'wrong_address'
     ]).optional(),
     status: z.enum([
         'failed',
@@ -13701,8 +13701,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
     status: z.enum([
         'open',
         'completed',
-        'pending_verification',
         'rejected',
+        'pending_verification',
         'in_progress',
         'withdrawn'
     ]).optional(),
@@ -17503,8 +17503,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
     status: z.enum([
         'open',
         'completed',
-        'pending_verification',
         'rejected',
+        'pending_verification',
         'in_progress',
         'withdrawn'
     ]).optional(),

@@ -35320,9 +35320,9 @@
             "enum": [
               "other",
               "refused",
+              "closed",
               "unreachable",
-              "wrong_address",
-              "closed"
+              "wrong_address"
             ],
             "type": "string"
           },
@@ -50046,8 +50046,8 @@
               "enum": [
                 "open",
                 "completed",
-                "pending_verification",
                 "rejected",
+                "pending_verification",
                 "in_progress",
                 "withdrawn"
               ],
@@ -69175,8 +69175,8 @@
               "enum": [
                 "open",
                 "completed",
-                "pending_verification",
                 "rejected",
+                "pending_verification",
                 "in_progress",
                 "withdrawn"
               ],
