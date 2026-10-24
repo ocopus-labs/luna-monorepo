@@ -31,12 +31,16 @@ import {
  * `assembleMenu` the CAT-3 writer builds the compat copy with, so a read
  * equals the compat copy by construction (and the parity tool checks it).
  *
- * **Own catalog only until LOC-1.** The statements join the read scope but
- * narrow it to the business's own catalog (`ownCatalog`): the compat copy,
- * the price book and the writer are the own catalog's, so a brand catalog's
- * rows must not reach the wire or pricing before LOC-1 makes them part of
- * the effective catalog (and bumps the revision and the price book with
- * them). LOC-1 widens reads by dropping that one filter.
+ * **The effective catalog (LOC-1).** The statements read the whole read
+ * scope: the business's own catalog ∪ the brand catalog of the franchise it
+ * belongs to, with the business's outlet overrides applied by `assembleMenu`
+ * (`COALESCE(override, row)` for price, availability and sort order; a
+ * hidden target is absent). A local and a brand row sharing a wire id are
+ * resolved deterministically, the local one winning (`effectiveRowSet`; the
+ * head's `catalog_id` is the own catalog whenever the rows are fresh). The
+ * price book is built from the same effective menu (`CatalogRepository`).
+ * The compat copy (stale rows, `CATALOG_READS=json`) stays the own catalog's
+ * rows without overrides: what a pre-CAT-3 build would read.
  *
  * **Stale rows fall back to the compat copy, in the same statement.** When
  * the head says the rows don't reflect its revision (`rows_revision` behind
@@ -94,26 +98,21 @@ export const PRICING_COMBO_DEPTH = MAX_RECIPE_DEPTH + 1;
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 
 /**
- * The catalog CAT-4 reads: the business's own (local) catalog, inside the
- * read scope. LOC-1 replaces this with the effective catalogs (own + brand).
- */
-function ownCatalog(businessId: string): Prisma.Sql {
-  return Prisma.sql`SELECT oc.id FROM catalogs oc WHERE oc.business_id = ${businessId}`;
-}
-
-/** `s.id = <own catalog>` for a join on `catalog_scope s`. */
-const isOwn = (businessId: string) =>
-  Prisma.sql`s.id = (${ownCatalog(businessId)})`;
-
-/**
  * What identifies the content of a business's full menu (the `MenuCache`
- * key): its head row's id, revision (every catalog write bumps it), rows
- * revision, catalog, menu version, publish time and update time.
+ * key): its head row's id, revision (every catalog write bumps it, and so
+ * does every brand-catalog write, override write and franchise join or leave
+ * for the outlets it reaches, LOC-1), rows revision, catalog, menu version,
+ * publish time and update time, plus the business's franchise and currency
+ * (which decide whether the brand catalog applies; belt and
+ * braces: a membership change that somehow skipped the bump still moves the
+ * stamp). `concat_ws` skips NULLs, so a business outside a franchise keeps
+ * exactly its pre-LOC-1 stamp.
  */
 const STAMP = Prisma.sql`concat_ws('|', h.id, h.revision, h.rows_revision, h.catalog_id,
                      h.menu_version::text,
                      to_char(h.last_published, ${Prisma.raw(ISO)}),
-                     to_char(h.updated_at, ${Prisma.raw(ISO)}))`;
+                     to_char(h.updated_at, ${Prisma.raw(ISO)}),
+                     (SELECT b.franchise_id || ':' || b.currency FROM businesses b WHERE b.id = h.business_id))`;
 
 /**
  * `catalog_head`: the business's head row, oldest first, with `stale` (the
@@ -136,6 +135,7 @@ function headCte(businessId: string, compatCopy = false): Prisma.Sql {
   return Prisma.sql`catalog_head AS (
     SELECT h.revision, h.menu_version::text AS "menuVersion",
            to_char(h.last_published, ${Prisma.raw(ISO)}) AS "lastPublished",
+           h.catalog_id AS "catalogId",
            ${STAMP} AS stamp,
            ${stale} AS stale,
            h.categories
@@ -150,7 +150,7 @@ function headCte(businessId: string, compatCopy = false): Prisma.Sql {
 const HEAD_COLUMNS = Prisma.sql`
   (SELECT json_build_object('revision', revision, 'menuVersion', "menuVersion",
                             'lastPublished', "lastPublished", 'stale', stale,
-                            'stamp', stamp)
+                            'stamp', stamp, 'catalogId', "catalogId")
      FROM catalog_head) AS head,
   (SELECT categories FROM catalog_head WHERE stale) AS json`;
 const FRESH = Prisma.sql`(SELECT NOT stale FROM catalog_head)`;
@@ -164,7 +164,7 @@ function overridesJson(businessId: string, filter?: Prisma.Sql): Prisma.Sql {
              t.price::text AS price, t.is_available AS "isAvailable", t.hidden,
              t.sort_order AS "sortOrder"
         FROM catalog_outlet_overrides t JOIN catalog_scope s ON s.id = t.catalog_id
-       WHERE t.business_id = ${businessId} AND ${isOwn(businessId)}${narrow}) x)`;
+       WHERE t.business_id = ${businessId}${narrow}) x)`;
 }
 
 /** What one read statement returns. */
@@ -175,6 +175,8 @@ interface ReadRow {
     lastPublished: string | null;
     stale: boolean;
     stamp?: string | null;
+    /** The head's catalog: the own catalog whenever the rows are fresh. */
+    catalogId?: string | null;
   } | null;
   json: unknown;
   rows: Partial<Record<RowKey, Loose[]>> | null;
@@ -192,6 +194,8 @@ type Read =
       head: CatalogHeadInfo;
       rows: RowSet;
       overrides: OverrideRow[];
+      /** The business's own catalog (LOC-1: local wins on an id collision). */
+      localCatalogId?: string;
       row: ReadRow;
     };
 
@@ -212,9 +216,14 @@ function interpret(row: ReadRow | undefined): Read {
     head,
     rows: rowSetFromJson(head, row.rows),
     overrides: (row.overrides ?? []).map(shapeOverride),
+    ...(row.head.catalogId && { localCatalogId: row.head.catalogId }),
     row,
   };
 }
+
+/** The effective menu of a fresh-rows read (LOC-1). */
+const assembled = (r: Extract<Read, { kind: 'rows' }>) =>
+  assembleMenu(r.rows, r.overrides, { localCatalogId: r.localCatalogId });
 
 /** The compat copy read as `getMenu` read it before CAT-4. */
 const fromJson = (r: { head: CatalogHeadInfo; json: unknown }) =>
@@ -226,17 +235,56 @@ const fromJson = (r: { head: CatalogHeadInfo; json: unknown }) =>
 const inCte = (cols: string, cte: string) =>
   Prisma.raw(`(${cols}) IN (SELECT catalog_id, id FROM ${cte})`);
 
+/** The business's own catalog (the head's, whenever the rows are used). */
+const OWN = Prisma.sql`(SELECT "catalogId" FROM catalog_head)`;
+
 /**
  * `catalog_gsel`: the option groups the selected items use: their inline
- * lists and the library groups attached to them.
+ * lists and the library groups attached to them, plus (LOC-1) every own
+ * library group sharing an id with a selected brand group, so the assembly
+ * sees the collision and drops the brand item exactly as the full menu does.
  */
-const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel AS (
+const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel0 AS (
     SELECT g.catalog_id, g.id FROM catalog_option_groups g
      WHERE ${inCte('g.catalog_id, g.owner_item_id', 'catalog_sel')}
     UNION
     SELECT a.catalog_id, a.group_id AS id FROM catalog_item_option_groups a
      WHERE ${inCte('a.catalog_id, a.item_id', 'catalog_sel')}
+  ), catalog_gsel AS (
+    SELECT catalog_id, id FROM catalog_gsel0
+    UNION
+    SELECT g.catalog_id, g.id FROM catalog_option_groups g
+     WHERE g.catalog_id = ${OWN} AND g.owner_item_id IS NULL
+       AND g.id IN (SELECT id FROM catalog_gsel0 WHERE catalog_id IS DISTINCT FROM ${OWN})
   )`;
+
+/**
+ * LOC-1: `catalog_sel AS (<base> ∪ own twins)`: the selected rows of `base`
+ * plus every own item sharing an id (the item itself or a combo component)
+ * or a live barcode / SKU with a selected brand item, so a narrowed read (order pricing, guest
+ * cart pricing, code lookups, a dish, a page) resolves local-vs-brand
+ * collisions exactly as the full menu: local wins, whatever else is in the
+ * basket.
+ */
+function withOwnTwins(base: string): Prisma.Sql {
+  const b = Prisma.raw(base);
+  return Prisma.sql`catalog_sel AS (
+    SELECT catalog_id, id FROM ${b}
+    UNION
+    SELECT t.catalog_id, t.id FROM catalog_items t
+     WHERE t.catalog_id = ${OWN}
+       AND t.id IN (SELECT id FROM ${b} WHERE catalog_id IS DISTINCT FROM ${OWN})
+    UNION
+    SELECT t.catalog_id, t.id FROM catalog_items t
+      JOIN catalog_items i
+        ON (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL
+     WHERE t.catalog_id = ${OWN} AND t.archived_at IS NULL
+       AND ((t.barcode IS NOT NULL AND t.barcode = i.barcode)
+         OR (t.sku IS NOT NULL AND t.sku = i.sku))
+  )`;
+}
 
 /** Tables an item-narrowed read loads (no quick groups, POS tabs or codes). */
 const ITEM_KEYS: readonly RowKey[] = [
@@ -254,9 +302,14 @@ const ITEM_KEYS: readonly RowKey[] = [
 
 /** Per-table filters to the items in `catalog_sel` and what they need. */
 const ITEM_FILTERS: Partial<Record<RowKey, Prisma.Sql>> = {
+  // The selected items' categories, plus (LOC-1) an own category sharing
+  // an id with a selected brand item's category (local wins).
   categories: Prisma.sql`(t.catalog_id, t.id) IN (
       SELECT i.catalog_id, i.category_id FROM catalog_items i
-       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')})`,
+       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')})
+    OR (t.catalog_id = (SELECT "catalogId" FROM catalog_head) AND t.id IN (
+      SELECT i.category_id FROM catalog_items i
+       WHERE ${inCte('i.catalog_id, i.id', 'catalog_sel')}))`,
   items: inCte('t.catalog_id, t.id', 'catalog_sel'),
   food: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
   service: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
@@ -283,7 +336,6 @@ function itemRowsSelect(
   const selects = rowSelects({
     scope: 'catalog_scope',
     businessId,
-    only: ownCatalog(businessId),
     withVersion: true,
     where: ITEM_FILTERS,
   });
@@ -305,7 +357,7 @@ function selectionByIds(
   const ctes: Prisma.Sql[] = [
     Prisma.sql`catalog_sel0 AS (
       SELECT t.catalog_id, t.id FROM catalog_items t
-        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        JOIN catalog_scope s ON s.id = t.catalog_id
        WHERE t.id = ANY(${[...ids]}::text[]))`,
   ];
   for (let d = 1; d <= depth; d++) {
@@ -321,7 +373,8 @@ function selectionByIds(
     { length: depth + 1 },
     (_, d) => `SELECT catalog_id, id FROM catalog_sel${d}`,
   ).join(' UNION ');
-  ctes.push(Prisma.sql`catalog_sel AS (${Prisma.raw(union)})`);
+  ctes.push(Prisma.sql`catalog_selx AS (${Prisma.raw(union)})`);
+  ctes.push(withOwnTwins('catalog_selx'));
   return ctes;
 }
 
@@ -332,14 +385,20 @@ function selectionByCode(
   code: string,
 ): Prisma.Sql[] {
   // Matches the partial UNIQUE (catalog_id, barcode|sku) WHERE … AND
-  // archived_at IS NULL: an index probe per catalog, never a scan.
+  // archived_at IS NULL: an index probe per catalog, never a scan. A code
+  // both the own and the brand catalog carry (catalog_codes keys them
+  // apart, `b:` vs `f:` scope; CAT-8 adds the cross-scope check) resolves to
+  // the own item, deterministically (LOC-1).
   const col = Prisma.raw(kind === 'sku' ? 't.sku' : 't.barcode');
   return [
-    Prisma.sql`catalog_sel AS (
+    Prisma.sql`catalog_code AS (
       SELECT t.catalog_id, t.id FROM catalog_items t
-        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        JOIN catalog_scope s ON s.id = t.catalog_id
        WHERE ${col} = ${code} AND ${col} IS NOT NULL AND t.archived_at IS NULL
+       ORDER BY (t.catalog_id IS NOT DISTINCT FROM (SELECT "catalogId" FROM catalog_head)) DESC,
+                t.catalog_id
        LIMIT 1)`,
+    withOwnTwins('catalog_code'),
   ];
 }
 
@@ -363,7 +422,6 @@ export async function readMenu(
   const selects = rowSelects({
     scope: 'catalog_scope',
     businessId,
-    only: ownCatalog(businessId),
     withVersion: true,
   });
   const keys = (Object.keys(selects) as RowKey[]).filter((k) => k !== 'codes');
@@ -379,7 +437,7 @@ export async function readMenu(
   const read = interpret(row);
   if (read.kind === 'none') return emptyMenuResponse();
   if (read.kind === 'json') return fromJson(read);
-  return assembleMenu(read.rows, read.overrides);
+  return assembled(read);
 }
 
 /**
@@ -411,7 +469,7 @@ export async function readPricingMenu(
   const read = interpret(row);
   if (read.kind === 'none') return emptyMenuResponse();
   if (read.kind === 'json') return fromJson(read);
-  return assembleMenu(read.rows, read.overrides);
+  return assembled(read);
 }
 
 /** The live item carrying `code` as its barcode or SKU, by index. */
@@ -431,9 +489,7 @@ export async function readItemByCode(
   const read = interpret(row);
   if (read.kind === 'none') return undefined;
   const items =
-    read.kind === 'json'
-      ? fromJson(read).items
-      : assembleMenu(read.rows, read.overrides).items;
+    read.kind === 'json' ? fromJson(read).items : assembled(read).items;
   return items.find((i) => i[kind] === code);
 }
 
@@ -481,31 +537,34 @@ export async function readItemsPage(
     Prisma.sql`catalog_match AS (
       SELECT t.catalog_id, t.id, COALESCE(o.sort_order, t.sort_order) AS sort, t.created_at
         FROM catalog_items t
-        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        JOIN catalog_scope s ON s.id = t.catalog_id
         LEFT JOIN catalog_outlet_overrides o
           ON o.business_id = ${businessId} AND o.catalog_id = t.catalog_id
          AND o.target_kind = 'item' AND o.target_id = t.id
        WHERE ${Prisma.join(conds, ' AND ')})`,
-    Prisma.sql`catalog_sel AS (
+    Prisma.sql`catalog_page AS (
       SELECT catalog_id, id, sort, created_at FROM catalog_match
        ORDER BY sort, created_at, id
        LIMIT ${query.limit} OFFSET ${query.offset})`,
+    withOwnTwins('catalog_page'),
     GROUP_SELECTION_CTE,
   ];
   const extra = Prisma.sql`,
     CASE WHEN ${FRESH} THEN (SELECT count(*) FROM catalog_match)::int END AS total,
     CASE WHEN ${FRESH} THEN (SELECT COALESCE(json_agg(json_build_array(catalog_id, id)
                                 ORDER BY sort, created_at, id), '[]'::json)
-                               FROM catalog_sel) END AS "order"`;
+                               FROM catalog_page) END AS "order"`;
   const [row] = await db.$queryRaw<ReadRow[]>(
     withCatalogScope(businessId, itemRowsSelect(businessId, extra), ctes),
   );
   const read = interpret(row);
   if (read.kind !== 'rows') return null;
-  const menu = assembleMenu(read.rows, read.overrides);
+  const menu = assembled(read);
   const byKey = new Map<string, MenuItem>();
-  // The assembled items lose their catalog; ids are unique per catalog and,
-  // until LOC-1 joins a brand catalog, per business.
+  // The assembled items lose their catalog. Their ids are unique on the
+  // wire: a brand item colliding with a local id is dropped by the assembly
+  // (local wins, LOC-1), so such an entry of the page is skipped (and still
+  // counted in `total`; writers refuse new collisions).
   for (const item of menu.items) byKey.set(item.id, item);
   const items = (read.row.order ?? []).flatMap(([, id]) => {
     const item = byKey.get(id);
@@ -522,7 +581,6 @@ export async function readCategories(
   const selects = rowSelects({
     scope: 'catalog_scope',
     businessId,
-    only: ownCatalog(businessId),
     withVersion: true,
   });
   const [row] = await db.$queryRaw<ReadRow[]>(
@@ -537,7 +595,8 @@ export async function readCategories(
   const read = interpret(row);
   if (read.kind === 'none') return [];
   if (read.kind === 'json') return fromJson(read).categories;
-  return assembleMenu(read.rows).categories;
+  return assembleMenu(read.rows, [], { localCatalogId: read.localCatalogId })
+    .categories;
 }
 
 // ── Guest and lookup reads (CAT-5) ──────────────────────────────────────
@@ -570,7 +629,6 @@ function guestSelects(
   const selects = rowSelects({
     scope: 'catalog_scope',
     businessId,
-    only: ownCatalog(businessId),
     where,
   });
   return {
@@ -602,7 +660,8 @@ export interface GuestMenuRead {
 /**
  * The guest menu (online menu, browse menu, QR table menu, dish page;
  * CAT-5), one statement: the diner-facing tables (`GUEST_KEYS`) of the
- * business's own catalog, without row versions, plus the overrides. With
+ * business's effective catalog (own ∪ brand, LOC-1), without row versions,
+ * plus the overrides. With
  * `itemId` only that dish, its category and its option groups. With
  * `knownStamp` (the full menu only) the rows are skipped when the head
  * still carries that stamp (`menu: null`): a cache hit costs this one
@@ -656,7 +715,7 @@ export async function readGuestMenu(
   if (read.kind === 'json') return { stamp: null, menu: fromJson(read) };
   return {
     stamp: one ? null : (row.head.stamp ?? null),
-    menu: assembleMenu(read.rows, read.overrides),
+    menu: assembled(read),
   };
 }
 
@@ -691,7 +750,6 @@ export async function readCatalogItems(
   const selects = rowSelects({
     scope: 'catalog_scope',
     businessId,
-    only: ownCatalog(businessId),
     where: { items: Prisma.join(conds, ' AND ') },
   });
   const keys: RowKey[] = opts.categories ? ['categories', 'items'] : ['items'];
@@ -707,24 +765,48 @@ export async function readCatalogItems(
   const read = interpret(row);
   if (read.kind === 'none') return emptyMenuResponse();
   if (read.kind === 'json') return fromJson(read);
-  return assembleMenu(read.rows, read.overrides);
+  return assembled(read);
 }
 
 // ── Reporting, inventory and admin reads (CAT-6) ────────────────────────
 
 /**
- * `catalog_rhead`: the business's head row (oldest, as every read picks it)
- * and whether its rows are stale, without the compat copy (the JSON branch
- * re-reads it by id only when it is needed).
+ * `catalog_rhead`: the business's head row (oldest, as every read picks it),
+ * its catalog (the own catalog whenever the rows are fresh) and whether its
+ * rows are stale, without the compat copy (the JSON branch re-reads it by id
+ * only when it is needed).
  */
 function reportHeadCte(businessId: string, compatCopy: boolean): Prisma.Sql {
   return Prisma.sql`catalog_rhead AS (
-    SELECT h.id, ${staleSql(businessId, compatCopy)} AS stale
+    SELECT h.id, h.catalog_id, ${staleSql(businessId, compatCopy)} AS stale
       FROM menu_items h
      WHERE h.business_id = ${businessId}
      ORDER BY h.created_at ASC, h.id ASC
      LIMIT 1
   )`;
+}
+
+/**
+ * LOC-1: `t` (a `catalog_categories` / `catalog_items` row of the read scope)
+ * is in the effective catalog by id: an own row, or a brand row whose id no
+ * own row of `table` uses (local wins, as in `effectiveRowSet`), so a report
+ * CTE still has one row per id.
+ */
+function effectiveById(
+  table: 'catalog_categories' | 'catalog_items',
+): Prisma.Sql {
+  const t = Prisma.raw(table);
+  return Prisma.sql`(t.catalog_id = (SELECT catalog_id FROM catalog_rhead)
+       OR NOT EXISTS (SELECT 1 FROM ${t} l
+                       WHERE l.catalog_id = (SELECT catalog_id FROM catalog_rhead)
+                         AND l.id = t.id))`;
+}
+
+/** `t` (a `catalog_items` row) is hidden by the business's override. */
+function notHidden(businessId: string): Prisma.Sql {
+  return Prisma.sql`NOT EXISTS (SELECT 1 FROM catalog_outlet_overrides o
+                    WHERE o.business_id = ${businessId} AND o.catalog_id = t.catalog_id
+                      AND o.target_kind = 'item' AND o.target_id = t.id AND o.hidden)`;
 }
 
 /** The compat copy's `key` array (`categories` / `items`), when stale. */
@@ -740,8 +822,9 @@ function compatArraySql(key: 'categories' | 'items'): Prisma.Sql {
 /**
  * The business's categories as `(id, name)` rows, one per id (CAT-6:
  * reporting labels a line's stamped `categoryId` with it), as a complete
- * scoped statement usable as a CTE body (`cats AS (${…})`). From the own
- * catalog's `catalog_categories` keyed on `(catalog_id, id)`: no
+ * scoped statement usable as a CTE body (`cats AS (${…})`). From the
+ * effective catalog's `catalog_categories` (own ∪ brand, LOC-1; a brand id
+ * an own category uses is left out, so one row per id): no
  * `DISTINCT ON`. A hidden placeholder (a dangling `categoryId`, CAT-2 G3)
  * has an empty name, which callers treat as "no category", exactly as the
  * copy, which doesn't list it at all. Stale rows or `source: 'json'` read
@@ -755,8 +838,9 @@ export function catalogCategoryNamesSql(
     businessId,
     Prisma.sql`SELECT t.id, NULLIF(t.name, '') AS name
         FROM catalog_categories t
-        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        JOIN catalog_scope s ON s.id = t.catalog_id
        WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
+         AND ${effectiveById('catalog_categories')}
       UNION ALL
       SELECT j.id, j.name FROM (
         SELECT DISTINCT ON (e->>'id') e->>'id' AS id, e->>'name' AS name
@@ -770,7 +854,9 @@ export function catalogCategoryNamesSql(
  * The live items' photos as `(id, image)` rows, items without one left
  * out (CAT-6: item sales show the current photo), as a complete scoped
  * statement usable as a CTE body. Archived (deleted) items are absent, as
- * from the copy. Stale rows or `source: 'json'` read the copy's `items`.
+ * from the copy, and so (LOC-1) are items the outlet hid and brand items
+ * whose id an own item uses. Stale rows or `source: 'json'` read the copy's
+ * `items`.
  */
 export function catalogItemImagesSql(
   businessId: string,
@@ -780,9 +866,10 @@ export function catalogItemImagesSql(
     businessId,
     Prisma.sql`SELECT t.id, t.image
         FROM catalog_items t
-        JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+        JOIN catalog_scope s ON s.id = t.catalog_id
        WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
          AND t.archived_at IS NULL AND t.image IS NOT NULL AND t.image <> ''
+         AND ${effectiveById('catalog_items')} AND ${notHidden(businessId)}
       UNION ALL
       SELECT j.id, j.image FROM (
         SELECT DISTINCT ON (e->>'id') e->>'id' AS id, e->>'image' AS image
@@ -794,9 +881,10 @@ export function catalogItemImagesSql(
 }
 
 /**
- * How many live items the business's catalog has (the admin console's
- * "Menu items"), one statement: archived items and placeholders don't
- * count. Stale rows or `source: 'json'` count the copy's items. 0 without
+ * How many live items the business's effective catalog has (the admin
+ * console's "Menu items"; own ∪ brand, LOC-1), one statement: archived and
+ * hidden items, brand items whose id an own item uses and placeholders
+ * don't count. Stale rows or `source: 'json'` count the copy's items. 0 without
  * a head.
  */
 export async function countCatalogItems(
@@ -809,9 +897,10 @@ export async function countCatalogItems(
       businessId,
       Prisma.sql`SELECT (
           SELECT count(*) FROM catalog_items t
-            JOIN catalog_scope s ON s.id = t.catalog_id AND ${isOwn(businessId)}
+            JOIN catalog_scope s ON s.id = t.catalog_id
            WHERE EXISTS (SELECT 1 FROM catalog_rhead WHERE NOT stale)
-             AND t.archived_at IS NULL)::int
+             AND t.archived_at IS NULL
+             AND ${effectiveById('catalog_items')} AND ${notHidden(businessId)})::int
         + (SELECT count(*) FROM ${compatArraySql('items')})::int AS n`,
       [reportHeadCte(businessId, opts.source === 'json')],
     ),
@@ -822,9 +911,9 @@ export async function countCatalogItems(
 // ── The full-menu cache ─────────────────────────────────────────────────
 
 /**
- * What identifies the content of a business's full menu: its head row's
- * id, revision (every catalog write bumps it), rows revision, catalog,
- * menu version, publish time and update time. Null = no head.
+ * What identifies the content of a business's full menu (`STAMP`): its head
+ * row's id, revision, rows revision, catalog, menu version, publish and
+ * update time, and its franchise. Null = no head.
  */
 export async function readMenuStamp(
   db: RawDb,

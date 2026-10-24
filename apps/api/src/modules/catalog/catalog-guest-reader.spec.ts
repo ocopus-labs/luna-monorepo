@@ -85,13 +85,13 @@ const stampAware = (stamp: () => string) => (sql: Prisma.Sql) =>
     : fresh(stamp());
 
 describe('readGuestMenu (CAT-5)', () => {
-  it('one statement in the catalog scope, own catalog only, no row versions', async () => {
+  it('one statement in the catalog scope (own ∪ brand, LOC-1), no row versions', async () => {
     const d = db(() => fresh());
     const r = await readGuestMenu(d as never, BIZ, { source: 'rows' });
     expect(d.$queryRaw).toHaveBeenCalledTimes(1);
     const sql = d.statements[0];
     expect(isCatalogScoped(sql, BIZ)).toBe(true);
-    expect(sql.sql).toMatch(/oc\.business_id = \?/);
+    expect(sql.sql).not.toMatch(/oc\.business_id/);
     expect(sql.sql).not.toMatch(/t\.version/);
     expect(r.stamp).toBe('s-1');
     expect(r.menu?.items.map((i) => i.id)).toEqual(['i-1', 'i-2']);

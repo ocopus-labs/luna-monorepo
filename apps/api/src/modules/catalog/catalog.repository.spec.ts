@@ -1,7 +1,11 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CatalogRepository, NO_CATALOG_CHANGE } from './catalog.repository';
-import { isCatalogWriteScoped } from './catalog-scope';
+import { isCatalogScoped, isCatalogWriteScoped } from './catalog-scope';
 import { explodeMenu, type RowSet } from './catalog-shape';
 
 /**
@@ -83,12 +87,22 @@ function setup(
     catalogId?: string | null;
     rows?: RowSet;
     json?: unknown;
+    /** LOC-1: brand rows and overrides the writer's read returns. */
+    brand?: RowSet;
+    overrides?: unknown[];
+    members?: string[];
+    /** Rows the override INSERT reports (0 = target not in scope). */
+    overrideInserted?: number;
   } = {},
 ) {
   const statements: Prisma.Sql[] = [];
   const rows = opts.rows ?? rowsOf(blob());
   const lists: Partial<RowSet> = { ...rows };
   delete lists.head;
+  const brandLists: Partial<RowSet> | undefined = opts.brand && {
+    ...opts.brand,
+  };
+  if (brandLists) delete brandLists.head;
   const tx = {
     $queryRaw: jest.fn((...args: unknown[]) => {
       const q = sqlOf(args);
@@ -107,8 +121,20 @@ function setup(
           },
         ]);
       }
+      if (/FROM businesses WHERE franchise_id/.test(q.sql)) {
+        return Promise.resolve((opts.members ?? []).map((id) => ({ id })));
+      }
+      if (/FROM catalogs\s+WHERE franchise_id = ANY/.test(q.sql)) {
+        return Promise.resolve([{ id: 'brand-catalog' }]);
+      }
       if (q.sql.includes('json_build_object')) {
-        return Promise.resolve([{ rows: structuredClone(lists) }]);
+        return Promise.resolve([
+          {
+            rows: structuredClone(lists),
+            ...(brandLists && { brand: structuredClone(brandLists) }),
+            ...(opts.overrides && { overrides: opts.overrides }),
+          },
+        ]);
       }
       if (q.sql.includes('SELECT h.categories')) {
         return Promise.resolve([
@@ -127,6 +153,9 @@ function setup(
       // A (guarded) INSERT reports one row per VALUES tuple.
       if (q.sql.includes('INSERT INTO "catalog_')) {
         return Promise.resolve((q.sql.match(/\),\s*\(/g) ?? []).length + 1);
+      }
+      if (q.sql.includes('INSERT INTO catalog_outlet_overrides')) {
+        return Promise.resolve(opts.overrideInserted ?? 1);
       }
       return Promise.resolve(1);
     }),
@@ -374,5 +403,227 @@ describe('CatalogRepository.write: money is stored exactly or refused (CAT-3)', 
       code: 'CATALOG_REPAIR_REQUIRED',
     });
     expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('CatalogRepository: the effective catalog (LOC-1)', () => {
+  const BRAND_CAT = 'brand-catalog';
+  const brandRows = () =>
+    explodeMenu(
+      {
+        categories: [
+          {
+            id: 'bc',
+            name: 'Brand',
+            sortOrder: 0,
+            isActive: true,
+            createdAt: T0,
+            updatedAt: T0,
+          },
+        ],
+        items: [
+          {
+            id: 'b1',
+            name: 'Brand burger',
+            price: 200,
+            categoryId: 'bc',
+            sortOrder: 0,
+            createdAt: T0,
+            updatedAt: T0,
+          },
+        ],
+      },
+      {
+        businessId: BIZ,
+        catalogId: BRAND_CAT,
+        head: { revision: 7, menuVersion: 1 },
+        now: T0,
+      },
+    ).rows;
+  const bookOf = (statements: Prisma.Sql[]) => {
+    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    return JSON.parse(book.values[2] as string) as {
+      items: { id: string; price: number }[];
+    };
+  };
+
+  it('the price book of a write is the effective menu (own ∪ brand, overrides); the compat copy stays own', async () => {
+    const { repo, statements } = setup({
+      brand: brandRows(),
+      overrides: [
+        {
+          businessId: BIZ,
+          catalogId: BRAND_CAT,
+          targetKind: 'item',
+          targetId: 'b1',
+          price: '180',
+          hidden: false,
+        },
+      ],
+    });
+    await repo.write(BIZ, (m) => {
+      m.items[0].price = 111;
+    });
+    expect(bookOf(statements).items.map((i) => [i.id, i.price])).toEqual(
+      expect.arrayContaining([
+        ['i1', 111],
+        ['b1', 180],
+      ]),
+    );
+    const compat = statements.find((s) =>
+      /UPDATE menu_items\s+SET categories/.test(s.sql),
+    );
+    const copy = JSON.parse(compat.values[0] as string) as {
+      items: { id: string }[];
+    };
+    expect(copy.items.map((i) => i.id)).toEqual(['i1', 'i2']);
+    // Still one read statement: brand rows and overrides come with the own rows.
+    const reads = statements.filter((s) => s.sql.includes('json_build_object'));
+    expect(reads).toHaveLength(1);
+    expect(isCatalogWriteScoped(reads[0], BIZ)).toBe(true);
+    expect(reads[0].sql).toMatch(/catalog_brand_scope AS/);
+  });
+
+  it('a new own row taking a brand id is a 409 CATALOG_ID_COLLISION and writes nothing', async () => {
+    const { repo, tx } = setup({ brand: brandRows() });
+    const err = await repo
+      .write(BIZ, (m) => {
+        m.items.push({ ...m.items[0], id: 'b1', name: 'Clash' });
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_ID_COLLISION',
+      details: { items: ['b1'] },
+    });
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('an override write is scoped to the read scope, then bumps the revision with change feed and price book', async () => {
+    const { repo, tx, text, statements } = setup();
+    const revision = await repo.writeOverrideInTx(tx as never, BIZ, {
+      catalogId: BRAND_CAT,
+      targetKind: 'item',
+      targetId: 'b1',
+      price: '180',
+    });
+    expect(revision).toBe(8);
+    const ins = statements.find((s) =>
+      s.sql.includes('INSERT INTO catalog_outlet_overrides'),
+    );
+    expect(isCatalogScoped(ins, BIZ)).toBe(true);
+    const t = text();
+    const at = (re: RegExp) => t.findIndex((x) => re.test(x));
+    const bump = at(/^UPDATE menu_items SET revision = \?/);
+    expect(at(/FOR UPDATE OF h/)).toBeLessThan(
+      at(/INSERT INTO catalog_outlet_overrides/),
+    );
+    expect(at(/INSERT INTO catalog_outlet_overrides/)).toBeLessThan(bump);
+    expect(at(/"change_log"/)).toBeGreaterThan(bump);
+    expect(at(/"menu_revisions"/)).toBeGreaterThan(bump);
+  });
+
+  it('an override of a target outside the read scope is a 404 (no bump)', async () => {
+    const { repo, tx, text } = setup({ overrideInserted: 0 });
+    await expect(
+      repo.writeOverrideInTx(tx as never, BIZ, {
+        catalogId: 'someone-else',
+        targetKind: 'item',
+        targetId: 'x',
+        price: '1',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(text().some((x) => /^UPDATE menu_items SET revision/.test(x))).toBe(
+      false,
+    );
+  });
+
+  it('refuses an override price the rows cannot hold', async () => {
+    const { repo, tx } = setup();
+    await expect(
+      repo.writeOverrideInTx(tx as never, BIZ, {
+        catalogId: BRAND_CAT,
+        targetKind: 'item',
+        targetId: 'b1',
+        price: '1.23456',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('a brand write locks the brand catalog first, then bumps every member in id order', async () => {
+    const { repo, tx, text } = setup({ members: ['biz-a', 'biz-b'] });
+    const out = await repo.bumpFranchiseMembersInTx(tx as never, 'fr-1');
+    expect(out).toEqual([
+      { businessId: 'biz-a', revision: 8 },
+      { businessId: 'biz-b', revision: 8 },
+    ]);
+    const t = text();
+    expect(t[0]).toMatch(
+      /FROM catalogs WHERE franchise_id = ANY\(\?::text\[\]\) ORDER BY id FOR UPDATE/,
+    );
+    expect(t[1]).toMatch(/FROM businesses WHERE franchise_id = \? ORDER BY id/);
+    expect(
+      t.filter((x) => /^UPDATE menu_items SET revision = \?/.test(x)),
+    ).toHaveLength(2);
+    expect(t.filter((x) => x.includes('"menu_revisions"'))).toHaveLength(2);
+  });
+
+  it('a brand write naming a member outlet id is refused after every member head is locked', async () => {
+    const { repo, tx, text } = setup({ members: ['biz-a'] });
+    tx.$queryRaw.mockImplementation((...args: unknown[]) => {
+      const q = sqlOf(args);
+      if (/FROM businesses WHERE franchise_id/.test(q.sql)) {
+        return Promise.resolve([{ id: 'biz-a' }]);
+      }
+      if (q.sql.includes('WITH members AS')) {
+        return Promise.resolve([
+          { items: ['x'], categories: [], modifierGroups: [], groups: [] },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    await expect(
+      repo.bumpFranchiseMembersInTx(tx as never, 'fr-1', {
+        newIds: { items: ['x'] },
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'CATALOG_ID_COLLISION',
+      }) as unknown,
+    });
+    void text;
+  });
+
+  it('a partial override keeps the fields it does not name', async () => {
+    const { repo, tx, statements } = setup();
+    await repo.writeOverrideInTx(tx as never, BIZ, {
+      catalogId: BRAND_CAT,
+      targetKind: 'item',
+      targetId: 'b1',
+      price: '90',
+    });
+    const ins = statements.find((s) =>
+      s.sql.includes('INSERT INTO catalog_outlet_overrides'),
+    );
+    expect(ins.sql).toMatch(
+      /hidden = CASE WHEN \? THEN EXCLUDED\.hidden\s+ELSE catalog_outlet_overrides\.hidden END/,
+    );
+    // price named, the others not: true, false, false, false.
+    const flags = ins.values.filter((v) => typeof v === 'boolean');
+    expect(flags.slice(-4)).toEqual([true, false, false, false]);
+  });
+
+  it('a bump keeps stale rows stale (never heals, so a franchise leave is never refused)', async () => {
+    const { repo, tx, statements } = setup({ rowsRevision: 5 });
+    expect(await repo.bumpRevisionInTx(tx as never, BIZ)).toBe(8);
+    const upd = statements.find((s) =>
+      /UPDATE menu_items\s+SET revision/.test(s.sql),
+    );
+    // fresh = false: rows_revision and catalog_id stay as they are.
+    expect(upd.values).toEqual(expect.arrayContaining([8, false]));
+    expect(statements.some((s) => s.sql.includes('SELECT h.categories'))).toBe(
+      false,
+    );
   });
 });

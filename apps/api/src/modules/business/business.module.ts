@@ -8,12 +8,15 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { UploadModule } from 'src/lib/common/upload';
 import { SubscriptionModule } from '../subscription/subscription.module';
 import { AuditLogService } from 'src/lib/common';
+import { CatalogModule } from 'src/modules/catalog';
 
 @Module({
   imports: [
     PrismaModule,
     UploadModule,
     CapabilitiesModule,
+    // LOC-1: a franchise member's currency change bumps its catalog revision.
+    CatalogModule,
     forwardRef(() => SubscriptionModule),
   ],
   controllers: [BusinessController, BusinessPrivacyController],

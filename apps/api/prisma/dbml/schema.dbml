@@ -59,6 +59,9 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   payments payments [not null]
   franchiseId String
   configSource String [not null, default: 'local']
+  franchiseRelation String [note: 'LOC-1 (franchise-plan F2 subset): "company" | "franchisee"; NULL outside a franchise (CHECK in SQL).']
+  hqAccess String [note: 'LOC-1 (F2 subset): HQ access at this outlet, "console" | "manager"; NULL outside a franchise.']
+  franchiseJoinedAt DateTime [note: 'LOC-1 (F2 subset): when the outlet joined its current franchise; NULL outside one.']
   owner users [not null]
   franchise franchises
   refunds refunds [not null]
@@ -407,7 +410,7 @@ same transaction; `catalog:changed` and sync-state carry it.']
   catalogId String [note: 'CAT-1 (foundations plan §3.3): the catalog this head belongs to. NULL
 until the CAT-2 backfill creates the business\'s catalog.']
   rowsRevision Int [note: 'CAT-1 (§3.5): the `revision` the catalog rows reflect. A row writer that
-finds `rowsRevision < revision - 1` re-explodes the JSON first (a legacy
+finds `rowsRevision < revision` (before its own bump) re-explodes the JSON first (a legacy
 JSON-only writer ran). NULL = rows never written.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -423,6 +426,8 @@ Table catalogs {
 free | band (±priceBandPct %) | locked.']
   priceBandPct Decimal
   lockedFields String[] [not null, note: 'Brand catalogs only: item fields an outlet may not override.']
+  currency String [note: 'LOC-1: brand catalogs only (CHECK in SQL): the currency its prices are
+in. Outlets in another currency don\'t get the brand catalog.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   business businesses

@@ -528,26 +528,31 @@ export async function parityOne(
       orderDrift: { items: false, categories: false },
     };
   }
-  // The compat JSON is the business's own catalog (CAT-3 writes only the
-  // own catalog; brand rows join the effective menu in LOC-1), so compare
-  // against the own rows, never a franchise brand catalog's.
+  // The compat JSON is the business's own catalog rows (CAT-3 writes only
+  // the own catalog, without overrides), so the JSON is compared with those;
+  // the app's reads serve the effective catalog (LOC-1: own ∪ brand,
+  // overrides applied), compared below with an independent load of it.
   const [own] = await db.$queryRaw<{ id: string }[]>`
     SELECT id FROM catalogs WHERE business_id = ${businessId}`;
   const ownId = own?.id ?? '';
   const rows = await loadCatalogRows(db, businessId, headInfo(head), {
     onlyCatalogId: ownId,
   });
-  const overrides = (await loadOverrides(db, businessId)).filter(
-    (o) => o.catalogId === ownId,
-  );
-  const actual = assembleMenu(rows, overrides);
-  const parity = menuParity(head.categories, headInfo(head), rows, overrides);
+  const actual = assembleMenu(rows);
+  const parity = menuParity(head.categories, headInfo(head), rows);
   const raw = (head.categories ?? {}) as Record<string, unknown>;
   const orderDrift = {
     items: ids(raw.items).join() !== ids(actual.items).join(),
     categories: ids(raw.categories).join() !== ids(actual.categories).join(),
   };
-  const reader = await readerParity(db, businessId, head, actual);
+  const effective = await effectiveMenuOf(db, businessId, head, ownId);
+  const reader = await readerParity(
+    db,
+    businessId,
+    head,
+    effective ?? actual,
+    effective !== null,
+  );
   return {
     businessId,
     ok:
@@ -572,24 +577,58 @@ function withoutVersions(v: unknown): unknown {
 }
 
 /**
+ * LOC-1: the business's effective menu loaded independently of the reader
+ * (every catalog of the read scope table by table, all its overrides, local
+ * winning id collisions), or null when it adds nothing to the own rows (no
+ * brand rows, no overrides: every single-outlet business), whose reads must
+ * then equal the compat copy byte for byte.
+ */
+async function effectiveMenuOf(
+  db: RawDb,
+  businessId: string,
+  head: HeadRow,
+  ownId: string,
+): Promise<MenuResponse | null> {
+  const overrides = await loadOverrides(db, businessId);
+  const [{ n }] = await db.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM catalogs c
+      JOIN businesses b ON b.franchise_id = c.franchise_id AND b.currency = c.currency
+     WHERE b.id = ${businessId}`;
+  if (n === 0 && overrides.length === 0) return null;
+  const all = await loadCatalogRows(db, businessId, headInfo(head));
+  return assembleMenu(all, overrides, { localCatalogId: ownId });
+}
+
+/**
  * CAT-4: what the app reads (`readMenu`, `readPricingMenu`) against the
- * compat copy and the full assembled menu.
+ * compat copy (or, LOC-1, the independently loaded effective menu `full`
+ * when `effective`) and the full menu.
  */
 async function readerParity(
   db: RawDb,
   businessId: string,
   head: HeadRow,
   full: MenuResponse,
+  effective = false,
 ): Promise<NonNullable<BusinessParity['reader']>> {
-  const menuData = withCanonicalRemovals(head.categories);
-  const expected = menuResponseOf(menuData, headInfo(head));
+  const menuData = effective
+    ? {
+        categories: full.categories,
+        items: full.items,
+        modifierGroups: full.modifierGroups,
+        groups: full.groups ?? [],
+      }
+    : withCanonicalRemovals(head.categories);
+  const expected = effective ? full : menuResponseOf(menuData, headInfo(head));
   const read = await readMenu(db, businessId);
   const menuDiffs = menuDiff(expected, read);
   // Byte-exact apart from row `version`s, which only a copy written since
   // CAT-3 carries (the back-filled copies predate them; reads always do).
   const exact =
     stableStringify(
-      withoutVersions(menuResponseOf(head.categories, headInfo(head))),
+      withoutVersions(
+        effective ? full : menuResponseOf(head.categories, headInfo(head)),
+      ),
     ) ===
     stableStringify(withoutVersions({ ...read, groups: read.groups ?? [] }));
   const mismatches: PricingMismatch[] = [];

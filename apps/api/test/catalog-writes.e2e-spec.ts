@@ -24,7 +24,8 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import type { MenuData } from 'src/modules/menu/interfaces';
 import { CatalogRepository } from 'src/modules/catalog/catalog.repository';
-import { CatalogReader } from 'src/modules/catalog/catalog-reader';
+import { CatalogReader, readMenu } from 'src/modules/catalog/catalog-reader';
+import { menuDataOf } from 'src/modules/catalog/catalog.repository';
 import {
   applyRowDiff,
   emptyRowDiff,
@@ -99,13 +100,21 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     }).toEqual({ menu: [], priceBook: [], pricing: [], tax: [] });
     expect(head.rowsRevision).toBe(head.revision);
     expect(head.catalogId).toBeTruthy();
-    // The price book of this revision is the old builder's over the JSON.
+    // The price book of this revision is the old builder's over what
+    // `GET …/menu` serves: the JSON for a single outlet, the effective menu
+    // (own ∪ brand, LOC-1) for a franchise member.
     const [book] = await prisma.$queryRaw<{ pricing: unknown }[]>`
       SELECT pricing FROM menu_revisions
        WHERE business_id = ${businessId} AND revision = ${head.revision}`;
+    const served = menuDataOf(await readMenu(prisma, businessId));
     expect(book?.pricing).toEqual(
-      JSON.parse(JSON.stringify(priceBookOf(head.categories))),
+      JSON.parse(JSON.stringify(priceBookOf(served))),
     );
+    if (businessId === bizSalon) {
+      expect(book?.pricing).toEqual(
+        JSON.parse(JSON.stringify(priceBookOf(head.categories))),
+      );
+    }
     // The parity tool agrees (same check the deploy gate runs).
     const tool = await parityOne(prisma, businessId);
     expect(tool.ok).toBe(true);
@@ -130,7 +139,9 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await business(bizA, 'restaurant', true);
     await business(bizSalon, 'salon', false);
     // A brand catalog with one item the member outlet must not write.
-    await prisma.catalog.create({ data: { id: brandCatalog, franchiseId } });
+    await prisma.catalog.create({
+      data: { id: brandCatalog, franchiseId, currency: 'INR' },
+    });
     await prisma.catalogCategory.create({
       data: { catalogId: brandCatalog, id: 'brand-cat', name: 'Brand' },
     });
@@ -529,19 +540,32 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     expect(brand).toEqual({ name: 'Brand Burger', price: '199.0000' });
   });
 
-  it('CAT-4 reads stay on the own catalog until LOC-1 (the brand item is not sold yet)', async () => {
-    // The compat copy and the price book are the own catalog's, so the brand
-    // catalog must not reach the wire or pricing before LOC-1.
+  it('LOC-1: the brand item is in the effective catalog (served and priced) but stays unwritable; the compat copy stays own', async () => {
     const full = await menu.getMenu(bizA);
-    expect(full.items.some((i) => i.id === 'brand-item')).toBe(false);
-    expect(full.categories.some((c) => c.id === 'brand-cat')).toBe(false);
+    expect(full.items.find((i) => i.id === 'brand-item')).toMatchObject({
+      name: 'Brand Burger',
+      price: 199,
+    });
+    expect(full.categories.some((c) => c.id === 'brand-cat')).toBe(true);
     const priced = await menu.getPricingMenu(bizA, ['brand-item']);
-    expect(priced.items).toEqual([]);
-    await expect(menu.getItemById(bizA, 'brand-item')).rejects.toBeInstanceOf(
-      NotFoundException,
+    expect(priced.items.map((i) => [i.id, i.price])).toEqual([
+      ['brand-item', 199],
+    ]);
+    expect((await menu.getItemById(bizA, 'brand-item')).name).toBe(
+      'Brand Burger',
     );
     const page = await menu.getItems(bizA, undefined, { q: 'Brand' });
-    expect(page.items.some((i) => i.id === 'brand-item')).toBe(false);
+    expect(page.items.some((i) => i.id === 'brand-item')).toBe(true);
+    await expect(
+      menu.updateItem(bizA, 'brand-item', { price: 1 }, 'u-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    const [head] = await loadHeads(prisma, bizA);
+    expect(
+      (head.categories as MenuData).items.some((i) => i.id === 'brand-item'),
+    ).toBe(false);
+    // Not a member: never sees it.
+    const salon = await menu.getMenu(bizSalon);
+    expect(salon.items.some((i) => i.id === 'brand-item')).toBe(false);
   });
 
   it('derives catalog_codes.scope_key from the catalog owner', async () => {

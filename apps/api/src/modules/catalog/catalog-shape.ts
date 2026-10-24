@@ -1269,6 +1269,214 @@ export function isPlaceholderCategory(c: CategoryRow): boolean {
   );
 }
 
+// ── Effective catalog (LOC-1) ───────────────────────────────────────────
+
+/** Wire ids a local and a brand catalog both use, per kind (LOC-1). */
+export interface CatalogIdCollisions {
+  items: string[];
+  categories: string[];
+  modifierGroups: string[];
+  groups: string[];
+}
+
+type CollisionRows = Pick<
+  RowSet,
+  'items' | 'categories' | 'optionGroups' | 'groups'
+>;
+
+const wireCategoryId = (id: string) => id !== NO_CATEGORY_ID;
+
+/**
+ * The wire ids (items, categories, library option groups, quick groups) the
+ * `local` rows and the `other` rows both use. Ids are unique only per
+ * catalog and the wire (`MenuResponse`) carries no catalog, so a local and a
+ * brand row sharing an id would be ambiguous to every client and to pricing.
+ * Writers refuse to create one (`CATALOG_ID_COLLISION`); reads resolve any
+ * that exist with `effectiveRowSet` (local wins).
+ */
+export function catalogIdCollisions(
+  local: CollisionRows,
+  other: CollisionRows,
+): CatalogIdCollisions {
+  const both = (a: string[], b: string[]) => {
+    const set = new Set(a);
+    return [...new Set(b.filter((id) => set.has(id)))].sort();
+  };
+  const lib = (gs: readonly OptionGroupRow[]) =>
+    gs.filter((g) => g.ownerItemId === undefined).map((g) => g.id);
+  return {
+    items: both(
+      local.items.map((i) => i.id),
+      other.items.map((i) => i.id),
+    ),
+    categories: both(
+      local.categories.map((c) => c.id).filter(wireCategoryId),
+      other.categories.map((c) => c.id).filter(wireCategoryId),
+    ),
+    modifierGroups: both(lib(local.optionGroups), lib(other.optionGroups)),
+    groups: both(
+      local.groups.map((g) => g.id),
+      other.groups.map((g) => g.id),
+    ),
+  };
+}
+
+export const hasCatalogIdCollisions = (c: CatalogIdCollisions): boolean =>
+  c.items.length +
+    c.categories.length +
+    c.modifierGroups.length +
+    c.groups.length >
+  0;
+
+type RowLists = Record<Exclude<keyof RowSet, 'head'>, unknown[]>;
+
+/** An item's barcode / SKU as `b:<code>` / `s:<code>` keys. */
+export const codesOf = (i: Pick<ItemRow, 'barcode' | 'sku'>): string[] => [
+  ...(i.barcode ? [`b:${i.barcode}`] : []),
+  ...(i.sku ? [`s:${i.sku}`] : []),
+];
+
+/** The barcode / SKU keys of the live (not archived) items. */
+export const liveCodes = (items: readonly ItemRow[]): Set<string> =>
+  new Set(items.filter((i) => i.archivedAt === undefined).flatMap(codesOf));
+
+const rowListKeys = (r: RowSet) =>
+  (Object.keys(r) as Array<keyof RowSet>).filter(
+    (k): k is keyof RowLists => k !== 'head',
+  );
+
+/** The rows whose catalog passes `keep`. */
+function rowsWhere(rows: RowSet, keep: (catalogId: string) => boolean): RowSet {
+  const out = emptyRowSet(rows.head);
+  for (const key of rowListKeys(out)) {
+    (out as unknown as RowLists)[key] = (
+      rows[key] as Array<{ catalogId: string }>
+    ).filter((r) => keep(r.catalogId));
+  }
+  return out;
+}
+
+/** Two row sets as one (`a`'s head). */
+export function mergeRowSets(a: RowSet, b: RowSet): RowSet {
+  const out = emptyRowSet(a.head);
+  for (const key of rowListKeys(out)) {
+    (out as unknown as RowLists)[key] = [
+      ...(a[key] as unknown[]),
+      ...(b[key] as unknown[]),
+    ];
+  }
+  return out;
+}
+
+/**
+ * LOC-1: a business's effective rows (its own catalog `localCatalogId` ∪ the
+ * brand catalog of its franchise) with every local-vs-brand id collision
+ * resolved deterministically: **the local row wins**. A brand category,
+ * library option group or quick group whose id a local one uses is dropped,
+ * and so is every brand item that would resolve to local rows on the wire:
+ * its own id is a local item's, its category or an attached group was
+ * dropped, a combo component names a local item's id, or (live) it carries
+ * a barcode or SKU a live local item carries (a scan would otherwise find
+ * two items at two prices). Quick-group entries naming a dropped item go
+ * too.
+ *
+ * Rows of one catalog only (every single-outlet business) come back as the
+ * same object, so their reads are byte-identical to before LOC-1.
+ */
+export function effectiveRowSet(
+  rows: RowSet,
+  localCatalogId: string | undefined,
+): RowSet {
+  if (localCatalogId === undefined) return rows;
+  const isLocal = (c: string) => c === localCatalogId;
+  const foreign = (list: ReadonlyArray<{ catalogId: string }>) =>
+    list.some((r) => !isLocal(r.catalogId));
+  if (
+    !foreign(rows.items) &&
+    !foreign(rows.categories) &&
+    !foreign(rows.optionGroups) &&
+    !foreign(rows.groups)
+  ) {
+    return rows;
+  }
+  const local = rowsWhere(rows, isLocal);
+  const brand = rowsWhere(rows, (c) => !isLocal(c));
+  const hit = catalogIdCollisions(local, brand);
+  const localCodes = liveCodes(local.items);
+  const codeHit = (i: ItemRow) =>
+    i.archivedAt === undefined && codesOf(i).some((c) => localCodes.has(c));
+  if (!hasCatalogIdCollisions(hit) && !brand.items.some(codeHit)) return rows;
+
+  const localItems = new Set(local.items.map((i) => i.id));
+  const droppedCategories = new Set(hit.categories);
+  const droppedGroups = new Set(hit.modifierGroups);
+  const droppedQuick = new Set(hit.groups);
+  const attached = groupBy(brand.itemOptionGroups, (a) =>
+    rowKey(a.catalogId, a.itemId),
+  );
+  const components = groupBy(brand.comboComponents, (c) =>
+    rowKey(c.catalogId, c.comboItemId),
+  );
+  const droppedItems = new Set<string>();
+  for (const i of brand.items) {
+    const key = rowKey(i.catalogId, i.id);
+    if (
+      localItems.has(i.id) ||
+      codeHit(i) ||
+      droppedCategories.has(i.categoryId) ||
+      (attached.get(key) ?? []).some((a) => droppedGroups.has(a.groupId)) ||
+      (components.get(key) ?? []).some((c) => localItems.has(c.componentItemId))
+    ) {
+      droppedItems.add(key);
+    }
+  }
+  const itemGone = (catalogId: string, itemId: string) =>
+    droppedItems.has(rowKey(catalogId, itemId));
+  const droppedGroupKeys = new Set<string>();
+  for (const g of brand.optionGroups) {
+    if (
+      g.ownerItemId === undefined
+        ? droppedGroups.has(g.id)
+        : itemGone(g.catalogId, g.ownerItemId)
+    ) {
+      droppedGroupKeys.add(rowKey(g.catalogId, g.id));
+    }
+  }
+  const groupGone = (catalogId: string, groupId: string) =>
+    droppedGroupKeys.has(rowKey(catalogId, groupId));
+  const kept: RowSet = {
+    head: rows.head,
+    categories: brand.categories.filter((c) => !droppedCategories.has(c.id)),
+    items: brand.items.filter((i) => !itemGone(i.catalogId, i.id)),
+    food: brand.food.filter((r) => !itemGone(r.catalogId, r.itemId)),
+    service: brand.service.filter((r) => !itemGone(r.catalogId, r.itemId)),
+    serviceStaff: brand.serviceStaff.filter(
+      (r) => !itemGone(r.catalogId, r.itemId),
+    ),
+    serviceResources: brand.serviceResources.filter(
+      (r) => !itemGone(r.catalogId, r.itemId),
+    ),
+    comboComponents: brand.comboComponents.filter(
+      (r) => !itemGone(r.catalogId, r.comboItemId),
+    ),
+    optionGroups: brand.optionGroups.filter(
+      (g) => !groupGone(g.catalogId, g.id),
+    ),
+    options: brand.options.filter((o) => !groupGone(o.catalogId, o.groupId)),
+    itemOptionGroups: brand.itemOptionGroups.filter(
+      (a) =>
+        !itemGone(a.catalogId, a.itemId) && !groupGone(a.catalogId, a.groupId),
+    ),
+    groups: brand.groups.filter((g) => !droppedQuick.has(g.id)),
+    groupItems: brand.groupItems.filter(
+      (g) => !droppedQuick.has(g.groupId) && !itemGone(g.catalogId, g.itemId),
+    ),
+    posTabs: brand.posTabs,
+    codes: brand.codes,
+  };
+  return mergeRowSets(local, kept);
+}
+
 // ── Assemble ────────────────────────────────────────────────────────────
 
 const ts = (v: string): string | undefined =>
@@ -1314,8 +1522,11 @@ function wireOption(o: OptionRow, override?: OverrideRow): MenuItemModifier {
 
 /**
  * Assemble the `GET …/menu` response from rows (§3.6). `overrides` are the
- * outlet's (price, availability, hidden, sort order) for items and options;
- * a single-outlet business has none.
+ * outlet's (price, availability, hidden, sort order) for items and options,
+ * applied as `COALESCE(override, row)`; a hidden target is absent, exactly as
+ * if it didn't exist (pricing refuses it). A single-outlet business has none.
+ * `localCatalogId` (LOC-1) names the business's own catalog when `rows` also
+ * hold its brand catalog's (the effective catalog, `effectiveRowSet`).
  *
  * Array order: categories, library groups' options, inline options and POS
  * tabs by `sortOrder` (ties by creation, then id); items, library groups and
@@ -1326,7 +1537,11 @@ function wireOption(o: OptionRow, override?: OverrideRow): MenuItemModifier {
 export function assembleMenu(
   rows: RowSet,
   overrides: readonly OverrideRow[] = [],
+  opts: { localCatalogId?: string } = {},
 ): MenuResponse {
+  // LOC-1: own ∪ brand rows, local-vs-brand id collisions resolved (local
+  // wins). A one-catalog row set is passed through untouched.
+  rows = effectiveRowSet(rows, opts.localCatalogId);
   const ov = new Map<string, OverrideRow>();
   for (const o of overrides) {
     if (o.targetKind === 'item' || o.targetKind === 'option') {

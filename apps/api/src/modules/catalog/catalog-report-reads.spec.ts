@@ -1,9 +1,10 @@
 /**
  * CAT-6 reporting fragments and the admin count against a real Postgres
- * (PGlite): only the business's own catalog is read. A second business and
- * a franchise brand catalog shared with it reuse the same ids, and none of
- * their rows (or their compat copies) reach the result, with the head fresh
- * or stale.
+ * (PGlite): only the business's effective catalog is read (LOC-1: its own
+ * ∪ its franchise's brand catalog, one row per id, local winning a
+ * collision, outlet-hidden items left out). A second business reusing the
+ * same ids never reaches the result, with the head fresh or stale; a stale
+ * head reads the own compat copy only.
  */
 import { PGlite } from '@electric-sql/pglite';
 import type { Prisma } from '@prisma/client';
@@ -46,14 +47,14 @@ beforeAll(async () => {
       { id: 'i-2', categoryId: 'c-2', image: 'b2.jpg' },
     ],
   });
-  // A brand catalog A belongs to (in the read scope, not yet in the
-  // effective catalog: LOC-1).
+  // A brand catalog A belongs to: in A's effective catalog (LOC-1). Its
+  // 'i-1' / 'c-1' collide with A's own ids (A's win); 'i-8' is hidden at A.
   await db.query(`UPDATE businesses SET franchise_id = $1 WHERE id = $2`, [
     FRANCHISE,
     A,
   ]);
   await db.query(
-    `INSERT INTO catalogs (id, franchise_id) VALUES ('brand', $1)`,
+    `INSERT INTO catalogs (id, franchise_id, currency) VALUES ('brand', $1, 'INR')`,
     [FRANCHISE],
   );
   await db.query(
@@ -62,27 +63,66 @@ beforeAll(async () => {
   await db.query(
     `INSERT INTO catalog_items VALUES ('brand', 'i-9', 'c-9', 'Brand item', 'brand.jpg', NULL)`,
   );
+  await db.query(
+    `INSERT INTO catalog_categories VALUES ('brand', 'c-1', 'Brand dup', true)`,
+  );
+  await db.query(
+    `INSERT INTO catalog_items VALUES ('brand', 'i-1', 'c-1', 'Brand dup', 'dup.jpg', NULL),
+                                     ('brand', 'i-8', 'c-9', 'Hidden here', 'hid.jpg', NULL)`,
+  );
+  await db.query(
+    `INSERT INTO catalog_outlet_overrides VALUES ($1, 'brand', 'item', 'i-8', true)`,
+    [A],
+  );
 });
 
 afterAll(async () => {
   await db.close();
 });
 
+const byId = <T extends { id: string }>(list: T[]) =>
+  [...list].sort((a, b) => a.id.localeCompare(b.id));
 const read = async () => ({
-  names: await rows<{ id: string; name: string | null }>(
-    catalogCategoryNamesSql(A),
+  names: byId(
+    await rows<{ id: string; name: string | null }>(catalogCategoryNamesSql(A)),
   ),
-  images: await rows<{ id: string; image: string }>(catalogItemImagesSql(A)),
+  images: byId(
+    await rows<{ id: string; image: string }>(catalogItemImagesSql(A)),
+  ),
   count: await countCatalogItems(client as never, A),
 });
 
 describe('CAT-6 reads stay inside the business (PGlite)', () => {
-  it('fresh rows: only the own catalog, never another tenant or the brand', async () => {
+  it('fresh rows: the effective catalog (own ∪ brand, local wins, hidden out), never another tenant', async () => {
     expect(await read()).toEqual({
-      names: [{ id: 'c-1', name: 'A mains' }],
-      images: [{ id: 'i-1', image: 'a.jpg' }],
-      count: 1,
+      names: [
+        { id: 'c-1', name: 'A mains' },
+        { id: 'c-9', name: 'Brand cat' },
+      ],
+      images: [
+        { id: 'i-1', image: 'a.jpg' },
+        { id: 'i-9', image: 'brand.jpg' },
+      ],
+      count: 2,
     });
+  });
+
+  it('leaving the franchise takes the brand rows out', async () => {
+    await db.query(`UPDATE businesses SET franchise_id = NULL WHERE id = $1`, [
+      A,
+    ]);
+    try {
+      expect(await read()).toEqual({
+        names: [{ id: 'c-1', name: 'A mains' }],
+        images: [{ id: 'i-1', image: 'a.jpg' }],
+        count: 1,
+      });
+    } finally {
+      await db.query(`UPDATE businesses SET franchise_id = $1 WHERE id = $2`, [
+        FRANCHISE,
+        A,
+      ]);
+    }
   });
 
   it("stale rows: only the business's own compat copy", async () => {

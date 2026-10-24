@@ -13,12 +13,12 @@ import {
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 describe('CatalogScope (CAT-1, foundations plan §3.4)', () => {
-  it('the CTE unions the local catalog and the franchise brand catalog', () => {
+  it('the CTE unions the local catalog and the franchise brand catalog (same currency only, LOC-1)', () => {
     const cte = catalogScopeCte('biz-1');
     expect(norm(cte.sql)).toBe(
       'catalog_scope AS ( SELECT c.id FROM catalogs c WHERE c.business_id = ? ' +
         'UNION ALL SELECT c.id FROM catalogs c ' +
-        'JOIN businesses b ON b.franchise_id = c.franchise_id WHERE b.id = ? )',
+        'JOIN businesses b ON b.franchise_id = c.franchise_id AND b.currency = c.currency WHERE b.id = ? )',
     );
     // The business id is bound twice, never interpolated.
     expect(cte.values).toEqual(['biz-1', 'biz-1']);

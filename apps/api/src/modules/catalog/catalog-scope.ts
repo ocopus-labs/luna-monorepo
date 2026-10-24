@@ -16,7 +16,13 @@ import { Prisma } from '@prisma/client';
  *   WHERE …
  *
  * A business's catalogs = its own (local) catalog ∪ the brand catalog of the
- * franchise it belongs to. Brand-catalog *writes* are not authorised by this
+ * franchise it belongs to (LOC-1: membership is `businesses.franchise_id`;
+ * leaving the franchise, or the franchise's deletion, which unlinks every
+ * outlet, takes the brand catalog out of the scope at once, and the
+ * membership change bumps the outlet's revision in the same transaction).
+ * A brand catalog's prices are in its `currency`: an outlet in another
+ * currency doesn't get it (a brand price is never charged in a currency it
+ * wasn't set in). Brand-catalog *writes* are not authorised by this
  * scope: they go through franchise HQ routes (`validateFranchiseAccess`,
  * `hqScope`; CAT-8).
  *
@@ -44,7 +50,7 @@ export function catalogScopeCte(businessId: string): Prisma.Sql {
     SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}
     UNION ALL
     SELECT c.id FROM catalogs c
-      JOIN businesses b ON b.franchise_id = c.franchise_id
+      JOIN businesses b ON b.franchise_id = c.franchise_id AND b.currency = c.currency
      WHERE b.id = ${businessId}
   )`;
 }
@@ -102,7 +108,7 @@ export function isCatalogScoped(sql: Prisma.Sql, businessId?: string): boolean {
   }
   const text = code(sql.text).replace(/\s+/g, ' ').trim();
   const head =
-    /^WITH catalog_scope AS \( SELECT c\.id FROM catalogs c WHERE c\.business_id = \$1 UNION ALL SELECT c\.id FROM catalogs c JOIN businesses b ON b\.franchise_id = c\.franchise_id WHERE b\.id = \$2 \)/;
+    /^WITH catalog_scope AS \( SELECT c\.id FROM catalogs c WHERE c\.business_id = \$1 UNION ALL SELECT c\.id FROM catalogs c JOIN businesses b ON b\.franchise_id = c\.franchise_id AND b\.currency = c\.currency WHERE b\.id = \$2 \)/;
   if (!head.test(text)) return false;
   const body = text.replace(head, '');
   return new RegExp(`\\b${CATALOG_SCOPE}\\b`).test(body);
@@ -136,13 +142,15 @@ function referencesWriteScope(sql: Prisma.Sql): boolean {
 export function withCatalogWriteScope(
   businessId: string,
   statement: Prisma.Sql,
+  moreCtes: readonly Prisma.Sql[] = [],
 ): Prisma.Sql {
   if (!referencesWriteScope(statement)) {
     throw new Error(
       `CatalogScope: the statement must join or filter on ${CATALOG_WRITE_SCOPE}`,
     );
   }
-  return Prisma.sql`WITH ${catalogWriteScopeCte(businessId)} ${statement}`;
+  const ctes = [catalogWriteScopeCte(businessId), ...moreCtes];
+  return Prisma.sql`WITH ${Prisma.join(ctes, ', ')} ${statement}`;
 }
 
 /**

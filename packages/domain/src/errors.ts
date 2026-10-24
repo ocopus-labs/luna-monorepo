@@ -1452,6 +1452,12 @@ export const ERROR_CODES = {
     description:
       "CAT-3: an item, category, modifier group or quick group was edited with an `expectedVersion` older than the stored row (someone else saved it first). Nothing was written. `details` = `{ kind, id, currentVersion }`; reload the row and reapply, or resend without `expectedVersion` to overwrite.",
   },
+  CATALOG_ID_COLLISION: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids).",
+  },
   CATALOG_REPAIR_REQUIRED: {
     httpStatus: 409,
     area: "catalog",
