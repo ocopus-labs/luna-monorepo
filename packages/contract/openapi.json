@@ -26022,6 +26022,13 @@
             "description": "The business flat tax rate, percent.",
             "type": "number"
           },
+          "priceInclusion": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none.",
+            "type": "object"
+          },
           "regimeDefaultRate": {
             "description": "The regime's default rate, percent.",
             "type": "number"
@@ -26121,6 +26128,10 @@
           },
           "placeOfSupply": {
             "type": "string"
+          },
+          "pricesIncludeTax": {
+            "description": "TAX-2: item prices include the tax (back-calculated; the customer pays the price). Absent = they exclude it.",
+            "type": "boolean"
           },
           "regime": {
             "description": "Tax regime id (`in_gst`, …).",
@@ -27583,6 +27594,14 @@
           "taxBreakdown": {
             "$ref": "#/components/schemas/OrderTaxBreakdownDto"
           },
+          "taxIncluded": {
+            "description": "TAX-2: the part of `taxAmount` already inside the line prices; only\n`taxAmount − taxIncluded` is added on top.",
+            "type": "number"
+          },
+          "taxInclusive": {
+            "description": "TAX-2: some line prices included their GST (tax-inclusive / MRP\npricing). Absent when every price excluded it.",
+            "type": "boolean"
+          },
           "taxRate": {
             "description": "Blended tax rate, percent.",
             "type": "number"
@@ -28112,6 +28131,16 @@
           "taxAmount": {
             "type": "number"
           },
+          "taxInclusive": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptTaxInclusiveDto"
+              }
+            ],
+            "description": "TAX-2: some line prices included their GST. Show the taxable value and\n`taxLines` as what the total contains, and only `taxAdded` on top.\nNull when every price excluded the tax.",
+            "nullable": true,
+            "type": "object"
+          },
           "taxLines": {
             "description": "The server's GST lines; empty when tax is a flat rate.",
             "items": {
@@ -28150,6 +28179,28 @@
         },
         "required": [
           "receipt"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptTaxInclusiveDto": {
+        "properties": {
+          "taxAdded": {
+            "description": "Tax added on top of the prices (tax-exclusive lines, a taxed fee).",
+            "type": "number"
+          },
+          "taxIncluded": {
+            "description": "Tax already inside the line prices.",
+            "type": "number"
+          },
+          "taxableValue": {
+            "description": "Σ taxable value of the lines (and a taxed delivery fee).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxableValue",
+          "taxIncluded",
+          "taxAdded"
         ],
         "type": "object"
       },
@@ -40755,8 +40806,19 @@
           "invoicePrefix": {
             "type": "string"
           },
+          "itemPriceInclusion": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "TAX-2: per-item exceptions to `pricesIncludeTax`, by menu item id.",
+            "type": "object"
+          },
           "legalName": {
             "type": "string"
+          },
+          "pricesIncludeTax": {
+            "description": "TAX-2: item prices include the tax. Absent = they don't.",
+            "type": "boolean"
           },
           "regime": {
             "enum": [
@@ -45135,9 +45197,20 @@
             "pattern": "^[A-Za-z1-9][A-Za-z0-9]{0,3}$",
             "type": "string"
           },
+          "itemPriceInclusion": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "TAX-2: per-item exceptions to `pricesIncludeTax`, by menu item id\n(`true` = includes the tax). Replaces the stored map when sent.",
+            "type": "object"
+          },
           "legalName": {
             "maxLength": 255,
             "type": "string"
+          },
+          "pricesIncludeTax": {
+            "description": "TAX-2: item prices include the tax (MRP-style retail pricing). Open\norders keep the setting they were created with.",
+            "type": "boolean"
           },
           "regime": {
             "enum": [

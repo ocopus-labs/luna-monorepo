@@ -1,7 +1,12 @@
 import type { TaxRegime } from './misc';
 import type { TaxBreakdown, TaxSettings } from './pricing-tax-types';
 import { DEFAULT_TAX_SETTINGS } from './pricing-tax-types';
-import { calculateTaxForOrder } from './pricing-tax-calculator';
+import { calculateTaxForOrder, taxHeadRates } from './pricing-tax-calculator';
+import {
+  evaluateTaxRulesInclusive,
+  splitInclusive,
+  type InclusiveSplit,
+} from './pricing-tax-inclusive';
 import { ORDER_TYPES, fulfilmentOf } from './orders';
 import {
   currentTaxRuleSet,
@@ -52,6 +57,17 @@ import {
  * The supply instant is the order's stamp (`taxContext.taxRules`, set by the
  * server at creation), else `supplyAt` (a device's capture time); with
  * neither, no rule is read and pricing is exactly as before TAX-1.
+ *
+ * TAX-2 (tax-inclusive / MRP prices, `pricing-tax-inclusive.ts`): a line
+ * whose price includes the tax (`taxInclusive`, else the context's
+ * `pricesIncludeTax`) goes through steps 1–5 on its inclusive amount, so a
+ * discount comes off the price the customer sees. At step 6 its rate is
+ * the rules' fixed point on the back-calculated per-unit value, and the
+ * amount is split into taxable value + tax with CGST/SGST still rounded one
+ * by one; the taxable value absorbs any paisa residual, so the line costs
+ * exactly its inclusive amount. Tax-inclusive applies only under a tax
+ * regime (never a flat rate, never s.9(5)). An order with no inclusive line
+ * prices byte-for-byte as before TAX-2.
  */
 
 export interface PricingLine {
@@ -66,6 +82,11 @@ export interface PricingLine {
   quantity?: number;
   /** TAX-1: the item's tax category, for category rules. */
   taxCategory?: string;
+  /**
+   * TAX-2: the price includes the tax (`true`) or not (`false`). Absent =
+   * the tax context's `pricesIncludeTax`.
+   */
+  taxInclusive?: boolean;
 }
 
 export interface TaxContext {
@@ -89,6 +110,13 @@ export interface TaxContext {
    * on device-made orders (they pass `supplyAt` instead).
    */
   taxRules?: TaxRulesStamp;
+  /**
+   * TAX-2: the business prices its items with the tax included (Settings ›
+   * Tax). Stamped at creation like the rest of the context, so a later
+   * change of the setting never re-prices an open order. Lines may override
+   * it (`taxInclusive`). Absent = prices exclude the tax.
+   */
+  pricesIncludeTax?: true;
 }
 
 /** Whether the order's GST is paid by the e-commerce operator (s.9(5)). */
@@ -175,6 +203,15 @@ export interface PricedOrder {
    * lines name the rule (`taxBreakdown.items[].taxRule`).
    */
   taxRules?: AppliedTaxRules;
+  /**
+   * TAX-2: at least one line's price included its tax. `taxAmount` is still
+   * all the tax on the order; `taxIncluded` is the part already inside the
+   * line prices (so `total` = subtotal − discounts + service charge +
+   * (taxAmount − taxIncluded) + delivery fee). Absent on every order priced
+   * tax-exclusive.
+   */
+  taxInclusive?: true;
+  taxIncluded?: number;
 }
 
 /** The breakdown line id of the taxed delivery fee (CX5). */
@@ -301,6 +338,12 @@ export function priceOrder(input: PricingInput): PricedOrder {
   const ruleIds: (string | undefined)[] = lines.map(() => undefined);
   const rated: PricingLine[] = rules
     ? lines.map((l, i) => {
+        // TAX-2: an inclusive line is rated on its back-calculated value below.
+        if (
+          !operatorPaysTax(input.tax) &&
+          (l.taxInclusive ?? input.tax.pricesIncludeTax === true) === true
+        )
+          return l;
         const out = evaluateTaxRules(
           rules.set,
           {
@@ -317,13 +360,61 @@ export function priceOrder(input: PricingInput): PricedOrder {
         return { ...l, taxRate: out.rate };
       })
     : lines;
+  // TAX-2: inclusive lines. Their allocated amount (`taxable[i]` so far) is
+  // the inclusive price after discounts; the rules' fixed point picks the
+  // rate and the split gives the taxable value the rest of the pricing uses.
+  const inclusiveOn =
+    !operatorPaysTax(input.tax) &&
+    input.tax.mode === 'regime' &&
+    !!input.tax.regime;
+  const inclusive = lines.map(
+    (l) =>
+      inclusiveOn &&
+      (l.taxInclusive ?? input.tax.pricesIncludeTax === true) === true,
+  );
+  const anyInclusive = inclusive.some(Boolean);
+  const headSettings = {
+    regime: input.tax.regime!,
+    regionCode: input.tax.regionCode ?? '',
+  };
+  const splits: (InclusiveSplit | undefined)[] = lines.map(() => undefined);
+  if (anyInclusive) {
+    lines.forEach((l, i) => {
+      if (!inclusive[i]) return;
+      let rate = l.taxRate;
+      if (rules) {
+        const out = evaluateTaxRulesInclusive(
+          rules.set,
+          {
+            hsn: l.taxCode,
+            taxCategory: l.taxCategory,
+            configuredRate: l.taxRate,
+            quantity: l.quantity,
+            inclusiveValue: taxable[i]!,
+          },
+          rules.supplyDate,
+        );
+        ruleIds[i] = out.ruleId;
+        rated[i] = out.ruleId ? { ...l, taxRate: out.rate } : l;
+        rate = out.rate;
+      }
+      splits[i] = splitInclusive(
+        taxable[i]!,
+        taxHeadRates(headSettings, input.tax.placeOfSupply, Number(rate) || 0),
+      );
+    });
+  }
+  // Taxable values net of tax: inclusive lines back-calculated.
+  const net = anyInclusive
+    ? taxable.map((v, i) => splits[i]?.taxableValue ?? v)
+    : taxable;
   const anyRuled = ruleIds.some((r) => r !== undefined);
 
   const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
   // CX5: the fee as one more taxed line at the principal supply's rate.
   const feeRate =
     input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax)
-      ? principalSupplyRate(rated, taxable)
+      ? principalSupplyRate(rated, net)
       : null;
   const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
   let deliveryFeeTax = 0;
@@ -343,13 +434,22 @@ export function priceOrder(input: PricingInput): PricedOrder {
     };
     taxBreakdown = calculateTaxForOrder(
       [
-        ...rated.map((l, i) => ({
-          id: l.id,
-          name: l.name,
-          taxCode: l.taxCode,
-          customTaxRate: l.taxRate,
-          taxableValue: taxable[i],
-        })),
+        ...rated.map((l, i) => {
+          const split = splits[i];
+          return {
+            id: l.id,
+            name: l.name,
+            taxCode: l.taxCode,
+            customTaxRate: l.taxRate,
+            taxableValue: net[i],
+            ...(split && {
+              taxInclusive: true,
+              ...(split.taxBase !== split.taxableValue && {
+                taxBase: split.taxBase,
+              }),
+            }),
+          };
+        }),
         ...(taxFee
           ? [
               {
@@ -387,9 +487,22 @@ export function priceOrder(input: PricingInput): PricedOrder {
     );
   }
 
-  const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
+  // TAX-2: with inclusive lines the taxable total is the back-calculated
+  // values' sum (each inclusive line's value + tax is its inclusive amount).
+  const taxedTotal = anyInclusive
+    ? round2(net.reduce((s, v) => s + v, 0))
+    : taxableTotal;
+  const taxIncluded = anyInclusive
+    ? round2(
+        (taxBreakdown?.items ?? []).reduce(
+          (s, item, i) => s + (i < lines.length && inclusive[i] ? item.totalTax : 0),
+          0,
+        ),
+      )
+    : 0;
+  const total = round2(Math.max(0, taxedTotal + taxAmount) + deliveryFee);
   // Display only: the effective rate over everything that was taxed.
-  const taxedBase = taxableTotal + (taxFee ? deliveryFee : 0);
+  const taxedBase = taxedTotal + (taxFee ? deliveryFee : 0);
   const taxRate =
     taxedBase > 0 ? Math.round((taxAmount / taxedBase) * 10000) / 100 : 0;
 
@@ -422,6 +535,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
           supplyDate: rules.supplyDate,
         },
       }),
+    ...(anyInclusive && { taxInclusive: true as const, taxIncluded }),
   };
 }
 
@@ -466,14 +580,33 @@ export function withTaxRules(
 }
 
 /**
+ * TAX-2: per-item exceptions to the business's tax-inclusive setting, by
+ * menu item id (`settings.tax.itemPriceInclusion`): `true` = this item's
+ * price includes the tax, `false` = it doesn't, absent = the business
+ * setting.
+ */
+export type ItemPriceInclusion = Readonly<Record<string, boolean>>;
+
+/**
  * Per-line tax info for new lines: the item's own rate (`customTaxRate`, else
  * the regime default) under a tax regime, or the business's flat rate.
+ * TAX-2: under a regime, `taxInclusive` is written onto the line when the
+ * business prices tax-inclusive or the item has its own setting
+ * (`defaults.priceInclusion`), so the line keeps its meaning wherever it
+ * goes (a merge into an order with another context). Absent otherwise:
+ * a tax-exclusive business's lines are unchanged.
  */
 export function lineTaxInfo(
   context: TaxContext,
-  menuItem: { taxCode?: string; customTaxRate?: number } | undefined,
-  defaults: { regimeDefaultRate: number; flatRate: number },
-): { taxRate: number; taxCode?: string } {
+  menuItem:
+    | { id?: string; taxCode?: string; customTaxRate?: number }
+    | undefined,
+  defaults: {
+    regimeDefaultRate: number;
+    flatRate: number;
+    priceInclusion?: ItemPriceInclusion | null;
+  },
+): { taxRate: number; taxCode?: string; taxInclusive?: boolean } {
   if (operatorPaysTax(context)) {
     return {
       taxRate: 0,
@@ -481,9 +614,20 @@ export function lineTaxInfo(
     };
   }
   if (context.mode === 'regime') {
+    const own =
+      menuItem?.id !== undefined
+        ? defaults.priceInclusion?.[menuItem.id]
+        : undefined;
+    const taxInclusive =
+      typeof own === 'boolean'
+        ? own
+        : context.pricesIncludeTax === true
+          ? true
+          : undefined;
     return {
       taxRate: menuItem?.customTaxRate ?? defaults.regimeDefaultRate,
       ...(menuItem?.taxCode && { taxCode: menuItem.taxCode }),
+      ...(taxInclusive !== undefined && { taxInclusive }),
     };
   }
   return { taxRate: defaults.flatRate };
@@ -499,6 +643,7 @@ export function toPricingLines(
     taxCode?: string;
     quantity?: number;
     taxCategory?: string;
+    taxInclusive?: boolean;
   }>,
   fallbackRate = 0,
 ): PricingLine[] {
@@ -510,6 +655,9 @@ export function toPricingLines(
     ...(i.taxCode && { taxCode: i.taxCode }),
     ...(typeof i.quantity === 'number' && { quantity: i.quantity }),
     ...(i.taxCategory && { taxCategory: i.taxCategory }),
+    ...(typeof i.taxInclusive === 'boolean' && {
+      taxInclusive: i.taxInclusive,
+    }),
   }));
 }
 

@@ -9,6 +9,7 @@
 export * from './pricing-tax-types';
 export * from './pricing-tax-calculator';
 export * from './pricing-tax-rules';
+export * from './pricing-tax-inclusive';
 export * from './pricing-order-pricing';
 export * from './pricing-modifier-groups';
 export * from './pricing-order-modifier-validation';

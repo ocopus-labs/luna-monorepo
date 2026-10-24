@@ -4526,10 +4526,10 @@
   "err_cancel_scheduled": "This plan is set to cancel. Resume it before changing it.",
   "err_cash_drawer_closed": "No cash drawer is open. Open the drawer, then take the cash.",
   "err_cash_not_in_drawer": "Cash recorded, but no cash drawer is open, so it isn't in any drawer count.",
+  "err_catalog_adopt_refused": "This item can't be moved to the brand menu yet. Check the reasons shown and try again.",
   "err_catalog_id_collision": "This id is already used by your brand menu. Use another one.",
   "err_catalog_override_locked": "Your brand locks this setting, so this outlet can't change it.",
   "err_catalog_price_out_of_band": "This price is outside the range your brand allows.",
-  "err_catalog_adopt_refused": "This item can't be moved to the brand menu yet. Check the reasons shown and try again.",
   "err_catalog_version_conflict": "Someone else saved this first. Reload to see their changes.",
   "err_changes_cursor_expired": "This device was away too long. It will reload all its data.",
   "err_changes_cursor_invalid": "This device needs a fresh copy of the data. It will reload it.",
@@ -9219,6 +9219,7 @@
       }
     }
   ],
+  "pos_line_price_above_mrp": "This price is above the item's MRP. Change the price or the MRP in the catalog.",
   "pos_line_price_changed": [
     {
       "declarations": [
@@ -9773,6 +9774,8 @@
   "pos_ticket_discount_value": "Discount · {value}",
   "pos_ticket_empty": "Tap an item or scan to start",
   "pos_ticket_fix_lines": "Fix the lines marked below",
+  "pos_ticket_gst_added": "GST added",
+  "pos_ticket_gst_included": "Includes GST",
   "pos_ticket_leave_out": "Leave out",
   "pos_ticket_lines": "Items on the order",
   "pos_ticket_mark_paid_to": "Mark paid to {app}",
@@ -11970,6 +11973,8 @@
   "settings_tax_prefix_limit": "GST invoice numbers can be at most {max} characters.",
   "settings_tax_prefix_next_fy": "From {fy}, new invoices will use {derived} instead of {stored}, for example {example}.",
   "settings_tax_prefix_this_year": "This financial year they look like {example}.",
+  "settings_tax_prices_include": "Prices include GST",
+  "settings_tax_prices_include_hint": "Customers pay the price on the tag (MRP). GST is worked out from it and shown on the bill. Open orders keep the old setting.",
   "settings_tax_rate_flat": "Flat rate {rate}",
   "settings_tax_rate_in_effect": "Rate in effect:",
   "settings_tax_rate_none": "No tax charged",

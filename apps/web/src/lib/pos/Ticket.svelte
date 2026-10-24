@@ -998,6 +998,20 @@
                 </dt>
                 <dd class="shrink-0 text-muted-foreground">{m.pos_ticket_no_gst()}</dd>
               </div>
+            {:else if pricing.taxIncludedMinor > 0n}
+              <!-- TAX-2: prices include GST; only GST on tax-exclusive lines is added. -->
+              {#if pricing.taxMinor > pricing.taxIncludedMinor}
+                <div class="flex justify-between gap-3">
+                  <dt class="text-muted-foreground">{m.pos_ticket_gst_added()}</dt>
+                  <dd class="text-foreground tabular-nums">
+                    {fmt(pricing.taxMinor - pricing.taxIncludedMinor)}
+                  </dd>
+                </div>
+              {/if}
+              <div class="flex justify-between gap-3" data-tax-included>
+                <dt class="text-muted-foreground">{m.pos_ticket_gst_included()}</dt>
+                <dd class="text-muted-foreground tabular-nums">{fmt(pricing.taxIncludedMinor)}</dd>
+              </div>
             {:else if narrow && pricing.taxLines.length > 1}
               <div class="flex items-center justify-between gap-3">
                 <dt>

@@ -30,6 +30,7 @@ import {
 } from './utils/tax-settings';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
+import { isItemPriceInclusion } from './dto/update-tax-settings.dto';
 import {
   assignInvoiceNumberInTx,
   previewInvoiceNumber,
@@ -154,6 +155,21 @@ export class TaxService {
         });
       }
       updates.invoicePrefix = prefix;
+    }
+    // TAX-2: the DTO checks this for HTTP; this covers every other caller (MCP).
+    if (
+      updates.itemPriceInclusion !== undefined &&
+      !isItemPriceInclusion(updates.itemPriceInclusion)
+    ) {
+      throw new BadRequestException(
+        'itemPriceInclusion must map item ids to true or false.',
+      );
+    }
+    if (
+      updates.pricesIncludeTax !== undefined &&
+      typeof updates.pricesIncludeTax !== 'boolean'
+    ) {
+      throw new BadRequestException('pricesIncludeTax must be true or false.');
     }
     // Read-modify-write under the business row lock (business-settings.util).
     return this.prisma

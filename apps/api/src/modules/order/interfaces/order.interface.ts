@@ -54,6 +54,12 @@ export interface OrderItem {
    * which every GST report, receipt and invoice must read.
    */
   taxRate?: number;
+  /**
+   * TAX-2: the line's price includes its tax (`true`) or not (`false`),
+   * written when the business prices tax-inclusive or the item has its own
+   * setting. Absent = the order's `taxContext.pricesIncludeTax`.
+   */
+  taxInclusive?: boolean;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
   /**
@@ -134,6 +140,12 @@ export interface OrderPricing {
    * `taxContext.taxRules`.
    */
   taxRules?: import('@ocopus/domain').AppliedTaxRules;
+  /**
+   * TAX-2: some line's price included its tax; `taxIncluded` is the tax
+   * already inside the line prices (part of `taxAmount`).
+   */
+  taxInclusive?: true;
+  taxIncluded?: number;
   /**
    * The coupon on the order (BE-CUS-28): its terms, so every re-price
    * recomputes the discount and re-checks the minimum. Server-written only.

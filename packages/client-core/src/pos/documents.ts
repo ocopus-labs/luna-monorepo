@@ -184,6 +184,16 @@ export interface PosReceipt {
   readonly taxLines: readonly TaxLine[];
   /** AG-03: the s.9(5) line printed instead of GST on an app order; null otherwise. */
   readonly taxNote: string | null;
+  /**
+   * TAX-2: some line prices included their GST. `taxLines` are then what
+   * the total contains (shown under it, after the taxable value), and only
+   * `taxAddedMinor` is added before the total. Null otherwise.
+   */
+  readonly taxInclusive: {
+    readonly taxableValueMinor: bigint;
+    readonly taxIncludedMinor: bigint;
+    readonly taxAddedMinor: bigint;
+  } | null;
   /** AG-03: "Swiggy #4521" for an app order; null otherwise. */
   readonly appOrder: string | null;
   readonly totalMinor: bigint;
@@ -258,6 +268,13 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
         ? [{ label: 'GST', amountMinor: taxMinor }]
         : [],
     taxNote: r.pricing.taxNote ?? null,
+    taxInclusive: r.pricing.taxInclusive
+      ? {
+          taxableValueMinor: m(r.pricing.taxInclusive.taxableValue),
+          taxIncludedMinor: m(r.pricing.taxInclusive.taxIncluded),
+          taxAddedMinor: m(r.pricing.taxInclusive.taxAdded),
+        }
+      : null,
     appOrder: r.order.channel
       ? aggregatorOrderLabel(r.order.channel, r.order.externalOrderId)
       : null,
@@ -413,7 +430,8 @@ export type LineErrorReason =
   | 'option_price_changed'
   | 'option_duplicate'
   | 'group_min_selections'
-  | 'group_max_selections';
+  | 'group_max_selections'
+  | 'price_above_mrp';
 
 export interface LineError {
   readonly reason: LineErrorReason | string;
@@ -471,6 +489,8 @@ export function lineErrorMessage(
       return groupName ? m.pos_line_group_min_from({ group: groupName }) : m.pos_line_group_min();
     case 'group_max_selections':
       return groupName ? m.pos_line_group_max_from({ group: groupName }) : m.pos_line_group_max();
+    case 'price_above_mrp':
+      return m.pos_line_price_above_mrp();
     default:
       return m.pos_line_attention();
   }

@@ -325,6 +325,12 @@ export interface PosPricing {
   readonly deliveryFeeMinor: bigint;
   readonly taxMinor: bigint;
   readonly taxLines: readonly TaxLine[];
+  /**
+   * TAX-2: the part of `taxMinor` already inside the line prices
+   * (tax-inclusive / MRP pricing); `0n` when every price excluded the tax.
+   * Only `taxMinor − taxIncludedMinor` is added on top of the subtotal.
+   */
+  readonly taxIncludedMinor: bigint;
   readonly totalMinor: bigint;
   /**
    * Points paid on the bill, in money: its own discount line after the
@@ -387,6 +393,7 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
         : taxMinor !== 0n
           ? [{ label: 'GST', amountMinor: taxMinor }]
           : [],
+    taxIncludedMinor: p.taxInclusive === true ? m(p.taxIncluded) : 0n,
     totalMinor: m(p.total),
     pointsDiscountMinor: m(p.pointsDiscount),
     pointsRedeemed:

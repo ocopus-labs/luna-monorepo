@@ -4526,10 +4526,10 @@
   "err_cancel_scheduled": "यह प्लान रद्द होने वाला है। बदलने से पहले इसे फिर से चालू करें।",
   "err_cash_drawer_closed": "कोई कैश ड्रॉअर खुला नहीं है। ड्रॉअर खोलें, फिर कैश लें।",
   "err_cash_not_in_drawer": "कैश दर्ज हो गया, पर कोई कैश ड्रॉअर खुला नहीं है, इसलिए यह किसी ड्रॉअर की गिनती में नहीं है।",
+  "err_catalog_adopt_refused": "यह आइटम अभी ब्रांड मेन्यू में नहीं जा सकता। दिखाए गए कारण देखें और फिर से कोशिश करें।",
   "err_catalog_id_collision": "यह आईडी आपके ब्रांड मेन्यू में पहले से इस्तेमाल हो रही है। कोई दूसरी आईडी चुनें।",
   "err_catalog_override_locked": "आपके ब्रांड ने यह सेटिंग लॉक की है, इसलिए यह आउटलेट इसे नहीं बदल सकता।",
   "err_catalog_price_out_of_band": "यह कीमत आपके ब्रांड की तय सीमा से बाहर है।",
-  "err_catalog_adopt_refused": "यह आइटम अभी ब्रांड मेन्यू में नहीं जा सकता। दिखाए गए कारण देखें और फिर से कोशिश करें।",
   "err_catalog_version_conflict": "किसी और ने इसे पहले सेव कर दिया। उनके बदलाव देखने के लिए रीलोड करें।",
   "err_changes_cursor_expired": "यह डिवाइस बहुत देर तक दूर रहा। यह अपना सारा डेटा रीलोड करेगा।",
   "err_changes_cursor_invalid": "इस डिवाइस को डेटा की नई कॉपी चाहिए। यह इसे रीलोड करेगा।",
@@ -9219,6 +9219,7 @@
       }
     }
   ],
+  "pos_line_price_above_mrp": "यह दाम आइटम के MRP से ज़्यादा है। कैटलॉग में दाम या MRP बदलें।",
   "pos_line_price_changed": [
     {
       "declarations": [
@@ -9773,6 +9774,8 @@
   "pos_ticket_discount_value": "डिस्काउंट · {value}",
   "pos_ticket_empty": "शुरू करने के लिए आइटम दबाएँ या स्कैन करें",
   "pos_ticket_fix_lines": "नीचे चिह्नित लाइनें ठीक करें",
+  "pos_ticket_gst_added": "जोड़ा गया GST",
+  "pos_ticket_gst_included": "GST शामिल",
   "pos_ticket_leave_out": "बिना",
   "pos_ticket_lines": "ऑर्डर के आइटम",
   "pos_ticket_mark_paid_to": "{app} को भुगतान दर्ज करें",
@@ -11942,6 +11945,8 @@
   "settings_tax_prefix_limit": "GST इनवॉइस नंबर ज़्यादा से ज़्यादा {max} अक्षरों का हो सकता है।",
   "settings_tax_prefix_next_fy": "{fy} से नए इनवॉइस में {stored} की जगह {derived} लगेगा, जैसे {example}।",
   "settings_tax_prefix_this_year": "इस वित्त वर्ष में ये {example} जैसे दिखेंगे।",
+  "settings_tax_prices_include": "दामों में GST शामिल है",
+  "settings_tax_prices_include_hint": "ग्राहक टैग पर लिखा दाम (MRP) देते हैं। GST उसी में से निकाला जाता है और बिल पर दिखता है। खुले ऑर्डर पुरानी सेटिंग पर रहते हैं।",
   "settings_tax_rate_flat": "फ़्लैट रेट {rate}",
   "settings_tax_rate_in_effect": "लागू रेट:",
   "settings_tax_rate_none": "कोई टैक्स नहीं लगता",

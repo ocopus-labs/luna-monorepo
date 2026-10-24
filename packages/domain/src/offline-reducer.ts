@@ -31,6 +31,7 @@ import {
   lineTaxInfo,
   priceOrder,
   toPricingLines,
+  type ItemPriceInclusion,
   type PricedOrder,
   type PricingDiscount,
   type TaxContext,
@@ -63,6 +64,8 @@ export interface LocalOrderItem {
   readyToServe?: boolean;
   taxRate?: number;
   taxCode?: string;
+  /** TAX-2: the line's price includes its tax (absent = the order's context). */
+  taxInclusive?: boolean;
   categoryId?: string;
   /** ISO, stamped by `order.kot` (OFF-03a stamps the same on the server). */
   kotPrintedAt?: string;
@@ -167,8 +170,15 @@ export interface ReducerContext {
   };
   /** The tax context the server would use for a till order (no customer). */
   tax: TaxContext;
-  /** `defaultTaxRate` of the regime, and the business's flat `taxRate`. */
-  taxDefaults: { regimeDefaultRate: number; flatRate: number };
+  /**
+   * `defaultTaxRate` of the regime, the business's flat `taxRate` and
+   * (TAX-2) its per-item tax-inclusive exceptions.
+   */
+  taxDefaults: {
+    regimeDefaultRate: number;
+    flatRate: number;
+    priceInclusion?: ItemPriceInclusion | null;
+  };
   /** `businessPricingSettings(settings).serviceChargeRate`. */
   serviceChargeRate?: number;
 }
@@ -325,6 +335,7 @@ export function priceLocalLines(
       ...(ready && { readyToServe: true }),
       taxRate: tax.taxRate,
       ...(tax.taxCode && { taxCode: tax.taxCode }),
+      ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
       ...(menuItem.categoryId && { categoryId: menuItem.categoryId }),
     };
   });
@@ -867,6 +878,7 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(i.readyToServe === true && { readyToServe: true }),
       ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
       ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
+      ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
       ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
       ...(str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }),
     })),

@@ -36,6 +36,17 @@ export interface TaxSettings {
   gstConfig?: GstConfig;
   vatConfig?: VatConfig;
   salesTaxConfig?: SalesTaxConfig;
+  /**
+   * TAX-2: item prices include the tax (MRP-style retail pricing). The tax
+   * is back-calculated from each price and the customer pays the price, ±0.
+   * Absent/false = prices exclude the tax (added on top), as before TAX-2.
+   */
+  pricesIncludeTax?: boolean;
+  /**
+   * TAX-2: per-item exceptions by menu item id: `true` = this item's price
+   * includes the tax, `false` = it doesn't, whatever `pricesIncludeTax` says.
+   */
+  itemPriceInclusion?: Record<string, boolean>;
 }
 
 export const DEFAULT_TAX_SETTINGS: TaxSettings = {
@@ -84,6 +95,12 @@ export interface ItemTaxBreakdown {
   totalTax: number;
   /** TAX-1: the rate rule that set `taxRate` (absent = the item's own rate). */
   taxRule?: string;
+  /**
+   * TAX-2: the line's price included the tax: `taxableValue` was
+   * back-calculated, and `taxableValue + totalTax` is the price the
+   * customer paid for the line (after discounts).
+   */
+  taxInclusive?: true;
 }
 
 export interface TaxBreakdown {

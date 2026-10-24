@@ -26,6 +26,7 @@ import type { OrderItem } from 'src/modules/order/interfaces';
 import {
   inventorySettingsOf,
   menuNameTranslations,
+  priceAboveMrp,
   resolveReadyToServe,
 } from '@ocopus/domain';
 import { stockStateKey } from 'src/lib/inventory';
@@ -160,6 +161,21 @@ export function resolveCartItems(
       line.modifiers,
       lineIndex,
     );
+    // TAX-2: never above the MRP (item + options per unit), as on POS.
+    const unitPrice = roundMoney(Number(menuItem.price) + resolved.unitPrice);
+    if (priceAboveMrp(unitPrice, menuItem.mrp)) {
+      const mrp = roundMoney(Number(menuItem.mrp));
+      throw orderItemInvalid(
+        `"${menuItem.name}" is priced at ${unitPrice}, above its MRP of ${mrp}`,
+        {
+          reason: 'price_above_mrp',
+          lineIndex,
+          menuItemId: line.menuItemId,
+          mrp,
+          unitPrice,
+        },
+      );
+    }
     // Ready to serve, snapshotted now. The line still waits (`pending`) with
     // the rest of the order for staff approval; accepting makes it `ready`.
     const readyToServe = resolveReadyToServe(
@@ -211,6 +227,7 @@ export async function applyCartTax(
 ): Promise<TaxContext> {
   let taxContext: TaxContext = { mode: 'flat' };
   let regimeDefaultRate = 0;
+  let priceInclusion: Record<string, boolean> | null = null;
   const flatRate = businessPricingSettings(restaurant.settings).taxRate;
   try {
     const taxSettings = await deps.taxService.getSettings(restaurant.id);
@@ -219,8 +236,13 @@ export async function applyCartTax(
         mode: 'regime',
         regime: taxSettings.regime,
         regionCode: taxSettings.regionCode,
+        // TAX-2: the guest pays the menu price when prices include the tax.
+        ...(taxSettings.pricesIncludeTax === true && {
+          pricesIncludeTax: true as const,
+        }),
       };
       regimeDefaultRate = taxSettings.defaultTaxRate;
+      priceInclusion = taxSettings.itemPriceInclusion ?? null;
     }
   } catch (err) {
     deps.logger.warn(`Tax calculation skipped: ${err}`);
@@ -230,9 +252,11 @@ export async function applyCartTax(
     const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
       regimeDefaultRate,
       flatRate,
+      priceInclusion,
     });
     item.taxRate = info.taxRate;
     if (info.taxCode) item.taxCode = info.taxCode;
+    if (info.taxInclusive !== undefined) item.taxInclusive = info.taxInclusive;
   }
   return withTaxRules(taxContext, now);
 }

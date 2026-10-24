@@ -43,8 +43,17 @@ import { priceOrder, toPricingLines, type TaxContext } from './pricing-order-pri
 
 /** The offline pricing kit's fields the reducer reads (`GET …/sync/pricing`). */
 export interface ReducerPricingKit {
-  tax?: { mode?: string; regime?: string | null; regionCode?: string | null; placeOfSupply?: string | null } | null;
+  tax?: {
+    mode?: string;
+    regime?: string | null;
+    regionCode?: string | null;
+    placeOfSupply?: string | null;
+    /** TAX-2: the business prices tax-inclusive. */
+    pricesIncludeTax?: boolean | null;
+  } | null;
   regimeDefaultRate?: number | null;
+  /** TAX-2: per-item tax-inclusive exceptions by menu item id. */
+  priceInclusion?: Record<string, boolean> | null;
   flatRate?: number | null;
   serviceChargeRate?: number | null;
 }
@@ -53,6 +62,16 @@ const finite = (v: unknown, fallback = 0): number =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 
 const FLAT: TaxContext = { mode: 'flat' };
+
+/** TAX-2: the kit's per-item exceptions, booleans only; null when there are none. */
+function priceInclusionOf(raw: unknown): Record<string, boolean> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'boolean') out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 /**
  * The reducer's context from a raw menu (`GET …/menu`) and the pricing kit.
@@ -69,6 +88,7 @@ export function reducerContextFrom(menuRaw: unknown, kit: ReducerPricingKit | nu
         ...(kit.tax.regime && { regime: kit.tax.regime as TaxContext['regime'] }),
         ...(kit.tax.regionCode && { regionCode: kit.tax.regionCode }),
         ...(kit.tax.placeOfSupply && { placeOfSupply: kit.tax.placeOfSupply }),
+        ...(kit.tax.mode === 'regime' && kit.tax.pricesIncludeTax === true && { pricesIncludeTax: true as const }),
       }
     : FLAT;
   return {
@@ -82,6 +102,7 @@ export function reducerContextFrom(menuRaw: unknown, kit: ReducerPricingKit | nu
     taxDefaults: {
       regimeDefaultRate: finite(kit?.regimeDefaultRate),
       flatRate: finite(kit?.flatRate),
+      ...(priceInclusionOf(kit?.priceInclusion) && { priceInclusion: priceInclusionOf(kit?.priceInclusion)! }),
     },
     ...(kit && typeof kit.serviceChargeRate === 'number' ? { serviceChargeRate: kit.serviceChargeRate } : {}),
   };

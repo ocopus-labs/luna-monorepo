@@ -27,6 +27,28 @@ export interface PricingMenuItem extends ModifierMenuItem {
   requiresKitchen?: boolean | null;
   isCombo?: boolean;
   comboComponents?: { menuItemId: string; name?: string; quantity: number }[];
+  /**
+   * TAX-2: maximum retail price per unit, inclusive of all taxes (Legal
+   * Metrology (Packaged Commodities) Rules 2011, r.2(m), r.18). Absent/null
+   * = no MRP.
+   */
+  mrp?: number | string | null;
+}
+
+/**
+ * TAX-2: whether a per-unit selling price breaks the item's MRP. The MRP is
+ * a ceiling ("no retail dealer … shall make any sale … at a price exceeding
+ * the retail sale price", r.18(2)), so equal is fine and a paisa over is
+ * not. No (or a non-positive) MRP never refuses.
+ */
+export function priceAboveMrp(
+  unitPrice: number,
+  mrp: number | string | null | undefined,
+): boolean {
+  if (mrp === null || mrp === undefined || mrp === '') return false;
+  const cap = Number(mrp);
+  if (!Number.isFinite(cap) || !(cap > 0)) return false;
+  return roundMoney(Number(unitPrice) || 0) > roundMoney(cap);
 }
 
 export interface PricingMenu {
@@ -137,6 +159,21 @@ export function priceSubmittedLines(
       lineIndex,
       options.allowUnavailable,
     );
+    // TAX-2: never sell above the MRP, item and options together (a price
+    // or a branch override above it is refused here, on every pricer).
+    const unitPrice = roundMoney(price + resolved.unitPrice);
+    if (priceAboveMrp(unitPrice, menuItem.mrp)) {
+      throw orderItemInvalid(
+        `"${menuItem.name}" is priced at ${unitPrice}, above its MRP of ${roundMoney(Number(menuItem.mrp))}`,
+        {
+          reason: 'price_above_mrp',
+          lineIndex,
+          menuItemId: menuItem.id,
+          mrp: roundMoney(Number(menuItem.mrp)),
+          unitPrice,
+        },
+      );
+    }
     return {
       menuItem,
       name: menuItem.name,

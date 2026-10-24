@@ -137,12 +137,22 @@
         <dd class="tabular-nums">{m(receipt.serviceChargeMinor)}</dd>
       </div>
     {/if}
-    {#each receipt.taxLines as t (t.label)}
-      <div class="flex justify-between">
-        <dt class="text-muted-foreground">{t.label}</dt>
-        <dd class="tabular-nums">{m(t.amountMinor)}</dd>
-      </div>
-    {/each}
+    {#if receipt.taxInclusive && !receipt.taxNote}
+      <!-- TAX-2: prices include GST; only GST on tax-exclusive lines is added here. -->
+      {#if receipt.taxInclusive.taxAddedMinor > 0n}
+        <div class="flex justify-between">
+          <dt class="text-muted-foreground">GST added</dt>
+          <dd class="tabular-nums">{m(receipt.taxInclusive.taxAddedMinor)}</dd>
+        </div>
+      {/if}
+    {:else}
+      {#each receipt.taxLines as t (t.label)}
+        <div class="flex justify-between">
+          <dt class="text-muted-foreground">{t.label}</dt>
+          <dd class="tabular-nums">{m(t.amountMinor)}</dd>
+        </div>
+      {/each}
+    {/if}
     {#if receipt.taxNote}
       <!-- AG-03, s.9(5): placeholder wording, CA to confirm. -->
       <div class="flex justify-between gap-3 text-xs text-muted-foreground" data-receipt-tax-note>
@@ -155,6 +165,22 @@
       <dd class="tabular-nums" data-receipt-total>{m(receipt.totalMinor)}</dd>
     </div>
   </dl>
+  {#if receipt.taxInclusive && !receipt.taxNote}
+    <!-- TAX-2: the GST inside the prices (CGST Rule 46: taxable value, then each head). -->
+    <dl class="flex flex-col gap-1 border-t border-dashed pt-3 text-xs" data-receipt-tax-inclusive>
+      <div class="text-muted-foreground">Prices include GST</div>
+      <div class="flex justify-between">
+        <dt class="text-muted-foreground">Taxable value</dt>
+        <dd class="tabular-nums">{m(receipt.taxInclusive.taxableValueMinor)}</dd>
+      </div>
+      {#each receipt.taxLines as t (t.label)}
+        <div class="flex justify-between">
+          <dt class="text-muted-foreground">{t.label}</dt>
+          <dd class="tabular-nums">{m(t.amountMinor)}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
   {#if payments.length}
     <dl class="flex flex-col gap-1 border-t border-dashed pt-3">
       {#each payments as p (p.id)}

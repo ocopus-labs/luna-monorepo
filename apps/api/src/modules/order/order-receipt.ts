@@ -1,5 +1,9 @@
 import type { MenuNameTranslations, SplitShare } from '@ocopus/domain';
-import { storedSplitOf } from '@ocopus/domain';
+import {
+  inclusiveTaxSummary,
+  storedSplitOf,
+  type InclusiveTaxSummary,
+} from '@ocopus/domain';
 import {
   deriveOrderPaymentState,
   paymentTip,
@@ -124,6 +128,12 @@ export interface OrderReceipt {
      * by Swiggy (e-commerce operator) under section 9(5)"); null otherwise.
      */
     taxNote: string | null;
+    /**
+     * TAX-2: some line prices included their GST: the bill shows the taxable
+     * value and `taxLines` as what the total contains, and only `taxAdded`
+     * on top. Null when every price excluded the tax.
+     */
+    taxInclusive: InclusiveTaxSummary | null;
     total: number;
   };
   payments: OrderReceiptPayment[];
@@ -333,6 +343,7 @@ export function buildOrderReceipt(
         }),
       ),
       taxNote: taxRegime === 'ecom_9_5' ? section95BillLine(channel) : null,
+      taxInclusive: inclusiveTaxSummary(pricing),
       total: roundMoney(Number(pricing.total) || 0),
     },
     payments: receiptPayments,

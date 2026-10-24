@@ -275,3 +275,47 @@ describe('TaxService.getSettings', () => {
     });
   });
 });
+
+describe('TaxService.updateSettings: tax-inclusive prices (TAX-2)', () => {
+  it('stores pricesIncludeTax and replaces the per-item exceptions', async () => {
+    const { service, tx } = makeMocks({
+      tax: { itemPriceInclusion: { old: true } },
+    });
+    const result = await service.updateSettings(
+      'r-1',
+      { pricesIncludeTax: true, itemPriceInclusion: { 'm-1': false } },
+      'u-1',
+    );
+    const written = (
+      tx.business.update.mock.calls[0] as unknown as [
+        { data: { settings: { tax: Record<string, unknown> } } },
+      ]
+    )[0].data.settings;
+    expect(written.tax.pricesIncludeTax).toBe(true);
+    expect(written.tax.itemPriceInclusion).toEqual({ 'm-1': false });
+    expect(result.pricesIncludeTax).toBe(true);
+  });
+
+  it('refuses a malformed exception map from any caller and writes nothing', async () => {
+    const { service, tx } = makeMocks();
+    for (const bad of [
+      { 'm-1': 'yes' },
+      ['m-1'],
+      { '': true },
+    ] as unknown as Record<string, boolean>[]) {
+      const err = await service
+        .updateSettings('r-1', { itemPriceInclusion: bad }, 'u-1')
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+    }
+    const err = await service
+      .updateSettings(
+        'r-1',
+        { pricesIncludeTax: 'yes' as unknown as boolean },
+        'u-1',
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(tx.business.update).not.toHaveBeenCalled();
+  });
+});

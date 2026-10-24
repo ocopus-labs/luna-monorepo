@@ -19864,6 +19864,10 @@ export interface components {
         OfflinePricingKitDto: {
             /** @description The business flat tax rate, percent. */
             flatRate: number;
+            /** @description TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none. */
+            priceInclusion?: {
+                [key: string]: boolean;
+            };
             /** @description The regime's default rate, percent. */
             regimeDefaultRate: number;
             /** @description Service charge, percent of the subtotal; null = none. */
@@ -19895,6 +19899,8 @@ export interface components {
              */
             mode: "regime" | "flat";
             placeOfSupply?: string;
+            /** @description TAX-2: item prices include the tax (back-calculated; the customer pays the price). Absent = they exclude it. */
+            pricesIncludeTax?: boolean;
             /** @description Tax regime id (`in_gst`, …). */
             regime?: string;
             regionCode?: string;
@@ -20366,6 +20372,16 @@ export interface components {
             subtotal: number;
             taxAmount: number;
             taxBreakdown?: components["schemas"]["OrderTaxBreakdownDto"];
+            /**
+             * @description TAX-2: the part of `taxAmount` already inside the line prices; only
+             *     `taxAmount − taxIncluded` is added on top.
+             */
+            taxIncluded?: number;
+            /**
+             * @description TAX-2: some line prices included their GST (tax-inclusive / MRP
+             *     pricing). Absent when every price excluded it.
+             */
+            taxInclusive?: boolean;
             /** @description Blended tax rate, percent. */
             taxRate: number;
             total: number;
@@ -20539,6 +20555,12 @@ export interface components {
             serviceCharge: number;
             subtotal: number;
             taxAmount: number;
+            /**
+             * @description TAX-2: some line prices included their GST. Show the taxable value and
+             *     `taxLines` as what the total contains, and only `taxAdded` on top.
+             *     Null when every price excluded the tax.
+             */
+            taxInclusive?: components["schemas"]["OrderReceiptTaxInclusiveDto"] | null;
             /** @description The server's GST lines; empty when tax is a flat rate. */
             taxLines: components["schemas"]["OrderReceiptTaxLineDto"][];
             /**
@@ -20551,6 +20573,14 @@ export interface components {
         };
         OrderReceiptResponseDto: {
             receipt: components["schemas"]["OrderReceiptDto"];
+        };
+        OrderReceiptTaxInclusiveDto: {
+            /** @description Tax added on top of the prices (tax-exclusive lines, a taxed fee). */
+            taxAdded: number;
+            /** @description Tax already inside the line prices. */
+            taxIncluded: number;
+            /** @description Σ taxable value of the lines (and a taxed delivery fee). */
+            taxableValue: number;
         };
         OrderReceiptTaxLineDto: {
             amount: number;
@@ -24275,7 +24305,13 @@ export interface components {
             financialYearStart: number;
             gstConfig?: components["schemas"]["GstConfigDto"];
             invoicePrefix: string;
+            /** @description TAX-2: per-item exceptions to `pricesIncludeTax`, by menu item id. */
+            itemPriceInclusion?: {
+                [key: string]: boolean;
+            };
             legalName: string;
+            /** @description TAX-2: item prices include the tax. Absent = they don't. */
+            pricesIncludeTax?: boolean;
             /** @enum {string} */
             regime: "gst_india" | "vat_eu" | "vat_uk" | "sales_tax_us" | "custom";
             regionCode: string;
@@ -25707,7 +25743,19 @@ export interface components {
              *     older, longer one stays as it is; numbers derive a compliant prefix).
              */
             invoicePrefix?: string;
+            /**
+             * @description TAX-2: per-item exceptions to `pricesIncludeTax`, by menu item id
+             *     (`true` = includes the tax). Replaces the stored map when sent.
+             */
+            itemPriceInclusion?: {
+                [key: string]: boolean;
+            };
             legalName?: string;
+            /**
+             * @description TAX-2: item prices include the tax (MRP-style retail pricing). Open
+             *     orders keep the setting they were created with.
+             */
+            pricesIncludeTax?: boolean;
             /** @enum {string} */
             regime?: "gst_india" | "vat_eu" | "vat_uk" | "sales_tax_us" | "custom";
             regionCode?: string;

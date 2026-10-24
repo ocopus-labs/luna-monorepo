@@ -89,6 +89,8 @@
     invoicePrefix: string;
     financialYearStart: string;
     compositionScheme: boolean;
+    /** TAX-2 */
+    pricesIncludeTax: boolean;
     eInvoiceEnabled: boolean;
     autoGenerateEinvoice: boolean;
     /** TAX-3: '' = not set. */
@@ -107,6 +109,7 @@
     // Always a month: the API resolves it (stored, or April for an Indian business).
     financialYearStart: String(t.financialYearStart),
     compositionScheme: t.gstConfig.compositionScheme,
+    pricesIncludeTax: t.pricesIncludeTax,
     eInvoiceEnabled: t.gstConfig.eInvoiceEnabled,
     autoGenerateEinvoice: t.gstConfig.autoGenerateEinvoice,
     aatoBand: t.gstConfig.aatoBand ?? '',
@@ -170,6 +173,7 @@
                   invoicePrefix: d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX,
                 }),
                 financialYearStart: Number(d.financialYearStart),
+                pricesIncludeTax: d.pricesIncludeTax,
                 gstConfig: {
                   placeOfSupply: d.placeOfSupply || d.regionCode,
                   compositionScheme: d.compositionScheme,
@@ -506,6 +510,20 @@
         </Field.Root>
 
         <ul class="flex flex-col divide-y border-y">
+          <li class="py-4">
+            <Field.Root
+              orientation="horizontal"
+              class="flex-nowrap items-start justify-between gap-6"
+            >
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <Field.Label class="text-sm font-medium text-foreground"
+                  >{m.settings_tax_prices_include()}</Field.Label
+                >
+                <Field.Description>{m.settings_tax_prices_include_hint()}</Field.Description>
+              </div>
+              <Switch bind:checked={d.pricesIncludeTax} class="mt-0.5" />
+            </Field.Root>
+          </li>
           <li class="py-4">
             <Field.Root
               orientation="horizontal"

@@ -53,6 +53,7 @@ import {
   settingsVersionOf,
   tillTrackingToken,
   OFFLINE_FLAGS,
+  inclusiveTaxSummary,
   orderActionApproval,
   type OrderApprovalAction,
   counterSaleRule,
@@ -1186,13 +1187,20 @@ export class OrderService {
     context: TaxContext;
     /** The regime's default rate (0 under a flat rate). */
     regimeDefaultRate: number;
-    rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
+    rateFor: (menuItemId: string) => {
+      taxRate: number;
+      taxCode?: string;
+      taxInclusive?: boolean;
+    };
+    /** TAX-2: the business's per-item tax-inclusive exceptions. */
+    priceInclusion: Record<string, boolean> | null;
   }> {
     let context: TaxContext = { mode: 'flat' };
     let regimeDefaultRate = 0;
+    let priceInclusion: Record<string, boolean> | null = null;
     let menuTax = new Map<
       string,
-      { taxCode?: string; customTaxRate?: number }
+      { id?: string; taxCode?: string; customTaxRate?: number }
     >();
     try {
       const taxSettings = atCapture
@@ -1243,6 +1251,11 @@ export class OrderService {
           }),
         };
         regimeDefaultRate = taxSettings.defaultTaxRate;
+        // TAX-2: tax-inclusive prices, stamped on the order's context.
+        if (taxSettings.pricesIncludeTax === true) {
+          context.pricesIncludeTax = true;
+        }
+        priceInclusion = taxSettings.itemPriceInclusion ?? null;
       }
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
@@ -1259,7 +1272,9 @@ export class OrderService {
         lineTaxInfo(context, menuTax.get(menuItemId), {
           regimeDefaultRate,
           flatRate,
+          priceInclusion,
         }),
+      priceInclusion,
     };
   }
 
@@ -1279,6 +1294,7 @@ export class OrderService {
     serviceChargeRate: number | null;
     taxVersion: number;
     trackingBase: string | null;
+    priceInclusion?: Record<string, boolean>;
   }> {
     const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -1303,6 +1319,12 @@ export class OrderService {
       trackingBase: process.env.FRONTEND_URL
         ? `${primaryFrontendUrl()}/order/track/`
         : null,
+      // TAX-2: per-item tax-inclusive exceptions (the business-wide setting
+      // rides on `tax.pricesIncludeTax`).
+      ...(tax.priceInclusion &&
+        Object.keys(tax.priceInclusion).length > 0 && {
+          priceInclusion: tax.priceInclusion,
+        }),
     };
   }
 
@@ -2202,6 +2224,9 @@ export class OrderService {
         totalPrice: line.totalPrice,
         taxRate: info.taxRate,
         ...(info.taxCode && { taxCode: info.taxCode }),
+        ...(info.taxInclusive !== undefined && {
+          taxInclusive: info.taxInclusive,
+        }),
       };
     });
     const quoteLines: QuoteLine[] = priced.map((line, i) => ({
@@ -2618,6 +2643,8 @@ export class OrderService {
       const info = tax.rateFor(item.menuItemId);
       item.taxRate = info.taxRate;
       if (info.taxCode) item.taxCode = info.taxCode;
+      if (info.taxInclusive !== undefined)
+        item.taxInclusive = info.taxInclusive;
     }
     // TAX-1: the rate rules in force when the sale happened: a trusted
     // offline capture, else now. Stamped on the context so every re-price
@@ -5765,6 +5792,8 @@ export class OrderService {
                 : { taxRate: Number(existingPricing.taxRate) || 0 };
             item.taxRate = info.taxRate;
             if ('taxCode' in info && info.taxCode) item.taxCode = info.taxCode;
+            if ('taxInclusive' in info && info.taxInclusive !== undefined)
+              item.taxInclusive = info.taxInclusive;
           }
         }
         const allItems = [...existingItems, ...newItems];
@@ -8408,6 +8437,18 @@ export class OrderService {
         pricing.discountAmount > 0
           ? { label: 'Discount', amount: pricing.discountAmount }
           : undefined,
+      // TAX-2: GST inside the prices prints under the total.
+      ...(() => {
+        const incl = inclusiveTaxSummary(pricing);
+        return incl
+          ? {
+              taxInclusive: {
+                taxableValue: incl.taxableValue,
+                taxAdded: incl.taxAdded,
+              },
+            }
+          : {};
+      })(),
       total: pricing.total,
       paymentMethod,
       amountPaid,

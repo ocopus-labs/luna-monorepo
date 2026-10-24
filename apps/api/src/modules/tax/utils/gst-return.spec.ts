@@ -495,3 +495,97 @@ describe('D10: the invoice financial year is the business’s', () => {
     expect(financialYearFor(1, at, 'Asia/Kolkata')).toBe('2027');
   });
 });
+
+describe('TAX-2: tax-inclusive (MRP) lines in the return', () => {
+  const INCL = withTaxRules(
+    { ...GST_INTRA, pricesIncludeTax: true as const },
+    '2026-10-10T06:00:00Z',
+  );
+  // Tag prices: a ₹3,000 blazer less 15% (₹2,550 → 5%), 2 tees at ₹999 (5%),
+  // a ₹3,000 jacket (18%) and an alteration priced ex-tax (18% on top).
+  const discounted = priceOrder({
+    lines: [
+      {
+        id: 'b',
+        name: 'Blazer',
+        amount: 3000,
+        taxRate: 5,
+        taxCode: '620333',
+        quantity: 1,
+      },
+    ],
+    discount: { type: 'percentage', value: 15 },
+    tax: INCL,
+  });
+  const mixed = priceOrder({
+    lines: [
+      {
+        id: 't',
+        name: 'Tee',
+        amount: 1998,
+        taxRate: 5,
+        taxCode: '6109',
+        quantity: 2,
+      },
+      {
+        id: 'j',
+        name: 'Jacket',
+        amount: 3000,
+        taxRate: 5,
+        taxCode: '6201',
+        quantity: 1,
+      },
+      {
+        id: 'a',
+        name: 'Alteration',
+        amount: 200,
+        taxRate: 18,
+        taxCode: '998821',
+        taxInclusive: false,
+      },
+    ],
+    tax: INCL,
+  });
+
+  it('the invoices charge the tag prices', () => {
+    expect(discounted.total).toBe(2550);
+    expect(mixed.total).toBe(1998 + 3000 + 236);
+  });
+
+  it('rate slabs and HSN rows carry the back-calculated taxable values, and taxable + tax = the invoices', () => {
+    const ret = build([invoice(discounted), invoice(mixed)]);
+    const items = [
+      ...discounted.taxBreakdown.items,
+      ...mixed.taxBreakdown.items,
+    ];
+    const taxable =
+      Math.round(items.reduce((s, i) => s + i.taxableValue, 0) * 100) / 100;
+    expect(ret.invoices.taxableValue).toBe(taxable);
+    expect(
+      Math.round((ret.invoices.taxableValue + ret.invoices.totalTax) * 100) /
+        100,
+    ).toBe(Math.round((discounted.total + mixed.total) * 100) / 100);
+    expect(ret.rateSummary.map((r) => r.rate)).toEqual([5, 18]);
+    const five = ret.rateSummary.find((r) => r.rate === 5);
+    expect(five.taxableValue).toBe(
+      Math.round((2428.58 + mixed.taxBreakdown.items[0].taxableValue) * 100) /
+        100,
+    );
+    expect(five.cgst).toBe(five.sgst);
+    const jacket = ret.hsnSummary.find((h) => h.hsnCode === '6201');
+    expect(jacket).toMatchObject({ rate: 18 });
+    expect(
+      Math.round((jacket.taxableValue + jacket.totalTax) * 100) / 100,
+    ).toBe(3000);
+    const alteration = ret.hsnSummary.find((h) => h.hsnCode === '998821');
+    expect(alteration).toMatchObject({
+      rate: 18,
+      taxableValue: 200,
+      totalTax: 36,
+    });
+  });
+
+  it('a credit note on an inclusive invoice is pro rata to its back-calculated value', () => {
+    expect(orderTaxableValue(discounted).toNumber()).toBe(2428.58);
+  });
+});

@@ -1,5 +1,5 @@
 import type { ReceiptData } from '@ocopus/print';
-import { tillTrackingToken, type LocalOrder, type LocalOrderItem } from '@ocopus/domain/browser';
+import { inclusiveTaxSummary, tillTrackingToken, type LocalOrder, type LocalOrderItem } from '@ocopus/domain/browser';
 import { orderOptionNames, orderOptionPicks, orderRemovals } from '../pos/model';
 import type { PosKot } from '../pos/documents';
 
@@ -185,6 +185,11 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
     subtotal: p.subtotal,
     charges,
     taxBreakdown: taxLines,
+    // TAX-2: GST inside the prices prints under the total.
+    ...(() => {
+      const incl = inclusiveTaxSummary(p);
+      return incl ? { taxInclusive: { taxableValue: incl.taxableValue, taxAdded: incl.taxAdded } } : {};
+    })(),
     discounts,
     total: p.total,
     paymentMethod: order.amountPaid > 0 ? 'cash' : 'unpaid',
