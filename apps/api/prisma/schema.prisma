@@ -11,16 +11,16 @@ datasource db {
 }
 
 model Business {
-  id                      String                   @id @default(uuid())
+  id                      String                       @id @default(uuid())
   name                    String
-  slug                    String                   @unique
-  type                    String                   @default("restaurant") // Business type: restaurant, salon, gym, cafe, retail, etc.
+  slug                    String                       @unique
+  type                    String                       @default("restaurant") // Business type: restaurant, salon, gym, cafe, retail, etc.
   logo                    String? // Cloudinary URL for business logo
   description             String? // Business description
   address                 Json
   contact                 Json
-  ownerId                 String                   @map("owner_id")
-  businessInfo            Json                     @map("business_info")
+  ownerId                 String                       @map("owner_id")
+  businessInfo            Json                         @map("business_info")
   subscription            Json?
   settings                Json
   // Promoted out of `settings` JSON so analytics/aggregation can read them in a
@@ -29,34 +29,34 @@ model Business {
   // truth. One outlet = one currency + one business day, which is what makes
   // international franchises work: each Business under a Franchise carries
   // its own.
-  currency                String                   @default("INR")
-  timezone                String                   @default("UTC")
-  status                  String                   @default("active")
+  currency                String                       @default("INR")
+  timezone                String                       @default("UTC")
+  status                  String                       @default("active")
   stats                   Json?
-  enabledFeatures         String[]                 @default([]) @map("enabled_features")
-  featureGraceExpiresAt   DateTime?                @map("feature_grace_expires_at")
+  enabledFeatures         String[]                     @default([]) @map("enabled_features")
+  featureGraceExpiresAt   DateTime?                    @map("feature_grace_expires_at")
   // Setup-wizard progress. `onboardingState` is untyped on purpose -- it is
   // wizard-shaped UI state (current step, skipped sections, summary strings)
   // that changes whenever the wizard does, and nothing aggregates over it.
   // `onboardingCompletedAt` is the one queryable fact: NULL means the user
   // never finished setup, which is what drives the resume banner.
-  onboardingState         Json?                    @map("onboarding_state")
-  onboardingCompletedAt   DateTime?                @map("onboarding_completed_at")
+  onboardingState         Json?                        @map("onboarding_state")
+  onboardingCompletedAt   DateTime?                    @map("onboarding_completed_at")
   /// Compliance PR-3: a deleted business is "closing" until
   /// `closingPurgeAfter` (owner can cancel, exports stay open); the
   /// offboarding sweep then erases guest PII and stamps `piiErasedAt`.
-  closingRequestedAt      DateTime?                @map("closing_requested_at")
-  closingRequestedBy      String?                  @map("closing_requested_by")
+  closingRequestedAt      DateTime?                    @map("closing_requested_at")
+  closingRequestedBy      String?                      @map("closing_requested_by")
   /// owner | admin (CHECK in 20261129100000_retention_offboarding)
-  closingSource           String?                  @map("closing_source")
-  closingPurgeAfter       DateTime?                @map("closing_purge_after")
-  piiErasedAt             DateTime?                @map("pii_erased_at")
+  closingSource           String?                      @map("closing_source")
+  closingPurgeAfter       DateTime?                    @map("closing_purge_after")
+  piiErasedAt             DateTime?                    @map("pii_erased_at")
   /// While in the future: no audit purge, no offboarding.
-  legalHoldUntil          DateTime?                @map("legal_hold_until")
+  legalHoldUntil          DateTime?                    @map("legal_hold_until")
   /// When the owners were told inactive guests will be erased (48 h notice).
-  guestEraseNoticeAt      DateTime?                @map("guest_erase_notice_at")
-  createdAt               DateTime                 @default(now()) @map("created_at")
-  updatedAt               DateTime                 @updatedAt @map("updated_at")
+  guestEraseNoticeAt      DateTime?                    @map("guest_erase_notice_at")
+  createdAt               DateTime                     @default(now()) @map("created_at")
+  updatedAt               DateTime                     @updatedAt @map("updated_at")
   analyticsDailies        AnalyticsDaily[]
   salesDaily              SalesDaily[]
   salesDailyItems         SalesDailyItem[]
@@ -80,10 +80,10 @@ model Business {
   menuItems               MenuItem[]
   orders                  Order[]
   payments                Payment[]
-  franchiseId             String?                  @map("franchise_id")
-  configSource            String                   @default("local") // "local" | "franchise" | "hybrid"
-  owner                   User                     @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  franchise               Franchise?               @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
+  franchiseId             String?                      @map("franchise_id")
+  configSource            String                       @default("local") // "local" | "franchise" | "hybrid"
+  owner                   User                         @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  franchise               Franchise?                   @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
   refunds                 Refund[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
@@ -149,6 +149,12 @@ model Business {
   summaryDeliveries       DailySummaryDelivery[]
   menuRevisions           MenuRevision[]
   taxSettingsHistory      TaxSettingsHistory[]
+  catalog                 Catalog?
+  catalogPosTabs          CatalogPosTab[]
+  catalogOutletOverrides  CatalogOutletOverride[]
+  catalogServiceStaff     CatalogItemServiceStaff[]
+  catalogServiceResources CatalogItemServiceResource[]
+  catalogLeftovers        CatalogBackfillLeftover[]
 
   @@index([ownerId])
   @@index([slug])
@@ -184,7 +190,7 @@ model User {
   expensesPaid           Expense[]               @relation("ExpensePayer")
   orders                 Order[]
   payments               Payment[]               @relation("ProcessedPayments")
-  ownedRestaurants        Business[]              @relation("RestaurantOwner")
+  ownedRestaurants       Business[]              @relation("RestaurantOwner")
   sessions               Session[]
   subscriptions          Subscription[]
   trialGrant             TrialGrant?
@@ -280,18 +286,21 @@ model BusinessUser {
   commissionType  String?  @map("commission_type")
   commissionValue Decimal? @map("commission_value") @db.Decimal(10, 2)
 
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
-  business      Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  shifts        Shift[]
-  leaveRequests LeaveRequest[]
-  overtimeLogs  OvertimeLog[]
-  appointments  Appointment[]
-  commissions   StaffCommission[]
-  managerPin    ManagerPin?
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
+  business        Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user            User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shifts          Shift[]
+  catalogServices CatalogItemServiceStaff[]
+  leaveRequests   LeaveRequest[]
+  overtimeLogs    OvertimeLog[]
+  appointments    Appointment[]
+  commissions     StaffCommission[]
+  managerPin      ManagerPin?
 
   @@unique([businessId, userId])
+  /// Target of same-business composite FKs (CAT-1: catalog_item_service_staff).
+  @@unique([id, businessId])
   @@index([businessId])
   @@index([userId])
   @@index([role])
@@ -448,6 +457,7 @@ model Franchise {
   businesses   Business[]      @relation("FranchiseBusinesses")
   staff        FranchiseUser[]
   subscription Subscription?   @relation("FranchiseSubscription")
+  catalog      Catalog?
 
   @@index([ownerId])
   @@index([slug])
@@ -484,13 +494,399 @@ model MenuItem {
   /// same transaction; `catalog:changed` and sync-state carry it.
   revision      Int       @default(0)
   lastPublished DateTime? @map("last_published")
+  /// CAT-1 (foundations plan §3.3): the catalog this head belongs to. NULL
+  /// until the CAT-2 backfill creates the business's catalog.
+  catalogId     String?   @map("catalog_id")
+  /// CAT-1 (§3.5): the `revision` the catalog rows reflect. A row writer that
+  /// finds `rowsRevision < revision - 1` re-explodes the JSON first (a legacy
+  /// JSON-only writer ran). NULL = rows never written.
+  rowsRevision  Int?      @map("rows_revision")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
   business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  catalog       Catalog?  @relation(fields: [catalogId], references: [id], onDelete: SetNull)
 
   @@index([businessId])
   @@index([updatedAt])
+  @@index([catalogId])
   @@map("menu_items")
+}
+
+// ─── Relational catalog (CAT-1, foundations plan §3) ──────────────────────
+// Unused until CAT-2/CAT-3. Rows keyed by `catalog_id` are NOT tenant models
+// (a brand catalog is shared by its member businesses); read them only
+// through `CatalogScope` (src/modules/catalog/catalog-scope.ts). Rows that
+// carry `business_id` are outlet-owned and are tenant models. Ids are unique
+// only within one catalog, so keys are composite `(catalog_id, id)`. Money is
+// numeric(14,4). Delete = archive (`archived_at`) for items. CHECK
+// constraints and partial unique indexes live in the migration only
+// (migration 20261213100000_catalog_rows).
+
+/// A catalog: owned by exactly one business (local) or one franchise (brand).
+/// SQL CHECKs: `num_nonnulls(business_id, franchise_id) = 1`; `price_policy`
+/// in free | band | locked; band needs `price_band_pct` in 0..100.
+model Catalog {
+  id           String   @id @default(uuid())
+  businessId   String?  @unique @map("business_id")
+  franchiseId  String?  @unique @map("franchise_id")
+  /// Brand catalogs only: how far an outlet override may move a price.
+  /// free | band (±priceBandPct %) | locked.
+  pricePolicy  String   @default("free") @map("price_policy")
+  priceBandPct Decimal? @map("price_band_pct") @db.Decimal(5, 2)
+  /// Brand catalogs only: item fields an outlet may not override.
+  lockedFields String[] @default([]) @map("locked_fields")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  business        Business?               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  franchise       Franchise?              @relation(fields: [franchiseId], references: [id], onDelete: Restrict)
+  heads           MenuItem[]
+  categories      CatalogCategory[]
+  items           CatalogItem[]
+  optionGroups    CatalogOptionGroup[]
+  groups          CatalogGroup[]
+  outletOverrides CatalogOutletOverride[]
+  posTabs         CatalogPosTab[]
+  codes           CatalogCode[]
+
+  @@map("catalogs")
+}
+
+model CatalogCategory {
+  catalogId       String   @map("catalog_id")
+  id              String
+  name            String
+  description     String?
+  /// MenuTextTranslations, normalised by @ocopus/domain.
+  translations    Json?
+  image           String?
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  requiresKitchen Boolean? @map("requires_kitchen")
+  version         Int      @default(1)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  catalog Catalog       @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  items   CatalogItem[]
+
+  @@id([catalogId, id])
+  @@index([catalogId, sortOrder])
+  @@map("catalog_categories")
+}
+
+/// A sellable item. SQL-only partial UNIQUE `(catalog_id, barcode)` and
+/// `(catalog_id, sku)` WHERE NOT NULL AND `archived_at` IS NULL.
+model CatalogItem {
+  catalogId       String    @map("catalog_id")
+  id              String
+  categoryId      String    @map("category_id")
+  name            String
+  description     String?
+  translations    Json?
+  image           String?
+  price           Decimal   @db.Decimal(14, 4)
+  mrp             Decimal?  @db.Decimal(14, 4)
+  /// NULL = available (as in the JSON today).
+  isAvailable     Boolean?  @map("is_available")
+  isCombo         Boolean   @default(false) @map("is_combo")
+  requiresKitchen Boolean?  @map("requires_kitchen")
+  /// HSN/SAC.
+  taxCode         String?   @map("tax_code")
+  taxCategory     String?   @map("tax_category")
+  customTaxRate   Decimal?  @map("custom_tax_rate") @db.Decimal(6, 3)
+  barcode         String?
+  barcodeFormat   String?   @map("barcode_format")
+  sku             String?
+  styleCode       String?   @map("style_code")
+  sortOrder       Int       @default(0) @map("sort_order")
+  /// Delete = archive; pricing treats an archived item as not found.
+  archivedAt      DateTime? @map("archived_at")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by")
+
+  catalog          Catalog                      @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  category         CatalogCategory              @relation(fields: [catalogId, categoryId], references: [catalogId, id], onDelete: NoAction)
+  food             CatalogItemFood?
+  service          CatalogItemService?
+  serviceStaff     CatalogItemServiceStaff[]
+  serviceResources CatalogItemServiceResource[]
+  comboComponents  CatalogComboComponent[]      @relation("ComboOf")
+  usedInCombos     CatalogComboComponent[]      @relation("ComboComponent")
+  inlineGroups     CatalogOptionGroup[]
+  optionGroups     CatalogItemOptionGroup[]
+  groupLinks       CatalogGroupItem[]
+
+  @@id([catalogId, id])
+  @@index([catalogId, categoryId, sortOrder])
+  @@map("catalog_items")
+}
+
+/// Restaurant pack fields of an item.
+model CatalogItemFood {
+  catalogId       String   @map("catalog_id")
+  itemId          String   @map("item_id")
+  isVegetarian    Boolean? @map("is_vegetarian")
+  isVegan         Boolean? @map("is_vegan")
+  isGlutenFree    Boolean? @map("is_gluten_free")
+  preparationTime Int?     @map("preparation_time")
+  foodCost        Decimal? @map("food_cost") @db.Decimal(14, 4)
+  preparation     String[] @default([])
+  removals        String[] @default([])
+
+  item CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, itemId])
+  @@map("catalog_item_food")
+}
+
+/// Salon pack fields of an item (a service).
+model CatalogItemService {
+  catalogId           String   @map("catalog_id")
+  itemId              String   @map("item_id")
+  durationMinutes     Int?     @map("duration_minutes")
+  bufferBeforeMinutes Int?     @map("buffer_before_minutes")
+  bufferAfterMinutes  Int?     @map("buffer_after_minutes")
+  requiresResource    Boolean? @map("requires_resource")
+  /// percentage | flat
+  commissionType      String?  @map("commission_type")
+  commissionValue     Decimal? @map("commission_value") @db.Decimal(14, 4)
+
+  item CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, itemId])
+  @@map("catalog_item_service")
+}
+
+/// Which members of an outlet perform a service (outlet-scoped: staff are per
+/// business). Tenant model.
+model CatalogItemServiceStaff {
+  businessId     String @map("business_id")
+  catalogId      String @map("catalog_id")
+  itemId         String @map("item_id")
+  businessUserId String @map("business_user_id")
+
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item         CatalogItem  @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+  /// Composite FK: the member must belong to this row's business.
+  businessUser BusinessUser @relation(fields: [businessUserId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@id([businessId, catalogId, itemId, businessUserId])
+  @@index([businessUserId])
+  @@index([catalogId, itemId])
+  @@map("catalog_item_service_staff")
+}
+
+/// Which resources (chairs, rooms) of an outlet a service can use. Tenant model.
+model CatalogItemServiceResource {
+  businessId String @map("business_id")
+  catalogId  String @map("catalog_id")
+  itemId     String @map("item_id")
+  resourceId String @map("resource_id")
+
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+  /// Composite FK: the resource must belong to this row's business.
+  resource Resource    @relation(fields: [resourceId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@id([businessId, catalogId, itemId, resourceId])
+  @@index([resourceId])
+  @@index([catalogId, itemId])
+  @@map("catalog_item_service_resources")
+}
+
+model CatalogComboComponent {
+  catalogId       String  @map("catalog_id")
+  comboItemId     String  @map("combo_item_id")
+  position        Int
+  componentItemId String  @map("component_item_id")
+  quantity        Decimal @db.Decimal(12, 3)
+  name            String
+
+  combo     CatalogItem @relation("ComboOf", fields: [catalogId, comboItemId], references: [catalogId, id], onDelete: Cascade)
+  component CatalogItem @relation("ComboComponent", fields: [catalogId, componentItemId], references: [catalogId, id], onDelete: NoAction)
+
+  @@id([catalogId, comboItemId, position])
+  @@index([catalogId, componentItemId])
+  @@map("catalog_combo_components")
+}
+
+/// A modifier group: a library group (`ownerItemId` NULL) or an item's inline
+/// list (`ownerItemId` + `legacySlot` sizes | spiceLevels | addOns, id
+/// `inl:<itemId>:<slot>`, never on the wire). SQL-only CHECK on the slot and
+/// partial UNIQUE `(catalog_id, owner_item_id, legacy_slot)` WHERE
+/// `owner_item_id` IS NOT NULL.
+model CatalogOptionGroup {
+  catalogId     String   @map("catalog_id")
+  id            String
+  ownerItemId   String?  @map("owner_item_id")
+  legacySlot    String?  @map("legacy_slot")
+  name          String
+  translations  Json?
+  required      Boolean  @default(false)
+  multiSelect   Boolean  @default(false) @map("multi_select")
+  minSelections Int?     @map("min_selections")
+  maxSelections Int?     @map("max_selections")
+  sortOrder     Int      @default(0) @map("sort_order")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  catalog   Catalog                  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  ownerItem CatalogItem?             @relation(fields: [catalogId, ownerItemId], references: [catalogId, id], onDelete: Cascade)
+  options   CatalogOption[]
+  items     CatalogItemOptionGroup[]
+
+  @@id([catalogId, id])
+  @@map("catalog_option_groups")
+}
+
+model CatalogOption {
+  catalogId    String   @map("catalog_id")
+  id           String
+  groupId      String   @map("group_id")
+  name         String
+  translations Json?
+  price        Decimal  @default(0) @db.Decimal(14, 4)
+  isDefault    Boolean? @map("is_default")
+  isAvailable  Boolean? @map("is_available")
+  sortOrder    Int      @default(0) @map("sort_order")
+  version      Int      @default(1)
+
+  group CatalogOptionGroup @relation(fields: [catalogId, groupId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, id])
+  @@index([catalogId, groupId, sortOrder])
+  @@map("catalog_options")
+}
+
+/// A library modifier group attached to an item.
+model CatalogItemOptionGroup {
+  catalogId String @map("catalog_id")
+  itemId    String @map("item_id")
+  groupId   String @map("group_id")
+  position  Int    @default(0)
+
+  item  CatalogItem        @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+  group CatalogOptionGroup @relation(fields: [catalogId, groupId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, itemId, groupId])
+  @@index([catalogId, groupId])
+  @@map("catalog_item_option_groups")
+}
+
+/// A MenuGroup (a hand-picked item list, e.g. "Specials").
+model CatalogGroup {
+  catalogId   String   @map("catalog_id")
+  id          String
+  name        String
+  description String?
+  icon        String?
+  color       String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  catalog Catalog            @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  items   CatalogGroupItem[]
+
+  @@id([catalogId, id])
+  @@map("catalog_groups")
+}
+
+model CatalogGroupItem {
+  catalogId String @map("catalog_id")
+  groupId   String @map("group_id")
+  itemId    String @map("item_id")
+  position  Int    @default(0)
+
+  group CatalogGroup @relation(fields: [catalogId, groupId], references: [catalogId, id], onDelete: Cascade)
+  item  CatalogItem  @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, groupId, itemId])
+  @@index([catalogId, itemId])
+  @@map("catalog_group_items")
+}
+
+/// The outlet's POS tab layout (UI, so per business). Tenant model. SQL CHECK
+/// `type` in category | group.
+model CatalogPosTab {
+  businessId  String @map("business_id")
+  id          String
+  /// The catalog `referenceId` lives in (ids are unique only per catalog):
+  /// resolve as `(catalog_id, reference_id)` under CatalogScope.
+  catalogId   String @map("catalog_id")
+  type        String
+  referenceId String @map("reference_id")
+  sortOrder   Int    @default(0) @map("sort_order")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  catalog  Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, id])
+  @@index([catalogId])
+  @@map("catalog_pos_tabs")
+}
+
+/// An outlet's override of a catalog row (price, availability, hidden, sort).
+/// Tenant model. SQL CHECK `target_kind` in item | option | variant.
+model CatalogOutletOverride {
+  businessId  String   @map("business_id")
+  catalogId   String   @map("catalog_id")
+  targetKind  String   @map("target_kind")
+  targetId    String   @map("target_id")
+  price       Decimal? @db.Decimal(14, 4)
+  isAvailable Boolean? @map("is_available")
+  hidden      Boolean  @default(false)
+  sortOrder   Int?     @map("sort_order")
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  catalog  Catalog  @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, catalogId, targetKind, targetId])
+  @@index([catalogId, targetKind, targetId])
+  @@map("catalog_outlet_overrides")
+}
+
+/// SKU/barcode registry, unique per scope: `f:<franchiseId>` for brand rows,
+/// `b:<businessId>` for local rows (cross-checked at write time under the
+/// brand catalog row lock). SQL CHECKs on `kind`, `target_kind`, `scope_key`.
+model CatalogCode {
+  scopeKey   String @map("scope_key")
+  kind       String
+  code       String
+  catalogId  String @map("catalog_id")
+  targetKind String @map("target_kind")
+  targetId   String @map("target_id")
+
+  catalog Catalog @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+
+  @@id([scopeKey, kind, code])
+  @@index([catalogId, targetKind, targetId])
+  @@map("catalog_codes")
+}
+
+/// Audit only: blob fields the CAT-2 backfill did not carry over (legacy
+/// ingredients/foodCost duplicates, unknown keys). No app code reads it.
+/// Tenant model.
+model CatalogBackfillLeftover {
+  id         BigInt   @id @default(autoincrement())
+  businessId String   @map("business_id")
+  path       String
+  value      Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("catalog_backfill_leftovers")
 }
 
 /// OFF-02a (offline-write-brief §5.2): the POS change feed. One row per
@@ -2119,11 +2515,14 @@ model Resource {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  appointments Appointment[]
+  business        Business                     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments    Appointment[]
+  catalogServices CatalogItemServiceResource[]
 
   /// Two chairs called "Chair 1" is a data-entry slip, not a configuration.
   @@unique([businessId, name])
+  /// Target of same-business composite FKs (CAT-1: catalog_item_service_resources).
+  @@unique([id, businessId])
   @@index([businessId, status])
   @@map("resources")
 }

@@ -200,4 +200,8 @@ export const PII_COVERAGE_ALLOWLIST: Readonly<Record<string, string>> = {
   AgentUsageDaily: 'daily message counts, no content',
   // That a breach notice went to an owner: user id and status only.
   SecurityIncidentNotice: 'a sent breach-notice record (user id, status)',
+  // Which outlet members perform a catalog service (CAT-1): a membership id
+  // and an item id, catalog configuration; no personal data of its own.
+  CatalogItemServiceStaff:
+    'which members perform a service (membership + item ids only)',
 };

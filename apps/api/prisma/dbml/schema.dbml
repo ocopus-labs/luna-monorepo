@@ -126,6 +126,12 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   summaryDeliveries daily_summary_deliveries [not null]
   menuRevisions menu_revisions [not null]
   taxSettingsHistory tax_settings_history [not null]
+  catalog catalogs
+  catalogPosTabs catalog_pos_tabs [not null]
+  catalogOutletOverrides catalog_outlet_overrides [not null]
+  catalogServiceStaff catalog_item_service_staff [not null]
+  catalogServiceResources catalog_item_service_resources [not null]
+  catalogLeftovers catalog_backfill_leftovers [not null]
 }
 
 Table users {
@@ -234,6 +240,7 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
   business businesses [not null]
   user users [not null]
   shifts shifts [not null]
+  catalogServices catalog_item_service_staff [not null]
   leaveRequests leave_requests [not null]
   overtimeLogs overtime_logs [not null]
   appointments appointments [not null]
@@ -242,6 +249,7 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
 
   indexes {
     (businessId, userId) [unique]
+    (id, businessId) [unique]
   }
 }
 
@@ -367,6 +375,7 @@ Table franchises {
   businesses businesses [not null]
   staff franchise_users [not null]
   subscription subscriptions
+  catalog catalogs
 }
 
 Table franchise_users {
@@ -395,9 +404,365 @@ Table menu_items {
   revision Int [not null, default: 0, note: 'Catalog revision (BE-READ-02): bumped with every catalog write, in the
 same transaction; `catalog:changed` and sync-state carry it.']
   lastPublished DateTime
+  catalogId String [note: 'CAT-1 (foundations plan §3.3): the catalog this head belongs to. NULL
+until the CAT-2 backfill creates the business\'s catalog.']
+  rowsRevision Int [note: 'CAT-1 (§3.5): the `revision` the catalog rows reflect. A row writer that
+finds `rowsRevision < revision - 1` re-explodes the JSON first (a legacy
+JSON-only writer ran). NULL = rows never written.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   business businesses [not null]
+  catalog catalogs
+}
+
+Table catalogs {
+  id String [pk]
+  businessId String [unique]
+  franchiseId String [unique]
+  pricePolicy String [not null, default: 'free', note: 'Brand catalogs only: how far an outlet override may move a price.
+free | band (±priceBandPct %) | locked.']
+  priceBandPct Decimal
+  lockedFields String[] [not null, note: 'Brand catalogs only: item fields an outlet may not override.']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses
+  franchise franchises
+  heads menu_items [not null]
+  categories catalog_categories [not null]
+  items catalog_items [not null]
+  optionGroups catalog_option_groups [not null]
+  groups catalog_groups [not null]
+  outletOverrides catalog_outlet_overrides [not null]
+  posTabs catalog_pos_tabs [not null]
+  codes catalog_codes [not null]
+
+  Note: 'A catalog: owned by exactly one business (local) or one franchise (brand).
+SQL CHECKs: `num_nonnulls(business_id, franchise_id) = 1`; `price_policy`
+in free | band | locked; band needs `price_band_pct` in 0..100.'
+}
+
+Table catalog_categories {
+  catalogId String [not null]
+  id String [not null]
+  name String [not null]
+  description String
+  translations Json [note: 'MenuTextTranslations, normalised by @ocopus/domain.']
+  image String
+  sortOrder Int [not null, default: 0]
+  isActive Boolean [not null, default: true]
+  requiresKitchen Boolean
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  catalog catalogs [not null]
+  items catalog_items [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+}
+
+Table catalog_items {
+  catalogId String [not null]
+  id String [not null]
+  categoryId String [not null]
+  name String [not null]
+  description String
+  translations Json
+  image String
+  price Decimal [not null]
+  mrp Decimal
+  isAvailable Boolean [note: 'NULL = available (as in the JSON today).']
+  isCombo Boolean [not null, default: false]
+  requiresKitchen Boolean
+  taxCode String [note: 'HSN/SAC.']
+  taxCategory String
+  customTaxRate Decimal
+  barcode String
+  barcodeFormat String
+  sku String
+  styleCode String
+  sortOrder Int [not null, default: 0]
+  archivedAt DateTime [note: 'Delete = archive; pricing treats an archived item as not found.']
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  updatedBy String
+  catalog catalogs [not null]
+  category catalog_categories [not null]
+  food catalog_item_food
+  service catalog_item_service
+  serviceStaff catalog_item_service_staff [not null]
+  serviceResources catalog_item_service_resources [not null]
+  comboComponents catalog_combo_components [not null]
+  usedInCombos catalog_combo_components [not null]
+  inlineGroups catalog_option_groups [not null]
+  optionGroups catalog_item_option_groups [not null]
+  groupLinks catalog_group_items [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+
+  Note: 'A sellable item. SQL-only partial UNIQUE `(catalog_id, barcode)` and
+`(catalog_id, sku)` WHERE NOT NULL AND `archived_at` IS NULL.'
+}
+
+Table catalog_item_food {
+  catalogId String [not null]
+  itemId String [not null]
+  isVegetarian Boolean
+  isVegan Boolean
+  isGlutenFree Boolean
+  preparationTime Int
+  foodCost Decimal
+  preparation String[] [not null]
+  removals String[] [not null]
+  item catalog_items [not null]
+
+  indexes {
+    (catalogId, itemId) [pk]
+  }
+
+  Note: 'Restaurant pack fields of an item.'
+}
+
+Table catalog_item_service {
+  catalogId String [not null]
+  itemId String [not null]
+  durationMinutes Int
+  bufferBeforeMinutes Int
+  bufferAfterMinutes Int
+  requiresResource Boolean
+  commissionType String [note: 'percentage | flat']
+  commissionValue Decimal
+  item catalog_items [not null]
+
+  indexes {
+    (catalogId, itemId) [pk]
+  }
+
+  Note: 'Salon pack fields of an item (a service).'
+}
+
+Table catalog_item_service_staff {
+  businessId String [not null]
+  catalogId String [not null]
+  itemId String [not null]
+  businessUserId String [not null]
+  business businesses [not null]
+  item catalog_items [not null]
+  businessUser business_users [not null, note: 'Composite FK: the member must belong to this row\'s business.']
+
+  indexes {
+    (businessId, catalogId, itemId, businessUserId) [pk]
+  }
+
+  Note: 'Which members of an outlet perform a service (outlet-scoped: staff are per
+business). Tenant model.'
+}
+
+Table catalog_item_service_resources {
+  businessId String [not null]
+  catalogId String [not null]
+  itemId String [not null]
+  resourceId String [not null]
+  business businesses [not null]
+  item catalog_items [not null]
+  resource resources [not null, note: 'Composite FK: the resource must belong to this row\'s business.']
+
+  indexes {
+    (businessId, catalogId, itemId, resourceId) [pk]
+  }
+
+  Note: 'Which resources (chairs, rooms) of an outlet a service can use. Tenant model.'
+}
+
+Table catalog_combo_components {
+  catalogId String [not null]
+  comboItemId String [not null]
+  position Int [not null]
+  componentItemId String [not null]
+  quantity Decimal [not null]
+  name String [not null]
+  combo catalog_items [not null]
+  component catalog_items [not null]
+
+  indexes {
+    (catalogId, comboItemId, position) [pk]
+  }
+}
+
+Table catalog_option_groups {
+  catalogId String [not null]
+  id String [not null]
+  ownerItemId String
+  legacySlot String
+  name String [not null]
+  translations Json
+  required Boolean [not null, default: false]
+  multiSelect Boolean [not null, default: false]
+  minSelections Int
+  maxSelections Int
+  sortOrder Int [not null, default: 0]
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  catalog catalogs [not null]
+  ownerItem catalog_items
+  options catalog_options [not null]
+  items catalog_item_option_groups [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+
+  Note: 'A modifier group: a library group (`ownerItemId` NULL) or an item\'s inline
+list (`ownerItemId` + `legacySlot` sizes | spiceLevels | addOns, id
+`inl:<itemId>:<slot>`, never on the wire). SQL-only CHECK on the slot and
+partial UNIQUE `(catalog_id, owner_item_id, legacy_slot)` WHERE
+`owner_item_id` IS NOT NULL.'
+}
+
+Table catalog_options {
+  catalogId String [not null]
+  id String [not null]
+  groupId String [not null]
+  name String [not null]
+  translations Json
+  price Decimal [not null, default: 0]
+  isDefault Boolean
+  isAvailable Boolean
+  sortOrder Int [not null, default: 0]
+  version Int [not null, default: 1]
+  group catalog_option_groups [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+}
+
+Table catalog_item_option_groups {
+  catalogId String [not null]
+  itemId String [not null]
+  groupId String [not null]
+  position Int [not null, default: 0]
+  item catalog_items [not null]
+  group catalog_option_groups [not null]
+
+  indexes {
+    (catalogId, itemId, groupId) [pk]
+  }
+
+  Note: 'A library modifier group attached to an item.'
+}
+
+Table catalog_groups {
+  catalogId String [not null]
+  id String [not null]
+  name String [not null]
+  description String
+  icon String
+  color String
+  sortOrder Int [not null, default: 0]
+  isActive Boolean [not null, default: true]
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  catalog catalogs [not null]
+  items catalog_group_items [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+
+  Note: 'A MenuGroup (a hand-picked item list, e.g. "Specials").'
+}
+
+Table catalog_group_items {
+  catalogId String [not null]
+  groupId String [not null]
+  itemId String [not null]
+  position Int [not null, default: 0]
+  group catalog_groups [not null]
+  item catalog_items [not null]
+
+  indexes {
+    (catalogId, groupId, itemId) [pk]
+  }
+}
+
+Table catalog_pos_tabs {
+  businessId String [not null]
+  id String [not null]
+  catalogId String [not null, note: 'The catalog `referenceId` lives in (ids are unique only per catalog):
+resolve as `(catalog_id, reference_id)` under CatalogScope.']
+  type String [not null]
+  referenceId String [not null]
+  sortOrder Int [not null, default: 0]
+  business businesses [not null]
+  catalog catalogs [not null]
+
+  indexes {
+    (businessId, id) [pk]
+  }
+
+  Note: 'The outlet\'s POS tab layout (UI, so per business). Tenant model. SQL CHECK
+`type` in category | group.'
+}
+
+Table catalog_outlet_overrides {
+  businessId String [not null]
+  catalogId String [not null]
+  targetKind String [not null]
+  targetId String [not null]
+  price Decimal
+  isAvailable Boolean
+  hidden Boolean [not null, default: false]
+  sortOrder Int
+  version Int [not null, default: 1]
+  updatedAt DateTime [not null]
+  updatedBy String
+  business businesses [not null]
+  catalog catalogs [not null]
+
+  indexes {
+    (businessId, catalogId, targetKind, targetId) [pk]
+  }
+
+  Note: 'An outlet\'s override of a catalog row (price, availability, hidden, sort).
+Tenant model. SQL CHECK `target_kind` in item | option | variant.'
+}
+
+Table catalog_codes {
+  scopeKey String [not null]
+  kind String [not null]
+  code String [not null]
+  catalogId String [not null]
+  targetKind String [not null]
+  targetId String [not null]
+  catalog catalogs [not null]
+
+  indexes {
+    (scopeKey, kind, code) [pk]
+  }
+
+  Note: 'SKU/barcode registry, unique per scope: `f:<franchiseId>` for brand rows,
+`b:<businessId>` for local rows (cross-checked at write time under the
+brand catalog row lock). SQL CHECKs on `kind`, `target_kind`, `scope_key`.'
+}
+
+Table catalog_backfill_leftovers {
+  id BigInt [pk, increment]
+  businessId String [not null]
+  path String [not null]
+  value Json [not null]
+  createdAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+
+  Note: 'Audit only: blob fields the CAT-2 backfill did not carry over (legacy
+ingredients/foodCost duplicates, unknown keys). No app code reads it.
+Tenant model.'
 }
 
 Table change_log {
@@ -1693,9 +2058,11 @@ resource for new bookings; deleting would orphan every past appointment.']
   updatedAt DateTime [not null]
   business businesses [not null]
   appointments appointments [not null]
+  catalogServices catalog_item_service_resources [not null]
 
   indexes {
     (businessId, name) [unique]
+    (id, businessId) [unique]
   }
 
   Note: 'A chair, room or piece of equipment a booking occupies.
@@ -3981,6 +4348,66 @@ Ref: franchise_users.franchiseId > franchises.id [delete: Cascade]
 Ref: franchise_users.userId > users.id [delete: Cascade]
 
 Ref: menu_items.businessId > businesses.id [delete: Cascade]
+
+Ref: menu_items.catalogId > catalogs.id [delete: Set Null]
+
+Ref: catalogs.businessId - businesses.id [delete: Cascade]
+
+Ref: catalogs.franchiseId - franchises.id [delete: Restrict]
+
+Ref: catalog_categories.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_items.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_items.(catalogId, categoryId) > catalog_categories.(catalogId, id) [delete: No Action]
+
+Ref: catalog_item_food.(catalogId, itemId) - catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_service.(catalogId, itemId) - catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_service_staff.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_item_service_staff.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_service_staff.(businessUserId, businessId) > business_users.(id, businessId) [delete: Cascade]
+
+Ref: catalog_item_service_resources.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_item_service_resources.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_service_resources.(resourceId, businessId) > resources.(id, businessId) [delete: Cascade]
+
+Ref: catalog_combo_components.(catalogId, comboItemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_combo_components.(catalogId, componentItemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_option_groups.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_option_groups.(catalogId, ownerItemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_options.(catalogId, groupId) > catalog_option_groups.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_option_groups.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_option_groups.(catalogId, groupId) > catalog_option_groups.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_groups.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_group_items.(catalogId, groupId) > catalog_groups.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_group_items.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_pos_tabs.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_pos_tabs.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_outlet_overrides.businessId > businesses.id [delete: Cascade]
+
+Ref: catalog_outlet_overrides.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_codes.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_backfill_leftovers.businessId > businesses.id [delete: Cascade]
 
 Ref: menu_revisions.businessId > businesses.id [delete: Cascade]
 

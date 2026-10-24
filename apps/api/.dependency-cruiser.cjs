@@ -71,6 +71,7 @@ const LAYERS = {
     'accounting',
     'analytics', // business reporting over orders/payments
     'cash-drawer',
+    'catalog', // relational catalog rows + CatalogScope (CAT-1..)
     'coupon',
     'customer',
     'customer-order', // guest/online checkout; vertical-neutral cart
