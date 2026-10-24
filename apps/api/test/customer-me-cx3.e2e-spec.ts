@@ -56,6 +56,10 @@ d('CX3 customer hub reads on pos_test', () => {
         orderType: 'takeaway',
         orderChannel: 'online',
         customerId: opts.customerId,
+        // QA-6 (#261): the placing account is the `orders.end_customer_id`
+        // column, as checkout writes it; `live` keys on it. The JSON key is
+        // the legacy copy the migration backfilled from.
+        endCustomerId: opts.placedBy,
         customerInfo: opts.placedBy
           ? { endCustomerId: opts.placedBy, trackingToken: token }
           : { trackingToken: token },
@@ -267,7 +271,7 @@ d('CX3 customer hub reads on pos_test', () => {
     expect(page).toEqual({ orders: [], nextCursor: null });
   });
 
-  it('live: an open order older than 24 h, or without a token, is not live', async () => {
+  it('live: an open order older than 24 h, without a token, or with only the legacy JSON key, is not live', async () => {
     const old = await order({
       businessId: bizOne,
       customerId: ids.aOne,
@@ -286,14 +290,29 @@ d('CX3 customer hub reads on pos_test', () => {
       where: { id: tokenless },
       data: { trackingToken: null },
     });
+    // `customerInfo.endCustomerId` alone is not proof the account placed it
+    // (the column is, QA-6): it stays out of the live list.
+    const jsonOnly = await order({
+      businessId: bizOne,
+      customerId: ids.aOne,
+      status: 'active',
+      placedBy: guestA,
+      ageMs: 0.1 * HOUR,
+    });
+    await prisma.order.update({
+      where: { id: jsonOnly },
+      data: { endCustomerId: null },
+    });
     try {
       const page = await service.getOrders(guestA, { live: true });
       const got = page.orders.map((o) => o.id);
       expect(got).not.toContain(old);
       expect(got).not.toContain(tokenless);
+      expect(got).not.toContain(jsonOnly);
+      expect(got).toEqual([orders.aTwoLive, orders.aOneLive]);
     } finally {
       await prisma.order.deleteMany({
-        where: { id: { in: [old, tokenless] } },
+        where: { id: { in: [old, tokenless, jsonOnly] } },
       });
     }
   });
