@@ -15,6 +15,7 @@
  */
 
 import { canonicalJson } from './canonical';
+import { INSTANT_SALE_MAX_TENDERS } from './orders';
 
 export const OFFLINE_COMMAND_VERSION = 1 as const;
 
@@ -136,6 +137,11 @@ export interface OfflineCommandFields {
   lineIds?: string[];
   /** Client-minted UUIDv7 payment id (`payment.record`). */
   paymentId?: string;
+  /**
+   * ORD-3: client-minted UUIDv7 payment ids of an instant sale, one per
+   * `settle.payments` entry, in order (`order.create` with `settle`).
+   */
+  paymentIds?: string[];
   /** `A1-0042` (§7.1). */
   localRef?: string;
   /** `A12`, the kitchen call label (§7.1). */
@@ -496,6 +502,7 @@ export function offlineFieldsOf(
     'orderId',
     'lineIds',
     'paymentId',
+    'paymentIds',
     'localRef',
     'callLabel',
     'trackingToken',
@@ -513,6 +520,18 @@ export function offlineFieldsOf(
   if (raw.paymentId !== undefined) {
     if (!isUuid(raw.paymentId)) return null;
     out.paymentId = raw.paymentId.toLowerCase();
+  }
+  if (raw.paymentIds !== undefined) {
+    if (
+      !Array.isArray(raw.paymentIds) ||
+      raw.paymentIds.length === 0 ||
+      raw.paymentIds.length > INSTANT_SALE_MAX_TENDERS ||
+      !raw.paymentIds.every(isUuid)
+    )
+      return null;
+    const ids = (raw.paymentIds as string[]).map((s) => s.toLowerCase());
+    if (new Set(ids).size !== ids.length) return null;
+    out.paymentIds = ids;
   }
   if (raw.lineIds !== undefined) {
     if (
