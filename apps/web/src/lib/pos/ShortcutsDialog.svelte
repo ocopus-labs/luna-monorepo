@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * F1: exactly the shortcuts that work on this till (POS-FR-57). `action`
@@ -7,7 +8,7 @@
    */
   export const POS_SHORTCUTS: readonly { keys: string[]; action: () => string }[] = [
     { keys: ['F1'], action: m.pos_shortcut_f1 },
-    { keys: ['F2'], action: m.pos_shortcut_f2 },
+    { keys: ['F2'], action: () => m.pos_shortcut_f2({ vertical: businessVertical() }) },
     { keys: ['F3'], action: m.pos_shortcut_f3 },
     { keys: ['3', '*'], action: m.pos_shortcut_qty },
     { keys: ['↑', '↓'], action: m.pos_shortcut_lines },

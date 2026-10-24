@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import type { CatalogPage } from './access';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The catalog's own sections (Square's item library / categories /
@@ -10,6 +11,7 @@
    * underline. They scroll sideways on a phone rather than wrapping.
    */
   let { catalog }: { catalog: CatalogPage } = $props();
+  const vertical = $derived(businessVertical());
 
   const tabs = $derived(
     [
@@ -30,7 +32,10 @@
   const current = $derived(page.url.pathname.replace(/\/+$/, ''));
 </script>
 
-<nav aria-label={m.catalog_sections_label()} class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+<nav
+  aria-label={m.catalog_sections_label({ vertical })}
+  class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+>
   <ul class="flex min-w-max gap-6 border-b">
     {#each tabs as tab (tab.href)}
       {@const active = current === tab.href}

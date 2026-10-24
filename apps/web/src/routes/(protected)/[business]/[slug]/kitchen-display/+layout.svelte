@@ -2,6 +2,7 @@
   import { getFeatureLabel } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -14,7 +15,10 @@
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
   const label = $derived(
     business
-      ? navItemLabel({ id: 'kds', label: getFeatureLabel('kds', business.type) })
+      ? navItemLabel(
+          { id: 'kds', label: getFeatureLabel('kds', business.type) },
+          businessVertical(),
+        )
       : m.nav_kds(),
   );
 </script>

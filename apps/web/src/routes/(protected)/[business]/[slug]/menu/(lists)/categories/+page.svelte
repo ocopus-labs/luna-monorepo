@@ -34,6 +34,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Categories (PRD 08 §5.5): plain rows in POS order. Managers drag a row
@@ -42,6 +43,7 @@
    * sheet over the list.
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
@@ -133,14 +135,18 @@
 
 <svelte:head
   ><title
-    >{m.catalog_head({ page: m.catalog_tab_categories(), business: catalog.businessName })}</title
+    >{m.catalog_head({
+      vertical,
+      page: m.catalog_tab_categories(),
+      business: catalog.businessName,
+    })}</title
   ></svelte:head
 >
 
 <div class="flex min-w-0 flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="max-w-xl text-sm text-muted-foreground">
-      {m.catalog_cats_lead()}
+      {m.catalog_cats_lead({ vertical })}
     </p>
     {#if access.editCategories && categories.isSuccess && categories.data.length > 0}
       <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
@@ -173,7 +179,7 @@
         <StateNotice
           icon="layers"
           title={m.catalog_cats_first_title()}
-          body={m.catalog_cats_first_body()}
+          body={m.catalog_cats_first_body({ vertical })}
         >
           {#snippet actions()}
             <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
@@ -183,7 +189,7 @@
         <StateNotice
           icon="layers"
           title={m.catalog_cats_none_title()}
-          body={m.catalog_cats_none_body()}
+          body={m.catalog_cats_none_body({ vertical })}
         />
       {/if}
     {/snippet}

@@ -17,6 +17,10 @@
       "shipped": true,
       "description": "Nav item and group labels."
     },
+    "noun": {
+      "shipped": true,
+      "description": "Per-vertical nouns (I18N-1): `noun(kind, vertical)` in `src/nouns.ts`; each has restaurant, services, retail and default (`*`) variants."
+    },
     "error": {
       "shipped": true,
       "description": "Error pages and the status sentences."

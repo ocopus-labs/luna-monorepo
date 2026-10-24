@@ -51,6 +51,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { track } from '$lib/analytics/gate';
   import RecipeSection from './recipe/RecipeSection.svelte';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -89,6 +90,7 @@
     recipeUnsaved = null,
     knownItemIds = null,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   const client = browserStaffClient();
   const queryClient = useQueryClient();
@@ -338,7 +340,7 @@
     <SettingsSection
       id="item-basics"
       title={m.catalog_item_basics()}
-      description={m.catalog_item_basics_desc()}
+      description={m.catalog_item_basics_desc({ vertical })}
     >
       <Field.Root required invalid={!!errors.name} data-field="name">
         <Field.Label>{m.common_name()}</Field.Label>
@@ -413,7 +415,7 @@
     <SettingsSection
       id="item-photo"
       title={m.catalog_photo()}
-      description={m.catalog_item_photo_desc()}
+      description={m.catalog_item_photo_desc({ vertical })}
     >
       <ImageField
         bind:value={d.image}
@@ -663,7 +665,7 @@
               <Combobox
                 options={comboOptions}
                 bind:value={comboPick}
-                placeholder={m.catalog_search_menu()}
+                placeholder={m.catalog_search_menu({ vertical })}
                 emptyText={comboCandidates.isPending ? m.catalog_loading() : m.catalog_no_items()}
                 onSearch={access.search ? (q) => (comboQuery = q.trim()) : undefined}
                 onValueChange={(v) => v && addComponent(v)}
@@ -748,7 +750,7 @@
     <SettingsSection
       id="item-availability"
       title={m.catalog_availability()}
-      description={m.catalog_availability_desc()}
+      description={m.catalog_availability_desc({ vertical })}
     >
       <Field.Root orientation="horizontal">
         <Switch bind:checked={d.isAvailable} />
@@ -760,7 +762,7 @@
       <SettingsSection
         id="item-delete"
         title={m.catalog_delete_item()}
-        description={m.catalog_delete_item_desc()}
+        description={m.catalog_delete_item_desc({ vertical })}
       >
         <div>
           <Button variant="outline" class="text-destructive" onclick={() => (deleteOpen = true)}
@@ -790,7 +792,7 @@
   <ConfirmDialog
     bind:open={deleteOpen}
     title={m.catalog_delete_named_q({ name: item.name })}
-    description={m.catalog_delete_item_confirm()}
+    description={m.catalog_delete_item_confirm({ vertical })}
     confirmLabel={m.catalog_delete_item()}
     busyLabel={m.catalog_deleting()}
     tone="destructive"

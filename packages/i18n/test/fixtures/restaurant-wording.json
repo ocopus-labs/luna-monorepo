@@ -1,0 +1,242 @@
+{
+  "catalog_availability_desc": {
+    "en": "Sold-out items stay on the menu but can't be ordered.",
+    "hi": "खत्म हुए आइटम मेन्यू पर रहते हैं, पर ऑर्डर नहीं हो सकते।",
+    "mr": "संपलेले आयटम मेनूवर राहतात, पण ऑर्डर करता येत नाहीत."
+  },
+  "catalog_cat_sheet_desc": {
+    "en": "Categories group items on the menu and become the tabs on your POS.",
+    "hi": "कैटेगरी मेन्यू पर आइटम को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।",
+    "mr": "कॅटेगरी मेनूवरील आयटमचे गट करतात आणि तुमच्या POS वर टॅब बनतात."
+  },
+  "catalog_cat_show": {
+    "en": "Show on the POS and menu",
+    "hi": "POS और मेन्यू पर दिखाएँ",
+    "mr": "POS आणि मेनूवर दाखवा"
+  },
+  "catalog_cats_first_body": {
+    "en": "Start with how your menu card is split: Starters, Mains, Breads, Drinks. You can reorder them any time.",
+    "hi": "जैसे आपका मेन्यू कार्ड बँटा है वैसे शुरू करें: Starters, Mains, Breads, Drinks। आप इनका क्रम कभी भी बदल सकते हैं।",
+    "mr": "तुमचे मेनू कार्ड जसे विभागले आहे तसे सुरू करा: Starters, Mains, Breads, Drinks. तुम्ही त्यांचा क्रम कधीही बदलू शकता."
+  },
+  "catalog_cats_lead": {
+    "en": "This order is the order of the tabs on your POS and the sections of your online menu.",
+    "hi": "यही क्रम आपके POS के टैब और आपके ऑनलाइन मेन्यू के सेक्शन का है।",
+    "mr": "हाच क्रम तुमच्या POS वरील टॅब आणि ऑनलाइन मेनूतील विभागांचा आहे."
+  },
+  "catalog_cats_none_body": {
+    "en": "A manager or owner sets up the menu's categories.",
+    "hi": "मेन्यू की कैटेगरी मैनेजर या मालिक बनाते हैं।",
+    "mr": "मेनूच्या कॅटेगरी मॅनेजर किंवा मालक तयार करतात."
+  },
+  "catalog_delete_item_confirm": {
+    "en": "It goes from the menu, the POS tabs, combos and favourites. Orders already taken keep it.",
+    "hi": "यह मेन्यू, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगा। पहले लिए गए ऑर्डर में यह रहेगा।",
+    "mr": "हे मेनू, POS टॅब, कॉम्बो आणि फेव्हरेटमधून जाईल. आधी घेतलेल्या ऑर्डरमध्ये ते राहील."
+  },
+  "catalog_delete_item_desc": {
+    "en": "Removes it from the menu, the POS and your online store. Past orders keep it.",
+    "hi": "इसे मेन्यू, POS और आपके ऑनलाइन स्टोर से हटाता है। पुराने ऑर्डर में यह रहता है।",
+    "mr": "हे मेनू, POS आणि तुमच्या ऑनलाइन स्टोअरमधून काढते. जुन्या ऑर्डरमध्ये ते राहते."
+  },
+  "catalog_gate_off_can": {
+    "en": "Turn on {label} in Settings to build your menu and sell from it.",
+    "hi": "अपना मेन्यू बनाने और उससे बेचने के लिए सेटिंग्स में {label} चालू करें।",
+    "mr": "तुमचा मेनू तयार करून त्यातून विक्री करण्यासाठी सेटिंग्जमध्ये {label} चालू करा."
+  },
+  "catalog_gate_role_body": {
+    "en": "Your role in {business} doesn't include the menu. Ask an owner if you need it.",
+    "hi": "{business} में आपकी भूमिका में मेन्यू शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
+    "mr": "{business} मधील तुमच्या भूमिकेत मेनू समाविष्ट नाही. गरज असल्यास मालकांना विचारा."
+  },
+  "catalog_head": {
+    "en": "{page} · Menu · {business}",
+    "hi": "{page} · मेन्यू · {business}",
+    "mr": "{page} · मेनू · {business}"
+  },
+  "catalog_item_basics_desc": {
+    "en": "What guests and staff see on the POS, the bill and your online menu.",
+    "hi": "ग्राहक और स्टाफ POS, बिल और आपके ऑनलाइन मेन्यू पर क्या देखते हैं।",
+    "mr": "ग्राहक आणि स्टाफ POS, बिल आणि तुमच्या ऑनलाइन मेनूवर काय पाहतात."
+  },
+  "catalog_item_photo_desc": {
+    "en": "Shown on your online menu and the POS tile. Square photos look best.",
+    "hi": "आपके ऑनलाइन मेन्यू और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।",
+    "mr": "तुमच्या ऑनलाइन मेनू आणि POS टाइलवर दिसतो. चौकोनी फोटो सर्वात छान दिसतात."
+  },
+  "catalog_menu_items": {
+    "en": "Menu items",
+    "hi": "मेन्यू आइटम",
+    "mr": "मेनू आयटम"
+  },
+  "catalog_menu_off": {
+    "en": "Menu is turned off",
+    "hi": "मेन्यू बंद है",
+    "mr": "मेनू बंद आहे"
+  },
+  "catalog_mods_none_body": {
+    "en": "Make one for a choice many dishes share, like “Choose your bread”. Then link it on each item.",
+    "hi": "कई डिश में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “अपनी रोटी चुनें”। फिर हर आइटम पर इसे जोड़ें।",
+    "mr": "अनेक डिशमध्ये सारख्या पर्यायासाठी एक तयार करा, जसे “तुमची पोळी निवडा”. मग प्रत्येक आयटमवर तो जोडा."
+  },
+  "catalog_new_forbidden_body": {
+    "en": "Your role can view the menu. Ask a manager to add this item.",
+    "hi": "आपकी भूमिका मेन्यू देख सकती है। यह आइटम जोड़ने के लिए मैनेजर से कहें।",
+    "mr": "तुमच्या भूमिकेला मेनू पाहता येतो. हा आयटम जोडण्यासाठी मॅनेजरला सांगा."
+  },
+  "catalog_no_items_body": {
+    "en": "A manager or owner adds items to the menu.",
+    "hi": "मेन्यू में आइटम मैनेजर या मालिक जोड़ते हैं।",
+    "mr": "मेनूमध्ये आयटम मॅनेजर किंवा मालक जोडतात."
+  },
+  "catalog_no_menu_body": {
+    "en": "Nothing has been added yet. A manager or owner builds the menu.",
+    "hi": "अभी कुछ नहीं जोड़ा गया। मेन्यू मैनेजर या मालिक बनाते हैं।",
+    "mr": "अजून काहीही जोडलेले नाही. मेनू मॅनेजर किंवा मालक तयार करतात."
+  },
+  "catalog_no_menu_title": {
+    "en": "No menu yet",
+    "hi": "अभी कोई मेन्यू नहीं",
+    "mr": "अजून मेनू नाही"
+  },
+  "catalog_ro_grace": {
+    "en": "The menu is read-only while this business is over its plan. Billing has the details.",
+    "hi": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, मेन्यू सिर्फ़ देखने के लिए है। जानकारी बिलिंग में है।",
+    "mr": "हा बिझनेस प्लॅनच्या मर्यादेपलीकडे असेपर्यंत मेनू फक्त पाहण्यासाठी आहे. तपशील बिलिंगमध्ये आहेत."
+  },
+  "catalog_ro_view": {
+    "en": "You can view the menu. A manager or owner can change it.",
+    "hi": "आप मेन्यू देख सकते हैं। मैनेजर या मालिक इसे बदल सकते हैं।",
+    "mr": "तुम्ही मेनू पाहू शकता. मॅनेजर किंवा मालक तो बदलू शकतात."
+  },
+  "catalog_search_menu": {
+    "en": "Search your menu",
+    "hi": "अपना मेन्यू खोजें",
+    "mr": "तुमचा मेनू शोधा"
+  },
+  "catalog_sections_label": {
+    "en": "Menu sections",
+    "hi": "मेन्यू सेक्शन",
+    "mr": "मेनू विभाग"
+  },
+  "pos_back_to_menu": {
+    "en": "Back to the menu",
+    "hi": "मेन्यू पर वापस",
+    "mr": "मेनूवर परत"
+  },
+  "pos_line_item_not_found": {
+    "en": "This item is no longer on the menu.",
+    "hi": "यह आइटम अब मेन्यू में नहीं है।",
+    "mr": "हा आयटम आता मेनूमध्ये नाही."
+  },
+  "pos_line_option_unknown": {
+    "en": "An option on this line is no longer on the menu. Choose again.",
+    "hi": "इस लाइन का एक विकल्प अब मेन्यू में नहीं है। फिर से चुनें।",
+    "mr": "या ओळीतील एक पर्याय आता मेनूमध्ये नाही. पुन्हा निवडा."
+  },
+  "pos_line_price_changed": {
+    "en": "The price changed on the menu. The bill now shows the new price.",
+    "hi": "मेन्यू में दाम बदल गया। बिल में अब नया दाम है।",
+    "mr": "मेनूमध्ये किंमत बदलली. बिलात आता नवीन किंमत आहे."
+  },
+  "pos_menu_changed": {
+    "en": "The menu changed",
+    "hi": "मेन्यू बदल गया",
+    "mr": "मेनू बदलला"
+  },
+  "pos_menu_empty_editor": {
+    "en": "Add items to the menu and they show up here, in the POS sections you set.",
+    "hi": "मेन्यू में आइटम जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगे।",
+    "mr": "मेनूमध्ये आयटम जोडा, ते इथे तुम्ही ठरवलेल्या POS विभागांत दिसतील."
+  },
+  "pos_menu_empty_staff": {
+    "en": "A manager adds items to the menu; they show up here.",
+    "hi": "मैनेजर मेन्यू में आइटम जोड़ते हैं; वे यहाँ दिखते हैं।",
+    "mr": "मॅनेजर मेनूमध्ये आयटम जोडतात; ते इथे दिसतात."
+  },
+  "pos_menu_empty_title": {
+    "en": "No items in this menu",
+    "hi": "इस मेन्यू में कोई आइटम नहीं",
+    "mr": "या मेनूमध्ये एकही आयटम नाही"
+  },
+  "pos_menu_load_failed": {
+    "en": "Couldn't load the menu",
+    "hi": "मेन्यू लोड नहीं हो सका",
+    "mr": "मेनू लोड झाला नाही"
+  },
+  "pos_menu_loading_sr": {
+    "en": "Loading the menu…",
+    "hi": "मेन्यू लोड हो रहा है…",
+    "mr": "मेनू लोड होत आहे…"
+  },
+  "pos_menu_not_saved_title": {
+    "en": "This device hasn't saved the menu yet",
+    "hi": "इस डिवाइस ने अभी मेन्यू सेव नहीं किया है",
+    "mr": "या डिव्हाइसने अजून मेनू सेव्ह केलेला नाही"
+  },
+  "pos_menu_sections": {
+    "en": "Menu sections",
+    "hi": "मेन्यू सेक्शन",
+    "mr": "मेनू विभाग"
+  },
+  "pos_menu_still_loading": {
+    "en": "The menu is still loading",
+    "hi": "मेन्यू अभी लोड हो रहा है",
+    "mr": "मेनू अजून लोड होत आहे"
+  },
+  "pos_menu_still_loading_full": {
+    "en": "The menu is still loading.",
+    "hi": "मेन्यू अभी लोड हो रहा है।",
+    "mr": "मेनू अजून लोड होत आहे."
+  },
+  "pos_notice_removed_gone": {
+    "en": "{item} came off: it's no longer on the menu.",
+    "hi": "{item} हटा: अब मेन्यू में नहीं है।",
+    "mr": "{item} काढले: आता मेनूमध्ये नाही."
+  },
+  "pos_price_changed_notice": {
+    "en": "A price changed on the menu. The order shows the new price.",
+    "hi": "मेन्यू में एक दाम बदला है। ऑर्डर में नया दाम दिख रहा है।",
+    "mr": "मेनूमध्ये एक किंमत बदलली आहे. ऑर्डरमध्ये नवीन किंमत दिसत आहे."
+  },
+  "pos_search_label": {
+    "en": "Search the menu",
+    "hi": "मेन्यू में खोजें",
+    "mr": "मेनूमध्ये शोधा"
+  },
+  "pos_shortcut_f2": {
+    "en": "Search the menu; Enter adds the first match",
+    "hi": "मेन्यू खोजें; Enter पहला नतीजा जोड़ता है",
+    "mr": "मेनू शोधा; Enter पहिला निकाल जोडतो"
+  },
+  "orders_open_empty_body": {
+    "en": "Orders sent to the kitchen show here until they're completed. Take one on the POS.",
+    "hi": "किचन में भेजे गए ऑर्डर पूरे होने तक यहाँ दिखते हैं। POS पर ऑर्डर लें।",
+    "mr": "किचनला पाठवलेल्या ऑर्डर पूर्ण होईपर्यंत इथे दिसतात. POS वर ऑर्डर घ्या."
+  },
+  "orders_search_placeholder": {
+    "en": "Search number, table or item",
+    "hi": "नंबर, टेबल या आइटम खोजें",
+    "mr": "नंबर, टेबल किंवा आयटम शोधा"
+  },
+  "nav_group_catalog": {
+    "en": "Menu & stock",
+    "hi": "मेन्यू और स्टॉक",
+    "mr": "मेनू आणि स्टॉक"
+  },
+  "dash_open_menu": {
+    "en": "Open the menu",
+    "hi": "मेन्यू खोलें",
+    "mr": "मेनू उघडा"
+  },
+  "catalog_menu": {
+    "en": "Menu",
+    "hi": "मेन्यू",
+    "mr": "मेनू"
+  },
+  "nav_menu": {
+    "en": "Menu",
+    "hi": "मेन्यू",
+    "mr": "मेनू"
+  }
+}

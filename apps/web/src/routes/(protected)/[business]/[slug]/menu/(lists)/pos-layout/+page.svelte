@@ -26,6 +26,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The POS tabs (PRD 08 CAT-FR-36): which categories and quick groups the
@@ -34,6 +35,7 @@
    * visible category in category order, and this page says so.
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
@@ -123,7 +125,11 @@
 
 <svelte:head
   ><title
-    >{m.catalog_head({ page: m.catalog_tab_pos_layout(), business: catalog.businessName })}</title
+    >{m.catalog_head({
+      vertical,
+      page: m.catalog_tab_pos_layout(),
+      business: catalog.businessName,
+    })}</title
   ></svelte:head
 >
 

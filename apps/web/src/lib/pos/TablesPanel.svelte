@@ -3,6 +3,7 @@
   import { Button, ErrorState, Icon, IconButton, Skeleton, TableTile, cn } from '@ocopus/ui';
   import { money } from './money';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Tables, in the menu's place (pos-redesign-brief §10). Every table shows:
@@ -52,6 +53,7 @@
     onRound,
     onClose,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   const sections = $derived([...new Set((tables ?? []).map((t) => t.section ?? ''))]);
   let section = $state<string | null>(null);
@@ -102,7 +104,7 @@
             {m.pos_tables_free_of({ free, total: tables.length })}</span
           >{/if}
       </h2>
-      <IconButton label={m.pos_back_to_menu()} icon="close" onclick={onClose} />
+      <IconButton label={m.pos_back_to_menu({ vertical })} icon="close" onclick={onClose} />
     </div>
     {#if sections.length > 1}
       <div

@@ -10,6 +10,7 @@
   import { navIcon } from '$lib/nav/icons';
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
   import { navItemLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { onMount, untrack } from 'svelte';
   import { idle } from '$lib/perf/idle';
@@ -141,7 +142,7 @@
   const bottomItems = $derived(
     nav.bottom.map((item) => ({
       href: item.href,
-      label: navItemLabel(item),
+      label: navItemLabel(item, businessVertical()),
       icon: navIcon(item.icon),
       active: item.href === currentHref,
     })),

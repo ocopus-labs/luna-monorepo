@@ -1,5 +1,5 @@
 import { m } from '@ocopus/i18n/messages';
-import { aggregatorOrderLabel } from '@ocopus/domain/browser';
+import { aggregatorOrderLabel, type Vertical } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
@@ -441,20 +441,28 @@ export function isPriceChange(e: LineError): boolean {
   return e.reason === 'item_price_changed' || e.reason === 'option_price_changed';
 }
 
-/** What to tell the cashier on the line, in words (no reason codes on screen). */
-export function lineErrorMessage(e: LineError, groupName?: string | null): string {
+/**
+ * What to tell the cashier on the line, in words (no reason codes on screen).
+ * `vertical` (`@ocopus/domain` `verticalOf`) picks "menu" / "catalog" /
+ * "offered"; restaurant words when omitted.
+ */
+export function lineErrorMessage(
+  e: LineError,
+  groupName?: string | null,
+  vertical: Vertical = 'restaurant',
+): string {
   switch (e.reason) {
     case 'item_not_found':
-      return m.pos_line_item_not_found();
+      return m.pos_line_item_not_found({ vertical });
     case 'item_unavailable':
       return m.pos_line_item_unavailable();
     case 'combo_component_unavailable':
       return m.pos_line_combo_unavailable();
     case 'item_price_changed':
     case 'option_price_changed':
-      return m.pos_line_price_changed();
+      return m.pos_line_price_changed({ vertical });
     case 'option_unknown':
-      return m.pos_line_option_unknown();
+      return m.pos_line_option_unknown({ vertical });
     case 'option_unavailable':
       return m.pos_line_option_unavailable();
     case 'option_duplicate':

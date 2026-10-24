@@ -1607,7 +1607,22 @@
   "catalog_all_saved": "सभी बदलाव सेव हो गए",
   "catalog_any_availability": "कोई भी उपलब्धता",
   "catalog_availability": "उपलब्धता",
-  "catalog_availability_desc": "खत्म हुए आइटम मेन्यू पर रहते हैं, पर ऑर्डर नहीं हो सकते।",
+  "catalog_availability_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "खत्म हुए आइटम मेन्यू पर रहते हैं, पर ऑर्डर नहीं हो सकते।",
+        "vertical=services": "बंद सर्विस आपकी सूची में रहती हैं, पर बुक या बेची नहीं जा सकतीं।",
+        "vertical=retail": "खत्म हुए प्रोडक्ट कैटलॉग में रहते हैं, पर बेचे नहीं जा सकते।",
+        "vertical=*": "खत्म हुए आइटम कैटलॉग में रहते हैं, पर बेचे नहीं जा सकते।"
+      }
+    }
+  ],
   "catalog_available": "उपलब्ध",
   "catalog_available_to_order": "ऑर्डर के लिए उपलब्ध",
   "catalog_back_to_items": "आइटम पर वापस",
@@ -1712,8 +1727,38 @@
   "catalog_cat_no_station": "कोई स्टेशन नहीं",
   "catalog_cat_no_station_hint": "सभी स्टेशनों वाली किचन स्क्रीन",
   "catalog_cat_ready_hint": "किचन में नहीं जाता (जैसे बोतल का पानी, पैक स्नैक्स)। ऑर्डर होते ही आइटम तैयार होते हैं। कोई आइटम इसे बदल सकता है।",
-  "catalog_cat_sheet_desc": "कैटेगरी मेन्यू पर आइटम को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।",
-  "catalog_cat_show": "POS और मेन्यू पर दिखाएँ",
+  "catalog_cat_sheet_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कैटेगरी मेन्यू पर आइटम को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।",
+        "vertical=services": "कैटेगरी आपकी सर्विस को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।",
+        "vertical=retail": "कैटेगरी आपके प्रोडक्ट को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।",
+        "vertical=*": "कैटेगरी कैटलॉग के आइटम को ग्रुप करती हैं और आपके POS पर टैब बनती हैं।"
+      }
+    }
+  ],
+  "catalog_cat_show": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "POS और मेन्यू पर दिखाएँ",
+        "vertical=services": "POS और सर्विस सूची में दिखाएँ",
+        "vertical=retail": "POS और कैटलॉग में दिखाएँ",
+        "vertical=*": "POS और कैटलॉग में दिखाएँ"
+      }
+    }
+  ],
   "catalog_cat_show_hint": "इसके सभी आइटम अभी छिपाने के लिए बंद करें।",
   "catalog_cat_station": "किचन स्टेशन",
   "catalog_cat_station_failed_toast": "{name} सेव हुआ, पर उसका स्टेशन नहीं बदला",
@@ -1739,12 +1784,57 @@
       }
     }
   ],
-  "catalog_cats_first_body": "जैसे आपका मेन्यू कार्ड बँटा है वैसे शुरू करें: Starters, Mains, Breads, Drinks। आप इनका क्रम कभी भी बदल सकते हैं।",
+  "catalog_cats_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "जैसे आपका मेन्यू कार्ड बँटा है वैसे शुरू करें: Starters, Mains, Breads, Drinks। आप इनका क्रम कभी भी बदल सकते हैं।",
+        "vertical=services": "जैसे आप अपनी सर्विस बाँटते हैं वैसे शुरू करें: Hair, Skin, Nails, Packages। आप इनका क्रम कभी भी बदल सकते हैं।",
+        "vertical=retail": "जैसे आपकी दुकान सजी है वैसे शुरू करें: Men, Women, Kids, Accessories। आप इनका क्रम कभी भी बदल सकते हैं।",
+        "vertical=*": "उन ग्रुप से शुरू करें जिन्हें आपके ग्राहक ढूँढते हैं। आप इनका क्रम कभी भी बदल सकते हैं।"
+      }
+    }
+  ],
   "catalog_cats_first_title": "अपनी पहली कैटेगरी जोड़ें",
-  "catalog_cats_lead": "यही क्रम आपके POS के टैब और आपके ऑनलाइन मेन्यू के सेक्शन का है।",
+  "catalog_cats_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "यही क्रम आपके POS के टैब और आपके ऑनलाइन मेन्यू के सेक्शन का है।",
+        "vertical=services": "यही क्रम आपके POS के टैब और आपकी ऑनलाइन सर्विस सूची के सेक्शन का है।",
+        "vertical=retail": "यही क्रम आपके POS के टैब और आपके ऑनलाइन स्टोर के सेक्शन का है।",
+        "vertical=*": "यही क्रम आपके POS के टैब और आपके ऑनलाइन कैटलॉग के सेक्शन का है।"
+      }
+    }
+  ],
   "catalog_cats_list_label": "POS क्रम में कैटेगरी",
   "catalog_cats_load_failed_inline": "कैटेगरी लोड नहीं हुईं, इसलिए कैटेगरी फ़िल्टर बंद है।",
-  "catalog_cats_none_body": "मेन्यू की कैटेगरी मैनेजर या मालिक बनाते हैं।",
+  "catalog_cats_none_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू की कैटेगरी मैनेजर या मालिक बनाते हैं।",
+        "vertical=services": "सर्विस की कैटेगरी मैनेजर या मालिक बनाते हैं।",
+        "vertical=retail": "प्रोडक्ट की कैटेगरी मैनेजर या मालिक बनाते हैं।",
+        "vertical=*": "कैटलॉग की कैटेगरी मैनेजर या मालिक बनाते हैं।"
+      }
+    }
+  ],
   "catalog_cats_none_title": "अभी कोई कैटेगरी नहीं",
   "catalog_cats_order_failed": "क्रम सेव नहीं हो सका",
   "catalog_cats_order_saved": "क्रम सेव हो गया। POS के टैब इसी क्रम में होंगे।",
@@ -1769,8 +1859,38 @@
   "catalog_delete_group_desc": "इससे जुड़े आइटम यह सवाल पूछना बंद कर देंगे। पहले लिए गए ऑर्डर में उनके विकल्प रहेंगे।",
   "catalog_delete_group_q": "ग्रुप डिलीट करें?",
   "catalog_delete_item": "आइटम डिलीट करें",
-  "catalog_delete_item_confirm": "यह मेन्यू, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगा। पहले लिए गए ऑर्डर में यह रहेगा।",
-  "catalog_delete_item_desc": "इसे मेन्यू, POS और आपके ऑनलाइन स्टोर से हटाता है। पुराने ऑर्डर में यह रहता है।",
+  "catalog_delete_item_confirm": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "यह मेन्यू, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगा। पहले लिए गए ऑर्डर में यह रहेगा।",
+        "vertical=services": "यह आपकी सर्विस, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगी। पहले हुई बिक्री में यह रहेगी।",
+        "vertical=retail": "यह कैटलॉग, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगा। पहले हुई बिक्री में यह रहेगा।",
+        "vertical=*": "यह कैटलॉग, POS टैब, कॉम्बो और फ़ेवरेट से हट जाएगा। पहले लिए गए ऑर्डर में यह रहेगा।"
+      }
+    }
+  ],
+  "catalog_delete_item_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इसे मेन्यू, POS और आपके ऑनलाइन स्टोर से हटाता है। पुराने ऑर्डर में यह रहता है।",
+        "vertical=services": "इसे आपकी सर्विस, POS और ऑनलाइन पेज से हटाता है। पुरानी बिक्री में यह रहती है।",
+        "vertical=retail": "इसे कैटलॉग, POS और आपके ऑनलाइन स्टोर से हटाता है। पुरानी बिक्री में यह रहता है।",
+        "vertical=*": "इसे कैटलॉग, POS और आपके ऑनलाइन स्टोर से हटाता है। पुराने ऑर्डर में यह रहता है।"
+      }
+    }
+  ],
   "catalog_delete_named_ellipsis": "{name} डिलीट करें…",
   "catalog_delete_named_q": "{name} डिलीट करें?",
   "catalog_deleted": "डिलीट किया गया",
@@ -1800,12 +1920,44 @@
   "catalog_food_unmarked_desc": "ड्रिंक्स, पैक सामान",
   "catalog_food_veg": "वेज",
   "catalog_food_veg_desc": "हरा बिंदु",
-  "catalog_gate_off_can": "अपना मेन्यू बनाने और उससे बेचने के लिए सेटिंग्स में {label} चालू करें।",
+  "catalog_gate_off_can": [
+    {
+      "declarations": [
+        "input vertical",
+        "input label"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अपना मेन्यू बनाने और उससे बेचने के लिए सेटिंग्स में {label} चालू करें।",
+        "vertical=services": "अपनी सर्विस जोड़ने और बेचने के लिए सेटिंग्स में {label} चालू करें।",
+        "vertical=retail": "अपने प्रोडक्ट जोड़ने और बेचने के लिए सेटिंग्स में {label} चालू करें।",
+        "vertical=*": "अपना कैटलॉग बनाने और उससे बेचने के लिए सेटिंग्स में {label} चालू करें।"
+      }
+    }
+  ],
   "catalog_gate_off_owner": "मालिक सेटिंग्स में {label} चालू कर सकते हैं।",
   "catalog_gate_off_title": "{label} बंद है",
   "catalog_gate_plan_body": "आपके प्लान में {label} शामिल नहीं है।",
   "catalog_gate_plan_title": "आपके प्लान में नहीं",
-  "catalog_gate_role_body": "{business} में आपकी भूमिका में मेन्यू शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
+  "catalog_gate_role_body": [
+    {
+      "declarations": [
+        "input vertical",
+        "input business"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{business} में आपकी भूमिका में मेन्यू शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
+        "vertical=services": "{business} में आपकी भूमिका में सर्विस सूची शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
+        "vertical=retail": "{business} में आपकी भूमिका में कैटलॉग शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
+        "vertical=*": "{business} में आपकी भूमिका में कैटलॉग शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।"
+      }
+    }
+  ],
   "catalog_gate_role_title": "आप {label} नहीं खोल सकते",
   "catalog_gluten_free": "ग्लूटेन-फ्री",
   "catalog_group_rule_options": [
@@ -1853,7 +2005,24 @@
   "catalog_gst_rate": "GST रेट (%)",
   "catalog_gst_rate_hint": "बिज़नेस का रेट इस्तेमाल करने के लिए खाली छोड़ें।",
   "catalog_has_recipe": "रेसिपी है",
-  "catalog_head": "{page} · मेन्यू · {business}",
+  "catalog_head": [
+    {
+      "declarations": [
+        "input vertical",
+        "input business",
+        "input page"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{page} · मेन्यू · {business}",
+        "vertical=services": "{page} · सर्विस · {business}",
+        "vertical=retail": "{page} · प्रोडक्ट · {business}",
+        "vertical=*": "{page} · कैटलॉग · {business}"
+      }
+    }
+  ],
   "catalog_hidden": "छिपी",
   "catalog_hidden_from_pos": "POS पर छिपा है",
   "catalog_hsn_code": "HSN/SAC कोड",
@@ -1866,7 +2035,22 @@
   "catalog_item_available_aria": "{name} उपलब्ध",
   "catalog_item_barcode_used": "{name} में पहले से इस्तेमाल हो रहा है।",
   "catalog_item_basics": "बुनियादी जानकारी",
-  "catalog_item_basics_desc": "ग्राहक और स्टाफ POS, बिल और आपके ऑनलाइन मेन्यू पर क्या देखते हैं।",
+  "catalog_item_basics_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक और स्टाफ POS, बिल और आपके ऑनलाइन मेन्यू पर क्या देखते हैं।",
+        "vertical=services": "क्लाइंट और स्टाफ POS, बिल और आपके ऑनलाइन पेज पर क्या देखते हैं।",
+        "vertical=retail": "ग्राहक और स्टाफ POS, बिल और आपके ऑनलाइन स्टोर पर क्या देखते हैं।",
+        "vertical=*": "ग्राहक और स्टाफ POS, बिल और आपके ऑनलाइन कैटलॉग पर क्या देखते हैं।"
+      }
+    }
+  ],
   "catalog_item_count": [
     {
       "declarations": [
@@ -1901,7 +2085,22 @@
   "catalog_item_kitchen_stock_desc": "तैयारी का समय किचन का टाइमर तय करता है। बारकोड से POS पैक सामान स्कैन कर सकता है।",
   "catalog_item_options": "विकल्प",
   "catalog_item_options_desc": "सिर्फ़ इस आइटम के विकल्प। इनकी कीमत आइटम की कीमत में जुड़ती है।",
-  "catalog_item_photo_desc": "आपके ऑनलाइन मेन्यू और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।",
+  "catalog_item_photo_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपके ऑनलाइन मेन्यू और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।",
+        "vertical=services": "आपके ऑनलाइन पेज और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।",
+        "vertical=retail": "आपके ऑनलाइन स्टोर और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।",
+        "vertical=*": "आपके ऑनलाइन कैटलॉग और POS टाइल पर दिखती है। चौकोर फ़ोटो सबसे अच्छी लगती है।"
+      }
+    }
+  ],
   "catalog_item_price_hint": "टैक्स से पहले। फ्री आइटम के लिए 0 चलेगा।",
   "catalog_item_rate_business": "{rate}% GST, बिज़नेस का रेट",
   "catalog_item_rate_custom": "इस आइटम पर {rate}% GST",
@@ -1919,24 +2118,128 @@
   "catalog_linked_groups": "जुड़े मॉडिफ़ायर ग्रुप",
   "catalog_loading": "लोड हो रहा है…",
   "catalog_loading_item": "आइटम लोड हो रहा है…",
-  "catalog_menu": "मेन्यू",
-  "catalog_menu_items": "मेन्यू आइटम",
-  "catalog_menu_off": "मेन्यू बंद है",
+  "catalog_menu_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू आइटम",
+        "vertical=services": "सर्विस",
+        "vertical=retail": "प्रोडक्ट",
+        "vertical=*": "कैटलॉग आइटम"
+      }
+    }
+  ],
+  "catalog_menu_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू बंद है",
+        "vertical=services": "सर्विस बंद हैं",
+        "vertical=retail": "प्रोडक्ट बंद हैं",
+        "vertical=*": "कैटलॉग बंद है"
+      }
+    }
+  ],
   "catalog_mods_forbidden_body": "इस बिज़नेस में आपकी भूमिका में ये शामिल नहीं हैं।",
   "catalog_mods_forbidden_title": "आप मॉडिफ़ायर ग्रुप नहीं देख सकते",
   "catalog_mods_lead": "रोटियाँ या सॉस जैसा विकल्प एक बार बनाएँ, और आइटम के पेज से किसी भी आइटम से जोड़ें।",
-  "catalog_mods_none_body": "कई डिश में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “अपनी रोटी चुनें”। फिर हर आइटम पर इसे जोड़ें।",
+  "catalog_mods_none_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कई डिश में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “अपनी रोटी चुनें”। फिर हर आइटम पर इसे जोड़ें।",
+        "vertical=services": "कई सर्विस में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “बालों की लंबाई चुनें”। फिर हर सर्विस पर इसे जोड़ें।",
+        "vertical=retail": "कई प्रोडक्ट में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “साइज़ चुनें”। फिर हर प्रोडक्ट पर इसे जोड़ें।",
+        "vertical=*": "कई आइटम में एक जैसे विकल्प के लिए एक बनाएँ, जैसे “साइज़ चुनें”। फिर हर आइटम पर इसे जोड़ें।"
+      }
+    }
+  ],
   "catalog_mods_none_reader": "इन्हें मैनेजर या मालिक जोड़ते हैं।",
   "catalog_mods_none_title": "अभी कोई मॉडिफ़ायर ग्रुप नहीं",
-  "catalog_new_forbidden_body": "आपकी भूमिका मेन्यू देख सकती है। यह आइटम जोड़ने के लिए मैनेजर से कहें।",
+  "catalog_new_forbidden_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपकी भूमिका मेन्यू देख सकती है। यह आइटम जोड़ने के लिए मैनेजर से कहें।",
+        "vertical=services": "आपकी भूमिका सर्विस देख सकती है। इसे जोड़ने के लिए मैनेजर से कहें।",
+        "vertical=retail": "आपकी भूमिका कैटलॉग देख सकती है। यह प्रोडक्ट जोड़ने के लिए मैनेजर से कहें।",
+        "vertical=*": "आपकी भूमिका कैटलॉग देख सकती है। यह आइटम जोड़ने के लिए मैनेजर से कहें।"
+      }
+    }
+  ],
   "catalog_new_forbidden_title": "सिर्फ़ मैनेजर और मालिक आइटम जोड़ते हैं",
   "catalog_new_item": "नया आइटम",
   "catalog_no_groups_linked": "कोई ग्रुप जुड़ा नहीं है।",
   "catalog_no_items": "कोई आइटम नहीं",
-  "catalog_no_items_body": "मेन्यू में आइटम मैनेजर या मालिक जोड़ते हैं।",
+  "catalog_no_items_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में आइटम मैनेजर या मालिक जोड़ते हैं।",
+        "vertical=services": "सर्विस मैनेजर या मालिक जोड़ते हैं।",
+        "vertical=retail": "कैटलॉग में प्रोडक्ट मैनेजर या मालिक जोड़ते हैं।",
+        "vertical=*": "कैटलॉग में आइटम मैनेजर या मालिक जोड़ते हैं।"
+      }
+    }
+  ],
   "catalog_no_items_title": "अभी कोई आइटम नहीं",
-  "catalog_no_menu_body": "अभी कुछ नहीं जोड़ा गया। मेन्यू मैनेजर या मालिक बनाते हैं।",
-  "catalog_no_menu_title": "अभी कोई मेन्यू नहीं",
+  "catalog_no_menu_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अभी कुछ नहीं जोड़ा गया। मेन्यू मैनेजर या मालिक बनाते हैं।",
+        "vertical=services": "अभी कुछ नहीं जोड़ा गया। सर्विस मैनेजर या मालिक जोड़ते हैं।",
+        "vertical=retail": "अभी कुछ नहीं जोड़ा गया। कैटलॉग मैनेजर या मालिक बनाते हैं।",
+        "vertical=*": "अभी कुछ नहीं जोड़ा गया। कैटलॉग मैनेजर या मालिक बनाते हैं।"
+      }
+    }
+  ],
+  "catalog_no_menu_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अभी कोई मेन्यू नहीं",
+        "vertical=services": "अभी कोई सर्विस नहीं",
+        "vertical=retail": "अभी कोई प्रोडक्ट नहीं",
+        "vertical=*": "अभी कोई कैटलॉग नहीं"
+      }
+    }
+  ],
   "catalog_no_recipe": "रेसिपी नहीं",
   "catalog_noun_categories": "कैटेगरी",
   "catalog_noun_option_recipes": "विकल्पों की रेसिपी",
@@ -2040,9 +2343,39 @@
   "catalog_remove_to_save": "सेव करने के लिए इसे हटाएँ",
   "catalog_replace_photo": "फ़ोटो बदलें",
   "catalog_required": "ज़रूरी",
-  "catalog_ro_grace": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, मेन्यू सिर्फ़ देखने के लिए है। जानकारी बिलिंग में है।",
+  "catalog_ro_grace": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, मेन्यू सिर्फ़ देखने के लिए है। जानकारी बिलिंग में है।",
+        "vertical=services": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, सर्विस सिर्फ़ देखने के लिए हैं। जानकारी बिलिंग में है।",
+        "vertical=retail": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, कैटलॉग सिर्फ़ देखने के लिए है। जानकारी बिलिंग में है।",
+        "vertical=*": "जब तक यह बिज़नेस अपने प्लान की सीमा से ऊपर है, कैटलॉग सिर्फ़ देखने के लिए है। जानकारी बिलिंग में है।"
+      }
+    }
+  ],
   "catalog_ro_toggle": "आप आइटम को उपलब्ध या खत्म कर सकते हैं। बाकी सब मैनेजर बदल सकते हैं।",
-  "catalog_ro_view": "आप मेन्यू देख सकते हैं। मैनेजर या मालिक इसे बदल सकते हैं।",
+  "catalog_ro_view": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आप मेन्यू देख सकते हैं। मैनेजर या मालिक इसे बदल सकते हैं।",
+        "vertical=services": "आप सर्विस देख सकते हैं। मैनेजर या मालिक इन्हें बदल सकते हैं।",
+        "vertical=retail": "आप कैटलॉग देख सकते हैं। मैनेजर या मालिक इसे बदल सकते हैं।",
+        "vertical=*": "आप कैटलॉग देख सकते हैं। मैनेजर या मालिक इसे बदल सकते हैं।"
+      }
+    }
+  ],
   "catalog_rule_pick_1": "1 चुनें",
   "catalog_rule_pick_one_required": "1 चुनें, ज़रूरी",
   "catalog_rule_pick_range": "{min}–{max} चुनें",
@@ -2051,8 +2384,38 @@
   "catalog_save_changes": "बदलाव सेव करें",
   "catalog_save_order": "क्रम सेव करें",
   "catalog_search_items": "आइटम खोजें",
-  "catalog_search_menu": "अपना मेन्यू खोजें",
-  "catalog_sections_label": "मेन्यू सेक्शन",
+  "catalog_search_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अपना मेन्यू खोजें",
+        "vertical=services": "अपनी सर्विस खोजें",
+        "vertical=retail": "अपने प्रोडक्ट खोजें",
+        "vertical=*": "अपना कैटलॉग खोजें"
+      }
+    }
+  ],
+  "catalog_sections_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू सेक्शन",
+        "vertical=services": "सर्विस सेक्शन",
+        "vertical=retail": "कैटलॉग सेक्शन",
+        "vertical=*": "कैटलॉग सेक्शन"
+      }
+    }
+  ],
   "catalog_see_plans": "प्लान देखें",
   "catalog_sizes": "साइज़",
   "catalog_sizes_hint": "ग्राहक एक चुनते हैं, जैसे हाफ या फुल।",
@@ -3200,7 +3563,22 @@
   "dash_offline_title_dot": "{title}।",
   "dash_on_this_device": "{time} · इस डिवाइस पर",
   "dash_open_count": "{count} खुले",
-  "dash_open_menu": "मेन्यू खोलें",
+  "dash_open_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू खोलें",
+        "vertical=services": "सर्विस खोलें",
+        "vertical=retail": "कैटलॉग खोलें",
+        "vertical=*": "कैटलॉग खोलें"
+      }
+    }
+  ],
   "dash_open_now": "{count} अभी खुले",
   "dash_open_now_label": "अभी खुले",
   "dash_orders_count": [
@@ -6793,7 +7171,22 @@
   "nav_delivery": "डिलीवरी",
   "nav_expenses": "खर्च",
   "nav_exports": "एक्सपोर्ट",
-  "nav_group_catalog": "मेन्यू और स्टॉक",
+  "nav_group_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू और स्टॉक",
+        "vertical=services": "सर्विस और स्टॉक",
+        "vertical=retail": "प्रोडक्ट और स्टॉक",
+        "vertical=*": "कैटलॉग और स्टॉक"
+      }
+    }
+  ],
   "nav_group_customers": "ग्राहक",
   "nav_group_finance": "हिसाब-किताब",
   "nav_group_operations": "कामकाज",
@@ -6804,7 +7197,6 @@
   "nav_inventory": "स्टॉक",
   "nav_kds": "किचन डिस्प्ले",
   "nav_loyalty": "लॉयल्टी",
-  "nav_menu": "मेन्यू",
   "nav_orders": "ऑर्डर",
   "nav_payments": "पेमेंट",
   "nav_pos": "POS",
@@ -6815,6 +7207,150 @@
   "nav_tables": "टेबल",
   "nav_team": "टीम",
   "nav_waitlist": "वेटिंग लिस्ट",
+  "noun_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू",
+        "vertical=services": "सर्विस",
+        "vertical=retail": "प्रोडक्ट",
+        "vertical=*": "कैटलॉग"
+      }
+    }
+  ],
+  "noun_catalog_item": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आइटम",
+        "vertical=services": "सर्विस",
+        "vertical=retail": "प्रोडक्ट",
+        "vertical=*": "आइटम"
+      }
+    }
+  ],
+  "noun_catalog_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आइटम",
+        "vertical=services": "सर्विस",
+        "vertical=retail": "प्रोडक्ट",
+        "vertical=*": "आइटम"
+      }
+    }
+  ],
+  "noun_customer": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक",
+        "vertical=services": "क्लाइंट",
+        "vertical=retail": "ग्राहक",
+        "vertical=*": "ग्राहक"
+      }
+    }
+  ],
+  "noun_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑर्डर",
+        "vertical=services": "बिक्री",
+        "vertical=retail": "बिक्री",
+        "vertical=*": "ऑर्डर"
+      }
+    }
+  ],
+  "noun_orders": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑर्डर",
+        "vertical=services": "बिक्री",
+        "vertical=retail": "बिक्री",
+        "vertical=*": "ऑर्डर"
+      }
+    }
+  ],
+  "noun_station": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन स्टेशन",
+        "vertical=services": "स्टेशन",
+        "vertical=retail": "काउंटर",
+        "vertical=*": "स्टेशन"
+      }
+    }
+  ],
+  "noun_table": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टेबल",
+        "vertical=services": "चेयर",
+        "vertical=retail": "काउंटर",
+        "vertical=*": "टेबल"
+      }
+    }
+  ],
+  "noun_ticket": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "KOT",
+        "vertical=services": "टिकट",
+        "vertical=retail": "टिकट",
+        "vertical=*": "टिकट"
+      }
+    }
+  ],
   "offline_add_items": "आइटम जोड़ें",
   "offline_age_hours": "{hours} घं {minutes} मि",
   "offline_age_minutes": "{minutes} मि",
@@ -7957,7 +8493,22 @@
   "orders_no_payments": "अभी कोई पेमेंट नहीं।",
   "orders_noun_offline_review": "ऑफ़लाइन जाँच",
   "orders_open_all": "सभी {count} खोलें",
-  "orders_open_empty_body": "किचन में भेजे गए ऑर्डर पूरे होने तक यहाँ दिखते हैं। POS पर ऑर्डर लें।",
+  "orders_open_empty_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन में भेजे गए ऑर्डर पूरे होने तक यहाँ दिखते हैं। POS पर ऑर्डर लें।",
+        "vertical=services": "खुली बिक्री पूरी होने तक यहाँ दिखती है। POS पर बिक्री करें।",
+        "vertical=retail": "खुली बिक्री पूरी होने तक यहाँ दिखती है। POS पर बिक्री करें।",
+        "vertical=*": "खुले ऑर्डर पूरे होने तक यहाँ दिखते हैं। POS पर ऑर्डर लें।"
+      }
+    }
+  ],
   "orders_open_empty_title": "कोई खुला ऑर्डर नहीं",
   "orders_open_forbidden_body": "आपके रोल में यह शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
   "orders_open_forbidden_title": "आप खुले ऑर्डर नहीं देख सकते",
@@ -8091,7 +8642,22 @@
   "orders_risk_far_from_store": "दूर से ऑर्डर किया गया",
   "orders_risk_repeat_rejected": "यहाँ पहले भी अस्वीकार हुआ है",
   "orders_risk_table_not_seated": "टेबल पर अभी कोई बैठा नहीं था",
-  "orders_search_placeholder": "नंबर, टेबल या आइटम खोजें",
+  "orders_search_placeholder": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नंबर, टेबल या आइटम खोजें",
+        "vertical=services": "नंबर, क्लाइंट या सर्विस खोजें",
+        "vertical=retail": "नंबर या प्रोडक्ट खोजें",
+        "vertical=*": "नंबर या आइटम खोजें"
+      }
+    }
+  ],
   "orders_self_arrived_body": "बैंक या UPI ऐप में दिखने के बाद ही कन्फ़र्म करें। इससे यह पेड हो जाएगा।",
   "orders_self_arrived_title": "क्या {amount} आ गया?",
   "orders_self_bill_updated": "बिल अपडेट हो गया।",
@@ -8331,7 +8897,22 @@
   "pos_ask_manager": "मैनेजर से पूछें",
   "pos_availability_failed": "उपलब्धता नहीं बदल सकी",
   "pos_available_again": "{item} फिर से उपलब्ध है",
-  "pos_back_to_menu": "मेन्यू पर वापस",
+  "pos_back_to_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू पर वापस",
+        "vertical=services": "सर्विस पर वापस",
+        "vertical=retail": "प्रोडक्ट पर वापस",
+        "vertical=*": "कैटलॉग पर वापस"
+      }
+    }
+  ],
   "pos_bill_printed": "बिल प्रिंट हुआ",
   "pos_bill_printed_body": "\"टैक्स इनवॉइस नहीं\" लिखा है।",
   "pos_booking_choice_body": "{name} ने इसे {time} के लिए बुक किया है, {guests} लोग। अभी वही बुकिंग बैठाएँ, या वॉक-इन बैठाएँ और बुकिंग इंतज़ार में रखें?",
@@ -8536,27 +9117,162 @@
   "pos_line_group_max_from": "{group} में से बहुत ज़्यादा चुने गए। फिर से चुनें।",
   "pos_line_group_min": "और चुनें।",
   "pos_line_group_min_from": "{group} में से और चुनें।",
-  "pos_line_item_not_found": "यह आइटम अब मेन्यू में नहीं है।",
+  "pos_line_item_not_found": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "यह आइटम अब मेन्यू में नहीं है।",
+        "vertical=services": "यह सर्विस अब नहीं दी जाती।",
+        "vertical=retail": "यह प्रोडक्ट अब कैटलॉग में नहीं है।",
+        "vertical=*": "यह आइटम अब कैटलॉग में नहीं है।"
+      }
+    }
+  ],
   "pos_line_item_unavailable": "यह आइटम अभी-अभी खत्म हो गया।",
   "pos_line_option_duplicate": "एक विकल्प दो बार चुना गया। फिर से चुनें।",
   "pos_line_option_unavailable": "इस लाइन का एक विकल्प अभी बंद है। फिर से चुनें।",
-  "pos_line_option_unknown": "इस लाइन का एक विकल्प अब मेन्यू में नहीं है। फिर से चुनें।",
-  "pos_line_price_changed": "मेन्यू में दाम बदल गया। बिल में अब नया दाम है।",
+  "pos_line_option_unknown": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इस लाइन का एक विकल्प अब मेन्यू में नहीं है। फिर से चुनें।",
+        "vertical=services": "इस लाइन का एक विकल्प अब नहीं दिया जाता। फिर से चुनें।",
+        "vertical=retail": "इस लाइन का एक विकल्प अब कैटलॉग में नहीं है। फिर से चुनें।",
+        "vertical=*": "इस लाइन का एक विकल्प अब कैटलॉग में नहीं है। फिर से चुनें।"
+      }
+    }
+  ],
+  "pos_line_price_changed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में दाम बदल गया। बिल में अब नया दाम है।",
+        "vertical=services": "इस सर्विस का दाम बदल गया। बिल में अब नया दाम है।",
+        "vertical=retail": "कैटलॉग में दाम बदल गया। बिल में अब नया दाम है।",
+        "vertical=*": "कैटलॉग में दाम बदल गया। बिल में अब नया दाम है।"
+      }
+    }
+  ],
   "pos_loading": "लोड हो रहा है…",
   "pos_manager_pin": "मैनेजर PIN",
   "pos_marked_sold_out": "{item} खत्म मार्क किया",
   "pos_menu_add_favourite": "फ़ेवरेट में जोड़ें",
   "pos_menu_add_item": "{item} जोड़ें",
   "pos_menu_categories": "कैटेगरी",
-  "pos_menu_changed": "मेन्यू बदल गया",
+  "pos_menu_changed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू बदल गया",
+        "vertical=services": "आपकी सर्विस बदल गईं",
+        "vertical=retail": "कैटलॉग बदल गया",
+        "vertical=*": "कैटलॉग बदल गया"
+      }
+    }
+  ],
   "pos_menu_choose_options_for": "{item} के विकल्प चुनें",
   "pos_menu_choose_size": "साइज़ चुनें",
   "pos_menu_combo": "कॉम्बो",
-  "pos_menu_empty_editor": "मेन्यू में आइटम जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगे।",
-  "pos_menu_empty_staff": "मैनेजर मेन्यू में आइटम जोड़ते हैं; वे यहाँ दिखते हैं।",
-  "pos_menu_empty_title": "इस मेन्यू में कोई आइटम नहीं",
-  "pos_menu_load_failed": "मेन्यू लोड नहीं हो सका",
-  "pos_menu_loading_sr": "मेन्यू लोड हो रहा है…",
+  "pos_menu_empty_editor": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में आइटम जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगे।",
+        "vertical=services": "सर्विस जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगी।",
+        "vertical=retail": "कैटलॉग में प्रोडक्ट जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगे।",
+        "vertical=*": "कैटलॉग में आइटम जोड़ें, वे यहाँ आपके बनाए POS सेक्शन में दिखेंगे।"
+      }
+    }
+  ],
+  "pos_menu_empty_staff": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मैनेजर मेन्यू में आइटम जोड़ते हैं; वे यहाँ दिखते हैं।",
+        "vertical=services": "मैनेजर सर्विस जोड़ते हैं; वे यहाँ दिखती हैं।",
+        "vertical=retail": "मैनेजर कैटलॉग में प्रोडक्ट जोड़ते हैं; वे यहाँ दिखते हैं।",
+        "vertical=*": "मैनेजर कैटलॉग में आइटम जोड़ते हैं; वे यहाँ दिखते हैं।"
+      }
+    }
+  ],
+  "pos_menu_empty_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इस मेन्यू में कोई आइटम नहीं",
+        "vertical=services": "यहाँ कोई सर्विस नहीं",
+        "vertical=retail": "यहाँ कोई प्रोडक्ट नहीं",
+        "vertical=*": "इस कैटलॉग में कोई आइटम नहीं"
+      }
+    }
+  ],
+  "pos_menu_load_failed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू लोड नहीं हो सका",
+        "vertical=services": "सर्विस लोड नहीं हो सकीं",
+        "vertical=retail": "प्रोडक्ट लोड नहीं हो सके",
+        "vertical=*": "कैटलॉग लोड नहीं हो सका"
+      }
+    }
+  ],
+  "pos_menu_loading_sr": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू लोड हो रहा है…",
+        "vertical=services": "सर्विस लोड हो रही हैं…",
+        "vertical=retail": "प्रोडक्ट लोड हो रहे हैं…",
+        "vertical=*": "कैटलॉग लोड हो रहा है…"
+      }
+    }
+  ],
   "pos_menu_mark_available": "उपलब्ध मार्क करें",
   "pos_menu_mark_sold_out": "खत्म मार्क करें",
   "pos_menu_matches": [
@@ -8579,16 +9295,76 @@
   "pos_menu_no_favourites_body": "किसी आइटम को देर तक दबाएँ, या उसका मेन्यू खोलें, और फ़ेवरेट में जोड़ें चुनें।",
   "pos_menu_no_match": "“{query}” से कुछ नहीं मिला",
   "pos_menu_not_saved_body": "एक बार इंटरनेट से कनेक्ट करें, मेन्यू अपने आप सेव हो जाएगा। उसके बाद काउंटर बिना इंटरनेट के खुलेगा।",
-  "pos_menu_not_saved_title": "इस डिवाइस ने अभी मेन्यू सेव नहीं किया है",
+  "pos_menu_not_saved_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इस डिवाइस ने अभी मेन्यू सेव नहीं किया है",
+        "vertical=services": "इस डिवाइस ने अभी सर्विस सेव नहीं की हैं",
+        "vertical=retail": "इस डिवाइस ने अभी प्रोडक्ट सेव नहीं किए हैं",
+        "vertical=*": "इस डिवाइस ने अभी कैटलॉग सेव नहीं किया है"
+      }
+    }
+  ],
   "pos_menu_options": "विकल्प",
   "pos_menu_remove_favourite": "फ़ेवरेट से हटाएँ",
   "pos_menu_results": "नतीजे",
   "pos_menu_search_results": "खोज के नतीजे",
   "pos_menu_section_empty": "इस सेक्शन में कुछ नहीं",
   "pos_menu_section_empty_body": "इस कैटेगरी में जोड़े गए आइटम यहाँ दिखते हैं।",
-  "pos_menu_sections": "मेन्यू सेक्शन",
-  "pos_menu_still_loading": "मेन्यू अभी लोड हो रहा है",
-  "pos_menu_still_loading_full": "मेन्यू अभी लोड हो रहा है।",
+  "pos_menu_sections": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू सेक्शन",
+        "vertical=services": "सर्विस सेक्शन",
+        "vertical=retail": "कैटलॉग सेक्शन",
+        "vertical=*": "कैटलॉग सेक्शन"
+      }
+    }
+  ],
+  "pos_menu_still_loading": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू अभी लोड हो रहा है",
+        "vertical=services": "सर्विस अभी लोड हो रही हैं",
+        "vertical=retail": "प्रोडक्ट अभी लोड हो रहे हैं",
+        "vertical=*": "कैटलॉग अभी लोड हो रहा है"
+      }
+    }
+  ],
+  "pos_menu_still_loading_full": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू अभी लोड हो रहा है।",
+        "vertical=services": "सर्विस अभी लोड हो रही हैं।",
+        "vertical=retail": "प्रोडक्ट अभी लोड हो रहे हैं।",
+        "vertical=*": "कैटलॉग अभी लोड हो रहा है।"
+      }
+    }
+  ],
   "pos_mod_add_note": "किचन के लिए नोट जोड़ें",
   "pos_mod_addons": "ऐड-ऑन",
   "pos_mod_choices_for": "{item} के विकल्प",
@@ -8623,7 +9399,23 @@
   "pos_notice_checking": "पिछला ऑर्डर जाँच रहे हैं",
   "pos_notice_choose_again": "{item}: एक विकल्प बदला है, फिर से चुनें।",
   "pos_notice_price": "{item}: दाम बदला {from} → {to}।",
-  "pos_notice_removed_gone": "{item} हटा: अब मेन्यू में नहीं है।",
+  "pos_notice_removed_gone": [
+    {
+      "declarations": [
+        "input vertical",
+        "input item"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{item} हटा: अब मेन्यू में नहीं है।",
+        "vertical=services": "{item} हटा: अब नहीं दी जाती।",
+        "vertical=retail": "{item} हटा: अब कैटलॉग में नहीं है।",
+        "vertical=*": "{item} हटा: अब कैटलॉग में नहीं है।"
+      }
+    }
+  ],
   "pos_notice_removed_sold_out": "{item} हटा: खत्म हो गया है।",
   "pos_now_due": "अब {amount} बाकी है।",
   "pos_offline_build": "ऑफ़लाइन। आप ऑर्डर बना सकते हैं। भेजना और भुगतान इंटरनेट आने पर होंगे।",
@@ -8696,7 +9488,22 @@
   "pos_points_title": "पॉइंट्स रिडीम करें",
   "pos_points_to_redeem": "रिडीम करने वाले पॉइंट्स",
   "pos_points_use": "{points} इस्तेमाल करें",
-  "pos_price_changed_notice": "मेन्यू में एक दाम बदला है। ऑर्डर में नया दाम दिख रहा है।",
+  "pos_price_changed_notice": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में एक दाम बदला है। ऑर्डर में नया दाम दिख रहा है।",
+        "vertical=services": "एक सर्विस का दाम बदला है। बिल में नया दाम दिख रहा है।",
+        "vertical=retail": "कैटलॉग में एक दाम बदला है। बिक्री में नया दाम दिख रहा है।",
+        "vertical=*": "कैटलॉग में एक दाम बदला है। ऑर्डर में नया दाम दिख रहा है।"
+      }
+    }
+  ],
   "pos_print_bill": "बिल प्रिंट करें",
   "pos_print_kot_on_charge": "पार्सल का पैसा लेते समय KOT प्रिंट करें",
   "pos_priority_high": "ज़्यादा",
@@ -8738,7 +9545,22 @@
   "pos_round_open_failed": "आइटम जोड़ने के लिए वह ऑर्डर नहीं खुल सका",
   "pos_saved_unpaid": "ऑर्डर {number} बिना भुगतान सेव हुआ",
   "pos_saved_unpaid_body": "{amount} बाकी। F8 से भुगतान लें।",
-  "pos_search_label": "मेन्यू में खोजें",
+  "pos_search_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में खोजें",
+        "vertical=services": "सर्विस खोजें",
+        "vertical=retail": "प्रोडक्ट खोजें",
+        "vertical=*": "कैटलॉग में खोजें"
+      }
+    }
+  ],
   "pos_search_placeholder": "खोजें या स्कैन करें",
   "pos_search_placeholder_long": "आइटम खोजें या बारकोड स्कैन करें",
   "pos_sell_anyway": "फिर भी बेचें",
@@ -8761,7 +9583,22 @@
   "pos_shortcut_esc": "ऊपर वाला पैनल बंद करें (काउंटर नहीं छोड़ता)",
   "pos_shortcut_f1": "ये शॉर्टकट (? से भी)",
   "pos_shortcut_f10": "किचन भेजें (डाइन-इन) या पैसे लें (पार्सल)",
-  "pos_shortcut_f2": "मेन्यू खोजें; Enter पहला नतीजा जोड़ता है",
+  "pos_shortcut_f2": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू खोजें; Enter पहला नतीजा जोड़ता है",
+        "vertical=services": "सर्विस खोजें; Enter पहला नतीजा जोड़ता है",
+        "vertical=retail": "प्रोडक्ट खोजें; Enter पहला नतीजा जोड़ता है",
+        "vertical=*": "कैटलॉग खोजें; Enter पहला नतीजा जोड़ता है"
+      }
+    }
+  ],
   "pos_shortcut_f3": "अगला सेक्शन (Shift+F3: पिछला)",
   "pos_shortcut_f8": "पिछले बिना भुगतान वाले ऑर्डर का भुगतान लें",
   "pos_shortcut_lines": "ऑर्डर में: लाइनों के बीच जाएँ",

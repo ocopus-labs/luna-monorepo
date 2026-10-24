@@ -22,12 +22,14 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Add an item, empty or as a copy of another (`?from=<id>`, CAT-FR-14).
    * Only managers and owners reach a working form (CAT-FR-08).
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const businessId = $derived(catalog.businessId);
   const client = browserStaffClient();
@@ -72,7 +74,8 @@
 </script>
 
 <svelte:head
-  ><title>{m.catalog_head({ page: title, business: catalog.businessName })}</title></svelte:head
+  ><title>{m.catalog_head({ vertical, page: title, business: catalog.businessName })}</title
+  ></svelte:head
 >
 
 <EditorHeader {title} backHref="{catalog.base}/items" backLabel={m.catalog_tab_items()} />
@@ -81,7 +84,7 @@
   <StateNotice
     icon="forbidden"
     title={m.catalog_new_forbidden_title()}
-    body={m.catalog_new_forbidden_body()}
+    body={m.catalog_new_forbidden_body({ vertical })}
     href="{catalog.base}/items"
     action={m.catalog_back_to_items()}
   />

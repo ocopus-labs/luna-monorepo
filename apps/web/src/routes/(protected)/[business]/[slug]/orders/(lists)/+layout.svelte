@@ -27,6 +27,7 @@
   import type { LayoutProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The Orders workspace (orders-kds-brief §3): one header, the route tabs
@@ -39,13 +40,16 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const label = $derived(
-    navItemLabel({
-      id: 'orders',
-      label:
-        data.outcome === 'ok' && data.context
-          ? getFeatureLabel('orders', data.context.business.type)
-          : 'Orders',
-    }),
+    navItemLabel(
+      {
+        id: 'orders',
+        label:
+          data.outcome === 'ok' && data.context
+            ? getFeatureLabel('orders', data.context.business.type)
+            : 'Orders',
+      },
+      businessVertical(),
+    ),
   );
 
   const live = useOrdersLive(

@@ -28,6 +28,7 @@ const SOURCE_DIRS = [
   'apps/web/src',
   'packages/ui/src',
   'packages/client-core/src',
+  'packages/i18n/src',
 ];
 const SKIP = new Set([
   'node_modules',

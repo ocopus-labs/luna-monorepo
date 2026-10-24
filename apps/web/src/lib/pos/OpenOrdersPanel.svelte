@@ -15,6 +15,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
   import { money } from './money';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Open orders (pos-redesign-brief §11): every order not yet paid, from
@@ -54,6 +55,7 @@
     onRound,
     onClose,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   type Filter = 'all' | 'dine_in' | 'takeaway';
   let filter = $state<Filter>('all');
@@ -90,7 +92,7 @@
   <header class="flex shrink-0 flex-col gap-3 border-b px-4 py-3 sm:px-6">
     <div class="flex items-center justify-between gap-3">
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">{m.pos_open_title()}</h2>
-      <IconButton label={m.pos_back_to_menu()} icon="close" onclick={onClose} />
+      <IconButton label={m.pos_back_to_menu({ vertical })} icon="close" onclick={onClose} />
     </div>
     <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_open_show()}>
       {#each ['all', 'dine_in', 'takeaway'] as const as key (key)}

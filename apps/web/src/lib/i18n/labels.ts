@@ -1,5 +1,7 @@
 import { m } from '@ocopus/i18n/messages';
 import { getLocale } from '@ocopus/i18n/runtime';
+import { noun } from '@ocopus/i18n/nouns';
+import type { Vertical } from '@ocopus/domain/browser';
 import {
   ITEM_STATUS_META,
   ORDER_ITEM_CANCEL_REASON_LABELS,
@@ -41,7 +43,6 @@ const NAV_ITEMS: Readonly<Record<string, Message>> = {
   waitlist: m.nav_waitlist,
   delivery: m.nav_delivery,
   appointments: m.nav_appointments,
-  menu: m.nav_menu,
   inventory: m.nav_inventory,
   customers: m.nav_customers,
   loyalty: m.nav_loyalty,
@@ -62,7 +63,6 @@ const NAV_ITEMS: Readonly<Record<string, Message>> = {
 const NAV_GROUPS: Readonly<Record<string, Message>> = {
   overview: m.nav_group_overview,
   operations: m.nav_group_operations,
-  catalog: m.nav_group_catalog,
   customers: m.nav_group_customers,
   finance: m.nav_group_finance,
   team: m.nav_group_team,
@@ -99,11 +99,29 @@ function pick(english: string, translated: Message | undefined): string {
   return getLocale() === 'en' || !translated ? english : translated();
 }
 
-export function navItemLabel(item: { readonly id: string; readonly label: string }): string {
-  return pick(item.label, NAV_ITEMS[item.id]);
+/**
+ * Nav entries named by the business's vertical (I18N-1) in every language:
+ * the catalog is "Menu" for a restaurant, "Services" for a salon, "Products"
+ * for a shop. The restaurant words are the domain's own.
+ */
+const VERTICAL_ITEMS: Readonly<Record<string, (vertical: Vertical) => string>> = {
+  menu: (vertical) => noun('catalog', vertical),
+};
+
+export function navItemLabel(
+  item: { readonly id: string; readonly label: string },
+  vertical: Vertical,
+): string {
+  const byVertical = VERTICAL_ITEMS[item.id];
+  return byVertical ? byVertical(vertical) : pick(item.label, NAV_ITEMS[item.id]);
 }
 
-export function navGroupLabel(group: { readonly id: string; readonly label: string }): string {
+export function navGroupLabel(
+  group: { readonly id: string; readonly label: string },
+  vertical: Vertical,
+): string {
+  // "Menu & stock" / "Services & stock" / "Products & stock" / "Catalog & stock".
+  if (group.id === 'catalog') return m.nav_group_catalog({ vertical });
   return pick(group.label, NAV_GROUPS[group.id]);
 }
 

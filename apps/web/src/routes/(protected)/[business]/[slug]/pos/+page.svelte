@@ -2,6 +2,7 @@
   import { getFeatureLabel } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel, roleName } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { goto } from '$app/navigation';
   import { page as appPage } from '$app/state';
   import { askForAlerts } from '$lib/device/alerts';
@@ -24,7 +25,10 @@
   const pos = $derived(posPage(data));
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
   const label = $derived(
-    navItemLabel({ id: 'pos', label: business ? getFeatureLabel('pos', business.type) : 'POS' }),
+    navItemLabel(
+      { id: 'pos', label: business ? getFeatureLabel('pos', business.type) : 'POS' },
+      businessVertical(),
+    ),
   );
   const tenders = useTenders(() => ({
     businessId: pos?.businessId ?? null,

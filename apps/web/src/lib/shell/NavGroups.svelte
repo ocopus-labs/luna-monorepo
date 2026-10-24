@@ -5,6 +5,7 @@
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
   import { approvals } from '$lib/orders/approvals.svelte';
   import { navGroupLabel, navItemLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The grouped, capability-filtered nav. The sidebar and the More sheet both
@@ -30,15 +31,16 @@
     onNavigate,
     onItem,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 </script>
 
 <Sidebar.Nav {label}>
   {#each groups as group (group.id)}
-    <Sidebar.Group label={group.id === 'overview' ? undefined : navGroupLabel(group)}>
+    <Sidebar.Group label={group.id === 'overview' ? undefined : navGroupLabel(group, vertical)}>
       {#each group.items as item (item.id)}
         <Sidebar.Item
           href={item.visibility === 'locked' ? upgradeHref : item.href}
-          label={navItemLabel(item)}
+          label={navItemLabel(item, vertical)}
           icon={navIcon(item.icon)}
           active={item.href === activeHref}
           locked={item.visibility === 'locked'}

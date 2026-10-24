@@ -35,6 +35,8 @@
   import { cloudImage } from '$lib/media/image';
   import ExpandingTile from './ExpandingTile.svelte';
   import { money } from './money';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { noun } from '@ocopus/i18n/nouns';
 
   /**
    * The menu side of the till: category chips with counts, then the items
@@ -91,6 +93,7 @@
     gridRef = $bindable(null),
     stockOf = () => null,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   const tabs = $derived(posTabs(menu, favorites));
   const current = $derived(tabs.find((t) => t.key === tab) ?? tabs[0]!);
@@ -266,7 +269,7 @@
       </div>
       <div
         role="tablist"
-        aria-label={m.pos_menu_sections()}
+        aria-label={m.pos_menu_sections({ vertical })}
         tabindex="-1"
         class="pos-fade-edges -mx-6 flex min-w-0 [scrollbar-width:none] gap-3 overflow-x-auto px-6 py-1"
         onkeydown={tabKeys}
@@ -291,7 +294,7 @@
     </section>
     <div class="flex items-baseline justify-between gap-3">
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
-        {current.key === 'all' ? m.pos_rail_menu() : current.label}
+        {current.key === 'all' ? noun('catalog', vertical) : current.label}
       </h2>
       <span class="text-sm text-muted-foreground tabular-nums">
         {m.pos_items_count({ count: items.length })}

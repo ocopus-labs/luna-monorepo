@@ -1,5 +1,5 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import type { CapabilityReason } from '@ocopus/domain/browser';
+import type { CapabilityReason, Vertical } from '@ocopus/domain/browser';
 import type { InventoryAccess } from '$lib/inventory/access';
 import { m } from '@ocopus/i18n/messages';
 import { tenantBase } from '$lib/tenant/paths';
@@ -73,10 +73,10 @@ export function catalogPage(data: {
 }
 
 /** One sentence for a reader who can't change the menu (the read-only state). */
-export function readOnlyReason(access: CatalogAccess): string | null {
+export function readOnlyReason(access: CatalogAccess, vertical: Vertical): string | null {
   if (access.editItems) return null;
   if (access.writeReason === 'grace_readonly') {
-    return m.catalog_ro_grace();
+    return m.catalog_ro_grace({ vertical });
   }
-  return access.toggleAvailability ? m.catalog_ro_toggle() : m.catalog_ro_view();
+  return access.toggleAvailability ? m.catalog_ro_toggle() : m.catalog_ro_view({ vertical });
 }

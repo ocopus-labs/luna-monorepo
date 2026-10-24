@@ -29,6 +29,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The modifier-group library (PRD 08 CAT-FR-33/34): shared choice sets
@@ -38,6 +39,7 @@
    * can link groups (BE-43), so it is never a dead editor.
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
@@ -157,7 +159,11 @@
 
 <svelte:head
   ><title
-    >{m.catalog_head({ page: m.catalog_tab_modifiers(), business: catalog.businessName })}</title
+    >{m.catalog_head({
+      vertical,
+      page: m.catalog_tab_modifiers(),
+      business: catalog.businessName,
+    })}</title
   ></svelte:head
 >
 
@@ -200,7 +206,7 @@
           <StateNotice
             icon="layers"
             title={m.catalog_mods_none_title()}
-            body={m.catalog_mods_none_body()}
+            body={m.catalog_mods_none_body({ vertical })}
             href="{listHref}?new=1"
             action={m.catalog_grp_add()}
           />
