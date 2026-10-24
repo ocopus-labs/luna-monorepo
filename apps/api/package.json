@@ -36,7 +36,8 @@
     "plans:v3-sync": "ts-node -r tsconfig-paths/register scripts/sync-plans-v3.ts",
     "pricing:v3-grandfather": "ts-node -r tsconfig-paths/register scripts/grandfather-pricing-v3.ts",
     "catalog:backfill": "ts-node -r tsconfig-paths/register scripts/backfill-catalog-rows.ts",
-    "catalog:parity": "ts-node -r tsconfig-paths/register scripts/catalog-parity.ts"
+    "catalog:parity": "ts-node -r tsconfig-paths/register scripts/catalog-parity.ts",
+    "catalog:reproject": "ts-node -r tsconfig-paths/register scripts/catalog-reproject.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.67",

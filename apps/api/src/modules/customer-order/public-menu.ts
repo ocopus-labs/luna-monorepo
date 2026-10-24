@@ -7,11 +7,9 @@ import {
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import {
-  catalogReadSource,
   emptyMenuResponse,
   guestMenu,
   readGuestMenu,
-  type CatalogReadSource,
 } from 'src/modules/catalog';
 import type { MenuResponse } from 'src/modules/menu';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -69,7 +67,7 @@ function defined<T extends Loose>(o: T): T {
 // ── The guest projection (CAT-5) ────────────────────────────────────────
 //
 // What a diner may see of the catalog, and nothing else: whitelisted fields
-// only, built the same way from the rows and from the compat copy. Never a
+// only, built from the catalog rows. Never a
 // cost (`foodCost`), recipe, tax code, barcode/SKU, MRP, commission, staff,
 // row version or timestamp: `guest-menu-projection.spec.ts` holds that.
 
@@ -252,21 +250,15 @@ export function qrMenuCategories(
 
 /**
  * The catalog a guest menu is projected from (CAT-5): the rows (one
- * statement, the full menu through the guest cache) or, with
- * `CATALOG_READS=json` or stale rows, the compat copy.
+ * statement, the full menu through the guest cache).
  */
 export async function loadGuestMenu(
   prisma: PublicMenuDeps['prisma'],
   businessId: string,
-  opts: { itemId?: string; source?: CatalogReadSource } = {},
+  opts: { itemId?: string } = {},
 ): Promise<MenuResponse> {
-  const source = opts.source ?? catalogReadSource();
-  if (opts.itemId === undefined)
-    return guestMenu(prisma, businessId, { source });
-  const r = await readGuestMenu(prisma, businessId, {
-    itemId: opts.itemId,
-    source,
-  });
+  if (opts.itemId === undefined) return guestMenu(prisma, businessId);
+  const r = await readGuestMenu(prisma, businessId, { itemId: opts.itemId });
   return r.menu ?? emptyMenuResponse();
 }
 

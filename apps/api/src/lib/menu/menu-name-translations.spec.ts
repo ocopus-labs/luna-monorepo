@@ -53,43 +53,6 @@ describe('menu name translations on tickets (i18n PR 4)', () => {
     expect(sql.values).toContainEqual(['i1', 'i2']);
   });
 
-  it('CATALOG_READS=json reads the compat copy in the same statement', async () => {
-    const saved = process.env.CATALOG_READS;
-    process.env.CATALOG_READS = 'json';
-    try {
-      const $queryRaw = jest.fn().mockResolvedValue([
-        {
-          head: {
-            revision: 1,
-            menuVersion: '1',
-            lastPublished: null,
-            stale: true,
-          },
-          json: {
-            items: [
-              { id: 'i1', name: 'P', translations: { mr: { name: 'पनीर' } } },
-              { id: 'i9', name: 'Q', translations: { mr: { name: 'नको' } } },
-            ],
-          },
-          rows: null,
-          overrides: null,
-        },
-      ]);
-      const names = await loadMenuNameTranslations(
-        { $queryRaw } as never,
-        'biz-1',
-        ['i1'],
-      );
-      expect([...names.keys()]).toEqual(['i1']);
-      const sql = (($queryRaw.mock.calls as unknown[][])[0][0] as Prisma.Sql)
-        .sql;
-      expect(sql).toMatch(/TRUE AS stale/);
-    } finally {
-      if (saved === undefined) delete process.env.CATALOG_READS;
-      else process.env.CATALOG_READS = saved;
-    }
-  });
-
   it('asks nothing for no items and never throws', async () => {
     const $queryRaw = jest.fn().mockRejectedValue(new Error('db down'));
     expect(

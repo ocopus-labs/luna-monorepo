@@ -6,7 +6,6 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import {
   ITEM_PLAIN_FIELDS,
@@ -65,8 +64,6 @@ import {
   isBrandOwner,
   NO_CATALOG_CHANGE,
   type CatalogWriteOwner,
-  catalogReadSource,
-  emptyMenuResponse,
   type CatalogWriteResult,
   type CatalogMutation,
   type ExpectedVersion,
@@ -170,11 +167,6 @@ export class MenuService {
     });
   }
 
-  /** CAT-4 kill switch: `CATALOG_READS=json` reads the compat copy. */
-  private fromRows(): boolean {
-    return catalogReadSource() === 'rows';
-  }
-
   /**
    * Upload image to Cloudinary if it's a base64 string
    */
@@ -205,26 +197,23 @@ export class MenuService {
   }
 
   /**
-   * The full menu of a business (`GET …/menu`). CAT-4: one statement over
-   * the catalog rows (`CatalogReader.menu`), equal to the compat copy; the
-   * compat copy itself with `CATALOG_READS=json` or while the rows are stale.
+   * The full menu of a business (`GET …/menu`): one statement over the
+   * catalog rows (`CatalogReader.menu`), the only source since CAT-7a.
    */
   async getMenu(businessId: string): Promise<MenuResponse> {
-    if (this.fromRows()) return this.reader.menu(businessId);
-    return this.getMenuFromJson(businessId);
+    return this.reader.menu(businessId);
   }
 
   /**
    * The menu a set of order lines needs (CAT-4, order pricing): the named
    * items with their combo components, option groups and categories, and
-   * the revision, in one statement. With `CATALOG_READS=json`, the full menu.
+   * the revision, in one statement.
    */
   async getPricingMenu(
     businessId: string,
     itemIds: readonly string[],
   ): Promise<MenuResponse> {
-    if (this.fromRows()) return this.reader.pricingMenu(businessId, itemIds);
-    return this.getMenu(businessId);
+    return this.reader.pricingMenu(businessId, itemIds);
   }
 
   /**
@@ -237,9 +226,7 @@ export class MenuService {
     businessId: string,
     itemIds: readonly string[],
   ): Promise<Pick<MenuResponse, 'items' | 'modifierGroups' | 'revision'>> {
-    const menu = this.fromRows()
-      ? await this.reader.items(businessId, itemIds)
-      : await this.getMenu(businessId);
+    const menu = await this.reader.items(businessId, itemIds);
     const wanted = new Set(itemIds);
     return {
       items: menu.items.filter((i) => wanted.has(i.id)),
@@ -248,81 +235,34 @@ export class MenuService {
     };
   }
 
-  /** The pre-CAT-4 read: the compat copy (`menu_items.categories`). */
-  private async getMenuFromJson(businessId: string): Promise<MenuResponse> {
-    // Oldest head, ties by id: the row the writer and the rows read pick.
-    const menuRecord = await this.prisma.menuItem.findFirst({
-      where: { businessId },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-
-    if (!menuRecord) return emptyMenuResponse();
-
-    const menuData = menuRecord.categories as unknown as MenuData;
-    const categories = menuData?.categories || [];
-    const items = menuData?.items || [];
-    const modifierGroups = menuData?.modifierGroups || [];
-    const groups = menuData?.groups || [];
-    const posLayout = menuData?.posLayout || undefined;
-
-    return {
-      categories,
-      items,
-      modifierGroups,
-      groups,
-      posLayout,
-      totalCategories: categories.length,
-      totalItems: items.length,
-      totalModifierGroups: modifierGroups.length,
-      menuVersion: Number(menuRecord.menuVersion),
-      revision: menuRecord.revision ?? 0,
-      lastPublished: menuRecord.lastPublished?.toISOString(),
-    };
-  }
-
   /**
    * Get or create menu record for a business (publish only: catalog writes
    * create the head inside their own transaction).
    */
   private async getOrCreateMenuRecord(businessId: string) {
-    // The head's numbers only: never the compat copy (CAT-6).
+    // The head's numbers only (the retired JSON column is never read).
     const select = {
       id: true,
       menuVersion: true,
       revision: true,
       lastPublished: true,
     } as const;
-    let menuRecord = await this.prisma.menuItem.findFirst({
+    // One head per business (UNIQUE business_id, CAT-7a): an upsert, so two
+    // first publishes can't race into a duplicate.
+    return this.prisma.catalogHead.upsert({
       where: { businessId },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      create: { businessId, menuVersion: 1.0 },
+      update: {},
       select,
     });
-
-    if (!menuRecord) {
-      menuRecord = await this.prisma.menuItem.create({
-        select,
-        data: {
-          businessId,
-          categories: {
-            categories: [],
-            items: [],
-            modifierGroups: [],
-            groups: [],
-          },
-          menuVersion: 1.0,
-        },
-      });
-    }
-
-    return menuRecord;
   }
 
   /**
    * Every catalog write (CAT-3, foundations plan §3.5): `mutate` edits the
    * menu assembled from the business's rows, read under the head-row lock
    * inside one transaction, and the repository writes only the rows that
-   * changed (optimistic `version` per row), bumps the revision, regenerates
-   * the JSON compat copy and records the change feed and price book rows.
+   * changed (optimistic `version` per row), bumps the revision and records
+   * the change feed and price book rows.
    * Two concurrent edits of different rows (even in the same section) both
    * survive (CAT-04); an `expect`ed version that moved is a 409. The signal
    * goes out only after commit (BE-READ-02).
@@ -386,9 +326,7 @@ export class MenuService {
    * Get all categories
    */
   async getCategories(businessId: string): Promise<MenuCategory[]> {
-    if (this.fromRows()) return this.reader.categories(businessId);
-    const menu = await this.getMenu(businessId);
-    return menu.categories;
+    return this.reader.categories(businessId);
   }
 
   /**
@@ -613,10 +551,10 @@ export class MenuService {
 
   /**
    * One page of items, searched, filtered, sorted and counted in Postgres
-   * (GAPS-17): the menu lives in one JSON row, so the query unnests
-   * `categories->'items'` of this business's row and never loads other pages
-   * into memory. `q` matches name, description or barcode (case-insensitive,
-   * literal); order is the item `sortOrder`, then stored order.
+   * (GAPS-17, CAT-4): one statement over the indexed catalog rows, never
+   * loading other pages into memory. `q` matches name, description or
+   * barcode (case-insensitive, literal); order is the item `sortOrder`, then
+   * creation.
    */
   async getItems(
     businessId: string,
@@ -639,92 +577,22 @@ export class MenuService {
     const { limit, offset, page } = itemsPage(options);
     const q = options?.q?.trim();
 
-    // CAT-4: a page over the indexed rows (null = stale rows: the copy).
-    if (this.fromRows()) {
-      const out = await this.reader.itemsPage(businessId, {
-        ...(q && { pattern: `%${escapeLike(q)}%` }),
-        ...(categoryId && { categoryId }),
-        ...(options?.isAvailable !== undefined && {
-          isAvailable: options.isAvailable,
-        }),
-        limit,
-        offset,
-      });
-      if (out) {
-        return {
-          items: out.items,
-          total: out.total,
-          limit,
-          offset,
-          page,
-          hasMore: offset + out.items.length < out.total,
-        };
-      }
-    }
-
-    const conditions: Prisma.Sql[] = [];
-    if (q) {
-      const pattern = `%${escapeLike(q)}%`;
-      conditions.push(
-        Prisma.sql`(t.elem->>'name' ILIKE ${pattern} OR t.elem->>'description' ILIKE ${pattern} OR t.elem->>'barcode' ILIKE ${pattern})`,
-      );
-    }
-    if (categoryId) {
-      conditions.push(Prisma.sql`t.elem->>'categoryId' = ${categoryId}`);
-    }
-    if (options?.isAvailable === true) {
-      conditions.push(
-        Prisma.sql`(t.elem->'isAvailable') IS DISTINCT FROM 'false'::jsonb`,
-      );
-    } else if (options?.isAvailable === false) {
-      conditions.push(Prisma.sql`(t.elem->'isAvailable') = 'false'::jsonb`);
-    }
-    const filter = conditions.length
-      ? Prisma.sql`AND ${Prisma.join(conditions, ' AND ')}`
-      : Prisma.empty;
-
-    const rows = await this.prisma.$queryRaw<
-      { total: number; items: MenuItem[] | null }[]
-    >(Prisma.sql`
-      WITH menu AS (
-        SELECT "categories" FROM "menu_items"
-        WHERE "business_id" = ${businessId}
-        ORDER BY "created_at" ASC
-        LIMIT 1
-      ),
-      matched AS (
-        SELECT t.elem, t.ord,
-          CASE WHEN jsonb_typeof(t.elem->'sortOrder') = 'number'
-            THEN (t.elem->>'sortOrder')::numeric ELSE 0 END AS sort
-        FROM menu
-        CROSS JOIN LATERAL jsonb_array_elements(
-          CASE WHEN jsonb_typeof(menu."categories"->'items') = 'array'
-            THEN menu."categories"->'items' ELSE '[]'::jsonb END
-        ) WITH ORDINALITY AS t(elem, ord)
-        WHERE jsonb_typeof(t.elem) = 'object' ${filter}
-      ),
-      paged AS (
-        SELECT elem, sort, ord FROM matched
-        ORDER BY sort, ord
-        LIMIT ${limit} OFFSET ${offset}
-      )
-      SELECT
-        (SELECT count(*) FROM matched)::int AS total,
-        COALESCE(
-          (SELECT jsonb_agg(elem ORDER BY sort, ord) FROM paged),
-          '[]'::jsonb
-        ) AS items
-    `);
-
-    const items = rows[0]?.items ?? [];
-    const total = Number(rows[0]?.total ?? 0);
+    const out = await this.reader.itemsPage(businessId, {
+      ...(q && { pattern: `%${escapeLike(q)}%` }),
+      ...(categoryId && { categoryId }),
+      ...(options?.isAvailable !== undefined && {
+        isAvailable: options.isAvailable,
+      }),
+      limit,
+      offset,
+    });
     return {
-      items,
-      total,
+      items: out.items,
+      total: out.total,
       limit,
       offset,
       page,
-      hasMore: offset + items.length < total,
+      hasMore: offset + out.items.length < out.total,
     };
   }
 
@@ -753,11 +621,7 @@ export class MenuService {
     if (typeof barcode !== 'string') {
       throw new BadRequestException('barcode must be a single value');
     }
-    const item = this.fromRows()
-      ? await this.reader.itemByCode(businessId, 'barcode', barcode)
-      : (await this.getMenu(businessId)).items.find(
-          (i) => i.barcode === barcode,
-        );
+    const item = await this.reader.itemByCode(businessId, 'barcode', barcode);
 
     if (!item) {
       throw new NotFoundException(
@@ -773,9 +637,7 @@ export class MenuService {
     if (typeof sku !== 'string') {
       throw new BadRequestException('sku must be a single value');
     }
-    const item = this.fromRows()
-      ? await this.reader.itemByCode(businessId, 'sku', sku)
-      : (await this.getMenu(businessId)).items.find((i) => i.sku === sku);
+    const item = await this.reader.itemByCode(businessId, 'sku', sku);
     if (!item) {
       throw new NotFoundException(`Menu item with SKU ${sku} not found`);
     }
@@ -1678,7 +1540,7 @@ export class MenuService {
     const currentVersion = Number(menuRecord.menuVersion);
     const newVersion = Math.round((currentVersion + 0.1) * 10) / 10;
 
-    await this.prisma.menuItem.update({
+    await this.prisma.catalogHead.update({
       where: { id: menuRecord.id },
       data: {
         menuVersion: newVersion,

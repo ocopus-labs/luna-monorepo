@@ -3,8 +3,8 @@
  * (PGlite): only the business's effective catalog is read (LOC-1: its own
  * ∪ its franchise's brand catalog, one row per id, local winning a
  * collision, outlet-hidden items left out). A second business reusing the
- * same ids never reaches the result, with the head fresh or stale; a stale
- * head reads the own compat copy only.
+ * same ids never reaches the result, whatever the head row says (CAT-7a:
+ * the rows are the only source; the own catalog is resolved by business).
  */
 import { PGlite } from '@electric-sql/pglite';
 import type { Prisma } from '@prisma/client';
@@ -125,16 +125,22 @@ describe('CAT-6 reads stay inside the business (PGlite)', () => {
     }
   });
 
-  it("stale rows: only the business's own compat copy", async () => {
+  it('CAT-7a: a head whose rows_revision lags still reads the rows', async () => {
     await db.query(
       `UPDATE menu_items SET rows_revision = NULL WHERE business_id = $1`,
       [A],
     );
     try {
       expect(await read()).toEqual({
-        names: [{ id: 'c-1', name: 'A mains' }],
-        images: [{ id: 'i-1', image: 'a.jpg' }],
-        count: 1,
+        names: [
+          { id: 'c-1', name: 'A mains' },
+          { id: 'c-9', name: 'Brand cat' },
+        ],
+        images: [
+          { id: 'i-1', image: 'a.jpg' },
+          { id: 'i-9', image: 'brand.jpg' },
+        ],
+        count: 2,
       });
     } finally {
       await db.query(
@@ -144,15 +150,23 @@ describe('CAT-6 reads stay inside the business (PGlite)', () => {
     }
   });
 
-  it('a head naming another catalog is stale, never trusted', async () => {
+  it("a head naming another catalog is never trusted: the business's own catalog is", async () => {
     await db.query(
       `UPDATE menu_items SET catalog_id = 'cat-of-biz-b' WHERE business_id = $1`,
       [A],
     );
     try {
-      const r = await read();
-      expect(r.names).toEqual([{ id: 'c-1', name: 'A mains' }]);
-      expect(r.images).toEqual([{ id: 'i-1', image: 'a.jpg' }]);
+      expect(await read()).toEqual({
+        names: [
+          { id: 'c-1', name: 'A mains' },
+          { id: 'c-9', name: 'Brand cat' },
+        ],
+        images: [
+          { id: 'i-1', image: 'a.jpg' },
+          { id: 'i-9', image: 'brand.jpg' },
+        ],
+        count: 2,
+      });
     } finally {
       await db.query(
         `UPDATE menu_items SET catalog_id = 'cat-of-biz-a' WHERE business_id = $1`,

@@ -3,7 +3,6 @@ import {
   catalogCategoryNamesSql,
   catalogItemAliasesSql,
   catalogItemImagesSql,
-  catalogReadSource,
 } from 'src/modules/catalog';
 import type { ReportingClient } from './sales';
 import { money } from './sales';
@@ -308,11 +307,10 @@ export async function itemSales(
  * The business's current menu categories, one row per id (`id`, `name`; a
  * hidden placeholder's name is NULL): keyed on the catalog rows
  * (`catalog_categories`, CAT-6), so a sum it is joined to can never be
- * multiplied. Tenant-scoped through the catalog scope. Stale rows (or
- * `CATALOG_READS=json`) read the compat copy in the same statement.
+ * multiplied. Tenant-scoped through the catalog scope.
  */
 export function menuCategoriesSql(businessId: string): Prisma.Sql {
-  return catalogCategoryNamesSql(businessId, { source: catalogReadSource() });
+  return catalogCategoryNamesSql(businessId);
 }
 
 /**
@@ -321,7 +319,7 @@ export function menuCategoriesSql(businessId: string): Prisma.Sql {
  * From `catalog_items` (CAT-6), tenant-scoped like `menuCategoriesSql`.
  */
 export function menuItemImagesSql(businessId: string): Prisma.Sql {
-  return catalogItemImagesSql(businessId, { source: catalogReadSource() });
+  return catalogItemImagesSql(businessId);
 }
 
 /** Category id → current name, for labelling rows that carry a stamped id. */

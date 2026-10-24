@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { STANDARD_UNITS } from '@ocopus/domain';
-import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+import { readCatalogItems } from 'src/modules/catalog';
 
 /** Days of recipe usage a reorder suggestion averages over. */
 const USAGE_WINDOW_DAYS = 14;
@@ -307,7 +307,6 @@ export class PredictionService {
         ids: lines.flatMap((l) =>
           l.recipe.menuItemId ? [l.recipe.menuItemId] : [],
         ),
-        source: catalogReadSource(),
       }),
     ]);
     const used = new Map(

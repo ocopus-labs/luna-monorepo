@@ -12,11 +12,7 @@ import {
   type RecipeMode,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import {
-  catalogReadSource,
-  readMenu,
-  readPricingMenu,
-} from 'src/modules/catalog';
+import { readMenu, readPricingMenu } from 'src/modules/catalog';
 import {
   dec,
   foodCostPct,
@@ -88,15 +84,11 @@ export class RecipeService {
   ) {}
 
   /**
-   * The business's catalog (CAT-6: from the rows, one statement; the
-   * compat copy with stale rows or `CATALOG_READS=json`). Live items only:
-   * deleted (archived) and hidden items are absent, as they were from the
-   * copy.
+   * The business's catalog (CAT-6: from the rows, one statement). Live
+   * items only: deleted (archived) and hidden items are absent.
    */
   private async menuOf(businessId: string) {
-    const menu = await readMenu(this.prisma, businessId, {
-      source: catalogReadSource(),
-    });
+    const menu = await readMenu(this.prisma, businessId);
     return {
       items: menu.items as unknown as MenuItemJson[],
       groups: menu.modifierGroups as unknown as ModifierGroupJson[],
@@ -110,9 +102,6 @@ export class RecipeService {
       businessId,
       [menuItemId],
       0,
-      {
-        source: catalogReadSource(),
-      },
     );
     const item = (menu.items as unknown as MenuItemJson[]).find(
       (i) => i.id === menuItemId,

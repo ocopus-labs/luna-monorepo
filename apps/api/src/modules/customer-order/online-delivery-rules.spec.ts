@@ -271,7 +271,9 @@ function harness(
   const transaction = jest.fn((cb: (t: typeof tx) => unknown) => cb(tx));
   const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
-    menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: MENU }) },
+    catalogHead: {
+      findFirst: jest.fn().mockResolvedValue({ categories: MENU }),
+    },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
     deliveryBand: { findMany: jest.fn().mockResolvedValue([]) },
     customer: {

@@ -1,8 +1,9 @@
 // CAT-4 acceptance (foundations plan §3.8), against a REAL database
 // (pos_test): the core catalog reads come from the rows, in one statement
-// each, and agree with the JSON compat copy.
+// each, and agree with the menu the rows were made from (CAT-7a: the rows
+// are the only source; the fixtures are stored as rows directly).
 //
-// - `GET …/menu` (`readMenu`) equals the compat copy under the CAT-2
+// - `GET …/menu` (`readMenu`) equals the source menu under the CAT-2
 //   normaliser for every FND-0a corpus menu;
 // - every FND-0a corpus cart priced by the API wrapper over the pricing
 //   menu (`readPricingMenu`, only the cart's items) gives the frozen golden
@@ -11,11 +12,10 @@
 //   over the pricing menu and over the full menu;
 // - one statement per read (menu, pricing menu, item, barcode, SKU, page,
 //   categories); barcode/SKU found by index, archived codes free;
-// - a page over the rows equals the compat-copy page (search, category,
-//   availability, offsets);
-// - stale rows (a legacy JSON-only write) fall back to the compat copy;
+// - a page over the rows equals the same page over the source menu (search,
+//   category, availability, offsets);
 // - outlet overrides (price, hidden) apply; another business reads nothing;
-// - `CATALOG_READS=json` is the pre-CAT-4 read path.
+// - nothing reads the retired JSON column, whatever `CATALOG_READS` says.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -36,9 +36,10 @@ import {
   menuResponseOf,
   readMenu,
   readPricingMenu,
-  runBackfill,
   withCanonicalRemovals,
 } from 'src/modules/catalog';
+import { FakeCatalogReader } from './helpers/fake-catalog-reader';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { MenuService } from 'src/modules/menu/menu.service';
 import type { MenuResponse } from 'src/modules/menu/interfaces';
 import { priceSubmittedLines } from 'src/modules/order/order-line-pricing';
@@ -202,7 +203,7 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
   const codesBiz = randomUUID();
   const otherBiz = randomUUID();
   const all = () => [...byMenu.values(), codesBiz, otherBiz];
-  const savedEnv = process.env.CATALOG_READS;
+  const blobOf = new Map<string, unknown>(); // business id → source menu
 
   const business = (id: string, type = 'restaurant') =>
     prisma.business.create({
@@ -245,21 +246,10 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     heads.push([codesBiz, CODES_MENU], [otherBiz, OTHER_MENU]);
     for (const [id, data] of heads) {
       await business(id);
-      await prisma.menuItem.create({
-        data: { businessId: id, categories: data as object, revision: 1 },
-      });
+      await seedCatalogFromBlob(prisma, id, data);
+      blobOf.set(id, data);
     }
-    const report = await runBackfill(prisma, {
-      apply: true,
-      only: heads.map(([id]) => id),
-    });
-    expect(report.byStatus.blocked ?? 0).toBe(0);
   }, 120_000);
-
-  afterEach(() => {
-    if (savedEnv === undefined) delete process.env.CATALOG_READS;
-    else process.env.CATALOG_READS = savedEnv;
-  });
 
   afterAll(async () => {
     if (!prisma) return;
@@ -274,15 +264,11 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     await prisma.$disconnect();
   });
 
-  const jsonOf = async (businessId: string) =>
-    await prisma.menuItem.findFirst({ where: { businessId } });
-
-  it('GET menu from rows equals the compat copy for every corpus menu', async () => {
+  it('GET menu from rows equals the source menu for every corpus menu', async () => {
     for (const [name, id] of byMenu) {
-      const head = await jsonOf(id);
-      const expected = menuResponseOf(withCanonicalRemovals(head.categories), {
-        revision: head.revision,
-        menuVersion: Number(head.menuVersion),
+      const expected = menuResponseOf(withCanonicalRemovals(blobOf.get(id)), {
+        revision: 1,
+        menuVersion: 1,
       });
       const read = await readMenu(prisma, id);
       expect({ name, diffs: menuDiff(expected, read) }).toEqual({
@@ -377,15 +363,21 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       ],
     ];
     const counted: Record<string, number> = {};
+    // CAT-7a: the kill switch is gone; setting it changes nothing.
+    process.env.CATALOG_READS = 'json';
     for (const [name, fn] of reads) {
       const { count, statements } = await countQueries(fn);
       counted[name] = count;
+      expect(statements.join('\n')).not.toMatch(
+        /categories_retired|h\.categories|m\.categories/,
+      );
       if (count !== 1) {
         throw new Error(
           `${name}: ${count} statements\n${describeStatements(statements)}`,
         );
       }
     }
+    delete process.env.CATALOG_READS;
     counted['getMenu (cache miss)'] = miss.count;
     process.stdout.write(`CAT-4 read statements: ${JSON.stringify(counted)}\n`);
   });
@@ -426,7 +418,16 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     }
   });
 
-  it('a page over the rows equals the compat-copy page', async () => {
+  it('a page over the rows equals the same page over the source menu', async () => {
+    const fromBlob = new MenuService(
+      prisma,
+      {} as never,
+      {} as never,
+      {} as never,
+      { emit: () => undefined } as never,
+      {} as never,
+      new FakeCatalogReader(() => ({ categories: CODES_MENU })) as never,
+    );
     const queries: Array<
       [string | undefined, Parameters<MenuService['getItems']>[2]]
     > = [
@@ -446,10 +447,8 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       ['nope', {}],
     ];
     for (const [categoryId, opts] of queries) {
-      delete process.env.CATALOG_READS;
       const rows = await menu.getItems(codesBiz, categoryId, opts);
-      process.env.CATALOG_READS = 'json';
-      const json = await menu.getItems(codesBiz, categoryId, opts);
+      const json = await fromBlob.getItems(codesBiz, categoryId, opts);
       const view = (p: typeof rows) => ({
         ...p,
         items: p.items.map((i) => i.id),
@@ -459,35 +458,6 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
         opts,
         page: view(json),
       });
-    }
-  });
-
-  it('stale rows (a legacy JSON-only write) read the compat copy, in the same statement', async () => {
-    const head = await jsonOf(codesBiz);
-    const legacy = structuredClone(CODES_MENU);
-    legacy.items[0].price = 111;
-    await prisma.$executeRaw`
-      UPDATE menu_items SET categories = ${JSON.stringify(legacy)}::jsonb, revision = revision + 1
-       WHERE id = ${head.id}`;
-    try {
-      const { result, count } = await countQueries(() =>
-        menu.getMenu(codesBiz),
-      );
-      expect(count).toBe(2); // the head moved: a cache miss
-      expect(result.revision).toBe(2);
-      expect(result.items.find((i) => i.id === 'i-1').price).toBe(111);
-      const priced = await menu.getPricingMenu(codesBiz, ['i-1']);
-      expect(priced.items.find((i) => i.id === 'i-1').price).toBe(111);
-      expect(
-        (await menu.getItemByBarcode(codesBiz, '890000000001')).price,
-      ).toBe(111);
-      // The page falls back to the compat-copy query (a second statement).
-      const page = await menu.getItems(codesBiz, undefined, { q: 'alpha' });
-      expect(page.items.map((i) => i.price)).toEqual([111]);
-    } finally {
-      await prisma.$executeRaw`
-        UPDATE menu_items SET categories = ${JSON.stringify(head.categories)}::jsonb, revision = ${head.revision}
-         WHERE id = ${head.id}`;
     }
   });
 
@@ -559,23 +529,6 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
     } finally {
       await purgeBusinesses(prisma, [none]);
     }
-  });
-
-  it('CATALOG_READS=json is the pre-CAT-4 read path', async () => {
-    process.env.CATALOG_READS = 'json';
-    const full = await menu.getPricingMenu(codesBiz, ['i-1']);
-    expect(full.totalItems).toBe(CODES_MENU.items.length);
-    const { count, statements } = await countQueries(() =>
-      menu.getMenu(codesBiz),
-    );
-    expect(count).toBe(1);
-    expect(statements[0]).toMatch(/menu_items/);
-    expect(statements[0]).not.toMatch(/catalog_scope/);
-    delete process.env.CATALOG_READS;
-    reader.cache.clear();
-    const rows = await countQueries(() => menu.getMenu(codesBiz));
-    expect(rows.statements[1]).toMatch(/catalog_scope/);
-    expect(menuDiff(full, rows.result)).toEqual([]);
   });
 
   it('a catalog write is visible on the very next GET menu (the cached menu is keyed by the head)', async () => {

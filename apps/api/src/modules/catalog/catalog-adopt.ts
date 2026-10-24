@@ -58,7 +58,6 @@ export interface AdoptInput {
 export type AdoptBlockerCode =
   | 'no_brand_catalog'
   | 'currency_mismatch'
-  | 'catalog_rows_stale'
   | 'local_item_not_found'
   | 'local_item_in_combo'
   | 'brand_item_out_of_scope'
@@ -192,31 +191,12 @@ export class CatalogAdoptRepository {
       );
     }
 
-    const [head] = await db.$queryRaw<
-      Array<{
-        revision: number | null;
-        rowsRevision: number | null;
-        catalogId: string | null;
-        ownCatalogId: string | null;
-      }>
-    >`SELECT h.revision, h.rows_revision AS "rowsRevision", h.catalog_id AS "catalogId",
-             (SELECT c.id FROM catalogs c WHERE c.business_id = ${b}) AS "ownCatalogId"
-        FROM menu_items h
-       WHERE h.business_id = ${b}
-       ORDER BY h.created_at ASC, h.id ASC
-       LIMIT 1`;
+    // CAT-7a: the rows are the only truth, so there is no "stale rows"
+    // blocker any more; an outlet without its own items is refused below
+    // (`local_item_not_found`).
+    const [head] = await db.$queryRaw<Array<{ revision: number | null }>>`
+      SELECT h.revision FROM menu_items h WHERE h.business_id = ${b}`;
     const current = Number(head?.revision ?? 0);
-    if (
-      !head ||
-      !head.ownCatalogId ||
-      head.catalogId !== head.ownCatalogId ||
-      head.rowsRevision !== head.revision
-    ) {
-      block(
-        'catalog_rows_stale',
-        "This outlet's menu is being updated. Edit any item there (or try again in a minute), then adopt again.",
-      );
-    }
 
     // X: a live item of the outlet's OWN catalog (write scope).
     const [local] = await db.$queryRaw<

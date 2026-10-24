@@ -58,7 +58,7 @@ export class SyncStateService {
         }),
       ),
       run(() =>
-        this.prisma.menuItem.findFirst({
+        this.prisma.catalogHead.findFirst({
           where: { businessId },
           orderBy: { createdAt: 'asc' },
           select: { revision: true, menuVersion: true },

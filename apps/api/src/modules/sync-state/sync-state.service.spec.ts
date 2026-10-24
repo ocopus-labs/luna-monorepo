@@ -26,7 +26,7 @@ const makeService = (
           : opts.business,
       ),
     },
-    menuItem: {
+    catalogHead: {
       findFirst: jest
         .fn()
         .mockResolvedValue(
@@ -115,7 +115,7 @@ describe('SyncStateService', () => {
         order.push(`${name}:${cursorsDone}`);
         return Promise.resolve(value);
       });
-    prisma.menuItem.findFirst = versionRead('menu', {
+    prisma.catalogHead.findFirst = versionRead('menu', {
       revision: 1,
       menuVersion: '1',
     });
@@ -136,7 +136,7 @@ describe('SyncStateService', () => {
       where: { id: 'biz-1' },
       select: { settings: true },
     });
-    expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
+    expect(prisma.catalogHead.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { businessId: 'biz-1' },
         select: { revision: true, menuVersion: true },

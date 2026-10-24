@@ -247,7 +247,7 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
         business: {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
-        menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+        catalogHead: { findFirst: jest.fn().mockResolvedValue(null) },
       }),
     );
     await expect(service.getOnlineMenu('cafe')).resolves.toEqual({
@@ -279,7 +279,7 @@ describe('BE-43: public menus embed each item’s attached modifier groups', () 
       business: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
-      menuItem: {
+      catalogHead: {
         findFirst: jest.fn().mockResolvedValue({ categories: menu }),
       },
       menuItemReview: { groupBy: jest.fn().mockResolvedValue([]) },
@@ -294,7 +294,7 @@ describe('BE-43: public menus embed each item’s attached modifier groups', () 
     const res = await onlineService(db).getOnlineMenu('cafe');
     expect(groupNames(res)).toEqual([['Cheese', 'Sauces'], []]);
     // The same (oldest) menu row staff edits.
-    expect(db.menuItem.findFirst).toHaveBeenCalledWith(
+    expect(db.catalogHead.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ orderBy: { createdAt: 'asc' } }),
     );
   });
@@ -509,7 +509,7 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
           .fn()
           .mockResolvedValue({ id: 't-1', status: 'occupied' }),
       },
-      menuItem: {
+      catalogHead: {
         findFirst: jest.fn().mockResolvedValue({
           categories: { items: [{ id: 'm-1', name: 'Tea', price: 20 }] },
         }),
@@ -1104,7 +1104,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
         business: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
-        menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
+        catalogHead: { findFirst: jest.fn().mockResolvedValue(menu) },
         customer: {
           findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
           findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
@@ -1170,7 +1170,7 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
           findMany: jest.fn().mockResolvedValue([]),
         },
         qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
-        menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
+        catalogHead: { findFirst: jest.fn().mockResolvedValue(menu) },
         customer: {
           findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
           findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),

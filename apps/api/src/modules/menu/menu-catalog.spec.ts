@@ -124,7 +124,7 @@ function makeService(seed: MenuData = blob()) {
     { businessId: BIZ, catalogId: 'cat-biz-1' },
   );
   const prisma = {
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn(() => ({
         id: 'menu-1',
         businessId: BIZ,
@@ -187,7 +187,7 @@ function makeService(seed: MenuData = blob()) {
     audit as any,
     { emit: jest.fn() } as any,
     catalog as any,
-    new FakeCatalogReader(() => prisma.menuItem.findFirst()) as never,
+    new FakeCatalogReader(() => prisma.catalogHead.findFirst()) as never,
   );
   const stored = () => db.categories;
   const storedItem = (id: string) => stored().items.find((i) => i.id === id);
@@ -762,68 +762,50 @@ describe('MenuService categories, groups, layout, favorites', () => {
   });
 });
 
-describe('MenuService.getItems: search runs in the database (GAPS-17)', () => {
-  const sqlOf = (call: unknown[]) => {
-    const q = call[0] as { strings: string[]; values: unknown[] };
-    return { text: q.strings.join('?'), values: q.values };
-  };
+describe('MenuService.getItems: search runs in the database (GAPS-17, CAT-4)', () => {
+  const reader = (service: unknown) =>
+    (service as { reader: FakeCatalogReader }).reader;
 
-  it('passes the tenant, filters, escaped pattern and page to one query', async () => {
+  it('passes the tenant, filters, escaped pattern and page to one rows read', async () => {
     const { service, prisma } = makeService();
-    prisma.$queryRaw.mockResolvedValue([
-      { total: 120, items: [{ id: 'item-9' }] },
-    ]);
-
     const page = await service.getItems(BIZ, 'cat-1', {
       q: ' 50%_off ',
       isAvailable: true,
       page: 3,
       limit: 20,
     });
-
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-    const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
-    expect(text).toContain('"business_id" = ?');
-    expect(text).toContain('ILIKE');
-    expect(text).toContain("t.elem->>'categoryId' = ?");
-    expect(text).toContain("IS DISTINCT FROM 'false'::jsonb");
-    expect(text).toContain('LIMIT ? OFFSET ?');
-    expect(values[0]).toBe(BIZ);
-    expect(values).toContain('%50\\%\\_off%');
-    expect(values).toContain('cat-1');
-    expect(values.slice(-2)).toEqual([20, 40]);
-    expect(page).toEqual({
-      items: [{ id: 'item-9' }],
-      total: 120,
-      limit: 20,
-      offset: 40,
-      page: 3,
-      hasMore: true,
-    });
+    expect(reader(service).pageQueries).toEqual([
+      {
+        pattern: '%50\\%\\_off%',
+        categoryId: 'cat-1',
+        isAvailable: true,
+        limit: 20,
+        offset: 40,
+      },
+    ]);
+    // CAT-7a: never the retired JSON query.
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(page).toMatchObject({ limit: 20, offset: 40, page: 3 });
   });
 
   it('defaults to the first 50 and caps the limit at 200', async () => {
-    const { service, prisma } = makeService();
-    prisma.$queryRaw.mockResolvedValue([{ total: 0, items: null }]);
-
+    const { service } = makeService();
     const first = await service.getItems(BIZ);
-    expect(first).toMatchObject({ items: [], total: 0, limit: 50, page: 1 });
-    expect(sqlOf(prisma.$queryRaw.mock.calls[0]).values.slice(-2)).toEqual([
-      50, 0,
-    ]);
-
+    expect(first).toMatchObject({ limit: 50, page: 1, offset: 0 });
     await service.getItems(BIZ, undefined, { limit: 5000, offset: 7 });
-    expect(sqlOf(prisma.$queryRaw.mock.calls[1]).values.slice(-2)).toEqual([
-      200, 7,
-    ]);
+    expect(reader(service).pageQueries.map((q) => [q.limit, q.offset])).toEqual(
+      [
+        [50, 0],
+        [200, 7],
+      ],
+    );
   });
 
   it('filters 86’d items with isAvailable=false', async () => {
-    const { service, prisma } = makeService();
-    prisma.$queryRaw.mockResolvedValue([{ total: 0, items: [] }]);
+    const { service } = makeService();
     await service.getItems(BIZ, undefined, { isAvailable: false });
-    expect(sqlOf(prisma.$queryRaw.mock.calls[0]).text).toContain(
-      "(t.elem->'isAvailable') = 'false'::jsonb",
-    );
+    expect(reader(service).pageQueries[0]).toMatchObject({
+      isAvailable: false,
+    });
   });
 });

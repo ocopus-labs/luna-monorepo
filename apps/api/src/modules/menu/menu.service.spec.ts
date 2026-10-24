@@ -102,7 +102,7 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
   );
 
   const prisma = {
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn().mockImplementation(() => ({
         ...db.row,
         menuVersion: 1,
@@ -127,7 +127,7 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
     eventEmitter as any,
     catalog as any,
     new FakeCatalogReader(
-      () => prisma.menuItem.findFirst() as Promise<{ categories: unknown }>,
+      () => prisma.catalogHead.findFirst() as Promise<{ categories: unknown }>,
     ) as never,
   );
   return { service, prisma, db, eventEmitter, catalog };
@@ -144,7 +144,7 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     expect(noVersions(db.row.categories.groups)).toEqual(GROUPS);
     expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
     // The menu row is only written through the catalog repository.
-    expect(prisma.menuItem.update).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.update).not.toHaveBeenCalled();
   });
 
   it('creating a category preserves groups and posLayout', async () => {

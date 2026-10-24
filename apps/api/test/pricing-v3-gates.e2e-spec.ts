@@ -22,6 +22,7 @@ import {
   loadGuestFeatureState,
 } from 'src/lib/billing/guest-feature';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -114,17 +115,13 @@ d('pricing v3 P4 gates on pos_test', () => {
         },
       },
     });
-    await prisma.menuItem.create({
-      data: {
-        businessId,
-        categories: {
-          categories: [{ id: 'c-1', name: 'Drinks' }],
-          items: [
-            { id: 'm-tea', categoryId: 'c-1', name: 'Masala tea', price: 45 },
-          ],
-          modifierGroups: [],
-        },
-      } as never,
+    // CAT-7a: the catalog is rows only.
+    await seedCatalogFromBlob(prisma, businessId, {
+      categories: [{ id: 'c-1', name: 'Drinks' }],
+      items: [
+        { id: 'm-tea', categoryId: 'c-1', name: 'Masala tea', price: 45 },
+      ],
+      modifierGroups: [],
     });
   });
 
@@ -135,7 +132,7 @@ d('pricing v3 P4 gates on pos_test', () => {
     });
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.customer.deleteMany({ where: { businessId } });
-    await prisma.menuItem.deleteMany({ where: { businessId } });
+    await prisma.catalogHead.deleteMany({ where: { businessId } });
     await deleteTestAuditRows(prisma, [businessId]);
     await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
@@ -165,9 +162,7 @@ d('pricing v3 P4 gates on pos_test', () => {
     expect(JSON.stringify(err.getResponse())).not.toMatch(
       /FEATURE_NOT_IN_PLAN|plan|tier|upgrade/i,
     );
-    expect(
-      await prisma.order.count({ where: { businessId } }),
-    ).toBe(0);
+    expect(await prisma.order.count({ where: { businessId } })).toBe(0);
   });
 
   it('a grandfather grant for online-ordering: the same Free business checks out', async () => {

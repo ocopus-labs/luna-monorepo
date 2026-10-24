@@ -30,7 +30,7 @@ export type RawDb = Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw'>;
 
 type Loose = Record<string, unknown>;
 
-/** A menu head row (`menu_items`), oldest first, as `getMenu` picks it. */
+/** A catalog head row (`menu_items`; one per business since CAT-7a). */
 export interface HeadRow {
   id: string;
   businessId: string;
@@ -40,7 +40,6 @@ export interface HeadRow {
   createdAt: string;
   catalogId?: string;
   rowsRevision?: number;
-  categories: unknown;
 }
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
@@ -65,8 +64,7 @@ export async function loadHeads(
            menu_version::text AS "menuVersion",
            ${iso('last_published')} AS "lastPublished",
            ${iso('created_at')} AS "createdAt",
-           catalog_id AS "catalogId", rows_revision AS "rowsRevision",
-           categories
+           catalog_id AS "catalogId", rows_revision AS "rowsRevision"
       FROM menu_items
      WHERE business_id = ${businessId}
      ORDER BY created_at ASC, id ASC

@@ -101,7 +101,7 @@ describe('PII-model coverage (compliance PR-4)', () => {
       expect(found.has(m)).toBe(true);
     }
     // A catalogue table is not personal data.
-    expect(found.has('MenuItem')).toBe(false);
+    expect(found.has('CatalogHead')).toBe(false);
   });
 
   it('every personal-data model is in the export map, the erase map or the allowlist', () => {

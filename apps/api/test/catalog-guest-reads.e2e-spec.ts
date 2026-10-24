@@ -1,18 +1,19 @@
 // CAT-5 acceptance (foundations plan §3.7–3.8), against a REAL database
 // (pos_test): the guest, storefront, customer, review, search and
-// translation readers read the catalog rows and agree with the JSON compat
-// copy.
+// translation readers read the catalog rows (the only source since CAT-7a;
+// the fixtures are stored as rows directly).
 //
 // - every FND-0a corpus menu (and a rich menu with cost, codes and service
-//   fields) projects to the same online / QR / dish-page menus from rows as
-//   from the copy, and guest carts price the same (`guestParityOne`);
+//   fields) projects to the same online / QR / dish-page menus through the
+//   guest statements as through the full menu, and guest carts price the
+//   same (`guestParityOne`); the rich menu's projection equals its source's;
 // - the guest read never selects food cost (the staff read does);
 // - public menu ≤ 2 statements (catalog + ratings), on a cache miss and on a
 //   hit; QR menu, cart pricing menu, lookups ONE statement each;
 // - a catalog write is visible on the very next guest menu;
 // - ticket translations, review names, search and the featured check read
 //   the rows; another business with the same ids reads none of it;
-// - `CATALOG_READS=json` is the pre-CAT-5 read (the compat copy).
+// - nothing reads the retired JSON, whatever `CATALOG_READS` says.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -28,9 +29,9 @@ import {
   CatalogRepository,
   guestMenuCache,
   readCatalogItems,
+  menuResponseOf,
   readGuestMenu,
   readMenu,
-  runBackfill,
 } from 'src/modules/catalog';
 import {
   guestParityOne,
@@ -47,6 +48,7 @@ import { loadMenuNameTranslations } from 'src/lib/menu/menu-name-translations';
 import { SearchService } from 'src/modules/search/search.service';
 import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -181,7 +183,6 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
   const richBiz = randomUUID();
   const otherBiz = randomUUID();
   const all = () => [...byMenu.values(), richBiz, otherBiz];
-  const savedEnv = process.env.CATALOG_READS;
 
   beforeAll(async () => {
     Logger.overrideLogger(['error']);
@@ -211,20 +212,11 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
           settings: {},
         },
       });
-      await prisma.menuItem.create({
-        data: { businessId: id, categories: data as object, revision: 1 },
-      });
+      await seedCatalogFromBlob(prisma, id, data);
     }
-    const report = await runBackfill(prisma, {
-      apply: true,
-      only: heads.map(([id]) => id),
-    });
-    expect(report.byStatus.blocked ?? 0).toBe(0);
   }, 120_000);
 
   afterEach(() => {
-    if (savedEnv === undefined) delete process.env.CATALOG_READS;
-    else process.env.CATALOG_READS = savedEnv;
     guestMenuCache.clear();
   });
 
@@ -239,7 +231,7 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
     await prisma.$disconnect();
   });
 
-  it('every corpus menu and the rich menu: guest menus, dish pages, carts and lookups equal on rows and on the copy', async () => {
+  it('every corpus menu and the rich menu: guest menus, dish pages, carts and lookups equal through the guest statements and the full menu', async () => {
     let dishes = 0;
     let carts = 0;
     let drift = 0;
@@ -275,11 +267,8 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
   it('the guest read never selects food cost (the staff read does)', async () => {
     const staff = await readMenu(prisma, richBiz);
     expect(staff.items.find((i) => i.id === 'i-1')?.foodCost).toBe(92.25);
-    const guest = (await readGuestMenu(prisma, richBiz, { source: 'rows' }))
-      .menu;
-    const one = (
-      await readGuestMenu(prisma, richBiz, { source: 'rows', itemId: 'i-1' })
-    ).menu;
+    const guest = (await readGuestMenu(prisma, richBiz)).menu;
+    const one = (await readGuestMenu(prisma, richBiz, { itemId: 'i-1' })).menu;
     for (const m of [guest, one]) {
       const item = m?.items.find((i) => i.id === 'i-1') as unknown as Record<
         string,
@@ -432,23 +421,24 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
     ]);
   });
 
-  it('stale rows and CATALOG_READS=json read the compat copy (the pre-CAT-5 path)', async () => {
+  it('CAT-7a: the guest menu is the rows (CATALOG_READS is ignored) and projects exactly as its source menu', async () => {
     process.env.CATALOG_READS = 'json';
-    const json = await countQueries(() => loadGuestMenu(prisma, richBiz));
-    expect(json.count).toBe(1);
-    const head = await prisma.menuItem.findFirst({
-      where: { businessId: richBiz },
-    });
-    expect(json.result.items).toEqual(
-      (head?.categories as { items: unknown[] }).items,
-    );
-    delete process.env.CATALOG_READS;
-    const rows = await loadGuestMenu(prisma, richBiz);
-    expect(JSON.stringify(publicMenuCategories(rows))).toBe(
-      JSON.stringify(publicMenuCategories(json.result)),
-    );
-    expect(JSON.stringify(qrMenuCategories(rows))).toBe(
-      JSON.stringify(qrMenuCategories(json.result)),
-    );
+    try {
+      const read = await countQueries(() => loadGuestMenu(prisma, richBiz));
+      expect(read.count).toBe(1);
+      expect(read.statements[0]).toMatch(/catalog_scope/);
+      expect(read.statements[0]).not.toMatch(
+        /categories_retired|h\.categories/,
+      );
+      const source = menuResponseOf(RICH_MENU, { revision: 1, menuVersion: 1 });
+      expect(JSON.stringify(publicMenuCategories(read.result))).toBe(
+        JSON.stringify(publicMenuCategories(source)),
+      );
+      expect(JSON.stringify(qrMenuCategories(read.result))).toBe(
+        JSON.stringify(qrMenuCategories(source)),
+      );
+    } finally {
+      delete process.env.CATALOG_READS;
+    }
   });
 });

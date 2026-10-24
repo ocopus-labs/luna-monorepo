@@ -1,14 +1,14 @@
 // CAT-6 acceptance (foundations plan §3.7 "Analytics / reporting",
 // "Inventory", "Admin / seed / tests"; §3.8 "CAT-6"), against a REAL
 // database (pos_test): the reporting, inventory and admin readers read the
-// catalog rows, and give exactly what the compat copy gave.
+// catalog rows (the only source since CAT-7a; `CATALOG_READS=json` is
+// ignored, and every reader gives the same with it set).
 //
 // - item sales (photos), category sales and the category names of the
-//   report builder, from rows, equal the `CATALOG_READS=json` read (the
-//   compat copy), including a removed (archived) item, a dangling category
-//   and an item without a photo;
+//   report builder, from rows, including a removed (archived) item, a
+//   dangling category and an item without a photo;
 // - reorder suggestions, the recipe screens (item, group, catalog summary,
-//   "used in") the same both ways;
+//   "used in");
 // - `POST orders` with stock consumption takes the recipes from the pricing
 //   menu already loaded (no catalog read inside the order transaction): the
 //   ledger rows are the expected ones and the statement count stays ≤ 12;
@@ -27,7 +27,6 @@ import {
   CatalogRepository,
   countCatalogItems,
   parityOne,
-  runBackfill,
   seedCatalogMenu,
 } from 'src/modules/catalog';
 import { MenuService } from 'src/modules/menu/menu.service';
@@ -43,6 +42,7 @@ import { StockAvailabilityService } from 'src/modules/inventory/stock-availabili
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -245,7 +245,10 @@ d(
       return res.order.id as string;
     };
 
-    /** `fn` under the kill switch (the compat copy), then from rows. */
+    /**
+     * `fn` with the retired kill switch set (CAT-7a: ignored, so the same
+     * rows read), then counted without it.
+     */
     const both = async <T>(name: string, fn: () => Promise<T>) => {
       process.env.CATALOG_READS = 'json';
       const json = await fn();
@@ -313,15 +316,9 @@ d(
           settings: {},
         },
       });
-      const head = await prisma.menuItem.create({
-        data: { businessId, categories: MENU, revision: 1 },
-      });
+      // CAT-7a: the catalog is rows only.
+      const head = await seedCatalogFromBlob(prisma, businessId, MENU);
       await recordMenuRevision(prisma, businessId, head.revision, MENU);
-      const report = await runBackfill(prisma, {
-        apply: true,
-        only: [businessId],
-      });
-      expect(report.byStatus.written).toBe(1);
       await stockItem(beansId, 'Coffee beans');
       await stockItem(riceId, 'Rice batter');
       await stockItem(oatId, 'Oat milk');
@@ -481,20 +478,17 @@ d(
       ).rejects.toThrow('Catalog item not found');
     });
 
-    it('the admin item count: live catalog items, the same from the compat copy', async () => {
+    it('the admin item count: live catalog items', async () => {
       const rows = await countQueries(() =>
         countCatalogItems(prisma, businessId),
       );
       counted.countCatalogItems = rows.count;
       // m-tea was deleted (archived): 4 live items.
       expect(rows.result).toBe(4);
-      expect(
-        await countCatalogItems(prisma, businessId, { source: 'json' }),
-      ).toBe(4);
       expect(await countCatalogItems(prisma, randomUUID())).toBe(0);
     });
 
-    it('the seed writes rows and the compat copy through the repository, once', async () => {
+    it('the seed writes rows through the repository, once', async () => {
       const now = new Date().toISOString();
       // The demo seed's shapes (prisma/seed.ts): category photos, veg flags,
       // prep time, a spice-level list with a default.

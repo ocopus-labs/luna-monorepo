@@ -255,7 +255,9 @@ function harness(
   const transaction = jest.fn((cb: (t: typeof tx) => unknown) => cb(tx));
   const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
-    menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: menu }) },
+    catalogHead: {
+      findFirst: jest.fn().mockResolvedValue({ categories: menu }),
+    },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
     deliveryBand: { findMany: jest.fn().mockResolvedValue([]) },
     // Seated (BE-OO-25).
@@ -895,7 +897,7 @@ describe('pricing v3 P4: online ordering and QR plan gates', () => {
     expect(JSON.stringify(err.getResponse())).not.toMatch(
       /FEATURE_NOT_IN_PLAN|plan|tier|upgrade/i,
     );
-    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
     expect(created).toHaveLength(0);
     // Keyed on the business resolved from the slug.
@@ -926,7 +928,7 @@ describe('pricing v3 P4: online ordering and QR plan gates', () => {
       .catch((e) => e);
     expect(codeOf(preview)).toBe('ONLINE_ORDERING_UNAVAILABLE');
     expect(coupons.validateAndCompute).not.toHaveBeenCalled();
-    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
   });
 
   it('Free: the config answers view-only (acceptsOrders false, no delivery) instead of failing', async () => {

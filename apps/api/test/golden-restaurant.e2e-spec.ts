@@ -29,7 +29,7 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
-import { runBackfill } from 'src/modules/catalog';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { createOfflineContext } from 'src/lib/sync/offline-context';
 import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
@@ -179,13 +179,8 @@ d('FND-0a golden restaurant flow on pos_test', () => {
       },
     });
     // Menu revision 1 and its price book, as a catalog write commits them.
-    const menu = await prisma.menuItem.create({
-      data: {
-        businessId,
-        categories: GOLDEN_MENU,
-        revision: 1,
-      },
-    });
+    // CAT-7a: the catalog is rows only.
+    const menu = await seedCatalogFromBlob(prisma, businessId, GOLDEN_MENU);
     await recordMenuRevision(prisma, businessId, menu.revision, GOLDEN_MENU);
     // Stock: 1 kg of beans, 18 g per coffee.
     await prisma.inventoryItem.create({
@@ -485,9 +480,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     );
     expect(again).toMatchObject({ idempotentReplay: true });
     expect(again.order.id).toBe(posOrderId);
-    expect(
-      await prisma.order.count({ where: { businessId } }),
-    ).toBe(1);
+    expect(await prisma.order.count({ where: { businessId } })).toBe(1);
   });
 
   it('2. KOT: the kitchen lines are stamped and the print is audited', async () => {
@@ -903,18 +896,9 @@ d('FND-0a query budgets on pos_test', () => {
         createdBy: 'test:fnd-0a',
       },
     });
-    const menu = await prisma.menuItem.create({
-      data: {
-        businessId,
-        categories: BENCH_MENU,
-        revision: 1,
-      },
-    });
+    // CAT-7a: the catalog is rows only.
+    const menu = await seedCatalogFromBlob(prisma, businessId, BENCH_MENU);
     await recordMenuRevision(prisma, businessId, menu.revision, BENCH_MENU);
-    // CAT-4: the menu reads come from the catalog rows (a JSON-only head
-    // would be read through the stale-rows fallback), so back-fill them as
-    // a deploy does.
-    await runBackfill(prisma, { apply: true, only: [businessId] });
     const now = new Date();
     quota = orderQuotaHintOf(
       await resolveEntitlement(prisma, businessId, now),

@@ -178,7 +178,7 @@ beforeAll(async () => {
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
   `);
   // The catalog rows (CAT-6): categories and items keyed per catalog, so a
-  // repeated id can't exist and a second, newer head row (G5) is never read
+  // repeated id can't exist and a business has one head row (CAT-7a UNIQUE)
   // (M1: nothing multiplies a category's sales). A deleted item keeps its
   // row (archived) but loses its photo, as it left the menu.
   await createCatalogTables(db);
@@ -201,14 +201,6 @@ beforeAll(async () => {
       },
     ],
   });
-  await db.query(
-    `INSERT INTO menu_items (id, business_id, categories, created_at)
-     VALUES ('m-newer', $1, $2, now() + interval '1 day')`,
-    [
-      R,
-      JSON.stringify({ categories: [{ id: 'cat-main', name: 'Old mains' }] }),
-    ],
-  );
 
   // §3 worked set: sale ₹1,000 on 4 Oct, refund ₹300 on 5 Oct, an unpaid open
   // order, a cancelled order and a USD order.

@@ -4,9 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CatalogRepository, NO_CATALOG_CHANGE } from './catalog.repository';
+import {
+  CatalogRepository,
+  menuDataOf,
+  NO_CATALOG_CHANGE,
+} from './catalog.repository';
 import { isCatalogScoped, isCatalogWriteScoped } from './catalog-scope';
 import { explodeMenu, type RowSet } from './catalog-shape';
+import { priceBookOf } from 'src/lib/sync/price-book';
 
 /**
  * CAT-3 (foundations plan §3.5): the repository's transaction shape over a
@@ -86,7 +91,6 @@ function setup(
     rowsRevision?: number | null;
     catalogId?: string | null;
     rows?: RowSet;
-    json?: unknown;
     /** LOC-1: brand rows and overrides the writer's read returns. */
     brand?: RowSet;
     overrides?: unknown[];
@@ -136,11 +140,6 @@ function setup(
           },
         ]);
       }
-      if (q.sql.includes('SELECT h.categories')) {
-        return Promise.resolve([
-          { categories: opts.json ?? blob(), staff: null, resources: null },
-        ]);
-      }
       return Promise.resolve([]);
     }),
     $executeRaw: jest.fn((...args: unknown[]) => {
@@ -177,7 +176,7 @@ const rename =
   };
 
 describe('CatalogRepository.write (CAT-3)', () => {
-  it('one transaction: lock, read, row UPDATE, head + compat copy, change feed, price book', async () => {
+  it('one transaction: lock, read, row UPDATE, head, change feed, price book', async () => {
     const { repo, prisma, text } = setup();
     const out = await repo.write(BIZ, rename('i1', 'Big Burger'), {
       expect: [{ kind: 'item', id: 'i1', version: 3 }],
@@ -191,13 +190,15 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(t[2]).toMatch(
       /^WITH catalog_write_scope AS .* UPDATE "catalog_items" t SET .* version = t\.version \+ 1 .* AND t\.version = v\."__v"/,
     );
+    // CAT-7a: the head carries the revision only, never a JSON copy.
     expect(t[3]).toMatch(
-      /^UPDATE menu_items SET categories = \?::jsonb, revision = \?, rows_revision = \?/,
+      /^UPDATE menu_items SET revision = \?, rows_revision = \?/,
     );
+    expect(t[3]).not.toMatch(/categories/);
     expect(t[4]).toContain('"change_log"');
     expect(t[5]).toContain('"menu_revisions"');
     expect(t).toHaveLength(6);
-    expect(out).toMatchObject({ written: true, revision: 8, healed: false });
+    expect(out).toMatchObject({ written: true, revision: 8 });
     expect(out.menu.items.find((i) => i.id === 'i1')).toMatchObject({
       name: 'Big Burger',
       version: 4,
@@ -267,47 +268,60 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 
-  it('self-heals rows behind the head from the JSON before the edit', async () => {
-    const legacy = blob();
-    legacy.items[1].name = 'Legacy Fries';
-    const { repo, text } = setup({ rowsRevision: 6, json: legacy });
+  it('CAT-7a: rows behind the head are still the truth (never rebuilt from JSON)', async () => {
+    const { repo, text, statements } = setup({ rowsRevision: 6 });
     const out = await repo.write(BIZ, rename('i1', 'Z'));
-    expect(out.healed).toBe(true);
-    const t = text();
-    expect(t.some((q) => q.includes('SELECT h.categories'))).toBe(true);
-    expect(out.menu.items.find((i) => i.id === 'i2')?.name).toBe(
-      'Legacy Fries',
+    // The price book of the new revision is exactly the menu the rows give.
+    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    expect(book.values.slice(0, 2)).toEqual([BIZ, 8]);
+    expect(JSON.parse(book.values[2] as string)).toEqual(
+      JSON.parse(JSON.stringify(priceBookOf(menuDataOf(out.menu)))),
     );
-    expect(out.menu.items.find((i) => i.id === 'i1')?.name).toBe('Z');
-    // The heal moved the version of the row it changed only.
-    expect(out.menu.items.find((i) => i.id === 'i2')?.version).toBe(4);
+    const t = text();
+    expect(t.some((q) => /categories_retired|h\.categories/.test(q))).toBe(
+      false,
+    );
+    expect(out.menu.items.map((i) => i.name)).toEqual(['Z', 'Fries']);
+    // Only the edited row moved; the head now says the rows are current.
+    expect(out.menu.items.find((i) => i.id === 'i2')?.version).toBe(3);
+    expect(t.find((q) => q.startsWith('UPDATE menu_items'))).toMatch(
+      /SET revision = \?, rows_revision = \?, catalog_id = \?/,
+    );
   });
 
-  it('a head with no rows yet is healed (backfill not run)', async () => {
-    const { repo } = setup({
+  it('CAT-7a: a head with no catalog yet edits an empty catalog (no JSON read)', async () => {
+    const { repo, text } = setup({
       rowsRevision: null,
       catalogId: null,
       rows: rowsOf({}),
     });
-    const out = await repo.write(BIZ, rename('i1', 'Healed'));
-    expect(out.healed).toBe(true);
-    expect(out.menu.items.map((i) => i.name)).toEqual(['Healed', 'Fries']);
+    const out = await repo.write(BIZ, (m) => {
+      m.categories.push({
+        id: 'c-new',
+        name: 'New',
+        sortOrder: 1,
+        isActive: true,
+        createdAt: T0,
+        updatedAt: T0,
+      } as never);
+    });
+    expect(out.written).toBe(true);
+    expect(out.menu.items).toEqual([]);
+    expect(out.menu.categories.map((c) => c.id)).toEqual(['c-new']);
+    expect(text().some((q) => /categories_retired|h\.categories/.test(q))).toBe(
+      false,
+    );
   });
 
-  it('refuses to heal a menu the backfill would block (duplicate option ids)', async () => {
-    const dup = blob();
-    (dup.items[0] as Record<string, unknown>).modifiers = {
-      sizes: [{ id: 'o1', name: 'A', price: 1, sortOrder: 1 }],
-      addOns: [{ id: 'o1', name: 'B', price: 2, sortOrder: 1 }],
-    };
-    const { repo, tx } = setup({ rowsRevision: 5, json: dup });
-    const err = await repo
-      .write(BIZ, rename('i1', 'X'))
-      .catch((e: unknown) => e);
-    expect((err as ConflictException).getResponse()).toMatchObject({
-      code: 'CATALOG_REPAIR_REQUIRED',
-    });
-    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  it('CAT-7a: a no-op on a head not pointing at its rows only re-points it', async () => {
+    const { repo, text } = setup({ rowsRevision: null, catalogId: null });
+    const out = await repo.write(BIZ, () => NO_CATALOG_CHANGE);
+    expect(out).toMatchObject({ written: false, revision: 7 });
+    const t = text().filter((q) => q.startsWith('UPDATE menu_items'));
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatch(/SET rows_revision = revision, catalog_id = \?/);
+    // Nothing a client sees moves: no revision, change feed or price book.
+    expect(text().some((q) => /change_log|menu_revisions/.test(q))).toBe(false);
   });
 
   it('writes the price book of the new revision from the assembled menu', async () => {
@@ -323,15 +337,10 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(pricing.items.find((i: { id: string }) => i.id === 'i1').price).toBe(
       111,
     );
-    const compat = statements.find((s) =>
-      /UPDATE menu_items\s+SET categories/.test(s.sql),
-    );
-    const copy = JSON.parse(compat.values[0] as string) as { items: unknown[] };
-    expect(copy.items[0]).toMatchObject({
-      id: 'i1',
-      price: 111,
-      version: 4,
-    });
+    // CAT-7a: no statement writes a JSON copy of the menu any more.
+    expect(
+      statements.some((s) => /menu_items[\s\S]*\bcategories/.test(s.sql)),
+    ).toBe(false);
   });
 });
 
@@ -387,21 +396,6 @@ describe('CatalogRepository.write: money is stored exactly or refused (CAT-3)', 
       })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
-    expect(tx.$executeRaw).not.toHaveBeenCalled();
-  });
-
-  it('refuses to heal a menu whose JSON the rows would price differently (parity only)', async () => {
-    const json = blob();
-    json.items[0].price = 1.23456; // not representable in numeric(14,4)
-    const { repo, tx } = setup({ rowsRevision: 6, json });
-    const err = await repo
-      .write(BIZ, (m) => {
-        m.items[1].name = 'X';
-      })
-      .catch((e: unknown) => e);
-    expect((err as ConflictException).getResponse()).toMatchObject({
-      code: 'CATALOG_REPAIR_REQUIRED',
-    });
     expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 });
@@ -470,13 +464,6 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
         ['b1', 180],
       ]),
     );
-    const compat = statements.find((s) =>
-      /UPDATE menu_items\s+SET categories/.test(s.sql),
-    );
-    const copy = JSON.parse(compat.values[0] as string) as {
-      items: { id: string }[];
-    };
-    expect(copy.items.map((i) => i.id)).toEqual(['i1', 'i2']);
     // Still one read statement: brand rows and overrides come with the own rows.
     const reads = statements.filter((s) => s.sql.includes('json_build_object'));
     expect(reads).toHaveLength(1);
@@ -614,16 +601,16 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
     expect(flags.slice(-4)).toEqual([true, false, false, false]);
   });
 
-  it('a bump keeps stale rows stale (never heals, so a franchise leave is never refused)', async () => {
+  it('CAT-7a: a bump points the head at the rows (the only truth), never reads JSON', async () => {
     const { repo, tx, statements } = setup({ rowsRevision: 5 });
     expect(await repo.bumpRevisionInTx(tx as never, BIZ)).toBe(8);
     const upd = statements.find((s) =>
       /UPDATE menu_items\s+SET revision/.test(s.sql),
     );
-    // fresh = false: rows_revision and catalog_id stay as they are.
-    expect(upd.values).toEqual(expect.arrayContaining([8, false]));
-    expect(statements.some((s) => s.sql.includes('SELECT h.categories'))).toBe(
-      false,
-    );
+    expect(upd.sql).toMatch(/rows_revision = \?,\s+catalog_id = \?/);
+    expect(upd.values).toEqual(expect.arrayContaining([8, CAT]));
+    expect(
+      statements.some((s) => /h\.categories|categories_retired/.test(s.sql)),
+    ).toBe(false);
   });
 });

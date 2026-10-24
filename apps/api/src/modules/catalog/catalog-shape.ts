@@ -10,8 +10,9 @@ import type {
 
 /**
  * The relational catalog's shape library (CAT-2, foundations plan §3.6,
- * §3.8): pure functions between the JSON menu blob (`menu_items.categories`,
- * `MenuData`) and the catalog rows (CAT-1 tables).
+ * §3.8): pure functions between the wire menu (`MenuData`, once stored as
+ * the JSON menu blob, retired by CAT-7a) and the catalog rows (CAT-1
+ * tables).
  *
  * - `explodeMenu(menuData, ctx)` → the rows, the fields not carried over
  *   (`leftovers`, for `catalog_backfill_leftovers`) and the gate counts

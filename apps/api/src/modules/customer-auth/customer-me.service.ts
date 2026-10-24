@@ -16,7 +16,7 @@ import {
 } from '../order/order-modifier-validation';
 import { roundMoney } from 'src/lib/payments';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
-import { catalogReadSource, readPricingMenu } from 'src/modules/catalog';
+import { readPricingMenu } from 'src/modules/catalog';
 import {
   orderTrackingExpired,
   type TrackingRetentionOrder,
@@ -756,7 +756,7 @@ export class CustomerMeService {
     ) as OrderItemJson[];
 
     // CAT-5: the order's items (and the groups they use) from the catalog
-    // rows, one statement; the compat copy with CATALOG_READS=json.
+    // rows, one statement.
     const menuJson = (await readPricingMenu(
       this.prisma,
       order.businessId,
@@ -764,7 +764,6 @@ export class CustomerMeService {
         typeof it.menuItemId === 'string' ? [it.menuItemId] : [],
       ),
       0,
-      { source: catalogReadSource() },
     )) as unknown as {
       items?: MenuJsonItem[];
       modifierGroups?: ModifierMenuGroup[];

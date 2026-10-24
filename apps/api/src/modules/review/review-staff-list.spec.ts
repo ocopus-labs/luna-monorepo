@@ -43,7 +43,7 @@ describe('ReviewService staff lists', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
-      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      catalogHead: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     return { prisma, service: new ReviewService(prisma as never) };
   }
@@ -67,7 +67,7 @@ describe('dish list hidden filter (CX8)', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
-      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      catalogHead: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     const service = new ReviewService(prisma as never);
     await service.adminList('r-1', { hidden: 'only' });

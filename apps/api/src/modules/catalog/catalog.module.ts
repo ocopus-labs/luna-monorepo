@@ -12,8 +12,8 @@ import { AuditLogService } from 'src/lib/common/services/audit-log.service';
  * the tenant-scoping helper (`CatalogScope`); CAT-2 the explode/assemble
  * library (`catalog-shape.ts`), the parity normaliser and the backfill /
  * parity runs; CAT-3 the `CatalogRepository` every `MenuService` write goes
- * through (rows are the source of truth; `menu_items.categories` is a compat
- * copy regenerated in the same transaction); CAT-4 the `CatalogReader` the
+ * through (rows are the source of truth; since CAT-7a the only one: the
+ * JSON copy is retired); CAT-4 the `CatalogReader` the
  * core reads (menu, items, barcode/SKU, order pricing) use; CAT-5 the guest,
  * storefront and lookup reads; CAT-6 the reporting, inventory, admin and
  * seed paths (`catalog-seed.ts`); CAT-8 the brand catalog writer and the

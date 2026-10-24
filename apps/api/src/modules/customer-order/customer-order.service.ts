@@ -511,8 +511,7 @@ export class CustomerOrderService {
     );
 
     // CAT-5: the catalog rows (one statement, cached by the head's stamp),
-    // or the compat copy with CATALOG_READS=json; the guest projection
-    // either way (never a cost, code or staff field).
+    // through the guest projection (never a cost, code or staff field).
     const menu = await loadGuestMenu(this.prisma, restaurant.id);
     if (menu.items.length === 0) return { categories: [] };
     const stock = await publicStockOf(this.stockGate, restaurant, 'qr');

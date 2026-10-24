@@ -2,7 +2,6 @@ import type { Logger } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import {
   PRICING_COMBO_DEPTH,
-  catalogReadSource,
   readPricingMenu,
   type RawDb,
 } from 'src/modules/catalog';
@@ -70,8 +69,7 @@ export interface CartLineInput {
  * stock walk follows them), inline and attached option groups and their
  * categories, read from the catalog rows in ONE statement. Missing,
  * archived and hidden items are absent, so `resolveCartItems` refuses them
- * exactly as over the full menu. With `CATALOG_READS=json` (or stale rows)
- * the whole compat copy, as before CAT-5. A business with no menu gives the
+ * exactly as over the full menu. A business with no menu gives the
  * empty menu (every line refused).
  */
 export async function loadCustomerMenu(
@@ -84,7 +82,6 @@ export async function loadCustomerMenu(
     businessId,
     itemIds,
     PRICING_COMBO_DEPTH,
-    { source: catalogReadSource() },
   );
   // The pricing menu is the wire `MenuResponse`; the resolvers read it as
   // the loose menu JSON they always did.

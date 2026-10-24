@@ -1,18 +1,18 @@
 // CAT-3 acceptance (foundations plan §3.5, §3.8 "CAT-3"), against a REAL
 // database (pos_test): MenuService writes go to the catalog rows through
-// CatalogRepository; the JSON (`menu_items.categories`) is a compat copy
-// regenerated from the rows in the same transaction.
+// CatalogRepository, the only source of truth since CAT-7a (no JSON copy is
+// written any more).
 //
-// - every write path leaves rows that assemble to the stored JSON (parity
-//   under the CAT-2 normaliser), the price book of the new revision equals
-//   the old builder's output over that JSON, and order pricing agrees;
+// - every write path leaves the head current, the price book of the new
+//   revision equal to the old builder's output over what `GET …/menu`
+//   serves, and the rows-only parity tool clean;
 // - CAT-04: two concurrent edits of different items in the same category
 //   both survive;
 // - a stale `expectedVersion` is a 409 `CATALOG_VERSION_CONFLICT`;
-// - self-heal after a simulated legacy (JSON-only) write;
+// - a head whose rows_revision lags is written from the rows (never JSON);
 // - a franchise member outlet can't write the brand catalog;
 // - `catalog_codes.scope_key` comes from the catalog's owner;
-// - statement counts of catalog writes.
+// - statement counts of catalog writes (none names the retired JSON).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -26,6 +26,7 @@ import type { MenuData } from 'src/modules/menu/interfaces';
 import { CatalogRepository } from 'src/modules/catalog/catalog.repository';
 import { CatalogReader, readMenu } from 'src/modules/catalog/catalog-reader';
 import { menuDataOf } from 'src/modules/catalog/catalog.repository';
+import { assembleMenu } from 'src/modules/catalog/catalog-shape';
 import {
   applyRowDiff,
   emptyRowDiff,
@@ -34,12 +35,7 @@ import {
   headInfo,
   loadWritableCatalogRows,
 } from 'src/modules/catalog/catalog-rows.store';
-import {
-  menuParity,
-  parityOne,
-  PurgeRefusedError,
-  runPurge,
-} from 'src/modules/catalog/catalog-backfill';
+import { parityOne } from 'src/modules/catalog/catalog-backfill';
 import { priceBookOf } from 'src/lib/sync/price-book';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
@@ -76,28 +72,24 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       },
     });
 
-  /** The stored JSON, the head numbers and the rows, in one snapshot. */
+  /**
+   * The head numbers, the rows and the business's own menu (its own rows
+   * assembled: what the retired JSON copy used to hold), in one snapshot.
+   */
   const state = async (businessId: string) => {
     const [head] = await loadHeads(prisma, businessId);
     const rows = await loadCatalogRows(prisma, businessId, headInfo(head));
-    return { head, rows, json: head.categories as MenuData };
-  };
-
-  /** Rows ⇒ assembleMenu equals the JSON; price book and pricing agree. */
-  const expectParity = async (businessId: string) => {
-    const { head, rows } = await state(businessId);
-    const ownRows = await loadWritableCatalogRows(
+    const own = await loadWritableCatalogRows(
       prisma,
       businessId,
       headInfo(head),
     );
-    const p = menuParity(head.categories, headInfo(head), ownRows);
-    expect({
-      menu: p.menuDiffs,
-      priceBook: p.priceBookDiffs,
-      pricing: p.pricing.mismatches,
-      tax: p.tax.mismatches,
-    }).toEqual({ menu: [], priceBook: [], pricing: [], tax: [] });
+    return { head, rows, json: menuDataOf(assembleMenu(own)) as MenuData };
+  };
+
+  /** The head is current; price book and the rows-only parity agree. */
+  const expectParity = async (businessId: string) => {
+    const { head, rows, json } = await state(businessId);
     expect(head.rowsRevision).toBe(head.revision);
     expect(head.catalogId).toBeTruthy();
     // The price book of this revision is the old builder's over what
@@ -112,13 +104,13 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     );
     if (businessId === bizSalon) {
       expect(book?.pricing).toEqual(
-        JSON.parse(JSON.stringify(priceBookOf(head.categories))),
+        JSON.parse(JSON.stringify(priceBookOf(json))),
       );
     }
     // The parity tool agrees (same check the deploy gate runs).
     const tool = await parityOne(prisma, businessId);
     expect(tool.ok).toBe(true);
-    return { head, rows, json: head.categories as MenuData };
+    return { head, rows, json };
   };
 
   beforeAll(async () => {
@@ -439,36 +431,17 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await expectParity(bizA);
   });
 
-  it('self-heals after a legacy JSON-only write', async () => {
-    // A previous build (rollback / rolling deploy) edits the JSON and bumps
-    // the revision without touching the rows.
-    const [head] = await loadHeads(prisma, bizA);
-    const blob = structuredClone(head.categories) as MenuData;
-    const legacy = blob.items.find((i) => i.id === burger);
-    legacy.name = 'Legacy Burger';
-    delete (legacy as { version?: number }).version;
-    blob.items.push({
-      id: `legacy-${run}`,
-      name: 'Legacy Item',
-      price: 55,
-      categoryId: mains,
-      isAvailable: true,
-      sortOrder: 9,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+  it('CAT-7a: a head whose rows_revision lags is written from the rows, never rebuilt', async () => {
+    const before = await state(bizA);
+    // Something moved the revision without the rows (no writer does since
+    // CAT-3; a pre-CAT-3 build would have): the rows stay the truth.
     await prisma.$executeRaw`
-      UPDATE menu_items SET categories = ${JSON.stringify(blob)}::jsonb,
-             revision = revision + 1
-       WHERE id = ${head.id}`;
-    const stale = await parityOne(prisma, bizA);
-    expect(stale.stale).toBe(true);
-
+      UPDATE menu_items SET revision = revision + 1
+       WHERE id = ${before.head.id} AND business_id = ${bizA}`;
     await menu.updateCategory(bizA, drinks, { description: 'Iced' }, 'u-1');
-    const { rows, json } = await expectParity(bizA);
-    expect(json.items.find((i) => i.id === burger)?.name).toBe('Legacy Burger');
-    expect(rows.items.find((i) => i.id === `legacy-${run}`)?.name).toBe(
-      'Legacy Item',
+    const { json } = await expectParity(bizA);
+    expect(json.items.map((i) => [i.id, i.name, i.price])).toEqual(
+      before.json.items.map((i) => [i.id, i.name, i.price]),
     );
     expect(json.categories.find((c) => c.id === drinks)?.description).toBe(
       'Iced',
@@ -559,10 +532,8 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await expect(
       menu.updateItem(bizA, 'brand-item', { price: 1 }, 'u-1'),
     ).rejects.toBeInstanceOf(NotFoundException);
-    const [head] = await loadHeads(prisma, bizA);
-    expect(
-      (head.categories as MenuData).items.some((i) => i.id === 'brand-item'),
-    ).toBe(false);
+    const { json: own } = await state(bizA);
+    expect(own.items.some((i) => i.id === 'brand-item')).toBe(false);
     // Not a member: never sees it.
     const salon = await menu.getMenu(bizSalon);
     expect(salon.items.some((i) => i.id === 'brand-item')).toBe(false);
@@ -600,39 +571,33 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     console.log(
       `CAT-3 statements: item edit ${edit.count}, bulk price ${bulk.count}, create item ${create.count}`,
     );
-    // BEGIN, lock head, load rows, UPDATE item, UPDATE head + compat copy,
-    // change_log, menu_revisions, COMMIT (§3.8: ≤ 8 per item edit).
+    // BEGIN, lock head, load rows, UPDATE item, UPDATE head (revision
+    // only, CAT-7a), change_log, menu_revisions, COMMIT (§3.8: ≤ 8 per item
+    // edit; the head UPDATE no longer carries the JSON copy).
     expect(edit.count).toBeLessThanOrEqual(8);
     expect(bulk.count).toBeLessThanOrEqual(8);
+    for (const s of [
+      ...edit.statements,
+      ...bulk.statements,
+      ...create.statements,
+    ]) {
+      expect(s).not.toMatch(/categories_retired|SET categories/);
+    }
     await expectParity(bizA);
   });
 
-  it('guards --purge now that rows are the source of truth', async () => {
-    await expect(runPurge(prisma, { only: [bizSalon] })).rejects.toBeInstanceOf(
-      PurgeRefusedError,
-    );
-    // A legacy JSON-only write leaves the rows behind: purging would lose
-    // nothing today, but a stale business is refused all the same.
-    const [head] = await loadHeads(prisma, bizSalon);
-    await prisma.$executeRaw`
-      UPDATE menu_items SET revision = revision + 1 WHERE id = ${head.id}`;
-    await expect(
-      runPurge(prisma, { only: [bizSalon], confirm: true }),
-    ).rejects.toThrow(/does not match their rows/);
-    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBe(
-      head.catalogId,
-    );
-    // Healed by the next write, the purge goes through; the write after it
-    // rebuilds the rows from the JSON.
-    await menu.createCategory(bizSalon, { name: 'Nails' }, 'u-1');
-    await expectParity(bizSalon);
-    const r = await runPurge(prisma, { only: [bizSalon], confirm: true });
-    expect(r.catalogs).toBe(1);
-    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBeUndefined();
-    await menu.createCategory(bizSalon, { name: 'Spa' }, 'u-1');
-    const { json } = await expectParity(bizSalon);
-    expect(json.categories.map((c) => c.name)).toEqual(
-      expect.arrayContaining(['Hair', 'Nails', 'Spa']),
-    );
+  it('CAT-7a: a business with no catalog gets an empty one on its first write (rows only)', async () => {
+    const fresh = randomUUID();
+    await business(fresh, 'restaurant', false);
+    try {
+      expect((await menu.getMenu(fresh)).items).toEqual([]);
+      await menu.createCategory(fresh, { name: 'First' }, 'u-1');
+      const { head, json } = await expectParity(fresh);
+      expect(head.catalogId).toBeTruthy();
+      expect(json.categories.map((c) => c.name)).toEqual(['First']);
+      expect(json.items).toEqual([]);
+    } finally {
+      await purgeBusinesses(prisma, [fresh]);
+    }
   });
 });

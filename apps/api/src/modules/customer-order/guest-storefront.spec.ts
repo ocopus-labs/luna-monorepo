@@ -123,7 +123,7 @@ function setup(b: Biz | null = {}, menu: unknown = MENU) {
   const row = b === null ? null : business(b);
   const prisma = withStaleCatalogReads({
     business: { findUnique: jest.fn().mockResolvedValue(row) },
-    menuItem: {
+    catalogHead: {
       findFirst: jest
         .fn()
         .mockResolvedValue(menu ? { categories: menu } : null),
@@ -178,7 +178,7 @@ describe('GuestStorefrontService.home', () => {
     expect(prisma.business.findUnique.mock.calls[0][0].where).toEqual({
       slug: 'apla-adda',
     });
-    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
   });
 
   it('ordering off: the home, never a dead end; no order action, delivery/takeaway off', async () => {
@@ -296,10 +296,12 @@ describe('GuestStorefrontService.menu', () => {
       avgRating: 4.3,
       reviewCount: 12,
       likedPercent: 75,
-      tags: ['popular'],
+      // `tags` was a legacy blob-only key: the rows never carried it (CAT-2
+      // kept it as a leftover), so guests have had none since CAT-5.
+      tags: [],
     });
     // Tenant: every read keyed on the slug's business id.
-    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
+    expect(prisma.catalogHead.findFirst.mock.calls[0][0].where).toEqual({
       businessId: 'biz-1',
     });
     expect(prisma.menuItemReview.groupBy.mock.calls[0][0].where).toEqual({
@@ -380,7 +382,7 @@ describe('GuestStorefrontService.item', () => {
     await expect(
       service.item('apla-adda', 'x'.repeat(65)),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.menuItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
   });
 
   it("another business's dish id is not found on this business", async () => {
@@ -391,7 +393,7 @@ describe('GuestStorefrontService.item', () => {
     await expect(service.item('apla-adda', 'i4')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(prisma.menuItem.findFirst.mock.calls[0][0].where).toEqual({
+    expect(prisma.catalogHead.findFirst.mock.calls[0][0].where).toEqual({
       businessId: 'biz-1',
     });
   });

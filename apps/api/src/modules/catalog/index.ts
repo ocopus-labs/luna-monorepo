@@ -35,7 +35,6 @@ export {
   PRICING_COMBO_DEPTH,
   catalogCategoryNamesSql,
   catalogItemImagesSql,
-  catalogReadSource,
   countCatalogItems,
   emptyMenuResponse,
   guestMenu,
@@ -48,10 +47,8 @@ export {
   readMenu,
   readMenuStamp,
   readPricingMenu,
-  type CatalogReadSource,
   type GuestMenuRead,
   type ItemsPageQuery,
-  type ReadOptions,
 } from './catalog-reader';
 export {
   BrandCatalogRepository,

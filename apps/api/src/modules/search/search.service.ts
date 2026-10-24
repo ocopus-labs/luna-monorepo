@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { canSeeRevenue } from 'src/lib/auth/roles.constants';
-import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+import { readCatalogItems } from 'src/modules/catalog';
 
 /** `%`, `_` and `\` matched literally inside ILIKE. */
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -242,15 +242,13 @@ export class SearchService {
     limit: number,
   ): Promise<SearchResult[]> {
     // CAT-5: the live items whose name matches, from the catalog rows (one
-    // statement, `ILIKE` in SQL), with their categories; the compat copy
-    // with CATALOG_READS=json. Matched the same way in both: a
+    // statement, `ILIKE` in SQL), with their categories: a
     // case-insensitive substring of the name. (Before CAT-5 this read the
     // copy as an array of categories, which it is not, so it never matched.)
     const lowerQuery = query.toLowerCase();
     const menu = await readCatalogItems(this.prisma, businessId, {
       pattern: `%${escapeLike(query)}%`,
       categories: true,
-      source: catalogReadSource(),
     });
     const categoryNames = new Map(
       (menu.categories || []).map((c) => [c.id, c.name]),

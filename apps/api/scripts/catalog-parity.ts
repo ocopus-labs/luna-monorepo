@@ -1,25 +1,28 @@
 /**
- * CAT-2 (foundations plan §3.8): parity of the catalog rows with the menu
- * blob, per business, under the documented normaliser
+ * Catalog parity, rows only (CAT-7a; foundations plan §3.8). The JSON copy
+ * is retired, so per business this checks the rows against themselves
+ * through every path that reads them, under the documented normaliser
  * (`src/modules/catalog/catalog-normalise.ts`):
  *
- * - `assembleMenu(rows, overrides)` equals `GET …/menu` over the JSON;
- * - `priceBookOf(json)` equals `priceBookOf(assembled)`;
- * - `priceSubmittedLines` agrees over carts covering every item, option and
- *   attached group of the menu, and over the FND-0a cart corpus
- *   (`packages/domain/test/fixtures/hub-runtime-parity.json`);
+ * - `readMenu` (the one-statement `GET …/menu`) equals the effective
+ *   catalog loaded table by table (own ∪ brand, overrides applied);
+ * - the stored price book of the head's revision (`menu_revisions`) equals
+ *   `priceBookOf` of what the rows serve (what orders are priced from);
+ * - `priceSubmittedLines` over each cart's pricing menu
+ *   (`readPricingMenu`) equals pricing over the full menu, for carts
+ *   covering every item, option and attached group, plus per-item tax;
+ * - the FND-0a cart corpus (`packages/domain/test/fixtures/hub-runtime-parity.json`)
+ *   through explode/assemble;
  * - CAT-5, the guest side (`customer-order/guest-catalog-parity.ts`): the
- *   online, QR and dish-page projections, guest cart pricing
- *   (`resolveCartItems` over the cart's pricing menu vs the whole copy) and
- *   the item lookups (search, review names, translations) read the same
- *   from rows as from the compat copy; the FND-0a corpus through the guest
- *   resolver.
+ *   online, QR and dish-page projections, guest cart pricing and the item
+ *   lookups read the same through their narrowed statements as through the
+ *   full menu.
  *
  *   pnpm --filter api catalog:parity --db pos_test [--business=<id>,…] [--json]
  *
  * Read-only (one REPEATABLE READ, READ ONLY snapshot per business). Exits
- * non-zero on any mismatch or a business without rows. Prints ids, counts
- * and the differing paths (values truncated) per business.
+ * non-zero on any mismatch. Prints ids, counts and the differing paths
+ * (values truncated) per business.
  */
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -56,7 +59,7 @@ function printGuest(g: GuestReport) {
     (p) => p.orderDrift.online || p.orderDrift.qr || p.orderDrift.dishes,
   );
   console.log(
-    `guest array order drift (informational; options of copies not rewritten since CAT-3): ${drift.length} businesses, ${drift.reduce((n, p) => n + p.orderDrift.dishes, 0)} dish pages`,
+    `guest array order drift (informational; both sides are rows, expected 0): ${drift.length} businesses, ${drift.reduce((n, p) => n + p.orderDrift.dishes, 0)} dish pages`,
   );
   for (const p of g.perBusiness.filter((x) => !x.ok)) {
     console.log(
@@ -97,41 +100,31 @@ const short = (v: unknown) => {
 };
 
 function print(r: ParityReport, database: string) {
-  console.log(`catalog-parity on ${database}`);
+  console.log(`catalog-parity (rows only, CAT-7a) on ${database}`);
   console.log(`businesses checked: ${r.businesses}`);
   console.log(`mismatched: ${r.mismatched}`);
-  console.log(`without rows: ${r.missing}`);
-  console.log(`stale rows (rows_revision behind revision): ${r.stale}`);
-  console.log(`pricing checks: ${r.pricingChecks}`);
+  console.log(`empty catalogs (a head, no catalog yet): ${r.empty}`);
   console.log(
-    `read path (CAT-4): ${r.reader.mismatched} mismatched, ${r.reader.exact} byte-exact with the compat copy, ${r.reader.pricingChecks} pricing-menu checks`,
+    `read menu byte-exact with the independent load (versions aside): ${r.exact}`,
   );
+  console.log(
+    `stored price books checked: ${r.priceBooks.checked} (not kept / never written: ${r.priceBooks.missing})`,
+  );
+  console.log(`pricing-menu checks: ${r.pricingChecks}`);
   console.log(
     `corpus: ${r.corpus.cases} cases, ${r.corpus.checks} checks, ${r.corpus.mismatches} mismatches`,
   );
   for (const d of r.corpus.details) console.log(`  ${d}`);
-  console.log(
-    `raw array order drift (informational; clients sort by sortOrder): items ${r.orderDrift.items}, categories ${r.orderDrift.categories}`,
-  );
   const bad = r.perBusiness.filter((p) => !p.ok);
   if (bad.length) console.log('per business:');
   for (const p of bad) {
-    if (p.missing) {
-      console.log(`  ${p.businessId}: no catalog rows`);
-      continue;
-    }
     console.log(
-      `  ${p.businessId}: menu ${p.menuDiffs.length}, price book ${p.priceBookDiffs.length}, pricing ${p.pricing.mismatches.length}, tax ${p.tax.mismatches.length}, read menu ${p.reader?.menuDiffs.length ?? 0}, pricing menu ${p.reader?.pricing.mismatches.length ?? 0}${p.stale ? ' (stale)' : ''}`,
+      `  ${p.businessId}: read menu ${p.menuDiffs.length}, price book ${p.priceBookDiffs?.length ?? '-'}, pricing menu ${p.pricing.mismatches.length}, tax ${p.tax.mismatches.length}`,
     );
-    for (const d of (p.reader?.menuDiffs ?? []).slice(0, 5)) {
-      console.log(`    read ${d.path}: ${short(d.left)} → ${short(d.right)}`);
-    }
-    for (const m of (p.reader?.pricing.mismatches ?? []).slice(0, 3)) {
-      console.log(
-        `    pricing menu ${m.lines[0]?.menuItemId}: ${short(m.left)} → ${short(m.right)}`,
-      );
-    }
-    for (const d of [...p.menuDiffs, ...p.priceBookDiffs].slice(0, 10)) {
+    for (const d of [...p.menuDiffs, ...(p.priceBookDiffs ?? [])].slice(
+      0,
+      10,
+    )) {
       console.log(`    ${d.path}: ${short(d.left)} → ${short(d.right)}`);
     }
     for (const t of p.tax.mismatches.slice(0, 3)) console.log(`    tax ${t}`);
@@ -141,7 +134,7 @@ function print(r: ParityReport, database: string) {
       );
     }
   }
-  const ok = r.mismatched === 0 && r.missing === 0 && r.corpus.mismatches === 0;
+  const ok = r.mismatched === 0 && r.corpus.mismatches === 0;
   console.log(ok ? 'PARITY OK' : 'PARITY FAILED');
 }
 
@@ -159,8 +152,7 @@ async function main() {
       corpus: guestCorpusParity(corpus),
       perBusiness: [],
     };
-    for (const { businessId, missing } of report.perBusiness) {
-      if (missing) continue;
+    for (const { businessId } of report.perBusiness) {
       // One REPEATABLE READ snapshot per business, as the core parity.
       const g = await prisma.$transaction(
         async (tx) => {
@@ -184,7 +176,6 @@ async function main() {
     }
     if (
       report.mismatched ||
-      report.missing ||
       report.corpus.mismatches ||
       guest.mismatched ||
       guest.corpus.mismatches

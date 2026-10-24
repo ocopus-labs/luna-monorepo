@@ -12,7 +12,7 @@ import { explodeMenu } from './catalog-shape';
 /**
  * CAT-5 reads (foundations plan §3.7 "Guest / storefront"): the guest menu
  * and the item lookups are one scoped statement each, never select food
- * cost, honour `CATALOG_READS=json` in the same statement, and the guest
+ * cost, never name the retired menu JSON (CAT-7a), and the guest
  * menu cache costs one statement on a hit and on a miss. The SQL runs in
  * `test/catalog-guest-reads.e2e-spec.ts` (pos_test).
  */
@@ -67,8 +67,7 @@ function db(answer: (sql: Prisma.Sql) => Record<string, unknown> | undefined) {
 }
 
 const fresh = (stamp = 's-1') => ({
-  head: { ...HEAD, stale: false, stamp },
-  json: null,
+  head: { ...HEAD, stamp },
   rows: rowsJson(),
   overrides: [],
 });
@@ -77,8 +76,7 @@ const fresh = (stamp = 's-1') => ({
 const stampAware = (stamp: () => string) => (sql: Prisma.Sql) =>
   sql.values.includes(stamp())
     ? {
-        head: { ...HEAD, stale: false, stamp: stamp() },
-        json: null,
+        head: { ...HEAD, stamp: stamp() },
         rows: null,
         overrides: null,
       }
@@ -87,7 +85,7 @@ const stampAware = (stamp: () => string) => (sql: Prisma.Sql) =>
 describe('readGuestMenu (CAT-5)', () => {
   it('one statement in the catalog scope (own ∪ brand, LOC-1), no row versions', async () => {
     const d = db(() => fresh());
-    const r = await readGuestMenu(d as never, BIZ, { source: 'rows' });
+    const r = await readGuestMenu(d as never, BIZ);
     expect(d.$queryRaw).toHaveBeenCalledTimes(1);
     const sql = d.statements[0];
     expect(isCatalogScoped(sql, BIZ)).toBe(true);
@@ -99,8 +97,8 @@ describe('readGuestMenu (CAT-5)', () => {
 
   it('never selects food cost, codes, POS tabs, quick groups or the service pack', async () => {
     const d = db(() => fresh());
-    await readGuestMenu(d as never, BIZ, { source: 'rows' });
-    await readGuestMenu(d as never, BIZ, { source: 'rows', itemId: 'i-1' });
+    await readGuestMenu(d as never, BIZ);
+    await readGuestMenu(d as never, BIZ, { itemId: 'i-1' });
     for (const sql of d.statements) {
       // The food pack's columns are re-selected without food_cost.
       expect(sql.sql).toMatch(
@@ -117,11 +115,7 @@ describe('readGuestMenu (CAT-5)', () => {
         expect(sql.sql).not.toMatch(new RegExp(`FROM ${table} t `));
       }
     }
-    const menu = (
-      await readGuestMenu(db(() => fresh()) as never, BIZ, {
-        source: 'rows',
-      })
-    ).menu;
+    const menu = (await readGuestMenu(db(() => fresh()) as never, BIZ)).menu;
     // The mocked rows still carry foodCost; the real statement doesn't
     // select it (above). The e2e checks the database side.
     expect(menu).toBeDefined();
@@ -129,25 +123,9 @@ describe('readGuestMenu (CAT-5)', () => {
 
   it('a dish page reads that dish only (no stamp, never cached)', async () => {
     const d = db(() => fresh());
-    const r = await readGuestMenu(d as never, BIZ, {
-      source: 'rows',
-      itemId: 'i-2',
-    });
+    const r = await readGuestMenu(d as never, BIZ, { itemId: 'i-2' });
     expect(d.statements[0].values).toContainEqual(['i-2']);
     expect(r.stamp).toBeNull();
-  });
-
-  it('CATALOG_READS=json: the compat copy from the same one statement', async () => {
-    const d = db(() => ({
-      head: { ...HEAD, stale: true, stamp: 's-1' },
-      json: MENU,
-      rows: null,
-      overrides: null,
-    }));
-    const r = await readGuestMenu(d as never, BIZ, { source: 'json' });
-    expect(d.statements[0].sql).toMatch(/TRUE AS stale/);
-    expect(r.stamp).toBeNull();
-    expect(r.menu?.items).toBe(MENU.items);
   });
 
   it('no head: the empty menu', async () => {
@@ -161,36 +139,22 @@ describe('guestMenu cache (CAT-5): one statement per read, hit or miss', () => {
     let stamp = 's-1';
     const d = db(stampAware(() => stamp));
     const cache = new MenuCache(10, 60_000);
-    const a = await guestMenu(d as never, BIZ, { source: 'rows' }, cache);
-    const b = await guestMenu(d as never, BIZ, { source: 'rows' }, cache);
+    const a = await guestMenu(d as never, BIZ, cache);
+    const b = await guestMenu(d as never, BIZ, cache);
     expect(b).toBe(a);
     expect(Object.isFrozen(a)).toBe(true);
     expect(d.$queryRaw).toHaveBeenCalledTimes(2);
     stamp = 's-2';
-    const c = await guestMenu(d as never, BIZ, { source: 'rows' }, cache);
+    const c = await guestMenu(d as never, BIZ, cache);
     expect(c).not.toBe(a);
     expect(d.$queryRaw).toHaveBeenCalledTimes(3);
-  });
-
-  it('the compat copy (json or stale) is never cached', async () => {
-    const d = db(() => ({
-      head: { ...HEAD, stale: true, stamp: 's-1' },
-      json: MENU,
-      rows: null,
-      overrides: null,
-    }));
-    const cache = new MenuCache(10, 60_000);
-    await guestMenu(d as never, BIZ, { source: 'rows' }, cache);
-    expect(cache.stampOf(BIZ)).toBeUndefined();
-    await guestMenu(d as never, BIZ, { source: 'json' }, cache);
-    expect(cache.stampOf(BIZ)).toBeUndefined();
   });
 
   it('businesses never share an entry', async () => {
     const d = db(stampAware(() => 's-1'));
     const cache = new MenuCache(10, 60_000);
-    await guestMenu(d as never, 'biz-a', { source: 'rows' }, cache);
-    await guestMenu(d as never, 'biz-b', { source: 'rows' }, cache);
+    await guestMenu(d as never, 'biz-a', cache);
+    await guestMenu(d as never, 'biz-b', cache);
     // biz-b's first read carried no stamp, so it read the rows.
     expect(d.statements[1].values).not.toContain('s-1');
   });
@@ -202,7 +166,6 @@ describe('readCatalogItems (CAT-5 lookups)', () => {
     const menu = await readCatalogItems(d as never, BIZ, {
       ids: ['i-2', 'i-2'],
       pattern: '%fr%',
-      source: 'rows',
     });
     const sql = d.statements[0];
     expect(isCatalogScoped(sql, BIZ)).toBe(true);
@@ -214,17 +177,15 @@ describe('readCatalogItems (CAT-5 lookups)', () => {
     expect(menu.items.length).toBeGreaterThan(0);
   });
 
-  it('readPricingMenu source json reads the compat copy (guest cart kill switch)', async () => {
-    const d = db(() => ({
-      head: { ...HEAD, stale: true },
-      json: MENU,
-      rows: null,
-      overrides: null,
-    }));
-    const menu = await readPricingMenu(d as never, BIZ, ['i-1'], 4, {
-      source: 'json',
-    });
-    expect(d.statements[0].sql).toMatch(/TRUE AS stale/);
-    expect(menu.items).toBe(MENU.items);
+  it('CAT-7a: no statement names the retired menu JSON', async () => {
+    const d = db(() => fresh());
+    await readGuestMenu(d as never, BIZ);
+    await readGuestMenu(d as never, BIZ, { itemId: 'i-1' });
+    await readCatalogItems(d as never, BIZ, { ids: ['i-1'] });
+    await readPricingMenu(d as never, BIZ, ['i-1'], 4);
+    for (const sql of d.statements) {
+      expect(sql.sql).not.toMatch(/h\.categories|categories_retired/);
+      expect(sql.sql).not.toMatch(/ AS stale/);
+    }
   });
 });

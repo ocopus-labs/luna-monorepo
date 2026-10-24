@@ -2,10 +2,11 @@ import {
   emptyMenuResponse,
   menuResponseOf,
   type CatalogReader,
+  type ItemsPageQuery,
 } from 'src/modules/catalog';
 import type { MenuItem, MenuResponse } from 'src/modules/menu/interfaces';
 
-/** The stored head row a unit spec keeps (what `menuItem.findFirst` returns). */
+/** The stored blob a unit spec keeps (what its `catalogHead.findFirst` mock returns). */
 interface StoredHead {
   categories: unknown;
   revision?: number | null;
@@ -15,11 +16,10 @@ interface StoredHead {
 
 /**
  * A `CatalogReader` for MenuService unit specs (CAT-4) that serves the
- * spec's stored blob the way the real reader serves a business whose rows
- * are stale: `menuResponseOf(compat copy)`, i.e. exactly the pre-CAT-4
- * `getMenu`. The rows path itself is covered by `catalog-reader.spec.ts`
- * and the `catalog-reads` e2e on pos_test. `itemsPage` answers null, so
- * `getItems` takes its compat-copy query (which these specs mock).
+ * spec's stored blob as an assembled menu (`menuResponseOf(blob)`). The
+ * rows path itself is covered by `catalog-reader.spec.ts` and the
+ * `catalog-reads` e2e on pos_test. `itemsPage` pages the blob's items the
+ * way the real statement does.
  */
 export class FakeCatalogReader implements Pick<
   CatalogReader,
@@ -56,9 +56,59 @@ export class FakeCatalogReader implements Pick<
     return (await this.read()).items.find((i) => i[kind] === code);
   }
 
-  itemsPage(): Promise<null> {
+  /** The queries `itemsPage` was asked (limit/offset/filters as sent). */
+  readonly pageQueries: ItemsPageQuery[] = [];
+
+  /**
+   * One page of the stored blob's items, filtered and ordered as the real
+   * statement does (name/description/barcode substring, category,
+   * availability; `sortOrder` then stored order).
+   */
+  async itemsPage(
+    _businessId: string,
+    query: ItemsPageQuery & { pattern?: string },
+  ): Promise<{ items: MenuItem[]; total: number }> {
     this.calls.push('itemsPage');
-    return Promise.resolve(null);
+    this.pageQueries.push(query);
+    const needle =
+      query.pattern === undefined
+        ? undefined
+        : query.pattern
+            .slice(1, -1)
+            .replace(/\\([\\%_])/g, '$1')
+            .toLowerCase();
+    const matched = (await this.read()).items
+      .map((item, ord) => ({ item, ord }))
+      .filter(({ item }) => {
+        if (
+          needle !== undefined &&
+          ![item.name, item.description, item.barcode].some((v) =>
+            String(v ?? '')
+              .toLowerCase()
+              .includes(needle),
+          )
+        )
+          return false;
+        if (
+          query.categoryId !== undefined &&
+          item.categoryId !== query.categoryId
+        )
+          return false;
+        if (query.isAvailable === true && item.isAvailable === false)
+          return false;
+        if (query.isAvailable === false && item.isAvailable !== false)
+          return false;
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          (a.item.sortOrder ?? 0) - (b.item.sortOrder ?? 0) || a.ord - b.ord,
+      )
+      .map(({ item }) => item);
+    return {
+      items: matched.slice(query.offset, query.offset + query.limit),
+      total: matched.length,
+    };
   }
 
   async categories() {

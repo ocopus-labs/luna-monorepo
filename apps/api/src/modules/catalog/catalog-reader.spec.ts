@@ -4,7 +4,6 @@ import {
   MenuCache,
   catalogCategoryNamesSql,
   catalogItemImagesSql,
-  catalogReadSource,
   countCatalogItems,
   emptyMenuResponse,
   readCategories,
@@ -18,7 +17,7 @@ import { explodeMenu } from './catalog-shape';
 
 /**
  * CAT-4 reader (foundations plan §3.6–3.8): one scoped statement per read,
- * stale rows read the compat copy, no head is the empty menu. The SQL itself
+ * the rows are the only source (CAT-7a), no head is the empty menu. The SQL itself
  * runs in `test/catalog-reads.e2e-spec.ts` (pos_test).
  */
 
@@ -76,8 +75,7 @@ function db(row: Record<string, unknown> | undefined) {
 }
 
 const fresh = (extra: Record<string, unknown> = {}) => ({
-  head: { ...HEAD, stale: false },
-  json: null,
+  head: { ...HEAD },
   rows: rowsJson(),
   overrides: [],
   ...extra,
@@ -134,27 +132,27 @@ describe('CatalogReader (CAT-4)', () => {
     expect((menu.items[0] as { version?: number }).version).toBe(1);
   });
 
-  it('stale rows read the compat copy from the same statement', async () => {
-    const legacy = structuredClone(MENU);
-    legacy.items[0].price = 250;
-    const d = db({
-      head: { ...HEAD, stale: true },
-      json: legacy,
-      rows: null,
-      overrides: null,
-    });
+  it('CAT-7a: a head with no rows is an empty catalog; nothing names the JSON', async () => {
+    const d = db({ head: { ...HEAD }, rows: {}, overrides: [] });
     const menu = await readMenu(d as never, BIZ);
-    expect(menu.items[0].price).toBe(250);
-    const priced = await readPricingMenu(d as never, BIZ, ['i-1']);
-    expect(priced.items).toHaveLength(2); // the whole copy: a superset
-    expect((await readItemByCode(d as never, BIZ, 'sku', 'FR-1'))?.id).toBe(
-      'i-2',
-    );
-    // The page has no copy in its statement: the caller runs the old query.
+    expect(menu.items).toEqual([]);
+    expect(menu.revision).toBe(HEAD.revision);
+    expect((await readPricingMenu(d as never, BIZ, ['i-1'])).items).toEqual([]);
+    expect(
+      await readItemByCode(d as never, BIZ, 'sku', 'FR-1'),
+    ).toBeUndefined();
     expect(
       await readItemsPage(d as never, BIZ, { limit: 5, offset: 0 }),
-    ).toBeNull();
+    ).toEqual({ items: [], total: 0 });
     expect(d.$queryRaw).toHaveBeenCalledTimes(4);
+    for (const call of d.$queryRaw.mock.calls) {
+      const sql = (call[0] as Prisma.Sql).sql;
+      expect(sql).not.toMatch(/h\.categories|categories_retired|\bstale\b/);
+      // The head's catalog is the business's own, resolved in the statement.
+      expect(sql).toMatch(
+        /\(SELECT c\.id FROM catalogs c WHERE c\.business_id = \?\) AS "catalogId"/,
+      );
+    }
   });
 
   it('no head row is the empty menu (as before)', async () => {
@@ -166,7 +164,7 @@ describe('CatalogReader (CAT-4)', () => {
     expect(await readCategories(d as never, BIZ)).toEqual([]);
     expect(
       await readItemsPage(d as never, BIZ, { limit: 5, offset: 0 }),
-    ).toBeNull();
+    ).toEqual({ items: [], total: 0 });
   });
 
   it('orders a page as the statement ordered it', async () => {
@@ -239,15 +237,6 @@ describe('CatalogReader (CAT-4)', () => {
       BIZ,
     );
     expect(menu.items.map((i) => [i.id, i.price])).toEqual([['i-1', 150]]);
-  });
-});
-
-describe('catalogReadSource (kill switch)', () => {
-  it('defaults to rows; CATALOG_READS=json reads the compat copy', () => {
-    expect(catalogReadSource({})).toBe('rows');
-    expect(catalogReadSource({ CATALOG_READS: 'rows' })).toBe('rows');
-    expect(catalogReadSource({ CATALOG_READS: ' JSON ' })).toBe('json');
-    expect(catalogReadSource({ CATALOG_READS: 'nonsense' })).toBe('rows');
   });
 });
 
@@ -347,28 +336,21 @@ describe('CAT-6 reporting fragments and the admin count', () => {
       expect(isCatalogScoped(q, 'biz-2')).toBe(false);
       const t = text(q);
       const at = t.search(/FROM catalog_(categories|items) t /);
-      const rows = t.slice(at, t.indexOf('UNION ALL', at));
+      const rows = t.slice(at);
       expect(rows).toMatch(/JOIN catalog_scope s ON s\.id = t\.catalog_id /);
       // LOC-1: one row per id; a brand row whose id an own row uses is out.
       expect(rows).toMatch(
         /t\.catalog_id = \(SELECT catalog_id FROM catalog_rhead\) OR NOT EXISTS/,
       );
       expect(rows).not.toMatch(/DISTINCT ON/);
-      // The rows branch only while the head says they are current.
-      expect(rows).toMatch(
-        /WHERE EXISTS \(SELECT 1 FROM catalog_rhead WHERE NOT stale\)/,
-      );
+      // Rows only (CAT-7a): no head, nothing; never the retired JSON.
+      expect(rows).toMatch(/WHERE EXISTS \(SELECT 1 FROM catalog_rhead\)/);
+      expect(rows).not.toMatch(/UNION ALL/);
+      expect(t).not.toMatch(/categories_retired|m\.categories/);
       // Every bound value is the business (no other tenant can be named).
       expect(new Set(q.values)).toEqual(new Set([BIZ]));
     }
     expect(text(catalogItemImagesSql(BIZ))).toMatch(/t\.archived_at IS NULL/);
-  });
-
-  it('the kill switch marks the rows stale in the same statement', () => {
-    expect(text(catalogCategoryNamesSql(BIZ, { source: 'json' }))).toMatch(
-      /TRUE AS stale/,
-    );
-    expect(text(catalogCategoryNamesSql(BIZ))).not.toMatch(/TRUE AS stale/);
   });
 
   it('countCatalogItems: one scoped statement, live items only', async () => {

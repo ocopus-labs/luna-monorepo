@@ -43,7 +43,7 @@ import {
 } from 'src/modules/subscription';
 import { decryptField } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { catalogReadSource, countCatalogItems } from 'src/modules/catalog';
+import { countCatalogItems } from 'src/modules/catalog';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { invalidateBusinessAccess, invalidateUserAccess } from 'src/lib/common';
@@ -535,7 +535,7 @@ export class AdminService {
       }),
       // "Menu items": the live items of its catalog (CAT-6). `_count` of
       // the `menuItems` relation counted catalog heads (one per business).
-      countCatalogItems(this.prisma, id, { source: catalogReadSource() }),
+      countCatalogItems(this.prisma, id),
     ]);
 
     await this.audit(this.prisma, ctx, {

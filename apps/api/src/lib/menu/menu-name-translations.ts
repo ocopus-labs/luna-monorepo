@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { catalogReadSource, readCatalogItems } from 'src/modules/catalog';
+import { readCatalogItems } from 'src/modules/catalog';
 import {
   menuNameTranslations,
   normaliseMenuTranslations,
@@ -25,8 +25,7 @@ interface RawRunner {
 /**
  * The names of the given menu items that have any translation, read from
  * this business's catalog only (CAT-5: the live `catalog_items` rows with
- * those ids, one statement through the catalog scope; the compat copy with
- * `CATALOG_READS=json` or stale rows). Never throws: on any error the map
+ * those ids, one statement through the catalog scope). Never throws: on any error the map
  * is empty.
  */
 export async function loadMenuNameTranslations(
@@ -45,7 +44,7 @@ export async function loadMenuNameTranslations(
     await readCatalogItems(
       prisma as Parameters<typeof readCatalogItems>[0],
       businessId,
-      { ids, source: catalogReadSource() },
+      { ids },
     ).then(
       (menu) => menu.items ?? [],
       () => [],

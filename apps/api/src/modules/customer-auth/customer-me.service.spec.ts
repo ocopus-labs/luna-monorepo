@@ -26,7 +26,7 @@ const makePrismaMock = () => {
       findFirst: jest.fn(),
       groupBy: jest.fn(),
     },
-    menuItem: {
+    catalogHead: {
       findFirst: jest.fn(),
     },
     endCustomerSession: {
@@ -932,7 +932,7 @@ describe('CustomerMeService', () => {
         endCustomerId: 'ec-1',
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue({
+      prisma.catalogHead.findFirst.mockResolvedValue({
         categories: {
           items: [{ id: 'm-1', name: 'Chai', price: 30, isAvailable: true }],
         },
@@ -979,7 +979,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findFirst.mockResolvedValue({
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue({
+      prisma.catalogHead.findFirst.mockResolvedValue({
         categories: {
           items: [
             { id: 'm-1', name: 'New Name', price: 250, isAvailable: true },
@@ -1027,7 +1027,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findFirst.mockResolvedValue({
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue({
+      prisma.catalogHead.findFirst.mockResolvedValue({
         categories: {
           items: [
             { id: 'm-1', name: 'Paneer', price: 250, isAvailable: true },
@@ -1068,7 +1068,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findFirst.mockResolvedValue({
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue({
+      prisma.catalogHead.findFirst.mockResolvedValue({
         categories: {
           items: [
             {
@@ -1130,7 +1130,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findFirst.mockResolvedValue({
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
+      prisma.catalogHead.findFirst.mockResolvedValue(burgerMenu);
 
       const result = await service.reorder('ec-1', 'o-1');
       expect(result.items).toHaveLength(1);
@@ -1156,7 +1156,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findFirst.mockResolvedValue({
         business: { slug: 'res-a', name: 'Res A' },
       });
-      prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
+      prisma.catalogHead.findFirst.mockResolvedValue(burgerMenu);
 
       const result = await service.reorder('ec-1', 'o-1');
       expect(result.items[0]).toMatchObject({

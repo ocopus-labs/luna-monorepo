@@ -10,7 +10,7 @@ import { loadCustomerMenu, resolveCartItems } from './customer-cart-pricing';
 /**
  * CAT-5 money path: guest/QR/online carts are priced from the catalog rows
  * (the cart's pricing menu, one statement), the same menu the staff path
- * prices from; `CATALOG_READS=json` prices from the compat copy as before.
+ * prices from (the only source since CAT-7a).
  */
 
 const BIZ = 'biz-1';
@@ -73,15 +73,9 @@ function db(row: Record<string, unknown>) {
 }
 
 describe('loadCustomerMenu (CAT-5, guest cart pricing)', () => {
-  const saved = process.env.CATALOG_READS;
-  afterEach(() => {
-    if (saved === undefined) delete process.env.CATALOG_READS;
-    else process.env.CATALOG_READS = saved;
-  });
-
   it('reads the cart’s items (with combo parts) from the rows in ONE scoped statement', async () => {
     const d = db({
-      head: { ...HEAD, stale: false },
+      head: { ...HEAD },
       json: null,
       rows: rowsOf(MENU),
       overrides: [],
@@ -129,7 +123,7 @@ describe('loadCustomerMenu (CAT-5, guest cart pricing)', () => {
 
   it('an item missing from the rows is refused (item_not_found), as on the full menu', async () => {
     const d = db({
-      head: { ...HEAD, stale: false },
+      head: { ...HEAD },
       json: null,
       rows: rowsOf({ ...MENU, items: [] }),
       overrides: [],
@@ -140,20 +134,6 @@ describe('loadCustomerMenu (CAT-5, guest cart pricing)', () => {
         { menuItemId: 'i-1', name: 'Tea', quantity: 1, basePrice: 20 },
       ]),
     ).toThrow(/no longer available/);
-  });
-
-  it('CATALOG_READS=json prices from the compat copy, same one statement', async () => {
-    process.env.CATALOG_READS = 'json';
-    const d = db({
-      head: { ...HEAD, stale: true },
-      json: MENU,
-      rows: null,
-      overrides: null,
-    });
-    const menu = await loadCustomerMenu(d as never, BIZ, ['i-1']);
-    expect(d.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(d.statements[0].sql).toMatch(/TRUE AS stale/);
-    expect(menu?.items).toBe(MENU.items);
   });
 
   it('no menu head: every line is refused', async () => {

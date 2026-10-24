@@ -144,7 +144,7 @@ function world(
           },
         }),
       },
-      menuItem: {
+      catalogHead: {
         findFirst: jest.fn().mockResolvedValue({
           categories: { items: [MENU_ITEM] },
         }),

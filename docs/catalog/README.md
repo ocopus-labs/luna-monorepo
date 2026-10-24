@@ -1,25 +1,31 @@
 # Relational catalog
 
-The catalog is moving from one JSON document per business
+The catalog moved from one JSON document per business
 (`menu_items.categories`, the `MenuData` blob) to rows. The plan, its
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-8b.** HQ writes the brand catalog and outlets override it
-(below, "Brand catalog API"); HQ can adopt an outlet's own item into a
-brand item, outlets lay out brand categories on their POS, and the old
-franchise menu push routes now mean "link to brand" (below, "CAT-8b"). Reads and the price book serve each business's
-**effective catalog** (own ∪ brand, outlet overrides applied; below). Every
-catalog write goes to the rows
-(`CatalogRepository`, below); the rows are the source of truth and
-`menu_items.categories` is their **compat copy**, regenerated from the rows
-in the same transaction. Every reader reads the rows: the core reads
-(`GET …/menu`, items, barcode/SKU, order pricing, appointments, kitchen
-stations, MCP; CAT-4), the guest, storefront, customer, review, search and
-translation reads (CAT-5) and the reporting, inventory, admin and seed
-paths (CAT-6, below). The copy is read only by the stale-rows / kill-switch
-fallback, the writer's self-heal, and the backfill/parity tools, until
-CAT-7a stops writing it.
+**Status: CAT-7a.** The rows are the **only** source of truth. Nothing
+writes or reads the JSON any more: the column is renamed
+`menu_items.categories_retired` (nullable, kept only for the rollback),
+the `CATALOG_READS=json` kill switch and the stale-rows fallback are gone,
+the backfill refuses to run and the parity tool is rows-only (below,
+"CAT-7a"). **CAT-7b** (drop the column) is a one-way door: it needs the
+user's OK after at least 2 weeks of soak with no rollback.
+
+HQ writes the brand catalog and outlets override it (below, "Brand catalog
+API"); HQ can adopt an outlet's own item into a brand item, outlets lay out
+brand categories on their POS, and the old franchise menu push routes mean
+"link to brand" (below, "CAT-8b"). Reads and the price book serve each
+business's **effective catalog** (own ∪ brand, outlet overrides applied;
+below). Every catalog write goes to the rows (`CatalogRepository`, below).
+Every reader reads the rows: the core reads (`GET …/menu`, items,
+barcode/SKU, order pricing, appointments, kitchen stations, MCP; CAT-4),
+the guest, storefront, customer, review, search and translation reads
+(CAT-5) and the reporting, inventory, admin and seed paths (CAT-6, below).
+Until CAT-7a the writer also regenerated `menu_items.categories` as a
+**compat copy** for the stale-rows / kill-switch fallback, the self-heal
+and the backfill/parity tools.
 
 ## Scope: branch = business, brand = franchise
 
@@ -69,7 +75,10 @@ old franchise sync copied ids), so keys are composite. Money is
 
 `menu_items` stays the per-business **catalog head** (revision counter,
 price-book anchor) and gains `catalog_id` and `rows_revision` (the revision
-the rows reflect, for self-healing after a legacy JSON-only write, §3.5).
+the rows reflect, §3.5). Since CAT-7a it is the Prisma model `CatalogHead`
+(`@@map("menu_items")`), one row per business (`UNIQUE(business_id)`,
+`menu_items_business_id_key`), and carries no menu: `categories_retired`
+is the retired JSON, never read or written.
 
 Later PRs add variants (`catalog_variants`, `catalog_item_axes`,
 `catalog_variant_values`, CAT-9).
@@ -136,11 +145,10 @@ seed, default categories, POS layout). One transaction per write
 (foundations plan §3.5):
 
 1. lock the business's head row (`menu_items`, oldest, `FOR UPDATE`);
-2. **self-heal**: when the rows are missing or behind the head
-   (`rows_revision < revision`: a legacy JSON-only writer ran during a
-   rolling deploy or after a rollback), explode the JSON and write the
-   difference first (refused with `CATALOG_REPAIR_REQUIRED` when the backfill
-   would block the menu);
+2. **the rows are the truth** (CAT-7a): a business without a catalog gets
+   an empty one; a head not pointing at its rows is pointed at them; nothing
+   is ever rebuilt from JSON (the old self-heal and its
+   `CATALOG_REPAIR_REQUIRED` are gone);
 3. read the own rows in **one** statement (`loadWritableCatalogRows`) and
    check `expectedVersion` (409 `CATALOG_VERSION_CONFLICT`,
    `details.currentVersion`);
@@ -149,8 +157,8 @@ seed, default categories, POS layout). One transaction per write
    rows `UPDATE … WHERE version = <read version>`, new rows `INSERT`,
    unversioned rows upsert, removed rows deleted, one statement per table and
    kind;
-5. `UPDATE menu_items SET categories = assembleMenu(rows), revision + 1,
-   rows_revision = revision`;
+5. `UPDATE menu_items SET revision + 1, rows_revision = revision` (until
+   CAT-7a this UPDATE also rewrote the JSON compat copy);
 6. `change_log` and the price book of the new revision (from the assembled
    menu).
 
@@ -159,13 +167,14 @@ arithmetic (`0.1 + 0.2`) is canonicalised to the 4-decimal value it stands
 for; a value the rows can't hold (more than 4 decimals, beyond
 numeric(14,4)) is a 400 and a duplicate barcode/SKU a 409, never dropped or
 stored as 0. Before the head update, `priceBookOf(edited menu)` must equal
-`priceBookOf(compat copy)` (a backstop; a mismatch rolls the write back).
+`priceBookOf(assembled rows)` (a backstop; a mismatch rolls the write back).
 Every row statement is bound to the write scope: updates and deletes join
 it, inserts and upserts are `INSERT … SELECT … WHERE EXISTS (catalog_write_scope)`
 and fail when the catalog isn't the business's own.
 
 An item edit is 8 statements (BEGIN, lock, read, UPDATE item, head, change
-log, price book, COMMIT). `catalog:changed` goes out after commit, image
+log, price book, COMMIT; unchanged by CAT-7a, whose head UPDATE simply no
+longer carries the whole menu JSON). `catalog:changed` goes out after commit, image
 uploads happen before. Two concurrent edits of different rows both survive
 (CAT-04); a no-op (e.g. attaching an attached group) writes nothing.
 
@@ -200,9 +209,9 @@ component is still refused.
 catalog_head AS (…)[, selection CTEs] SELECT …` with each table's rows
 aggregated by `json_agg` into one `json_build_object`, plus the outlet
 overrides. Its value is assembled into the wire shape by the same
-`assembleMenu` the writer builds the compat copy with, so a read equals the
-copy by construction (`catalog:parity` checks it: the read path's own
-`readMenu` vs the copy, and `readPricingMenu` vs the full menu for every
+`assembleMenu` the writer builds the price book from (`catalog:parity`
+checks it: `readMenu` vs an independent table-by-table load, the stored
+price book vs the rows, and `readPricingMenu` vs the full menu for every
 generated cart).
 
 | Read | Rows it loads | Statements |
@@ -236,12 +245,11 @@ The paged list matches assembled items by id, which is unique on the wire
 **The effective catalog (LOC-1).** The reads use the whole read scope (own ∪
 brand); see "Effective catalog" below.
 
-**Stale rows fall back to the compat copy, in the same statement.** When the
-head says the rows don't reflect its revision (`rows_revision` ≠ `revision`,
-no catalog, or a catalog that isn't the business's own: a legacy JSON-only
-writer during a rolling deploy or after a rollback, or a business never
-back-filled), the statement returns the JSON instead of the rows. Only the
-paged list needs a second statement then (the old JSON query).
+**Rows only (CAT-7a).** The head CTE resolves the business's **own**
+catalog by `catalogs.business_id` (never trusting the head's `catalog_id`)
+and every read serves the rows; a head with no catalog yet reads an empty
+catalog, no head the empty menu. (Until CAT-7a, stale rows fell back to the
+JSON copy in the same statement.)
 
 **`GET …/menu` cache.** `CatalogReader` keeps assembled full menus per
 process (`MenuCache`), keyed by business and validated on **every** read
@@ -251,15 +259,12 @@ visible on the next read everywhere. A hit is one head read; a miss reads the
 rows. Entries are deep-frozen (callers only read or spread the menu),
 LRU-bounded (`CATALOG_MENU_CACHE_SIZE`, default 200 businesses, 0 = off) and
 expire after `CATALOG_MENU_CACHE_TTL_MS` (default 60 s), which bounds a row
-change that doesn't move the head (only an operator's `catalog:backfill
---force` today). **Any row writer must bump the head's revision** (LOC-1
+change that doesn't move the head (only an operator's direct row repair). **Any row writer must bump the head's revision** (LOC-1
 revision rules below; the stamp also carries the business's franchise).
 Pricing never uses the cache.
 
-**Kill switch: `CATALOG_READS=json`** makes `MenuService` read the compat copy
-exactly as before CAT-4 (full `getMenu` for pricing, the JSON paged query, the
-`find` lookups). Default `rows`. A bad deploy flips back with an env change
-and a restart, no revert; the copy stays current until CAT-7a.
+**Kill switch: retired by CAT-7a.** `CATALOG_READS` is ignored; a bad
+deploy rolls back with the procedure under "Rollback" below.
 
 Numbers: `docs/benchmarks/2026-10-24-catalog-rows.md` (300-item menus:
 `GET menu` p95 at or below the JSON path, `POST orders` p95 within +6 %;
@@ -295,13 +300,8 @@ admin count) serves **own ∪ brand** with the business's overrides:
   one read statement (`loadWritableCatalog`, `catalog_brand_scope` = read
   scope minus write scope) and records the price book of the new revision
   from the effective menu, so offline commands and the hub re-price exactly
-  what `GET …/menu` served. A single-outlet business records its compat
-  copy, as before. The compat copy itself stays the own rows without
-  overrides (what a pre-CAT-3 build reads; `CATALOG_READS=json` and stale
-  rows therefore serve the own catalog only, without brand items or
-  overrides, and under the kill switch the price book is that copy too, so
-  offline re-pricing matches. Flipping the switch at a franchise outlet
-  changes its prices).
+  what `GET …/menu` served. A single-outlet business records its own menu,
+  as before.
 - **Writes** stay own-catalog only for outlets (brand writes are CAT-8, HQ
   only). A brand item at an outlet is a 404 to the outlet's edit routes.
 
@@ -320,10 +320,10 @@ the transaction that changed it; `CatalogRepository`):
 
 `bumpRevisionInTx` locks the head (creating an empty one, on fresh empty
 rows, for an outlet that has none, so a new outlet sees the brand at once),
-bumps `revision` (and `rows_revision` when the rows were current), writes
-the change-feed row and the price book of what `readMenu` now serves. It
-never heals stale rows, so a franchise leave can't be refused by
-`CATALOG_REPAIR_REQUIRED`. Callers emit `catalog:changed` (every scope)
+bumps `revision` and `rows_revision` (CAT-7a: the rows are always the
+truth), writes the change-feed row and the price book of what `readMenu`
+now serves. It never reads JSON, so a franchise leave can't be refused.
+Callers emit `catalog:changed` (every scope)
 after commit. Lock order everywhere: brand catalog row, then outlet heads.
 Leaving a franchise (or its deletion) deletes the outlet's overrides of
 that brand catalog in the same transaction, so a rejoin starts from brand
@@ -334,9 +334,9 @@ item. A brand write passes the ids it created as `newIds` to
 catalog only after locking every member head (an outlet write racing it has
 either committed or will see the brand row in its own read and refuse).
 
-**Parity**: `catalog:parity` compares a member's reads with an independent
-table-by-table load of its effective catalog; a business with no brand rows
-and no overrides is still compared byte-for-byte with its compat copy.
+**Parity**: `catalog:parity` compares every business's reads with an
+independent table-by-table load of its effective catalog (CAT-7a: rows
+only).
 
 **Brand POS tabs (CAT-8b).** An outlet may lay out its brand's categories
 and quick groups: such a tab is an outlet row (`catalog_pos_tabs`,
@@ -444,9 +444,8 @@ is checked against the policy, written by `writeOverrideInTx`
 is refused (403 `FRANCHISE_ACCESS_DENIED`) unless the outlet chose
 `manager` access (until F2 maps memberships by it).
 
-**Kill switch.** Brand writes always write rows; under `CATALOG_READS=json`
-outlets read their compat copy (own rows only, no brand items) and the bump
-records that copy as the price book.
+**Kill switch.** Retired by CAT-7a: outlets always read their effective
+catalog and the bump records its price book.
 
 Plan gate: franchise-plan F4 (`franchiseCoverage`) isn't built; brand
 routes are gated by HQ role only (creating a franchise stays
@@ -483,7 +482,7 @@ by `BrandCatalogService.adopt`. One transaction:
    `catalog:changed` and the stock-state event after commit.
 
 Refused (409 `CATALOG_ADOPT_REFUSED`, nothing written, `details.blockers`)
-for: no brand menu, the outlet's currency ≠ the brand's, stale rows, X not a
+for: no brand menu, the outlet's currency ≠ the brand's, X not a
 live own item, X a component of a live own combo, Y not on the outlet's menu
 (another brand, shadowed by an own id), archived or hidden there, already
 adopted, a recipe that can't move. The preview returns `{ ok, plan }` with
@@ -541,8 +540,8 @@ franchise plan's F3.
 ## Guest, storefront and lookup reads (CAT-5)
 
 Also in `catalog-reader.ts`, each **one statement** through the same
-`catalog_scope` + head CTEs (the effective catalog since LOC-1; stale rows
-fall back to the copy in the same statement):
+`catalog_scope` + head CTEs (the effective catalog since LOC-1; rows only
+since CAT-7a):
 
 | Read | Used by | Loads |
 |---|---|---|
@@ -559,43 +558,38 @@ numbers), image, veg flag, availability, tags, its option lists
 (`guestModifiers`: options as id/name/price/isDefault/isAvailable/name
 translations; removals as names) and attached groups (`guestGroup`). Never a
 cost, recipe, tax code, barcode/SKU, MRP, service/commission field, staff,
-row version or timestamp (`guest-menu-projection.spec.ts`). The projection
-is the same function over the rows and over the copy.
+row version or timestamp (`guest-menu-projection.spec.ts`). `tags` was a
+legacy blob-only key the rows never carried (CAT-2 leftover), so guest
+dishes have had no tags since CAT-5.
 
 **Guest menu cache.** `guestMenuCache` (a `MenuCache`, per process, same
 size/TTL env) holds full guest menus. The read statement carries the cached
 entry's stamp and skips the rows when the head still has it, so a guest menu
 is **one statement on a hit and on a miss**; the public menu is that plus the
-dish ratings query (≤ 2). The compat copy (stale rows, `CATALOG_READS=json`)
-is never cached. Cart pricing never uses it.
-
-**Kill switch.** The CAT-5 readers take `source` from `catalogReadSource()`;
-with `CATALOG_READS=json` the head CTE marks the rows stale (`TRUE AS
-stale`), so the same one statement returns the compat copy: the pre-CAT-5
-read, at the same statement count.
+dish ratings query (≤ 2). Cart pricing never uses it. (The CAT-5 kill
+switch is retired by CAT-7a.)
 
 **Parity.** `catalog:parity` also runs `customer-order/guest-catalog-parity.ts`
-per business: the online, QR and every dish-page projection (values exact,
-entities matched by id; array order differences reported as informational
-drift), guest carts (`resolveCartItems` over the cart's pricing menu vs the
-whole copy, for carts covering every item, option and attached group), the
-lookups (live items' id, name, category, translations), and the FND-0a
-corpus through the guest resolver. Rows order an item's options by
-`sortOrder`, then id: a copy never rewritten since CAT-3 whose options carry
-no `sortOrder` (seed/legacy data only; the API requires it) lists them in
-another order until its next catalog write.
+per business, rows only since CAT-7a: the online, QR and every dish-page
+projection through the guest statements vs the same projection of the
+staff full menu (values exact, entities matched by id; array order
+differences reported as informational drift), guest carts
+(`resolveCartItems` over the cart's pricing menu vs the full menu, for carts
+covering every item, option and attached group), the lookups (live items'
+id, name, category, translations) vs the full menu, and the FND-0a corpus
+through the guest resolver.
 
 ## Reporting, inventory, admin and seed (CAT-6)
 
 | Reader | Now | Statements |
 |---|---|---|
-| Item sales photos, category sales and report category names (`lib/reporting/orders.ts` `menuItemImagesSql`, `menuCategoriesSql`, `menuCategoryNames`; trends, report builder, home, owner home, daily summary) | `catalogItemImagesSql` / `catalogCategoryNamesSql`: a complete scoped statement used as a CTE body, keyed on `catalog_items` / `catalog_categories` `(catalog_id, id)` of the effective catalog (own ∪ brand, one row per id, local winning; outlet-hidden items have no photo; no `DISTINCT ON`); live items only for photos; a hidden placeholder category has a NULL name (= "Removed category", as the copy, which doesn't list it) | unchanged (still inside the one report statement) |
+| Item sales photos, category sales and report category names (`lib/reporting/orders.ts` `menuItemImagesSql`, `menuCategoriesSql`, `menuCategoryNames`; trends, report builder, home, owner home, daily summary) | `catalogItemImagesSql` / `catalogCategoryNamesSql`: a complete scoped statement used as a CTE body, keyed on `catalog_items` / `catalog_categories` `(catalog_id, id)` of the effective catalog (own ∪ brand, one row per id, local winning; outlet-hidden items have no photo; no `DISTINCT ON`); live items only for photos; a hidden placeholder category has a NULL name (= "Removed category") | unchanged (still inside the one report statement) |
 | Stock consumption (`inventory/order-consumption.service.ts`, inside the order transaction) | the order create passes its pricing menu's items (`stockMenuItems`), so pinning reads nothing; other callers (status changes, add items, merges, an offline replay priced from an older price book) read the lines' pricing menu (`readPricingMenu`, combo parts `PRICING_COMBO_DEPTH` deep), one statement as before | `POST orders` −1 with stock on (41 → 40 in the e2e); no change without stock (12) |
 | Recipe screens (`recipe.service.ts`): item recipe, costing, save | `readPricingMenu(ids, 0)` (that item and its option lists) | 1 (was 1) |
 | Recipe screens: group recipes, catalog summary, "used in" | `readMenu` | 1 (was 1) |
 | Reorder suggestions (`prediction.service.ts`) | `readCatalogItems` of the recipes' dishes | 1 (was 1) |
 | Admin business detail "Menu items" | `countCatalogItems`: live, not hidden items of the effective catalog (it counted head rows, i.e. 1) | +1 statement in its `Promise.all` |
-| `prisma/seed.ts` | `seedCatalogMenu` (`catalog-seed.ts`) writes through `CatalogRepository` (rows, copy, revision, change feed, price book), skips a catalog that has items, then publishes | — |
+| `prisma/seed.ts` | `seedCatalogMenu` (`catalog-seed.ts`) writes through `CatalogRepository` (rows, revision, change feed, price book), skips a catalog that has items, then publishes | — |
 
 The shortcut is trusted only when the passed items cover every item the
 recipe walk can reach (the lines and their combo parts to
@@ -604,18 +598,17 @@ combo makeup consumption follows is now the one the order was priced from
 (read just before the transaction) rather than a re-read inside it;
 recipes and their versions are still read inside the transaction.
 
-Every one takes `source: catalogReadSource()`, so `CATALOG_READS=json`
-reads the copy in the same statement, and stale rows fall back the same
-way. `sales_daily` is built from the orders' stamped lines and never read
+Rows only since CAT-7a (no `source` option any more). `sales_daily` is built from the orders' stamped lines and never read
 the menu (`rebuild-sales-daily.ts` unchanged). Stock availability
 (`stock-availability.service.ts`) and `lib/inventory/cost.ts` never read
 it either: the gate gets the pricing menu from its caller.
 
 Tests: `test/catalog-analytics-reads.e2e-spec.ts` (pos_test: each reader
-from rows equals the kill-switch read, the ledger, statement counts, the
-admin count, the seed helper); the PGlite reporting specs seed rows
-(`test/helpers/pglite-catalog.ts`); unit fakes answer catalog statements as
-the reader answers stale rows (`test/helpers/fake-catalog-raw.ts`).
+from rows, the ledger, statement counts, the admin count, the seed helper);
+the PGlite reporting specs seed rows (`test/helpers/pglite-catalog.ts`);
+unit fakes answer catalog statements with a blob exploded into rows
+(`test/helpers/fake-catalog-raw.ts`); real-DB specs store fixture menus as
+rows with `test/helpers/seed-catalog.ts` (`seedCatalogFromBlob`).
 
 ## Explode / assemble (CAT-2)
 
@@ -666,8 +659,10 @@ and an empty `posLayout` ≡ absent); entity arrays compared as sets by id
 `modifierGroupIds`/`itemIds` (G1 leftovers) compared de-duplicated; keys
 moved to leftovers dropped. Everything else is exact.
 
-**Backfill** (`pnpm --filter api catalog:backfill --db <name> [--apply|--purge] [--business=<id>,…] [--force] [--json]`):
-dry run by default (read-only transactions, gate report G1–G7 + counts per
+**Backfill: retired by CAT-7a** (`catalog:backfill` prints why and exits 2;
+the rows are the truth, so nothing is rebuilt from the JSON, and purging
+would delete the catalog). What it did, for the record
+(`--apply|--purge`, `--business`, `--force`, `--json`): dry run by default (read-only transactions, gate report G1–G7 + counts per
 business). `--apply` writes one business per transaction behind the head-row
 lock, sets `menu_items.catalog_id` and `rows_revision = revision`, reads the
 rows back and compares; a business already at its revision is skipped
@@ -675,20 +670,72 @@ rows back and compares; a business already at its revision is skipped
 editors get a 409 on their next save). G2 (duplicate option ids) blocks the
 business (the fallback key needs a migration). `--purge --confirm-purge`
 deletes the business catalogs (rows cascade), the leftovers and the head
-columns, only while every targeted business's JSON matches its rows. Parity
-compares the JSON with the business's **own** catalog rows (the compat copy's
-scope) and the reads with the effective catalog (LOC-1). **Parity**: `pnpm --filter api
-catalog:parity --db <name>` (menu, price book, order pricing over generated
-carts and the FND-0a corpus; non-zero exit on any mismatch). Both take the
-database from `DATABASE_URL` only and refuse unless `--db` names it.
+columns, only while every targeted business's JSON matched its rows.
+**Parity** (rows only since CAT-7a): `pnpm --filter api catalog:parity
+--db <name>`: per business `readMenu` vs an independent table-by-table
+load of the effective catalog, the stored price book of the head's revision
+(`menu_revisions`, when still kept) vs `priceBookOf` of what the rows serve,
+order pricing over each generated cart's pricing menu vs the full menu,
+per-item tax, the FND-0a corpus through explode/assemble, and the guest
+side above; non-zero exit on any mismatch. It takes the database from
+`DATABASE_URL` only and refuses unless `--db` names it.
 
 ## Cut-over (foundations plan §3.5–3.6)
 
 The wire (`GET …/menu` → `MenuResponse`) does not change: it is assembled from
 rows. `menu_items.revision` remains the one revision counter, so offline
-commands citing a revision still find their price book. Rolling deploys are
-safe at every step thanks to `rows_revision` self-healing and the JSON compat
-copy (CAT-3 … CAT-7a); CAT-7b drops the JSON column.
+commands citing a revision still find their price book. Rolling deploys were
+safe at every step from CAT-3 to CAT-8b thanks to `rows_revision`
+self-healing and the JSON compat copy. **CAT-7a is not rolling**: a CAT-8b
+instance can't read the renamed column (every menu and pricing read selects
+it) and the CAT-7a build needs the unique index, so the deploy is stop
+every API instance → migrate → start the CAT-7a build (or `RECONNECT`
+PgBouncer first). Both sides fail closed (500s, never a wrong price); expect
+a short outage of orders and menus. Before migrating a database, run the
+CAT-8b build's `catalog:parity` against it: that is the last check of the
+JSON against the rows (the CAT-7a parity is rows only), and the migration
+refuses stale heads anyway. CAT-7b drops the column after the soak, with
+the user's OK.
+
+## CAT-7a: the JSON copy retired
+
+Migration `20261216100000_cat7a_retire_menu_json` (hand-authored, one
+transaction, `LOCK TABLE menu_items`): refuses if any business has more than
+one head, or if any head is stale (`rows_revision` behind, or `catalog_id`
+not a catalog the business owns) and has either a non-empty JSON or live
+items in an own catalog (it was read from its JSON until now; rows-only
+reads would change what it sells); then
+`RENAME COLUMN categories TO categories_retired`, `DROP NOT NULL`, and
+replaces `menu_items_business_id_idx` with `UNIQUE(business_id)`
+(`menu_items_business_id_key`; not `CONCURRENTLY`: one row per business,
+and the rename takes the same lock anyway). Prisma model `MenuItem` →
+`CatalogHead`; `categoriesRetired` is in the model only so the drift check
+stays clean. Head creation is race-free now (`INSERT … ON CONFLICT
+(business_id) DO NOTHING` in the writer, `upsert` on publish).
+
+Removed: the compat write, the self-heal (`CATALOG_REPAIR_REQUIRED` left
+`ERROR_CODES`), the `catalog_rows_stale` adopt blocker, `catalogReadSource`
+and every `source` option, the stale-rows JSON branch of every read
+(including the report fragments and the admin count), `MenuService`'s JSON
+paths (`getMenuFromJson`, the JSON items page), the backfill and purge runs.
+
+Guard: an ESLint rule (`apps/api/eslint.config.mjs`, `RETIRED_MENU_JSON`)
+fails on any SQL string naming `menu_items` together with `categories` /
+`categories_retired`, and on the identifier `categoriesRetired`, everywhere
+in `src`, `test`, `scripts` and `prisma/*.ts` except the rollback tool.
+
+`scripts/catalog-reproject.ts` (`pnpm --filter api catalog:reproject --db
+<name> [--apply] [--business=…]`): rebuilds each head's JSON from its own
+rows exactly as the CAT-3 … CAT-8b writer kept it (own rows assembled,
+row versions included, no brand rows or overrides), into whichever column
+exists (`categories` after rollback, `categories_retired` otherwise). Dry
+run by default; `--apply` per business behind the head lock, reading the
+JSON back and comparing.
+
+CAT-7b (not started; needs the user's OK after ≥ 2 weeks with no
+rollback): archive the column with `pg_dump` (kept 30 days) and `DROP
+COLUMN categories_retired`, remove `categoriesRetired` from the model and
+retire `catalog-reproject`. One-way door.
 
 ## Rollback
 
@@ -701,8 +748,26 @@ F2 columns and `catalogs.currency` and makes the combo FK immediate again (don't
 merged: F2 owns the columns then). Reverting the code alone is safe too: the
 columns are additive and unread by older builds.
 
-CAT-4 reads: set `CATALOG_READS=json` and restart (the compat copy is
-current), or revert the PR; nothing to migrate back.
+CAT-4 reads: revert the PR; nothing to migrate back. (The CAT-4
+`CATALOG_READS=json` switch no longer exists since CAT-7a.)
+
+CAT-7a (rehearsed on pos_test: apply → rollback → reproject → re-apply):
+
+1. stop the API;
+2. `pnpm exec prisma7 db execute --file
+   prisma/migrations/20261216100000_cat7a_retire_menu_json/rollback.sql`
+   (drops the unique index, recreates the plain one, gives heads created
+   since CAT-7a an empty JSON, `SET NOT NULL`, renames the column back to
+   `categories`, deletes the migration's `_prisma_migrations` row);
+3. `pnpm --filter api catalog:reproject --db <name> --apply` (from this
+   build: the JSON is stale since CAT-7a; this rebuilds it from the rows),
+   then a dry run must say `would write: 0`;
+4. deploy the previous build (CAT-8b, `72d7b4cf`) and start it (or
+   `RECONNECT` PgBouncer first). Its `catalog:parity` then checks the JSON
+   against the rows again.
+
+Rolling forward again is the migration once more (both its checks hold
+after a rollback: the CAT-8b build keeps the rows current).
 
 CAT-8b: `20261215100000_cat8b_item_aliases/rollback.sql` drops
 `catalog_item_aliases` (reports stop grouping adopted items; the items

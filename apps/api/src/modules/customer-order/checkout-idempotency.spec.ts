@@ -144,7 +144,7 @@ function world(
           },
         }),
       },
-      menuItem: {
+      catalogHead: {
         findFirst: jest.fn().mockResolvedValue({
           categories: { items: opts.menuItems ?? [MENU_ITEM] },
         }),
@@ -600,7 +600,7 @@ describe('online and QR price options from the menu (BE-43 linked groups)', () =
 
   it('stores the menu option name and charges (item + option) × qty', async () => {
     const { online, qr, store } = world();
-    (store.client as any).menuItem.findFirst.mockResolvedValue(menu);
+    (store.client as any).catalogHead.findFirst.mockResolvedValue(menu);
     await online.checkout('shop', {
       ...(onlineBody() as object),
       idempotencyKey: undefined,
@@ -622,7 +622,7 @@ describe('online and QR price options from the menu (BE-43 linked groups)', () =
 
   it('refuses an option of a group the item does not carry', async () => {
     const { online, qr, store } = world();
-    (store.client as any).menuItem.findFirst.mockResolvedValue(menu);
+    (store.client as any).catalogHead.findFirst.mockResolvedValue(menu);
     await expect(
       online.checkout('shop', {
         ...(onlineBody() as object),

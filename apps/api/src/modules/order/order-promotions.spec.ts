@@ -407,7 +407,7 @@ function setup(
       ),
     ),
   };
-  db.client.menuItem = { findFirst: jest.fn().mockResolvedValue(null) };
+  db.client.catalogHead = { findFirst: jest.fn().mockResolvedValue(null) };
   db.client.orderItem = { createMany: jest.fn() };
   db.client.outboxEvent = { create: jest.fn() };
   db.client.businessUser = { findMany: jest.fn().mockResolvedValue([]) };

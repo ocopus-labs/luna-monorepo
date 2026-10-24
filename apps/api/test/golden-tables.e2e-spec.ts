@@ -17,10 +17,10 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
-import { runBackfill } from 'src/modules/catalog';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { OrderLifecycleHooks } from 'src/modules/order/order-lifecycle-hooks';
 import type { OrderLifecycleHook } from 'src/lib/orders/order-lifecycle';
 
@@ -158,11 +158,9 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
     await prisma.businessUser.create({
       data: { businessId, userId: ownerId, role: 'restaurant_owner' },
     });
-    const menu = await prisma.menuItem.create({
-      data: { businessId, categories: MENU, revision: 1 },
-    });
+    // CAT-7a: the catalog is rows only.
+    const menu = await seedCatalogFromBlob(prisma, businessId, MENU);
     await recordMenuRevision(prisma, businessId, menu.revision, MENU);
-    await runBackfill(prisma, { apply: true, only: [businessId] });
     for (const [i, id] of t.entries()) {
       await prisma.table.create({
         data: {
