@@ -32,11 +32,11 @@ jest.mock('src/lib/events', () => ({
   OrderStatusChangedEvent: class {},
 }));
 
-import { OrderService } from 'src/modules/order/order.service';
 import { CustomerService } from 'src/modules/customer/customer.service';
 import { TaxService } from './tax.service';
 import { TaxExportService } from './tax-export.service';
 import { netRevenueByOrder } from 'src/lib/payments';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 type Row = Record<string, any>;
 
@@ -198,7 +198,7 @@ function dataset() {
 }
 
 const orderService = (prisma: any) =>
-  new OrderService(
+  orderServiceWithPacks(
     prisma,
     {} as never,
     {} as never,

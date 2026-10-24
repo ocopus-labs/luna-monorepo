@@ -47,7 +47,6 @@ import {
   OFFLINE_ITEM_STATUS_RANK,
   OFFLINE_ORDER_STATUS_RANK,
   OFFLINE_SYNC_LIMITS,
-  TABLE_STATUSES,
   offlineDiscountFigures,
   offlineDiscountVerdict,
   sameMoney,
@@ -63,12 +62,7 @@ import {
   resolveEntitlement,
   type OrderQuotaHint,
 } from 'src/lib/billing';
-import {
-  formatDateOnlyInTz,
-  formatTimeInTz,
-  isValidTimeZone,
-} from 'src/lib/common/utils/date.util';
-import { bookingDueForTable } from 'src/lib/tables/reservation-seat.util';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
   itemSales,
@@ -124,13 +118,16 @@ import type {
 } from './interfaces';
 import { OrderGateway } from './order.gateway';
 import {
-  createPendingDelivery,
-  formatDeliveryAddress,
-} from 'src/modules/delivery/delivery-record';
-import {
-  resolveDeliveryCharge,
-  type DeliveryCharge,
-} from 'src/modules/delivery/delivery-zone-charge';
+  AfterCommitEffects,
+  type DeliveryFeeOverrideRecord,
+  type OrderBeforeCreateContext,
+  type OrderDeliveryCharge,
+  type OrderRecallContext,
+  type OrderSettleContext,
+  type OrderSplitContext,
+  type OrderTransferContext,
+} from 'src/lib/orders/order-lifecycle';
+import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import {
   consumeManagerApproval,
   consumeOrderActionApproval,
@@ -141,19 +138,13 @@ import {
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
-import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
 import {
   approvalRequiresManager,
   canDecidePendingOrder,
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
-import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
-import {
-  releaseTableIfIdle,
-  tableHasAcceptedPartyLocked,
-} from 'src/lib/tables/table-release.util';
+import { tableHasAcceptedPartyLocked } from 'src/lib/tables/table-release.util';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 import type { OrderLoyaltyRedemption } from 'src/modules/loyalty/interfaces';
 // From their files, not the barrel: the barrel loads the coupon controller,
@@ -259,8 +250,6 @@ import {
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
-import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
-import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import {
   ORDER_TABLE_INCLUDE,
   ORDER_TABLE_SELECT,
@@ -304,13 +293,7 @@ export interface CreateOrderContext {
  * registration inputs (address, type).
  */
 /** BE-DLV-07: a manager's delivery fee on a till order, as audited. */
-export interface DeliveryFeeOverrideRecord {
-  amount: number;
-  /** Scrubbed of phone numbers and emails (audit rows are append-only). */
-  reason: string;
-  /** The zone/band fee it replaced; null when nothing matched. */
-  matchedFee: number | null;
-}
+export type { DeliveryFeeOverrideRecord } from 'src/lib/orders/order-lifecycle';
 
 export const ORDER_OUTLET_SELECT = {
   currency: true,
@@ -483,7 +466,8 @@ export class OrderService {
     private readonly prisma: PrismaService,
     private readonly orderGateway: OrderGateway,
     private readonly usageTrackingService: UsageTrackingService,
-    private readonly tableService: TableService,
+    // ORD-2: the packs' order hooks (tables, delivery); never a pack import.
+    private readonly lifecycle: OrderLifecycleHooks,
     private readonly loyaltyService: LoyaltyService,
     private readonly taxService: TaxService,
     private readonly orderConsumption: OrderConsumptionService,
@@ -2337,7 +2321,7 @@ export class OrderService {
    * `DELIVERY_FEE_OVERRIDE_FORBIDDEN`. The matched fee (null when nothing
    * matched) rides along for the audit row.
    */
-  private async deliveryChargeFor(
+  private deliveryChargeFor(
     businessId: string,
     dto: {
       deliveryLocation?: { lat: number; lng: number };
@@ -2346,54 +2330,16 @@ export class OrderService {
     subtotal: number,
     outletAddress: unknown,
     actorRole: string | null | undefined,
-  ): Promise<DeliveryCharge & { override?: DeliveryFeeOverrideRecord }> {
-    const override = dto.deliveryFeeOverride;
-    if (!override) {
-      return resolveDeliveryCharge(
-        this.prisma,
-        businessId,
-        dto.deliveryLocation,
-        roundMoney(subtotal),
-        outletAddress,
-      );
-    }
-    if (getRoleRank(actorRole ?? '') < getRoleRank(USER_ROLES.MANAGER)) {
-      throw new ForbiddenException({
-        code: 'DELIVERY_FEE_OVERRIDE_FORBIDDEN',
-        message: 'Only a manager or owner can change the delivery fee.',
-      });
-    }
-    let matched: DeliveryCharge | null = null;
-    try {
-      matched = await resolveDeliveryCharge(
-        this.prisma,
-        businessId,
-        dto.deliveryLocation,
-        null,
-        outletAddress,
-      );
-    } catch (error) {
-      if (!(error instanceof BadRequestException)) throw error;
-    }
-    const amount = roundMoney(Math.max(0, Number(override.amount) || 0));
-    return {
-      ...(matched ?? {
-        source: 'none' as const,
-        zoneId: null,
-        zoneName: null,
-        bandId: null,
-        bandMaxKm: null,
-        distanceKm: null,
-        estimatedMinutes: null,
-        minOrderAmount: null,
-      }),
-      fee: amount,
-      override: {
-        amount,
-        reason: scrubContactDetails(override.reason.trim(), 200),
-        matchedFee: matched ? matched.fee : null,
-      },
-    };
+  ): Promise<OrderDeliveryCharge> {
+    // ORD-2: priced by the delivery pack (`DeliveryOrderLifecycle`).
+    return this.lifecycle.deliveryCharge({
+      businessId,
+      deliveryLocation: dto.deliveryLocation,
+      deliveryFeeOverride: dto.deliveryFeeOverride,
+      subtotal,
+      outletAddress,
+      actorRole,
+    });
   }
 
   async createOrder(
@@ -2503,72 +2449,30 @@ export class OrderService {
         );
     if (lenient && overridden.size > 0) offline.flags.add('oversold');
 
-    // Every id in the body must belong to this business (ORD-11, ORD-41): a
-    // foreign tableId would otherwise be accepted by the FK, and completing
-    // the order would free another tenant's table.
-    let unseatable = false;
-    // A reserved table this order seats takes today's booking only when
-    // staff chose "seat the booking" for one that is due (QA P1-6).
-    let seatBooking = false;
-    // The order's `table` in the response: read here (display fields only,
-    // ORDER_TABLE_SELECT), so the insert needs no read-back.
-    let orderTable: Prisma.TableGetPayload<{
-      select: typeof ORDER_TABLE_SELECT;
-    }> | null = null;
-    if (dto.tableId) {
-      const table = await this.prisma.table.findFirst({
-        where: { id: dto.tableId, businessId },
-        select: ORDER_TABLE_SELECT,
-      });
-      if (!table) throw new NotFoundException('Table not found');
-      orderTable = table;
-      // QA P1-6: a walk-in on a table reserved for a booking that is due
-      // never silently seats that booking: staff choose. Offline the sale
-      // already happened, so it is a walk-in (the booking is left waiting).
-      if (
-        !offline &&
-        dto.orderType === 'dine_in' &&
-        table.status === TABLE_STATUSES.RESERVED &&
-        (outlet?.enabledFeatures ?? []).includes('tables')
-      ) {
-        const zone =
-          outlet?.timezone && isValidTimeZone(outlet.timezone)
-            ? outlet.timezone
-            : 'UTC';
-        const at = new Date();
-        const due = await bookingDueForTable(this.prisma, {
-          businessId,
-          tableId: dto.tableId,
-          today: formatDateOnlyInTz(at, zone),
-          nowHHmm: formatTimeInTz(at, zone),
-        });
-        if (due && !dto.tableChoice) {
-          throw new ConflictException({
-            code: 'TABLE_RESERVED_NOW',
-            message: `Table ${table.displayName || table.tableNumber} is booked for ${due.customerName} at ${due.time}. Seat the booking, or seat a walk-in?`,
-            details: {
-              tableId: dto.tableId,
-              reservation: due,
-            },
-          });
-        }
-        seatBooking = !!due && dto.tableChoice === 'seat_booking';
-      } else if (offline) {
-        seatBooking = false;
-      }
-      // Offline: a table taken out of service during the outage can't be
-      // seated; the order is kept without it and flagged (§4.3).
-      if (
-        lenient &&
-        (table.status === TABLE_STATUSES.OUT_OF_SERVICE ||
-          table.status === TABLE_STATUSES.MAINTENANCE)
-      ) {
-        unseatable = true;
-        offline.flags.add('table_unseatable');
-        offline.notes.unseatableTableId = dto.tableId;
-      }
+    // ORD-2: the order's table is the table pack's (`beforeCreate`): it
+    // checks the id belongs to this business (ORD-11, ORD-41), asks staff
+    // about a due booking (QA P1-6), drops a table taken out of service
+    // offline (§4.3) and reads the order's `table` for the response
+    // (display fields only), so the insert needs no read-back. A table no
+    // hook claimed is refused here, so a foreign id never reaches the FK.
+    const lifecycleCreate: OrderBeforeCreateContext = {
+      businessId,
+      orderType: dto.orderType,
+      tableId: dto.tableId,
+      tableChoice: dto.tableChoice,
+      outlet: {
+        enabledFeatures: outlet?.enabledFeatures ?? [],
+        timezone: outlet?.timezone ?? null,
+      },
+      offline,
+      lenient,
+    };
+    await this.lifecycle.beforeCreate(lifecycleCreate);
+    if (dto.tableId && !lifecycleCreate.table) {
+      throw new NotFoundException('Table not found');
     }
-    if (unseatable) {
+    let orderTable = lifecycleCreate.table?.row ?? null;
+    if (lifecycleCreate.table?.drop) {
       dto = { ...dto, tableId: undefined };
       orderTable = null;
     }
@@ -2616,10 +2520,6 @@ export class OrderService {
     });
 
     const currency = outlet?.currency ?? 'INR';
-    // Table state is only touched when the business uses tables: with the
-    // `tables` feature off, a stray tableId is stored on the order but no
-    // table is seated (same gate as the table routes).
-    const seatTable = (outlet?.enabledFeatures ?? []).includes('tables');
     // AG-02: an app (Swiggy/Zomato) order: the channel must be on, the app
     // id is one order per business and channel, and the tax treatment is
     // derived here (s.9(5): no output GST), never taken from the body.
@@ -2886,15 +2786,17 @@ export class OrderService {
     const quotaHint = context?.quota ?? (await this.orderQuotaHint(businessId));
 
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
-    const tableSeat: { outcome?: TableSeatOutcome } = {};
+    // Effects the packs' hooks queue in the transaction (floor and board
+    // events, the booking link), run once it committed (ORD-2).
+    const effects = new AfterCommitEffects();
     const stock: { states: CatalogStockStateChange[] } = { states: [] };
     try {
       order = await this.createOrderTx({
         initialStatus,
         stock,
         ...(!lenient && { stockMenuItems: menuForCategories.items }),
-        tableSeat,
-        seatTable: seatTable && !unseatable,
+        lifecycle: lifecycleCreate,
+        effects,
         ...(offline && { offline }),
         ...(trackingToken && { trackingToken }),
         businessId,
@@ -2977,47 +2879,11 @@ export class OrderService {
     // Dishes the sale took out of stock: POS and menus patch in place.
     emitCatalogStockState(this.eventEmitter, businessId, stock.states);
 
-    // BE-DLV-02: a till delivery order put a pending ticket on the board.
-    if (dto.orderType === 'delivery' && !app) {
-      emitDeliveryUpdated(this.eventEmitter, businessId, {
-        deliveryId: null,
-        orderId: order.id,
-        status: 'pending',
-        reason: 'created',
-      });
-    }
-
-    // The table changed inside the order transaction: tell the floor now that
-    // it committed (BE-TBL-03).
-    if (
-      dto.tableId &&
-      tableSeat.outcome &&
-      tableSeat.outcome !== 'already_occupied'
-    ) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        dto.tableId,
-        'occupied',
-        tableSeat.outcome === 'attached' ? 'order_attached' : 'session_started',
-      );
-    }
-
-    // A reserved table was seated by this order: mark today's reservation
-    // seated, best effort, as the manual session start does.
-    if (
-      tableSeat.outcome === 'started_from_reservation' &&
-      dto.tableId &&
-      seatBooking
-    ) {
-      await this.tableService
-        .seatReservationForTable(businessId, dto.tableId)
-        .catch((err: unknown) =>
-          this.logger.warn(
-            `Failed to auto-seat the reservation for table ${dto.tableId}: ${err instanceof Error ? err.message : 'unknown error'}`,
-          ),
-        );
-    }
+    // ORD-2: what the packs queued in the transaction, now that it
+    // committed: the delivery board's pending ticket (BE-DLV-02), the
+    // floor's table event (BE-TBL-03) and a seated booking's link (best
+    // effort, as the manual session start does).
+    await effects.run();
 
     // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
     this.eventEmitter.emit(
@@ -3120,8 +2986,10 @@ export class OrderService {
     coupon?: { terms: OrderCouponTerms; discountAmount: number };
     /** Points to spend on the bill, in the transaction (BE-CUS-01). */
     redemption?: { points: number; discountedSubtotal: number };
-    /** Filled in with what happened to the dine-in table (BE-POS-02). */
-    tableSeat?: { outcome?: TableSeatOutcome };
+    /** ORD-2: what the packs' `beforeCreate` decided (the order's table). */
+    lifecycle: OrderBeforeCreateContext;
+    /** ORD-2: the hooks' after-commit effects, run by the caller. */
+    effects: AfterCommitEffects;
     /** Filled in with the availability changes the sale caused (BE-INV-08). */
     stock?: { states: CatalogStockStateChange[] };
     /**
@@ -3131,8 +2999,6 @@ export class OrderService {
      * price book: consumption then reads today's items, as before.
      */
     stockMenuItems?: MenuResponse['items'];
-    /** The business has the `tables` feature on. */
-    seatTable?: boolean;
     /** `ready` when every line is ready to serve; else `active`. */
     initialStatus?: 'active' | 'ready';
     /** AG-02: an app order, paid to the app in this transaction. */
@@ -3276,33 +3142,33 @@ export class OrderService {
         });
       }
 
-      // A dine-in order takes its table in the same transaction (BE-POS-02):
-      // the order and the table session commit or roll back together.
-      if (p.seatTable && dto.orderType === 'dine_in' && dto.tableId) {
-        const outcome = await seatOrderAtTable(tx, {
-          businessId,
-          tableId: dto.tableId,
-          orderId: created.id,
+      // ORD-2: the packs' part of the order, in this transaction, so it
+      // commits or rolls back with the order: a dine-in order takes its
+      // table (BE-POS-02), a delivery order gets its one pending delivery row
+      // with the fee charged (BE-DLV-01, BE-14). Events wait for the commit.
+      await this.lifecycle.afterCreateInTx(tx, {
+        businessId,
+        order: {
+          id: created.id,
           orderNumber,
-          staffId,
-          staffName,
-        });
-        if (p.tableSeat) p.tableSeat.outcome = outcome;
-        if (outcome !== 'already_occupied') {
-          await tx.auditLog.create({
-            data: {
-              businessId,
-              userId: staffId || null,
-              action: 'START_SESSION',
-              resource: 'table',
-              resourceId: dto.tableId,
-              details: { orderId: created.id, orderNumber, outcome },
-              ipAddress: context?.ipAddress,
-              userAgent: context?.userAgent,
-            },
-          });
-        }
-      }
+          orderType: dto.orderType,
+          tableId: created.tableId,
+        },
+        staffId,
+        staffName,
+        create: p.lifecycle,
+        app: !!p.app,
+        customerInfo: dto.customerInfo,
+        deliveryLocation: dto.deliveryLocation,
+        pricing: {
+          deliveryFee: pricing.deliveryFee,
+          deliveryFeeTax: pricing.deliveryFeeTax,
+        },
+        delivery: p.deliveryZone,
+        estimatedCompletionTime: p.estimatedCompletionTime,
+        request: context,
+        afterCommit: p.effects.add,
+      });
 
       // The manager approval is used here, once: a rolled-back order leaves
       // it unused, and a second order can't reuse it (BE-POS-03).
@@ -3350,52 +3216,6 @@ export class OrderService {
           throw new ConflictException({
             code: 'ORDER_CHANGED',
             message: 'The points value changed. Check the bill and try again.',
-          });
-        }
-      }
-
-      // A delivery order gets its one delivery row now, in this transaction
-      // (BE-DLV-01, BE-14): pending, with the customer and the fee charged.
-      // An app order is delivered by the app's rider: never on our board.
-      if (dto.orderType === 'delivery' && !p.app) {
-        await createPendingDelivery(tx, {
-          businessId,
-          orderId: created.id,
-          customerName: dto.customerInfo?.name,
-          customerPhone: dto.customerInfo?.phone,
-          customerAddress: formatDeliveryAddress(dto.customerInfo?.address),
-          deliveryFee: pricing.deliveryFee ?? 0,
-          feeTax: pricing.deliveryFeeTax ?? 0,
-          zoneId: p.deliveryZone?.zoneId,
-          bandId: p.deliveryZone?.bandId,
-          estimatedMinutes: p.deliveryZone?.estimatedMinutes,
-          location: dto.deliveryLocation,
-          prepMinutes: p.estimatedCompletionTime
-            ? Math.max(
-                0,
-                Math.round(
-                  (p.estimatedCompletionTime.getTime() - Date.now()) / 60_000,
-                ),
-              )
-            : null,
-        });
-        // BE-DLV-07: who overrode the fee, by how much and why (no PII).
-        const override = p.deliveryZone?.override;
-        if (override) {
-          await tx.auditLog.create({
-            data: {
-              businessId,
-              userId: staffId || null,
-              action: 'delivery.fee_override',
-              resource: 'order',
-              resourceId: created.id,
-              details: {
-                orderNumber,
-                amount: override.amount,
-                matchedFee: override.matchedFee,
-                reason: override.reason,
-              } as object,
-            },
           });
         }
       }
@@ -4340,27 +4160,6 @@ export class OrderService {
     return { order: updated, state };
   }
 
-  /**
-   * Whether this QR order's accept started the table's current session
-   * (BE-OO-25): the session is marked `qrSeated` and names the order.
-   */
-  private static async tableSeatedByQrAccept(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    tableId: string,
-    orderId: string,
-  ): Promise<boolean> {
-    const table = await tx.table.findFirst({
-      where: { id: tableId, businessId },
-      select: { currentSession: true },
-    });
-    const session = table?.currentSession as {
-      qrSeated?: unknown;
-      orderId?: unknown;
-    } | null;
-    return session?.qrSeated === true && session.orderId === orderId;
-  }
-
   /** Move order status forward when item statuses say so (inside the tx). */
   private applyDerivedStatus(
     items: OrderItem[],
@@ -4490,6 +4289,8 @@ export class OrderService {
     // and is refused, so inventory is deducted once (ORD-14).
     // BE-OO-29: a staff reject with reason "spam".
     const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
+    // ORD-2: the table pack's floor events and booking link, after commit.
+    const effects = new AfterCommitEffects();
     const {
       order,
       previousStatus,
@@ -4497,7 +4298,6 @@ export class OrderService {
       existing,
       tableFreed,
       freedStatus,
-      tableSeated,
       qrPaused,
       stockStates,
       settleNoop,
@@ -4521,7 +4321,6 @@ export class OrderService {
             existing,
             tableFreed: false,
             freedStatus: null as TableStatus | null,
-            tableSeated: undefined as TableSeatOutcome | undefined,
             qrPaused: false,
             stockStates: [] as CatalogStockStateChange[],
             settleNoop: true,
@@ -4552,7 +4351,6 @@ export class OrderService {
               existing,
               tableFreed: false,
               freedStatus: null as TableStatus | null,
-              tableSeated: undefined as TableSeatOutcome | undefined,
               qrPaused: false,
               stockStates: [] as CatalogStockStateChange[],
               settleNoop: true,
@@ -4578,7 +4376,6 @@ export class OrderService {
               existing,
               tableFreed: false,
               freedStatus: null as TableStatus | null,
-              tableSeated: undefined as TableSeatOutcome | undefined,
               qrPaused: false,
               stockStates: [] as CatalogStockStateChange[],
               settleNoop: false,
@@ -4888,7 +4685,6 @@ export class OrderService {
                   existing,
                   tableFreed: false,
                   freedStatus: null as TableStatus | null,
-                  tableSeated: undefined as TableSeatOutcome | undefined,
                   qrPaused: false,
                   stockStates: [] as CatalogStockStateChange[],
                   settleNoop: true,
@@ -4908,7 +4704,6 @@ export class OrderService {
                   existing,
                   tableFreed: false,
                   freedStatus: null as TableStatus | null,
-                  tableSeated: undefined as TableSeatOutcome | undefined,
                   qrPaused: false,
                   stockStates: [] as CatalogStockStateChange[],
                   settleNoop: false,
@@ -5075,48 +4870,20 @@ export class OrderService {
           );
         }
         // Accepting a dine-in QR order seats its table, in this transaction
-        // (BE-OO-25): with the seated gate off a diner can order before staff
-        // seat them, and the accepted order is the table's session from then
-        // on. A table already seated keeps its session; one out of service
-        // or under maintenance stays as it is (the order is still accepted).
-        let tableSeated: TableSeatOutcome | null = null;
-        if (
-          existing.status === 'pending_approval' &&
-          dto.status === 'active' &&
-          existing.orderType === 'dine_in' &&
-          existing.tableId
-        ) {
-          try {
-            tableSeated = await seatOrderAtTable(tx, {
-              businessId,
-              tableId: existing.tableId,
-              orderId,
+        // (BE-OO-25): the table pack's `onAccept` (ORD-2).
+        if (existing.status === 'pending_approval' && dto.status === 'active') {
+          await this.lifecycle.onAccept(tx, {
+            businessId,
+            order: {
+              id: orderId,
               orderNumber: existing.orderNumber,
-              staffId: auditUserId,
-              staffName: actor?.name ?? null,
-              seatedByQrAccept: true,
-            });
-          } catch (err) {
-            // Thrown before any write: an unusable table is left alone.
-            if (!(err instanceof BadRequestException)) throw err;
-          }
-          if (tableSeated && tableSeated !== 'already_occupied') {
-            await tx.auditLog.create({
-              data: {
-                businessId,
-                userId: auditUserId,
-                action: 'START_SESSION',
-                resource: 'table',
-                resourceId: existing.tableId,
-                details: {
-                  orderId,
-                  orderNumber: existing.orderNumber,
-                  outcome: tableSeated,
-                  trigger: 'order_accepted',
-                } as object,
-              },
-            });
-          }
+              orderType: existing.orderType,
+              tableId: existing.tableId,
+            },
+            staffId: auditUserId,
+            staffName: actor?.name ?? null,
+            afterCommit: effects.add,
+          });
         }
         // The rollup (BE-ANA-10): a cancel moves the day's order counts (and
         // an invoiced order's item lines). Savepointed: never blocks.
@@ -5186,37 +4953,27 @@ export class OrderService {
         // expiry, the customer's own cancel): the party is still there
         // (BE-OO-25). One whose accept seated the table (its session is
         // marked `qrSeated` and names it) frees it like any other order.
+        // ORD-2: the table pack's `onSettle` frees it (one release rule for
+        // every path, QA P1-1; kitchen done, `serving`, never frees it).
         let tableFreed = false;
         let freedStatus: TableStatus | null = null;
-        const qrCancel =
-          dto.status === 'cancelled' &&
-          existing.orderSource === 'customer_qr' &&
-          !(
-            existing.tableId &&
-            (await OrderService.tableSeatedByQrAccept(
-              tx,
-              businessId,
-              existing.tableId,
-              orderId,
-            ))
-          );
-        // One release rule for every path (QA P1-1): not while another
-        // open order holds the table, and `reserved` again when a booking
-        // still holds it today. Kitchen done (`serving`) never frees it.
-        if (
-          (target === 'completed' || target === 'cancelled') &&
-          existing.tableId &&
-          !recalledBefore &&
-          !qrCancel
-        ) {
-          const released = await releaseTableIfIdle(tx, {
+        if (target === 'completed' || target === 'cancelled') {
+          const settle: OrderSettleContext = {
             businessId,
-            tableId: existing.tableId,
-            exceptOrderIds: [orderId],
-          });
-          if (released.released) {
+            order: {
+              id: orderId,
+              orderSource: existing.orderSource,
+              tableId: existing.tableId,
+            },
+            status: target,
+            trigger: 'status',
+            recalledBefore,
+            afterCommit: effects.add,
+          };
+          await this.lifecycle.onSettle(tx, settle);
+          if (settle.table?.released) {
             tableFreed = true;
-            freedStatus = released.status;
+            freedStatus = settle.table.status;
           }
         }
 
@@ -5284,7 +5041,6 @@ export class OrderService {
           existing,
           tableFreed,
           freedStatus,
-          tableSeated,
           qrPaused,
           stockStates,
           settleNoop: false,
@@ -5332,35 +5088,9 @@ export class OrderService {
       );
     }
 
-    if (tableFreed && existing.tableId) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        existing.tableId,
-        freedStatus ?? 'available',
-        'session_ended',
-      );
-    }
-    if (tableSeated && tableSeated !== 'already_occupied' && existing.tableId) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        existing.tableId,
-        'occupied',
-        tableSeated === 'attached' ? 'order_attached' : 'session_started',
-      );
-      // A reserved table seated by this accept: mark today's booking seated,
-      // best effort, as a POS order does.
-      if (tableSeated === 'started_from_reservation') {
-        await this.tableService
-          .seatReservationForTable(businessId, existing.tableId)
-          .catch((err: unknown) =>
-            this.logger.warn(
-              `Failed to auto-seat the reservation for table ${existing.tableId}: ${err instanceof Error ? err.message : 'unknown error'}`,
-            ),
-          );
-      }
-    }
+    // ORD-2: the floor events the table pack queued (a freed table, a table
+    // an accept seated) and a seated booking's link, best effort.
+    await effects.run();
     if (qrPaused && existing.tableId) {
       emitTableUpdated(
         this.eventEmitter,
@@ -6268,6 +5998,7 @@ export class OrderService {
      */
     offline?: OfflineContext,
   ) {
+    const effects = new AfterCommitEffects();
     const result = await this.withLockedOrder(
       businessId,
       orderId,
@@ -6459,19 +6190,22 @@ export class OrderService {
               timestamps,
             }),
           );
-          if (
-            existing.tableId &&
-            // A cancelled QR order leaves the host's session (BE-OO-25).
-            existing.orderSource !== 'customer_qr'
-          ) {
-            // The shared release rule (QA P1-1).
-            const released = await releaseTableIfIdle(tx, {
-              businessId,
+          // The shared release rule (QA P1-1): the table pack's `onSettle`
+          // (ORD-2; a cancelled QR order leaves the host's session).
+          const settle: OrderSettleContext = {
+            businessId,
+            order: {
+              id: orderId,
+              orderSource: existing.orderSource,
               tableId: existing.tableId,
-              exceptOrderIds: [orderId],
-            });
-            if (released.released) freedStatus = released.status;
-          }
+            },
+            status: 'cancelled',
+            trigger: 'lines_cancelled',
+            recalledBefore: false,
+            afterCommit: effects.add,
+          };
+          await this.lifecycle.onSettle(tx, settle);
+          if (settle.table?.released) freedStatus = settle.table.status;
           await clearGatewayAttempts(tx, businessId, orderId);
           return {
             ...written,
@@ -6534,15 +6268,8 @@ export class OrderService {
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
     }
-    if (result.orderCancelled && result.order?.tableId && result.freedStatus) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        result.order.tableId,
-        result.freedStatus,
-        'session_ended',
-      );
-    }
+    // The freed table's floor event (ORD-2: queued by the table pack).
+    await effects.run();
 
     return {
       message: 'Item cancelled',
@@ -6564,6 +6291,7 @@ export class OrderService {
      */
     offline?: OfflineContext,
   ) {
+    const effects = new AfterCommitEffects();
     const moved = await this.withLockedOrder(
       businessId,
       orderId,
@@ -6587,21 +6315,30 @@ export class OrderService {
           throw new BadRequestException('Order is already on this table');
         }
 
-        const targetTable = await this.tableService.findByIdOrFail(
+        const sourceTableId = order.tableId;
+        // ORD-2: the table pack checks the target (available or reserved,
+        // `beforeTransfer`), then, once the order row moved, frees the source
+        // and seats the target in this transaction (`onTransfer`).
+        const transfer: OrderTransferContext = {
           businessId,
-          dto.targetTableId,
-        );
-
-        if (
-          targetTable.status !== 'available' &&
-          targetTable.status !== 'reserved'
-        ) {
-          throw new BadRequestException(
-            `Target table is ${targetTable.status}, must be available or reserved`,
+          order: {
+            id: order.id,
+            orderNumber: order.orderNumber,
+            staffName: order.staffName ?? null,
+            customerInfo: order.customerInfo,
+          },
+          sourceTableId,
+          targetTableId: dto.targetTableId,
+          staffId,
+          afterCommit: effects.add,
+        };
+        await this.lifecycle.beforeTransfer(tx, transfer);
+        if (!transfer.target) {
+          throw new NotFoundException(
+            `Table with ID ${dto.targetTableId} not found`,
           );
         }
-
-        const sourceTableId = order.tableId;
+        const targetTable = transfer.target;
         const now = new Date().toISOString();
         const auditTrail = order.auditTrail as unknown as OrderAuditEntry[];
 
@@ -6630,29 +6367,8 @@ export class OrderService {
           },
           include: ORDER_TABLE_INCLUDE,
         });
-        // Both tables move with the order, in this transaction (QA P1-2):
-        // the source frees only when no other open order is left on it (a
-        // second round stays, and keeps the session), and back to
-        // `reserved` under a booking (P1-1); the target is seated as the
-        // order's table without seating anyone's booking (P1-6).
-        const sourceRelease = await releaseTableIfIdle(tx, {
-          businessId,
-          tableId: sourceTableId,
-          exceptOrderIds: [orderId],
-        });
-        const targetSeat = await seatOrderAtTable(tx, {
-          businessId,
-          tableId: dto.targetTableId,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          staffId,
-          staffName: order.staffName ?? null,
-          customerCount:
-            Number(
-              (order.customerInfo as { guestCount?: unknown } | null)
-                ?.guestCount,
-            ) || null,
-        });
+        // Both tables move with the order, in this transaction (QA P1-2).
+        await this.lifecycle.onTransfer(tx, transfer);
         await tx.auditLog.create({
           data: {
             businessId,
@@ -6664,12 +6380,11 @@ export class OrderService {
               orderNumber: order.orderNumber,
               fromTableId: sourceTableId,
               toTableId: dto.targetTableId,
-              sourceTableFreed: sourceRelease.released,
-              targetSeat,
+              ...transfer.audit,
             } as object,
           },
         });
-        return { updated, sourceTableId, order, sourceRelease, targetSeat };
+        return { updated, order };
       },
       offline,
     );
@@ -6681,26 +6396,10 @@ export class OrderService {
       });
       return { message: 'Order transferred', order };
     }
-    const { updated, sourceTableId, sourceRelease, targetSeat } = moved;
+    const { updated } = moved;
 
-    if (sourceRelease.released) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        sourceTableId,
-        sourceRelease.status,
-        'session_ended',
-      );
-    }
-    if (targetSeat !== 'already_occupied') {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        dto.targetTableId,
-        'occupied',
-        targetSeat === 'attached' ? 'order_attached' : 'session_started',
-      );
-    }
+    // The floor events for both tables (ORD-2: queued by the table pack).
+    await effects.run();
 
     this.orderGateway.emitOrderUpdated(businessId, updated);
 
@@ -6725,6 +6424,7 @@ export class OrderService {
       throw new BadRequestException('Cannot merge an order with itself');
     }
 
+    const effects = new AfterCommitEffects();
     const result = await this.prisma.$transaction(async (tx) => {
       // Lock both orders, in a stable order so two opposite merges can't
       // deadlock, then read them fresh.
@@ -6905,16 +6605,15 @@ export class OrderService {
       });
       await markOrderSalesDays(tx, businessId, [dto.sourceOrderId]);
 
-      // The source's table, in this transaction (QA P1-2): freed only when
-      // no open order is left on it. Two rounds on one table merged: the
-      // target holds it and takes over the session.
-      const sourceRelease = sourceOrder.tableId
-        ? await releaseTableIfIdle(tx, {
-            businessId,
-            tableId: sourceOrder.tableId,
-            exceptOrderIds: [sourceOrder.id],
-          })
-        : null;
+      // The source's table, in this transaction (QA P1-2): the table pack's
+      // `onMerge` frees it only when no open order is left on it (ORD-2).
+      await this.lifecycle.onMerge(tx, {
+        businessId,
+        source: { id: sourceOrder.id, tableId: sourceOrder.tableId },
+        target: { id: targetOrder.id, tableId: targetOrder.tableId },
+        staffId,
+        afterCommit: effects.add,
+      });
 
       await tx.auditLog.create({
         data: {
@@ -6939,7 +6638,6 @@ export class OrderService {
       return {
         updated: written.order,
         sourceOrder,
-        sourceRelease,
         targetMoved: moved
           ? { from: targetOrder.status, to: moved.status }
           : null,
@@ -6953,15 +6651,8 @@ export class OrderService {
       return { message: 'Orders merged', order };
     }
 
-    if (result.sourceOrder.tableId && result.sourceRelease?.released) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        result.sourceOrder.tableId,
-        result.sourceRelease.status,
-        'session_ended',
-      );
-    }
+    // The source's freed table (ORD-2: queued by the table pack).
+    await effects.run();
 
     // The source order was cancelled by the merge: same event as the normal
     // status path, so its coupon is released and loyalty reversed.
@@ -7012,18 +6703,23 @@ export class OrderService {
       });
     }
 
-    const targetTable = await this.tableService.findByIdOrFail(
+    // ORD-2: the table pack's `beforeSplit` checks the target (available or
+    // reserved) and starts its session for the new order after commit.
+    const effects = new AfterCommitEffects();
+    const split: OrderSplitContext = {
       businessId,
-      dto.targetTableId,
-    );
-    if (
-      targetTable.status !== 'available' &&
-      targetTable.status !== 'reserved'
-    ) {
-      throw new BadRequestException(
-        `Target table is ${targetTable.status}, must be available or reserved`,
+      targetTableId: dto.targetTableId,
+      staffId,
+      staffName,
+      afterCommit: effects.add,
+    };
+    await this.lifecycle.beforeSplit(split);
+    if (!split.target) {
+      throw new NotFoundException(
+        `Table with ID ${dto.targetTableId} not found`,
       );
     }
+    const targetTable = split.target;
 
     const result = await this.withLockedOrder(
       businessId,
@@ -7208,18 +6904,12 @@ export class OrderService {
       },
     );
 
-    // Start session on target table
-    await this.tableService.startSession(
-      businessId,
-      dto.targetTableId,
-      {
-        orderId: result.newOrder.id,
-        orderNumber: result.newOrder.orderNumber,
-        customerCount: 1,
-      },
-      staffId,
-      staffName,
-    );
+    // Start session on target table (ORD-2: queued by the table pack).
+    split.newOrder = {
+      id: result.newOrder.id,
+      orderNumber: result.newOrder.orderNumber,
+    };
+    await effects.run();
 
     this.orderGateway.emitOrderUpdated(businessId, result.updatedSource);
     this.orderGateway.emitOrderCreated(businessId, result.newOrder);
@@ -7856,11 +7546,12 @@ export class OrderService {
     );
 
     // BE-OO-26: with table PINs on, the KOT carries the session PIN so the
-    // server can hand it to the diners at the table (staff route only). A
-    // KOT replayed from a device was printed already: no PIN to hand out.
-    const tableQrPin = offline
-      ? null
-      : await this.tableQrPinForKot(businessId, order);
+    // server can hand it to the diners at the table (staff route only; the
+    // table pack's `kotExtras`, ORD-2). A KOT replayed from a device was
+    // printed already: no PIN to hand out.
+    const kotExtras = offline
+      ? {}
+      : await this.lifecycle.kotExtras({ businessId, order });
     const kitchenLines = (order.items as unknown as OrderItem[]).filter(
       isKitchenLine,
     );
@@ -7876,7 +7567,7 @@ export class OrderService {
         orderNumber: order.orderNumber,
         dailyNumber: order.dailyNumber ?? null,
         tableNumber: order.tableNumber,
-        ...(tableQrPin && { tableQrPin }),
+        ...kotExtras,
         staffName: order.staffName,
         orderType: order.orderType,
         // AG-03: "SWIGGY #4521" on the ticket header (null on other orders).
@@ -7894,23 +7585,6 @@ export class OrderService {
         isReprint,
       },
     };
-  }
-
-  /** The table session's QR PIN for a dine-in KOT, when PINs are on. */
-  private async tableQrPinForKot(
-    businessId: string,
-    order: { tableId: string | null; orderType: string },
-  ): Promise<string | null> {
-    if (!order.tableId || order.orderType !== 'dine_in') return null;
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
-    const settings = business?.settings as {
-      ordering?: { qrTablePin?: unknown };
-    } | null;
-    if (settings?.ordering?.qrTablePin !== true) return null;
-    return ensureTableQrPin(this.prisma, businessId, order.tableId);
   }
 
   /**
@@ -8002,7 +7676,9 @@ export class OrderService {
       }
     }
 
-    const { order, previousStatus, reseated } = await this.withLockedOrder(
+    // ORD-2: the table pack's floor event for a re-seated table.
+    const effects = new AfterCommitEffects();
+    const { order, previousStatus } = await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
@@ -8049,36 +7725,31 @@ export class OrderService {
         delete timestamps.servingAt;
         // Only a closed order is marked recalled (its first close already
         // used stock and earned points; it goes back out by closing again).
-        let reseated: TableSeatOutcome | null = null;
+        let reseated: string | null = null;
         if (!fromServing) {
           timestamps.recalledAt = at;
           delete timestamps.completedAt;
-          // QA P1-5: the party is back at its table. A free (or reserved)
-          // table is seated again for this order, so closing it frees it
-          // again; one someone else took meanwhile is left to them.
+          // QA P1-5: the party is back at its table. The table pack's
+          // `onRecall` (ORD-2) seats a free (or reserved) table again for
+          // this order, so closing it frees it again; one someone else took
+          // meanwhile is left to them.
           timestamps.recallTable = null;
-          if (existing.tableId && existing.orderType === 'dine_in') {
-            const table = await tx.table.findFirst({
-              where: { id: existing.tableId, businessId },
-              select: { status: true },
-            });
-            if (
-              table?.status === TABLE_STATUSES.AVAILABLE ||
-              table?.status === TABLE_STATUSES.RESERVED
-            ) {
-              reseated = await seatOrderAtTable(tx, {
-                businessId,
-                tableId: existing.tableId,
-                orderId,
-                orderNumber: existing.orderNumber,
-                staffId,
-                staffName: actor?.name ?? null,
-              });
-            }
-            timestamps.recallTable =
-              reseated && reseated !== 'already_occupied'
-                ? 'reseated'
-                : 'shared';
+          const recall: OrderRecallContext = {
+            businessId,
+            order: {
+              id: orderId,
+              orderNumber: existing.orderNumber,
+              orderType: existing.orderType,
+              tableId: existing.tableId,
+            },
+            staffId,
+            staffName: actor?.name ?? null,
+            afterCommit: effects.add,
+          };
+          await this.lifecycle.onRecall(tx, recall);
+          if (recall.table) {
+            reseated = recall.table.outcome;
+            timestamps.recallTable = recall.table.recallTable;
           }
         }
         const items = (existing.items as unknown as OrderItem[]).map((i) =>
@@ -8156,15 +7827,8 @@ export class OrderService {
         order,
       ),
     );
-    if (reseated && reseated !== 'already_occupied' && order?.tableId) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        order.tableId,
-        TABLE_STATUSES.OCCUPIED,
-        reseated === 'attached' ? 'order_attached' : 'session_started',
-      );
-    }
+    // The re-seated table's floor event (ORD-2: queued by the table pack).
+    await effects.run();
     return { message: 'Order recalled', order };
   }
 

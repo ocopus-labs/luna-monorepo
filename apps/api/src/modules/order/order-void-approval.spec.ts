@@ -54,6 +54,7 @@ import {
   createFakeMoneyDb,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 type Row = Record<string, any>;
 
@@ -180,7 +181,7 @@ function setup(orders: Row[] = [activeOrder()]) {
     categories: [],
     modifierGroups: [],
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     {
       emitOrderUpdated: jest.fn(),

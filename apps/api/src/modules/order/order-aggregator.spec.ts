@@ -53,6 +53,7 @@ import { OrderService } from './order.service';
 import { assertAppOrderEditable } from './order-aggregator';
 import { buildOrderReceipt } from './order-receipt';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MENU = {
   items: [
@@ -131,7 +132,7 @@ function setup(settings: Record<string, unknown> = {}) {
       defaultTaxRate: 5,
     }),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     store.client,
     {} as never,
     {

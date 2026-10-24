@@ -84,6 +84,7 @@ import {
   scopedBusinessId,
   staleCatalogRow,
 } from '../../../test/helpers/fake-catalog-raw';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 /**
  * Item #5 (balance writers under the lock, derived from payments), item #4
@@ -234,7 +235,7 @@ function setup(
     endSession: jest.fn(),
     seatReservationForTable: jest.fn().mockResolvedValue(undefined),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     gateway as never,
     {

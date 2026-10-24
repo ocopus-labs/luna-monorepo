@@ -54,6 +54,7 @@ import { randomBytes } from 'crypto';
 import { isCiphertextEnvelope, openContact, openText } from 'src/lib/crypto';
 import { OrderService } from './order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MENU = {
   items: [
@@ -94,7 +95,7 @@ function setup() {
     },
     getMenu: jest.fn().mockResolvedValue(MENU),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     store.client,
     {} as never,
     usage as never,

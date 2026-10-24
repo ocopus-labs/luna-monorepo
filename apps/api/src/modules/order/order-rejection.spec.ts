@@ -56,6 +56,7 @@ import {
   createFakeMoneyDb,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 /**
  * BE-44: rejecting a prepaid pending_approval order refunds it through the
@@ -121,7 +122,7 @@ function setup(
     refunds: seed.refunds ?? [],
     tables: [],
   });
-  const orders = new OrderService(
+  const orders = orderServiceWithPacks(
     db.client,
     { emitOrderUpdated: jest.fn(), emitOrderCreated: jest.fn() } as never,
     {} as never,

@@ -1,54 +1,6 @@
 [
   {
     "type": "dependency",
-    "from": "src/modules/analytics/analytics.module.ts",
-    "to": "src/modules/table/table.module.ts",
-    "unresolvedTo": "../table/table.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/owner-home.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/customer-order/customer-order.module.ts",
     "to": "src/modules/delivery/delivery.module.ts",
     "unresolvedTo": "src/modules/delivery/delivery.module",
@@ -103,23 +55,6 @@
     "from": "src/modules/customer-order/customer-order.service.ts",
     "to": "src/modules/qr/qr.service.ts",
     "unresolvedTo": "src/modules/qr/qr.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/customer-order/dto/customer-order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-location.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-location.dto",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -559,111 +494,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/order/dto/order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-fee-override.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-fee-override.dto",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/dto/order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-location.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-location.dto",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.module.ts",
-    "to": "src/modules/table/table.module.ts",
-    "unresolvedTo": "src/modules/table/table.module",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/order/order.service.ts",
     "to": "src/modules/commission/commission.calculator.ts",
     "unresolvedTo": "src/modules/commission/commission.calculator",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/delivery/delivery-record.ts",
-    "unresolvedTo": "src/modules/delivery/delivery-record",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/delivery/delivery-zone-charge.ts",
-    "unresolvedTo": "src/modules/delivery/delivery-zone-charge",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "core-imports-pack"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -1487,20 +1320,6 @@
   {
     "type": "dependency",
     "from": "src/modules/analytics/analytics.module.ts",
-    "to": "src/modules/table/table.module.ts",
-    "unresolvedTo": "../table/table.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/analytics.module.ts",
     "to": "src/modules/team/team.module.ts",
     "unresolvedTo": "../team/team.module",
     "dependencyTypes": [
@@ -1668,23 +1487,6 @@
   {
     "type": "dependency",
     "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
     "to": "src/modules/team/team-clock.service.ts",
     "unresolvedTo": "src/modules/team/team-clock.service",
     "dependencyTypes": [
@@ -1704,23 +1506,6 @@
     "from": "src/modules/analytics/owner-home.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/owner-home.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -2752,24 +2537,6 @@
   {
     "type": "dependency",
     "from": "src/modules/customer-order/customer-cart-pricing.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "type-only",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/customer-order/customer-cart-pricing.ts",
     "to": "src/modules/tax/tax.service.ts",
     "unresolvedTo": "src/modules/tax/tax.service",
     "dependencyTypes": [
@@ -3148,23 +2915,6 @@
     "from": "src/modules/customer-order/customer-order.service.ts",
     "to": "src/modules/tax/utils/tax-validators.ts",
     "unresolvedTo": "src/modules/tax/utils/tax-validators",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/customer-order/dto/customer-order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-location.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-location.dto",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -5481,40 +5231,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/order/dto/order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-fee-override.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-fee-override.dto",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/dto/order.dto.ts",
-    "to": "src/modules/delivery/dto/delivery-location.dto.ts",
-    "unresolvedTo": "src/modules/delivery/dto/delivery-location.dto",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/order/interfaces/order.interface.ts",
     "to": "src/modules/loyalty/interfaces/index.ts",
     "unresolvedTo": "src/modules/loyalty/interfaces",
@@ -5754,23 +5470,6 @@
   {
     "type": "dependency",
     "from": "src/modules/order/order.module.ts",
-    "to": "src/modules/table/table.module.ts",
-    "unresolvedTo": "src/modules/table/table.module",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.module.ts",
     "to": "src/modules/tax/tax.module.ts",
     "unresolvedTo": "src/modules/tax/tax.module",
     "dependencyTypes": [
@@ -5824,40 +5523,6 @@
     "from": "src/modules/order/order.service.ts",
     "to": "src/modules/coupon/coupon.service.ts",
     "unresolvedTo": "src/modules/coupon/coupon.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/delivery/delivery-record.ts",
-    "unresolvedTo": "src/modules/delivery/delivery-record",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/delivery/delivery-zone-charge.ts",
-    "unresolvedTo": "src/modules/delivery/delivery-zone-charge",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -6013,23 +5678,6 @@
     "from": "src/modules/order/order.service.ts",
     "to": "src/modules/subscription/usage-tracking.service.ts",
     "unresolvedTo": "src/modules/subscription/usage-tracking.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/order/order.service.ts",
-    "to": "src/modules/table/table.service.ts",
-    "unresolvedTo": "src/modules/table/table.service",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

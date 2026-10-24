@@ -49,6 +49,7 @@ jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { OrderService, lineItemIds } from './order.service';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 /**
  * Server-side price-validation tests (Bug 1). A client must never be able to set
@@ -85,7 +86,7 @@ const makeService = (menu: ReturnType<typeof aMenu>) => {
     },
     getMenu: jest.fn().mockResolvedValue(menu),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     {} as any, // prisma
     {} as any, // orderGateway
     {} as any, // usageTrackingService
@@ -263,7 +264,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
         Promise.resolve(cb(tx)),
       ),
     };
-    const service = new OrderService(
+    const service = orderServiceWithPacks(
       prisma as any,
       {} as any, // orderGateway
       {
@@ -551,7 +552,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
           ...base.items.slice(1),
         ],
       };
-      const service = new OrderService(
+      const service = orderServiceWithPacks(
         prisma as any,
         {} as any,
         {
@@ -623,7 +624,7 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
       },
       payment: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const service = new OrderService(
+    const service = orderServiceWithPacks(
       prisma as any,
       ...(Array.from({ length: 9 }, () => ({})) as [
         any,
@@ -652,7 +653,7 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
   });
 
   it('another business’s order is a 404', async () => {
-    const service = new OrderService(
+    const service = orderServiceWithPacks(
       { order: { findFirst: jest.fn().mockResolvedValue(null) } } as any,
       ...(Array.from({ length: 9 }, () => ({})) as [
         any,

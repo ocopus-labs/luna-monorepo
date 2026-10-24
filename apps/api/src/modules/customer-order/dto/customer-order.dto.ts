@@ -27,7 +27,7 @@ import { Type } from 'class-transformer';
 // See address.dto.ts: imported from the file rather than the `src/lib/common`
 // barrel, which pulls in an ESM-only package that Jest cannot parse.
 import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
-import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
+import { DeliveryLocationDto } from 'src/lib/orders/delivery-location.dto';
 
 export class CustomerOrderItemModifierDto {
   @IsString()

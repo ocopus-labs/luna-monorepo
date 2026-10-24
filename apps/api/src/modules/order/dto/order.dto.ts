@@ -37,8 +37,8 @@ import {
   TABLE_SEAT_CHOICES,
   type TableSeatChoice,
 } from '@ocopus/domain';
-import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
-import { DeliveryFeeOverrideDto } from 'src/modules/delivery/dto/delivery-fee-override.dto';
+import { DeliveryLocationDto } from 'src/lib/orders/delivery-location.dto';
+import { DeliveryFeeOverrideDto } from 'src/lib/orders/delivery-fee-override.dto';
 
 export class OrderCustomerAddressDto {
   @IsOptional()

@@ -1,7 +1,10 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
-import { TableService } from 'src/modules/table/table.service';
+import {
+  TABLE_STATS,
+  type TableStatsReader,
+} from 'src/lib/packs/table-stats.port';
 import { TtlMemo } from 'src/lib/cache/ttl-memo';
 import {
   startOfDayOffsetInTz,
@@ -51,7 +54,8 @@ export class OwnerHomeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
-    private readonly tables: TableService,
+    // ORD-2: the table pack's figures through a read port (no pack import).
+    @Inject(TABLE_STATS) private readonly tables: TableStatsReader,
     @Optional() private readonly cache?: AnalyticsCacheService,
   ) {}
 

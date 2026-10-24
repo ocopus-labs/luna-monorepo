@@ -27,6 +27,7 @@ import { PaymentService } from 'src/modules/payment/payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
+import { orderServiceWithPacks } from './helpers/order-packs';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -119,7 +120,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
       } as never,
       drawers,
     );
-    orders = new OrderService(
+    orders = orderServiceWithPacks(
       prisma,
       {
         emitOrderUpdated: () => undefined,
