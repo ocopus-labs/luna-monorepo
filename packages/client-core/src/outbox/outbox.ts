@@ -5,8 +5,10 @@ import {
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
   OFFLINE_TENDER_OF_METHOD,
+  INSTANT_SALE_MAX_TENDERS,
   ORDER_ITEM_CANCEL_REASONS,
   EINVOICE_OFFLINE_POLICY,
+  settlesAtCreate,
   applyCommand,
   canonicalJson,
   einvoiceOfflineStage,
@@ -105,14 +107,36 @@ export interface CaptureLine {
   modifiers?: SubmittedLine['modifiers'];
 }
 
+/**
+ * ORD-3: one payment of an offline instant sale (`order.create` with
+ * `settle`): the OFF-06 tenders, as `payment.record` carries them.
+ */
+export interface CaptureSaleTender {
+  /** `cash`, `card` (standalone terminal) or `upi` (static QR) offline. */
+  method: string;
+  amount: number;
+  cashReceived?: number;
+  tipAmount?: number;
+  cardLast4?: string;
+  approvalCode?: string;
+  upiReference?: string;
+}
+
 export interface CaptureCreatePayload {
-  orderType: 'dine_in' | 'takeaway' | (string & {});
+  orderType: 'dine_in' | 'takeaway' | 'counter' | (string & {});
   tableId?: string;
   tableNumber?: string;
   items: CaptureLine[];
   discount?: { type: 'percentage' | 'fixed'; value: number; reason?: string };
   priority?: string;
   estimatedMinutes?: number;
+  /**
+   * ORD-3: a counter sale paid as it is rung up: the payments ride the
+   * create (one command, applied with it in one transaction at sync). The
+   * outbox mints one payment id per tender (`offline.paymentIds`). Counter
+   * orders only, and counter orders only this way.
+   */
+  settle?: { payments: CaptureSaleTender[] };
 }
 
 export type CapturePayload =
@@ -318,6 +342,7 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
     'discount',
     'priority',
     'estimatedMinutes',
+    'settle',
   ],
   'order.addItems': ['orderId', 'items'],
   'order.kot': ['orderId', 'reprint', 'printedAt', 'lineIds'],
@@ -341,6 +366,16 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
   'order.merge': ['orderId', 'sourceOrderId', 'hub'],
 };
 const LINE_KEYS = ['menuItemId', 'quantity', 'modifiers'];
+const SETTLE_KEYS = ['payments'];
+const TENDER_KEYS = [
+  'method',
+  'amount',
+  'cashReceived',
+  'tipAmount',
+  'cardLast4',
+  'approvalCode',
+  'upiReference',
+];
 const DISCOUNT_KEYS = ['type', 'value', 'reason'];
 const MODIFIER_KEYS = [
   'size',
@@ -351,8 +386,11 @@ const MODIFIER_KEYS = [
   'specialInstructions',
 ];
 const OPTION_KEYS = ['id', 'name', 'price'];
-/** Order types a till may take offline (delivery and online orders are online only). */
-const OFFLINE_ORDER_TYPES = ['dine_in', 'takeaway'];
+/**
+ * Order types a till may take offline (delivery and online orders are online
+ * only). ORD-3: `counter` only as an instant sale (with `settle`).
+ */
+const OFFLINE_ORDER_TYPES = ['dine_in', 'takeaway', 'counter'];
 /** Online-only on the sync path (§2.2): refused before anything is stored, at any depth. */
 const UNSUPPORTED_KEYS = [
   'customerId',
@@ -467,6 +505,40 @@ function checkPayload(input: CaptureInput): void {
       checkModifiers(line.modifiers);
     }
   };
+  /** One tender of a payment or an instant sale (OFF-06 rules offline). */
+  const tenderOf = (p: Record<string, unknown>) => {
+    if (!isMoney(p.amount, 0.01)) invalid('Bad amount.');
+    if (p.cashReceived !== undefined && !isMoney(p.cashReceived, 0))
+      invalid('Bad cash received.');
+    if (p.tipAmount !== undefined && !isMoney(p.tipAmount, 0)) invalid('Bad tip.');
+    if (typeof p.method !== 'string' || !p.method || p.method.length > 32) invalid('Bad method.');
+    if (
+      p.method === 'cash' &&
+      p.cashReceived !== undefined &&
+      (p.cashReceived as number) < (p.amount as number)
+    ) {
+      invalid('Cash received is less than the amount.');
+    }
+    if (input.grantId !== OFFLINE_ONLINE_GRANT) {
+      if (!(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)) {
+        throw new OutboxCaptureError(
+          'OUTBOX_TENDER_UNAVAILABLE',
+          'Only cash, a card on the terminal, or UPI can be recorded offline.',
+        );
+      }
+      // Never card data beyond the last 4 (OFF-06, §8.1).
+      const detailsError = offlineTenderDetailsError(
+        p as Parameters<typeof offlineTenderDetailsError>[0],
+      );
+      if (detailsError) invalid(detailsError);
+    } else if (
+      p.cardLast4 !== undefined ||
+      p.approvalCode !== undefined ||
+      p.upiReference !== undefined
+    ) {
+      invalid('Terminal and UPI details are for offline payments.');
+    }
+  };
   const discount = (type: unknown, value: unknown) => {
     if (type !== 'percentage' && type !== 'fixed') invalid('Bad discount type.');
     if (!isMoney(value, 0) || (type === 'percentage' && (value as number) > 100)) {
@@ -479,8 +551,31 @@ function checkPayload(input: CaptureInput): void {
       if (!OFFLINE_ORDER_TYPES.includes(p.orderType)) {
         throw new OutboxCaptureError(
           'OUTBOX_UNSUPPORTED',
-          'Only dine-in and takeaway orders go through here.',
+          'Only dine-in, takeaway and paid counter sales go through here.',
         );
+      }
+      // ORD-3: a counter sale is captured with its payments, and only a
+      // counter sale carries them (the server refuses `settle` elsewhere).
+      if ((p.orderType === 'counter') !== (p.settle !== undefined)) {
+        throw new OutboxCaptureError(
+          'OUTBOX_UNSUPPORTED',
+          p.settle === undefined
+            ? 'A counter sale is captured with its payment.'
+            : 'Only a counter sale is paid as it is rung up.',
+        );
+      }
+      if (p.settle !== undefined) {
+        if (!settlesAtCreate(p.orderType)) invalid('Only a counter sale carries payments.');
+        const settle = onlyKeys(p.settle, SETTLE_KEYS, 'the sale');
+        if (
+          !Array.isArray(settle.payments) ||
+          settle.payments.length > INSTANT_SALE_MAX_TENDERS
+        ) {
+          invalid(`0–${INSTANT_SALE_MAX_TENDERS} payments.`);
+        }
+        for (const t of settle.payments as unknown[]) {
+          tenderOf(onlyKeys(t, TENDER_KEYS, 'a payment'));
+        }
       }
       text(p.tableNumber, TEXT_LIMITS.short, 'the table number');
       if (p.tableId !== undefined && (typeof p.tableId !== 'string' || p.tableId.length > 64))
@@ -534,32 +629,8 @@ function checkPayload(input: CaptureInput): void {
       break;
     case 'payment.record': {
       const p = input.payload;
-      if (!isMoney(p.amount, 0.01)) invalid('Bad amount.');
-      if (p.cashReceived !== undefined && !isMoney(p.cashReceived, 0))
-        invalid('Bad cash received.');
-      if (p.tipAmount !== undefined && !isMoney(p.tipAmount, 0)) invalid('Bad tip.');
-      if (typeof p.method !== 'string' || !p.method || p.method.length > 32) invalid('Bad method.');
-      if (p.method === 'cash' && p.cashReceived !== undefined && p.cashReceived < p.amount) {
-        invalid('Cash received is less than the amount.');
-      }
       if (p.settles !== undefined && typeof p.settles !== 'boolean') invalid('Bad settles.');
-      if (input.grantId !== OFFLINE_ONLINE_GRANT) {
-        if (!(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)) {
-          throw new OutboxCaptureError(
-            'OUTBOX_TENDER_UNAVAILABLE',
-            'Only cash, a card on the terminal, or UPI can be recorded offline.',
-          );
-        }
-        // Never card data beyond the last 4 (OFF-06, §8.1).
-        const detailsError = offlineTenderDetailsError(p);
-        if (detailsError) invalid(detailsError);
-      } else if (
-        p.cardLast4 !== undefined ||
-        p.approvalCode !== undefined ||
-        p.upiReference !== undefined
-      ) {
-        invalid('Terminal and UPI details are for offline payments.');
-      }
+      tenderOf(p as unknown as Record<string, unknown>);
       break;
     }
     case 'audit.event':
@@ -941,15 +1012,21 @@ export function createOutbox(opts: OutboxOptions): Outbox {
           'This person may not take orders offline.',
         );
       }
-      const tender =
+      // The tenders this capture takes: a payment's, or an instant sale's (ORD-3).
+      const methods =
         input.kind === 'payment.record'
-          ? OFFLINE_TENDER_OF_METHOD[input.payload.method as OfflineSyncTender]
-          : null;
-      if (input.kind === 'payment.record' && (!tender || !caps.tenders.includes(tender))) {
-        throw new OutboxCaptureError(
-          'OUTBOX_TENDER_UNAVAILABLE',
-          'This tender is not allowed offline for this person.',
-        );
+          ? [input.payload.method]
+          : input.kind === 'order.create'
+            ? (input.payload.settle?.payments ?? []).map((t) => t.method)
+            : [];
+      for (const method of methods) {
+        const tender = OFFLINE_TENDER_OF_METHOD[method as OfflineSyncTender];
+        if (!tender || !caps.tenders.includes(tender)) {
+          throw new OutboxCaptureError(
+            'OUTBOX_TENDER_UNAVAILABLE',
+            'This tender is not allowed offline for this person.',
+          );
+        }
       }
     }
     // TAX-3 (§9 Q13): offline, a B2B order takes no new sale once this
@@ -1016,6 +1093,9 @@ export function createOutbox(opts: OutboxOptions): Outbox {
         offline.orderId = orderId;
         offline.lineIds = lineIds;
         offline.capturedUnitPrices = capturedUnitPrices(priced);
+        // ORD-3: one client-minted id per payment of an instant sale.
+        const tenders = input.payload.settle?.payments ?? [];
+        if (tenders.length > 0) offline.paymentIds = tenders.map(() => lower(newId(now)));
         if (isOffline) {
           // OFF-05a: where the guest finds the tax invoice once this syncs.
           offline.trackingToken = uuidv4();
