@@ -3,6 +3,14 @@ import type { TaxBreakdown, TaxSettings } from './pricing-tax-types';
 import { DEFAULT_TAX_SETTINGS } from './pricing-tax-types';
 import { calculateTaxForOrder } from './pricing-tax-calculator';
 import { ORDER_TYPES, fulfilmentOf } from './orders';
+import {
+  currentTaxRuleSet,
+  evaluateTaxRules,
+  taxRuleSetFor,
+  taxRuleSupplyDate,
+  type TaxRuleSet,
+  type TaxRulesStamp,
+} from './pricing-tax-rules';
 
 /**
  * One pricing routine for POS, online and QR orders, at creation and on every
@@ -35,15 +43,29 @@ import { ORDER_TYPES, fulfilmentOf } from './orders';
  * Every line carries its own `taxRate` / `taxCode`, and the pricing carries a
  * `taxContext` (regime, region, place of supply), so a re-price rebuilds the
  * per-line breakdown and the CGST/SGST/IGST split instead of a blended rate.
+ *
+ * TAX-1 (rate rules, `pricing-tax-rules.ts`): under a regime with a rule set
+ * (India GST), step 6 first re-rates each line from the rules in force on the
+ * supply date, tested on the line's **per-unit** taxable value (after its
+ * share of the discount and service charge), so a discount can move a piece
+ * across a price slab. A line that matches no rule keeps its own `taxRate`.
+ * The supply instant is the order's stamp (`taxContext.taxRules`, set by the
+ * server at creation), else `supplyAt` (a device's capture time); with
+ * neither, no rule is read and pricing is exactly as before TAX-1.
  */
 
 export interface PricingLine {
   id: string;
   name: string;
   amount: number;
-  /** Percent. */
+  /** Percent: the item's configured rate (rules may re-rate it, TAX-1). */
   taxRate: number;
+  /** HSN/SAC. */
   taxCode?: string;
+  /** TAX-1: units on the line, for per-unit rate rules. Absent = one unit. */
+  quantity?: number;
+  /** TAX-1: the item's tax category, for category rules. */
+  taxCategory?: string;
 }
 
 export interface TaxContext {
@@ -60,6 +82,13 @@ export interface TaxContext {
    * no tax at all, on every re-price. Absent = regular. **CA to confirm.**
    */
   orderTaxRegime?: 'ecom_9_5';
+  /**
+   * TAX-1: the rate-rule set, its version and the supply instant this order
+   * is priced under, stamped once at creation (`withTaxRules`) so every
+   * re-price reads the same rules. Absent on orders created before TAX-1 and
+   * on device-made orders (they pass `supplyAt` instead).
+   */
+  taxRules?: TaxRulesStamp;
 }
 
 /** Whether the order's GST is paid by the e-commerce operator (s.9(5)). */
@@ -101,7 +130,21 @@ export interface PricingInput {
    * Never under s.9(5) (the operator pays the GST).
    */
   deliveryFeeTaxed?: boolean;
+  /**
+   * TAX-1: the supply instant (ISO) for the rate rules when the tax context
+   * carries no `taxRules` stamp (a device prices its own order from its
+   * capture time). Ignored when the context is stamped.
+   */
+  supplyAt?: string;
   tax: TaxContext;
+}
+
+/** TAX-1: the rate rules that re-rated at least one line of a pricing. */
+export interface AppliedTaxRules {
+  set: string;
+  version: number;
+  /** `YYYY-MM-DD` on the rule set's statutory clock. */
+  supplyDate: string;
 }
 
 export interface PricedOrder {
@@ -127,6 +170,11 @@ export interface PricedOrder {
   deliveryFeeTax?: number;
   /** CX5: the rate the fee was taxed at, percent. */
   deliveryFeeTaxRate?: number;
+  /**
+   * TAX-1: present when a rate rule set at least one line's rate; those
+   * lines name the rule (`taxBreakdown.items[].taxRule`).
+   */
+  taxRules?: AppliedTaxRules;
 }
 
 /** The breakdown line id of the taxed delivery fee (CX5). */
@@ -247,11 +295,35 @@ export function priceOrder(input: PricingInput): PricedOrder {
   );
   const taxableTotal = round2(discounted + serviceCharge);
 
+  // TAX-1: re-rate lines from the rules in force on the supply date, per unit
+  // after allocation. `rated` replaces `lines` for every rate decision below.
+  const rules = activeTaxRules(input);
+  const ruleIds: (string | undefined)[] = lines.map(() => undefined);
+  const rated: PricingLine[] = rules
+    ? lines.map((l, i) => {
+        const out = evaluateTaxRules(
+          rules.set,
+          {
+            hsn: l.taxCode,
+            taxCategory: l.taxCategory,
+            configuredRate: l.taxRate,
+            quantity: l.quantity,
+            taxableValue: taxable[i]!,
+          },
+          rules.supplyDate,
+        );
+        if (!out.ruleId) return l;
+        ruleIds[i] = out.ruleId;
+        return { ...l, taxRate: out.rate };
+      })
+    : lines;
+  const anyRuled = ruleIds.some((r) => r !== undefined);
+
   const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
   // CX5: the fee as one more taxed line at the principal supply's rate.
   const feeRate =
     input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax)
-      ? principalSupplyRate(lines, taxable)
+      ? principalSupplyRate(rated, taxable)
       : null;
   const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
   let deliveryFeeTax = 0;
@@ -271,7 +343,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
     };
     taxBreakdown = calculateTaxForOrder(
       [
-        ...lines.map((l, i) => ({
+        ...rated.map((l, i) => ({
           id: l.id,
           name: l.name,
           taxCode: l.taxCode,
@@ -294,6 +366,13 @@ export function priceOrder(input: PricingInput): PricedOrder {
       input.tax.placeOfSupply,
     );
     taxAmount = round2(taxBreakdown.totalTax);
+    if (anyRuled) {
+      // The breakdown keeps the lines' order; the fee line comes last.
+      taxBreakdown.items.forEach((item, i) => {
+        const ruleId = i < lines.length ? ruleIds[i] : undefined;
+        if (ruleId) item.taxRule = ruleId;
+      });
+    }
     if (taxFee) {
       const line = taxBreakdown.items.find(
         (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID,
@@ -303,7 +382,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
   } else {
     if (taxFee) deliveryFeeTax = round2((deliveryFee * feeRate!.taxRate) / 100);
     taxAmount = round2(
-      lines.reduce((s, l, i) => s + (taxable[i] * (l.taxRate || 0)) / 100, 0) +
+      rated.reduce((s, l, i) => s + (taxable[i] * (l.taxRate || 0)) / 100, 0) +
         deliveryFeeTax,
     );
   }
@@ -335,6 +414,54 @@ export function priceOrder(input: PricingInput): PricedOrder {
       deliveryFeeTax,
       deliveryFeeTaxRate: taxFee ? feeRate!.taxRate : 0,
     }),
+    ...(anyRuled &&
+      rules && {
+        taxRules: {
+          set: rules.set.id,
+          version: rules.set.version,
+          supplyDate: rules.supplyDate,
+        },
+      }),
+  };
+}
+
+/**
+ * TAX-1: the rule set and supply date for this pricing, or null (no rules).
+ * Rules apply only under the regime their set is for, never under s.9(5)
+ * (no output tax) or a flat rate. The context's stamp wins over `supplyAt`.
+ */
+function activeTaxRules(
+  input: PricingInput,
+): { set: TaxRuleSet; supplyDate: string } | null {
+  const tax = input.tax;
+  if (operatorPaysTax(tax) || tax.mode !== 'regime' || !tax.regime) return null;
+  const stamp = tax.taxRules;
+  const set = stamp ? taxRuleSetFor(stamp) : currentTaxRuleSet(tax.regime);
+  const at = stamp ? stamp.supplyAt : input.supplyAt;
+  if (!set || set.regime !== tax.regime || !at) return null;
+  const supplyDate = taxRuleSupplyDate(set, at);
+  return supplyDate ? { set, supplyDate } : null;
+}
+
+/**
+ * TAX-1: stamp a new order's tax context with the current rule set of its
+ * regime and the supply instant, so every re-price reads the same rules.
+ * Unchanged when there is nothing to stamp: a flat rate, s.9(5), a regime
+ * with no rule set, or a context already stamped (an order keeps its stamp).
+ */
+export function withTaxRules(
+  context: TaxContext,
+  supplyAt: Date | string,
+): TaxContext {
+  if (context.taxRules) return context;
+  if (operatorPaysTax(context) || context.mode !== 'regime') return context;
+  const set = currentTaxRuleSet(context.regime);
+  if (!set) return context;
+  const at = supplyAt instanceof Date ? supplyAt : new Date(supplyAt);
+  if (!Number.isFinite(at.getTime())) return context;
+  return {
+    ...context,
+    taxRules: { set: set.id, version: set.version, supplyAt: at.toISOString() },
   };
 }
 
@@ -370,6 +497,8 @@ export function toPricingLines(
     totalPrice: number;
     taxRate?: number;
     taxCode?: string;
+    quantity?: number;
+    taxCategory?: string;
   }>,
   fallbackRate = 0,
 ): PricingLine[] {
@@ -379,6 +508,8 @@ export function toPricingLines(
     amount: i.totalPrice,
     taxRate: i.taxRate ?? fallbackRate,
     ...(i.taxCode && { taxCode: i.taxCode }),
+    ...(typeof i.quantity === 'number' && { quantity: i.quantity }),
+    ...(i.taxCategory && { taxCategory: i.taxCategory }),
   }));
 }
 

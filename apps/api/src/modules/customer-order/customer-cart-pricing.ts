@@ -14,6 +14,7 @@ import {
 import {
   businessPricingSettings,
   lineTaxInfo,
+  withTaxRules,
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import { roundMoney } from 'src/lib/payments';
@@ -179,12 +180,16 @@ export function resolveCartItems(
  * The tax context for a business and each line's rate, written onto the
  * items. Prepared food is restaurant *service*, so the place of supply is the
  * restaurant's own location (intra-state CGST+SGST): no customer region.
+ * TAX-1: the context is stamped with the regime's rate-rule set and `now`
+ * (a guest order is supplied when it is placed), so every re-price reads the
+ * same rules.
  */
 export async function applyCartTax(
   deps: { taxService: Pick<TaxService, 'getSettings'>; logger: Logger },
   restaurant: { id: string; settings: unknown },
   orderItems: OrderItem[],
   menuItemMap: Map<string, CartMenuItem>,
+  now: Date = new Date(),
 ): Promise<TaxContext> {
   let taxContext: TaxContext = { mode: 'flat' };
   let regimeDefaultRate = 0;
@@ -211,7 +216,7 @@ export async function applyCartTax(
     item.taxRate = info.taxRate;
     if (info.taxCode) item.taxCode = info.taxCode;
   }
-  return taxContext;
+  return withTaxRules(taxContext, now);
 }
 
 /**

@@ -42,6 +42,7 @@ import {
   type SubmittedLine,
 } from './pricing-order-line-pricing';
 import type { ResolvedModifiers } from './pricing-order-modifier-validation';
+import type { TaxRulesStamp } from './pricing-tax-rules';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -257,6 +258,11 @@ function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
       : {}),
     // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
     ...(prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
+    // TAX-1: an order the device made reads the rate rules in force at its
+    // capture; a server order reads its own stamp (`taxContext.taxRules`,
+    // kept by `localOrderFromServer`), and one priced before TAX-1 (no stamp)
+    // stays without rules, as on the server.
+    ...(order.source !== 'server' && { supplyAt: order.createdAt }),
     tax: prior?.taxContext ?? ctx.tax,
   });
   return settle({ ...order, pricing });
@@ -731,6 +737,16 @@ function pickModifiers(v: unknown): ResolvedModifiers | null {
   return Object.keys(out).length ? out : null;
 }
 
+/** TAX-1: a well-formed `taxContext.taxRules` stamp, else null. */
+function pickTaxRulesStamp(v: unknown): TaxRulesStamp | null {
+  if (!v || typeof v !== 'object') return null;
+  const s = v as Record<string, unknown>;
+  if (typeof s.set !== 'string' || !s.set || s.set.length > 40) return null;
+  if (typeof s.version !== 'number' || !Number.isInteger(s.version)) return null;
+  if (typeof s.supplyAt !== 'string' || !Number.isFinite(Date.parse(s.supplyAt))) return null;
+  return { set: s.set, version: s.version, supplyAt: s.supplyAt };
+}
+
 /** The pricing fields a re-price needs, nothing else (coupon terms, notes dropped). */
 function pickPricing(v: unknown): PricedOrder | null {
   if (!v || typeof v !== 'object') return null;
@@ -743,6 +759,9 @@ function pickPricing(v: unknown): PricedOrder | null {
     ...(typeof tc.regionCode === 'string' && { regionCode: tc.regionCode }),
     ...(typeof tc.placeOfSupply === 'string' && { placeOfSupply: tc.placeOfSupply }),
     ...(tc.orderTaxRegime === 'ecom_9_5' && { orderTaxRegime: 'ecom_9_5' as const }),
+    // TAX-1: the order's rate-rule stamp, so an offline re-price of a server
+    // order applies the same rules (and date) the server priced it with.
+    ...(pickTaxRulesStamp(tc.taxRules) && { taxRules: pickTaxRulesStamp(tc.taxRules)! }),
   };
   return {
     subtotal: num(p.subtotal),

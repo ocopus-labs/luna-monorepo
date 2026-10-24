@@ -76,6 +76,8 @@ export interface ItemTaxBreakdown {
   taxRate: number;
   components: TaxComponent[];
   totalTax: number;
+  /** TAX-1: the rate rule that set `taxRate` (absent = the item's own rate). */
+  taxRule?: string;
 }
 
 export interface TaxBreakdown {

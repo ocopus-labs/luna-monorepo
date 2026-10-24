@@ -424,12 +424,94 @@
     return calculator(items, taxSettings, customerRegionCode);
   }
 
+  // src/pricing-tax-rules.ts
+  var round2 = (n) => Math.round(n * 100) / 100;
+  function inrSlab(id, match, threshold, low, high, effectiveFrom) {
+    return [
+      { id: `${id}-lte`, match, perUnitTaxable: { lte: threshold }, rate: low, effectiveFrom },
+      { id: `${id}-gt`, match, perUnitTaxable: { gt: threshold }, rate: high, effectiveFrom }
+    ];
+  }
+  var GST_2_0 = "2025-09-22";
+  var IN_GST_V1 = {
+    id: "in-gst",
+    version: 1,
+    regime: "gst_india",
+    utcOffsetMinutes: 330,
+    rules: [
+      ...inrSlab("in-apparel-61", { hsnPrefix: "61" }, 2500, 5, 18, GST_2_0),
+      ...inrSlab("in-apparel-62", { hsnPrefix: "62" }, 2500, 5, 18, GST_2_0),
+      ...inrSlab(
+        "in-madeups-63",
+        { hsnPrefix: "63", excludeHsnPrefixes: ["630532", "630533", "6309", "6310"] },
+        2500,
+        5,
+        18,
+        GST_2_0
+      ),
+      ...["6401", "6402", "6403", "6404", "6405"].flatMap(
+        (h) => inrSlab(`in-footwear-${h}`, { hsnPrefix: h }, 2500, 5, 18, GST_2_0)
+      )
+    ]
+  };
+  var TAX_RULE_SETS = {
+    "in-gst": [IN_GST_V1]
+  };
+  var SET_BY_REGIME = {
+    gst_india: "in-gst"
+  };
+  function currentTaxRuleSet(regime) {
+    const id = regime ? SET_BY_REGIME[regime] : void 0;
+    const versions = id ? TAX_RULE_SETS[id] : void 0;
+    return versions?.length ? versions[versions.length - 1] : null;
+  }
+  function taxRuleSetFor(stamp) {
+    const versions = stamp ? TAX_RULE_SETS[stamp.set] : void 0;
+    if (!versions?.length) return null;
+    return versions.find((s) => s.version === stamp.version) ?? versions[versions.length - 1];
+  }
+  function taxRuleSupplyDate(set, at) {
+    const ms = (at instanceof Date ? at : new Date(at)).getTime();
+    if (!Number.isFinite(ms)) return null;
+    return new Date(ms + set.utcOffsetMinutes * 6e4).toISOString().slice(0, 10);
+  }
+  var digits = (s) => (s ?? "").replace(/\D/g, "");
+  function matches(rule, line) {
+    const m = rule.match;
+    if (m.hsnPrefix) {
+      const hsn = digits(line.hsn);
+      if (!hsn.startsWith(m.hsnPrefix)) return false;
+      if (m.excludeHsnPrefixes?.some((x) => hsn.startsWith(x))) return false;
+      return true;
+    }
+    if (m.taxCategory) return !!line.taxCategory && line.taxCategory === m.taxCategory;
+    return false;
+  }
+  function perUnitTaxableValue(line) {
+    const q = Number(line.quantity);
+    const units = Number.isFinite(q) && q > 0 ? q : 1;
+    return round2((Number(line.taxableValue) || 0) / units);
+  }
+  function evaluateTaxRules(set, line, supplyDate) {
+    const unit = perUnitTaxableValue(line);
+    for (const rule of set.rules) {
+      if (supplyDate < rule.effectiveFrom) continue;
+      if (rule.effectiveTo && supplyDate > rule.effectiveTo) continue;
+      if (!matches(rule, line)) continue;
+      const cond = rule.perUnitTaxable;
+      if (cond?.lte !== void 0 && !(unit <= cond.lte)) continue;
+      if (cond?.gt !== void 0 && !(unit > cond.gt)) continue;
+      return { rate: rule.rate, ruleId: rule.id };
+    }
+    return { rate: line.configuredRate };
+  }
+
   // src/pricing-order-pricing.ts
   function operatorPaysTax(context) {
     return context?.orderTaxRegime === "ecom_9_5";
   }
   var DELIVERY_FEE_TAX_LINE_ID = "delivery-fee";
-  var round2 = (n) => Math.round(n * 100) / 100;
+  var round22 = (n) => Math.round(n * 100) / 100;
   var SERVICE_CHARGE_ORDER_TYPES = ORDER_TYPES.filter(
     (t) => fulfilmentOf(t).serviceCharge
   );
@@ -439,12 +521,12 @@
   function allocate(amount, weights) {
     const totalWeight = weights.reduce((s, w) => s + w, 0);
     if (!(totalWeight > 0) || amount === 0) return weights.map(() => 0);
-    const shares = weights.map((w) => round2(amount * w / totalWeight));
-    const drift = round2(amount - shares.reduce((s, v) => s + v, 0));
+    const shares = weights.map((w) => round22(amount * w / totalWeight));
+    const drift = round22(amount - shares.reduce((s, v) => s + v, 0));
     if (drift !== 0) {
       let last = weights.length - 1;
       while (last > 0 && !(weights[last] > 0)) last -= 1;
-      shares[last] = round2(shares[last] + drift);
+      shares[last] = round22(shares[last] + drift);
     }
     return shares;
   }
@@ -468,35 +550,54 @@
   }
   function priceOrder(input) {
     const lines = input.lines;
-    const amounts = lines.map((l) => round2(Math.max(0, l.amount)));
-    const subtotal = round2(amounts.reduce((s, a) => s + a, 0));
+    const amounts = lines.map((l) => round22(Math.max(0, l.amount)));
+    const subtotal = round22(amounts.reduce((s, a) => s + a, 0));
     let discountAmount = 0;
     if (input.discount) {
       const value = Math.max(0, Number(input.discount.value) || 0);
       discountAmount = input.discount.type === "percentage" ? subtotal * Math.min(100, value) / 100 : value;
-      discountAmount = round2(Math.min(Math.max(0, discountAmount), subtotal));
+      discountAmount = round22(Math.min(Math.max(0, discountAmount), subtotal));
     }
-    const pointsDiscount = round2(
+    const pointsDiscount = round22(
       Math.min(
         Math.max(0, Number(input.pointsValue) || 0),
-        round2(subtotal - discountAmount)
+        round22(subtotal - discountAmount)
       )
     );
-    const discounted = round2(subtotal - discountAmount - pointsDiscount);
+    const discounted = round22(subtotal - discountAmount - pointsDiscount);
     const charged = input.orderType == null || serviceChargeApplies(input.orderType);
     const serviceChargeRate = charged ? input.serviceChargeRate : void 0;
-    const serviceCharge = !charged ? 0 : serviceChargeRate != null ? round2(discounted * serviceChargeRate / 100) : round2(Math.max(0, input.flatServiceCharge || 0));
+    const serviceCharge = !charged ? 0 : serviceChargeRate != null ? round22(discounted * serviceChargeRate / 100) : round22(Math.max(0, input.flatServiceCharge || 0));
     const discountShares = allocate(
-      round2(discountAmount + pointsDiscount),
+      round22(discountAmount + pointsDiscount),
       amounts
     );
     const chargeShares = allocate(serviceCharge, amounts);
     const taxable = amounts.map(
-      (a, i) => round2(a - discountShares[i] + chargeShares[i])
+      (a, i) => round22(a - discountShares[i] + chargeShares[i])
     );
-    const taxableTotal = round2(discounted + serviceCharge);
-    const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
-    const feeRate = input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax) ? principalSupplyRate(lines, taxable) : null;
+    const taxableTotal = round22(discounted + serviceCharge);
+    const rules = activeTaxRules(input);
+    const ruleIds = lines.map(() => void 0);
+    const rated = rules ? lines.map((l, i) => {
+      const out = evaluateTaxRules(
+        rules.set,
+        {
+          hsn: l.taxCode,
+          taxCategory: l.taxCategory,
+          configuredRate: l.taxRate,
+          quantity: l.quantity,
+          taxableValue: taxable[i]
+        },
+        rules.supplyDate
+      );
+      if (!out.ruleId) return l;
+      ruleIds[i] = out.ruleId;
+      return { ...l, taxRate: out.rate };
+    }) : lines;
+    const anyRuled = ruleIds.some((r) => r !== void 0);
+    const deliveryFee = round22(Math.max(0, Number(input.deliveryFee) || 0));
+    const feeRate = input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax) ? principalSupplyRate(rated, taxable) : null;
     const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
     let deliveryFeeTax = 0;
     let taxAmount;
@@ -512,7 +613,7 @@
       };
       taxBreakdown = calculateTaxForOrder(
         [
-          ...lines.map((l, i) => ({
+          ...rated.map((l, i) => ({
             id: l.id,
             name: l.name,
             taxCode: l.taxCode,
@@ -532,20 +633,26 @@
         settings,
         input.tax.placeOfSupply
       );
-      taxAmount = round2(taxBreakdown.totalTax);
+      taxAmount = round22(taxBreakdown.totalTax);
+      if (anyRuled) {
+        taxBreakdown.items.forEach((item, i) => {
+          const ruleId = i < lines.length ? ruleIds[i] : void 0;
+          if (ruleId) item.taxRule = ruleId;
+        });
+      }
       if (taxFee) {
         const line = taxBreakdown.items.find(
           (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID
         );
-        deliveryFeeTax = round2(line?.totalTax ?? 0);
+        deliveryFeeTax = round22(line?.totalTax ?? 0);
       }
     } else {
-      if (taxFee) deliveryFeeTax = round2(deliveryFee * feeRate.taxRate / 100);
-      taxAmount = round2(
-        lines.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0) + deliveryFeeTax
+      if (taxFee) deliveryFeeTax = round22(deliveryFee * feeRate.taxRate / 100);
+      taxAmount = round22(
+        rated.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0) + deliveryFeeTax
       );
     }
-    const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
+    const total = round22(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
     const taxedBase = taxableTotal + (taxFee ? deliveryFee : 0);
     const taxRate = taxedBase > 0 ? Math.round(taxAmount / taxedBase * 1e4) / 100 : 0;
     return {
@@ -568,8 +675,25 @@
         deliveryFeeTaxed: true,
         deliveryFeeTax,
         deliveryFeeTaxRate: taxFee ? feeRate.taxRate : 0
+      },
+      ...anyRuled && rules && {
+        taxRules: {
+          set: rules.set.id,
+          version: rules.set.version,
+          supplyDate: rules.supplyDate
+        }
       }
     };
+  }
+  function activeTaxRules(input) {
+    const tax = input.tax;
+    if (operatorPaysTax(tax) || tax.mode !== "regime" || !tax.regime) return null;
+    const stamp = tax.taxRules;
+    const set = stamp ? taxRuleSetFor(stamp) : currentTaxRuleSet(tax.regime);
+    const at = stamp ? stamp.supplyAt : input.supplyAt;
+    if (!set || set.regime !== tax.regime || !at) return null;
+    const supplyDate = taxRuleSupplyDate(set, at);
+    return supplyDate ? { set, supplyDate } : null;
   }
   function lineTaxInfo(context, menuItem, defaults) {
     if (operatorPaysTax(context)) {
@@ -592,7 +716,9 @@
       name: i.name,
       amount: i.totalPrice,
       taxRate: i.taxRate ?? fallbackRate,
-      ...i.taxCode && { taxCode: i.taxCode }
+      ...i.taxCode && { taxCode: i.taxCode },
+      ...typeof i.quantity === "number" && { quantity: i.quantity },
+      ...i.taxCategory && { taxCategory: i.taxCategory }
     }));
   }
 
@@ -792,7 +918,7 @@
   }
 
   // src/offline-reducer.ts
-  var round22 = (n) => Math.round(n * 100) / 100;
+  var round23 = (n) => Math.round(n * 100) / 100;
   function commandOrderId(command) {
     if (command.kind === "order.create") {
       const offline = command.payload.offline;
@@ -828,14 +954,19 @@
       ...prior && "deliveryFee" in prior && typeof prior.deliveryFee === "number" ? { deliveryFee: prior.deliveryFee } : {},
       // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
       ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+      // TAX-1: an order the device made reads the rate rules in force at its
+      // capture; a server order reads its own stamp (`taxContext.taxRules`,
+      // kept by `localOrderFromServer`), and one priced before TAX-1 (no stamp)
+      // stays without rules, as on the server.
+      ...order.source !== "server" && { supplyAt: order.createdAt },
       tax: prior?.taxContext ?? ctx.tax
     });
     return settle({ ...order, pricing });
   }
   function settle(order) {
     const total = order.pricing.total;
-    const paid = round22(order.amountPaid);
-    const balanceDue = round22(Math.max(0, total - paid));
+    const paid = round23(order.amountPaid);
+    const balanceDue = round23(Math.max(0, total - paid));
     const paymentStatus = total <= 0 ? "paid" : balanceDue <= 0 ? "paid" : paid > 0 ? "partial" : "pending";
     return { ...order, balanceDue, paymentStatus };
   }
@@ -1043,7 +1174,7 @@
     if (order.paymentIds.includes(id)) return order;
     const settled = settle({
       ...order,
-      amountPaid: round22(order.amountPaid + amount),
+      amountPaid: round23(order.amountPaid + amount),
       paymentIds: [...order.paymentIds, id]
     });
     return closesOnSettle({ ...settled, paidAfterKitchenDone: true }) ? { ...settled, status: "completed" } : settled;
@@ -1164,6 +1295,14 @@
     }
     return Object.keys(out).length ? out : null;
   }
+  function pickTaxRulesStamp(v) {
+    if (!v || typeof v !== "object") return null;
+    const s = v;
+    if (typeof s.set !== "string" || !s.set || s.set.length > 40) return null;
+    if (typeof s.version !== "number" || !Number.isInteger(s.version)) return null;
+    if (typeof s.supplyAt !== "string" || !Number.isFinite(Date.parse(s.supplyAt))) return null;
+    return { set: s.set, version: s.version, supplyAt: s.supplyAt };
+  }
   function pickPricing(v) {
     if (!v || typeof v !== "object") return null;
     const p = v;
@@ -1174,7 +1313,10 @@
       ...typeof tc.regime === "string" && { regime: tc.regime },
       ...typeof tc.regionCode === "string" && { regionCode: tc.regionCode },
       ...typeof tc.placeOfSupply === "string" && { placeOfSupply: tc.placeOfSupply },
-      ...tc.orderTaxRegime === "ecom_9_5" && { orderTaxRegime: "ecom_9_5" }
+      ...tc.orderTaxRegime === "ecom_9_5" && { orderTaxRegime: "ecom_9_5" },
+      // TAX-1: the order's rate-rule stamp, so an offline re-price of a server
+      // order applies the same rules (and date) the server priced it with.
+      ...pickTaxRulesStamp(tc.taxRules) && { taxRules: pickTaxRulesStamp(tc.taxRules) }
     };
     return {
       subtotal: num(p.subtotal),
@@ -1245,7 +1387,7 @@
       })),
       paymentStatus: str(o.paymentStatus) ?? "pending",
       balanceDue,
-      amountPaid: round22(Math.max(0, total - balanceDue)),
+      amountPaid: round23(Math.max(0, total - balanceDue)),
       // Ids only (an HTTP read or socket payload lists payments; a feed row doesn't).
       paymentIds: Array.isArray(o.payments) ? o.payments.map((pay) => typeof pay?.id === "string" ? pay.id.toLowerCase() : "").filter(Boolean) : [],
       paymentIdsKnown: Array.isArray(o.payments),
@@ -1331,7 +1473,7 @@
   }
   var str2 = (v) => typeof v === "string" ? v : void 0;
   var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
-  var round23 = (n) => Math.round(n * 100) / 100;
+  var round24 = (n) => Math.round(n * 100) / 100;
   function payloadLines(p) {
     const items = Array.isArray(p.items) ? p.items : [];
     const offline = p.offline ?? {};
@@ -1346,7 +1488,7 @@
         name: (str2(l.name) ?? "Item").slice(0, 120),
         quantity,
         basePrice,
-        totalPrice: round23(basePrice * quantity),
+        totalPrice: round24(basePrice * quantity),
         status: "pending",
         taxRate: 0
       };
@@ -1405,9 +1547,11 @@
         // The delivery fee (and its GST, CX5) the order was priced with.
         ...typeof prior?.deliveryFee === "number" && prior.deliveryFee > 0 && { deliveryFee: prior.deliveryFee },
         ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
+        // TAX-1: as the reducer's re-price (rules at capture for a local order).
+        ...order.source !== "server" && { supplyAt: order.createdAt },
         tax: prior?.taxContext ?? tax
       });
-      const balanceDue = round23(Math.max(0, pricing.total - order.amountPaid));
+      const balanceDue = round24(Math.max(0, pricing.total - order.amountPaid));
       return {
         ...state,
         [orderId]: {

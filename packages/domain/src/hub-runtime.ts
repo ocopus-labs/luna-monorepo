@@ -218,6 +218,8 @@ function fallback(
       // The delivery fee (and its GST, CX5) the order was priced with.
       ...(typeof prior?.deliveryFee === 'number' && prior.deliveryFee > 0 && { deliveryFee: prior.deliveryFee }),
       ...(prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
+      // TAX-1: as the reducer's re-price (rules at capture for a local order).
+      ...(order.source !== 'server' && { supplyAt: order.createdAt }),
       tax: prior?.taxContext ?? tax,
     });
     const balanceDue = round2(Math.max(0, pricing.total - order.amountPaid));

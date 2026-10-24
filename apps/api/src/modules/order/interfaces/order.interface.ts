@@ -47,6 +47,12 @@ export interface OrderItem {
   };
   taxCode?: string;
   taxCategory?: string;
+  /**
+   * The item's configured rate (its own, else the regime default): the input
+   * a re-price starts from. TAX-1: a rate rule (the apparel slab) may charge
+   * another rate; the rate charged is `pricing.taxBreakdown.items[].taxRate`,
+   * which every GST report, receipt and invoice must read.
+   */
   taxRate?: number;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
@@ -121,6 +127,13 @@ export interface OrderPricing {
    * before per-line tax: those re-price at their stored blended `taxRate`.
    */
   taxContext?: import('src/modules/tax/utils/order-pricing').TaxContext;
+  /**
+   * TAX-1: the rate-rule set, version and supply date that re-rated at least
+   * one line (the apparel slab); those lines name the rule in
+   * `taxBreakdown.items[].taxRule`. The order's own stamp is
+   * `taxContext.taxRules`.
+   */
+  taxRules?: import('@ocopus/domain').AppliedTaxRules;
   /**
    * The coupon on the order (BE-CUS-28): its terms, so every re-price
    * recomputes the discount and re-checks the minimum. Server-written only.
