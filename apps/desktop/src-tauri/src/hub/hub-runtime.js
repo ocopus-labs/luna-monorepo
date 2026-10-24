@@ -1190,7 +1190,7 @@
       if (next.paymentIds.includes(id)) return;
       next = settle({
         ...next,
-        amountPaid: round23(next.amountPaid + amount),
+        amountPaid: round24(next.amountPaid + amount),
         paymentIds: [...next.paymentIds, id]
       });
     });
