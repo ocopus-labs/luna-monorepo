@@ -24,6 +24,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import type { MenuData } from 'src/modules/menu/interfaces';
 import { CatalogRepository } from 'src/modules/catalog/catalog.repository';
+import { CatalogReader } from 'src/modules/catalog/catalog-reader';
 import {
   applyRowDiff,
   emptyRowDiff,
@@ -155,6 +156,7 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       { create: () => Promise.resolve(undefined) } as never,
       { emit: (...a: unknown[]) => events.push(a) } as never,
       new CatalogRepository(prisma),
+      new CatalogReader(prisma),
     );
   });
 
@@ -525,6 +527,21 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       SELECT name, price::text FROM catalog_items
        WHERE catalog_id = ${brandCatalog} AND id = 'brand-item'`;
     expect(brand).toEqual({ name: 'Brand Burger', price: '199.0000' });
+  });
+
+  it('CAT-4 reads stay on the own catalog until LOC-1 (the brand item is not sold yet)', async () => {
+    // The compat copy and the price book are the own catalog's, so the brand
+    // catalog must not reach the wire or pricing before LOC-1.
+    const full = await menu.getMenu(bizA);
+    expect(full.items.some((i) => i.id === 'brand-item')).toBe(false);
+    expect(full.categories.some((c) => c.id === 'brand-cat')).toBe(false);
+    const priced = await menu.getPricingMenu(bizA, ['brand-item']);
+    expect(priced.items).toEqual([]);
+    await expect(menu.getItemById(bizA, 'brand-item')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    const page = await menu.getItems(bizA, undefined, { q: 'Brand' });
+    expect(page.items.some((i) => i.id === 'brand-item')).toBe(false);
   });
 
   it('derives catalog_codes.scope_key from the catalog owner', async () => {

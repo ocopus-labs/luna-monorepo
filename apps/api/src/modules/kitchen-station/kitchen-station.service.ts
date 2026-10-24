@@ -191,8 +191,8 @@ export class KitchenStationService {
     stationId: string | null,
     userId: string,
   ): Promise<CategoryRouteResponseDto> {
-    const menu = await this.menuService.getMenu(businessId);
-    if (!menu.categories.some((c) => c.id === categoryId)) {
+    const categories = await this.menuService.getCategories(businessId);
+    if (!categories.some((c) => c.id === categoryId)) {
       throw new NotFoundException('Category not found');
     }
     if (stationId) {
@@ -253,7 +253,7 @@ export class KitchenStationService {
   }
 
   async getUnassignedCategories(businessId: string) {
-    const menu = await this.menuService.getMenu(businessId);
+    const categories = await this.menuService.getCategories(businessId);
     const stations = await this.prisma.kitchenStation.findMany({
       where: { businessId, isActive: true },
       select: { categoryIds: true },
@@ -264,7 +264,7 @@ export class KitchenStationService {
     // A ready-to-serve category (bottled water) needs no station: its items
     // never reach the kitchen, so it isn't "missing" one.
     return {
-      categories: menu.categories
+      categories: categories
         .filter((c) => !assignedIds.has(c.id) && c.requiresKitchen !== false)
         .map((c) => ({ id: c.id, name: c.name })),
     };

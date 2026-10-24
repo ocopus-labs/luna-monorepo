@@ -760,7 +760,11 @@ export class AppointmentService {
     performedBy: (string | null)[];
     priceChanges: PriceChange[];
   }> {
-    const menu = await this.menu.getMenu(businessId);
+    // CAT-4: only the booked services, from the catalog rows.
+    const menu = await this.menu.getItemsByIds(
+      businessId,
+      lines.map((l) => l.menuItemId),
+    );
     const byId = new Map(menu.items.map((item) => [item.id, item]));
 
     const items: CheckoutItem[] = [];

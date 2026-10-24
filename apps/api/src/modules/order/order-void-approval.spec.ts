@@ -194,7 +194,15 @@ function setup(orders: Row[] = [activeOrder()]) {
     {} as never,
     { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
     inventory as never,
-    { getMenu: jest.fn().mockResolvedValue(menu) } as never,
+    {
+      getPricingMenu(
+        this: { getMenu: (b: string) => unknown },
+        b: string,
+      ): unknown {
+        return this.getMenu(b);
+      },
+      getMenu: jest.fn().mockResolvedValue(menu),
+    } as never,
     { emit: jest.fn() } as never,
     {} as never,
   );

@@ -143,6 +143,12 @@ function setup(order = appOrder(), other?: Record<string, unknown>) {
   };
   prisma.$transaction = jest.fn((cb: (tx: unknown) => unknown) => cb(prisma));
   const menu = {
+    getPricingMenu(
+      this: { getMenu: (b: string) => unknown },
+      b: string,
+    ): unknown {
+      return this.getMenu(b);
+    },
     getMenu: jest.fn().mockResolvedValue({
       items: [
         {

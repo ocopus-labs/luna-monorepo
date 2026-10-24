@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CatalogReader } from './catalog-reader';
 import { CatalogRepository } from './catalog.repository';
 
 /**
@@ -7,10 +8,12 @@ import { CatalogRepository } from './catalog.repository';
  * library (`catalog-shape.ts`), the parity normaliser and the backfill /
  * parity runs; CAT-3 the `CatalogRepository` every `MenuService` write goes
  * through (rows are the source of truth; `menu_items.categories` is a compat
- * copy regenerated in the same transaction). Reads move in CAT-4/5/6.
+ * copy regenerated in the same transaction); CAT-4 the `CatalogReader` the
+ * core reads (menu, items, barcode/SKU, order pricing) use. Guest,
+ * storefront, analytics and inventory reads move in CAT-5/6.
  */
 @Module({
-  providers: [CatalogRepository],
-  exports: [CatalogRepository],
+  providers: [CatalogRepository, CatalogReader],
+  exports: [CatalogRepository, CatalogReader],
 })
 export class CatalogModule {}

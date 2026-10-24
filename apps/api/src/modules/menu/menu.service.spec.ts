@@ -17,6 +17,7 @@ import { MenuService } from './menu.service';
 import type { MenuData } from './interfaces';
 import type { SavePOSLayoutDto } from './dto';
 import { FakeCatalogRepository } from '../../../test/helpers/fake-catalog-repository';
+import { FakeCatalogReader } from '../../../test/helpers/fake-catalog-reader';
 
 /**
  * CAT-01 regression: every category / item / modifier write used to overwrite
@@ -125,6 +126,9 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
     auditLogService as any,
     eventEmitter as any,
     catalog as any,
+    new FakeCatalogReader(
+      () => prisma.menuItem.findFirst() as Promise<{ categories: unknown }>,
+    ) as never,
   );
   return { service, prisma, db, eventEmitter, catalog };
 };

@@ -149,7 +149,15 @@ function setup(
         .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
       checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
     } as never,
-    { getMenu: jest.fn().mockResolvedValue({ items: [] }) } as never,
+    {
+      getPricingMenu(
+        this: { getMenu: (b: string) => unknown },
+        b: string,
+      ): unknown {
+        return this.getMenu(b);
+      },
+      getMenu: jest.fn().mockResolvedValue({ items: [] }),
+    } as never,
     { emit: jest.fn() } as never,
     {} as never,
   );

@@ -10,8 +10,8 @@ import {
 } from './catalog-shape';
 
 /**
- * Raw row I/O for the CAT-2 backfill and parity tool (not used by the app;
- * CAT-3 brings the repository the API writes through). Reads are scoped
+ * Raw row I/O: the CAT-2 backfill and parity tool, the CAT-3 writer and the
+ * CAT-4 reader (`catalog-reader.ts`) build on it. Reads are scoped
  * statements (`withCatalogScope`, §3.4); writes name the business's own
  * catalog id, which the backfill takes from `catalogs WHERE business_id`.
  */
@@ -98,25 +98,45 @@ export const VERSIONED_KEYS = [
 /**
  * One SELECT per RowSet table, joined on `scope` (`catalog_scope` for reads,
  * `catalog_write_scope` for the CAT-3 writer). `only` narrows to one catalog
- * of the scope; `withVersion` adds the row `version` on versioned tables.
+ * of the scope; `withVersion` adds the row `version` on versioned tables;
+ * `where` adds a condition per table (over the alias `t`; CAT-4 readers
+ * narrow to the items a request names).
  */
-function rowSelects(opts: {
+export function rowSelects(opts: {
   scope: 'catalog_scope' | 'catalog_write_scope';
   businessId: string;
-  only?: string;
+  /** One catalog of the scope: its id, or an SQL expression giving it. */
+  only?: string | Prisma.Sql;
   withVersion?: boolean;
+  where?: Partial<Record<RowKey, Prisma.Sql>>;
 }): Record<RowKey, Prisma.Sql> {
-  const join = Prisma.raw(`JOIN ${opts.scope} s ON s.id = t.catalog_id`);
-  const only = opts.only ? Prisma.sql` AND s.id = ${opts.only}` : Prisma.empty;
+  const scopeJoin = Prisma.raw(`JOIN ${opts.scope} s ON s.id = t.catalog_id`);
+  const only =
+    opts.only === undefined
+      ? Prisma.empty
+      : typeof opts.only === 'string'
+        ? Prisma.sql` AND s.id = ${opts.only}`
+        : Prisma.sql` AND s.id = (${opts.only})`;
+  const join = Prisma.sql`${scopeJoin}${only}`;
   const v = opts.withVersion ? Prisma.raw(', t.version') : Prisma.empty;
-  const own = Prisma.sql` WHERE t.business_id = ${opts.businessId}`;
+  const outlet = Prisma.sql`t.business_id = ${opts.businessId}`;
+  /** `WHERE …` for `key`: the outlet condition (outlet rows) and the filter. */
+  const cond = (key: RowKey, outletRow = false): Prisma.Sql => {
+    const parts = [
+      ...(outletRow ? [outlet] : []),
+      ...(opts.where?.[key] ? [Prisma.sql`(${opts.where[key]})`] : []),
+    ];
+    return parts.length
+      ? Prisma.sql` WHERE ${Prisma.join(parts, ' AND ')}`
+      : Prisma.empty;
+  };
   return {
     categories: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.translations,
              t.image, t.sort_order AS "sortOrder", t.is_active AS "isActive",
              t.requires_kitchen AS "requiresKitchen",
              ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
-        FROM catalog_categories t ${join}${only}`,
+        FROM catalog_categories t ${join}${cond('categories')}`,
     items: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.category_id AS "categoryId", t.name,
              t.description, t.translations, t.image, t.price::text AS price,
@@ -126,13 +146,13 @@ function rowSelects(opts: {
              t.barcode, t.barcode_format AS "barcodeFormat", t.sku, t.style_code AS "styleCode",
              t.sort_order AS "sortOrder", ${iso('t.archived_at')} AS "archivedAt",
              ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
-        FROM catalog_items t ${join}${only}`,
+        FROM catalog_items t ${join}${cond('items')}`,
     food: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
              t.is_vegetarian AS "isVegetarian", t.is_vegan AS "isVegan",
              t.is_gluten_free AS "isGlutenFree", t.preparation_time AS "preparationTime",
              t.food_cost::text AS "foodCost", t.preparation, t.removals
-        FROM catalog_item_food t ${join}${only}`,
+        FROM catalog_item_food t ${join}${cond('food')}`,
     service: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId",
              t.duration_minutes AS "durationMinutes",
@@ -141,50 +161,50 @@ function rowSelects(opts: {
              t.requires_resource AS "requiresResource",
              t.commission_type AS "commissionType",
              t.commission_value::text AS "commissionValue"
-        FROM catalog_item_service t ${join}${only}`,
+        FROM catalog_item_service t ${join}${cond('service')}`,
     serviceStaff: Prisma.sql`
       SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
              t.item_id AS "itemId", t.business_user_id AS "businessUserId"
-        FROM catalog_item_service_staff t ${join}${only}${own}`,
+        FROM catalog_item_service_staff t ${join}${cond('serviceStaff', true)}`,
     serviceResources: Prisma.sql`
       SELECT t.business_id AS "businessId", t.catalog_id AS "catalogId",
              t.item_id AS "itemId", t.resource_id AS "resourceId"
-        FROM catalog_item_service_resources t ${join}${only}${own}`,
+        FROM catalog_item_service_resources t ${join}${cond('serviceResources', true)}`,
     comboComponents: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.combo_item_id AS "comboItemId", t.position,
              t.component_item_id AS "componentItemId", t.quantity::text AS quantity, t.name
-        FROM catalog_combo_components t ${join}${only}`,
+        FROM catalog_combo_components t ${join}${cond('comboComponents')}`,
     optionGroups: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.owner_item_id AS "ownerItemId",
              t.legacy_slot AS "legacySlot", t.name, t.translations, t.required,
              t.multi_select AS "multiSelect", t.min_selections AS "minSelections",
              t.max_selections AS "maxSelections", t.sort_order AS "sortOrder",
              ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
-        FROM catalog_option_groups t ${join}${only}`,
+        FROM catalog_option_groups t ${join}${cond('optionGroups')}`,
     options: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.group_id AS "groupId", t.name,
              t.translations, t.price::text AS price, t.is_default AS "isDefault",
              t.is_available AS "isAvailable", t.sort_order AS "sortOrder"${v}
-        FROM catalog_options t ${join}${only}`,
+        FROM catalog_options t ${join}${cond('options')}`,
     itemOptionGroups: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId", t.group_id AS "groupId", t.position
-        FROM catalog_item_option_groups t ${join}${only}`,
+        FROM catalog_item_option_groups t ${join}${cond('itemOptionGroups')}`,
     groups: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.name, t.description, t.icon, t.color,
              t.sort_order AS "sortOrder", t.is_active AS "isActive",
              ${iso('t.created_at')} AS "createdAt", ${iso('t.updated_at')} AS "updatedAt"${v}
-        FROM catalog_groups t ${join}${only}`,
+        FROM catalog_groups t ${join}${cond('groups')}`,
     groupItems: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.group_id AS "groupId", t.item_id AS "itemId", t.position
-        FROM catalog_group_items t ${join}${only}`,
+        FROM catalog_group_items t ${join}${cond('groupItems')}`,
     posTabs: Prisma.sql`
       SELECT t.business_id AS "businessId", t.id, t.catalog_id AS "catalogId", t.type,
              t.reference_id AS "referenceId", t.sort_order AS "sortOrder"
-        FROM catalog_pos_tabs t ${join}${only}${own}`,
+        FROM catalog_pos_tabs t ${join}${cond('posTabs', true)}`,
     codes: Prisma.sql`
       SELECT t.scope_key AS "scopeKey", t.kind, t.code, t.catalog_id AS "catalogId",
              t.target_kind AS "targetKind", t.target_id AS "targetId"
-        FROM catalog_codes t ${join}${only}`,
+        FROM catalog_codes t ${join}${cond('codes')}`,
   };
 }
 
@@ -219,9 +239,48 @@ function shapeRows(key: RowKey, list: Loose[]): unknown[] {
   }
 }
 
-const ROW_KEYS = Object.keys(
+export const ROW_KEYS = Object.keys(
   rowSelects({ scope: 'catalog_scope', businessId: 'x' }),
 ) as RowKey[];
+
+/**
+ * `json_build_object('<key>', (SELECT COALESCE(json_agg(x), '[]') FROM (<select>) x), …)`
+ * over `keys`: several RowSet tables in one value of one statement.
+ */
+export function rowsJsonSql(
+  selects: Record<RowKey, Prisma.Sql>,
+  keys: readonly RowKey[] = ROW_KEYS,
+): Prisma.Sql {
+  const parts = keys.map(
+    (key) =>
+      Prisma.sql`${Prisma.raw(`'${key}'`)}, (SELECT COALESCE(json_agg(x), '[]'::json) FROM (${selects[key]}) x)`,
+  );
+  return Prisma.sql`json_build_object(${Prisma.join(parts)})`;
+}
+
+/** A RowSet from a `rowsJsonSql` value (absent tables are empty). */
+export function rowSetFromJson(
+  head: CatalogHeadInfo,
+  json: Partial<Record<RowKey, Loose[]>> | null | undefined,
+): RowSet {
+  const rows = emptyRowSet(head);
+  for (const key of ROW_KEYS) {
+    (rows as unknown as Record<RowKey, unknown[]>)[key] = shapeRows(
+      key,
+      json?.[key] ?? [],
+    );
+  }
+  return rows;
+}
+
+/** Database values of an override row → `OverrideRow`. */
+export function shapeOverride(r: Loose): OverrideRow {
+  return compactRow({
+    ...r,
+    price: dec(r.price),
+    sortOrder: int(r.sortOrder),
+  }) as never;
+}
 
 /**
  * The rows of every catalog `businessId` may read (its own + its brand's),
@@ -264,24 +323,13 @@ export async function loadWritableCatalogRows(
     businessId,
     withVersion: true,
   });
-  const parts = ROW_KEYS.map(
-    (key) =>
-      Prisma.sql`${Prisma.raw(`'${key}'`)}, (SELECT COALESCE(json_agg(x), '[]'::json) FROM (${selects[key]}) x)`,
-  );
   const [row] = await db.$queryRaw<{ rows: Record<RowKey, Loose[]> }[]>(
     withCatalogWriteScope(
       businessId,
-      Prisma.sql`SELECT json_build_object(${Prisma.join(parts)}) AS rows`,
+      Prisma.sql`SELECT ${rowsJsonSql(selects)} AS rows`,
     ),
   );
-  const rows = emptyRowSet(head);
-  for (const key of ROW_KEYS) {
-    (rows as unknown as Record<RowKey, unknown[]>)[key] = shapeRows(
-      key,
-      row?.rows?.[key] ?? [],
-    );
-  }
-  return rows;
+  return rowSetFromJson(head, row?.rows);
 }
 
 /** The business's outlet overrides (none until CAT-8). */
@@ -301,14 +349,7 @@ export async function loadOverrides(
        WHERE t.business_id = ${businessId}`,
     ),
   );
-  return rows.map(
-    (r) =>
-      compactRow({
-        ...r,
-        price: dec(r.price),
-        sortOrder: int(r.sortOrder),
-      }) as never,
-  );
+  return rows.map(shapeOverride);
 }
 
 // ── Writes ──────────────────────────────────────────────────────────────

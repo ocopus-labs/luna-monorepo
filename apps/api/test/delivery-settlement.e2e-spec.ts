@@ -142,7 +142,15 @@ d('QA-5 delivery closes the order on pos_test', () => {
         reconcile: async () => ({ snapshotted: 0, posted: 0, stockStates: [] }),
         checkLines: async () => ({ overridden: [] }),
       } as never,
-      { getMenu: async () => ({ items: [], categories: [] }) } as never,
+      {
+        getPricingMenu(
+          this: { getMenu: (b: string) => unknown },
+          b: string,
+        ): unknown {
+          return this.getMenu(b);
+        },
+        getMenu: async () => ({ items: [], categories: [] }),
+      } as never,
       { emit: () => true } as never,
       {} as never,
     );

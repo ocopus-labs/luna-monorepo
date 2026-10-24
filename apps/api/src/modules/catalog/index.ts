@@ -19,6 +19,21 @@ export {
   type CatalogWriteResult,
   type ExpectedVersion,
 } from './catalog.repository';
+export {
+  CatalogReader,
+  MenuCache,
+  PRICING_COMBO_DEPTH,
+  catalogReadSource,
+  emptyMenuResponse,
+  readCategories,
+  readItemByCode,
+  readItemsPage,
+  readMenu,
+  readMenuStamp,
+  readPricingMenu,
+  type CatalogReadSource,
+  type ItemsPageQuery,
+} from './catalog-reader';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
 export * from './catalog-shape';
 export * from './catalog-normalise';

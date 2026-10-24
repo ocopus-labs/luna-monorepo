@@ -72,6 +72,8 @@ export interface MenuItem {
   customTaxRate?: number;
   barcode?: string;
   barcodeFormat?: string;
+  /** Stock-keeping unit (retail); unique among live items of a catalog. */
+  sku?: string;
 
   // ── Service fields (salon, spa, clinic) ──────────────────────────────
   //

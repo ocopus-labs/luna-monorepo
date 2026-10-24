@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { PricingMenu, SubmittedLine } from '@ocopus/domain';
 import { priceBookOf } from 'src/lib/sync/price-book';
+import type { MenuResponse } from 'src/modules/menu';
 import {
   canonicalMenu,
   diffValues,
@@ -40,6 +41,7 @@ import {
   type OverrideRow,
   type RowSet,
 } from './catalog-shape';
+import { readMenu, readPricingMenu } from './catalog-reader';
 
 /**
  * The CAT-2 backfill, purge and parity runs (foundations plan §3.8), shared
@@ -466,11 +468,25 @@ export interface BusinessParity {
   /** Head moved since the backfill (`rows_revision` behind): rows are stale. */
   stale: boolean;
   missing?: boolean;
+  /**
+   * CAT-4: the app's read path. `menuDiffs`: `readMenu` (the one-statement
+   * `GET …/menu`) vs the compat copy under the normaliser; `exact`: the
+   * same JSON byte for byte apart from row `version`s (the back-filled
+   * copies never carried them); `pricing`: every generated cart
+   * priced over `readPricingMenu(cart's items)` vs the full menu.
+   */
+  reader?: {
+    menuDiffs: ValueDiff[];
+    exact: boolean;
+    pricing: { checked: number; mismatches: PricingMismatch[] };
+  };
 }
 
 export interface ParityReport {
   businesses: number;
   mismatched: number;
+  /** CAT-4 read path: businesses whose reads differ / are byte-exact. */
+  reader: { mismatched: number; exact: number; pricingChecks: number };
   missing: number;
   stale: number;
   orderDrift: { items: number; categories: number };
@@ -531,9 +547,14 @@ export async function parityOne(
     items: ids(raw.items).join() !== ids(actual.items).join(),
     categories: ids(raw.categories).join() !== ids(actual.categories).join(),
   };
+  const reader = await readerParity(db, businessId, head, actual);
   return {
     businessId,
-    ok: parity.ok,
+    ok:
+      parity.ok &&
+      reader.menuDiffs.length === 0 &&
+      reader.pricing.mismatches.length === 0,
+    reader,
     stale: head.rowsRevision !== head.revision,
     menuDiffs: parity.menuDiffs,
     priceBookDiffs: parity.priceBookDiffs,
@@ -541,6 +562,49 @@ export async function parityOne(
     tax: parity.tax,
     orderDrift,
   };
+}
+
+/** A JSON copy of `v` without any `version` key (rows' concurrency tokens). */
+function withoutVersions(v: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(v, (k, x: unknown) => (k === 'version' ? undefined : x)),
+  );
+}
+
+/**
+ * CAT-4: what the app reads (`readMenu`, `readPricingMenu`) against the
+ * compat copy and the full assembled menu.
+ */
+async function readerParity(
+  db: RawDb,
+  businessId: string,
+  head: HeadRow,
+  full: MenuResponse,
+): Promise<NonNullable<BusinessParity['reader']>> {
+  const menuData = withCanonicalRemovals(head.categories);
+  const expected = menuResponseOf(menuData, headInfo(head));
+  const read = await readMenu(db, businessId);
+  const menuDiffs = menuDiff(expected, read);
+  // Byte-exact apart from row `version`s, which only a copy written since
+  // CAT-3 carries (the back-filled copies predate them; reads always do).
+  const exact =
+    stableStringify(
+      withoutVersions(menuResponseOf(head.categories, headInfo(head))),
+    ) ===
+    stableStringify(withoutVersions({ ...read, groups: read.groups ?? [] }));
+  const mismatches: PricingMismatch[] = [];
+  let checked = 0;
+  for (const cart of cartsFor(menuData)) {
+    const subset = await readPricingMenu(
+      db,
+      businessId,
+      cart.map((l) => l.menuItemId),
+    );
+    const r = comparePricing(full, subset, [cart]);
+    checked += r.checked;
+    mismatches.push(...r.mismatches);
+  }
+  return { menuDiffs, exact, pricing: { checked, mismatches } };
 }
 
 /** A pricing-parity corpus case (`hub-runtime-parity.json` › `pricingParity`). */
@@ -597,6 +661,7 @@ export async function runParity(
   const report: ParityReport = {
     businesses: list.length,
     mismatched: 0,
+    reader: { mismatched: 0, exact: 0, pricingChecks: 0 },
     missing: 0,
     stale: 0,
     orderDrift: { items: 0, categories: 0 },
@@ -622,6 +687,12 @@ export async function runParity(
     if (p.orderDrift.items) report.orderDrift.items++;
     if (p.orderDrift.categories) report.orderDrift.categories++;
     report.pricingChecks += p.pricing.checked;
+    if (p.reader) {
+      if (p.reader.menuDiffs.length || p.reader.pricing.mismatches.length)
+        report.reader.mismatched++;
+      if (p.reader.exact) report.reader.exact++;
+      report.reader.pricingChecks += p.reader.pricing.checked;
+    }
   }
   return report;
 }

@@ -508,13 +508,23 @@ export class OrderService {
    * unknown or unavailable items and options, combos with a missing
    * component, stale prices and broken modifier-group rules are a 400
    * `ORDER_ITEM_INVALID`. Returns the menu too, so callers don't re-read it.
+   *
+   * CAT-4: the menu is the pricing menu of these lines (`getPricingMenu`:
+   * the named items, their combo components, option groups and categories,
+   * one statement), not the whole catalog; it prices exactly as the full
+   * menu would (the catalog parity tool checks it). Downstream readers of
+   * `menu` (tax, stock, kitchen, commissions, target time) only look up the
+   * lines' items, their components and categories.
    */
   private async priceLines(
     businessId: string,
     items: CreateOrderDto['items'],
     allowUnavailable = false,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
-    const menu = await this.menuService.getMenu(businessId);
+    const menu = await this.menuService.getPricingMenu(
+      businessId,
+      lineItemIds(items),
+    );
     // See `CreateOrderOptions.allowUnavailableItems`: an appointment
     // checkout invoices work already performed, so availability — which
     // governs whether something may be *ordered* — does not apply to it.
@@ -536,7 +546,12 @@ export class OrderService {
     items: CreateOrderDto['items'],
     offline: OfflineContext,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
-    const current = await this.menuService.getMenu(businessId);
+    // CAT-4: today's menu for these lines only (see `priceLines`); a cited
+    // older revision still prices from its price book below, unchanged.
+    const current = await this.menuService.getPricingMenu(
+      businessId,
+      lineItemIds(items),
+    );
     let book: {
       revision: number;
       pricing: PriceBook;
@@ -602,14 +617,56 @@ export class OrderService {
       offline.notes.repriced = priced.repriced;
     }
     offline.underCharged = priced.underCharged;
+    const menu = await this.fillSyncMenuGaps(businessId, current, {
+      items: priced.menu.items as unknown as MenuResponse['items'],
+      categories: priced.menu.categories as MenuResponse['categories'],
+    });
     return {
-      menu: {
-        ...current,
-        items: priced.menu.items as unknown as MenuResponse['items'],
-        categories: priced.menu.categories as MenuResponse['categories'],
-      },
+      menu: { ...current, items: menu.items, categories: menu.categories },
       lines: priced.lines,
     };
+  }
+
+  /**
+   * CAT-4: `current` is today's pricing menu of the lines, not the whole
+   * catalog. Lines priced from revision R carry R's copy of their item,
+   * whose combo components or category may not be in it (a component only R
+   * had, an item that moved category since R). The full menu used to cover
+   * both, and the stock walk (`oversold`) and ready-to-serve read them, so
+   * read what's missing: today's copy of those components (and theirs) and
+   * today's categories. Prices are already decided; nothing here re-prices.
+   * Only replays priced from an older revision ever take these reads.
+   */
+  private async fillSyncMenuGaps(
+    businessId: string,
+    current: MenuResponse,
+    menu: Pick<MenuResponse, 'items' | 'categories'>,
+  ): Promise<Pick<MenuResponse, 'items' | 'categories'>> {
+    const gaps = syncMenuGaps(menu.items, current);
+    if (gaps.itemIds.length === 0 && !gaps.categories) return menu;
+    const [more, todaysCategories] = await Promise.all([
+      gaps.itemIds.length
+        ? this.menuService.getPricingMenu(businessId, gaps.itemIds)
+        : null,
+      gaps.categories ? this.menuService.getCategories(businessId) : null,
+    ]);
+    const have = new Set(menu.items.map((i) => i.id));
+    const items = [
+      ...menu.items,
+      ...(more?.items ?? []).filter((i) => !have.has(i.id)),
+    ];
+    // Today's categories win; R's only for one that no longer exists (as
+    // `priceLinesForSync` merged them over the full menu).
+    const today = [...(todaysCategories ?? []), ...(more?.categories ?? [])];
+    const todayIds = new Set(today.map((c) => c.id));
+    const categories = [
+      ...dedupeById([...current.categories, ...today]),
+      ...menu.categories.filter(
+        (c) =>
+          !todayIds.has(c.id) && !current.categories.some((x) => x.id === c.id),
+      ),
+    ];
+    return { items, categories };
   }
 
   /**
@@ -8331,4 +8388,59 @@ export class OrderService {
     const encoded = this.printService.generateReceipt(receiptData);
     return Buffer.from(encoded);
   }
+}
+
+/** The menu item ids order lines name (for the CAT-4 pricing menu). */
+export function lineItemIds(
+  items: ReadonlyArray<{ menuItemId?: unknown }> | null | undefined,
+): string[] {
+  return [
+    ...new Set(
+      (items ?? []).flatMap((i) =>
+        typeof i?.menuItemId === 'string' ? [i.menuItemId] : [],
+      ),
+    ),
+  ];
+}
+
+/**
+ * What a sync menu (today's pricing menu with R's copies merged in) lacks
+ * against the full menu (CAT-4), looking only at R's copies (today's items
+ * came with their components and categories): combo components they name
+ * that it doesn't hold, and whether one names a category today's pricing
+ * menu doesn't hold (then today's categories are read, so a category that
+ * still exists keeps today's kitchen setting).
+ */
+type SyncMenuItem = {
+  id: string;
+  categoryId?: string;
+  comboComponents?: ReadonlyArray<{ menuItemId: string }> | null;
+};
+
+export function syncMenuGaps(
+  items: ReadonlyArray<SyncMenuItem>,
+  current: {
+    items: ReadonlyArray<object>;
+    categories: ReadonlyArray<{ id: string }>;
+  },
+): { itemIds: string[]; categories: boolean } {
+  const todays = new Set<object>(current.items);
+  const fromBook = items.filter((i) => !todays.has(i));
+  const have = new Set(items.map((i) => i.id));
+  const missing = new Set<string>();
+  for (const i of fromBook) {
+    for (const c of i.comboComponents ?? []) {
+      if (!have.has(c.menuItemId)) missing.add(c.menuItemId);
+    }
+  }
+  const cats = new Set(current.categories.map((c) => c.id));
+  return {
+    itemIds: [...missing],
+    categories: fromBook.some((i) => !!i.categoryId && !cats.has(i.categoryId)),
+  };
+}
+
+function dedupeById<T extends { id: string }>(list: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
 }
