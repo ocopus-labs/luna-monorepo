@@ -203,7 +203,12 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
   });
 
   const ITEMS = [
-    { menuItemId: 'm-coffee', name: 'Filter Coffee', quantity: 2, basePrice: 105 },
+    {
+      menuItemId: 'm-coffee',
+      name: 'Filter Coffee',
+      quantity: 2,
+      basePrice: 105,
+    },
     { menuItemId: 'm-water', name: 'Water', quantity: 1, basePrice: 20 },
   ];
   // 2 × 105 + 20 = 230; GST 5 % per line, split per head: 10.50 + 1.00.
@@ -273,7 +278,9 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
     expect(row.suppliedAt).toBeNull();
     expect(row.actualCompletionTime).toBeInstanceOf(Date);
     const items = row.items as Array<Record<string, unknown>>;
-    expect(items.map((i) => [i.status, i.readyToServe, i.kotPrintedAt])).toEqual([
+    expect(
+      items.map((i) => [i.status, i.readyToServe, i.kotPrintedAt]),
+    ).toEqual([
       ['served', true, undefined],
       ['served', true, undefined],
     ]);
@@ -297,11 +304,19 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
     // 2 coffees × 18 g of beans, consumed with the sale.
     expect(before - (await beans())).toBe(36);
     const audit = await prisma.auditLog.findMany({
-      where: { businessId, resourceId: { in: [firstOrderId, ...pays.map((p) => p.id)] } },
+      where: {
+        businessId,
+        resourceId: { in: [firstOrderId, ...pays.map((p) => p.id)] },
+      },
       select: { action: true },
     });
     expect(audit.map((a) => a.action).sort()).toEqual(
-      ['order.completed', 'order.create', 'payment.create', 'payment.create'].sort(),
+      [
+        'order.completed',
+        'order.create',
+        'payment.create',
+        'payment.create',
+      ].sort(),
     );
     expect(await counter()).toEqual([expect.stringMatching(/:1$/)]);
   });
@@ -314,7 +329,9 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
     expect(res.idempotentReplay).toBe(true);
     expect(res.order.id).toBe(firstOrderId);
     expect(
-      await prisma.payment.count({ where: { orderId: firstOrderId, businessId } }),
+      await prisma.payment.count({
+        where: { orderId: firstOrderId, businessId },
+      }),
     ).toBe(2);
     const drawer = await prisma.cashDrawerSession.findUniqueOrThrow({
       where: { id: drawerId },
@@ -431,12 +448,25 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
       [paymentIds[0], 'cash', null],
       [paymentIds[1], 'card', 'manual'],
     ]);
-    expect(pays.every((p) => p.clientCapturedAt?.toISOString() === capturedAt.toISOString())).toBe(true);
+    expect(
+      pays.every(
+        (p) => p.clientCapturedAt?.toISOString() === capturedAt.toISOString(),
+      ),
+    ).toBe(true);
     const sync = await prisma.syncCommand.findUniqueOrThrow({
       where: { businessId_commandId: { businessId, commandId } },
-      select: { outcome: true, orderId: true, capBucket: true, capAmount: true },
+      select: {
+        outcome: true,
+        orderId: true,
+        capBucket: true,
+        capAmount: true,
+      },
     });
-    expect(sync).toMatchObject({ outcome: 'applied', orderId, capBucket: 'cash' });
+    expect(sync).toMatchObject({
+      outcome: 'applied',
+      orderId,
+      capBucket: 'cash',
+    });
     expect(Number(sync.capAmount)).toBe(TOTAL);
     expect(first.offline.result?.refs.invoiceNumber).toBe(row.invoiceNumber);
     // Cash to the session open at capture.
@@ -451,8 +481,12 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
 
     // The same command again: the order replays, nothing doubles.
     const again = await replay().run();
-    expect((again as { idempotentReplay?: boolean }).idempotentReplay).toBe(true);
-    expect(await prisma.payment.count({ where: { orderId, businessId } })).toBe(2);
+    expect((again as { idempotentReplay?: boolean }).idempotentReplay).toBe(
+      true,
+    );
+    expect(await prisma.payment.count({ where: { orderId, businessId } })).toBe(
+      2,
+    );
   });
 
   it('6. query count of the settle path (one cash tender)', async () => {

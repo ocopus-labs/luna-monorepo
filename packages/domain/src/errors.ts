@@ -1084,6 +1084,12 @@ export const ERROR_CODES = {
       "A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.",
   },
 
+  IDEMPOTENCY_KEY_REQUIRED: {
+    httpStatus: 400,
+    area: "request",
+    description:
+      "ORD-3: an instant sale (`POST …/orders` with `settle`) sent without an `idempotencyKey`. Money moves with this request, so a retry must be recognisable: mint a key (a UUID) once per sale and resend it unchanged.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     area: "orders",

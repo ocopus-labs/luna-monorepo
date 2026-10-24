@@ -4700,6 +4700,7 @@
   "err_hub_designation_conflict": "Another hub was chosen at the same moment. Reload Settings › Devices and try again.",
   "err_hub_device_ineligible": "Only an active shared Windows device can be the outlet hub.",
   "err_hub_not_designated": "This device isn't the outlet hub, so these sales weren't accepted.",
+  "err_idempotency_key_required": "This sale needs a retry key. Try again from the till.",
   "err_idempotency_key_reused": "This request was already sent. Start the action again.",
   "err_image_required": "Choose an image to upload.",
   "err_image_too_large": "Choose an image of 5 MB or less.",

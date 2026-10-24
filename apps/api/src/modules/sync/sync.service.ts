@@ -1775,7 +1775,6 @@ export class SyncService {
     if (cleared) throw refuse();
   }
 
-  /** Customers, coupons, points, delivery and app orders are online only (§2.2). */
   /**
    * ORD-3: an instant sale on the sync path (`order.create` with `settle`).
    * One client-minted payment id per tender; no late-cash override (offline
@@ -1825,6 +1824,7 @@ export class SyncService {
     }
   }
 
+  /** Customers, coupons, points, delivery and app orders are online only (§2.2). */
   private static assertCreateSupported(
     dto: SyncCreateOrderPayloadDto,
     offline: boolean,

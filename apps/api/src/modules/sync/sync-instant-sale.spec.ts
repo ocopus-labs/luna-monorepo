@@ -95,7 +95,7 @@ function sale(
     {
       orderType: 'counter',
       items: [{ ...line('m-dosa', 'Dosa'), basePrice: 80 }],
-      ...(settle && { settle }),
+      ...(settle && { settle, idempotencyKey: testUuid() }),
       ...over,
     } as never,
     context as never,
@@ -168,7 +168,11 @@ describe('ORD-3 instant sale — online', () => {
     // Audit: the create, the payment and the close; no KOT.
     const actions = env.db.auditLogs.map((a) => a.action);
     expect(actions).toEqual(
-      expect.arrayContaining(['order.create', 'payment.create', 'order.completed']),
+      expect.arrayContaining([
+        'order.create',
+        'payment.create',
+        'order.completed',
+      ]),
     );
     expect(o.auditTrail.map((e: any) => e.action)).toEqual([
       'order.create',
@@ -202,9 +206,7 @@ describe('ORD-3 instant sale — online', () => {
     ]);
     const o = env.db.orders[0];
     expect(o.invoiceNumber).toMatch(/\/000001$/);
-    const invoiced = o.auditTrail.filter(
-      (e: any) => e.details?.invoiceNumber,
-    );
+    const invoiced = o.auditTrail.filter((e: any) => e.details?.invoiceNumber);
     expect(invoiced).toHaveLength(1);
     expect(invoiced[0].details).toMatchObject({ method: 'upi' });
     expect(drawer(env).recordTransaction).toHaveBeenCalledTimes(1);
@@ -246,7 +248,11 @@ describe('ORD-3 instant sale — online', () => {
     async (orderType) => {
       const env = createSyncEnv();
       await expect(
-        sale(env, { payments: [{ method: 'cash', amount: 84 }] }, { orderType }),
+        sale(
+          env,
+          { payments: [{ method: 'cash', amount: 84 }] },
+          { orderType },
+        ),
       ).rejects.toMatchObject({
         status: 400,
         response: { code: 'INSTANT_SALE_NOT_AVAILABLE' },
@@ -266,7 +272,10 @@ describe('ORD-3 instant sale — online', () => {
     const env = createSyncEnv();
     env.db.restaurants[0].type = 'retail';
     const res = await sale(env, undefined);
-    expect(res.order).toMatchObject({ status: 'active', paymentStatus: 'pending' });
+    expect(res.order).toMatchObject({
+      status: 'active',
+      paymentStatus: 'pending',
+    });
     expect(res.sale).toBeUndefined();
   });
 
@@ -369,7 +378,9 @@ describe('ORD-3 instant sale — online', () => {
       .mockResolvedValue({ outcome: 'late', sessionId: 'drawer-0' });
     await expect(
       sale(env, { payments: [{ method: 'cash', amount: 84 }], lateCash: true }),
-    ).rejects.toMatchObject({ response: { code: 'LATE_CASH_REQUIRES_MANAGER' } });
+    ).rejects.toMatchObject({
+      response: { code: 'LATE_CASH_REQUIRES_MANAGER' },
+    });
     const res = await sale(
       env,
       { payments: [{ method: 'cash', amount: 84 }], lateCash: true },
@@ -394,7 +405,14 @@ describe('ORD-3 instant sale — online', () => {
     const env = createSyncEnv();
     await expect(
       sale(env, {
-        payments: [{ method: 'card', amount: 84, cardLast4: '4242', approvalCode: 'AB12' }],
+        payments: [
+          {
+            method: 'card',
+            amount: 84,
+            cardLast4: '4242',
+            approvalCode: 'AB12',
+          },
+        ],
       }),
     ).rejects.toMatchObject({ status: 400 });
     expect(env.db.orders).toHaveLength(0);
@@ -408,8 +426,40 @@ describe('ORD-3 instant sale — online', () => {
       { discount: { type: 'percentage', value: 100, reason: 'comp' } },
       { actorRole: 'manager' },
     );
-    expect(res.order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
+    expect(res.order).toMatchObject({
+      status: 'completed',
+      paymentStatus: 'paid',
+    });
     expect(env.db.payments).toHaveLength(0);
+  });
+
+  it('an instant sale without an idempotency key is refused before anything is written', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    await expect(
+      sale(
+        env,
+        { payments: [{ method: 'cash', amount: 84 }] },
+        { idempotencyKey: undefined },
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'IDEMPOTENCY_KEY_REQUIRED' },
+    });
+    expect(env.db.orders).toHaveLength(0);
+    expect(env.db.payments).toHaveLength(0);
+  });
+
+  it('a replay after a lost response still tells the cashier the change due', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const key = testUuid();
+    const body = {
+      payments: [{ method: 'cash', amount: 84, cashReceived: 100 }],
+    };
+    await sale(env, body, { idempotencyKey: key });
+    const again = await sale(env, body, { idempotencyKey: key });
+    expect(again.idempotentReplay).toBe(true);
+    expect(again.sale.change).toBe(16);
+    expect(again.sale.payments).toHaveLength(1);
   });
 
   it('FY boundary: a sale at 23:59 on 31 March and one at 00:01 on 1 April (IST) take different series', async () => {
@@ -512,10 +562,19 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
     expect(res.results[0].flags).toContain('upi_unverified');
     const [card, upi] = env.db.payments;
     expect(card).toMatchObject({ id: s.paymentIds[0], verification: 'manual' });
-    expect(card.receipt).toMatchObject({ cardLast4: '4242', approvalCode: 'AB12CD' });
-    expect(upi).toMatchObject({ id: s.paymentIds[1], verification: 'unverified' });
+    expect(card.receipt).toMatchObject({
+      cardLast4: '4242',
+      approvalCode: 'AB12CD',
+    });
+    expect(upi).toMatchObject({
+      id: s.paymentIds[1],
+      verification: 'unverified',
+    });
     expect(env.db.orders[0].status).toBe('completed');
-    expect(env.side.syncCommands[0]).toMatchObject({ capBucket: 'cash', capAmount: 84 });
+    expect(env.side.syncCommands[0]).toMatchObject({
+      capBucket: 'cash',
+      capAmount: 84,
+    });
   });
 
   it('cash taken while a drawer was open that has since closed lands as late cash, flagged', async () => {
@@ -532,7 +591,9 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
         },
       ],
     });
-    const s = offlineSale(env, [{ method: 'cash', amount: 84 }], { capturedAt });
+    const s = offlineSale(env, [{ method: 'cash', amount: 84 }], {
+      capturedAt,
+    });
     const res = await env.send([s.command]);
     expect(res.results[0].flags).toContain('late_cash');
     expect(env.db.orders[0].status).toBe('completed');
@@ -557,14 +618,133 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
     expect(env.db.orders[0].status).toBe('completed');
   });
 
+  it('an approved discount above STAFF keeps its cap; the takings still count in the cash bucket', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const orderId = testUuid();
+    // 25 % off 80 = 60, + 5 % = 63, taken by a manager (own caps).
+    const command = env.cmd(
+      'order.create',
+      {
+        orderType: 'counter',
+        items: [{ ...line('m-dosa', 'Dosa'), basePrice: 80 }],
+        discount: { type: 'percentage', value: 25, reason: 'regular' },
+        settle: { payments: [{ method: 'cash', amount: 63 }] },
+        offline: {
+          orderId,
+          lineIds: [testUuid()],
+          capturedUnitPrices: [80],
+          paymentIds: [testUuid()],
+        },
+      },
+      { actor: 'u-mgr' },
+    );
+    const res = await env.send([command], { userId: 'u-mgr', role: 'manager' });
+    expect(res.results[0].flags ?? []).not.toContain(
+      'discount_over_offline_cap',
+    );
+    expect(env.db.orders[0].status).toBe('completed');
+    const row = env.side.syncCommands[0];
+    expect(row).toMatchObject({ capBucket: 'discount_above_staff' });
+    expect(Number(row.capAmount)).toBeGreaterThan(0);
+    expect(row.result.takings).toBe(63);
+    const { offlineCapUsed } = jest.requireActual(
+      'src/lib/sync/offline-context',
+    );
+    const scope = { deviceId: row.deviceId, grantId: row.grantId };
+    expect(await offlineCapUsed(env.db.client, BIZ, scope, 'cash')).toBe(63);
+    expect(
+      await offlineCapUsed(env.db.client, BIZ, scope, 'discount_above_staff'),
+    ).toBe(Number(row.capAmount));
+  });
+
+  it('two cash tenders that together cross the period cap are flagged; the row carries both', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    env.grant.claims.limits.cashPerPeriod = 50;
+    const s = offlineSale(env, [
+      { method: 'cash', amount: 40 },
+      { method: 'cash', amount: 44 },
+    ]);
+    const res = await env.send([s.command]);
+    expect(res.results[0].flags).toContain('cash_over_offline_cap');
+    expect(env.side.syncCommands[0]).toMatchObject({
+      capBucket: 'cash',
+      capAmount: 84,
+    });
+  });
+
+  it('a re-priced bill paid at the device figure is written off up to the re-price, then closes', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const orderId = testUuid();
+    // The device priced from a revision that charged 70 (stale since the
+    // grant): today 80 (84) is charged and the sale is flagged re-priced.
+    const issued = env.grant.claims.iat * 1000;
+    const stale = env.publishMenu(
+      (items) => {
+        items.find((i) => i.id === 'm-dosa')!.price = 70;
+      },
+      new Date(issued - 2 * 3600_000),
+    );
+    env.publishMenu(
+      (items) => {
+        items.find((i) => i.id === 'm-dosa')!.price = 80;
+      },
+      new Date(issued - 30 * 60_000),
+    );
+    const command = env.cmd(
+      'order.create',
+      {
+        orderType: 'counter',
+        items: [{ ...line('m-dosa', 'Dosa'), basePrice: 70 }],
+        settle: { payments: [{ method: 'cash', amount: 73.5 }] },
+        offline: {
+          orderId,
+          lineIds: [testUuid()],
+          capturedUnitPrices: [70],
+          paymentIds: [testUuid()],
+        },
+      },
+      { menuRevision: stale },
+    );
+    const res = await env.send([command]);
+    expect(res.results[0].flags).toEqual(
+      expect.arrayContaining(['repriced', 'offline_price_adjustment']),
+    );
+    const o = env.db.orders[0];
+    expect(o).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
+    expect(Number(o.balanceDue)).toBe(0);
+    expect(o.pricing.total).toBe(73.5);
+    expect(o.invoiceNumber).toMatch(/\/000001$/);
+  });
+
+  it('a counter sale with something to pay but no payment is refused offline too', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const s = offlineSale(env, [], {}, { paymentIds: null });
+    const res = await env.send([s.command]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'INSTANT_SALE_TOTAL_MISMATCH',
+    });
+    expect(env.db.orders).toHaveLength(0);
+  });
+
   it('refusals: no payment ids, a tender the grant has not, free text, a kitchen type', async () => {
     const env = createSyncEnv({ invoicing: true });
-    const noIds = offlineSale(env, [{ method: 'cash', amount: 84 }], {}, { paymentIds: null });
+    const noIds = offlineSale(
+      env,
+      [{ method: 'cash', amount: 84 }],
+      {},
+      { paymentIds: null },
+    );
     const other = offlineSale(env, [{ method: 'other', amount: 84 }]);
     const text = offlineSale(env, [
       { method: 'cash', amount: 84, transactionReference: 'call 9876543210' },
     ]);
-    const kitchen = offlineSale(env, [{ method: 'cash', amount: 84 }], {}, { orderType: 'takeaway' });
+    const kitchen = offlineSale(
+      env,
+      [{ method: 'cash', amount: 84 }],
+      {},
+      { orderType: 'takeaway' },
+    );
     for (const [c, code] of [
       [noIds, 'OFFLINE_COMMAND_INVALID'],
       [other, 'OFFLINE_TENDER_UNAVAILABLE'],

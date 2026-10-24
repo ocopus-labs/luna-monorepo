@@ -2385,6 +2385,15 @@ export class OrderService {
     // it even if the menu or the limit changed since.
     const idempotencyKey = dto.idempotencyKey;
     const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    // ORD-3: an instant sale moves money, so a retry must be recognisable.
+    const settle: InstantSaleSettle | undefined = dto.settle;
+    if (settle && !idempotencyKey) {
+      throw new BadRequestException({
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        message:
+          'A sale paid as it is rung up needs an idempotencyKey, resent unchanged on every retry.',
+      });
+    }
     if (idempotencyKey) {
       const replay = await this.findOrderByIdempotencyKey(
         businessId,
@@ -2396,12 +2405,14 @@ export class OrderService {
           message: 'Order created successfully',
           order: replay,
           idempotentReplay: true,
+          ...(settle && {
+            sale: await this.replayedSale(businessId, replay.id),
+          }),
         };
       }
     }
 
     // ORD-3: an instant sale is a `direct`-flow till order only.
-    const settle: InstantSaleSettle | undefined = dto.settle;
     if (settle) OrderService.assertInstantSaleAllowed(dto, options);
 
     // AG-02: an app order's own rules first (no table, customer, coupon or
@@ -2727,7 +2738,14 @@ export class OrderService {
       const tendered = roundMoney(
         settle.payments.reduce((sum, t) => sum + t.amount, 0),
       );
-      if (!lenient && !sameMoney(tendered, pricing.total)) {
+      // A sale with something to pay carries a payment, offline too: a
+      // counter order may never sit open and unpaid in a food business.
+      const nothingTendered =
+        settle.payments.length === 0 && pricing.total > 0.005;
+      if (
+        nothingTendered ||
+        (!lenient && !sameMoney(tendered, pricing.total))
+      ) {
         throw new ConflictException({
           code: 'INSTANT_SALE_TOTAL_MISMATCH',
           message: `The bill is ${pricing.total}; the payments add up to ${tendered}. Take the bill's total.`,
@@ -2920,6 +2938,9 @@ export class OrderService {
             message: 'Order created successfully',
             order: replay,
             idempotentReplay: true,
+            ...(settle && {
+              sale: await this.replayedSale(businessId, replay.id),
+            }),
           };
         }
       }
@@ -3008,6 +3029,31 @@ export class OrderService {
         }),
       },
     };
+  }
+
+  /**
+   * ORD-3: the `sale` block of a replayed instant sale, rebuilt from the
+   * payments the first request recorded (keyed `sale:<orderId>:<n>`), so a
+   * retry after a lost response still tells the cashier the change due.
+   */
+  private async replayedSale(businessId: string, orderId: string) {
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        businessId,
+        orderId,
+        idempotencyKey: { startsWith: `sale:${orderId}:` },
+      },
+      orderBy: { idempotencyKey: 'asc' },
+    });
+    const change = roundMoney(
+      payments.reduce(
+        (sum, p) =>
+          sum +
+          (Number((p.receipt as { change?: unknown } | null)?.change) || 0),
+        0,
+      ),
+    );
+    return { payments, ...(change > 0 && { change }) };
   }
 
   /**
@@ -3510,9 +3556,7 @@ export class OrderService {
    * row and the packs' `onSettle`. An offline sale left short (a re-price
    * that could not be written off) stays open and part paid for review.
    */
-  private async settleInstantSaleTx<
-    T extends { id: string; table: unknown },
-  >(
+  private async settleInstantSaleTx<T extends { id: string; table: unknown }>(
     tx: Prisma.TransactionClient,
     p: {
       businessId: string;

@@ -1180,11 +1180,7 @@ export class PaymentService implements InstantSalePayments {
     // QA P0-3, as `createPayment`: cash taken online needs an open drawer
     // (a synced command is money already taken: never refused here).
     if (!offline && settle.payments.some((t) => t.method === 'cash')) {
-      await this.assertDrawerReadyForCash(
-        businessId,
-        settle.lateCash,
-        context,
-      );
+      await this.assertDrawerReadyForCash(businessId, settle.lateCash, context);
     }
   }
 
@@ -1212,26 +1208,6 @@ export class PaymentService implements InstantSalePayments {
     },
   ): Promise<InstantSaleTenders> {
     const { businessId, staffId, orderId, settle, context, offline } = p;
-    // One command row holds one cap (`sync_commands.cap_*`). An offline sale
-    // whose discount took the above-STAFF cap and whose money now takes the
-    // takings cap keeps the money's (it bounds every later offline sale):
-    // the discount goes to the manager as a flag instead (the device sends
-    // such a sale as two commands; only an odd one gets here).
-    if (
-      offline &&
-      !offline.online &&
-      offline.cap?.bucket === 'discount_above_staff' &&
-      settle.payments.some((t) =>
-        (OFFLINE_SYNC_TENDERS as readonly string[]).includes(t.method),
-      )
-    ) {
-      offline.flags.add('discount_over_offline_cap');
-      offline.notes.instantSaleDiscountCap = {
-        amount: offline.cap.amount,
-        counted: false,
-      };
-      offline.cap = undefined;
-    }
     const outcomes: PaymentTxOutcome[] = [];
     let change = 0;
     let drawerRecorded: boolean | undefined;
@@ -1406,15 +1382,10 @@ export class PaymentService implements InstantSalePayments {
       if (offline) throw PaymentService.splitRefused('SPLIT_NOT_AVAILABLE');
       const outcome = computeSplitShare(
         PaymentService.splitOrderInput(order),
-        await PaymentService.splitPriorPayments(
-          tx,
-          businessId,
-          dto.orderId,
-        ),
+        await PaymentService.splitPriorPayments(tx, businessId, dto.orderId),
         PaymentService.splitRequestOf(dto.split),
       );
-      if ('code' in outcome)
-        throw PaymentService.splitRefused(outcome.code);
+      if ('code' in outcome) throw PaymentService.splitRefused(outcome.code);
       if (Math.abs(outcome.share.total - dto.amount) > 0.005) {
         throw new ConflictException({
           code: 'SPLIT_BALANCE_MISMATCH',
@@ -1553,9 +1524,7 @@ export class PaymentService implements InstantSalePayments {
     // leaves its state alone (the excess is flagged for a refund).
     // OFF-05a: an order invoiced now whose money a device took offline
     // earlier keeps that capture as its time of supply (tax period).
-    const invoiced = touchOrder
-      ? invoicedAtStamp(newPaymentStatus, order)
-      : {};
+    const invoiced = touchOrder ? invoicedAtStamp(newPaymentStatus, order) : {};
     const supplied = await supplyTimeStamp(
       tx,
       { id: dto.orderId, businessId },
@@ -1703,8 +1672,15 @@ export class PaymentService implements InstantSalePayments {
       const o = offline!;
       const limits = o.grant?.claims.limits;
       // ORD-3: an instant sale's earlier tenders count too (they ride the
-      // same command, whose row is written once, at the end).
-      const running = o.cap?.bucket === 'cash' ? o.cap.amount : 0;
+      // same command, whose row is written once, at the end). Its row holds
+      // one cap: a discount above STAFF keeps `cap_*`, and the takings ride
+      // `result.takings`, which `offlineCapUsed` adds to the cash bucket.
+      const discountHoldsCap = !!o.cap && o.cap.bucket !== 'cash';
+      const running = discountHoldsCap
+        ? (o.takings ?? 0)
+        : o.cap?.bucket === 'cash'
+          ? o.cap.amount
+          : 0;
       const used = roundMoney(
         (await offlineCapUsed(tx, businessId, o, 'cash')) + running,
       );
@@ -1737,7 +1713,8 @@ export class PaymentService implements InstantSalePayments {
         };
         if (!authorisedBy) o.flags.add('upi_over_offline_cap');
       }
-      o.cap = { bucket: 'cash', amount: roundMoney(running + dto.amount) };
+      if (discountHoldsCap) o.takings = roundMoney(running + dto.amount);
+      else o.cap = { bucket: 'cash', amount: roundMoney(running + dto.amount) };
     }
     if (offline && !embedded) {
       await offline.commit(tx, {

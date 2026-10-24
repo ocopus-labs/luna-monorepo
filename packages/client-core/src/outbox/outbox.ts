@@ -508,8 +508,7 @@ function checkPayload(input: CaptureInput): void {
   /** One tender of a payment or an instant sale (OFF-06 rules offline). */
   const tenderOf = (p: Record<string, unknown>) => {
     if (!isMoney(p.amount, 0.01)) invalid('Bad amount.');
-    if (p.cashReceived !== undefined && !isMoney(p.cashReceived, 0))
-      invalid('Bad cash received.');
+    if (p.cashReceived !== undefined && !isMoney(p.cashReceived, 0)) invalid('Bad cash received.');
     if (p.tipAmount !== undefined && !isMoney(p.tipAmount, 0)) invalid('Bad tip.');
     if (typeof p.method !== 'string' || !p.method || p.method.length > 32) invalid('Bad method.');
     if (
@@ -567,10 +566,7 @@ function checkPayload(input: CaptureInput): void {
       if (p.settle !== undefined) {
         if (!settlesAtCreate(p.orderType)) invalid('Only a counter sale carries payments.');
         const settle = onlyKeys(p.settle, SETTLE_KEYS, 'the sale');
-        if (
-          !Array.isArray(settle.payments) ||
-          settle.payments.length > INSTANT_SALE_MAX_TENDERS
-        ) {
+        if (!Array.isArray(settle.payments) || settle.payments.length > INSTANT_SALE_MAX_TENDERS) {
           invalid(`0–${INSTANT_SALE_MAX_TENDERS} payments.`);
         }
         for (const t of settle.payments as unknown[]) {
@@ -1228,6 +1224,14 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       if (input.kind === 'order.create') {
         const draft = applyCommand({}, draftCommand(offline), ctx)[orderId!];
         if (draft) offline.capturedTotal = draft.pricing.total;
+        // ORD-3: a counter sale with something to pay is captured paid.
+        if (
+          input.payload.settle &&
+          input.payload.settle.payments.length === 0 &&
+          (draft?.pricing.total ?? 0) > 0.005
+        ) {
+          invalid('Take the payment for this sale.');
+        }
       }
 
       const { seq: lastSeq, lastHash } = await store.seq(deviceId);

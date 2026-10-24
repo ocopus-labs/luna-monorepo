@@ -102,9 +102,7 @@ describe('offline instant sale capture', () => {
     const { outbox } = await setup(['cash']);
     // A tender this person's grant doesn't list.
     await expect(
-      outbox.capture(
-        counterSale([{ method: 'upi', amount: 126, upiReference: '1234' }]),
-      ),
+      outbox.capture(counterSale([{ method: 'upi', amount: 126, upiReference: '1234' }])),
     ).rejects.toMatchObject({ code: 'OUTBOX_TENDER_UNAVAILABLE' });
     const open = await setup();
     // Not an offline tender, a card without its slip, free text.
@@ -124,7 +122,11 @@ describe('offline instant sale capture', () => {
     const { outbox } = await setup();
     await expect(
       outbox.capture(
-        counterSale([{ method: 'card', amount: 126, cardLast4: '4242', approvalCode: 'AB12' }], {}, 'online'),
+        counterSale(
+          [{ method: 'card', amount: 126, cardLast4: '4242', approvalCode: 'AB12' }],
+          {},
+          'online',
+        ),
       ),
     ).rejects.toMatchObject({ code: 'OUTBOX_PAYLOAD_INVALID' });
   });

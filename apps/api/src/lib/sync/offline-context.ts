@@ -66,6 +66,12 @@ export interface OfflineContext {
   /** A per-device, per-grant cap this command counts against. */
   cap?: { bucket: OfflineCapBucket; amount: number };
   /**
+   * ORD-3: the takings of an offline instant sale whose row's cap columns
+   * already hold its discount above STAFF: stored in `result.takings` and
+   * counted in the `cash` bucket by {@link offlineCapUsed}.
+   */
+  takings?: number;
+  /**
    * OFF-06: what the till typed for an offline card or UPI payment, already
    * checked (`offlineTenderDetailsError`): the card's last 4 and approval
    * code, a UPI reference. Never more card data.
@@ -113,6 +119,8 @@ export interface OfflineCommandResult {
     status: string;
   };
   flags: OfflineFlag[];
+  /** ORD-3: offline takings counted in the `cash` bucket (see `takings`). */
+  takings?: number;
 }
 
 export interface OfflineContextInit {
@@ -146,22 +154,41 @@ export interface OfflineContextInit {
  */
 export async function offlineCapUsed(
   db: {
-    syncCommand: Pick<Prisma.TransactionClient['syncCommand'], 'aggregate'>;
+    syncCommand: Pick<
+      Prisma.TransactionClient['syncCommand'],
+      'aggregate' | 'findMany'
+    >;
   },
   businessId: string,
   ctx: Pick<OfflineContext, 'deviceId' | 'grantId'>,
   bucket: OfflineCapBucket,
 ): Promise<number> {
+  const where = {
+    businessId,
+    deviceId: ctx.deviceId,
+    grantId: ctx.grantId,
+  };
   const agg = await db.syncCommand.aggregate({
-    where: {
-      businessId,
-      deviceId: ctx.deviceId,
-      grantId: ctx.grantId,
-      capBucket: bucket,
-    },
+    where: { ...where, capBucket: bucket },
     _sum: { capAmount: true },
   });
-  return Number(agg._sum.capAmount ?? 0);
+  const counted = Number(agg._sum.capAmount ?? 0);
+  if (bucket !== 'cash') return counted;
+  // ORD-3: instant sales whose row holds a discount cap carry their takings
+  // in `result.takings` (one offline period: a handful of rows).
+  const discounted = await db.syncCommand.findMany({
+    where: {
+      ...where,
+      capBucket: 'discount_above_staff',
+      kind: 'order.create',
+    },
+    select: { result: true },
+  });
+  const takings = discounted.reduce(
+    (sum, r) => sum + num((r.result as { takings?: unknown } | null)?.takings),
+    0,
+  );
+  return Math.round((counted + takings) * 100) / 100;
 }
 
 const num = (v: unknown): number => {
@@ -258,6 +285,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
           },
         }),
         flags,
+        ...(ctx.takings !== undefined && { takings: ctx.takings }),
       };
       await tx.syncCommand.create({
         data: {
