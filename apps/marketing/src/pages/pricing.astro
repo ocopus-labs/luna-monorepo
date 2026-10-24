@@ -8,7 +8,7 @@ import PricingScript from '../components/PricingScript.astro';
 import { PLAN_SLUG_TIERS } from '@ocopus/domain';
 import { BRAND, CONFIG } from '../lib/config';
 import { plansForBuild } from '../lib/plans';
-import { availability, featureGroups, freePicksNote } from '../lib/pricing';
+import { availability, featureGroups, freePicksNote, planFacts } from '../lib/pricing';
 import { pricingProductLd, softwareApplicationLd } from '../lib/seo';
 import { faqLd } from '../lib/ld';
 import { pricingFaq } from '../content/faq';
@@ -24,7 +24,7 @@ const gstLine = catalog?.pricesTaxExclusive ? ` Prices exclude ${catalog.gstRate
 const groups = featureGroups();
 const sub = `Prices in rupees, per outlet.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
 
-const faq = pricingFaq(trial ? { days: trial.days, plan: planName(trial.planSlug, catalog) } : null);
+const faq = pricingFaq(trial ? { days: trial.days, plan: planName(trial.planSlug, catalog) } : null, planFacts(snap));
 const ld = [softwareApplicationLd(snap), pricingProductLd(snap), faqLd(faq.map((f) => ({ q: f.q, a: f.a.join(' ') })))];
 ---
 

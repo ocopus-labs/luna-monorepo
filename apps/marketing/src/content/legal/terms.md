@@ -24,7 +24,7 @@ These terms cover the use of {name} by restaurants, cafés, bars and food trucks
 
 ## Your data
 
-Your business data is yours. Export it to CSV or Tally at any time. See the [privacy notice](/privacy) for what we keep and the rights you and your customers have.
+Your business data is yours. Export it to CSV at any time, on every plan. See the [privacy notice](/privacy) for what we keep and the rights you and your customers have.
 
 ## Data processing
 

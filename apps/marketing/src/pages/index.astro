@@ -23,6 +23,7 @@ const trial = trialOf(snap, CONFIG.trialDaysFallback);
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
 const trialText = trialLine(trial, catalog);
 const kdsTier = TIER_LABELS[FEATURE_REGISTRY.find((f) => f.slug === 'kds')?.minimumTier ?? 'GROWTH'];
+const tallyTier = TIER_LABELS[FEATURE_REGISTRY.find((f) => f.slug === 'accounting-integrations')?.minimumTier ?? 'PRO'];
 const types = (await getCollection('useCases')).sort(byOrder);
 
 /** "Works with" (brief §4.2): only what ships, from the claims allowlist. */
@@ -31,7 +32,7 @@ const works = [
   { name: 'Card, cash, split', line: 'On one bill, by item or by method' },
   { name: 'Razorpay or Stripe', line: 'Your own account, for online payments' },
   { name: 'GST', line: 'CGST and SGST on every line; the monthly return' },
-  { name: 'Tally', line: 'Export the day’s figures to CSV or Tally' },
+  { name: 'Tally', line: `Export to CSV on every plan, or Tally files on ${tallyTier} and above` },
   { name: 'Daily summary', line: 'Sales, orders and stock, sent each morning' },
 ];
 
@@ -191,7 +192,7 @@ const ld = softwareApplicationLd(snap);
           <ul class="ticks mt-7" role="list">
             <li>The month’s GST return from your invoices: B2B, B2CL, B2CS and the HSN/SAC summary.</li>
             <li>Open and close the cash drawer. Any difference is recorded.</li>
-            <li>Today against the same day last week. Export to CSV or Tally.</li>
+            <li>Today against the same day last week. Export to CSV, or to Tally on {tallyTier} and above.</li>
           </ul>
           <a class="quiet mt-5" href="/features/gst-and-analytics">More about GST and analytics <span aria-hidden="true">→</span></a>
         </div>
@@ -267,7 +268,7 @@ const ld = softwareApplicationLd(snap);
         <li class="tile tile-phone tile-tall">
           <div class="tile-copy">
             <h3 class="h3"><a class="cap-link" href="/features/online-ordering">Your own ordering page</a></h3>
-            <p class="muted mt-1.5">Takeaway for pickup, paid at the counter or online through your gateway.</p>
+            <p class="muted mt-1.5">Takeaway for pickup, paid at the counter or online through your gateway. Starter and above.</p>
           </div>
           <div class="tile-media"><Device name="store-cart" crop={390 / 520} alt="The ordering page’s cart on a phone, with the items and the total." /></div>
         </li>

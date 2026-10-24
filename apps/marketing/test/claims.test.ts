@@ -57,7 +57,8 @@ describe('claims allowlist', () => {
     // Comparisons and guides may name other products, or say plainly what we don't integrate with.
     const allowed = new Set<string>(COMPARISON_ONLY_PHRASES.map((p) => p.toLowerCase()));
     for (const f of files) {
-      const text = readFileSync(f, 'utf8').toLowerCase();
+      // The `claims:` frontmatter lists registry slugs (`white-label`), never rendered.
+      const text = readFileSync(f, 'utf8').replace(/^claims: .*$/m, '').toLowerCase();
       const comparison = /[\\/]content[\\/](compare|guides)[\\/]/.test(f);
       for (const phrase of DENIED_PHRASES) {
         if (comparison && allowed.has(phrase.toLowerCase())) continue;

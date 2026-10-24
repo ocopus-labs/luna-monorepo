@@ -1,5 +1,5 @@
-import { parsePlanCatalog, type Plan } from '@ocopus/client-core';
-import { limitLabel, priceView, type Interval } from '../lib/price-format';
+import { parsePlanCatalog, type Plan, type PlanLimit } from '@ocopus/client-core';
+import { assistantCell, limitCell, limitLabel, planDevices, priceView, type Interval } from '../lib/price-format';
 
 /**
  * Browser revalidation of the build's prices (marketing-brief §4.4). Fetches
@@ -16,7 +16,12 @@ type Track = (name: string, props?: Record<string, string>) => void;
 
 const PLANS_PATH = '/api/v1/subscription/plans';
 
-async function load(api: string): Promise<readonly Plan[] | null> {
+interface Live {
+  readonly plans: readonly Plan[];
+  readonly devices: Readonly<Record<string, PlanLimit>>;
+}
+
+async function load(api: string): Promise<Live | null> {
   try {
     const res = await fetch(new URL(PLANS_PATH, api), {
       credentials: 'omit',
@@ -24,14 +29,15 @@ async function load(api: string): Promise<readonly Plan[] | null> {
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;
-    const plans = parsePlanCatalog(await res.json()).plans;
-    return plans.length ? plans : null;
+    const raw: unknown = await res.json();
+    const plans = parsePlanCatalog(raw).plans;
+    return plans.length ? { plans, devices: planDevices(raw) } : null;
   } catch {
     return null;
   }
 }
 
-function apply(root: HTMLElement, plans: readonly Plan[]): boolean {
+function apply(root: HTMLElement, { plans, devices }: Live): boolean {
   let changed = false;
   const set = (el: Element | null, text: string) => {
     if (el && el.textContent !== text) {
@@ -51,6 +57,8 @@ function apply(root: HTMLElement, plans: readonly Plan[]): boolean {
       }
       set(card.querySelector('[data-limit="maxOrdersPerMonth"]'), limitLabel(p.limits.maxOrdersPerMonth));
       set(card.querySelector('[data-limit="maxTeamMembers"]'), limitLabel(p.limits.maxTeamMembers));
+      set(card.querySelector('[data-limit="maxDevices"]'), limitCell(devices[p.slug]));
+      set(card.querySelector('[data-limit="assistantMessages"]'), assistantCell(p.assistantMessages));
     }
   }
   return changed;
@@ -74,14 +82,14 @@ export async function revalidate(root: HTMLElement, track: Track): Promise<void>
     if (retry?.getAttribute('aria-disabled') === 'true') return;
     retry?.setAttribute('aria-disabled', 'true');
     if (fromRetry) say('Checking prices…');
-    const plans = api ? await load(api) : null;
+    const live = api ? await load(api) : null;
     retry?.removeAttribute('aria-disabled');
-    if (!plans) {
+    if (!live) {
       if (fromRetry) say('Prices are still unavailable. Try again in a minute.');
       if (isPage && !fromRetry) track('pricing_view', { prices: built ? 'build' : 'unavailable' });
       return;
     }
-    const changed = apply(root, plans);
+    const changed = apply(root, live);
     if (built && changed) track('pricing_stale');
     if (!built) {
       root.dataset.state = 'live';

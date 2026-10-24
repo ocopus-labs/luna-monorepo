@@ -66,8 +66,8 @@ Both are restaurant POS systems for India with GST billing, KOTs, a kitchen disp
 | QR table ordering | Yes ("Scan & QR Order"), in Operations Manager | Yes, Starter and above, with staff approval of each order |
 | Inventory | Yes, in the Base Plan | Yes, with recipes, Growth and above |
 | Table reservations | Operations Manager Scale | Starter and above |
-| Users and terminals | Unlimited, in the Base Plan | Limited on Free; unlimited on paid plans |
-| AI assistant | "AI Agent (Unlimited queries)", Base Plan | 1,000 messages a month on Pro |
+| Users and terminals | Unlimited, in the Base Plan | Free: 2 users and 1 paired device. Paid plans: unlimited users; 3 paired devices on Starter, unlimited from Growth |
+| AI assistant | "AI Agent (Unlimited queries)", Base Plan | 50 messages a month on Growth, 1,000 on Pro |
 
 <p class="asof">Petpooja column as of 11 October 2026, from its pricing page (source 1).</p>
 

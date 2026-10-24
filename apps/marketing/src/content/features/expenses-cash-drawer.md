@@ -45,4 +45,4 @@ Record expenses by day, see them by month or any range, and keep them in categor
 | Manager | The owner |
 | Staff | A manager or the owner |
 
-Approved expenses can be marked paid. Expenses, payments and the GST return export to CSV or Tally; see [GST and analytics](/features/gst-and-analytics).
+Approved expenses can be marked paid. Expenses, payments and the GST return export to CSV on every plan, and to Tally on Pro and above; see [GST and analytics](/features/gst-and-analytics).

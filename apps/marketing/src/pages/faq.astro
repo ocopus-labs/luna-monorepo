@@ -9,6 +9,7 @@ import { BRAND, CONFIG } from '../lib/config';
 import { brand, pathOf, type Section } from '../lib/content';
 import { faqLd } from '../lib/ld';
 import { plansForBuild } from '../lib/plans';
+import { planFacts } from '../lib/pricing';
 import { planName, trialOf } from '../lib/trial';
 
 /**
@@ -29,7 +30,7 @@ interface Group {
 }
 const groups: Group[] = [
   { id: 'general', title: 'Questions owners ask first', href: '/#faq', items: objections({ trialDays: trial?.days ?? null, trialPlan }) },
-  { id: 'pricing', title: 'Pricing', href: '/pricing', items: pricingFaq(trial ? { days: trial.days, plan: trialPlan! } : null) },
+  { id: 'pricing', title: 'Pricing', href: '/pricing', items: pricingFaq(trial ? { days: trial.days, plan: trialPlan! } : null, planFacts(snap)) },
 ];
 const fromCollection = async (c: 'features' | 'useCases' | 'guides' | 'compare', section: Section) => {
   for (const e of await getCollection(c)) {

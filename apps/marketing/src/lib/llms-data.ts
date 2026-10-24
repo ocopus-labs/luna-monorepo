@@ -4,19 +4,23 @@ import { BRAND, CONFIG } from './config';
 import { brand, isoDay, pathOf } from './content';
 import type { LlmsInput, LlmsPage } from './llms';
 import { plansForBuild } from './plans';
-import { limitLabel, planSummary, priceView } from './pricing';
+import { assistantCell, limitCell, limitLabel, planAdds, planSummary, priceView } from './pricing';
 import { planName, trialOf } from './trial';
 
 /** Assembles llms.txt input from the content collections and the plans snapshot. */
 
 const NOT_BUILT = [
   'Taking orders or billing without an internet connection.',
-  'Delivery management, and integrations with food delivery apps.',
+  'Integrations with food delivery apps.',
   'E-invoicing (IRN from the GST portal), GSTR-3B and composition-scheme billing.',
   'Bills on WhatsApp or SMS, and SMS or WhatsApp campaigns.',
-  'Public online table booking (reservations are entered by staff).',
   'Automatic confirmation of UPI payments at the counter: the UPI QR is shown with the amount, and staff record the payment.',
 ];
+
+const addsLine = (slug: string): string => {
+  const a = planAdds(slug);
+  return a.below && a.items.length ? ` Everything in ${a.below}, plus: ${a.items.join(', ')}.` : '';
+};
 
 const abs = (path: string) => new URL(path, BRAND.siteUrl).toString();
 
@@ -34,7 +38,7 @@ export async function llmsInput(): Promise<LlmsInput> {
           : m.amount;
         const limits = p.contactSales
           ? planSummary(p.slug, true)
-          : `${planSummary(p.slug)} Orders a month: ${limitLabel(p.limits.maxOrdersPerMonth)}. Team members: ${limitLabel(p.limits.maxTeamMembers)}.`;
+          : `${planSummary(p.slug)}${addsLine(p.slug)} Orders a month: ${limitLabel(p.limits.maxOrdersPerMonth)}. Team members: ${limitLabel(p.limits.maxTeamMembers)}. Paired devices: ${limitCell(snap.status === 'ok' ? snap.devices[p.slug] : undefined)}. Assistant messages: ${assistantCell(p.assistantMessages)}.`;
         return { name: p.name, price, limits };
       })
     : null;
