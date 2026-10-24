@@ -268,6 +268,8 @@ export const ERROR_MESSAGES = {
   TABLE_PIN_LOCKED: m.err_table_pin_locked,
   TABLE_NUMBER_RESERVED: m.err_table_number_reserved,
   MENU_ITEM_NOT_FOUND: m.err_menu_item_not_found,
+  CATALOG_VERSION_CONFLICT: m.err_catalog_version_conflict,
+  CATALOG_REPAIR_REQUIRED: m.err_catalog_repair_required,
   TABLE_PENDING_LIMIT: m.err_table_pending_limit,
   QR_DEVICE_LIMIT: m.err_qr_device_limit,
   QR_PHONE_LIMIT: m.err_qr_phone_limit,

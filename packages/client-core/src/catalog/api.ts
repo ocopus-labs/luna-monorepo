@@ -279,7 +279,8 @@ export async function updateCatalogCategory(
   client: PolicyClient,
   businessId: string,
   categoryId: string,
-  patch: Patch<CategoryRequest>,
+  /** CAT-3: `expectedVersion` (see `withExpectedVersion`) makes a stale save a 409. */
+  patch: Patch<CategoryRequest> & { expectedVersion?: number },
 ): Promise<CatalogCategory> {
   return parseCatalogCategory(
     await unwrap(
@@ -350,7 +351,8 @@ export async function updateModifierGroup(
   client: PolicyClient,
   businessId: string,
   groupId: string,
-  body: ModifierGroupRequest,
+  /** CAT-3: `expectedVersion` (see `withExpectedVersion`) makes a stale save a 409. */
+  body: ModifierGroupRequest & { expectedVersion?: number },
 ): Promise<ModifierGroup> {
   return parseModifierGroup(
     await unwrap(

@@ -75,6 +75,11 @@ export interface CatalogItem {
   readonly barcodeFormat: string | null;
   readonly foodCost: string | null;
   readonly updatedAt: string | null;
+  /**
+   * CAT-3: the row's optimistic-concurrency version (send it back as
+   * `expectedVersion`). Absent from servers before CAT-3.
+   */
+  readonly version?: number;
 }
 
 export interface CatalogItemPage {
@@ -94,6 +99,11 @@ export interface CatalogCategory {
   readonly requiresKitchen: boolean;
   /** Items in the category when the API says (not yet); `null` = unknown. */
   readonly itemCount: number | null;
+  /**
+   * CAT-3: the row's optimistic-concurrency version (send it back as
+   * `expectedVersion`). Absent from servers before CAT-3.
+   */
+  readonly version?: number;
 }
 
 export interface ModifierGroup {
@@ -108,6 +118,11 @@ export interface ModifierGroup {
   readonly maxSelections: number | null;
   readonly options: readonly CatalogOption[];
   readonly sortOrder: number;
+  /**
+   * CAT-3: the row's optimistic-concurrency version (send it back as
+   * `expectedVersion`). Absent from servers before CAT-3.
+   */
+  readonly version?: number;
 }
 
 export interface QuickGroup {
@@ -117,6 +132,11 @@ export interface QuickGroup {
   readonly isActive: boolean;
   readonly itemIds: readonly string[];
   readonly sortOrder: number;
+  /**
+   * CAT-3: the row's optimistic-concurrency version (send it back as
+   * `expectedVersion`). Absent from servers before CAT-3.
+   */
+  readonly version?: number;
 }
 
 export type PosTabType = 'category' | 'group';
@@ -186,6 +206,12 @@ const options = (v: unknown): CatalogOption[] =>
     .filter((o): o is CatalogOption => o !== null)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+/** CAT-3: `{ version }` when the server sent a positive integer, else `{}`. */
+const versionOf = (r: Record<string, unknown>): { version?: number } =>
+  typeof r.version === 'number' && Number.isInteger(r.version) && r.version > 0
+    ? { version: r.version }
+    : {};
+
 export function parseCatalogItem(raw: unknown): CatalogItem {
   const r = isRecord(raw) && isRecord(raw.item) ? raw.item : raw;
   if (!isRecord(r) || typeof r.id !== 'string') throw new TypeError('Menu item: missing id');
@@ -225,6 +251,7 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
     barcodeFormat: strOrNull(r.barcodeFormat),
     foodCost: moneyFromApi(r.foodCost),
     updatedAt: strOrNull(r.updatedAt),
+    ...versionOf(r),
   };
 }
 
@@ -258,6 +285,7 @@ export function parseCatalogCategory(raw: unknown): CatalogCategory {
     isActive: bool(r.isActive, true),
     requiresKitchen: bool(r.requiresKitchen, true),
     itemCount: numOrNull(r.itemCount),
+    ...versionOf(r),
   };
 }
 
@@ -286,6 +314,7 @@ export function parseModifierGroup(raw: unknown): ModifierGroup {
     maxSelections: numOrNull(r.maxSelections),
     options: options(r.options),
     sortOrder: num(r.sortOrder),
+    ...versionOf(r),
   };
 }
 
@@ -313,6 +342,7 @@ export function parseQuickGroups(raw: unknown): QuickGroup[] {
               isActive: bool(g.isActive, true),
               itemIds: strings(g.itemIds),
               sortOrder: num(g.sortOrder),
+              ...versionOf(g),
             },
           ]
         : [],

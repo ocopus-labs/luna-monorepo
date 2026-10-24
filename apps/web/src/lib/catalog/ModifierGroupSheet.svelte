@@ -4,12 +4,15 @@
   import { m } from '@ocopus/i18n/messages';
   import OptionTranslationFields from './OptionTranslationFields.svelte';
   import {
+    conflictVersion,
     createModifierGroup,
     invalidateCatalog,
+    isCatalogVersionConflict,
     modifierGroupBody,
     modifierGroupDraft,
     toPresentedError,
     updateModifierGroup,
+    withExpectedVersion,
     type ModifierGroup,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
@@ -18,6 +21,7 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
+  import ConflictAlert from './ConflictAlert.svelte';
   import { DraftForm } from './form.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
   import GroupOptionRecipes from './recipe/GroupOptionRecipes.svelte';
@@ -56,16 +60,43 @@
     return m.catalog_grp_summary_up_to({ max });
   }
 
-  async function save() {
+  // CAT-3: someone else saved this group since the sheet opened (409).
+  let conflict = $state<{ currentVersion: number | null } | null>(null);
+  $effect(() => {
+    if (open) conflict = null;
+  });
+
+  /** Their version: close the sheet and refresh the list behind it. */
+  async function reloadLatest() {
+    conflict = null;
+    open = false;
+    await invalidateCatalog(queryClient, catalog.businessId);
+  }
+
+  /** Save this edit over theirs on purpose (at the version the server reported). */
+  function keepMyEdit() {
+    const version = conflict?.currentVersion ?? null;
+    conflict = null;
+    void save(version);
+  }
+
+  /** `overVersion`: save over a newer group on purpose; absent: the version it opened at. */
+  async function save(overVersion?: number | null) {
     // The sheet closes on success and drops its form; keep this one.
     const f = form;
     if (!f || !f.validate(formRef)) return;
     f.busy = true;
     f.formError = null;
+    conflict = null;
     try {
       const body = modifierGroupBody(f.snapshot());
       const saved = group
-        ? await updateModifierGroup(client, catalog.businessId, group.id, body)
+        ? await updateModifierGroup(
+            client,
+            catalog.businessId,
+            group.id,
+            withExpectedVersion(body, overVersion === undefined ? group.version : overVersion),
+          )
         : await createModifierGroup(client, catalog.businessId, body);
       await invalidateCatalog(queryClient, catalog.businessId);
       // Option recipes (inventory on) save after the group, per option.
@@ -81,6 +112,10 @@
       );
       open = false;
     } catch (failure) {
+      if (isCatalogVersionConflict(failure)) {
+        conflict = { currentVersion: conflictVersion(failure) };
+        return;
+      }
       f.formError = toPresentedError(failure).message;
     } finally {
       f.busy = false;
@@ -126,6 +161,13 @@
           )}
       >
         <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6">
+          {#if conflict}
+            <ConflictAlert
+              busy={form.busy}
+              onReload={() => void reloadLatest()}
+              onKeep={keepMyEdit}
+            />
+          {/if}
           <FormAlert message={form.formError} />
           <Field.Root required invalid={!!errors.name} data-field="name">
             <Field.Label>{m.common_name()}</Field.Label>

@@ -185,12 +185,20 @@ export function duplicateDraft(item: CatalogItem): MenuItemDraft {
   };
 }
 
-export function categoryDraft(category: CatalogCategory | null): CategoryDraft {
+/**
+ * The category editor's draft. A new category's kitchen setting starts from
+ * `defaults.requiresKitchen` (the business type's default, CAT-3: food
+ * businesses true, others false; `requiresKitchenByDefault`), else true.
+ */
+export function categoryDraft(
+  category: CatalogCategory | null,
+  defaults: { requiresKitchen?: boolean } = {},
+): CategoryDraft {
   return {
     name: category?.name ?? '',
     description: category?.description ?? '',
     isActive: category?.isActive ?? true,
-    requiresKitchen: category?.requiresKitchen ?? true,
+    requiresKitchen: category?.requiresKitchen ?? defaults.requiresKitchen ?? true,
     translations: textTranslationsDraft(category?.translations),
   };
 }
@@ -404,6 +412,49 @@ export function modifierGroupBody(draft: ModifierGroupDraft): ModifierGroupReque
     // A group's names are replaced as a whole; `null` clears them on an edit.
     translations: nameTranslationsBody(draft.translations) ?? null,
   };
+}
+
+// ── Concurrent edits (CAT-3) ────────────────────────────────────────────
+
+/** The API's code for an edit of a row someone else saved first. */
+export const CATALOG_VERSION_CONFLICT = 'CATALOG_VERSION_CONFLICT';
+
+/**
+ * The edit body with the row version the editor opened (`expectedVersion`),
+ * so a save over someone else's newer save is a 409 instead of silently
+ * replacing it. A row without a version (a server before CAT-3) sends none:
+ * last writer wins, as before. An empty patch stays empty (nothing to save).
+ */
+export function withExpectedVersion<T extends object>(
+  patch: T,
+  version: number | null | undefined,
+): T & { expectedVersion?: number } {
+  if (Object.keys(patch).length === 0 || version === null || version === undefined) return patch;
+  return { ...patch, expectedVersion: version };
+}
+
+/** True for the 409 `CATALOG_VERSION_CONFLICT` (someone else saved this row first). */
+export function isCatalogVersionConflict(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    (error as { code?: unknown }).code === CATALOG_VERSION_CONFLICT
+  );
+}
+
+/**
+ * The row's current version from a conflict (`details.currentVersion`): send
+ * it to save this edit over theirs on purpose ("keep my edit"). `null` when
+ * the server didn't say (then save without `expectedVersion`).
+ */
+export function conflictVersion(error: unknown): number | null {
+  if (!isCatalogVersionConflict(error)) return null;
+  const details = (error as { details?: unknown }).details;
+  const v =
+    details && typeof details === 'object'
+      ? (details as { currentVersion?: unknown }).currentVersion
+      : undefined;
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
 }
 
 // ── Bulk price (CAT-FR-25) ──────────────────────────────────────────────

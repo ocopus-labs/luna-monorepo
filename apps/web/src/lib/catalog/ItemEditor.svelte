@@ -2,6 +2,7 @@
   import { browser } from '$app/environment';
   import {
     catalogKeys,
+    conflictVersion,
     createCatalogItem,
     createItemBody,
     deleteCatalogItem,
@@ -9,10 +10,12 @@
     fetchCatalogItems,
     formatMoney,
     invalidateCatalog,
+    isCatalogVersionConflict,
     lookupBarcode,
     toPresentedError,
     updateCatalogItem,
     updateItemPatch,
+    withExpectedVersion,
     type CatalogCategory,
     type CatalogItem,
     type ModifierGroup,
@@ -44,6 +47,7 @@
   import type { CatalogPage } from './access';
   import { settleItems } from './cache';
   import type { DraftForm } from './form.svelte';
+  import ConflictAlert from './ConflictAlert.svelte';
   import ImageField from './ImageField.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
   import OptionTranslationFields from './OptionTranslationFields.svelte';
@@ -226,8 +230,31 @@
 
   const isDeleted = (id: string) => knownItemIds !== null && !knownItemIds.has(id);
 
-  async function save() {
+  // CAT-3: someone else saved this item since it opened here (409). The
+  // edit stays on screen until the person picks Reload or Keep my edit.
+  let conflict = $state<{ currentVersion: number | null } | null>(null);
+
+  /** Their version, dropping this edit (the page rebuilds the form from it). */
+  async function reloadLatest() {
+    if (!item) return;
+    conflict = null;
+    await queryClient.refetchQueries({ queryKey: catalogKeys.item(catalog.businessId, item.id) });
+  }
+
+  /** Save this edit over theirs, on purpose (at the version the server reported). */
+  function keepMyEdit() {
+    const version = conflict?.currentVersion ?? null;
+    conflict = null;
+    void save(version);
+  }
+
+  /**
+   * `overVersion`: save over a newer row on purpose ("Keep my edit"); `null`
+   * sends no version (last writer wins). Absent: the version this opened at.
+   */
+  async function save(overVersion?: number | null) {
     form.formError = null;
+    conflict = null;
     for (const c of d.comboComponents) if (isDeleted(c.menuItemId)) c.deleted = true;
     const recipeOk = recipeSection?.validate() ?? true;
     if (!form.validate(formRef) || !recipeOk) {
@@ -242,7 +269,10 @@
     try {
       const draft = form.snapshot();
       if (item) {
-        const patch = updateItemPatch(form.original, draft, flags);
+        const patch = withExpectedVersion(
+          updateItemPatch(form.original, draft, flags),
+          overVersion === undefined ? item.version : overVersion,
+        );
         if (Object.keys(patch).length === 0 && !recipeDirty()) {
           form.rebase(draft);
           return;
@@ -285,6 +315,10 @@
         await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
       }
     } catch (failure) {
+      if (isCatalogVersionConflict(failure)) {
+        conflict = { currentVersion: conflictVersion(failure) };
+        return;
+      }
       const presented = toPresentedError(failure);
       if (presented.status === 409 && /barcode/i.test(presented.message)) {
         form.setServerError('barcode', presented.message);
@@ -333,6 +367,14 @@
     <Alert tone="destructive" title={m.catalog_item_recipe_unsaved_title()} class="mb-6">
       {m.catalog_item_recipe_unsaved_body({ reason: recipeUnsaved })}
     </Alert>
+  {/if}
+  {#if conflict}
+    <ConflictAlert
+      class="mb-6"
+      busy={form.busy}
+      onReload={() => void reloadLatest()}
+      onKeep={keepMyEdit}
+    />
   {/if}
   <div class="mb-6 empty:hidden"><FormAlert message={form.formError} /></div>
 
