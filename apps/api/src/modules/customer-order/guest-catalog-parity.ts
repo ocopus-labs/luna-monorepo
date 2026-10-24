@@ -1,4 +1,8 @@
-import type { SubmittedLine } from '@ocopus/domain';
+import {
+  lineTaxInfo,
+  type SubmittedLine,
+  type TaxContext,
+} from '@ocopus/domain';
 import {
   assembleMenu,
   canonicalMenu,
@@ -84,27 +88,53 @@ function cartOf(lines: readonly SubmittedLine[]): CartLineInput[] {
   }));
 }
 
-/** One guest cart's outcome, comparable across menus (no random line ids). */
+/** The tax contexts each priced line's rate is checked under. */
+const TAX_CASES = [
+  {
+    context: { mode: 'regime', regime: 'gst_india', regionCode: '27' },
+    defaults: { regimeDefaultRate: 5, flatRate: 0 },
+  },
+  {
+    context: { mode: 'flat' },
+    defaults: { regimeDefaultRate: 5, flatRate: 5 },
+  },
+] as const;
+
+/**
+ * One guest cart's outcome, comparable across menus (no random line ids):
+ * the priced lines, each line's tax rate and code as `applyCartTax` takes
+ * them (`lineTaxInfo` over the line's menu item), and the combo parts the
+ * stock walk would follow; or the refusal.
+ */
 export function guestCartOutcome(
   menu: CustomerMenuJson | null,
   lines: readonly SubmittedLine[],
 ): string {
   try {
-    const { orderItems } = resolveCartItems(menu, cartOf(lines));
+    const { orderItems, menuItemMap } = resolveCartItems(menu, cartOf(lines));
     return stableStringify(
       wire(
         orderItems.map((it) => {
           const { id: _id, ...rest } = it as unknown as Loose;
           void _id;
-          return { ...rest, basePrice: Number(rest.basePrice) };
+          const item = menuItemMap.get(it.menuItemId);
+          return {
+            ...rest,
+            basePrice: Number(rest.basePrice),
+            tax: TAX_CASES.map((t) =>
+              lineTaxInfo(t.context as TaxContext, item, t.defaults),
+            ),
+            parts: (item?.comboComponents ?? []).map((c) => ({
+              id: c.menuItemId,
+              quantity: Number(c.quantity ?? 1),
+              found: menuItemMap.has(c.menuItemId),
+            })),
+          };
         }),
       ),
     );
   } catch (e) {
-    const http = e as {
-      getResponse?: () => unknown;
-      message?: string;
-    };
+    const http = e as { getResponse?: () => unknown };
     return stableStringify(
       http.getResponse ? { error: http.getResponse() } : { thrown: String(e) },
     );

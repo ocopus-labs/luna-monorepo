@@ -553,9 +553,10 @@ const GUEST_KEYS: readonly RowKey[] = [
 ];
 
 /**
- * The guest selects: the read selects with the food pack narrowed to its
- * diner-facing columns, so food cost never leaves the database on a guest
- * read (the projection drops it as well).
+ * The guest selects: the read selects with the items and the food pack
+ * narrowed to their diner-facing columns, so food cost, tax codes,
+ * barcode/SKU, MRP and style code never leave the database on a guest read
+ * (the projection drops them as well).
  */
 function guestSelects(
   businessId: string,
@@ -569,6 +570,12 @@ function guestSelects(
   });
   return {
     ...selects,
+    items: Prisma.sql`
+      SELECT i."catalogId", i.id, i."categoryId", i.name, i.description,
+             i.translations, i.image, i.price, i."isAvailable", i."isCombo",
+             i."requiresKitchen", i."sortOrder", i."archivedAt", i."createdAt",
+             i."updatedAt"
+        FROM (${selects.items}) i`,
     food: Prisma.sql`
       SELECT f."catalogId", f."itemId", f."isVegetarian", f."isVegan",
              f."isGlutenFree", f.preparation, f.removals
@@ -597,8 +604,9 @@ export interface GuestMenuRead {
  * statement and nothing else. Stale rows, or `source: 'json'`, return the
  * compat copy as it is stored.
  *
- * The menu still carries staff fields (tax codes, MRP, timestamps …):
- * callers must project it (`customer-order/public-menu.ts`).
+ * The menu still carries fields a diner doesn't see (timestamps, sort
+ * orders, the kitchen flag): callers must project it
+ * (`customer-order/public-menu.ts`).
  */
 export async function readGuestMenu(
   db: Pick<RawDb, '$queryRaw'>,

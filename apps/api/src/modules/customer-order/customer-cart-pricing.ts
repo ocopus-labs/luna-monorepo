@@ -71,14 +71,14 @@ export interface CartLineInput {
  * categories, read from the catalog rows in ONE statement. Missing,
  * archived and hidden items are absent, so `resolveCartItems` refuses them
  * exactly as over the full menu. With `CATALOG_READS=json` (or stale rows)
- * the whole compat copy, as before CAT-5. Null when the business has no
- * menu.
+ * the whole compat copy, as before CAT-5. A business with no menu gives the
+ * empty menu (every line refused).
  */
 export async function loadCustomerMenu(
   prisma: RawDb,
   businessId: string,
   itemIds: readonly string[],
-): Promise<CustomerMenuJson | null> {
+): Promise<CustomerMenuJson> {
   const menu = await readPricingMenu(
     prisma,
     businessId,

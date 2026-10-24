@@ -8,6 +8,7 @@ import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifie
 import { publicTranslations } from 'src/lib/menu/menu-name-translations';
 import {
   catalogReadSource,
+  emptyMenuResponse,
   guestMenu,
   readGuestMenu,
   type CatalogReadSource,
@@ -156,7 +157,9 @@ function guestItem(item: Loose, menuGroups: unknown): PublicMenuItem {
       const p = guestGroup(g);
       return p ? [p] : [];
     }),
-    tags: Array.isArray(item.tags) ? item.tags : [],
+    tags: Array.isArray(item.tags)
+      ? item.tags.filter((t): t is string => typeof t === 'string')
+      : [],
     isAvailable: item.isAvailable !== false,
   };
 }
@@ -264,7 +267,7 @@ export async function loadGuestMenu(
     itemId: opts.itemId,
     source,
   });
-  return r.menu;
+  return r.menu ?? emptyMenuResponse();
 }
 
 /**
