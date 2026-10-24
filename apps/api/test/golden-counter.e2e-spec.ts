@@ -26,7 +26,7 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
-import { runBackfill } from 'src/modules/catalog';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { createOfflineContext } from 'src/lib/sync/offline-context';
 import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
@@ -128,12 +128,9 @@ d('ORD-3 golden counter (instant sale) on pos_test', () => {
     await prisma.businessUser.create({
       data: { businessId, userId: ownerId, role: 'restaurant_owner' },
     });
-    // Menu revision 1, its price book and the catalog rows.
-    const menu = await prisma.menuItem.create({
-      data: { businessId, categories: COUNTER_MENU, revision: 1 },
-    });
+    // The catalog rows (CAT-7a) and revision 1's price book.
+    const menu = await seedCatalogFromBlob(prisma, businessId, COUNTER_MENU);
     await recordMenuRevision(prisma, businessId, menu.revision, COUNTER_MENU);
-    await runBackfill(prisma, { apply: true, only: [businessId] });
     await prisma.inventoryItem.create({
       data: {
         id: beansId,

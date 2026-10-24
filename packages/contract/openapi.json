@@ -19393,8 +19393,8 @@
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
               "none",
-              "failed",
               "pending",
+              "failed",
               "settled"
             ],
             "type": "string"
@@ -29262,10 +29262,10 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
               "completed",
+              "failed",
               "partially_refunded",
               "refunded"
             ],
@@ -29410,10 +29410,10 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
               "completed",
+              "failed",
               "partially_refunded",
               "refunded"
             ],
@@ -29589,9 +29589,9 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
-              "completed"
+              "completed",
+              "failed"
             ],
             "type": "string"
           }
@@ -48165,9 +48165,9 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "failed",
                 "registered",
                 "not_required"
               ],
@@ -50901,13 +50901,13 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "active",
                 "expired",
                 "trialing",
                 "past_due",
                 "on_hold",
-                "canceled"
+                "canceled",
+                "failed"
               ],
               "type": "string"
             }
@@ -51067,13 +51067,13 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "active",
                 "expired",
                 "trialing",
                 "past_due",
                 "on_hold",
-                "canceled"
+                "canceled",
+                "failed"
               ],
               "type": "string"
             }
@@ -52166,10 +52166,10 @@
             "schema": {
               "enum": [
                 "failed",
-                "stale",
                 "processed",
                 "processing",
                 "ignored",
+                "stale",
                 "needs_attention"
               ],
               "type": "string"
@@ -68113,10 +68113,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
                 "completed",
+                "failed",
                 "partially_refunded",
                 "refunded"
               ],
@@ -68265,10 +68265,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
                 "completed",
+                "failed",
                 "partially_refunded",
                 "refunded"
               ],
