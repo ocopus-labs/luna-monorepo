@@ -217,7 +217,10 @@ d('FND-0a golden salon flow on pos_test', () => {
       where: { id: res.order.id, businessId },
     });
     expect(order).toMatchObject({
-      orderType: 'dine_in',
+      // ORD-1: an appointment's checkout is a `service` order: no kitchen
+      // (every line ready to serve) and the direct flow (stays `active`).
+      orderType: 'service',
+      status: 'active',
       orderSource: 'appointment',
       paymentStatus: 'pending',
       currency: 'INR',
@@ -230,6 +233,15 @@ d('FND-0a golden salon flow on pos_test', () => {
       totalPrice: number;
       taxRate: number;
     }>;
+    expect(
+      (lines as Array<{ status?: string; readyToServe?: boolean }>).map((l) => [
+        l.status,
+        l.readyToServe,
+      ]),
+    ).toEqual([
+      ['ready', true],
+      ['ready', true],
+    ]);
     expect(
       lines.map((l) => [
         l.menuItemId,

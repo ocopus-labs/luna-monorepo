@@ -162,6 +162,7 @@
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     offlineDiscountVerdict,
+    orderUsesKitchen,
     type LocalOrder,
     type OfflineApproval,
     type TableSeatChoice,
@@ -2343,7 +2344,7 @@
       customer={payingFromCart ? customer : null}
       timezone={page.timezone}
       canSend={access.sendReceipt}
-      canPrintKot={access.printKot && paying.orderType !== 'dine_in'}
+      canPrintKot={access.printKot && paying.orderType !== 'dine_in' && orderUsesKitchen(paying.orderType)}
       kotPrinted={kotPrinted.includes(paying.id)}
       {printingKot}
       {showKeys}

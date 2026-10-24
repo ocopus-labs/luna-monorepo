@@ -6463,9 +6463,11 @@ export const zCreateOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]),
     priority: z.enum([
         'normal',
@@ -6759,9 +6761,11 @@ export const zOrderDetailDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]),
     paymentStatus: z.enum([
         'pending',
@@ -6839,9 +6843,11 @@ export const zOrderDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]),
     paymentStatus: z.enum([
         'pending',
@@ -8088,9 +8094,11 @@ export const zQuoteOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]).optional()
 });
 
@@ -16559,9 +16567,11 @@ export const zOrderControllerGetOrdersQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]).optional(),
     fromDate: z.string().optional(),
     toDate: z.string().optional(),
@@ -16692,9 +16702,11 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
+        'service',
         'online',
         'dine_in',
-        'takeaway'
+        'takeaway',
+        'counter'
     ]).optional(),
     fromDate: z.string().optional(),
     toDate: z.string().optional(),

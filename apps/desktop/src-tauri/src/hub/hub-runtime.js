@@ -159,13 +159,44 @@
     return null;
   }
 
+  // src/orders.ts
+  var ORDER_TYPES = ["dine_in", "takeaway", "delivery", "online", "counter", "service"];
+  var ORDER_TYPE_FULFILMENT = {
+    dine_in: { kitchen: "kitchen", flow: "kitchen", serviceCharge: true },
+    takeaway: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    delivery: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    online: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    counter: { kitchen: "none", flow: "direct", serviceCharge: false },
+    service: { kitchen: "none", flow: "direct", serviceCharge: true }
+  };
+  var DEFAULT_FULFILMENT = {
+    kitchen: "kitchen",
+    flow: "kitchen",
+    serviceCharge: false
+  };
+  function fulfilmentOf(orderType) {
+    if (!orderType) return DEFAULT_FULFILMENT;
+    return ORDER_TYPE_FULFILMENT[orderType] ?? DEFAULT_FULFILMENT;
+  }
+  ORDER_TYPES.filter(
+    (t) => ORDER_TYPE_FULFILMENT[t].flow === "direct"
+  );
+  function orderUsesKitchen(orderType) {
+    return fulfilmentOf(orderType).kitchen === "kitchen";
+  }
+  function orderFlowOf(orderType) {
+    return fulfilmentOf(orderType).flow;
+  }
+
   // src/order-flow.ts
+  var OPEN_ORDER_STATUSES = ["active", "preparing", "ready", "serving"];
   function hasBalanceDue(balanceDue) {
     const n = Number(balanceDue ?? 0);
     return Number.isFinite(n) && n > 4e-3;
   }
   function closeOutcome(order) {
     if (!hasBalanceDue(order.balanceDue) || order.closeUnpaid === true) return "close";
+    if (orderFlowOf(order.orderType) === "direct") return "unpaid";
     return order.status === "serving" ? "unpaid" : "kitchen_done";
   }
   var timeOf = (v) => {
@@ -184,6 +215,9 @@
     return settled <= done;
   }
   function closesOnSettle(order) {
+    if (orderFlowOf(order.orderType) === "direct") {
+      return OPEN_ORDER_STATUSES.includes(order.status) && !hasBalanceDue(order.balanceDue);
+    }
     return order.status === "serving" && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order);
   }
   function resolveReadyToServe(item, category) {
@@ -396,7 +430,9 @@
   }
   var DELIVERY_FEE_TAX_LINE_ID = "delivery-fee";
   var round2 = (n) => Math.round(n * 100) / 100;
-  var SERVICE_CHARGE_ORDER_TYPES = ["dine_in"];
+  var SERVICE_CHARGE_ORDER_TYPES = ORDER_TYPES.filter(
+    (t) => fulfilmentOf(t).serviceCharge
+  );
   function serviceChargeApplies(orderType) {
     return !!orderType && SERVICE_CHARGE_ORDER_TYPES.includes(orderType);
   }
@@ -803,7 +839,8 @@
     const paymentStatus = total <= 0 ? "paid" : balanceDue <= 0 ? "paid" : paid > 0 ? "partial" : "pending";
     return { ...order, balanceDue, paymentStatus };
   }
-  function priceLocalLines(lines, lineIds, ctx) {
+  function priceLocalLines(lines, lineIds, ctx, orderType) {
+    const kitchen = orderUsesKitchen(orderType);
     const priced = priceSubmittedLines(
       ctx.menu,
       lines.map(({ basePrice: _ignored, ...rest }) => rest),
@@ -812,7 +849,7 @@
     return priced.map((p, i) => {
       const menuItem = p.menuItem;
       const category = menuItem.categoryId ? ctx.menu.categories?.find((c) => c.id === menuItem.categoryId) : void 0;
-      const ready = resolveReadyToServe(menuItem, category);
+      const ready = !kitchen || resolveReadyToServe(menuItem, category);
       const tax = lineTaxInfo(ctx.tax, menuItem, ctx.taxDefaults);
       return {
         id: (lineIds[i] ?? "").toLowerCase(),
@@ -838,7 +875,8 @@
     const offline = p.offline ?? {};
     const orderId = offline.orderId?.toLowerCase();
     if (!orderId || !Array.isArray(p.items)) return null;
-    const items = priceLocalLines(p.items, offline.lineIds ?? [], ctx);
+    const orderType = str(p.orderType) ?? "dine_in";
+    const items = priceLocalLines(p.items, offline.lineIds ?? [], ctx, orderType);
     const discount2 = p.discount;
     const base = {
       id: orderId,
@@ -847,7 +885,7 @@
       ...offline.localRef && { localRef: offline.localRef },
       ...offline.callLabel && { callLabel: offline.callLabel },
       ...offline.trackingToken && { trackingToken: offline.trackingToken },
-      orderType: str(p.orderType) ?? "dine_in",
+      orderType,
       tableId: str(p.tableId) ?? null,
       tableNumber: str(p.tableNumber) ?? null,
       status: "active",
@@ -886,7 +924,12 @@
     if (!Array.isArray(p.items)) return order;
     const offline = p.offline ?? {};
     const known = new Set(order.items.map((i) => i.id));
-    const fresh = priceLocalLines(p.items, offline.lineIds ?? [], ctx).filter(
+    const fresh = priceLocalLines(
+      p.items,
+      offline.lineIds ?? [],
+      ctx,
+      order.orderType
+    ).filter(
       (i) => i.id && !known.has(i.id)
     );
     const items = [...order.items, ...fresh];
@@ -948,11 +991,14 @@
     let next = str(p.status);
     if (!next || OFFLINE_ORDER_STATUS_RANK[next] === void 0) return order;
     if (isClosed(order.status)) return order;
+    const direct = orderFlowOf(order.orderType) === "direct";
+    if (direct && next !== "active" && next !== "completed" && next !== "cancelled") return order;
     if (next === "completed") {
       const outcome = closeOutcome({
         status: order.status,
         balanceDue: order.balanceDue,
-        closeUnpaid: p.closeUnpaid === true
+        closeUnpaid: p.closeUnpaid === true,
+        orderType: order.orderType
       });
       if (outcome === "unpaid") return order;
       if (outcome === "kitchen_done") next = "serving";

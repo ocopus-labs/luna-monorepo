@@ -636,7 +636,7 @@
       };
     if (station && !r.allReady)
       return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
-    if (!station && r.allReady && access.complete && canMoveOrder(o.status, 'serving')) {
+    if (!station && r.allReady && access.complete && canMoveOrder(o.status, 'serving', o.orderType)) {
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
     return null;

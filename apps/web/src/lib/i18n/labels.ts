@@ -219,6 +219,8 @@ const ORDER_TYPES: Readonly<Record<string, Message>> = {
   takeaway: m.orders_type_takeaway,
   delivery: m.orders_type_delivery,
   online: m.orders_type_online,
+  counter: m.orders_type_counter,
+  service: m.orders_type_service,
 };
 
 const TABLE_STATUSES: Readonly<Record<string, Message>> = {

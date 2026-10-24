@@ -26,6 +26,7 @@ import {
   type OfflineFlag,
 } from './offline-commands';
 import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from './order-flow';
+import { orderFlowOf, orderUsesKitchen } from './orders';
 import {
   lineTaxInfo,
   priceOrder,
@@ -282,7 +283,14 @@ export function priceLocalLines(
   lines: ReadonlyArray<SubmittedLine>,
   lineIds: ReadonlyArray<string>,
   ctx: ReducerContext,
+  /**
+   * ORD-1: the order's type. A type with no kitchen (`counter`, `service`)
+   * makes every line ready to serve, as the server stamps it. Absent = each
+   * line by its menu setting, as before.
+   */
+  orderType?: string | null,
 ): LocalOrderItem[] {
+  const kitchen = orderUsesKitchen(orderType);
   const priced = priceSubmittedLines(
     ctx.menu,
     lines.map(({ basePrice: _ignored, ...rest }) => rest),
@@ -296,7 +304,7 @@ export function priceLocalLines(
     const category = menuItem.categoryId
       ? ctx.menu.categories?.find((c) => c.id === menuItem.categoryId)
       : undefined;
-    const ready = resolveReadyToServe(menuItem, category);
+    const ready = !kitchen || resolveReadyToServe(menuItem, category);
     const tax = lineTaxInfo(ctx.tax, menuItem, ctx.taxDefaults);
     return {
       id: (lineIds[i] ?? '').toLowerCase(),
@@ -333,7 +341,8 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
   const offline = (p.offline ?? {}) as OfflineCommandFields;
   const orderId = offline.orderId?.toLowerCase();
   if (!orderId || !Array.isArray(p.items)) return null;
-  const items = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx);
+  const orderType = str(p.orderType) ?? 'dine_in';
+  const items = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx, orderType);
   const discount = p.discount as LocalDiscount | undefined;
   const base: LocalOrder = {
     id: orderId,
@@ -342,7 +351,7 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
     ...(offline.localRef && { localRef: offline.localRef }),
     ...(offline.callLabel && { callLabel: offline.callLabel }),
     ...(offline.trackingToken && { trackingToken: offline.trackingToken }),
-    orderType: str(p.orderType) ?? 'dine_in',
+    orderType,
     tableId: str(p.tableId) ?? null,
     tableNumber: str(p.tableNumber) ?? null,
     status: 'active',
@@ -384,7 +393,12 @@ function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
   if (!Array.isArray(p.items)) return order;
   const offline = (p.offline ?? {}) as OfflineCommandFields;
   const known = new Set(order.items.map((i) => i.id));
-  const fresh = priceLocalLines(p.items as SubmittedLine[], offline.lineIds ?? [], ctx).filter(
+  const fresh = priceLocalLines(
+    p.items as SubmittedLine[],
+    offline.lineIds ?? [],
+    ctx,
+    order.orderType,
+  ).filter(
     (i) => i.id && !known.has(i.id),
   );
   const items = [...order.items, ...fresh];
@@ -466,6 +480,10 @@ function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   if (!next || OFFLINE_ORDER_STATUS_RANK[next] === undefined) return order;
   // Monotonic (§3.2): never back, and a closed order stays closed.
   if (isClosed(order.status)) return order;
+  // ORD-1, as the server's transition table: a `direct` order (counter,
+  // appointment checkout) never enters a kitchen state.
+  const direct = orderFlowOf(order.orderType) === 'direct';
+  if (direct && next !== 'active' && next !== 'completed' && next !== 'cancelled') return order;
   // QA P0-1, as the server: a close with money due is "kitchen done" (the
   // order stays open and payable) unless a manager closes it unpaid; a
   // kitchen-done request on a settled order closes it.
@@ -474,6 +492,7 @@ function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
       status: order.status,
       balanceDue: order.balanceDue,
       closeUnpaid: p.closeUnpaid === true,
+      orderType: order.orderType,
     });
     if (outcome === 'unpaid') return order;
     if (outcome === 'kitchen_done') next = 'serving';

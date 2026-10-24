@@ -57,10 +57,11 @@ describe("GST per tax head (QA P2-3: won't fix, per-head rounding is statutory)"
 describe("QA P0-4: service charge by order type", () => {
   const lines = [{ id: "a", name: "Thali", amount: 200, taxRate: 5 }];
 
-  it("dine-in is the only charged type", () => {
-    expect(SERVICE_CHARGE_ORDER_TYPES).toEqual(["dine_in"]);
+  it("dine-in (and ORD-1 service, as appointment checkouts were dine-in) are the only charged types", () => {
+    expect(SERVICE_CHARGE_ORDER_TYPES).toEqual(["dine_in", "service"]);
     expect(serviceChargeApplies("dine_in")).toBe(true);
-    for (const t of ["takeaway", "online", "delivery", "", null, undefined]) {
+    expect(serviceChargeApplies("service")).toBe(true);
+    for (const t of ["takeaway", "online", "delivery", "counter", "", null, undefined]) {
       expect(serviceChargeApplies(t)).toBe(false);
     }
   });

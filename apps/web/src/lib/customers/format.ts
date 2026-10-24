@@ -56,6 +56,10 @@ export function orderTypeLabel(type: string): string {
       return m.cust_order_type_delivery();
     case 'online':
       return m.cust_order_type_online();
+    case 'counter':
+      return m.cust_order_type_counter();
+    case 'service':
+      return m.cust_order_type_service();
     case 'qr':
       return m.cust_order_type_qr();
     default:

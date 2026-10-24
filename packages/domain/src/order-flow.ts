@@ -1,4 +1,11 @@
-import type { OrderItemStatus, OrderPaymentStatus, OrderPriority, OrderStatus } from './orders';
+import type {
+  OrderFlowProfile,
+  OrderItemStatus,
+  OrderPaymentStatus,
+  OrderPriority,
+  OrderStatus,
+} from './orders';
+import { orderFlowOf } from './orders';
 
 /**
  * Order and item state machines (PRD 04 §5.1, ORD-FR-01). These mirror the
@@ -30,6 +37,37 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   cancelled: [],
   refunded: [],
 };
+
+/**
+ * ORD-1: the `direct` flow (counter sales, appointment checkouts): no
+ * kitchen, so an order goes active → completed with nothing in between. The
+ * kitchen states are never written for such an order; one that somehow sits
+ * in one can still be closed or cancelled, never moved further into it.
+ */
+export const DIRECT_ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  pending_approval: ['active', 'cancelled'],
+  active: ['completed', 'cancelled'],
+  preparing: ['completed', 'cancelled'],
+  ready: ['completed', 'cancelled'],
+  serving: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+  refunded: [],
+};
+
+export const ORDER_TRANSITIONS_BY_FLOW: Readonly<
+  Record<OrderFlowProfile, Readonly<Record<OrderStatus, readonly OrderStatus[]>>>
+> = {
+  kitchen: ORDER_TRANSITIONS,
+  direct: DIRECT_ORDER_TRANSITIONS,
+};
+
+/** The status table for an order of this type (`kitchen` for a missing or unknown type). */
+export function orderTransitionsFor(
+  orderType: string | null | undefined,
+): Readonly<Record<OrderStatus, readonly OrderStatus[]>> {
+  return ORDER_TRANSITIONS_BY_FLOW[orderFlowOf(orderType)];
+}
 
 /** Item status → statuses `PATCH …/items/:id/status` accepts from it. */
 export const ITEM_TRANSITIONS: Readonly<Record<OrderItemStatus, readonly OrderItemStatus[]>> = {
@@ -101,8 +139,11 @@ export function closeOutcome(order: {
   readonly status: string;
   readonly balanceDue: number | string | null | undefined;
   readonly closeUnpaid?: boolean;
+  /** ORD-1: a `direct`-flow type has no kitchen to be done: money due is `unpaid`. */
+  readonly orderType?: string | null;
 }): CloseOutcome {
   if (!hasBalanceDue(order.balanceDue) || order.closeUnpaid === true) return 'close';
+  if (orderFlowOf(order.orderType) === 'direct') return 'unpaid';
   return order.status === 'serving' ? 'unpaid' : 'kitchen_done';
 }
 
@@ -168,13 +209,22 @@ export function closesOnSettle(
     readonly balanceDue: number | string | null | undefined;
   } & SettleCloseFacts,
 ): boolean {
+  // ORD-1: a `direct` order has no kitchen to wait for: paid in full, it
+  // closes from any open status.
+  if (orderFlowOf(order.orderType) === 'direct') {
+    return (
+      OPEN_ORDER_STATUSES.includes(order.status as OrderStatus) &&
+      !hasBalanceDue(order.balanceDue)
+    );
+  }
   return (
     order.status === 'serving' && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order)
   );
 }
 
-export function canMoveOrder(from: string, to: string): boolean {
-  return (ORDER_TRANSITIONS[from as OrderStatus] ?? []).includes(to as OrderStatus);
+/** `orderType` picks the flow (ORD-1); absent = the kitchen flow, as before. */
+export function canMoveOrder(from: string, to: string, orderType?: string | null): boolean {
+  return (orderTransitionsFor(orderType)[from as OrderStatus] ?? []).includes(to as OrderStatus);
 }
 
 export function canMoveItem(
@@ -363,7 +413,13 @@ export function deriveReadiness(items: readonly ReadinessItem[]): Readiness {
  * drift. An order of only ready-to-serve lines is `ready` at once; a mixed one
  * moves to `preparing` only when the kitchen starts one of its own lines.
  */
-export function deriveOrderStatus(items: readonly ReadinessItem[], current: string): OrderStatus | null {
+export function deriveOrderStatus(
+  items: readonly ReadinessItem[],
+  current: string,
+  /** ORD-1: a `direct`-flow type never derives a kitchen state (absent = kitchen flow). */
+  orderType?: string | null,
+): OrderStatus | null {
+  if (orderFlowOf(orderType) === 'direct') return null;
   const r = deriveReadiness(items);
   if (r.total === 0) return null;
   if (r.allServed && current !== 'serving') return 'serving';
@@ -392,15 +448,18 @@ export interface OrderVerbInput {
  * - kitchen done on a dine-in order → Serve (→ serving), otherwise Complete;
  * - `ready` / `serving` → Complete (dine-in `ready` → Serve first).
  * `preparing` has no forward verb: the kitchen moves it by finishing items.
- * With no kitchen display, every open order offers Complete instead.
+ * With no kitchen display, or on a `direct`-flow type (ORD-1), every open
+ * order offers Complete instead.
  * Every verb is a legal transition from the current status.
  */
 export function nextOrderVerb(order: OrderVerbInput): { verb: OrderVerb; to: OrderStatus } | null {
   const r = deriveReadiness(order.items);
   const dineIn = order.orderType === 'dine_in';
   const pick = (verb: OrderVerb, to: OrderStatus) =>
-    canMoveOrder(order.status, to) ? { verb, to } : null;
-  if (order.kitchenDisplay === false) {
+    canMoveOrder(order.status, to, order.orderType) ? { verb, to } : null;
+  // ORD-1: a `direct` order (counter, appointment checkout) has no kitchen
+  // steps: every open one offers Complete.
+  if (order.kitchenDisplay === false || orderFlowOf(order.orderType) === 'direct') {
     return OPEN_ORDER_STATUSES.includes(order.status as OrderStatus)
       ? pick('complete', 'completed')
       : null;

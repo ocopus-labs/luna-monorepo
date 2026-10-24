@@ -519,12 +519,12 @@ export class AppointmentService {
       actorUserId,
       actorName,
       {
-        // Salon work is consumed on the premises, and `dine_in` is the
-        // on-premises bucket this schema has. Widening `OrderType` for a
-        // vertical is a display problem wearing a data problem's clothes —
-        // `orderSource` below is what analytics splits booked from walk-in on,
-        // and the label belongs in the frontend's catalog vocabulary.
-        orderType: 'dine_in',
+        // ORD-1: an appointment's checkout is a `service` order: no kitchen
+        // (no KOT, never on the KDS) and the direct flow (active → completed,
+        // closed by its payment). It keeps the service charge `dine_in`
+        // carried, so the bill is unchanged. Checkouts filed before ORD-1
+        // stay `dine_in`; reports read them as service (`reportedOrderType`).
+        orderType: 'service',
         customerId: appointment.customerId ?? undefined,
         items,
       },

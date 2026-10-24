@@ -54,6 +54,9 @@ describe('transition tables match the API (CI diff)', () => {
     expect(Object.keys(api).sort()).toEqual([...ORDER_STATUSES].sort());
     for (const s of ORDER_STATUSES) expect([...ORDER_TRANSITIONS[s]].sort()).toEqual(api[s]!.sort());
   });
+  it('ORD-1: the API takes the direct table from this package for direct-flow types', () => {
+    expect(service).toMatch(/orderFlowOf\(existing\.orderType\) === 'direct'\s*\?\s*DIRECT_ORDER_TRANSITIONS\[/);
+  });
   it('item transitions equal ITEM_STATUS_TRANSITIONS', () => {
     const api = tableAfter('const ITEM_STATUS_TRANSITIONS');
     expect(Object.keys(api).sort()).toEqual([...ORDER_ITEM_STATUSES].sort());
@@ -115,7 +118,7 @@ describe('deriveReadiness', () => {
 describe('ready to serve (no kitchen)', () => {
   it('the API derives order status through this package, so the two cannot drift', () => {
     expect(service).toMatch(/deriveOrderStatus as deriveStatusFromLines/);
-    expect(service).toMatch(/return deriveStatusFromLines\(items, currentOrderStatus\)/);
+    expect(service).toMatch(/return deriveStatusFromLines\(items, currentOrderStatus, orderType\)/);
   });
   it('resolves the item override, else the category, else needs prep', () => {
     expect(resolveReadyToServe({ requiresKitchen: false }, { requiresKitchen: true })).toBe(true);
