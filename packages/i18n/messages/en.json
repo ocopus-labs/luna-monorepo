@@ -1607,7 +1607,22 @@
   "catalog_all_saved": "All changes saved",
   "catalog_any_availability": "Any availability",
   "catalog_availability": "Availability",
-  "catalog_availability_desc": "Sold-out items stay on the menu but can't be ordered.",
+  "catalog_availability_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Sold-out items stay on the menu but can't be ordered.",
+        "vertical=services": "Unavailable services stay in your list but can't be booked or sold.",
+        "vertical=retail": "Sold-out products stay in your catalog but can't be sold.",
+        "vertical=*": "Sold-out items stay in your catalog but can't be sold."
+      }
+    }
+  ],
   "catalog_available": "Available",
   "catalog_available_to_order": "Available to order",
   "catalog_back_to_items": "Back to items",
@@ -1712,8 +1727,38 @@
   "catalog_cat_no_station": "No station",
   "catalog_cat_no_station_hint": "The all-stations kitchen screen",
   "catalog_cat_ready_hint": "Skips the kitchen (e.g. bottled water, packaged snacks). Items are ready as soon as they're ordered. An item can override this.",
-  "catalog_cat_sheet_desc": "Categories group items on the menu and become the tabs on your POS.",
-  "catalog_cat_show": "Show on the POS and menu",
+  "catalog_cat_sheet_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Categories group items on the menu and become the tabs on your POS.",
+        "vertical=services": "Categories group your services and become the tabs on your POS.",
+        "vertical=retail": "Categories group your products and become the tabs on your POS.",
+        "vertical=*": "Categories group items in your catalog and become the tabs on your POS."
+      }
+    }
+  ],
+  "catalog_cat_show": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Show on the POS and menu",
+        "vertical=services": "Show on the POS and your service list",
+        "vertical=retail": "Show on the POS and catalog",
+        "vertical=*": "Show on the POS and catalog"
+      }
+    }
+  ],
   "catalog_cat_show_hint": "Turn off to hide every item in it for now.",
   "catalog_cat_station": "Kitchen station",
   "catalog_cat_station_failed_toast": "{name} saved, but its station didn't change",
@@ -1739,12 +1784,57 @@
       }
     }
   ],
-  "catalog_cats_first_body": "Start with how your menu card is split: Starters, Mains, Breads, Drinks. You can reorder them any time.",
+  "catalog_cats_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Start with how your menu card is split: Starters, Mains, Breads, Drinks. You can reorder them any time.",
+        "vertical=services": "Start with how you group your services: Hair, Skin, Nails, Packages. You can reorder them any time.",
+        "vertical=retail": "Start with how your shop is laid out: Men, Women, Kids, Accessories. You can reorder them any time.",
+        "vertical=*": "Start with the groups your customers look for. You can reorder them any time."
+      }
+    }
+  ],
   "catalog_cats_first_title": "Add your first category",
-  "catalog_cats_lead": "This order is the order of the tabs on your POS and the sections of your online menu.",
+  "catalog_cats_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "This order is the order of the tabs on your POS and the sections of your online menu.",
+        "vertical=services": "This order is the order of the tabs on your POS and the sections of your online service list.",
+        "vertical=retail": "This order is the order of the tabs on your POS and the sections of your online store.",
+        "vertical=*": "This order is the order of the tabs on your POS and the sections of your online catalog."
+      }
+    }
+  ],
   "catalog_cats_list_label": "Categories in POS order",
   "catalog_cats_load_failed_inline": "Categories didn't load, so the category filter is off.",
-  "catalog_cats_none_body": "A manager or owner sets up the menu's categories.",
+  "catalog_cats_none_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A manager or owner sets up the menu's categories.",
+        "vertical=services": "A manager or owner sets up the service categories.",
+        "vertical=retail": "A manager or owner sets up the product categories.",
+        "vertical=*": "A manager or owner sets up the catalog's categories."
+      }
+    }
+  ],
   "catalog_cats_none_title": "No categories yet",
   "catalog_cats_order_failed": "Couldn't save the order",
   "catalog_cats_order_saved": "Order saved. The POS tabs follow it.",
@@ -1769,8 +1859,38 @@
   "catalog_delete_group_desc": "Items linked to it stop asking this question. Orders already taken keep their choices.",
   "catalog_delete_group_q": "Delete group?",
   "catalog_delete_item": "Delete item",
-  "catalog_delete_item_confirm": "It goes from the menu, the POS tabs, combos and favourites. Orders already taken keep it.",
-  "catalog_delete_item_desc": "Removes it from the menu, the POS and your online store. Past orders keep it.",
+  "catalog_delete_item_confirm": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "It goes from the menu, the POS tabs, combos and favourites. Orders already taken keep it.",
+        "vertical=services": "It goes from your services, the POS tabs, combos and favourites. Sales already made keep it.",
+        "vertical=retail": "It goes from the catalog, the POS tabs, combos and favourites. Sales already made keep it.",
+        "vertical=*": "It goes from the catalog, the POS tabs, combos and favourites. Orders already taken keep it."
+      }
+    }
+  ],
+  "catalog_delete_item_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Removes it from the menu, the POS and your online store. Past orders keep it.",
+        "vertical=services": "Removes it from your services, the POS and your online page. Past sales keep it.",
+        "vertical=retail": "Removes it from the catalog, the POS and your online store. Past sales keep it.",
+        "vertical=*": "Removes it from the catalog, the POS and your online store. Past orders keep it."
+      }
+    }
+  ],
   "catalog_delete_named_ellipsis": "Delete {name}…",
   "catalog_delete_named_q": "Delete {name}?",
   "catalog_deleted": "Deleted",
@@ -1800,12 +1920,44 @@
   "catalog_food_unmarked_desc": "Drinks, packaged goods",
   "catalog_food_veg": "Veg",
   "catalog_food_veg_desc": "Green dot",
-  "catalog_gate_off_can": "Turn on {label} in Settings to build your menu and sell from it.",
+  "catalog_gate_off_can": [
+    {
+      "declarations": [
+        "input vertical",
+        "input label"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Turn on {label} in Settings to build your menu and sell from it.",
+        "vertical=services": "Turn on {label} in Settings to list your services and sell them.",
+        "vertical=retail": "Turn on {label} in Settings to add your products and sell them.",
+        "vertical=*": "Turn on {label} in Settings to build your catalog and sell from it."
+      }
+    }
+  ],
   "catalog_gate_off_owner": "An owner can turn on {label} in Settings.",
   "catalog_gate_off_title": "{label} is turned off",
   "catalog_gate_plan_body": "Your plan doesn't include {label}.",
   "catalog_gate_plan_title": "Not on your plan",
-  "catalog_gate_role_body": "Your role in {business} doesn't include the menu. Ask an owner if you need it.",
+  "catalog_gate_role_body": [
+    {
+      "declarations": [
+        "input vertical",
+        "input business"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Your role in {business} doesn't include the menu. Ask an owner if you need it.",
+        "vertical=services": "Your role in {business} doesn't include the service list. Ask an owner if you need it.",
+        "vertical=retail": "Your role in {business} doesn't include the catalog. Ask an owner if you need it.",
+        "vertical=*": "Your role in {business} doesn't include the catalog. Ask an owner if you need it."
+      }
+    }
+  ],
   "catalog_gate_role_title": "You can't open {label}",
   "catalog_gluten_free": "Gluten-free",
   "catalog_group_rule_options": [
@@ -1853,7 +2005,24 @@
   "catalog_gst_rate": "GST rate (%)",
   "catalog_gst_rate_hint": "Leave empty to use the business rate.",
   "catalog_has_recipe": "Has recipe",
-  "catalog_head": "{page} · Menu · {business}",
+  "catalog_head": [
+    {
+      "declarations": [
+        "input vertical",
+        "input business",
+        "input page"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{page} · Menu · {business}",
+        "vertical=services": "{page} · Services · {business}",
+        "vertical=retail": "{page} · Products · {business}",
+        "vertical=*": "{page} · Catalog · {business}"
+      }
+    }
+  ],
   "catalog_hidden": "Hidden",
   "catalog_hidden_from_pos": "Hidden from POS",
   "catalog_hsn_code": "HSN/SAC code",
@@ -1866,7 +2035,22 @@
   "catalog_item_available_aria": "{name} available",
   "catalog_item_barcode_used": "Already used by {name}.",
   "catalog_item_basics": "Basics",
-  "catalog_item_basics_desc": "What guests and staff see on the POS, the bill and your online menu.",
+  "catalog_item_basics_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What guests and staff see on the POS, the bill and your online menu.",
+        "vertical=services": "What clients and staff see on the POS, the bill and your online page.",
+        "vertical=retail": "What customers and staff see on the POS, the bill and your online store.",
+        "vertical=*": "What customers and staff see on the POS, the bill and your online catalog."
+      }
+    }
+  ],
   "catalog_item_count": [
     {
       "declarations": [
@@ -1901,7 +2085,22 @@
   "catalog_item_kitchen_stock_desc": "Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods.",
   "catalog_item_options": "Options",
   "catalog_item_options_desc": "Choices for this item only. Prices are added to the item price.",
-  "catalog_item_photo_desc": "Shown on your online menu and the POS tile. Square photos look best.",
+  "catalog_item_photo_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Shown on your online menu and the POS tile. Square photos look best.",
+        "vertical=services": "Shown on your online page and the POS tile. Square photos look best.",
+        "vertical=retail": "Shown in your online store and on the POS tile. Square photos look best.",
+        "vertical=*": "Shown in your online catalog and on the POS tile. Square photos look best."
+      }
+    }
+  ],
   "catalog_item_price_hint": "Before tax. 0 is allowed for a free item.",
   "catalog_item_rate_business": "{rate}% GST, the business rate",
   "catalog_item_rate_custom": "{rate}% GST on this item",
@@ -1919,24 +2118,128 @@
   "catalog_linked_groups": "Linked modifier groups",
   "catalog_loading": "Loading…",
   "catalog_loading_item": "Loading the item…",
-  "catalog_menu": "Menu",
-  "catalog_menu_items": "Menu items",
-  "catalog_menu_off": "Menu is turned off",
+  "catalog_menu_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu items",
+        "vertical=services": "Services",
+        "vertical=retail": "Products",
+        "vertical=*": "Catalog items"
+      }
+    }
+  ],
+  "catalog_menu_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu is turned off",
+        "vertical=services": "Services are turned off",
+        "vertical=retail": "Products are turned off",
+        "vertical=*": "Catalog is turned off"
+      }
+    }
+  ],
   "catalog_mods_forbidden_body": "Your role in this business doesn't include them.",
   "catalog_mods_forbidden_title": "You can't see modifier groups",
   "catalog_mods_lead": "Build a choice once, such as breads or sauces, and attach it to any item from the item's page.",
-  "catalog_mods_none_body": "Make one for a choice many dishes share, like “Choose your bread”. Then link it on each item.",
+  "catalog_mods_none_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Make one for a choice many dishes share, like “Choose your bread”. Then link it on each item.",
+        "vertical=services": "Make one for a choice many services share, like “Choose hair length”. Then link it on each service.",
+        "vertical=retail": "Make one for a choice many products share, like “Choose a size”. Then link it on each product.",
+        "vertical=*": "Make one for a choice many items share, like “Choose a size”. Then link it on each item."
+      }
+    }
+  ],
   "catalog_mods_none_reader": "A manager or owner adds them.",
   "catalog_mods_none_title": "No modifier groups yet",
-  "catalog_new_forbidden_body": "Your role can view the menu. Ask a manager to add this item.",
+  "catalog_new_forbidden_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Your role can view the menu. Ask a manager to add this item.",
+        "vertical=services": "Your role can view the services. Ask a manager to add this one.",
+        "vertical=retail": "Your role can view the catalog. Ask a manager to add this product.",
+        "vertical=*": "Your role can view the catalog. Ask a manager to add this item."
+      }
+    }
+  ],
   "catalog_new_forbidden_title": "Only managers and owners add items",
   "catalog_new_item": "New item",
   "catalog_no_groups_linked": "No groups linked.",
   "catalog_no_items": "No items",
-  "catalog_no_items_body": "A manager or owner adds items to the menu.",
+  "catalog_no_items_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A manager or owner adds items to the menu.",
+        "vertical=services": "A manager or owner adds the services.",
+        "vertical=retail": "A manager or owner adds products to the catalog.",
+        "vertical=*": "A manager or owner adds items to the catalog."
+      }
+    }
+  ],
   "catalog_no_items_title": "No items yet",
-  "catalog_no_menu_body": "Nothing has been added yet. A manager or owner builds the menu.",
-  "catalog_no_menu_title": "No menu yet",
+  "catalog_no_menu_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Nothing has been added yet. A manager or owner builds the menu.",
+        "vertical=services": "Nothing has been added yet. A manager or owner adds the services.",
+        "vertical=retail": "Nothing has been added yet. A manager or owner builds the catalog.",
+        "vertical=*": "Nothing has been added yet. A manager or owner builds the catalog."
+      }
+    }
+  ],
+  "catalog_no_menu_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No menu yet",
+        "vertical=services": "No services yet",
+        "vertical=retail": "No products yet",
+        "vertical=*": "No catalog yet"
+      }
+    }
+  ],
   "catalog_no_recipe": "No recipe",
   "catalog_noun_categories": "categories",
   "catalog_noun_option_recipes": "option recipes",
@@ -2040,9 +2343,39 @@
   "catalog_remove_to_save": "Remove it to save",
   "catalog_replace_photo": "Replace photo",
   "catalog_required": "Required",
-  "catalog_ro_grace": "The menu is read-only while this business is over its plan. Billing has the details.",
+  "catalog_ro_grace": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The menu is read-only while this business is over its plan. Billing has the details.",
+        "vertical=services": "Services are read-only while this business is over its plan. Billing has the details.",
+        "vertical=retail": "The catalog is read-only while this business is over its plan. Billing has the details.",
+        "vertical=*": "The catalog is read-only while this business is over its plan. Billing has the details."
+      }
+    }
+  ],
   "catalog_ro_toggle": "You can mark items available or sold out. A manager can change everything else.",
-  "catalog_ro_view": "You can view the menu. A manager or owner can change it.",
+  "catalog_ro_view": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "You can view the menu. A manager or owner can change it.",
+        "vertical=services": "You can view the services. A manager or owner can change them.",
+        "vertical=retail": "You can view the catalog. A manager or owner can change it.",
+        "vertical=*": "You can view the catalog. A manager or owner can change it."
+      }
+    }
+  ],
   "catalog_rule_pick_1": "Pick 1",
   "catalog_rule_pick_one_required": "Pick 1, required",
   "catalog_rule_pick_range": "Pick {min}–{max}",
@@ -2051,8 +2384,38 @@
   "catalog_save_changes": "Save changes",
   "catalog_save_order": "Save order",
   "catalog_search_items": "Search items",
-  "catalog_search_menu": "Search your menu",
-  "catalog_sections_label": "Menu sections",
+  "catalog_search_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search your menu",
+        "vertical=services": "Search your services",
+        "vertical=retail": "Search your products",
+        "vertical=*": "Search your catalog"
+      }
+    }
+  ],
+  "catalog_sections_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu sections",
+        "vertical=services": "Service sections",
+        "vertical=retail": "Catalog sections",
+        "vertical=*": "Catalog sections"
+      }
+    }
+  ],
   "catalog_see_plans": "See plans",
   "catalog_sizes": "Sizes",
   "catalog_sizes_hint": "Guests pick one, such as Half or Full.",
@@ -3200,7 +3563,22 @@
   "dash_offline_title_dot": "{title}.",
   "dash_on_this_device": "{time} · On this device",
   "dash_open_count": "{count} open",
-  "dash_open_menu": "Open the menu",
+  "dash_open_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Open the menu",
+        "vertical=services": "Open your services",
+        "vertical=retail": "Open the catalog",
+        "vertical=*": "Open the catalog"
+      }
+    }
+  ],
   "dash_open_now": "{count} open now",
   "dash_open_now_label": "Open now",
   "dash_orders_count": [
@@ -6793,7 +7171,22 @@
   "nav_delivery": "Delivery",
   "nav_expenses": "Expenses",
   "nav_exports": "Exports",
-  "nav_group_catalog": "Menu & stock",
+  "nav_group_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu & stock",
+        "vertical=services": "Services & stock",
+        "vertical=retail": "Products & stock",
+        "vertical=*": "Catalog & stock"
+      }
+    }
+  ],
   "nav_group_customers": "Customers",
   "nav_group_finance": "Finance",
   "nav_group_operations": "Operations",
@@ -6804,7 +7197,6 @@
   "nav_inventory": "Inventory",
   "nav_kds": "Kitchen display",
   "nav_loyalty": "Loyalty",
-  "nav_menu": "Menu",
   "nav_orders": "Orders",
   "nav_payments": "Payments",
   "nav_pos": "POS",
@@ -6815,6 +7207,150 @@
   "nav_tables": "Tables",
   "nav_team": "Team",
   "nav_waitlist": "Waitlist",
+  "noun_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu",
+        "vertical=services": "Services",
+        "vertical=retail": "Products",
+        "vertical=*": "Catalog"
+      }
+    }
+  ],
+  "noun_catalog_item": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Item",
+        "vertical=services": "Service",
+        "vertical=retail": "Product",
+        "vertical=*": "Item"
+      }
+    }
+  ],
+  "noun_catalog_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Items",
+        "vertical=services": "Services",
+        "vertical=retail": "Products",
+        "vertical=*": "Items"
+      }
+    }
+  ],
+  "noun_customer": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Customer",
+        "vertical=services": "Client",
+        "vertical=retail": "Customer",
+        "vertical=*": "Customer"
+      }
+    }
+  ],
+  "noun_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Order",
+        "vertical=services": "Sale",
+        "vertical=retail": "Sale",
+        "vertical=*": "Order"
+      }
+    }
+  ],
+  "noun_orders": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Orders",
+        "vertical=services": "Sales",
+        "vertical=retail": "Sales",
+        "vertical=*": "Orders"
+      }
+    }
+  ],
+  "noun_station": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Kitchen station",
+        "vertical=services": "Station",
+        "vertical=retail": "Counter",
+        "vertical=*": "Station"
+      }
+    }
+  ],
+  "noun_table": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Table",
+        "vertical=services": "Chair",
+        "vertical=retail": "Counter",
+        "vertical=*": "Table"
+      }
+    }
+  ],
+  "noun_ticket": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "KOT",
+        "vertical=services": "Ticket",
+        "vertical=retail": "Ticket",
+        "vertical=*": "Ticket"
+      }
+    }
+  ],
   "offline_add_items": "Add items",
   "offline_age_hours": "{hours} h {minutes} min",
   "offline_age_minutes": "{minutes} min",
@@ -7957,7 +8493,22 @@
   "orders_no_payments": "No payments yet.",
   "orders_noun_offline_review": "offline review",
   "orders_open_all": "Open all {count}",
-  "orders_open_empty_body": "Orders sent to the kitchen show here until they're completed. Take one on the POS.",
+  "orders_open_empty_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Orders sent to the kitchen show here until they're completed. Take one on the POS.",
+        "vertical=services": "Open sales show here until they're completed. Take one on the POS.",
+        "vertical=retail": "Open sales show here until they're completed. Take one on the POS.",
+        "vertical=*": "Open orders show here until they're completed. Take one on the POS."
+      }
+    }
+  ],
   "orders_open_empty_title": "No open orders",
   "orders_open_forbidden_body": "Your role doesn't include them. Ask an owner if you need access.",
   "orders_open_forbidden_title": "You can't see open orders",
@@ -8091,7 +8642,22 @@
   "orders_risk_far_from_store": "Ordered from far away",
   "orders_risk_repeat_rejected": "Rejected here before",
   "orders_risk_table_not_seated": "Table wasn't seated yet",
-  "orders_search_placeholder": "Search number, table or item",
+  "orders_search_placeholder": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search number, table or item",
+        "vertical=services": "Search number, client or service",
+        "vertical=retail": "Search number or product",
+        "vertical=*": "Search number or item"
+      }
+    }
+  ],
   "orders_self_arrived_body": "Only confirm once you see it in your bank or UPI app. This marks it as paid.",
   "orders_self_arrived_title": "Did {amount} arrive?",
   "orders_self_bill_updated": "The bill is updated.",
@@ -8331,7 +8897,22 @@
   "pos_ask_manager": "Ask a manager",
   "pos_availability_failed": "Couldn't change availability",
   "pos_available_again": "{item} is available again",
-  "pos_back_to_menu": "Back to the menu",
+  "pos_back_to_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Back to the menu",
+        "vertical=services": "Back to services",
+        "vertical=retail": "Back to products",
+        "vertical=*": "Back to the catalog"
+      }
+    }
+  ],
   "pos_bill_printed": "Bill printed",
   "pos_bill_printed_body": "Marked \"not a tax invoice\".",
   "pos_booking_choice_body": "{name} booked it for {time}, party of {guests}. Seat that booking now, or seat a walk-in and keep the booking waiting?",
@@ -8536,27 +9117,162 @@
   "pos_line_group_max_from": "Too many picked from {group}. Choose again.",
   "pos_line_group_min": "Choose more.",
   "pos_line_group_min_from": "Choose more from {group}.",
-  "pos_line_item_not_found": "This item is no longer on the menu.",
+  "pos_line_item_not_found": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "This item is no longer on the menu.",
+        "vertical=services": "This service is no longer offered.",
+        "vertical=retail": "This product is no longer in the catalog.",
+        "vertical=*": "This item is no longer in the catalog."
+      }
+    }
+  ],
   "pos_line_item_unavailable": "This item has just sold out.",
   "pos_line_option_duplicate": "An option was picked twice. Choose again.",
   "pos_line_option_unavailable": "An option on this line is off right now. Choose again.",
-  "pos_line_option_unknown": "An option on this line is no longer on the menu. Choose again.",
-  "pos_line_price_changed": "The price changed on the menu. The bill now shows the new price.",
+  "pos_line_option_unknown": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "An option on this line is no longer on the menu. Choose again.",
+        "vertical=services": "An option on this line is no longer offered. Choose again.",
+        "vertical=retail": "An option on this line is no longer in the catalog. Choose again.",
+        "vertical=*": "An option on this line is no longer in the catalog. Choose again."
+      }
+    }
+  ],
+  "pos_line_price_changed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The price changed on the menu. The bill now shows the new price.",
+        "vertical=services": "The price of this service changed. The bill now shows the new price.",
+        "vertical=retail": "The price changed in the catalog. The bill now shows the new price.",
+        "vertical=*": "The price changed in the catalog. The bill now shows the new price."
+      }
+    }
+  ],
   "pos_loading": "Loading…",
   "pos_manager_pin": "Manager PIN",
   "pos_marked_sold_out": "{item} marked sold out",
   "pos_menu_add_favourite": "Add to favourites",
   "pos_menu_add_item": "Add {item}",
   "pos_menu_categories": "Categories",
-  "pos_menu_changed": "The menu changed",
+  "pos_menu_changed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The menu changed",
+        "vertical=services": "Your services changed",
+        "vertical=retail": "The catalog changed",
+        "vertical=*": "The catalog changed"
+      }
+    }
+  ],
   "pos_menu_choose_options_for": "Choose options for {item}",
   "pos_menu_choose_size": "Choose size",
   "pos_menu_combo": "Combo",
-  "pos_menu_empty_editor": "Add items to the menu and they show up here, in the POS sections you set.",
-  "pos_menu_empty_staff": "A manager adds items to the menu; they show up here.",
-  "pos_menu_empty_title": "No items in this menu",
-  "pos_menu_load_failed": "Couldn't load the menu",
-  "pos_menu_loading_sr": "Loading the menu…",
+  "pos_menu_empty_editor": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add items to the menu and they show up here, in the POS sections you set.",
+        "vertical=services": "Add services and they show up here, in the POS sections you set.",
+        "vertical=retail": "Add products to the catalog and they show up here, in the POS sections you set.",
+        "vertical=*": "Add items to the catalog and they show up here, in the POS sections you set."
+      }
+    }
+  ],
+  "pos_menu_empty_staff": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A manager adds items to the menu; they show up here.",
+        "vertical=services": "A manager adds the services; they show up here.",
+        "vertical=retail": "A manager adds products to the catalog; they show up here.",
+        "vertical=*": "A manager adds items to the catalog; they show up here."
+      }
+    }
+  ],
+  "pos_menu_empty_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No items in this menu",
+        "vertical=services": "No services here",
+        "vertical=retail": "No products here",
+        "vertical=*": "No items in this catalog"
+      }
+    }
+  ],
+  "pos_menu_load_failed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Couldn't load the menu",
+        "vertical=services": "Couldn't load your services",
+        "vertical=retail": "Couldn't load the products",
+        "vertical=*": "Couldn't load the catalog"
+      }
+    }
+  ],
+  "pos_menu_loading_sr": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Loading the menu…",
+        "vertical=services": "Loading your services…",
+        "vertical=retail": "Loading the products…",
+        "vertical=*": "Loading the catalog…"
+      }
+    }
+  ],
   "pos_menu_mark_available": "Mark available",
   "pos_menu_mark_sold_out": "Mark sold out",
   "pos_menu_matches": [
@@ -8579,16 +9295,76 @@
   "pos_menu_no_favourites_body": "Long-press an item, or open its menu, and choose Add to favourites.",
   "pos_menu_no_match": "Nothing matches “{query}”",
   "pos_menu_not_saved_body": "Connect to the internet once and it will save automatically. After that the till opens without a connection.",
-  "pos_menu_not_saved_title": "This device hasn't saved the menu yet",
+  "pos_menu_not_saved_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "This device hasn't saved the menu yet",
+        "vertical=services": "This device hasn't saved your services yet",
+        "vertical=retail": "This device hasn't saved the products yet",
+        "vertical=*": "This device hasn't saved the catalog yet"
+      }
+    }
+  ],
   "pos_menu_options": "Options",
   "pos_menu_remove_favourite": "Remove from favourites",
   "pos_menu_results": "Results",
   "pos_menu_search_results": "Search results",
   "pos_menu_section_empty": "Nothing in this section",
   "pos_menu_section_empty_body": "Items added to this category show up here.",
-  "pos_menu_sections": "Menu sections",
-  "pos_menu_still_loading": "The menu is still loading",
-  "pos_menu_still_loading_full": "The menu is still loading.",
+  "pos_menu_sections": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu sections",
+        "vertical=services": "Service sections",
+        "vertical=retail": "Catalog sections",
+        "vertical=*": "Catalog sections"
+      }
+    }
+  ],
+  "pos_menu_still_loading": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The menu is still loading",
+        "vertical=services": "Your services are still loading",
+        "vertical=retail": "The products are still loading",
+        "vertical=*": "The catalog is still loading"
+      }
+    }
+  ],
+  "pos_menu_still_loading_full": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The menu is still loading.",
+        "vertical=services": "Your services are still loading.",
+        "vertical=retail": "The products are still loading.",
+        "vertical=*": "The catalog is still loading."
+      }
+    }
+  ],
   "pos_mod_add_note": "Add a note for the kitchen",
   "pos_mod_addons": "Add-ons",
   "pos_mod_choices_for": "Choices for {item}",
@@ -8623,7 +9399,23 @@
   "pos_notice_checking": "Checking the last order",
   "pos_notice_choose_again": "{item}: an option changed, choose again.",
   "pos_notice_price": "{item}: price changed {from} → {to}.",
-  "pos_notice_removed_gone": "{item} came off: it's no longer on the menu.",
+  "pos_notice_removed_gone": [
+    {
+      "declarations": [
+        "input vertical",
+        "input item"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{item} came off: it's no longer on the menu.",
+        "vertical=services": "{item} came off: it's no longer offered.",
+        "vertical=retail": "{item} came off: it's no longer in the catalog.",
+        "vertical=*": "{item} came off: it's no longer in the catalog."
+      }
+    }
+  ],
   "pos_notice_removed_sold_out": "{item} came off: it's sold out.",
   "pos_now_due": "{amount} now due.",
   "pos_offline_build": "Offline. You can build the order. Sending and payments wait for the connection.",
@@ -8696,7 +9488,22 @@
   "pos_points_title": "Redeem points",
   "pos_points_to_redeem": "Points to redeem",
   "pos_points_use": "Use {points}",
-  "pos_price_changed_notice": "A price changed on the menu. The order shows the new price.",
+  "pos_price_changed_notice": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A price changed on the menu. The order shows the new price.",
+        "vertical=services": "A service price changed. The bill shows the new price.",
+        "vertical=retail": "A price changed in the catalog. The sale shows the new price.",
+        "vertical=*": "A price changed in the catalog. The order shows the new price."
+      }
+    }
+  ],
   "pos_print_bill": "Print bill",
   "pos_print_kot_on_charge": "Print KOT when a takeaway is charged",
   "pos_priority_high": "High",
@@ -8738,7 +9545,22 @@
   "pos_round_open_failed": "Couldn't open that order to add items",
   "pos_saved_unpaid": "Order {number} saved unpaid",
   "pos_saved_unpaid_body": "{amount} due. F8 takes payment.",
-  "pos_search_label": "Search the menu",
+  "pos_search_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search the menu",
+        "vertical=services": "Search services",
+        "vertical=retail": "Search products",
+        "vertical=*": "Search the catalog"
+      }
+    }
+  ],
   "pos_search_placeholder": "Search or scan",
   "pos_search_placeholder_long": "Search items or scan a barcode",
   "pos_sell_anyway": "Sell anyway",
@@ -8761,7 +9583,22 @@
   "pos_shortcut_esc": "Close the top panel (never leaves the till)",
   "pos_shortcut_f1": "These shortcuts (also ?)",
   "pos_shortcut_f10": "Send to kitchen (dine-in) or Charge (takeaway)",
-  "pos_shortcut_f2": "Search the menu; Enter adds the first match",
+  "pos_shortcut_f2": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search the menu; Enter adds the first match",
+        "vertical=services": "Search services; Enter adds the first match",
+        "vertical=retail": "Search products; Enter adds the first match",
+        "vertical=*": "Search the catalog; Enter adds the first match"
+      }
+    }
+  ],
   "pos_shortcut_f3": "Next section (Shift+F3: previous)",
   "pos_shortcut_f8": "Take payment for the last unpaid order",
   "pos_shortcut_lines": "On the order: move between lines",

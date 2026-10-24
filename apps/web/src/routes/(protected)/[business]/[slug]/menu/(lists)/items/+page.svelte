@@ -41,6 +41,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Items (PRD 08 §5.2) on the shared data table in server mode: search,
@@ -51,6 +52,7 @@
    * switches the category filter off.
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
@@ -339,7 +341,12 @@
 {/snippet}
 
 <svelte:head
-  ><title>{m.catalog_head({ page: m.catalog_tab_items(), business: catalog.businessName })}</title
+  ><title
+    >{m.catalog_head({
+      vertical,
+      page: m.catalog_tab_items(),
+      business: catalog.businessName,
+    })}</title
   ></svelte:head
 >
 
@@ -360,11 +367,11 @@
     body={m.catalog_items_forbidden_body()}
   />
 {:else if section.status === 'feature-disabled' || section.status === 'plan-required'}
-  <StateNotice icon="lock" title={m.catalog_menu_off()} body={section.error.message} />
+  <StateNotice icon="lock" title={m.catalog_menu_off({ vertical })} body={section.error.message} />
 {:else}
   <DataTable
     {model}
-    label={m.catalog_menu_items()}
+    label={m.catalog_menu_items({ vertical })}
     {status}
     errorMessage={section.status === 'error' ? section.error.message : undefined}
     onRetry={() => items.refetch()}
@@ -423,8 +430,8 @@
         {:else}
           <StateNotice
             icon="menu"
-            title={m.catalog_no_menu_title()}
-            body={m.catalog_no_menu_body()}
+            title={m.catalog_no_menu_title({ vertical })}
+            body={m.catalog_no_menu_body({ vertical })}
           />
         {/if}
       {:else if access.editItems}
@@ -439,7 +446,7 @@
         <StateNotice
           icon="menu"
           title={m.catalog_no_items_title()}
-          body={m.catalog_no_items_body()}
+          body={m.catalog_no_items_body({ vertical })}
         />
       {/if}
     {/snippet}

@@ -187,6 +187,7 @@
     printProvisionalBill,
     type TillContext,
   } from './offline-till';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The till (PRD 03; docs/frontend/design/pos.md). Till mode: its own rail,
@@ -234,6 +235,7 @@
     onSent,
     leavesAfterSend = false,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
   const stock = usePosStock(
@@ -507,7 +509,7 @@
    * failed on the manager cap has no total, so this asks again.
    */
   async function remoteSubtotal(): Promise<number> {
-    if (!menu) throw new UserInputError(m.pos_menu_still_loading());
+    if (!menu) throw new UserInputError(m.pos_menu_still_loading({ vertical }));
     const { discount: _discount, ...body } = quoteBody(register.cart, menu, null);
     const priced = await quoteOrder(client, businessId, body);
     return toApiAmount(priced.pricing.subtotalMinor, currency);
@@ -685,7 +687,7 @@
     patch: CartContextPatch,
     ctx: { minOrderMinor?: bigint | null } = {},
   ): Promise<string | null> {
-    if (!menu) return m.pos_menu_still_loading_full();
+    if (!menu) return m.pos_menu_still_loading_full({ vertical });
     let body;
     try {
       body = quoteBody(setContext(register.cart, patch), menu, approvalToken);
@@ -735,7 +737,7 @@
       return true;
     }
     if (isPriceChange(e)) {
-      priceNotice = m.pos_price_changed_notice();
+      priceNotice = m.pos_price_changed_notice({ vertical });
       void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
       return true;
     }
@@ -744,7 +746,9 @@
         ? menu.items.flatMap((i) => i.groups).find((g) => g.id === e.groupId)
         : null;
     if (e.lineIndex !== null) {
-      register.replace(flagLine(register.cart, e.lineIndex, lineErrorMessage(e, group?.name)));
+      register.replace(
+        flagLine(register.cart, e.lineIndex, lineErrorMessage(e, group?.name, vertical)),
+      );
     }
     if (['item_not_found', 'item_unavailable', 'option_unavailable'].includes(e.reason)) {
       void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
@@ -2192,12 +2196,12 @@
       })}
     </p>
   {:else if noticeKind === 'menu'}
-    <Alert tone="info" title={m.pos_menu_changed()} role="status">
+    <Alert tone="info" title={m.pos_menu_changed({ vertical })} role="status">
       <ul class="flex flex-col gap-0.5">
         {#each register.notices as n, i (i)}
           <li>
             {#if n.kind === 'removed'}{n.reason === 'gone'
-                ? m.pos_notice_removed_gone({ item: n.name })
+                ? m.pos_notice_removed_gone({ vertical, item: n.name })
                 : m.pos_notice_removed_sold_out({ item: n.name })}
             {:else if n.kind === 'choose-again'}{m.pos_notice_choose_again({ item: n.name })}
             {:else}{m.pos_notice_price({
@@ -2472,7 +2476,7 @@
           query = '';
         }
       }}
-      aria-label={m.pos_search_label()}
+      aria-label={m.pos_search_label({ vertical })}
       aria-keyshortcuts="F2"
       placeholder={desk.current || !wide.current
         ? m.pos_search_placeholder_long()
@@ -2640,7 +2644,7 @@
             <EmptyState
               align="start"
               icon="wifi-off"
-              title={m.pos_menu_not_saved_title()}
+              title={m.pos_menu_not_saved_title({ vertical })}
               description={m.pos_menu_not_saved_body()}
             >
               {#snippet actions()}
@@ -2655,7 +2659,7 @@
           </div>
         {:else if menuQuery.isError && !menu}
           <ErrorState
-            title={m.pos_menu_load_failed()}
+            title={m.pos_menu_load_failed({ vertical })}
             message={toPresentedError(menuQuery.error).message}
             onRetry={() => menuQuery.refetch()}
             retrying={menuQuery.isFetching}
@@ -2663,7 +2667,7 @@
           />
         {:else if !menu}
           <div class="flex flex-col gap-4" aria-busy="true">
-            <span class="sr-only">{m.pos_menu_loading_sr()}</span>
+            <span class="sr-only">{m.pos_menu_loading_sr({ vertical })}</span>
             <div class="flex gap-2">
               {#each [24, 20, 22, 18, 26] as w, i (i)}<Skeleton
                   class={cn('shrink-0', xl.current ? 'h-20 w-24 rounded-2xl' : 'h-12 rounded-full')}
@@ -2685,8 +2689,10 @@
           <EmptyState
             align="start"
             icon="menu"
-            title={m.pos_menu_empty_title()}
-            description={access.editLayout ? m.pos_menu_empty_editor() : m.pos_menu_empty_staff()}
+            title={m.pos_menu_empty_title({ vertical })}
+            description={access.editLayout
+              ? m.pos_menu_empty_editor({ vertical })
+              : m.pos_menu_empty_staff({ vertical })}
           >
             {#snippet actions()}
               {#if access.editLayout}<Button href="{page.tenant}/menu/items/new"

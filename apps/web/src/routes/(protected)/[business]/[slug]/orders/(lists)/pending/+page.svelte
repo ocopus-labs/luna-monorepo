@@ -34,6 +34,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Open orders (orders-kds-brief §5; ORD-FR-07, -08, -14). Everything on the
@@ -49,6 +50,7 @@
   const now = useNow(30_000);
   const refresh = () => refreshLive(queryClient, o.businessId);
 
+  const vertical = $derived(businessVertical());
   const active = createQuery(() => activeQuery(w));
   const all = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
 
@@ -167,7 +169,7 @@
     features: {
       // A getter: the table reads it when it renders, in the UI language.
       get globalFilter() {
-        return { placeholder: m.orders_search_placeholder() };
+        return { placeholder: m.orders_search_placeholder({ vertical }) };
       },
       sorting: true,
     },
@@ -340,7 +342,7 @@
         <StateNotice
           icon="orders"
           title={m.orders_open_empty_title()}
-          body={m.orders_open_empty_body()}
+          body={m.orders_open_empty_body({ vertical })}
           href="{o.tenant}/pos"
           action={m.orders_open_pos()}
         />

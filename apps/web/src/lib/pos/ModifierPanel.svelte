@@ -29,6 +29,7 @@
   import { onMount, tick } from 'svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { money } from './money';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The modifier panel (pos-redesign-brief §7): it takes the menu's place so
@@ -60,6 +61,7 @@
     onBack,
     optionOut = () => false,
   }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   // svelte-ignore state_referenced_locally
   let choices = $state<LineChoices>(initial ?? defaultChoices(item));
@@ -202,7 +204,12 @@
   aria-label={m.pos_mod_choices_for({ item: item.name })}
 >
   <header class="flex shrink-0 items-center gap-3 px-3 py-3 sm:px-4">
-    <IconButton label={m.pos_back_to_menu()} icon="arrow-left" onclick={onBack} class="shrink-0" />
+    <IconButton
+      label={m.pos_back_to_menu({ vertical })}
+      icon="arrow-left"
+      onclick={onBack}
+      class="shrink-0"
+    />
     <div class="mx-auto flex w-full max-w-[40rem] min-w-0 items-center gap-3">
       <Img
         image={cloudImage(item.image, 'thumb')}

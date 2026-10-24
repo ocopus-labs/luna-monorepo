@@ -5,16 +5,20 @@
   import type { LayoutProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   // The Orders gate: a caller who can't read orders gets one state in place.
   let { data, children }: LayoutProps = $props();
   const access = $derived(data.orders);
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
   const label = $derived(
-    navItemLabel({
-      id: 'orders',
-      label: business ? getFeatureLabel('orders', business.type) : 'Orders',
-    }),
+    navItemLabel(
+      {
+        id: 'orders',
+        label: business ? getFeatureLabel('orders', business.type) : 'Orders',
+      },
+      businessVertical(),
+    ),
   );
 </script>
 

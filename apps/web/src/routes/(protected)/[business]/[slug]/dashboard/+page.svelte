@@ -70,6 +70,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * The business home (analytics-brief §6.1, an01–an07; PRD 14 ANL-FR-15,
@@ -85,6 +86,7 @@
    * `overview` falls back to a 60 s poll when the socket is down.
    */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const ctx = $derived(data.outcome === 'ok' ? data.context : null);
   const business = $derived(ctx?.business ?? null);
   const access = $derived(data.home);
@@ -607,7 +609,7 @@
             >
           {/if}
           {#if access.links.menu}
-            <Button variant="ghost" href="{base}/menu/items">{m.dash_open_menu()}</Button>
+            <Button variant="ghost" href="{base}/menu/items">{m.dash_open_menu({ vertical })}</Button>
           {/if}
         </div>
         <div class="flex h-40 items-end gap-2 border-b pb-px" aria-hidden="true">

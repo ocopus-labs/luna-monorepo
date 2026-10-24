@@ -25,9 +25,11 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /** Edit one item (PRD 08 §5.3). Readers see the same page with every field read-only. */
   let { data }: PageProps = $props();
+  const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const businessId = $derived(catalog.businessId);
   const itemId = $derived(page.params.itemId ?? '');
@@ -75,6 +77,7 @@
 <svelte:head
   ><title
     >{m.catalog_head({
+      vertical,
       page: item.data?.name ?? m.catalog_item(),
       business: catalog.businessName,
     })}</title

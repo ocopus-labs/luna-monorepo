@@ -3,6 +3,7 @@
   import { Button, EmptyState, IconButton } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Held sales (QA P2-2): sales parked on this till with Hold, newest first.
@@ -22,6 +23,7 @@
   }
 
   let { sales, menu, now, busy, onRecall, onDiscard, onClose }: Props = $props();
+  const vertical = $derived(businessVertical());
 
   function age(at: number): string {
     const n = Math.max(0, Math.floor((now - at) / 60_000));
@@ -53,7 +55,7 @@
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">{m.pos_held_title()}</h2>
       <p class="text-[0.8125rem] text-muted-foreground">{m.pos_held_subtitle()}</p>
     </div>
-    <IconButton label={m.pos_back_to_menu()} icon="close" onclick={onClose} />
+    <IconButton label={m.pos_back_to_menu({ vertical })} icon="close" onclick={onClose} />
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto">

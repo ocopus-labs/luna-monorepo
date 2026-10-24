@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./nouns": {
+      "types": "./src/nouns.ts",
+      "default": "./src/nouns.ts"
+    },
     "./messages": {
       "types": "./src/paraglide/messages.d.ts",
       "default": "./src/paraglide/messages.js"

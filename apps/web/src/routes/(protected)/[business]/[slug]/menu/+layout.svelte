@@ -1,6 +1,8 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
   import { featureLabel } from '$lib/settings/feature-labels';
+  import { noun } from '@ocopus/i18n/nouns';
+  import { businessVertical } from '$lib/i18n/vertical';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { LayoutProps } from './$types';
@@ -10,7 +12,11 @@
   let { data, children }: LayoutProps = $props();
   const access = $derived(data.catalog);
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
-  const label = $derived(business ? featureLabel('menu', business.type) : m.catalog_menu());
+  const vertical = $derived(businessVertical());
+  // The feature's own name, as Settings lists it ("Turn on Catalog").
+  const label = $derived(
+    business ? featureLabel('menu', business.type) : noun('catalog', vertical),
+  );
 </script>
 
 <svelte:head>
@@ -24,7 +30,7 @@
       icon="lock"
       title={m.catalog_gate_off_title({ label })}
       body={access.canEnableFeature
-        ? m.catalog_gate_off_can({ label })
+        ? m.catalog_gate_off_can({ label, vertical })
         : m.catalog_gate_off_owner({ label })}
       href={access.canEnableFeature ? `/${business.type}/${business.slug}/settings` : null}
       action={m.catalog_open_settings()}
@@ -41,7 +47,7 @@
     <StateNotice
       icon="forbidden"
       title={m.catalog_gate_role_title({ label })}
-      body={m.catalog_gate_role_body({ business: business.name })}
+      body={m.catalog_gate_role_body({ business: business.name, vertical })}
     />
   {/if}
 {:else}

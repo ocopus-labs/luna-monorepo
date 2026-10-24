@@ -23,6 +23,7 @@
   import { DraftForm } from './form.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
+  import { businessVertical } from '$lib/i18n/vertical';
 
   /**
    * Create or edit a category in a side sheet (CAT-FR-30): the list stays in
@@ -44,6 +45,7 @@
   }
 
   let { catalog, open = $bindable(), category, onSaved }: Props = $props();
+  const vertical = $derived(businessVertical());
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
@@ -134,7 +136,7 @@
           : m.catalog_cat_new()}</Sheet.Title
       >
       <Sheet.Description>
-        {m.catalog_cat_sheet_desc()}
+        {m.catalog_cat_sheet_desc({ vertical })}
       </Sheet.Description>
     </Sheet.Header>
     {#if form}
@@ -190,7 +192,7 @@
             <Field.Root orientation="horizontal" class="py-3">
               <Switch bind:checked={form.draft.isActive} />
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>{m.catalog_cat_show()}</Field.Label>
+                <Field.Label>{m.catalog_cat_show({ vertical })}</Field.Label>
                 <Field.Description>{m.catalog_cat_show_hint()}</Field.Description>
               </div>
             </Field.Root>

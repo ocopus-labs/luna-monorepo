@@ -40,6 +40,28 @@ Luna's UI words in English, Hindi and Marathi ([Paraglide JS 2](https://paraglid
 - Money, counts and quantities never go through a message's own formatting: format them with client-core (`formatMoney`, `formatCount`), which is `en-IN` (Western digits, lakh grouping) in every language, then pass the string in. Bills and GST invoices stay English (decision D1).
 - Platform admin (`/admin`) stays English (decision D3); the raw-strings guard exempts it.
 
+## Nouns per vertical (I18N-1)
+
+A restaurant's "Menu" is a salon's "Services" and a shop's "Products". The vertical is `@ocopus/domain`'s `verticalOf(business.type)` (`BUSINESS_TYPE_VERTICALS`: restaurant, cafe, bar, food truck → `restaurant`; salon, spa, clinic → `services`; retail → `retail`; gym, other and unknown types → `default`). In the web app, `businessVertical()` (`apps/web/src/lib/i18n/vertical.ts`) reads it from the tenant layout's context (`restaurant` outside a business).
+
+- **A noun on its own** (a heading, a nav label, a tab): `noun(kind, vertical)` from `@ocopus/i18n/nouns`. Kinds: `catalog`, `catalogItem`, `catalogItems`, `order`, `orders`, `station`, `ticket`, `table`, `customer` (messages `noun_*`).
+- **A sentence that names one** gets its own variants on a `vertical` input, never an interpolated noun (Hindi and Marathi verbs agree with the noun's gender and number):
+
+  ```json
+  "catalog_ro_view": [{
+    "declarations": ["input vertical"],
+    "selectors": ["vertical"],
+    "match": {
+      "vertical=restaurant": "You can view the menu. A manager or owner can change it.",
+      "vertical=services": "You can view the services. …",
+      "vertical=retail": "You can view the catalog. …",
+      "vertical=*": "You can view the catalog. …"
+    }
+  }]
+  ```
+
+  Call it `m.catalog_ro_view({ vertical })`. The `restaurant` variant keeps today's words: `test/restaurant-wording.test.ts` compares every such key with the pre-I18N-1 text frozen in `test/fixtures/restaurant-wording.json` (add a converted key there). hi/mr need the same four variants.
+
 ## Adding a string
 
 1. Add the key to `messages/en.json`. Name it `<area>_<screen or thing>_<what>`, snake_case: `auth_login_title`, `shell_user_sign_out`, `common_cancel`. The area must be in `areas.json`. Reuse `common_*` for words like Cancel, Retry, Close.
@@ -72,6 +94,8 @@ English is the base locale: a key missing from `hi.json`/`mr.json` compiles to t
 2. **Review.** A native speaker who works in a restaurant (proposal D4: one per language from the pilot businesses) reads the JSON _and_ the screens: run the app, pick हिन्दी or मराठी on the sign-in screen, or Account › Language. Legal and consent text goes to a professional translator.
 3. **In context.** Hindi and Marathi run 10–35 % wider than English: check buttons, chips and nav labels at 360 px and 1280 × 800 (tablet). Typography for Devanagari (line height, no letter-spacing or capitals) is in `@ocopus/ui/styles.css` under `:lang(hi), :lang(mr)`.
 4. Corrections are plain edits to the JSON files; no code change needed.
+
+**I18N-1 (nouns per vertical): the services, retail and default variants in hi/mr are first drafts and need native-speaker review like the rest.**
 
 **Status at PR 5: every hi and mr string (shell, auth, staff operations, API errors, guest pages, back office, server messages) is a first draft by the build agent and needs native-speaker review.** Legal and consent text (privacy notices, consent, deletion, DSR forms, unsubscribe) needs a professional translator.
 

@@ -2,6 +2,7 @@ export * from './roles';
 export * from './business-types';
 export * from './feature-registry';
 export * from './resource-labels';
+export * from './verticals';
 export * from './orders';
 export * from './order-flow';
 export * from './table-flow';
