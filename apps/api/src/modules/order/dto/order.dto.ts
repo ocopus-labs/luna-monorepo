@@ -36,6 +36,12 @@ import {
   SETTABLE_ORDER_STATUSES,
   TABLE_SEAT_CHOICES,
   type TableSeatChoice,
+  CARD_APPROVAL_CODE_PATTERN,
+  CARD_LAST4_PATTERN,
+  INSTANT_SALE_MAX_TENDERS,
+  ORDER_PAYMENT_METHODS,
+  UPI_REFERENCE_PATTERN,
+  type OrderPaymentMethod,
 } from '@ocopus/domain';
 import { DeliveryLocationDto } from 'src/lib/orders/delivery-location.dto';
 import { DeliveryFeeOverrideDto } from 'src/lib/orders/delivery-fee-override.dto';
@@ -294,6 +300,77 @@ export class QuoteOrderDto {
   channel?: AggregatorChannel;
 }
 
+/**
+ * ORD-3: one payment of an instant sale (`settle.payments[]`). The amount is
+ * checked against the server's total, never trusted as the bill.
+ */
+export class InstantSaleTenderDto {
+  @IsIn(ORDER_PAYMENT_METHODS)
+  method: OrderPaymentMethod;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(999999.99)
+  amount: number;
+
+  /** Cash handed over; the change is `cashReceived - amount - tipAmount`. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999999.99)
+  cashReceived?: number;
+
+  /** QA P0-5: beside the bill, never in `amount`. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999999.99)
+  tipAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  transactionReference?: string;
+
+  /** OFF-06, offline sync only: a card's last 4 digits (never more card data). */
+  @IsOptional()
+  @IsString()
+  @Matches(CARD_LAST4_PATTERN)
+  cardLast4?: string;
+
+  /** OFF-06, offline sync only: the approval code on the terminal slip. */
+  @IsOptional()
+  @IsString()
+  @Matches(CARD_APPROVAL_CODE_PATTERN)
+  approvalCode?: string;
+
+  /** OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4. */
+  @IsOptional()
+  @IsString()
+  @Matches(UPI_REFERENCE_PATTERN)
+  upiReference?: string;
+}
+
+/**
+ * ORD-3: settle the order as it is created (an instant sale; `counter`
+ * orders only). The payments must add up to the server's total exactly.
+ */
+export class InstantSaleSettleDto {
+  @IsArray()
+  @ArrayMaxSize(INSTANT_SALE_MAX_TENDERS)
+  @ValidateNested({ each: true })
+  @Type(() => InstantSaleTenderDto)
+  payments: InstantSaleTenderDto[];
+
+  /**
+   * QA P0-3: MANAGER+ only. With no drawer open, the cash goes in as late
+   * cash in the most recent session instead of a 409 `CASH_DRAWER_CLOSED`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  lateCash?: boolean;
+}
+
 export class CreateOrderDto {
   @IsIn(ORDER_TYPES)
   orderType: OrderType;
@@ -412,6 +489,19 @@ export class CreateOrderDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+
+  /**
+   * ORD-3: an instant sale. The order is created, its payments recorded (cash
+   * into the open drawer), invoiced and completed in one transaction. Only
+   * for `direct`-flow types (`counter`); the payments must cover the server's
+   * total exactly (409 `INSTANT_SALE_TOTAL_MISMATCH` with the right figure).
+   * A retry with the same `idempotencyKey` returns the same order, never a
+   * second payment.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => InstantSaleSettleDto)
+  settle?: InstantSaleSettleDto;
 
   /**
    * Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
