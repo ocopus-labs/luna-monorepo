@@ -22,3 +22,11 @@ export {
   FranchiseCompareResponseDto,
   FranchiseAuditTrailResponseDto,
 } from './franchise-response.dto';
+export {
+  CreateBrandCatalogDto,
+  UpdateBrandPolicyDto,
+  BrandCatalogInfoDto,
+  BrandCatalogResponseDto,
+  BrandCatalogCreatedResponseDto,
+  BrandPolicyResponseDto,
+} from './brand-catalog.dto';

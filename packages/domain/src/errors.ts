@@ -1456,7 +1456,19 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: "catalog",
     description:
-      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids).",
+      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids). CAT-8: also a brand write whose new ids, or new barcodes/SKUs (`details.codes`), a member outlet's own items already use.",
+  },
+  CATALOG_OVERRIDE_LOCKED: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "CAT-8: an outlet override of a brand item or option sets a field the brand locks (`price` under a `locked` price policy or with `price` in `locked_fields`, `hidden`, `sortOrder`). Nothing was written. `details.field`. Clearing the field (null / hidden false) is always allowed; availability is always the outlet's.",
+  },
+  CATALOG_PRICE_OUT_OF_BAND: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "CAT-8: an outlet override price is outside the brand's price band (± `price_band_pct` % of the brand price, edges allowed). Nothing was written. `details` = `{ brandPrice, bandPct, min, max }` (decimal strings).",
   },
   CATALOG_REPAIR_REQUIRED: {
     httpStatus: 409,

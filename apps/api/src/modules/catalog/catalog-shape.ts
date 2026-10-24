@@ -287,6 +287,12 @@ export const emptyRowSet = (head: CatalogHeadInfo): RowSet => ({
 export interface ExplodeContext {
   businessId: string;
   catalogId: string;
+  /**
+   * `catalog_codes.scope_key` of the rows (default `b:<businessId>`). CAT-8:
+   * a brand catalog's is `f:<franchiseId>` (the stored value is derived from
+   * the catalog's owner in SQL anyway).
+   */
+  scopeKey?: string;
   head: CatalogHeadInfo;
   /** `archived_at` of the placeholders created for dangling references. */
   now: string;
@@ -1205,7 +1211,7 @@ export function explodeMenu(
   }
 
   // ── G4: codes (barcode / SKU), unique among live items ──
-  const scopeKey = `b:${businessId}`;
+  const scopeKey = ctx.scopeKey ?? `b:${businessId}`;
   for (const kind of ['barcode', 'sku'] as const) {
     const owner = new Map<string, string>();
     for (const item of rows.items) {

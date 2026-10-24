@@ -4,8 +4,11 @@ import {
   CatalogScope,
   catalogScopeCte,
   catalogWriteScopeCte,
+  brandOwner,
+  isBrandWriteScoped,
   isCatalogScoped,
   isCatalogWriteScoped,
+  ownerScopeKey,
   withCatalogScope,
   withCatalogWriteScope,
 } from './catalog-scope';
@@ -148,5 +151,34 @@ describe('CatalogScope write scope (CAT-3)', () => {
       Prisma.sql`SELECT 1 FROM catalog_items i JOIN catalog_scope s ON s.id = i.catalog_id`,
     );
     expect(isCatalogWriteScoped(read)).toBe(false);
+  });
+});
+
+describe('CatalogScope: brand write scope (CAT-8a)', () => {
+  it('a franchise owner writes only its brand catalog (franchise_id, never business_id)', () => {
+    const cte = catalogWriteScopeCte(brandOwner('fr-1'));
+    expect(norm(cte.sql)).toBe(
+      'catalog_write_scope AS ( SELECT c.id FROM catalogs c WHERE c.franchise_id = ? )',
+    );
+    expect(cte.values).toEqual(['fr-1']);
+    expect(() => brandOwner(' ')).toThrow(/franchiseId is required/);
+    // A look-alike object (an untyped request value) is never a brand owner:
+    // it fails the business-id check.
+    expect(() =>
+      catalogWriteScopeCte({ franchiseId: 'fr-1' } as never),
+    ).toThrow(/businessId is required/);
+    expect(ownerScopeKey(brandOwner('fr-1'))).toBe('f:fr-1');
+    expect(ownerScopeKey('biz-1')).toBe('b:biz-1');
+  });
+
+  it('brand-scoped and business-scoped statements never pass for each other', () => {
+    const body = Prisma.sql`DELETE FROM catalog_items t USING catalog_write_scope s WHERE s.id = t.catalog_id`;
+    const brand = withCatalogWriteScope(brandOwner('fr-1'), body);
+    const local = withCatalogWriteScope('biz-1', body);
+    expect(isBrandWriteScoped(brand, 'fr-1')).toBe(true);
+    expect(isBrandWriteScoped(brand, 'fr-2')).toBe(false);
+    expect(isCatalogWriteScoped(brand)).toBe(false);
+    expect(isBrandWriteScoped(local)).toBe(false);
+    expect(isCatalogWriteScoped(local, 'biz-1')).toBe(true);
   });
 });

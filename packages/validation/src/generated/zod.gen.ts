@@ -1504,6 +1504,40 @@ export const zBranchSessionDto = z.object({
     title: z.string().min(1).optional()
 });
 
+export const zBrandCatalogInfoDto = z.object({
+    currency: z.string(),
+    franchiseId: z.string(),
+    id: z.string(),
+    lockedFields: z.array(z.enum([
+        'name',
+        'description',
+        'image',
+        'taxCategory',
+        'modifiers',
+        'sku',
+        'barcode',
+        'price',
+        'hidden',
+        'sortOrder'
+    ])),
+    priceBandPct: z.string().nullable(),
+    pricePolicy: z.enum([
+        'free',
+        'band',
+        'locked'
+    ])
+});
+
+export const zBrandCatalogCreatedResponseDto = z.object({
+    catalog: zBrandCatalogInfoDto,
+    message: z.string()
+});
+
+export const zBrandPolicyResponseDto = z.object({
+    catalog: zBrandCatalogInfoDto,
+    outletsUpdated: z.number()
+});
+
 export const zBreakdownOtherDto = z.object({
     quantity: z.number().nullable(),
     rows: z.number(),
@@ -1533,11 +1567,11 @@ export const zBreakdownTotalDto = z.object({
 export const zAnalyticsBreakdownResponseDto = z.object({
     asOf: z.string(),
     by: z.enum([
-        'method',
         'category',
-        'source',
+        'item',
         'staff',
-        'item'
+        'source',
+        'method'
     ]),
     currency: z.string(),
     excluded: zAnalyticsExcludedDto.nullable(),
@@ -1575,10 +1609,10 @@ export const zBulkPriceUpdateItemDto = z.object({
 export const zBulkSetItemStatusDto = z.object({
     itemIds: z.array(z.string()).min(1).max(200),
     status: z.enum([
+        'pending',
         'preparing',
         'ready',
-        'served',
-        'pending'
+        'served'
     ])
 });
 
@@ -1936,6 +1970,11 @@ export const zCatalogMessageResponseDto = z.object({
     message: z.string()
 });
 
+export const zCatalogOverrideResponseDto = z.object({
+    message: z.string(),
+    revision: z.number().nullish()
+});
+
 export const zCatalogPosTab = z.object({
     id: z.string(),
     referenceId: z.string(),
@@ -1969,9 +2008,9 @@ export const zCatalogRecipeSummaryRowDto = z.object({
     needsReview: z.boolean(),
     portions: z.number().nullable(),
     stockState: z.enum([
-        'out',
         'ok',
-        'low'
+        'low',
+        'out'
     ]),
     stopWhenOut: z.boolean()
 });
@@ -1985,9 +2024,9 @@ export const zCatalogStockStateDto = z.object({
     optionId: z.string(),
     portions: z.number().nullable(),
     state: z.enum([
-        'out',
         'ok',
-        'low'
+        'low',
+        'out'
     ])
 });
 
@@ -2408,6 +2447,10 @@ export const zCreateBookingResponseDto = z.object({
     token: z.string()
 });
 
+export const zCreateBrandCatalogDto = z.object({
+    currency: z.string().length(3).regex(/^[A-Za-z]{3}$/)
+});
+
 export const zCreateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string(),
@@ -2553,9 +2596,9 @@ export const zCreateFloorFixtureDto = z.object({
         'border',
         'success',
         'warning',
+        'destructive',
         'foreground',
         'primary',
-        'destructive',
         'chart-1',
         'chart-2',
         'chart-3',
@@ -2609,9 +2652,9 @@ export const zCreateLeaveRequestDto = z.object({
 export const zCreateLoggedPrivacyRequestDto = z.object({
     businessId: z.string().optional(),
     channel: z.enum([
+        'phone',
         'email',
         'admin',
-        'phone',
         'self_service',
         'web_form',
         'in_person'
@@ -3601,7 +3644,7 @@ export const zDrawerLastCloseDto = z.object({
 
 export const zDrawerMovementDto = z.object({
     amount: z.number(),
-    direction: z.enum(['out', 'in']),
+    direction: z.enum(['in', 'out']),
     id: z.string(),
     kind: z.enum([
         'refund',
@@ -3931,9 +3974,9 @@ export const zExpenseRowDto = z.object({
     recurringSourceId: z.string().nullable(),
     rejectionReason: z.string().nullable(),
     status: z.enum([
-        'approved',
         'pending',
         'paid',
+        'approved',
         'rejected'
     ]),
     tags: z.array(z.string()),
@@ -4037,9 +4080,9 @@ export const zFloorFixtureResponseDto = z.object({
         'border',
         'success',
         'warning',
+        'destructive',
         'foreground',
         'primary',
-        'destructive',
         'chart-1',
         'chart-2',
         'chart-3',
@@ -4120,9 +4163,9 @@ export const zFloorLayoutFixtureDto = z.object({
         'border',
         'success',
         'warning',
+        'destructive',
         'foreground',
         'primary',
-        'destructive',
         'chart-1',
         'chart-2',
         'chart-3',
@@ -4331,8 +4374,8 @@ export const zGatewayAttemptCheckResponseDto = z.object({
     refundRequired: z.boolean().optional(),
     state: z.enum([
         'none',
-        'pending',
         'failed',
+        'pending',
         'settled'
     ])
 });
@@ -5744,6 +5787,11 @@ export const zMenuResponseDto = z.object({
     totalModifierGroups: z.number()
 });
 
+export const zBrandCatalogResponseDto = z.object({
+    catalog: zBrandCatalogInfoDto,
+    menu: zMenuResponseDto
+});
+
 export const zMenuPublishResponseDto = z.object({
     menu: zMenuResponseDto,
     message: z.string()
@@ -6341,8 +6389,8 @@ export const zItemCostingDto = z.object({
     price: z.string(),
     source: z.enum([
         'recipe',
-        'components',
-        'none'
+        'none',
+        'components'
     ]),
     targetPct: z.number()
 });
@@ -6357,8 +6405,8 @@ export const zItemCostingResponseDto = z.object({
     price: z.string(),
     source: z.enum([
         'recipe',
-        'components',
-        'none'
+        'none',
+        'components'
     ]),
     targetPct: z.number()
 });
@@ -6467,8 +6515,8 @@ export const zCreateOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -6765,8 +6813,8 @@ export const zOrderDetailDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -6797,11 +6845,11 @@ export const zOrderDetailDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
+        'cancelled',
+        'completed',
         'preparing',
         'ready',
         'serving',
-        'completed',
-        'cancelled',
         'refunded',
         'pending_approval'
     ]),
@@ -6847,8 +6895,8 @@ export const zOrderDto = z.object({
     ]),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -6873,11 +6921,11 @@ export const zOrderDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
+        'cancelled',
+        'completed',
         'preparing',
         'ready',
         'serving',
-        'completed',
-        'cancelled',
         'refunded',
         'pending_approval'
     ]),
@@ -7208,10 +7256,10 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
-        'completed',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'completed',
         'partially_refunded',
         'refunded'
     ]),
@@ -7283,10 +7331,10 @@ export const zPaymentListRowDto = z.object({
     refundedAmount: z.number(),
     selfReport: z.boolean(),
     status: z.enum([
-        'completed',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'completed',
         'partially_refunded',
         'refunded'
     ]),
@@ -7324,9 +7372,9 @@ export const zPaymentRefundRowDto = z.object({
     refundedBy: z.string(),
     refundedByName: z.string().nullable(),
     status: z.enum([
-        'completed',
+        'failed',
         'pending',
-        'failed'
+        'completed'
     ])
 });
 
@@ -7852,10 +7900,10 @@ export const zPurchaseReceiptLineDto = z.object({
     value: z.string().nullable(),
     variancePct: z.string(),
     verdict: z.enum([
+        'over',
         'within',
         'short_open',
-        'short_closed',
-        'over'
+        'short_closed'
     ])
 });
 
@@ -7886,8 +7934,8 @@ export const zPurchaseOrderDto = z.object({
     sentAt: z.string().nullable(),
     source: z.enum(['manual', 'auto_reorder']),
     status: z.enum([
-        'sent',
         'cancelled',
+        'sent',
         'received',
         'partially_received',
         'draft'
@@ -8098,8 +8146,8 @@ export const zQuoteOrderDto = z.object({
     orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -8517,7 +8565,7 @@ export const zRemoteApprovalCreatedDto = z.object({
 export const zRemoteApprovalDecidedDto = z.object({
     decidedAt: z.iso.datetime().nullable(),
     id: z.string(),
-    status: z.enum(['approved', 'denied'])
+    status: z.enum(['denied', 'approved'])
 });
 
 export const zRemoteApprovalPendingDiscountDto = z.object({
@@ -8558,8 +8606,8 @@ export const zRemoteApprovalPendingListDto = z.object({
 export const zRemoteApprovalReauthDto = z.object({
     method: z.enum([
         'session',
-        'password',
-        'device'
+        'device',
+        'password'
     ]),
     password: z.string().max(256).optional()
 });
@@ -8575,11 +8623,11 @@ export const zRemoteApprovalRequestStatusDto = z.object({
     expiresAt: z.iso.datetime(),
     id: z.string(),
     status: z.enum([
-        'approved',
-        'expired',
         'pending',
         'cancelled',
-        'denied'
+        'expired',
+        'denied',
+        'approved'
     ])
 });
 
@@ -8637,9 +8685,9 @@ export const zReportColumnDto = z.object({
 export const zReportDimensionDto = z.object({
     description: z.string(),
     family: z.enum([
-        'time',
         'order',
-        'item'
+        'item',
+        'time'
     ]),
     key: z.string(),
     label: z.string()
@@ -9050,9 +9098,9 @@ export const zRiderStatusDto = z.object({
     reason: z.enum([
         'other',
         'refused',
-        'closed',
         'unreachable',
-        'wrong_address'
+        'wrong_address',
+        'closed'
     ]).optional(),
     status: z.enum([
         'failed',
@@ -9558,6 +9606,13 @@ export const zSendReceiptDto = z.object({
     recipient: z.string().max(320)
 });
 
+export const zSetCatalogOverrideDto = z.object({
+    hidden: z.boolean().optional(),
+    isAvailable: z.boolean().nullish(),
+    price: z.number().gte(0).lte(9999999999).nullish(),
+    sortOrder: z.number().gte(0).lte(1000000).nullish()
+});
+
 export const zSetEnabledDto = z.object({
     enabled: z.boolean()
 });
@@ -9568,10 +9623,10 @@ export const zSetItemModifierGroupsDto = z.object({
 
 export const zSetItemStatusDto = z.object({
     status: z.enum([
+        'pending',
         'preparing',
         'ready',
-        'served',
-        'pending'
+        'served'
     ])
 });
 
@@ -9610,7 +9665,7 @@ export const zSetOwnDeviceModeDto = z.object({
 });
 
 export const zSetStaffCommissionDto = z.object({
-    commissionType: z.enum(['flat', 'percentage']).optional(),
+    commissionType: z.enum(['percentage', 'flat']).optional(),
     commissionValue: z.number().gte(0).nullish()
 });
 
@@ -11369,7 +11424,7 @@ export const zAnalyticsTrendResponseDto = z.object({
     comparison: zAnalyticsComparisonDto,
     currency: z.string(),
     excluded: zAnalyticsExcludedDto,
-    grain: z.enum(['day', 'week']),
+    grain: z.enum(['week', 'day']),
     netSalesChange: zAnalyticsChangeDto,
     open: z.boolean(),
     points: z.array(zTrendPointDto),
@@ -11488,6 +11543,27 @@ export const zUpdateBillingDetailsDto = z.object({
     legalName: z.string().min(2).max(120).nullish(),
     pincode: z.string().regex(/^[1-9]\d{5}$/).nullish(),
     stateCode: z.string().regex(/^\d{2}$/)
+});
+
+export const zUpdateBrandPolicyDto = z.object({
+    lockedFields: z.array(z.enum([
+        'name',
+        'description',
+        'image',
+        'taxCategory',
+        'modifiers',
+        'sku',
+        'barcode',
+        'price',
+        'hidden',
+        'sortOrder'
+    ])).optional(),
+    priceBandPct: z.number().gte(0).lte(100).nullish(),
+    pricePolicy: z.enum([
+        'free',
+        'band',
+        'locked'
+    ]).optional()
 });
 
 export const zUpdateBusinessDto = z.object({
@@ -11720,9 +11796,9 @@ export const zUpdateFloorFixtureDto = z.object({
         'border',
         'success',
         'warning',
+        'destructive',
         'foreground',
         'primary',
-        'destructive',
         'chart-1',
         'chart-2',
         'chart-3',
@@ -12011,11 +12087,11 @@ export const zUpdateOrderStatusDto = z.object({
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',
+        'cancelled',
+        'completed',
         'preparing',
         'ready',
         'serving',
-        'completed',
-        'cancelled',
         'refunded'
     ])
 });
@@ -12085,8 +12161,8 @@ export const zUpdatePrivacyRequestDto = z.object({
     ]).optional(),
     status: z.enum([
         'completed',
-        'in_progress',
         'rejected',
+        'in_progress',
         'withdrawn'
     ]).optional()
 });
@@ -12307,8 +12383,8 @@ export const zUpdateTeamMemberDto = z.object({
     ]).optional(),
     status: z.enum([
         'active',
-        'inactive',
-        'suspended'
+        'suspended',
+        'inactive'
     ]).optional()
 });
 
@@ -12933,8 +13009,8 @@ export const zAdminAnnouncementControllerGetAllQuery = z.object({
     ]).optional(),
     state: z.enum([
         'off',
-        'expired',
         'live',
+        'expired',
         'scheduled'
     ]).optional(),
     page: z.number().gte(1).optional(),
@@ -13031,8 +13107,8 @@ export const zAdminMetricsControllerDriftsQuery = z.object({
     status: z.enum(['open', 'resolved']).optional(),
     field: z.enum([
         'status',
-        'amount',
         'plan',
+        'amount',
         'period_end',
         'cancel_at_period_end',
         'scheduled_change',
@@ -13040,8 +13116,8 @@ export const zAdminMetricsControllerDriftsQuery = z.object({
         'missing_at_dodo'
     ]).optional(),
     sortBy: z.enum([
-        'resolvedAt',
         'lastSeenAt',
+        'resolvedAt',
         'firstSeenAt'
     ]).optional(),
     page: z.number().gte(1).optional(),
@@ -13075,9 +13151,9 @@ export const zPlatformInvoiceAdminControllerListQuery = z.object({
     businessId: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     number: z.string().max(16).regex(/^[A-Za-z0-9\/_-]+$/).optional(),
     einvoiceStatus: z.enum([
+        'failed',
         'pending',
         'cancelled',
-        'failed',
         'registered',
         'not_required'
     ]).optional(),
@@ -13118,9 +13194,9 @@ export const zAdminControllerListAllBusinessesQuery = z.object({
     ]).optional(),
     status: z.enum([
         'active',
-        'inactive',
         'deleted',
-        'suspended'
+        'suspended',
+        'inactive'
     ]).optional(),
     type: z.enum([
         'restaurant',
@@ -13164,9 +13240,9 @@ export const zAdminControllerExportBusinessesQuery = z.object({
     ]).optional(),
     status: z.enum([
         'active',
-        'inactive',
         'deleted',
-        'suspended'
+        'suspended',
+        'inactive'
     ]).optional(),
     type: z.enum([
         'restaurant',
@@ -13414,8 +13490,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'completed',
         'open',
         'pending_verification',
-        'in_progress',
         'rejected',
+        'in_progress',
         'withdrawn'
     ]).optional(),
     state: z.enum(['active', 'closed']).optional(),
@@ -13433,9 +13509,9 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'guest'
     ]).optional(),
     channel: z.enum([
+        'phone',
         'email',
         'admin',
-        'phone',
         'self_service',
         'web_form',
         'in_person'
@@ -13590,22 +13666,22 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
         'currentPeriodEnd'
     ]).optional(),
     status: z.enum([
+        'failed',
         'active',
         'expired',
         'trialing',
         'past_due',
         'on_hold',
-        'canceled',
-        'failed'
+        'canceled'
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
-        'admin',
         'free',
         'dodo',
         'razorpay',
         'comp',
-        'trial'
+        'trial',
+        'admin'
     ]).optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
@@ -13626,22 +13702,22 @@ export const zAdminControllerExportSubscriptionsQuery = z.object({
         'currentPeriodEnd'
     ]).optional(),
     status: z.enum([
+        'failed',
         'active',
         'expired',
         'trialing',
         'past_due',
         'on_hold',
-        'canceled',
-        'failed'
+        'canceled'
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
-        'admin',
         'free',
         'dodo',
         'razorpay',
         'comp',
-        'trial'
+        'trial',
+        'admin'
     ]).optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
@@ -13821,10 +13897,10 @@ export const zAdminControllerGetWebhookEventsQuery = z.object({
     ]).optional(),
     status: z.enum([
         'failed',
+        'stale',
         'processed',
         'processing',
         'ignored',
-        'stale',
         'needs_attention'
     ]).optional(),
     eventType: z.string().optional(),
@@ -14034,14 +14110,14 @@ export const zAnalyticsControllerGetBreakdownQuery = z.object({
     endDate: z.string().optional(),
     period: z.string().optional(),
     by: z.enum([
-        'method',
         'category',
-        'source',
+        'item',
         'staff',
-        'item'
+        'source',
+        'method'
     ]),
     limit: z.string().regex(/^\d{1,2}$/).optional(),
-    sort: z.enum(['quantity', 'value']).optional()
+    sort: z.enum(['value', 'quantity']).optional()
 });
 
 export const zAnalyticsControllerGetBreakdownResponse = zAnalyticsBreakdownResponseDto;
@@ -14235,7 +14311,7 @@ export const zAnalyticsControllerGetTrendQuery = z.object({
     endDate: z.string().optional(),
     period: z.string().optional(),
     compare: z.enum(['week', 'prev']).optional(),
-    grain: z.enum(['day', 'week']).optional()
+    grain: z.enum(['week', 'day']).optional()
 });
 
 export const zAnalyticsControllerGetTrendResponse = zAnalyticsTrendResponseDto;
@@ -14601,6 +14677,22 @@ export const zCashDrawerControllerGetSessionByIdPath = z.object({
 
 export const zCashDrawerControllerGetSessionByIdResponse = zDrawerSessionResponseDto;
 
+export const zCatalogOverrideControllerRemovePath = z.object({
+    businessId: z.string(),
+    targetId: z.string()
+});
+
+export const zCatalogOverrideControllerRemoveResponse = zCatalogOverrideResponseDto;
+
+export const zCatalogOverrideControllerSetBody = zSetCatalogOverrideDto;
+
+export const zCatalogOverrideControllerSetPath = z.object({
+    businessId: z.string(),
+    targetId: z.string()
+});
+
+export const zCatalogOverrideControllerSetResponse = zCatalogOverrideResponseDto;
+
 export const zCommissionControllerReportPath = z.object({
     businessId: z.string()
 });
@@ -14634,9 +14726,9 @@ export const zCouponControllerListPath = z.object({
 export const zCouponControllerListQuery = z.object({
     status: z.enum([
         'active',
-        'inactive',
-        'archived',
         'expired',
+        'archived',
+        'inactive',
         'scheduled'
     ]).optional()
 });
@@ -16558,11 +16650,11 @@ export const zOrderControllerGetOrdersQuery = z.object({
     offset: z.number().gte(0).optional(),
     status: z.enum([
         'active',
+        'cancelled',
+        'completed',
         'preparing',
         'ready',
         'serving',
-        'completed',
-        'cancelled',
         'refunded',
         'pending_approval'
     ]).optional(),
@@ -16575,8 +16667,8 @@ export const zOrderControllerGetOrdersQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -16693,11 +16785,11 @@ export const zOrderControllerGetOrdersSummaryPath = z.object({
 export const zOrderControllerGetOrdersSummaryQuery = z.object({
     status: z.enum([
         'active',
+        'cancelled',
+        'completed',
         'preparing',
         'ready',
         'serving',
-        'completed',
-        'cancelled',
         'refunded',
         'pending_approval'
     ]).optional(),
@@ -16710,8 +16802,8 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
     ]).optional(),
     orderType: z.enum([
         'delivery',
-        'online',
         'service',
+        'online',
         'dine_in',
         'takeaway',
         'counter'
@@ -16983,10 +17075,10 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'net_banking'
     ]).optional(),
     status: z.enum([
-        'completed',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'completed',
         'partially_refunded',
         'refunded'
     ]).optional(),
@@ -17024,10 +17116,10 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'net_banking'
     ]).optional(),
     status: z.enum([
-        'completed',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'completed',
         'partially_refunded',
         'refunded'
     ]).optional(),
@@ -17200,8 +17292,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'completed',
         'open',
         'pending_verification',
-        'in_progress',
         'rejected',
+        'in_progress',
         'withdrawn'
     ]).optional(),
     state: z.enum(['active', 'closed']).optional(),
@@ -17219,9 +17311,9 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'guest'
     ]).optional(),
     channel: z.enum([
+        'phone',
         'email',
         'admin',
-        'phone',
         'self_service',
         'web_form',
         'in_person'
@@ -17663,9 +17755,9 @@ export const zScheduleControllerGetLeaveRequestsPath = z.object({
 
 export const zScheduleControllerGetLeaveRequestsQuery = z.object({
     status: z.enum([
-        'approved',
         'pending',
         'cancelled',
+        'approved',
         'rejected'
     ]).optional(),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -18130,8 +18222,8 @@ export const zTeamControllerFindAllPath = z.object({
 export const zTeamControllerFindAllQuery = z.object({
     status: z.enum([
         'active',
-        'inactive',
-        'suspended'
+        'suspended',
+        'inactive'
     ]).optional(),
     q: z.string().max(100).optional(),
     limit: z.number().gte(1).lte(100).optional(),
@@ -18155,10 +18247,10 @@ export const zTeamControllerListInvitationsPath = z.object({
 
 export const zTeamControllerListInvitationsQuery = z.object({
     status: z.enum([
-        'expired',
         'all',
         'pending',
         'cancelled',
+        'expired',
         'accepted'
     ]).optional()
 });
@@ -18515,6 +18607,140 @@ export const zFranchiseControllerCreateBody = zCreateFranchiseDto;
 export const zFranchiseControllerGetBySlugPath = z.object({
     slug: z.string()
 });
+
+export const zBrandCatalogControllerGetPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerGetResponse = zBrandCatalogResponseDto;
+
+export const zBrandCatalogControllerCreateBody = zCreateBrandCatalogDto;
+
+export const zBrandCatalogControllerCreatePath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerCreateResponse = zBrandCatalogCreatedResponseDto;
+
+export const zBrandCatalogControllerCreateCategoryBody = zCreateCategoryDto;
+
+export const zBrandCatalogControllerCreateCategoryPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerCreateCategoryResponse = zCategoryMutationResponseDto;
+
+export const zBrandCatalogControllerReorderCategoriesBody = zReorderCategoriesDto;
+
+export const zBrandCatalogControllerReorderCategoriesPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerReorderCategoriesResponse = zCategoriesMutationResponseDto;
+
+export const zBrandCatalogControllerDeleteCategoryPath = z.object({
+    franchiseId: z.string(),
+    categoryId: z.string()
+});
+
+export const zBrandCatalogControllerDeleteCategoryResponse = zCatalogMessageResponseDto;
+
+export const zBrandCatalogControllerUpdateCategoryBody = zUpdateCategoryDto;
+
+export const zBrandCatalogControllerUpdateCategoryPath = z.object({
+    franchiseId: z.string(),
+    categoryId: z.string()
+});
+
+export const zBrandCatalogControllerUpdateCategoryResponse = zCategoryMutationResponseDto;
+
+export const zBrandCatalogControllerCreateGroupBody = zCreateGroupDto;
+
+export const zBrandCatalogControllerCreateGroupPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerCreateGroupResponse = zQuickGroupMutationResponseDto;
+
+export const zBrandCatalogControllerDeleteGroupPath = z.object({
+    franchiseId: z.string(),
+    groupId: z.string()
+});
+
+export const zBrandCatalogControllerDeleteGroupResponse = zCatalogMessageResponseDto;
+
+export const zBrandCatalogControllerUpdateGroupBody = zUpdateGroupDto;
+
+export const zBrandCatalogControllerUpdateGroupPath = z.object({
+    franchiseId: z.string(),
+    groupId: z.string()
+});
+
+export const zBrandCatalogControllerUpdateGroupResponse = zQuickGroupMutationResponseDto;
+
+export const zBrandCatalogControllerCreateItemBody = zCreateMenuItemDto;
+
+export const zBrandCatalogControllerCreateItemPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerCreateItemResponse = zMenuItemMutationResponseDto;
+
+export const zBrandCatalogControllerBulkUpdatePricesBody = zBulkUpdatePricesDto;
+
+export const zBrandCatalogControllerBulkUpdatePricesPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerBulkUpdatePricesResponse = zMenuItemBulkResponseDto;
+
+export const zBrandCatalogControllerDeleteItemPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string()
+});
+
+export const zBrandCatalogControllerDeleteItemResponse = zCatalogMessageResponseDto;
+
+export const zBrandCatalogControllerUpdateItemBody = zUpdateMenuItemDto;
+
+export const zBrandCatalogControllerUpdateItemPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string()
+});
+
+export const zBrandCatalogControllerUpdateItemResponse = zMenuItemMutationResponseDto;
+
+export const zBrandCatalogControllerCreateModifierGroupBody = zCreateModifierGroupDto;
+
+export const zBrandCatalogControllerCreateModifierGroupPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerCreateModifierGroupResponse = zModifierGroupMutationResponseDto;
+
+export const zBrandCatalogControllerDeleteModifierGroupPath = z.object({
+    franchiseId: z.string(),
+    groupId: z.string()
+});
+
+export const zBrandCatalogControllerDeleteModifierGroupResponse = zCatalogMessageResponseDto;
+
+export const zBrandCatalogControllerUpdateModifierGroupBody = zUpdateModifierGroupDto;
+
+export const zBrandCatalogControllerUpdateModifierGroupPath = z.object({
+    franchiseId: z.string(),
+    groupId: z.string()
+});
+
+export const zBrandCatalogControllerUpdateModifierGroupResponse = zModifierGroupMutationResponseDto;
+
+export const zBrandCatalogControllerSetPolicyBody = zUpdateBrandPolicyDto;
+
+export const zBrandCatalogControllerSetPolicyPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerSetPolicyResponse = zBrandPolicyResponseDto;
 
 export const zFranchiseControllerDeletePath = z.object({
     id: z.string()

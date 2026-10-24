@@ -3375,6 +3375,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/catalog/overrides/{kind}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CatalogOverrideController_set"];
+        post?: never;
+        delete: operations["CatalogOverrideController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/commissions": {
         parameters: {
             query?: never;
@@ -9915,6 +9931,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandCatalogController_get"];
+        put?: never;
+        post: operations["BrandCatalogController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/categories/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_reorderCategories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BrandCatalogController_deleteCategory"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_updateCategory"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BrandCatalogController_deleteGroup"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_updateGroup"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_createItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/items/bulk-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_bulkUpdatePrices"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archives the brand item for every outlet (never a hard delete). */
+        delete: operations["BrandCatalogController_deleteItem"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_updateItem"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BrandCatalogController_createModifierGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/modifier-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BrandCatalogController_deleteModifierGroup"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_updateModifierGroup"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_setPolicy"];
+        trace?: never;
+    };
     "/api/v1/franchise/{id}": {
         parameters: {
             query?: never;
@@ -13172,7 +13381,7 @@ export interface components {
         AnalyticsBreakdownResponseDto: {
             asOf: string;
             /** @enum {string} */
-            by: "method" | "category" | "source" | "staff" | "item";
+            by: "category" | "item" | "staff" | "source" | "method";
             currency: string;
             excluded: components["schemas"]["AnalyticsExcludedDto"] | null;
             /** @enum {string} */
@@ -13329,7 +13538,7 @@ export interface components {
             currency: string;
             excluded: components["schemas"]["AnalyticsExcludedDto"];
             /** @enum {string} */
-            grain: "day" | "week";
+            grain: "week" | "day";
             netSalesChange: components["schemas"]["AnalyticsChangeDto"];
             /** @description The range ends today: the last point is still accumulating. */
             open: boolean;
@@ -13792,6 +14001,30 @@ export interface components {
             /** @description Omit to inherit the source thread's title. */
             title?: string;
         };
+        BrandCatalogCreatedResponseDto: {
+            catalog: components["schemas"]["BrandCatalogInfoDto"];
+            message: string;
+        };
+        BrandCatalogInfoDto: {
+            currency: string;
+            franchiseId: string;
+            id: string;
+            lockedFields: ("name" | "description" | "image" | "taxCategory" | "modifiers" | "sku" | "barcode" | "price" | "hidden" | "sortOrder")[];
+            /** @description Decimal string (e.g. "10.00"); null unless `band`. */
+            priceBandPct: string | null;
+            /** @enum {string} */
+            pricePolicy: "free" | "band" | "locked";
+        };
+        BrandCatalogResponseDto: {
+            catalog: components["schemas"]["BrandCatalogInfoDto"];
+            /** @description The brand rows as a menu (ids shared by every member outlet). */
+            menu: components["schemas"]["MenuResponseDto"];
+        };
+        BrandPolicyResponseDto: {
+            catalog: components["schemas"]["BrandCatalogInfoDto"];
+            /** @description Outlets whose overrides the new policy cleared (their revision moved). */
+            outletsUpdated: number;
+        };
         BreakdownOtherDto: {
             quantity: number | null;
             /** @description How many rows are folded into "Other". */
@@ -13855,7 +14088,7 @@ export interface components {
         BulkSetItemStatusDto: {
             itemIds: string[];
             /** @enum {string} */
-            status: "preparing" | "ready" | "served" | "pending";
+            status: "pending" | "preparing" | "ready" | "served";
         };
         BulkShiftErrorDto: {
             code: string;
@@ -14562,6 +14795,11 @@ export interface components {
             /** @description i18n PR 4: the name in Hindi / Marathi; absent = none. */
             translations?: components["schemas"]["MenuNameTranslationsDto"];
         };
+        CatalogOverrideResponseDto: {
+            message: string;
+            /** @description The outlet's catalog revision after the change (null: nothing changed). */
+            revision?: number | null;
+        };
         CatalogPosLayout: {
             tabs: components["schemas"]["CatalogPosTab"][];
         };
@@ -14598,7 +14836,7 @@ export interface components {
             needsReview: boolean;
             portions: number | null;
             /** @enum {string} */
-            stockState: "out" | "ok" | "low";
+            stockState: "ok" | "low" | "out";
             stopWhenOut: boolean;
         };
         CatalogStockStateDto: {
@@ -14607,7 +14845,7 @@ export interface components {
             optionId: string;
             portions: number | null;
             /** @enum {string} */
-            state: "out" | "ok" | "low";
+            state: "ok" | "low" | "out";
         };
         CatalogStockStatesResponseDto: {
             states: components["schemas"]["CatalogStockStateDto"][];
@@ -15060,6 +15298,10 @@ export interface components {
             /** @description The tracker token (`/b/<token>`); keep it, it is the guest's link. */
             token: string;
         };
+        CreateBrandCatalogDto: {
+            /** @description ISO 4217. Brand prices apply only at member outlets in this currency. */
+            currency: string;
+        };
         CreateBusinessDto: {
             address: components["schemas"]["AddressDto"];
             contact: components["schemas"]["ContactDto"];
@@ -15239,7 +15481,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -15328,7 +15570,7 @@ export interface components {
             /** @description The restaurant answering as fiduciary (a guest's request). */
             businessId?: string;
             /** @enum {string} */
-            channel: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+            channel: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
             /** @enum {string} */
             kind: "access" | "correction" | "erasure" | "grievance" | "nomination";
             /** @description When it arrived; default now. The deadline runs from here. */
@@ -15495,7 +15737,7 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             priority?: "low" | "normal" | "high" | "urgent";
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
@@ -16745,7 +16987,7 @@ export interface components {
             /** @description Signed: positive into the drawer, negative out of it. */
             amount: number;
             /** @enum {string} */
-            direction: "out" | "in";
+            direction: "in" | "out";
             id: string;
             /** @enum {string} */
             kind: "refund" | "sale" | "split_sale" | "payout" | "adjustment";
@@ -17129,7 +17371,7 @@ export interface components {
             recurringSourceId: string | null;
             rejectionReason: string | null;
             /** @enum {string} */
-            status: "approved" | "pending" | "paid" | "rejected";
+            status: "pending" | "paid" | "approved" | "rejected";
             tags: string[];
             taxAmount: number | null;
             taxPercentage: number | null;
@@ -17240,7 +17482,7 @@ export interface components {
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
              */
-            color: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             /** Format: date-time */
             createdAt: string;
             height: number;
@@ -17262,7 +17504,7 @@ export interface components {
         };
         FloorLayoutFixtureDto: {
             /** @enum {string|null} */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height: number;
             id?: string;
             /** @enum {string} */
@@ -17458,7 +17700,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "none" | "pending" | "failed" | "settled";
+            state: "none" | "failed" | "pending" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -18381,7 +18623,7 @@ export interface components {
             options: components["schemas"]["OptionCostDto"][];
             price: string;
             /** @enum {string} */
-            source: "recipe" | "components" | "none";
+            source: "recipe" | "none" | "components";
             targetPct: number;
         };
         ItemCostingResponseDto: {
@@ -18394,7 +18636,7 @@ export interface components {
             options: components["schemas"]["OptionCostDto"][];
             price: string;
             /** @enum {string} */
-            source: "recipe" | "components" | "none";
+            source: "recipe" | "none" | "components";
             targetPct: number;
         };
         ItemModifierGroupsDto: {
@@ -19670,7 +19912,7 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
@@ -19694,7 +19936,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
             table?: components["schemas"]["OrderTableDto"] | null;
             tableId?: string | null;
             tableNumber?: string | null;
@@ -19755,7 +19997,7 @@ export interface components {
             /** @enum {string} */
             orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
-            orderType: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+            orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             pricing: components["schemas"]["OrderPricingDto"];
@@ -19772,7 +20014,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /**
@@ -20380,7 +20622,7 @@ export interface components {
             /** @deprecated */
             restaurantId: string;
             /** @enum {string} */
-            status: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
+            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -20421,7 +20663,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
+            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
             /** @description QA P0-5: the tip on top of `amount` (0 when none). */
             tipAmount: number;
             transactionReference: string | null;
@@ -20480,7 +20722,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "completed" | "pending" | "failed";
+            status: "failed" | "pending" | "completed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -21049,7 +21291,7 @@ export interface components {
             /** @enum {string} */
             source: "manual" | "auto_reorder";
             /** @enum {string} */
-            status: "sent" | "cancelled" | "received" | "partially_received" | "draft";
+            status: "cancelled" | "sent" | "received" | "partially_received" | "draft";
             supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
             /** @description Σ ordered line totals, null for STAFF. */
             totalAmount: string | null;
@@ -21125,7 +21367,7 @@ export interface components {
             value: string | null;
             variancePct: string;
             /** @enum {string} */
-            verdict: "within" | "short_open" | "short_closed" | "over";
+            verdict: "over" | "within" | "short_open" | "short_closed";
         };
         PushAlertDto: {
             /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
@@ -21273,7 +21515,7 @@ export interface components {
              */
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
-            orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+            orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
         };
         RazorpayBillingStateDto: {
             checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
@@ -21606,7 +21848,7 @@ export interface components {
             decidedAt: string | null;
             id: string;
             /** @enum {string} */
-            status: "approved" | "denied";
+            status: "denied" | "approved";
         };
         RemoteApprovalDecisionDto: {
             reauth?: components["schemas"]["RemoteApprovalReauthDto"];
@@ -21663,7 +21905,7 @@ export interface components {
              * @description `device` (biometric-unlocked, signed by your own phone), `password`, or `session` (signed in within 5 minutes).
              * @enum {string}
              */
-            method: "session" | "password" | "device";
+            method: "session" | "device" | "password";
             /** @description With `method: password` only. Checked, never stored or logged. */
             password?: string;
         };
@@ -21680,7 +21922,7 @@ export interface components {
             expiresAt: string;
             id: string;
             /** @enum {string} */
-            status: "approved" | "expired" | "pending" | "cancelled" | "denied";
+            status: "pending" | "cancelled" | "expired" | "denied" | "approved";
         };
         RemoveDeviceTokenDto: {
             token: string;
@@ -21729,7 +21971,7 @@ export interface components {
              * @description `item` dimensions take item metrics only.
              * @enum {string}
              */
-            family: "time" | "order" | "item";
+            family: "order" | "item" | "time";
             key: string;
             label: string;
         };
@@ -22117,7 +22359,7 @@ export interface components {
              * @description With `failed`: why (the board shows the words).
              * @enum {string}
              */
-            reason?: "other" | "refused" | "closed" | "unreachable" | "wrong_address";
+            reason?: "other" | "refused" | "unreachable" | "wrong_address" | "closed";
             /**
              * @description Picked up, On the way, Delivered or Couldn't deliver.
              * @enum {string}
@@ -22611,6 +22853,14 @@ export interface components {
             blocked: boolean;
             request: components["schemas"]["StaffServiceRequestDto"];
         };
+        SetCatalogOverrideDto: {
+            /** @description Hidden at this outlet: absent from its menu and refused at order time. */
+            hidden?: boolean;
+            isAvailable?: boolean | null;
+            /** @description The outlet's price, in the brand catalog's currency (≤ 4 decimals). */
+            price?: number | null;
+            sortOrder?: number | null;
+        };
         SetEnabledDto: {
             enabled: boolean;
         };
@@ -22619,7 +22869,7 @@ export interface components {
         };
         SetItemStatusDto: {
             /** @enum {string} */
-            status: "preparing" | "ready" | "served" | "pending";
+            status: "pending" | "preparing" | "ready" | "served";
         };
         SetLegalHoldDto: {
             /** @enum {string} */
@@ -22653,7 +22903,7 @@ export interface components {
              *     per-service rate enters the picture.
              * @enum {string}
              */
-            commissionType?: "flat" | "percentage";
+            commissionType?: "percentage" | "flat";
             /**
              * @description Required whenever a type is given. The percentage-specific ceiling is
              *     enforced in the service rather than here: a *flat* rate of 500 is ordinary
@@ -24202,6 +24452,13 @@ export interface components {
             pincode?: string | null;
             stateCode: string;
         };
+        UpdateBrandPolicyDto: {
+            lockedFields?: ("name" | "description" | "image" | "taxCategory" | "modifiers" | "sku" | "barcode" | "price" | "hidden" | "sortOrder")[];
+            /** @description Allowed % either side of the brand price; required for `band`. */
+            priceBandPct?: number | null;
+            /** @enum {string} */
+            pricePolicy?: "free" | "band" | "locked";
+        };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
             contact?: components["schemas"]["ContactDto"];
@@ -24456,7 +24713,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind?: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -24791,7 +25048,7 @@ export interface components {
             managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
-            status: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded";
+            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -24902,7 +25159,7 @@ export interface components {
              */
             resolution?: "duplicate" | "exempt" | "withdrawn" | "fulfilled" | "partially_fulfilled" | "identity_not_verified" | "no_data" | "passed_to_restaurant";
             /** @enum {string} */
-            status?: "completed" | "in_progress" | "rejected" | "withdrawn";
+            status?: "completed" | "rejected" | "in_progress" | "withdrawn";
         };
         UpdatePromotionDto: {
             active?: boolean;
@@ -25177,7 +25434,7 @@ export interface components {
             /** @enum {string} */
             role?: "staff" | "manager" | "accountant";
             /** @enum {string} */
-            status?: "active" | "inactive" | "suspended";
+            status?: "active" | "suspended" | "inactive";
         };
         UpdateUpiSettingsDto: {
             enabled?: boolean;
@@ -26089,7 +26346,7 @@ export interface operations {
                 sortBy?: "createdAt" | "expiresAt" | "publishAt";
                 type?: "info" | "warning" | "maintenance" | "critical";
                 target?: "all" | "staff" | "business_owners" | "specific_plan";
-                state?: "off" | "expired" | "live" | "scheduled";
+                state?: "off" | "live" | "expired" | "scheduled";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -26370,9 +26627,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "resolved";
-                field?: "status" | "amount" | "plan" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
+                field?: "status" | "plan" | "amount" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
                 /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
-                sortBy?: "resolvedAt" | "lastSeenAt" | "firstSeenAt";
+                sortBy?: "lastSeenAt" | "resolvedAt" | "firstSeenAt";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -26456,7 +26713,7 @@ export interface operations {
                 businessId?: string;
                 /** @description Exact or leading part of a document number. */
                 number?: string;
-                einvoiceStatus?: "pending" | "cancelled" | "failed" | "registered" | "not_required";
+                einvoiceStatus?: "failed" | "pending" | "cancelled" | "registered" | "not_required";
                 supplyType?: "intra" | "inter";
                 /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
                 b2b?: "true" | "false";
@@ -26555,7 +26812,7 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: "active" | "inactive" | "deleted" | "suspended";
+                status?: "active" | "deleted" | "suspended" | "inactive";
                 type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
@@ -26618,7 +26875,7 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: "active" | "inactive" | "deleted" | "suspended";
+                status?: "active" | "deleted" | "suspended" | "inactive";
                 type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
@@ -27397,12 +27654,12 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                status?: "completed" | "open" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
                 subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
-                channel?: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+                channel?: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
                 regime?: "dpdp" | "gdpr";
                 /** @description Only requests whose clock is in this state. */
                 clock?: "alert" | "overdue" | "on_track";
@@ -27856,9 +28113,9 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
+                status?: "failed" | "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled";
                 planId?: string;
-                source?: "admin" | "free" | "dodo" | "razorpay" | "comp" | "trial";
+                source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
                 businessId?: string;
                 page?: number;
                 /**
@@ -27914,9 +28171,9 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
+                status?: "failed" | "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled";
                 planId?: string;
-                source?: "admin" | "free" | "dodo" | "razorpay" | "comp" | "trial";
+                source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
                 businessId?: string;
                 page?: number;
                 /**
@@ -28513,7 +28770,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "processedAt" | "attempts";
                 provider?: "dodo" | "razorpay" | "stripe";
-                status?: "failed" | "processed" | "processing" | "ignored" | "stale" | "needs_attention";
+                status?: "failed" | "stale" | "processed" | "processing" | "ignored" | "needs_attention";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
@@ -29184,11 +29441,11 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                by: "method" | "category" | "source" | "staff" | "item";
+                by: "category" | "item" | "staff" | "source" | "method";
                 /** @description Rows to list before "Other" (1–50, default 10). Ignored for `method`. */
                 limit?: string;
                 /** @description Items and categories: rank by `quantity` (items' default) or `value`. */
-                sort?: "quantity" | "value";
+                sort?: "value" | "quantity";
             };
             header?: never;
             path: {
@@ -29798,7 +30055,7 @@ export interface operations {
                  */
                 compare?: "week" | "prev";
                 /** @description Default: `day` up to 92 days, `week` beyond. */
-                grain?: "day" | "week";
+                grain?: "week" | "day";
             };
             header?: never;
             path: {
@@ -30969,6 +31226,54 @@ export interface operations {
             };
         };
     };
+    CatalogOverrideController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCatalogOverrideDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOverrideResponseDto"];
+                };
+            };
+        };
+    };
+    CatalogOverrideController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOverrideResponseDto"];
+                };
+            };
+        };
+    };
     CommissionController_report: {
         parameters: {
             query: {
@@ -31045,7 +31350,7 @@ export interface operations {
     CouponController_list: {
         parameters: {
             query?: {
-                status?: "active" | "inactive" | "archived" | "expired" | "scheduled";
+                status?: "active" | "expired" | "archived" | "inactive" | "scheduled";
             };
             header?: never;
             path: {
@@ -36455,10 +36760,10 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */
@@ -36755,10 +37060,10 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "preparing" | "ready" | "serving" | "completed" | "cancelled" | "refunded" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-                orderType?: "delivery" | "online" | "service" | "dine_in" | "takeaway" | "counter";
+                orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
                 /** @description Created at or before this instant (inclusive). */
@@ -37584,7 +37889,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
-                status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
+                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -37645,7 +37950,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
-                status?: "completed" | "pending" | "cancelled" | "failed" | "partially_refunded" | "refunded";
+                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */
@@ -38092,12 +38397,12 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "pending_verification" | "in_progress" | "rejected" | "withdrawn";
+                status?: "completed" | "open" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
                 subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
-                channel?: "email" | "admin" | "phone" | "self_service" | "web_form" | "in_person";
+                channel?: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
                 regime?: "dpdp" | "gdpr";
                 /** @description Only requests whose clock is in this state. */
                 clock?: "alert" | "overdue" | "on_track";
@@ -39399,7 +39704,7 @@ export interface operations {
     ScheduleController_getLeaveRequests: {
         parameters: {
             query?: {
-                status?: "approved" | "pending" | "cancelled" | "rejected";
+                status?: "pending" | "cancelled" | "approved" | "rejected";
                 startDate?: string;
                 endDate?: string;
             };
@@ -40824,7 +41129,7 @@ export interface operations {
     TeamController_findAll: {
         parameters: {
             query?: {
-                status?: "active" | "inactive" | "suspended";
+                status?: "active" | "suspended" | "inactive";
                 /** @description Case-insensitive match on name (and email, for managers and owners). */
                 q?: string;
                 limit?: number;
@@ -40873,7 +41178,7 @@ export interface operations {
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "all" | "pending" | "cancelled" | "accepted";
+                status?: "all" | "pending" | "cancelled" | "expired" | "accepted";
             };
             header?: never;
             path: {
@@ -42275,6 +42580,419 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BrandCatalogController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandCatalogResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBrandCatalogDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandCatalogCreatedResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_reorderCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCategoriesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoriesMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_deleteCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGroupDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickGroupMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGroupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickGroupMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_createItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMenuItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_bulkUpdatePrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkUpdatePricesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemBulkResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_deleteItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_updateItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMenuItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_createModifierGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModifierGroupDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_deleteModifierGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_updateModifierGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateModifierGroupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_setPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBrandPolicyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPolicyResponseDto"];
+                };
             };
         };
     };

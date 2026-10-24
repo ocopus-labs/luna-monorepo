@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { CatalogReader } from './catalog-reader';
 import { CatalogRepository } from './catalog.repository';
+import { BrandCatalogRepository } from './catalog-brand.repository';
+import { CatalogOverrideController } from './catalog-override.controller';
+import { CatalogOverrideService } from './catalog-override.service';
+import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 
 /**
  * The relational catalog (foundations plan §3). CAT-1 added the tables and
@@ -11,10 +15,18 @@ import { CatalogRepository } from './catalog.repository';
  * copy regenerated in the same transaction); CAT-4 the `CatalogReader` the
  * core reads (menu, items, barcode/SKU, order pricing) use; CAT-5 the guest,
  * storefront and lookup reads; CAT-6 the reporting, inventory, admin and
- * seed paths (`catalog-seed.ts`).
+ * seed paths (`catalog-seed.ts`); CAT-8 the brand catalog writer and the
+ * policy-checked outlet overrides (`BrandCatalogRepository`).
  */
 @Module({
-  providers: [CatalogRepository, CatalogReader],
-  exports: [CatalogRepository, CatalogReader],
+  controllers: [CatalogOverrideController],
+  providers: [
+    CatalogRepository,
+    CatalogReader,
+    BrandCatalogRepository,
+    CatalogOverrideService,
+    AuditLogService,
+  ],
+  exports: [CatalogRepository, CatalogReader, BrandCatalogRepository],
 })
 export class CatalogModule {}

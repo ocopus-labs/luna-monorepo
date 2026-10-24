@@ -6,6 +6,9 @@ import { BusinessModule } from '../business/business.module';
 import { SubscriptionModule } from '../subscription/subscription.module';
 import { UploadModule } from 'src/lib/common/upload';
 import { CatalogModule } from 'src/modules/catalog';
+import { MenuModule } from 'src/modules/menu';
+import { BrandCatalogController } from './brand-catalog.controller';
+import { BrandCatalogService } from './brand-catalog.service';
 
 @Module({
   // BusinessModule so franchise location creation reuses the single, complete
@@ -19,10 +22,12 @@ import { CatalogModule } from 'src/modules/catalog';
     UploadModule,
     // LOC-1: joins/leaves bump the outlet's catalog revision.
     CatalogModule,
+    // CAT-8a: brand-catalog writes reuse the CAT-3 menu mutations.
+    MenuModule,
     forwardRef(() => SubscriptionModule),
   ],
-  controllers: [FranchiseController],
-  providers: [FranchiseService],
+  controllers: [FranchiseController, BrandCatalogController],
+  providers: [FranchiseService, BrandCatalogService],
   exports: [FranchiseService],
 })
 export class FranchiseModule {}

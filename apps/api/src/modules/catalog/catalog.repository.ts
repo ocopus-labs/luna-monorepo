@@ -437,6 +437,14 @@ export class CatalogRepository {
        * its own read (its own check refuses it).
        */
       newIds?: Parameters<CatalogRepository['brandIdCollisionsInTx']>[2];
+      /**
+       * CAT-8: barcodes / SKUs newly live on brand items, as `codesOf`
+       * keys (`b:<barcode>`, `s:<sku>`): refused (409,
+       * rolling the brand write back) when a member outlet's own live item
+       * carries one (local would win and hide the brand item). Checked under
+       * the same locks as `newIds`.
+       */
+      newCodes?: readonly string[];
     } = {},
   ): Promise<Array<{ businessId: string; revision: number }>> {
     await this.lockBrandCatalogsInTx(tx, [franchiseId]);
@@ -462,6 +470,25 @@ export class CatalogRepository {
           message:
             'This id is already used by an item of one of your outlets. Use another id.',
           details: hit,
+        });
+      }
+    }
+    if (opts.newCodes?.length) {
+      const clash = await tx.$queryRaw<{ code: string }[]>`
+        SELECT DISTINCT k.code FROM catalog_codes k
+          JOIN catalogs c ON c.id = k.catalog_id
+          JOIN businesses b ON b.id = c.business_id
+          JOIN catalogs f ON f.franchise_id = b.franchise_id AND f.currency = b.currency
+         WHERE b.franchise_id = ${franchiseId}
+           AND (CASE k.kind WHEN 'barcode' THEN 'b:' ELSE 's:' END) || k.code
+               = ANY(${[...new Set(opts.newCodes)]}::text[])
+         ORDER BY 1`;
+      if (clash.length) {
+        throw new ConflictException({
+          code: 'CATALOG_ID_COLLISION',
+          message:
+            'A barcode or SKU in this change is already used by an item of one of your outlets.',
+          details: { codes: clash.map((c) => c.code) },
         });
       }
     }
@@ -542,6 +569,27 @@ export class CatalogRepository {
     if (n !== 1) {
       throw new NotFoundException('No such item or option in this catalog');
     }
+    return this.bumpRevisionInTx(tx, businessId);
+  }
+
+  /**
+   * CAT-8: remove the business's override of one brand target (back to the
+   * brand's values), under the head lock, and bump the outlet's revision in
+   * the same transaction. Returns `undefined` (nothing written, no bump) when
+   * there was no override. The caller resolved `catalogId` from the
+   * business's read scope.
+   */
+  async deleteOverrideInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    o: { catalogId: string; targetKind: 'item' | 'option'; targetId: string },
+  ): Promise<number | undefined> {
+    await this.lockHead(tx, businessId);
+    const n = await tx.$executeRaw`
+      DELETE FROM catalog_outlet_overrides
+       WHERE business_id = ${businessId} AND catalog_id = ${o.catalogId}
+         AND target_kind = ${o.targetKind} AND target_id = ${o.targetId}`;
+    if (n === 0) return undefined;
     return this.bumpRevisionInTx(tx, businessId);
   }
 
