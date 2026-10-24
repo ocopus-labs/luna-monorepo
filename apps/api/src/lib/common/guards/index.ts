@@ -26,6 +26,9 @@ export {
   ActorThrottlerGuard,
   actorThrottleTracker,
   ACTOR_THROTTLE_KEY,
+  carriesSettle,
+  INSTANT_SALE_THROTTLE,
+  PAYMENT_WRITE_THROTTLE,
 } from './actor-throttler.guard';
 export type {
   ActorThrottleLimit,

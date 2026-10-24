@@ -7,6 +7,8 @@ jest.mock('src/lib/common', () => ({
     'src/lib/common/interceptors/guest-contact.interceptor',
   ).GuestContactInterceptor,
   BusinessRoles: () => () => undefined,
+  ActorThrottle: () => () => undefined,
+  INSTANT_SALE_THROTTLE: {},
   RequireBusinessFeature: () => () => undefined,
   HttpCacheTTL: () => () => undefined,
   Sanitize: () => () => undefined,

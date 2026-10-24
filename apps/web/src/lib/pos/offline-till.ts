@@ -5,6 +5,7 @@ import {
   provisionalBillData,
   tillTrackingUrl,
   unsentKitchenLineIds,
+  type CaptureSaleTender,
   type PolicyClient,
   type PosCart,
   type PosKot,
@@ -38,7 +39,7 @@ export interface PrintOutcome {
   readonly problem: string | null;
 }
 
-/** A dine-in/takeaway order from the cart, then its KOT (§2.2). */
+/** A dine-in/takeaway order (or a paid counter sale, ORD-3b) from the cart (§2.2). */
 export async function captureOrderFromCart(
   cart: PosCart,
   menu: PosMenu,
@@ -48,6 +49,8 @@ export async function captureOrderFromCart(
    * above 20 % it gives (counted against the grant's per-period limit).
    */
   discount: { approval?: OfflineApproval | null; aboveStaff?: number } = {},
+  /** ORD-3b: a counter sale's tenders, captured with it (counter orders only). */
+  settle?: { payments: CaptureSaleTender[] },
 ): Promise<LocalOrder> {
   const items = captureLines(buildOrderItems(cart, menu));
   const d = cart.discount;
@@ -69,6 +72,7 @@ export async function captureOrderFromCart(
             }
           : {}),
         ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
+        ...(settle ? { settle } : {}),
       },
     },
     d && discount.aboveStaff ? { discountAboveStaff: discount.aboveStaff } : {},

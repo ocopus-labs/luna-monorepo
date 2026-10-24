@@ -211,7 +211,8 @@
     "pay": true,
     "orderTypes": [
       "dine_in",
-      "takeaway"
+      "takeaway",
+      "counter"
     ],
     "tables": true,
     "customers": true,

@@ -10,7 +10,8 @@ import type { PosAccess } from '$lib/pos/access';
  * (POS-FR-02).
  *
  * Order types come from enabled features, not the business type: takeaway
- * always, dine-in iff `tables`. Delivery needs the address, map pin and zone
+ * always, dine-in iff `tables`, counter (paid now, ORD-3b) iff the caller
+ * records payments. Delivery needs the address, map pin and zone
  * fee capture of PRD 07 (BE-24); it isn't offered from this till yet.
  */
 export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAccess {
@@ -20,12 +21,19 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
   const sell = caps.result('pos.sell');
   const quote = allowed('pos.quote');
   const tables = allowed('pos.tables.list') && allowed('pos.tables.start');
-  const orderTypes: OrderType[] = tables ? ['dine_in', 'takeaway'] : ['takeaway'];
+  const pay = allowed('pos.pay') && allowed('pos.pay.split');
+  // ORD-3b: a counter sale is paid as it is rung up (one instant sale), so
+  // it is offered only to someone who records payments.
+  const orderTypes: OrderType[] = [
+    ...(tables ? (['dine_in'] as const) : []),
+    'takeaway',
+    ...(pay ? (['counter'] as const) : []),
+  ];
 
   return {
     sell: sell.allowed && quote,
     reason: sell.allowed ? (quote ? null : 'role') : sell.reason,
-    pay: allowed('pos.pay') && allowed('pos.pay.split'),
+    pay,
     orderTypes,
     tables,
     customers: allowed('pos.customers.lookup') && allowed('pos.customers.create'),
