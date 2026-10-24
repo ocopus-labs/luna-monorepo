@@ -1218,3 +1218,87 @@ describe('catalog backfill plan: refuses rows that would sell or charge differen
     ).toEqual(expect.arrayContaining(['G2']));
   });
 });
+
+describe('legacy object removals (dev DB, one business)', () => {
+  // An older editor stored each removal as an option object; every reader
+  // (DTOs, web editor, client-core, the domain reducer) takes string[].
+  const legacy = () => ({
+    categories: [{ id: 'c1', name: 'Mains', sortOrder: 1, isActive: true }],
+    items: [
+      {
+        id: 'i1',
+        name: 'Vada Pav',
+        price: 30,
+        categoryId: 'c1',
+        sortOrder: 1,
+        modifiers: {
+          removals: [
+            { id: 'r1', name: 'No Onion', price: 0, isDefault: true, sortOrder: 0 },
+            { id: 'r2', name: 'No Chutney', price: 0, sortOrder: 1 },
+          ],
+        },
+      },
+      {
+        id: 'i2',
+        name: 'Misal',
+        price: 80,
+        categoryId: 'c1',
+        sortOrder: 2,
+        modifiers: {
+          sizes: [{ id: 'o1', name: 'Large', price: 20, sortOrder: 1 }],
+          removals: ['No Farsan', { id: 'r3', name: 'No Lemon', price: 0, sortOrder: 1 }],
+        },
+      },
+    ],
+    modifierGroups: [],
+  });
+
+  it('become their names, in order: no leftover, no gate', () => {
+    const ex = explodeMenu(legacy(), ctx());
+    expect(ex.leftovers).toEqual([]);
+    expect(ex.gates).toEqual(ZERO_GATES);
+    expect(ex.rows.food.map((f) => [f.itemId, f.removals])).toEqual([
+      ['i1', ['No Onion', 'No Chutney']],
+      ['i2', ['No Farsan', 'No Lemon']],
+    ]);
+    const menu = assembleMenu(ex.rows) as any;
+    expect(menu.items[0].modifiers).toEqual({ removals: ['No Onion', 'No Chutney'] });
+    expect(menu.items[1].modifiers.removals).toEqual(['No Farsan', 'No Lemon']);
+  });
+
+  it('parity passes: the JSON side reads object removals as their names', () => {
+    const plan = planBusiness(legacy(), ctx());
+    expect(plan.blockedBy).toEqual([]);
+    expect(plan.parity.menuDiffs).toEqual([]);
+    expect(plan.parity.pricing.mismatches).toEqual([]);
+    expect(plan.parity.priceBookDiffs).toEqual([]);
+    expect(canonicalMenu(menuResponseOf(legacy(), HEAD))).toEqual(
+      canonicalMenu(assembleMenu(plan.ex.rows)),
+    );
+  });
+
+  it('an entry without a string name is still G7', () => {
+    const bad = legacy();
+    (bad.items[0].modifiers.removals as unknown[]).push({ id: 'x', price: 0 });
+    const ex = explodeMenu(bad, ctx());
+    expect(ex.gates.g7Unrepresentable).toBe(1);
+    expect(ex.rows.food.find((f) => f.itemId === 'i1')?.removals).toBeUndefined();
+  });
+});
+
+describe('row versions on the wire (CAT-3)', () => {
+  it('explode ignores a version key; assemble emits the row version', () => {
+    const blob = {
+      categories: [{ id: 'c1', name: 'Mains', sortOrder: 1, isActive: true, version: 4 }],
+      items: [{ id: 'i1', name: 'Tea', price: 20, categoryId: 'c1', sortOrder: 1, version: 9 }],
+      modifierGroups: [],
+    };
+    const ex = explodeMenu(blob, ctx());
+    expect(ex.leftovers).toEqual([]);
+    expect(assembleMenu(ex.rows).items[0]).not.toHaveProperty('version');
+    ex.rows.items[0].version = 9;
+    expect(assembleMenu(ex.rows).items[0].version).toBe(9);
+    // The parity normaliser drops it (a token, not menu content).
+    expect(menuDiff(menuResponseOf(blob, HEAD), assembleMenu(ex.rows))).toEqual([]);
+  });
+});

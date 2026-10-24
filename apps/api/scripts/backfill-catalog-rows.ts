@@ -5,7 +5,7 @@
  *   pnpm --filter api catalog:backfill --db pos_test               # dry run (default)
  *   pnpm --filter api catalog:backfill --db pos_test --apply
  *   pnpm --filter api catalog:backfill --db pos_test --apply --business=<id>[,<id>]
- *   pnpm --filter api catalog:backfill --db pos_test --purge --all  # rollback (or --business=…)
+ *   pnpm --filter api catalog:backfill --db pos_test --purge --confirm-purge --all  # rollback (or --business=…)
  *
  * Dry run (default): one read-only transaction per business, writes nothing,
  * prints the gate report G1–G7 and the row counts per business.
@@ -19,8 +19,11 @@
  * business whose rows already reflect its revision is skipped (`--force`
  * rewrites it). A business with duplicate option ids (G2) is `blocked`.
  *
- * `--purge`: deletes the business-owned catalogs (rows cascade), the
- * leftovers, and clears `catalog_id` / `rows_revision`.
+ * `--purge --confirm-purge`: deletes the business-owned catalogs (rows
+ * cascade), the leftovers, and clears `catalog_id` / `rows_revision`. Since
+ * CAT-3 the rows are the source of truth: the purge refuses (deleting
+ * nothing) unless `--confirm-purge` is given and every targeted business's
+ * menu JSON still matches its rows (parity), with their heads locked.
  *
  * `--json` prints the full report as JSON. DATABASE_URL only, never printed;
  * `--db` must name its database. Prints ids and counts, no menu content.
@@ -93,7 +96,10 @@ async function main() {
       if (!only && !has('all')) {
         throw new ArgError('--purge needs --business=<id>,… or --all');
       }
-      const r = await runPurge(prisma, { only });
+      const r = await runPurge(prisma, {
+        only,
+        confirm: has('confirm-purge'),
+      });
       console.log(
         `catalog-backfill: PURGED on ${database}: catalogs=${r.catalogs} leftovers=${r.leftovers} heads cleared=${r.heads}`,
       );

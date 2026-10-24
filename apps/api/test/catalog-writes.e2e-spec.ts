@@ -32,7 +32,12 @@ import {
   headInfo,
   loadWritableCatalogRows,
 } from 'src/modules/catalog/catalog-rows.store';
-import { menuParity, parityOne } from 'src/modules/catalog/catalog-backfill';
+import {
+  menuParity,
+  parityOne,
+  PurgeRefusedError,
+  runPurge,
+} from 'src/modules/catalog/catalog-backfill';
 import { priceBookOf } from 'src/lib/sync/price-book';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
@@ -475,5 +480,32 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     expect(edit.count).toBeLessThanOrEqual(8);
     expect(bulk.count).toBeLessThanOrEqual(8);
     await expectParity(bizA);
+  });
+
+  it('guards --purge now that rows are the source of truth', async () => {
+    await expect(runPurge(prisma, { only: [bizSalon] })).rejects.toBeInstanceOf(
+      PurgeRefusedError,
+    );
+    // A legacy JSON-only write leaves the rows behind: purging would lose
+    // nothing today, but a stale business is refused all the same.
+    const [head] = await loadHeads(prisma, bizSalon);
+    await prisma.$executeRaw`
+      UPDATE menu_items SET revision = revision + 1 WHERE id = ${head.id}`;
+    await expect(
+      runPurge(prisma, { only: [bizSalon], confirm: true }),
+    ).rejects.toThrow(/does not match their rows/);
+    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBe(head.catalogId);
+    // Healed by the next write, the purge goes through; the write after it
+    // rebuilds the rows from the JSON.
+    await menu.createCategory(bizSalon, { name: 'Nails' }, 'u-1');
+    await expectParity(bizSalon);
+    const r = await runPurge(prisma, { only: [bizSalon], confirm: true });
+    expect(r.catalogs).toBe(1);
+    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBeUndefined();
+    await menu.createCategory(bizSalon, { name: 'Spa' }, 'u-1');
+    const { json } = await expectParity(bizSalon);
+    expect(json.categories.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['Hair', 'Nails', 'Spa']),
+    );
   });
 });
