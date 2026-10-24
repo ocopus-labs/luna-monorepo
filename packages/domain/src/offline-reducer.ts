@@ -29,6 +29,7 @@ import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from
 import { orderFlowOf, orderUsesKitchen, settlesAtCreate } from './orders';
 import {
   carryPriceInclusion,
+  linePriceInclusion,
   lineTaxInfo,
   priceOrder,
   toPricingLines,
@@ -443,6 +444,19 @@ function instantSale(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   };
 }
 
+/**
+ * TAX-2: a line added to an open order is tax-inclusive or not by the
+ * order's own (stamped) context, never the kit's current setting, as the
+ * server's add-items (`linePriceInclusion`).
+ */
+function withOrderInclusion(item: LocalOrderItem, order: LocalOrder, ctx: ReducerContext): LocalOrderItem {
+  const context = order.pricing?.taxContext ?? ctx.tax;
+  const inclusive = linePriceInclusion(context, item.menuItemId, ctx.taxDefaults.priceInclusion);
+  if (inclusive === item.taxInclusive) return item;
+  const { taxInclusive: _drop, ...rest } = item;
+  return inclusive === undefined ? rest : { ...rest, taxInclusive: inclusive };
+}
+
 function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
   if (isClosed(order.status)) return order; // the server rejects a round on a closed order
   const p = cmd.payload as Payload;
@@ -454,9 +468,9 @@ function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
     offline.lineIds ?? [],
     ctx,
     order.orderType,
-  ).filter(
-    (i) => i.id && !known.has(i.id),
-  );
+  )
+    .filter((i) => i.id && !known.has(i.id))
+    .map((i) => withOrderInclusion(i, order, ctx));
   const items = [...order.items, ...fresh];
   // As the server's `statusAfterAddingItems` (QA P1-10): a kitchen line on a
   // `ready`/`serving` order sends it back to the kitchen.

@@ -1201,6 +1201,13 @@
       items: next.items.map((i) => i.status === "ready" ? { ...i, status: "served" } : i)
     };
   }
+  function withOrderInclusion(item, order, ctx) {
+    const context = order.pricing?.taxContext ?? ctx.tax;
+    const inclusive = linePriceInclusion(context, item.menuItemId, ctx.taxDefaults.priceInclusion);
+    if (inclusive === item.taxInclusive) return item;
+    const { taxInclusive: _drop, ...rest } = item;
+    return inclusive === void 0 ? rest : { ...rest, taxInclusive: inclusive };
+  }
   function addItems(order, cmd, ctx) {
     if (isClosed(order.status)) return order;
     const p = cmd.payload;
@@ -1212,9 +1219,7 @@
       offline.lineIds ?? [],
       ctx,
       order.orderType
-    ).filter(
-      (i) => i.id && !known.has(i.id)
-    );
+    ).filter((i) => i.id && !known.has(i.id)).map((i) => withOrderInclusion(i, order, ctx));
     const items = [...order.items, ...fresh];
     let status = order.status;
     if ((status === "ready" || status === "serving") && fresh.some(isKitchenLine)) {

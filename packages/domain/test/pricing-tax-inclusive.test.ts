@@ -17,6 +17,9 @@ import {
   carryPriceInclusion,
   linePriceInclusion,
   toPricingLines,
+  applyCommand,
+  type OfflineCommand,
+  type ReducerContext,
   type PricingLine,
   type TaxContext,
 } from '../src';
@@ -279,7 +282,13 @@ describe('open orders keep what their prices meant', () => {
   });
 
   it('a merged exclusive line keeps its price on an inclusive order', () => {
-    const moved = carryPriceInclusion([{ id: 'x', name: 'Tee', totalPrice: 1000, taxRate: 5 }], INTRA, INCL);
+    const line: { id: string; name: string; totalPrice: number; taxRate: number; taxInclusive?: boolean } = {
+      id: 'x',
+      name: 'Tee',
+      totalPrice: 1000,
+      taxRate: 5,
+    };
+    const moved = carryPriceInclusion([line], INTRA, INCL);
     const p = priceOrder({ lines: toPricingLines(moved), tax: INCL });
     expect(p.total).toBe(1050);
   });
@@ -346,5 +355,63 @@ describe('split bills on tax-inclusive orders', () => {
     if (!out.ok) throw new Error(out.code);
     expect(out.share.total).toBe(525);
     expect('taxIncluded' in out.share).toBe(false);
+  });
+});
+
+describe('offline add-items follow the order, not the kit (TAX-2)', () => {
+  const menu = { revision: 1, items: [{ id: 'm-tee', name: 'Tee', price: 105, customTaxRate: 5 }] };
+  const ctxOf = (tax: TaxContext): ReducerContext => ({
+    menu,
+    tax,
+    taxDefaults: { regimeDefaultRate: 5, flatRate: 0 },
+  });
+  const cmd = (kind: 'order.create' | 'order.addItems', payload: Record<string, unknown>, n: number) =>
+    ({
+      v: 1,
+      id: `0192f3a1-7c00-7abc-8def-c2000000000${n}`,
+      businessId: 'b',
+      deviceId: 'd',
+      seq: n,
+      prevHash: '',
+      actorUserId: 'u',
+      capturedAt: '2026-10-24T09:00:00.000Z',
+      clock: { skewMs: 0, highWater: '2026-10-24T09:00:00.000Z' },
+      grantId: 'g',
+      menuRevision: 1,
+      kind,
+      dependsOn: [],
+      payload,
+      sig: 'x',
+    }) as unknown as OfflineCommand;
+  const ORDER = '0192f3a1-7c00-7abc-8def-a20000000001';
+  const line = { menuItemId: 'm-tee', name: 'Tee', quantity: 1, basePrice: 105 };
+
+  it('a till with the setting now on adds an ex-tax line to an order opened ex-tax', () => {
+    let s = applyCommand(
+      {},
+      cmd('order.create', { orderType: 'takeaway', items: [line], offline: { orderId: ORDER, lineIds: ['0192f3a1-7c00-7abc-8def-d20000000001'] } }, 1),
+      ctxOf(INTRA),
+    );
+    s = applyCommand(
+      s,
+      cmd('order.addItems', { orderId: ORDER, items: [line], offline: { lineIds: ['0192f3a1-7c00-7abc-8def-d20000000002'] } }, 2),
+      ctxOf(INCL),
+    );
+    expect(s[ORDER]!.items.map((i) => i.taxInclusive)).toEqual([undefined, undefined]);
+    expect(s[ORDER]!.pricing.total).toBe(220.52); // 2 × (105 + 2.63 + 2.63), heads rounded per line
+  });
+
+  it('and an inclusive order stays inclusive after the setting is turned off', () => {
+    let s = applyCommand(
+      {},
+      cmd('order.create', { orderType: 'takeaway', items: [line], offline: { orderId: ORDER, lineIds: ['0192f3a1-7c00-7abc-8def-d20000000001'] } }, 1),
+      ctxOf(INCL),
+    );
+    s = applyCommand(
+      s,
+      cmd('order.addItems', { orderId: ORDER, items: [line], offline: { lineIds: ['0192f3a1-7c00-7abc-8def-d20000000002'] } }, 2),
+      ctxOf(INTRA),
+    );
+    expect(s[ORDER]!.pricing.total).toBe(210);
   });
 });
