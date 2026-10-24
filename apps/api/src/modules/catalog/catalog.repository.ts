@@ -4,6 +4,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { recordChange, recordMenuRevision } from 'src/lib/sync';
@@ -12,17 +13,25 @@ import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
 import { planBusiness } from './catalog-backfill';
 import { canonicalMenu, diffValues } from './catalog-normalise';
+import { readMenu } from './catalog-reader';
 import {
   applyRowDiff,
   CatalogRowVersionError,
   insertLeftovers,
-  loadWritableCatalogRows,
+  loadWritableCatalog,
   type RawDb,
+  type RowDiff,
+  type WritableCatalog,
 } from './catalog-rows.store';
+import { withCatalogScope } from './catalog-scope';
 import {
   assembleMenu,
+  catalogIdCollisions,
   explodeMenu,
+  hasCatalogIdCollisions,
+  mergeRowSets,
   type CatalogHeadInfo,
+  type CatalogIdCollisions,
   type RowSet,
 } from './catalog-shape';
 import { planRowWrite } from './catalog-writer';
@@ -64,6 +73,8 @@ interface HeadLock {
   ownCatalogId: string | null;
   menuVersion: string;
   lastPublished: string | null;
+  /** The compat copy holds no entity at all (a head never written to). */
+  emptyCopy: boolean | null;
 }
 
 /** Prisma surfaces a Postgres error from raw SQL with its SQLSTATE in meta. */
@@ -104,11 +115,22 @@ const CATALOG_TX = { timeout: 30_000, maxWait: 10_000 } as const;
  * The caller emits `catalog:changed` after commit (unchanged). Image
  * uploads happen before (never inside the transaction).
  *
- * Only the business's **own** catalog is ever read for writing or written:
- * the brand catalog (LOC-1/CAT-8) is outside the write scope, so a member
- * outlet can't edit it through an outlet route. The compat copy and the
- * price book are the own catalog's (brand rows and overrides join them in
- * LOC-1).
+ * Only the business's **own** catalog is ever written: the brand catalog is
+ * outside the write scope, so a member outlet can't edit it through an
+ * outlet route (brand writes are CAT-8, HQ only). The compat copy is the own
+ * catalog's rows (what a pre-CAT-3 build reads). LOC-1: the writer also reads
+ * (same statement) the brand rows and the outlet overrides, builds the price
+ * book of the new revision from the **effective** menu (own ∪ brand,
+ * overrides applied: what `GET …/menu` serves) and refuses a new own row
+ * whose wire id a brand row uses (409 `CATALOG_ID_COLLISION`).
+ *
+ * LOC-1 revision rules (the menu caches and the price book follow the head's
+ * revision, so anything that changes an outlet's effective catalog must move
+ * it, in the transaction that made the change): a catalog write bumps its
+ * business; an override write bumps its outlet (`writeOverrideInTx`); a brand
+ * write bumps every member outlet (`bumpFranchiseMembersInTx`); a franchise
+ * join or leave bumps the outlet (`lockBrandCatalogsInTx` +
+ * `bumpRevisionInTx`).
  */
 @Injectable()
 export class CatalogRepository {
@@ -160,7 +182,8 @@ export class CatalogRepository {
       ...(head.lastPublished && { lastPublished: head.lastPublished }),
     };
 
-    let before = await loadWritableCatalogRows(tx, businessId, info);
+    const loaded = await loadWritableCatalog(tx, businessId, info);
+    let before = loaded.rows;
     let healed = false;
     let changes = 0;
     // §3.5 step 2. A head naming another catalog than the business's own is
@@ -243,6 +266,9 @@ export class CatalogRepository {
         healed,
       };
     }
+    // LOC-1: a new own row must not take a wire id the brand catalog uses
+    // (the wire carries no catalog; reads would drop the brand row).
+    assertNoNewIdCollisions(plan.diff, loaded.brand);
     await applyRowDiff(tx, businessId, catalogId, plan.diff);
     changes += plan.changes;
 
@@ -274,7 +300,10 @@ export class CatalogRepository {
              updated_at = (now() AT TIME ZONE 'UTC')
        WHERE id = ${head.id} AND business_id = ${businessId}`;
     // OFF-02a: the change feed row and the price book of this revision
-    // commit with it (offline-write-brief §4.1, §5.2).
+    // commit with it (offline-write-brief §4.1, §5.2). LOC-1: the price book
+    // is the effective menu's (own ∪ brand, overrides applied), exactly what
+    // `GET …/menu` serves at this revision; for a business with no brand
+    // catalog and no overrides that is the compat copy itself.
     await recordChange(tx, {
       businessId,
       entity: 'menu',
@@ -282,8 +311,221 @@ export class CatalogRepository {
       op: 'upsert',
       version: revision,
     });
-    await recordMenuRevision(tx, businessId, revision, compat);
+    await recordMenuRevision(
+      tx,
+      businessId,
+      revision,
+      effectiveMenuData(plan.rows, loaded, catalogId, compat),
+    );
     return { result, written: true, revision, menu, changes, healed };
+  }
+
+  // ── LOC-1: revisions moved by the effective catalog ───────────────────
+
+  /**
+   * Bump the business's catalog revision without changing its own rows,
+   * because its **effective** catalog changed: a brand-catalog write
+   * reaching it (`bumpFranchiseMembersInTx`), an override write
+   * (`writeOverrideInTx`), or a franchise join / leave (`lockBrandCatalogsInTx`
+   * first, then the membership update, then this, in one transaction).
+   *
+   * Under the head lock: `revision + 1` (and `rows_revision` with it when the
+   * rows were current, so reads stay on the rows), the change-feed row, and
+   * the price book of the new revision built from what `GET …/menu` now
+   * serves (one `readMenu` inside the transaction). The head's stamp moves
+   * with the revision, so every per-process menu cache refetches. A business
+   * without a head gets one (empty, on fresh empty rows), so a new outlet
+   * joining a brand sees the brand items at once.
+   *
+   * It never heals stale rows (a legacy JSON-only write behind the rows):
+   * those keep serving the compat copy, and the price book is the copy's,
+   * until the next catalog write rebuilds them. So a membership change can't
+   * be refused by `CATALOG_REPAIR_REQUIRED`.
+   *
+   * The caller emits `catalog:changed` after commit (`emitCatalogChanged`
+   * with every scope).
+   */
+  async bumpRevisionInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+  ): Promise<number> {
+    const head = await this.lockHead(tx, businessId);
+    const catalogId =
+      head.ownCatalogId ?? (await this.createCatalog(tx, businessId));
+    const revision = head.revision + 1;
+    // Fresh = the rows reflect the head; an empty head never written by the
+    // catalog writer (just created, or created by publish) is fresh too: its
+    // rows (none) equal its copy (empty).
+    const fresh =
+      (head.catalogId === catalogId && head.rowsRevision === head.revision) ||
+      (head.catalogId === null && head.emptyCopy === true);
+    await tx.$executeRaw`
+      UPDATE menu_items
+         SET revision = ${revision},
+             rows_revision = CASE WHEN ${fresh} THEN ${revision} ELSE rows_revision END,
+             catalog_id = CASE WHEN ${fresh} THEN ${catalogId} ELSE catalog_id END,
+             updated_at = (now() AT TIME ZONE 'UTC')
+       WHERE id = ${head.id} AND business_id = ${businessId}`;
+    await recordChange(tx, {
+      businessId,
+      entity: 'menu',
+      entityId: head.id,
+      op: 'upsert',
+      version: revision,
+    });
+    // What the reads serve now (rows or, when stale, the copy): one statement.
+    const menu = await readMenu(tx, businessId);
+    await recordMenuRevision(tx, businessId, revision, menuDataOf(menu));
+    return revision;
+  }
+
+  /** `bumpRevisionInTx` in its own transaction; returns the new revision. */
+  async bumpRevision(businessId: string): Promise<number> {
+    return this.prisma.$transaction(
+      (tx) => this.bumpRevisionInTx(tx, businessId),
+      CATALOG_TX,
+    );
+  }
+
+  /**
+   * Lock the brand catalog rows of these franchises (`FOR UPDATE`, id order;
+   * franchises without one lock nothing). Brand writes and franchise
+   * joins/leaves take it **before** any outlet head (§3.5 lock order: brand
+   * catalog, then heads in id order), so a join can't miss a concurrent
+   * brand write's revision bump, and nothing deadlocks.
+   */
+  async lockBrandCatalogsInTx(
+    tx: Prisma.TransactionClient,
+    franchiseIds: readonly (string | null | undefined)[],
+  ): Promise<string[]> {
+    const ids = [
+      ...new Set(franchiseIds.filter((f): f is string => !!f)),
+    ].sort();
+    if (!ids.length) return [];
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM catalogs
+       WHERE franchise_id = ANY(${ids}::text[])
+       ORDER BY id
+       FOR UPDATE`;
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * §3.5 brand writes (CAT-8 calls this in the transaction that wrote the
+   * brand rows): lock the brand catalog, then bump every member outlet's
+   * revision in business-id order, each with its own change-feed row and
+   * price book. Returns what to emit `catalog:changed` for after commit.
+   */
+  async bumpFranchiseMembersInTx(
+    tx: Prisma.TransactionClient,
+    franchiseId: string,
+  ): Promise<Array<{ businessId: string; revision: number }>> {
+    await this.lockBrandCatalogsInTx(tx, [franchiseId]);
+    const members = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM businesses WHERE franchise_id = ${franchiseId} ORDER BY id`;
+    const out: Array<{ businessId: string; revision: number }> = [];
+    for (const { id } of members) {
+      out.push({
+        businessId: id,
+        revision: await this.bumpRevisionInTx(tx, id),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * An outlet override (price, availability, hidden, sort order) of an item
+   * or option of a catalog in the business's **read** scope (its own or its
+   * brand's), written and the outlet's revision bumped in the same
+   * transaction, so the price book, the change feed and every menu cache
+   * follow it. The target must exist in that catalog. The policy checks
+   * (band, locked fields) and the HTTP route are CAT-8's; this is the one
+   * write path, so the revision can't be forgotten.
+   */
+  async writeOverrideInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    o: {
+      catalogId: string;
+      targetKind: 'item' | 'option';
+      targetId: string;
+      price?: string | null;
+      isAvailable?: boolean | null;
+      hidden?: boolean;
+      sortOrder?: number | null;
+      updatedBy?: string | null;
+    },
+  ): Promise<number> {
+    if (o.price !== undefined && o.price !== null) {
+      if (!/^\d{1,10}(\.\d{1,4})?$/.test(o.price)) {
+        throw new BadRequestException(
+          'An override price must be a non-negative amount with at most 4 decimals',
+        );
+      }
+    }
+    // Head first (the per-business catalog lock), then the override.
+    await this.lockHead(tx, businessId);
+    const table = Prisma.raw(
+      o.targetKind === 'item' ? 'catalog_items' : 'catalog_options',
+    );
+    const n = await tx.$executeRaw(
+      withCatalogScope(
+        businessId,
+        Prisma.sql`INSERT INTO catalog_outlet_overrides
+            (business_id, catalog_id, target_kind, target_id, price, is_available,
+             hidden, sort_order, version, updated_at, updated_by)
+          SELECT ${businessId}, t.catalog_id, ${o.targetKind}, t.id,
+                 ${o.price ?? null}::numeric, ${o.isAvailable ?? null}::boolean,
+                 ${o.hidden ?? false}, ${o.sortOrder ?? null}::int, 1,
+                 (now() AT TIME ZONE 'UTC'), ${o.updatedBy ?? null}
+            FROM ${table} t JOIN catalog_scope s ON s.id = t.catalog_id
+           WHERE t.catalog_id = ${o.catalogId} AND t.id = ${o.targetId}
+          ON CONFLICT (business_id, catalog_id, target_kind, target_id) DO UPDATE
+             SET price = EXCLUDED.price, is_available = EXCLUDED.is_available,
+                 hidden = EXCLUDED.hidden, sort_order = EXCLUDED.sort_order,
+                 version = catalog_outlet_overrides.version + 1,
+                 updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+      ),
+    );
+    if (n !== 1) {
+      throw new NotFoundException('No such item or option in this catalog');
+    }
+    return this.bumpRevisionInTx(tx, businessId);
+  }
+
+  /**
+   * CAT-8's guard for brand writes (the reverse of the outlet writer's
+   * check): the wire ids a new brand row would take, which a member outlet's
+   * own catalog already uses. Refuse the brand write when it isn't empty.
+   */
+  async brandIdCollisionsInTx(
+    tx: Prisma.TransactionClient,
+    franchiseId: string,
+    ids: {
+      items?: readonly string[];
+      categories?: readonly string[];
+      modifierGroups?: readonly string[];
+      groups?: readonly string[];
+    },
+  ): Promise<CatalogIdCollisions> {
+    const arr = (v?: readonly string[]) => [...new Set(v ?? [])];
+    const [row] = await tx.$queryRaw<CatalogIdCollisions[]>`
+      WITH members AS (
+        SELECT c.id FROM catalogs c
+          JOIN businesses b ON b.id = c.business_id
+         WHERE b.franchise_id = ${franchiseId}
+      )
+      SELECT
+        ARRAY(SELECT DISTINCT t.id FROM catalog_items t JOIN members m ON m.id = t.catalog_id
+               WHERE t.id = ANY(${arr(ids.items)}::text[]) ORDER BY 1) AS items,
+        ARRAY(SELECT DISTINCT t.id FROM catalog_categories t JOIN members m ON m.id = t.catalog_id
+               WHERE t.id = ANY(${arr(ids.categories)}::text[]) ORDER BY 1) AS categories,
+        ARRAY(SELECT DISTINCT t.id FROM catalog_option_groups t JOIN members m ON m.id = t.catalog_id
+               WHERE t.owner_item_id IS NULL
+                 AND t.id = ANY(${arr(ids.modifierGroups)}::text[]) ORDER BY 1) AS "modifierGroups",
+        ARRAY(SELECT DISTINCT t.id FROM catalog_groups t JOIN members m ON m.id = t.catalog_id
+               WHERE t.id = ANY(${arr(ids.groups)}::text[]) ORDER BY 1) AS groups`;
+    return row;
   }
 
   /**
@@ -296,7 +538,12 @@ export class CatalogRepository {
              h.catalog_id AS "catalogId",
              (SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}) AS "ownCatalogId",
              h.menu_version::text AS "menuVersion",
-             to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished"
+             to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished",
+             (SELECT bool_and(CASE WHEN jsonb_typeof(h.categories -> k) = 'array'
+                                   THEN jsonb_array_length(h.categories -> k) = 0
+                                   ELSE h.categories -> k IS NULL END)
+                FROM unnest(ARRAY['categories', 'items', 'modifierGroups', 'groups']) k)
+               AND (h.categories -> 'posLayout') IS NULL AS "emptyCopy"
         FROM menu_items h
        WHERE h.business_id = ${businessId}
        ORDER BY h.created_at ASC, h.id ASC
@@ -470,4 +717,66 @@ export function menuDataOf(menu: MenuResponse): MenuData {
     groups: menu.groups ?? [],
     ...(menu.posLayout && { posLayout: menu.posLayout }),
   };
+}
+
+/**
+ * LOC-1: 409 `CATALOG_ID_COLLISION` when a row this write inserts takes a
+ * wire id (item, category, library option group, quick group) the brand
+ * catalog already uses. Existing collisions (none can be created any more)
+ * don't block edits; reads resolve them with the local row winning.
+ */
+export function assertNoNewIdCollisions(diff: RowDiff, brand: RowSet): void {
+  if (
+    !brand.items.length &&
+    !brand.categories.length &&
+    !brand.optionGroups.length &&
+    !brand.groups.length
+  ) {
+    return;
+  }
+  const hit: CatalogIdCollisions = catalogIdCollisions(
+    {
+      items: diff.items.insert,
+      categories: diff.categories.insert,
+      optionGroups: diff.optionGroups.insert,
+      groups: diff.groups.insert,
+    },
+    brand,
+  );
+  if (hasCatalogIdCollisions(hit)) {
+    throw new ConflictException({
+      code: 'CATALOG_ID_COLLISION',
+      message:
+        'This id is already used by an item of your brand menu. Use another id.',
+      details: hit,
+    });
+  }
+}
+
+/**
+ * The menu data the price book of a new revision is built from: the
+ * effective menu (own rows `own` ∪ the brand rows read with them, the
+ * outlet's overrides applied, local winning id collisions), or `compat`
+ * itself when there is nothing beyond the own rows (every single-outlet
+ * business: byte-identical to before LOC-1).
+ */
+export function effectiveMenuData(
+  own: RowSet,
+  loaded: Pick<WritableCatalog, 'brand' | 'overrides'>,
+  ownCatalogId: string,
+  compat: MenuData,
+): MenuData {
+  const b = loaded.brand;
+  const brandRows =
+    b.items.length +
+    b.categories.length +
+    b.optionGroups.length +
+    b.options.length +
+    b.groups.length;
+  if (brandRows === 0 && loaded.overrides.length === 0) return compat;
+  return menuDataOf(
+    assembleMenu(mergeRowSets(own, b), loaded.overrides, {
+      localCatalogId: ownCatalogId,
+    }),
+  );
 }

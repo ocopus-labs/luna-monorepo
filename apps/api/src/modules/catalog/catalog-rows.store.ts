@@ -1,5 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { withCatalogScope, withCatalogWriteScope } from './catalog-scope';
+import {
+  catalogScopeCte,
+  withCatalogScope,
+  withCatalogWriteScope,
+} from './catalog-scope';
 import {
   canonDecimal,
   emptyRowSet,
@@ -103,7 +107,7 @@ export const VERSIONED_KEYS = [
  * narrow to the items a request names).
  */
 export function rowSelects(opts: {
-  scope: 'catalog_scope' | 'catalog_write_scope';
+  scope: 'catalog_scope' | 'catalog_write_scope' | 'catalog_brand_scope';
   businessId: string;
   /** One catalog of the scope: its id, or an SQL expression giving it. */
   only?: string | Prisma.Sql;
@@ -330,6 +334,76 @@ export async function loadWritableCatalogRows(
     ),
   );
   return rowSetFromJson(head, row?.rows);
+}
+
+/** The override columns, over the alias `t` (`catalog_outlet_overrides`). */
+const OVERRIDE_COLUMNS = Prisma.sql`t.business_id AS "businessId", t.catalog_id AS "catalogId",
+             t.target_kind AS "targetKind", t.target_id AS "targetId",
+             t.price::text AS price, t.is_available AS "isAvailable", t.hidden,
+             t.sort_order AS "sortOrder"`;
+
+/** What the CAT-3 writer reads under the head lock (LOC-1 adds the rest). */
+export interface WritableCatalog {
+  /** The own catalog's rows, with versions: what the write may change. */
+  rows: RowSet;
+  /**
+   * The rest of the effective catalog, read-only here: the brand catalog's
+   * rows (none outside a franchise) and the business's outlet overrides.
+   * The writer builds the price book of the new revision from own ∪ brand
+   * with the overrides (what `GET …/menu` will serve) and refuses a new own
+   * row whose wire id a brand row uses (`CATALOG_ID_COLLISION`).
+   */
+  brand: RowSet;
+  overrides: OverrideRow[];
+}
+
+/**
+ * CAT-3 + LOC-1: the writer's read, ONE statement. The own rows come through
+ * the local-only write scope; the brand rows through `catalog_brand_scope`
+ * (the read scope minus the write scope), so nothing read here can become a
+ * row the writer writes (`applyRowDiff` refuses rows naming another catalog
+ * anyway).
+ */
+export async function loadWritableCatalog(
+  db: RawDb,
+  businessId: string,
+  head: CatalogHeadInfo,
+): Promise<WritableCatalog> {
+  const own = rowSelects({
+    scope: 'catalog_write_scope',
+    businessId,
+    withVersion: true,
+  });
+  const brand = rowSelects({ scope: 'catalog_brand_scope', businessId });
+  const brandKeys = ROW_KEYS.filter((k) => k !== 'codes');
+  const [row] = await db.$queryRaw<
+    {
+      rows: Record<RowKey, Loose[]>;
+      brand: Record<RowKey, Loose[]>;
+      overrides: Loose[] | null;
+    }[]
+  >(
+    withCatalogWriteScope(
+      businessId,
+      Prisma.sql`SELECT ${rowsJsonSql(own)} AS rows,
+        ${rowsJsonSql(brand, brandKeys)} AS brand,
+        (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+          SELECT ${OVERRIDE_COLUMNS}
+            FROM catalog_outlet_overrides t JOIN catalog_scope s ON s.id = t.catalog_id
+           WHERE t.business_id = ${businessId}) x) AS overrides`,
+      [
+        catalogScopeCte(businessId),
+        Prisma.sql`catalog_brand_scope AS (
+          SELECT id FROM catalog_scope
+           WHERE id NOT IN (SELECT id FROM catalog_write_scope))`,
+      ],
+    ),
+  );
+  return {
+    rows: rowSetFromJson(head, row?.rows),
+    brand: rowSetFromJson(head, row?.brand),
+    overrides: (row?.overrides ?? []).map(shapeOverride),
+  };
 }
 
 /** The business's outlet overrides (none until CAT-8). */

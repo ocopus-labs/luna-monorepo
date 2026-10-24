@@ -94,8 +94,8 @@ describe('CatalogReader (CAT-4)', () => {
     expect(d.$queryRaw).toHaveBeenCalledTimes(5);
     for (const sql of d.statements) {
       expect(isCatalogScoped(sql, BIZ)).toBe(true);
-      // Own catalog only until LOC-1.
-      expect(sql.sql).toMatch(/oc\.business_id = \?/);
+      // LOC-1: the whole read scope (own ∪ brand), no own-only narrowing.
+      expect(sql.sql).not.toMatch(/oc\.business_id/);
       expect(sql.values).not.toContain('biz-2');
     }
   });
@@ -318,15 +318,17 @@ describe('CatalogReader.menu keeps businesses apart', () => {
 describe('CAT-6 reporting fragments and the admin count', () => {
   const text = (q: Prisma.Sql) => q.text.replace(/\s+/g, ' ');
 
-  it('category names and item photos are scoped statements over the own catalog, keyed (no DISTINCT ON on the rows)', () => {
+  it('category names and item photos are scoped statements over the effective catalog, keyed (no DISTINCT ON on the rows)', () => {
     for (const q of [catalogCategoryNamesSql(BIZ), catalogItemImagesSql(BIZ)]) {
       expect(isCatalogScoped(q, BIZ)).toBe(true);
       expect(isCatalogScoped(q, 'biz-2')).toBe(false);
       const t = text(q);
       const at = t.search(/FROM catalog_(categories|items) t /);
       const rows = t.slice(at, t.indexOf('UNION ALL', at));
+      expect(rows).toMatch(/JOIN catalog_scope s ON s\.id = t\.catalog_id /);
+      // LOC-1: one row per id; a brand row whose id an own row uses is out.
       expect(rows).toMatch(
-        /JOIN catalog_scope s ON s\.id = t\.catalog_id AND s\.id = \(SELECT oc\.id FROM catalogs oc WHERE oc\.business_id = \$\d+\)/,
+        /t\.catalog_id = \(SELECT catalog_id FROM catalog_rhead\) OR NOT EXISTS/,
       );
       expect(rows).not.toMatch(/DISTINCT ON/);
       // The rows branch only while the head says they are current.

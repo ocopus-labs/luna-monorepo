@@ -82,6 +82,12 @@ model Business {
   payments                Payment[]
   franchiseId             String?                      @map("franchise_id")
   configSource            String                       @default("local") // "local" | "franchise" | "hybrid"
+  /// LOC-1 (franchise-plan F2 subset): "company" | "franchisee"; NULL outside a franchise (CHECK in SQL).
+  franchiseRelation       String?                      @map("franchise_relation")
+  /// LOC-1 (F2 subset): HQ access at this outlet, "console" | "manager"; NULL outside a franchise.
+  hqAccess                String?                      @map("hq_access")
+  /// LOC-1 (F2 subset): when the outlet joined its current franchise; NULL outside one.
+  franchiseJoinedAt       DateTime?                    @map("franchise_joined_at")
   owner                   User                         @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   franchise               Franchise?                   @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
   refunds                 Refund[]

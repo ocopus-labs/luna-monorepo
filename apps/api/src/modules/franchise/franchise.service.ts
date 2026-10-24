@@ -62,6 +62,28 @@ import { SubscriptionService } from 'src/modules/subscription';
 import { CloudinaryService } from 'src/lib/common/upload';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantContext } from 'src/lib/tenant';
+import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
+import { emitCatalogChanged } from 'src/lib/events/catalog.events';
+import { CatalogRepository } from 'src/modules/catalog';
+
+/**
+ * LOC-1 (franchise-plan F2 subset): what a business's franchise columns are
+ * set to when it joins as a company outlet (the HQ owns it: manager access,
+ * joined now) and cleared to when it leaves.
+ */
+const COMPANY_OUTLET = () => ({
+  franchiseRelation: 'company',
+  hqAccess: 'manager',
+  franchiseJoinedAt: new Date(),
+});
+const NOT_IN_FRANCHISE = {
+  franchiseRelation: null,
+  hqAccess: null,
+  franchiseJoinedAt: null,
+} as const;
+
+/** A catalog-moving transaction's budget (the catalog writer's). */
+const MEMBERSHIP_TX = { timeout: 30_000, maxWait: 10_000 } as const;
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -234,7 +256,30 @@ export class FranchiseService {
     // Optional for the same reason; relays `catalog:changed` (BE-READ-02).
     @Optional()
     private readonly eventEmitter?: EventEmitter2,
+    // LOC-1: a join or leave changes the outlet's effective catalog (the
+    // brand catalog enters or leaves it), so it bumps the outlet's catalog
+    // revision in the same transaction. Optional only for hand-built specs.
+    @Optional()
+    private readonly catalog?: CatalogRepository,
   ) {}
+
+  /**
+   * LOC-1: tell the outlets whose effective catalog moved (after commit):
+   * `catalog:changed` with every scope, so tills and screens refetch.
+   */
+  private emitMembershipCatalogChanged(
+    bumps: ReadonlyArray<{ businessId: string; revision: number | undefined }>,
+  ): void {
+    for (const b of bumps) {
+      if (b.revision === undefined) continue;
+      emitCatalogChanged(
+        this.eventEmitter,
+        b.businessId,
+        b.revision,
+        CATALOG_CHANGE_SCOPES,
+      );
+    }
+  }
 
   /** Throws unless `userId` is the franchise's founding owner (`ownerId`). */
   private async assertFoundingOwner(
@@ -510,8 +555,12 @@ export class FranchiseService {
     // tenant audit row in the same transaction as the unlink.
     // Cross-tenant by design (one audit row per outlet), after the founder
     // check: an MCP session runs inside one business's tenant scope.
+    const bumps: Array<{ businessId: string; revision: number | undefined }> =
+      [];
     const outletIds = await TenantContext.runCrossTenant(() =>
       this.prisma.$transaction(async (tx) => {
+        // LOC-1 lock order: the brand catalog first, then outlet heads.
+        await this.catalog?.lockBrandCatalogsInTx(tx, [id]);
         await tx.franchise.update({
           where: { id },
           data: { status: 'deleted' },
@@ -519,13 +568,25 @@ export class FranchiseService {
         const outlets = await tx.business.findMany({
           where: { franchiseId: id },
           select: { id: true },
+          orderBy: { id: 'asc' },
         });
         const ids = outlets.map((o) => o.id);
         if (ids.length) {
           await tx.business.updateMany({
             where: { id: { in: ids }, franchiseId: id },
-            data: { franchiseId: null, configSource: 'local' },
+            data: {
+              franchiseId: null,
+              configSource: 'local',
+              ...NOT_IN_FRANCHISE,
+            },
           });
+          // The brand catalog leaves every outlet's effective catalog.
+          for (const businessId of ids) {
+            bumps.push({
+              businessId,
+              revision: await this.catalog?.bumpRevisionInTx(tx, businessId),
+            });
+          }
           await tx.auditLog.createMany({
             data: ids.map((businessId) => ({
               businessId,
@@ -538,8 +599,9 @@ export class FranchiseService {
           });
         }
         return ids;
-      }),
+      }, MEMBERSHIP_TX),
     );
+    this.emitMembershipCatalogChanged(bumps);
 
     // The outlets no longer point at the franchise: name them explicitly.
     await invalidateFranchiseAccess(this.cacheManager, this.prisma, id, {
@@ -581,13 +643,27 @@ export class FranchiseService {
       );
     }
 
-    const updated = await this.prisma.business.update({
-      where: { id: dto.businessId },
-      data: {
-        franchiseId,
-        configSource: dto.configSource || 'hybrid',
-      },
-    });
+    // LOC-1: the join and the outlet's catalog revision bump commit
+    // together (the brand catalog joins its effective catalog), brand
+    // catalog locked first.
+    const { updated, revision } = await this.prisma.$transaction(async (tx) => {
+      await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
+      const row = await tx.business.update({
+        where: { id: dto.businessId },
+        data: {
+          franchiseId,
+          configSource: dto.configSource || 'hybrid',
+          ...COMPANY_OUTLET(),
+        },
+      });
+      return {
+        updated: row,
+        revision: await this.catalog?.bumpRevisionInTx(tx, dto.businessId),
+      };
+    }, MEMBERSHIP_TX);
+    this.emitMembershipCatalogChanged([
+      { businessId: dto.businessId, revision },
+    ]);
 
     // Franchise members gain access to this location through the guard's
     // franchise fallback; their cached "no access" / switcher lists are stale.
@@ -632,6 +708,10 @@ export class FranchiseService {
       franchiseId,
       configSource: 'hybrid',
     });
+    // LOC-1: the new outlet's catalog head (empty) at a revision whose price
+    // book carries the brand catalog, so it sells brand items at once.
+    const revision = await this.bumpAfterJoin(business.id, franchiseId);
+    this.emitMembershipCatalogChanged([{ businessId: business.id, revision }]);
 
     await invalidateBusinessAccess(this.cacheManager, this.prisma, business.id);
     this.logger.log(
@@ -657,10 +737,17 @@ export class FranchiseService {
       throw new NotFoundException('Business not found in this franchise');
     }
 
-    await this.prisma.business.update({
-      where: { id: businessId },
-      data: { franchiseId: null, configSource: 'local' },
-    });
+    // LOC-1: the brand catalog leaves the outlet's effective catalog; the
+    // unlink and the revision bump commit together.
+    const revision = await this.prisma.$transaction(async (tx) => {
+      await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
+      await tx.business.update({
+        where: { id: businessId },
+        data: { franchiseId: null, configSource: 'local', ...NOT_IN_FRANCHISE },
+      });
+      return this.catalog?.bumpRevisionInTx(tx, businessId);
+    }, MEMBERSHIP_TX);
+    this.emitMembershipCatalogChanged([{ businessId, revision }]);
 
     // The franchise's members lose fallback access to this location. The
     // business no longer points at the franchise, so name it explicitly.
@@ -671,6 +758,19 @@ export class FranchiseService {
     this.logger.log(
       `Business ${businessId} removed from franchise ${franchiseId}`,
     );
+  }
+
+  /** LOC-1: brand catalog locked, then the outlet's revision bumped. */
+  private async bumpAfterJoin(
+    businessId: string,
+    franchiseId: string,
+  ): Promise<number | undefined> {
+    const catalog = this.catalog;
+    if (!catalog) return undefined;
+    return this.prisma.$transaction(async (tx) => {
+      await catalog.lockBrandCatalogsInTx(tx, [franchiseId]);
+      return catalog.bumpRevisionInTx(tx, businessId);
+    }, MEMBERSHIP_TX);
   }
 
   async getBusinesses(franchiseId: string, userId: string) {

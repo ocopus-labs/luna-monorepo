@@ -227,6 +227,11 @@ export class BusinessService {
             ? {
                 franchiseId: franchiseContext.franchiseId,
                 configSource: franchiseContext.configSource ?? 'hybrid',
+                // LOC-1 (franchise-plan F2 subset): created by the HQ, so a
+                // company outlet with manager access, joined now.
+                franchiseRelation: 'company',
+                hqAccess: 'manager',
+                franchiseJoinedAt: new Date(),
               }
             : {}),
         },

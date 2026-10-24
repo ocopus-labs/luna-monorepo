@@ -16,7 +16,10 @@ import { Prisma } from '@prisma/client';
  *   WHERE …
  *
  * A business's catalogs = its own (local) catalog ∪ the brand catalog of the
- * franchise it belongs to. Brand-catalog *writes* are not authorised by this
+ * franchise it belongs to (LOC-1: membership is `businesses.franchise_id`;
+ * leaving the franchise, or the franchise's deletion, which unlinks every
+ * outlet, takes the brand catalog out of the scope at once, and the
+ * membership change bumps the outlet's revision in the same transaction). Brand-catalog *writes* are not authorised by this
  * scope: they go through franchise HQ routes (`validateFranchiseAccess`,
  * `hqScope`; CAT-8).
  *
@@ -136,13 +139,15 @@ function referencesWriteScope(sql: Prisma.Sql): boolean {
 export function withCatalogWriteScope(
   businessId: string,
   statement: Prisma.Sql,
+  moreCtes: readonly Prisma.Sql[] = [],
 ): Prisma.Sql {
   if (!referencesWriteScope(statement)) {
     throw new Error(
       `CatalogScope: the statement must join or filter on ${CATALOG_WRITE_SCOPE}`,
     );
   }
-  return Prisma.sql`WITH ${catalogWriteScopeCte(businessId)} ${statement}`;
+  const ctes = [catalogWriteScopeCte(businessId), ...moreCtes];
+  return Prisma.sql`WITH ${Prisma.join(ctes, ', ')} ${statement}`;
 }
 
 /**
