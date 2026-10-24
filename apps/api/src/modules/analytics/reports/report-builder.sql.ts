@@ -96,7 +96,11 @@ function dimSql(d: ReportDimensionKey, tz: string): Prisma.Sql {
 }
 
 /** Order-level filters (bound values only), over `o`. */
-function orderFiltersSql(f: BuilderFilters, lineLevel: boolean): Prisma.Sql {
+function orderFiltersSql(
+  f: BuilderFilters,
+  lineLevel: boolean,
+  businessId: string,
+): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (f.staffId) parts.push(Prisma.sql`o.staff_id = ${f.staffId}`);
   if (f.orderSource) {
@@ -104,11 +108,16 @@ function orderFiltersSql(f: BuilderFilters, lineLevel: boolean): Prisma.Sql {
   }
   if (f.orderStatus) parts.push(Prisma.sql`o.status = ${f.orderStatus}`);
   // On order figures a category means "bills with a live line in it"; on
-  // item lines the line itself is filtered (see `lineFactsSql`).
+  // item lines the line itself is filtered (see `lineFactsSql`). CAT-8b: a
+  // line of an adopted item counts in its brand item's category, as the line
+  // facts count it, so line and bill figures under one filter reconcile.
   if (f.category && !lineLevel) {
     parts.push(Prisma.sql`EXISTS (
       SELECT 1 FROM ${ORDER_LINES_SQL}
-      WHERE ${LIVE_LINE_SQL} AND li->>'categoryId' = ${f.category})`);
+      LEFT JOIN (${catalogItemAliasesSql(businessId)}) al
+        ON al.alias_id = NULLIF(li->>'menuItemId', '')
+      WHERE ${LIVE_LINE_SQL}
+        AND COALESCE(al.category_id, NULLIF(li->>'categoryId', '')) = ${f.category})`);
   }
   return parts.length
     ? Prisma.sql`AND ${Prisma.join(parts, ' AND ')}`
@@ -164,7 +173,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
     FROM orders o
     WHERE ${invoiceWindowSql(s.businessId, s.window)}
       AND o.currency = ${s.currency}
-      ${orderFiltersSql(s.filters, false)}`;
+      ${orderFiltersSql(s.filters, false, s.businessId)}`;
   const invFacts = split
     ? Prisma.sql`
       SELECT i.order_id, i.staff_id, i.source, i.ts,
@@ -196,7 +205,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
       WHERE ${creditNoteWindowSql(s.businessId, s.window)}
         AND o.currency = ${s.currency}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0
-        ${orderFiltersSql(s.filters, false)}`;
+        ${orderFiltersSql(s.filters, false, s.businessId)}`;
   return Prisma.sql`SELECT * FROM (${invFacts} UNION ALL ${cnFacts}) f ${methodFilter}`;
 }
 
@@ -233,7 +242,7 @@ function lineFactsSql(s: BuilderSpec): Prisma.Sql {
         WHERE ${invoiceWindowSql(s.businessId, s.window)}
           AND o.currency = ${s.currency}
           AND ${LIVE_LINE_SQL}
-          ${orderFiltersSql(s.filters, true)}
+          ${orderFiltersSql(s.filters, true, s.businessId)}
       ) l
       LEFT JOIN (${catalogItemAliasesSql(s.businessId)}) a ON a.alias_id = l.menu_item_id
     ) f ${cat}`;

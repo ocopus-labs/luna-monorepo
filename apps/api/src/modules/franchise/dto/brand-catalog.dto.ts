@@ -135,6 +135,15 @@ export class AdoptBlockerDto {
 export class AdoptItemRefDto {
   id!: string;
   name!: string;
+  /** Decimal string: what the outlet charges for it (Y: with its override). */
+  price!: string;
+  @ApiProperty({ type: String, nullable: true })
+  taxCode!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  taxCategory!: string | null;
+  /** Decimal string, or null. */
+  @ApiProperty({ type: String, nullable: true })
+  customTaxRate!: string | null;
 }
 
 export class AdoptBrandItemRefDto extends AdoptItemRefDto {
@@ -148,6 +157,10 @@ export class AdoptRecipeMoveDto {
   fromOptionId!: string | null;
   @ApiProperty({ type: String, nullable: true })
   toOptionId!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  fromOptionName!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  toOptionName!: string | null;
 }
 
 export class AdoptFavoritesDto {
@@ -174,6 +187,8 @@ export class AdoptPlanDto {
   groups!: string[];
   stockStateItemIds!: string[];
   revision!: AdoptRevisionDto;
+  /** Open orders with a line of the outlet's item (no stock taken for those lines after the adopt). */
+  openOrdersWithItem!: number;
 }
 
 export class AdoptPreviewResponseDto {

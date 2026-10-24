@@ -1456,7 +1456,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: "catalog",
     description:
-      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids). CAT-8: also a brand write whose new ids, or new barcodes/SKUs (`details.codes`), a member outlet's own items already use.",
+      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids). CAT-8: also a brand write whose new ids, or new barcodes/SKUs (`details.codes`), a member outlet's own items already use. CAT-8b: also an outlet edit bringing back an item adopted into the brand (`details.items`; its id is grouped under the brand item in reports).",
   },
   CATALOG_OVERRIDE_LOCKED: {
     httpStatus: 409,

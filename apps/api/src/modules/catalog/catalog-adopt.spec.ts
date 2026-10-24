@@ -33,7 +33,47 @@ describe('mapOption', () => {
 
   it('then the same option id, then one same-list option of the same name', () => {
     const inv: string[] = [];
-    expect(mapOption('y-l', undefined, y, undefined, inv)).toBe('y-l');
+    // Same id, same list and name: it.
+    expect(
+      mapOption(
+        'y-l',
+        { slot: 'sizes', id: 'y-l', name: 'Large' },
+        y,
+        undefined,
+        inv,
+      ),
+    ).toBe('y-l');
+    // Same id but another option (ids are unique only per catalog): never
+    // by id; the name decides (here Regular → y-r).
+    expect(
+      mapOption(
+        'y-l',
+        { slot: 'sizes', id: 'y-l', name: 'regular' },
+        y,
+        undefined,
+        inv,
+      ),
+    ).toBe('y-r');
+    expect(
+      mapOption(
+        'y-c',
+        { slot: 'sizes', id: 'y-c', name: 'Cheese' },
+        y,
+        undefined,
+        inv,
+      ),
+    ).toBe(null);
+    expect(mapOption('y-l', undefined, y, undefined, inv)).toBe(null);
+    // Inner spaces collapse as menu-option-ids compares names.
+    expect(
+      mapOption(
+        'x-9',
+        { slot: 'sizes', id: 'x-9', name: 'Re  gular' },
+        [{ slot: 'sizes', id: 'y-9', name: 're gular' }],
+        undefined,
+        inv,
+      ),
+    ).toBe('y-9');
     expect(
       mapOption(
         'x-l',

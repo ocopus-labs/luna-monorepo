@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -295,7 +296,10 @@ export class BrandCatalogService {
       where: { id: dto.businessId, franchiseId },
       select: { franchiseRelation: true, hqAccess: true },
     });
-    if (b?.franchiseRelation === 'franchisee' && b.hqAccess !== 'manager') {
+    // Not a member (or another tenant's business): 404 before any lock or
+    // write touches its rows (the plan re-checks under the locks).
+    if (!b) throw new NotFoundException('Business not found in this franchise');
+    if (b.franchiseRelation === 'franchisee' && b.hqAccess !== 'manager') {
       throw new ForbiddenException({
         code: 'FRANCHISE_ACCESS_DENIED',
         message:

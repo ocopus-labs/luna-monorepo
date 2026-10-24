@@ -941,8 +941,12 @@ export const zAdoptBlockerDto = z.object({
 
 export const zAdoptBrandItemRefDto = z.object({
     catalogId: z.string(),
+    customTaxRate: z.string().nullable(),
     id: z.string(),
-    name: z.string()
+    name: z.string(),
+    price: z.string(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable()
 });
 
 export const zAdoptFavoritesDto = z.object({
@@ -958,15 +962,21 @@ export const zAdoptIntoBrandDto = z.object({
 });
 
 export const zAdoptItemRefDto = z.object({
+    customTaxRate: z.string().nullable(),
     id: z.string(),
-    name: z.string()
+    name: z.string(),
+    price: z.string(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable()
 });
 
 export const zAdoptRecipeMoveDto = z.object({
     fromOptionId: z.string().nullable(),
+    fromOptionName: z.string().nullable(),
     ownerType: z.string(),
     recipeId: z.string(),
-    toOptionId: z.string().nullable()
+    toOptionId: z.string().nullable(),
+    toOptionName: z.string().nullable()
 });
 
 export const zAdoptRevisionDto = z.object({
@@ -982,6 +992,7 @@ export const zAdoptPlanDto = z.object({
     franchiseId: z.string(),
     groups: z.array(z.string()),
     localItem: zAdoptItemRefDto.nullable(),
+    openOrdersWithItem: z.number(),
     recipes: z.array(zAdoptRecipeMoveDto),
     revision: zAdoptRevisionDto,
     stockStateItemIds: z.array(z.string())
@@ -13577,8 +13588,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'completed',
         'open',
+        'completed',
         'pending_verification',
         'rejected',
         'in_progress',
@@ -17379,8 +17390,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'completed',
         'open',
+        'completed',
         'pending_verification',
         'rejected',
         'in_progress',

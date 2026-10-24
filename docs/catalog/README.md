@@ -468,10 +468,13 @@ by `BrandCatalogService.adopt`. One transaction:
    feed and the price book of the new revision (Y, not X; older price books
    keep X, so offline commands citing them still re-price);
 3. move the outlet's recipes of X to Y: the base recipe as is; each option
-   recipe to Y's option given by `optionMap`, else the same option id, else
-   the one option of the same list with the same name (case and spaces
-   ignored). No match, an ambiguous match, or Y already having that recipe
-   refuses the whole adopt; recipes with `menu_item_id` NULL (library
+   recipe to Y's option given by `optionMap`, else Y's option with the same
+   id **and** the same list and name (ids are unique only per catalog, so an
+   id alone never decides), else the one option of the same list with the
+   same name (case ignored, spaces collapsed as `menu-option-ids` compares
+   them). No match, an ambiguous match, or Y already having that recipe
+   refuses the whole adopt; a recipe saved for X while the adopt ran refuses
+   it too (none may be left on X); recipes with `menu_item_id` NULL (library
    options) are untouched;
 4. recompute `catalog_stock_state` for X and Y (`StockAvailabilityService`,
    X's rows go);
@@ -484,8 +487,12 @@ for: no brand menu, the outlet's currency ≠ the brand's, stale rows, X not a
 live own item, X a component of a live own combo, Y not on the outlet's menu
 (another brand, shadowed by an own id), archived or hidden there, already
 adopted, a recipe that can't move. The preview returns `{ ok, plan }` with
-the same blockers, the recipe moves, favorites, quick groups, stock-state
-ids and the revision before/after, in a read-only transaction.
+the same blockers, the recipe moves (with option names), favorites, quick
+groups, stock-state ids, the revision before/after, X's and Y's price and
+tax fields as the outlet charges them (Y with its override) and the number
+of open orders holding X, in a read-only transaction. After an adopt the
+outlet can't bring X back as a live own item (409 `CATALOG_ID_COLLISION`):
+its id is grouped under Y.
 
 **History and reports.** Orders, `sales_daily_items`, reviews and
 appointments keep X. Reports group X under Y through the alias, inside the
@@ -493,17 +500,23 @@ same statement (`catalogItemAliasesSql` joined on the line's
 `menu_item_id`): `itemLinesSql` (item sales, category sales, trends, home,
 daily summary, reports; live and rolled days) via `aliasedLinesSql`, and the
 report builder's line facts (menu-item and category dimensions; the
-category filter applies to the mapped category). An aliased line takes Y's
+category filter applies to the mapped category, on line and on bill
+figures alike, so they reconcile). An aliased line takes Y's
 id and, while Y is on the outlet's menu, Y's category; quantities and
 values are untouched, so totals are identical. A business that never
 adopted gets the same rows as before. Franchise HQ top items (franchise
 plan F5) aren't built; when they are, they read `itemLinesSql` and get the
 grouping for free.
 
-Known limit: an offline order captured with X before the adopt and synced
-after it is priced from its own price book (unchanged), but stock
-consumption looks recipes up by X, which now has none, so it deducts
-nothing for that line.
+Known limits:
+- Stock for a line of X is taken by X's recipe when its order first reaches
+  the kitchen. An order holding X that gets there only after the adopt (an
+  offline order synced later, which is still priced from its own price
+  book; a QR order accepted later; a held order) deducts nothing for that
+  line, and variance lists it as a sale without a recipe. The preview shows
+  `openOrdersWithItem`; resolving aliases in consumption is a follow-up.
+- Storefront featured items and salon service staff/resource links naming
+  X aren't moved to Y (no money impact; re-pick them).
 
 **`sync-menu` / `menu-template` (franchise F1 B2): deprecated aliases of
 "link to brand".** Chosen over removal for the smaller blast radius: the

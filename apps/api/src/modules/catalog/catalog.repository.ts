@@ -346,6 +346,7 @@ export class CatalogRepository {
     // LOC-1: a new own row must not take a wire id the brand catalog uses
     // (the wire carries no catalog; reads would drop the brand row).
     assertNoNewIdCollisions(plan.diff, loaded.brand, before);
+    await this.assertNoAdoptedRevived(tx, businessId, plan.diff, before);
     await syncBrandPosTabsInTx(
       tx,
       businessId,
@@ -849,6 +850,39 @@ export class CatalogRepository {
       `catalog rows for ${businessId} rebuilt from the menu JSON (rows r${head.rowsRevision ?? '-'} → r${head.revision}, ${plan.changes} row change(s))`,
     );
     return plan;
+  }
+
+  /**
+   * CAT-8b: an item adopted into the brand (archived, with an alias) can't
+   * come back as a live own item: reports group its id under the brand item,
+   * so its new sales would be credited there. One statement, only when the
+   * edit revives an archived item (rare).
+   */
+  private async assertNoAdoptedRevived(
+    tx: RawDb,
+    businessId: string,
+    diff: RowDiff,
+    before: RowSet,
+  ): Promise<void> {
+    const archived = new Set(
+      before.items.filter((i) => i.archivedAt !== undefined).map((i) => i.id),
+    );
+    const revived = diff.items.update
+      .map((u) => u.row)
+      .filter((r) => r.archivedAt === undefined && archived.has(r.id))
+      .map((r) => r.id);
+    if (!revived.length) return;
+    const hit = await tx.$queryRaw<{ id: string }[]>`
+      SELECT alias_id AS id FROM catalog_item_aliases
+       WHERE business_id = ${businessId} AND alias_id = ANY(${revived}::text[])`;
+    if (hit.length) {
+      throw new ConflictException({
+        code: 'CATALOG_ID_COLLISION',
+        message:
+          'This item was moved to your brand menu and can’t be brought back. Add a new item instead.',
+        details: { items: hit.map((h) => h.id) },
+      });
+    }
   }
 
   private async markRowsCurrent(

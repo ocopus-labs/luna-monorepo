@@ -13291,8 +13291,14 @@ export interface components {
         };
         AdoptBrandItemRefDto: {
             catalogId: string;
+            /** @description Decimal string, or null. */
+            customTaxRate: string | null;
             id: string;
             name: string;
+            /** @description Decimal string: what the outlet charges for it (Y: with its override). */
+            price: string;
+            taxCategory: string | null;
+            taxCode: string | null;
         };
         AdoptFavoritesDto: {
             merged: number;
@@ -13314,8 +13320,14 @@ export interface components {
             };
         };
         AdoptItemRefDto: {
+            /** @description Decimal string, or null. */
+            customTaxRate: string | null;
             id: string;
             name: string;
+            /** @description Decimal string: what the outlet charges for it (Y: with its override). */
+            price: string;
+            taxCategory: string | null;
+            taxCode: string | null;
         };
         AdoptPlanDto: {
             /** @description Empty = the adopt would go through. */
@@ -13326,6 +13338,8 @@ export interface components {
             franchiseId: string;
             groups: string[];
             localItem: components["schemas"]["AdoptItemRefDto"] | null;
+            /** @description Open orders with a line of the outlet's item (no stock taken for those lines after the adopt). */
+            openOrdersWithItem: number;
             recipes: components["schemas"]["AdoptRecipeMoveDto"][];
             revision: components["schemas"]["AdoptRevisionDto"];
             stockStateItemIds: string[];
@@ -13337,9 +13351,11 @@ export interface components {
         };
         AdoptRecipeMoveDto: {
             fromOptionId: string | null;
+            fromOptionName: string | null;
             ownerType: string;
             recipeId: string;
             toOptionId: string | null;
+            toOptionName: string | null;
         };
         AdoptResponseDto: {
             message: string;
@@ -27776,7 +27792,7 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
+                status?: "open" | "completed" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
@@ -38519,7 +38535,7 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
+                status?: "open" | "completed" | "pending_verification" | "rejected" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";

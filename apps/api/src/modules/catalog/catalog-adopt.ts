@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -80,13 +81,28 @@ export interface AdoptRecipeMove {
   /** null for the base recipe. */
   fromOptionId: string | null;
   toOptionId: string | null;
+  /** The options' names (null for the base recipe), so a preview reads. */
+  fromOptionName: string | null;
+  toOptionName: string | null;
+}
+
+/**
+ * What a guest pays for the item before and after: the outlet's own X, and
+ * Y as the outlet sells it (its override price, if any). Decimal strings.
+ */
+export interface AdoptItemPricing {
+  price: string;
+  taxCode: string | null;
+  taxCategory: string | null;
+  customTaxRate: string | null;
 }
 
 export interface AdoptPlan {
   businessId: string;
   franchiseId: string;
-  localItem: { id: string; name: string } | null;
-  brandItem: { id: string; name: string; catalogId: string } | null;
+  localItem: ({ id: string; name: string } & AdoptItemPricing) | null;
+  brandItem:
+    ({ id: string; name: string; catalogId: string } & AdoptItemPricing) | null;
   blockers: AdoptBlocker[];
   /** The outlet's recipes of X that move to Y. */
   recipes: AdoptRecipeMove[];
@@ -98,6 +114,12 @@ export interface AdoptPlan {
   stockStateItemIds: string[];
   /** The outlet's catalog revision now and after the adopt. */
   revision: { current: number; next: number };
+  /**
+   * Open orders (not completed, cancelled or refunded) with a line of X:
+   * stock for those lines is taken by X's recipe when they reach the
+   * kitchen, and X has none after the adopt, so they deduct nothing.
+   */
+  openOrdersWithItem: number;
 }
 
 export interface AdoptResult {
@@ -113,7 +135,8 @@ interface OptionRow {
   name: string;
 }
 
-const norm = (s: string) => s.trim().toLocaleLowerCase('en');
+/** As `menu-option-ids` compares names: trimmed, inner spaces collapsed, lower case. */
+const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
 @Injectable()
 export class CatalogAdoptRepository {
@@ -128,10 +151,26 @@ export class CatalogAdoptRepository {
     const X = input.localItemId;
     const Y = input.brandItemId;
     const [biz] = await db.$queryRaw<
-      Array<{ currency: string; franchiseId: string | null }>
-    >`SELECT currency, franchise_id AS "franchiseId" FROM businesses WHERE id = ${b}`;
+      Array<{
+        currency: string;
+        franchiseId: string | null;
+        relation: string | null;
+        hqAccess: string | null;
+      }>
+    >`SELECT currency, franchise_id AS "franchiseId",
+             franchise_relation AS relation, hq_access AS "hqAccess"
+        FROM businesses WHERE id = ${b} AND status <> 'deleted'`;
     if (!biz || biz.franchiseId !== f) {
       throw new NotFoundException('Business not found in this franchise');
+    }
+    // Re-checked here, under the brand and head locks in `apply`: a
+    // franchisee that withdrew manager access meanwhile is refused.
+    if (biz.relation === 'franchisee' && biz.hqAccess !== 'manager') {
+      throw new ForbiddenException({
+        code: 'FRANCHISE_ACCESS_DENIED',
+        message:
+          'This outlet is run by a franchisee and has not given your brand manager access.',
+      });
     }
     const blockers: AdoptBlocker[] = [];
     const block = (
@@ -181,11 +220,13 @@ export class CatalogAdoptRepository {
 
     // X: a live item of the outlet's OWN catalog (write scope).
     const [local] = await db.$queryRaw<
-      Array<{ id: string; name: string; archived: boolean }>
+      Array<{ id: string; name: string; archived: boolean } & AdoptItemPricing>
     >(
       withCatalogWriteScope(
         b,
-        Prisma.sql`SELECT t.id, t.name, t.archived_at IS NOT NULL AS archived
+        Prisma.sql`SELECT t.id, t.name, t.price::text AS price, t.tax_code AS "taxCode",
+                 t.tax_category AS "taxCategory", t.custom_tax_rate::text AS "customTaxRate",
+                 t.archived_at IS NOT NULL AS archived
           FROM catalog_items t JOIN catalog_write_scope s ON s.id = t.catalog_id
          WHERE t.id = ${X}`,
       ),
@@ -237,18 +278,22 @@ export class CatalogAdoptRepository {
     let yOptions: OptionRow[] = [];
     if (brand) {
       const [row] = await db.$queryRaw<
-        Array<{
-          id: string;
-          name: string;
-          catalogId: string;
-          archived: boolean;
-          hidden: boolean;
-          shadowed: boolean;
-        }>
+        Array<
+          {
+            id: string;
+            name: string;
+            catalogId: string;
+            archived: boolean;
+            hidden: boolean;
+            shadowed: boolean;
+          } & AdoptItemPricing
+        >
       >(
         withCatalogScope(
           b,
           Prisma.sql`SELECT t.id, t.name, t.catalog_id AS "catalogId",
+                 COALESCE(o.price, t.price)::text AS price, t.tax_code AS "taxCode",
+                 t.tax_category AS "taxCategory", t.custom_tax_rate::text AS "customTaxRate",
                  t.archived_at IS NOT NULL AS archived,
                  COALESCE(o.hidden, false) AS hidden,
                  EXISTS (SELECT 1 FROM catalog_items l
@@ -282,7 +327,12 @@ export class CatalogAdoptRepository {
         );
       }
       if (row && !row.shadowed) {
-        brandItem = { id: row.id, name: row.name, catalogId: row.catalogId };
+        brandItem = {
+          id: row.id,
+          name: row.name,
+          catalogId: row.catalogId,
+          ...pricingOf(row),
+        };
         yOptions = await this.brandOptions(db, b, row.catalogId, Y);
       }
     }
@@ -336,6 +386,14 @@ export class CatalogAdoptRepository {
         ownerType: r.ownerType,
         fromOptionId: r.optionId,
         toOptionId: to,
+        fromOptionName:
+          r.optionId === null
+            ? null
+            : (xOptions.find((o) => o.id === r.optionId)?.name ?? null),
+        toOptionName:
+          to === null
+            ? null
+            : (yOptions.find((o) => o.id === to)?.name ?? null),
       });
     }
     if (invalidMap.length) {
@@ -370,10 +428,20 @@ export class CatalogAdoptRepository {
                 FROM staff_favorites f
                WHERE f.business_id = ${b} AND f.menu_item_id = ${X}) x`;
 
+    const [open] = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM orders o
+       WHERE o.business_id = ${b} AND o.deleted_at IS NULL
+         AND o.status NOT IN ('completed', 'cancelled', 'refunded')
+         AND jsonb_typeof(o.items) = 'array'
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements(o.items) li
+                      WHERE li->>'menuItemId' = ${X})`;
+
     return {
       businessId: b,
       franchiseId: f,
-      localItem: local ? { id: local.id, name: local.name } : null,
+      localItem: local
+        ? { id: local.id, name: local.name, ...pricingOf(local) }
+        : null,
       brandItem,
       blockers,
       recipes: moves,
@@ -381,6 +449,7 @@ export class CatalogAdoptRepository {
       groups,
       stockStateItemIds: [X, Y],
       revision: { current, next: current + 1 },
+      openOrdersWithItem: open?.n ?? 0,
     };
   }
 
@@ -446,6 +515,20 @@ export class CatalogAdoptRepository {
       }
     }
 
+    // Nothing of X's left behind: a recipe saved for X after the plan read
+    // (a save racing the adopt) refuses it rather than being orphaned on the
+    // archived item.
+    const left = await tx.recipe.count({
+      where: { businessId: b, menuItemId: X },
+    });
+    if (left !== 0) {
+      throw new ConflictException({
+        code: 'CATALOG_ADOPT_REFUSED',
+        message: "This item's recipes changed meanwhile. Try again.",
+        details: { blockers: [] },
+      });
+    }
+
     // 4. Favorites: one per person, on Y.
     await tx.$executeRaw`
       DELETE FROM staff_favorites f
@@ -505,6 +588,15 @@ export class CatalogAdoptRepository {
   }
 }
 
+function pricingOf(r: AdoptItemPricing): AdoptItemPricing {
+  return {
+    price: r.price,
+    taxCode: r.taxCode ?? null,
+    taxCategory: r.taxCategory ?? null,
+    customTaxRate: r.customTaxRate ?? null,
+  };
+}
+
 /**
  * The option of Y an option recipe of X moves to: the explicit mapping
  * (which must name an option of Y), else Y's option with the same id, else
@@ -524,7 +616,17 @@ export function mapOption(
     invalid.push(wanted);
     return null;
   }
-  if (y.some((o) => o.id === optionId)) return optionId;
+  // Ids are unique only per catalog: the same id on Y counts only when it is
+  // the same option (same list, same name); else fall through to the name.
+  const sameId = y.find((o) => o.id === optionId);
+  if (
+    sameId &&
+    from &&
+    sameId.slot === from.slot &&
+    norm(sameId.name) === norm(from.name)
+  ) {
+    return optionId;
+  }
   if (!from) return null;
   const same = y.filter(
     (o) => o.slot === from.slot && norm(o.name) === norm(from.name),

@@ -4178,16 +4178,37 @@
           "catalogId": {
             "type": "string"
           },
+          "customTaxRate": {
+            "description": "Decimal string, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "price": {
+            "description": "Decimal string: what the outlet charges for it (Y: with its override).",
+            "type": "string"
+          },
+          "taxCategory": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxCode": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
+          "taxCode",
+          "taxCategory",
+          "customTaxRate",
           "id",
           "name",
+          "price",
           "catalogId"
         ],
         "type": "object"
@@ -4244,16 +4265,37 @@
       },
       "AdoptItemRefDto": {
         "properties": {
+          "customTaxRate": {
+            "description": "Decimal string, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "price": {
+            "description": "Decimal string: what the outlet charges for it (Y: with its override).",
+            "type": "string"
+          },
+          "taxCategory": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxCode": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
+          "taxCode",
+          "taxCategory",
+          "customTaxRate",
           "id",
-          "name"
+          "name",
+          "price"
         ],
         "type": "object"
       },
@@ -4299,6 +4341,10 @@
             "nullable": true,
             "type": "object"
           },
+          "openOrdersWithItem": {
+            "description": "Open orders with a line of the outlet's item (no stock taken for those lines after the adopt).",
+            "type": "number"
+          },
           "recipes": {
             "items": {
               "$ref": "#/components/schemas/AdoptRecipeMoveDto"
@@ -4325,7 +4371,8 @@
           "favorites",
           "groups",
           "stockStateItemIds",
-          "revision"
+          "revision",
+          "openOrdersWithItem"
         ],
         "type": "object"
       },
@@ -4351,6 +4398,10 @@
             "nullable": true,
             "type": "string"
           },
+          "fromOptionName": {
+            "nullable": true,
+            "type": "string"
+          },
           "ownerType": {
             "type": "string"
           },
@@ -4360,11 +4411,17 @@
           "toOptionId": {
             "nullable": true,
             "type": "string"
+          },
+          "toOptionName": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
           "fromOptionId",
           "toOptionId",
+          "fromOptionName",
+          "toOptionName",
           "recipeId",
           "ownerType"
         ],
@@ -49586,8 +49643,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "completed",
                 "open",
+                "completed",
                 "pending_verification",
                 "rejected",
                 "in_progress",
@@ -68715,8 +68772,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "completed",
                 "open",
+                "completed",
                 "pending_verification",
                 "rejected",
                 "in_progress",

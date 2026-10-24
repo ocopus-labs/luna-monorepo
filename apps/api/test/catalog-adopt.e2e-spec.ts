@@ -33,12 +33,19 @@ import {
   CatalogReader,
   CatalogRepository,
 } from 'src/modules/catalog';
-import { loadHeads } from 'src/modules/catalog/catalog-rows.store';
+import {
+  loadHeads,
+  syncBrandPosTabsInTx,
+} from 'src/modules/catalog/catalog-rows.store';
 import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { BrandCatalogService } from 'src/modules/franchise/brand-catalog.service';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import type { PriceBook } from 'src/lib/sync/price-book';
 import { categorySales, itemSales, recomputeSalesDay } from 'src/lib/reporting';
+import {
+  totalsSql,
+  type BuilderSpec,
+} from 'src/modules/analytics/reports/report-builder.sql';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 
 const url = process.env.DATABASE_URL ?? '';
@@ -621,7 +628,73 @@ d(
         ]),
       );
       // Brand item hidden at A refuses too.
-      await brand.previewAdopt(brandF, input(), hq); // warm
+      const brandCatalogId =
+        (
+          await prisma.catalog.findUnique({
+            where: { franchiseId: brandF },
+          })
+        )?.id ?? '';
+      await prisma.$executeRaw`
+        INSERT INTO catalog_outlet_overrides
+          (business_id, catalog_id, target_kind, target_id, hidden, version, updated_at)
+        VALUES (${outletA}, ${brandCatalogId}, 'item', ${burgerY}, true, 1, now())`;
+      const hidden = await brand.previewAdopt(brandF, input(), hq);
+      expect(hidden.plan.blockers.map((b) => b.code)).toEqual([
+        'brand_item_hidden',
+      ]);
+      await prisma.$executeRaw`
+        DELETE FROM catalog_outlet_overrides
+         WHERE business_id = ${outletA} AND target_id = ${burgerY}`;
+      // Outlet B's own item can't be adopted at A (A's write scope only).
+      const bItemCat = (
+        await menu.createCategory(outletB, { name: 'B side' }, hq)
+      ).id;
+      const bItem = (
+        await menu.createItem(
+          outletB,
+          { name: 'B fries', price: 50, categoryId: bItemCat },
+          hq,
+        )
+      ).id;
+      const cross = await brand.previewAdopt(
+        brandF,
+        input({ localItemId: bItem }),
+        hq,
+      );
+      expect(cross.plan.blockers.map((b) => b.code)).toEqual([
+        'local_item_not_found',
+      ]);
+      expect(cross.plan.localItem).toBeNull();
+      // A brand POS tab can only name the outlet's own brand catalog.
+      const gCatalogId =
+        (
+          await prisma.catalog.findUnique({
+            where: { franchiseId: brandG },
+          })
+        )?.id ?? '';
+      await expect(
+        prisma.$transaction((tx) =>
+          syncBrandPosTabsInTx(
+            tx,
+            outletA,
+            [],
+            [
+              {
+                businessId: outletA,
+                id: 'tab-foreign',
+                catalogId: gCatalogId,
+                type: 'category',
+                referenceId: 'x',
+                sortOrder: 0,
+              },
+            ],
+            'upsert',
+          ),
+        ),
+      ).rejects.toThrow(/outside the brand scope/);
+      expect(
+        await prisma.catalogPosTab.count({ where: { id: 'tab-foreign' } }),
+      ).toBe(0);
       expect(await snapshot(outletA)).toEqual(before);
       expect(await snapshot(aed)).toEqual(aedBefore);
     });
@@ -632,7 +705,10 @@ d(
       const { ok, plan } = await brand.previewAdopt(brandF, input(), hq);
       expect(ok).toBe(true);
       expect(plan.blockers).toEqual([]);
-      expect(plan.localItem).toEqual({ id: localX, name: 'House burger' });
+      expect(plan.localItem).toMatchObject({
+        id: localX,
+        name: 'House burger',
+      });
       expect(plan.brandItem).toMatchObject({
         id: burgerY,
         name: 'Brand burger',
@@ -653,6 +729,19 @@ d(
         ].sort(),
       );
       expect(plan.favorites).toEqual({ moved: 1, merged: 1 });
+      // What guests pay before and after, and the option names moved.
+      expect(Number(plan.localItem?.price)).toBe(180);
+      expect(Number(plan.brandItem?.price)).toBe(200);
+      expect(
+        plan.recipes
+          .filter((r) => r.fromOptionId)
+          .map((r) => [r.fromOptionName, r.toOptionName])
+          .sort(),
+      ).toEqual([
+        ['Regular', 'Regular'],
+        ['large', 'Large'],
+      ]);
+      expect(plan.openOrdersWithItem).toBe(0);
       expect(plan.groups).toHaveLength(1);
       expect(plan.stockStateItemIds).toEqual([localX, burgerY]);
       expect(await snapshot(outletA)).toEqual(before);
@@ -755,6 +844,45 @@ d(
       expect(reportBefore.live.items).toHaveLength(2);
       expect(r.cats.totalValue).toBe(reportBefore.cats.totalValue);
       expect(r.cats.categories.map((c) => c.categoryId)).toEqual([brandCat]);
+
+      // Report builder: under the brand category filter, bill figures and
+      // line figures both include X's history and reconcile.
+      const spec = {
+        businessId: outletA,
+        currency: 'INR',
+        timeZone: 'Asia/Kolkata',
+        window: {
+          start: new Date(`${DAY}T00:00:00Z`),
+          end: new Date(Date.now() + 3600_000),
+        },
+        dimensions: [],
+        metrics: ['grossSales', 'itemSales'],
+        filters: { category: brandCat },
+        sort: [],
+        limit: 10,
+      } as unknown as BuilderSpec;
+      const [tot] = await prisma.$queryRaw<
+        Array<{ gross: string; item_value: string }>
+      >(totalsSql(spec));
+      expect(Number(tot.item_value)).toBe(1140);
+      expect(Number(tot.item_value)).toBeLessThanOrEqual(Number(tot.gross));
+      expect(Number(tot.gross)).toBe(1140);
+
+      // X can't come back as a live own item while its id is aliased.
+      const revived = await codeOf(
+        repo.write(outletA, (draft) => {
+          draft.items.push({
+            id: localX,
+            name: 'House burger',
+            price: 180,
+            categoryId: localCat,
+          } as never);
+        }),
+      );
+      expect(revived).toMatchObject({
+        status: 409,
+        code: 'CATALOG_ID_COLLISION',
+      });
 
       // Adopting again is refused (X archived and aliased).
       const again = await brand.previewAdopt(brandF, input(), hq);
