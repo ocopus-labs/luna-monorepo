@@ -105,13 +105,16 @@ const INCLUSIVE = {
 
 /** A GST retail shop in Karnataka pricing at the tag (GST inside), alterations ex-tax. */
 function setup(tax: Record<string, unknown> = INCLUSIVE) {
+  // Read live, so a test can flip the setting between calls.
   const settings = {
-    tax: {
-      enabled: true,
-      regime: 'gst_india',
-      regionCode: '29',
-      defaultTaxRate: 5,
-      ...tax,
+    get tax() {
+      return {
+        enabled: true,
+        regime: 'gst_india',
+        regionCode: '29',
+        defaultTaxRate: 5,
+        ...tax,
+      };
     },
   };
   const { store } = createFakeOrderStore({
@@ -127,9 +130,31 @@ function setup(tax: Record<string, unknown> = INCLUSIVE) {
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     table: { findFirst: jest.fn() },
     customer: { findFirst: jest.fn() },
+    // The order row lock of add-items.
+    $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+    payment: { findMany: jest.fn().mockResolvedValue([]) },
   });
+  // Add-items reads the order it locked from the in-memory table.
+  (store.client.order as { findFirst: jest.Mock }).findFirst = jest.fn(
+    ({ where }: { where: { id: string } }) =>
+      Promise.resolve(store.orders.find((o: any) => o.id === where.id) ?? null),
+  );
+  // The re-priced write of add-items lands on the in-memory row.
+  (store.client.order as { updateMany: jest.Mock }).updateMany = jest.fn(
+    ({
+      where,
+      data,
+    }: {
+      where: { id: string };
+      data: Record<string, unknown>;
+    }) => {
+      const row = store.orders.find((o: any) => o.id === where.id);
+      if (row) Object.assign(row, data);
+      return Promise.resolve({ count: row ? 1 : 0 });
+    },
+  );
   const taxService = {
-    getSettings: jest.fn().mockResolvedValue(settings.tax),
+    getSettings: jest.fn(() => Promise.resolve(settings.tax)),
   };
   const service = orderServiceWithPacks(
     store.client,
@@ -289,5 +314,49 @@ describe('TAX-2: tax-inclusive prices on a till order', () => {
     const kit = await service.offlinePricingKit('r-1');
     expect(kit.tax).toMatchObject({ mode: 'regime', pricesIncludeTax: true });
     expect(kit.priceInclusion).toEqual({ 'm-alter': false });
+  });
+});
+
+describe('TAX-2: open orders keep their own setting', () => {
+  it('lines added after the setting is turned on follow the order (exclusive), not today', async () => {
+    const tax: Record<string, unknown> = {};
+    const { service, store } = setup(tax);
+    const { order } = await create(service, { items: [line('m-tee', 1)] });
+    expect((order.pricing as Record<string, any>).total).toBe(1048.96);
+    tax.pricesIncludeTax = true; // the owner flips the setting
+    // The socket emit after commit has no gateway here; the write is done.
+    await service
+      .addItemsToOrder('r-1', order.id, 'u-1', {
+        items: [line('m-tee', 1)],
+      } as never)
+      .catch((e: unknown) => {
+        if (!String(e).includes('emitOrderUpdated')) throw e;
+      });
+    const pricing = store.orders.find((o: any) => o.id === order.id).pricing;
+    expect(pricing.total).toBe(2097.92); // both tees ex-tax: 2 × 1,048.96
+    expect(pricing.taxInclusive).toBeUndefined();
+  });
+
+  it('lines added after the setting is turned off still cost the tag', async () => {
+    const tax: Record<string, unknown> = { pricesIncludeTax: true };
+    const { service, store } = setup(tax);
+    const { order } = await create(service, { items: [line('m-tee', 1)] });
+    tax.pricesIncludeTax = false;
+    // The socket emit after commit has no gateway here; the write is done.
+    await service
+      .addItemsToOrder('r-1', order.id, 'u-1', {
+        items: [line('m-tee', 1)],
+      } as never)
+      .catch((e: unknown) => {
+        if (!String(e).includes('emitOrderUpdated')) throw e;
+      });
+    const pricing = store.orders.find((o: any) => o.id === order.id).pricing;
+    expect(pricing.total).toBe(1998);
+  });
+
+  it('a tax-exclusive business never refuses a price above MRP (the cap is for tag prices)', async () => {
+    const { service } = setup({});
+    const { order } = await create(service, { items: [line('m-over', 1)] });
+    expect((order.pricing as Record<string, any>).total).toBe(2100);
   });
 });

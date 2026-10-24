@@ -13,6 +13,10 @@ import {
   taxableFromInclusive,
   withTaxRules,
   computeSplitShare,
+  assertLineWithinMrp,
+  carryPriceInclusion,
+  linePriceInclusion,
+  toPricingLines,
   type PricingLine,
   type TaxContext,
 } from '../src';
@@ -216,7 +220,7 @@ describe('lineTaxInfo: tax-inclusive per business and per item', () => {
   });
 });
 
-describe('MRP is a ceiling', () => {
+describe('MRP is a ceiling on tag (tax-inclusive) prices', () => {
   it('priceAboveMrp', () => {
     expect(priceAboveMrp(1299, 1299)).toBe(false);
     expect(priceAboveMrp(1299.01, 1299)).toBe(true);
@@ -225,38 +229,67 @@ describe('MRP is a ceiling', () => {
     expect(priceAboveMrp(1299, 0)).toBe(false);
   });
 
-  it('a price (or option) above the MRP is refused as ORDER_ITEM_INVALID price_above_mrp', () => {
-    const menu = {
-      items: [
-        { id: 'ok', name: 'Shirt', price: 1299, mrp: 1299 },
-        { id: 'over', name: 'Jeans', price: 2000, mrp: 1999 },
-        {
-          id: 'opt',
-          name: 'Kurta',
-          price: 1500,
-          mrp: 1550,
-          modifiers: { addOns: [{ id: 'emb', name: 'Embroidery', price: 100 }] },
-        },
-      ],
-    };
-    expect(priceSubmittedLines(menu, [{ menuItemId: 'ok', quantity: 2 }])[0]!.totalPrice).toBe(2598);
-    for (const line of [
-      { menuItemId: 'over', quantity: 1 },
-      { menuItemId: 'opt', quantity: 1, modifiers: { addOns: [{ id: 'emb', price: 100 }] } },
-    ]) {
-      try {
-        priceSubmittedLines(menu, [line]);
-        throw new Error('expected a refusal');
-      } catch (e) {
-        expect(isOrderItemInvalidError(e)).toBe(true);
-        expect((e as { details: { reason: string } }).details.reason).toBe('price_above_mrp');
-      }
-    }
+  it('refuses an inclusive line above its MRP as ORDER_ITEM_INVALID price_above_mrp', () => {
+    const line = { menuItemId: 'jeans', name: 'Jeans', unitPrice: 2000, lineIndex: 1 };
+    expect(() => assertLineWithinMrp({ ...line, unitPrice: 1999 }, 1999, true)).not.toThrow();
     try {
-      priceSubmittedLines(menu, [{ menuItemId: 'over', quantity: 1 }], { allowUnavailable: true });
+      assertLineWithinMrp(line, 1999, true);
+      throw new Error('expected a refusal');
     } catch (e) {
-      expect((e as { details: { mrp: number; unitPrice: number } }).details).toMatchObject({ mrp: 1999, unitPrice: 2000 });
+      expect(isOrderItemInvalidError(e)).toBe(true);
+      expect((e as { details: unknown }).details).toEqual({
+        reason: 'price_above_mrp',
+        lineIndex: 1,
+        menuItemId: 'jeans',
+        mrp: 1999,
+        unitPrice: 2000,
+      });
     }
+  });
+
+  it('never refuses a tax-exclusive line (a restaurant menu may charge above MRP)', () => {
+    expect(() => assertLineWithinMrp({ menuItemId: 'w', name: 'Water', unitPrice: 60 }, 20, false)).not.toThrow();
+    expect(() => assertLineWithinMrp({ menuItemId: 'w', name: 'Water', unitPrice: 60 }, 20, undefined)).not.toThrow();
+  });
+
+  it('line pricing from the menu is unchanged (the cap is checked with the tax setting)', () => {
+    const menu = { items: [{ id: 'over', name: 'Jeans', price: 2000, mrp: 1999 }] };
+    expect(priceSubmittedLines(menu, [{ menuItemId: 'over', quantity: 1 }])[0]!.totalPrice).toBe(2000);
+  });
+});
+
+describe('open orders keep what their prices meant', () => {
+  const defaults = { regimeDefaultRate: 5, flatRate: 0 };
+  it('linePriceInclusion reads the order context, then the item exception', () => {
+    expect(linePriceInclusion(INTRA, 'm1')).toBeUndefined();
+    expect(linePriceInclusion(INCL, 'm1')).toBe(true);
+    expect(linePriceInclusion(INCL, 'm1', { m1: false })).toBe(false);
+    expect(linePriceInclusion({ mode: 'flat' }, 'm1', { m1: true })).toBeUndefined();
+    expect(lineTaxInfo(INCL, { id: 'm1' }, defaults).taxInclusive).toBe(linePriceInclusion(INCL, 'm1'));
+  });
+
+  it('carryPriceInclusion stamps unflagged lines only when the contexts disagree', () => {
+    const items = [{ id: 'a' }, { id: 'b', taxInclusive: false }];
+    expect(carryPriceInclusion(items, INTRA, INCL)).toEqual([
+      { id: 'a', taxInclusive: false },
+      { id: 'b', taxInclusive: false },
+    ]);
+    expect(carryPriceInclusion(items, INCL, INTRA)[0]).toEqual({ id: 'a', taxInclusive: true });
+    expect(carryPriceInclusion(items, INCL, INCL)).toEqual(items);
+  });
+
+  it('a merged exclusive line keeps its price on an inclusive order', () => {
+    const moved = carryPriceInclusion([{ id: 'x', name: 'Tee', totalPrice: 1000, taxRate: 5 }], INTRA, INCL);
+    const p = priceOrder({ lines: toPricingLines(moved), tax: INCL });
+    expect(p.total).toBe(1050);
+  });
+
+  it('priceOrder never mutates its input lines', () => {
+    const lines = [{ ...tee(3000) }, { id: 'c', name: 'Cola', amount: 100, taxRate: 18, taxInclusive: false }];
+    const before = JSON.parse(JSON.stringify(lines));
+    priceOrder({ lines, discount: { type: 'percentage', value: 15 }, tax: stamped(INCL) });
+    priceOrder({ lines, tax: INCL });
+    expect(lines).toEqual(before);
   });
 });
 

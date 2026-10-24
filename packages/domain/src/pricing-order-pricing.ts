@@ -614,16 +614,11 @@ export function lineTaxInfo(
     };
   }
   if (context.mode === 'regime') {
-    const own =
-      menuItem?.id !== undefined
-        ? defaults.priceInclusion?.[menuItem.id]
-        : undefined;
-    const taxInclusive =
-      typeof own === 'boolean'
-        ? own
-        : context.pricesIncludeTax === true
-          ? true
-          : undefined;
+    const taxInclusive = linePriceInclusion(
+      context,
+      menuItem?.id,
+      defaults.priceInclusion,
+    );
     return {
       taxRate: menuItem?.customTaxRate ?? defaults.regimeDefaultRate,
       ...(menuItem?.taxCode && { taxCode: menuItem.taxCode }),
@@ -631,6 +626,45 @@ export function lineTaxInfo(
     };
   }
   return { taxRate: defaults.flatRate };
+}
+
+/**
+ * TAX-2: whether a new line of `menuItemId` is priced tax-inclusive under
+ * `context` (the order's own, stamped context): the item's exception, else
+ * the context's setting. Undefined = nothing to write (a tax-exclusive
+ * context and no exception, a flat rate, s.9(5)).
+ */
+export function linePriceInclusion(
+  context: TaxContext | null | undefined,
+  menuItemId: string | undefined,
+  priceInclusion?: ItemPriceInclusion | null,
+): boolean | undefined {
+  if (!context || context.mode !== 'regime' || operatorPaysTax(context)) {
+    return undefined;
+  }
+  const own =
+    menuItemId !== undefined ? priceInclusion?.[menuItemId] : undefined;
+  if (typeof own === 'boolean') return own;
+  return context.pricesIncludeTax === true ? true : undefined;
+}
+
+/**
+ * TAX-2: lines moving from one order into another (a merge) keep what their
+ * price meant: a line without its own `taxInclusive` follows its order's
+ * context, so when the two contexts disagree it is stamped with the source
+ * order's setting before it joins the target. Unchanged otherwise.
+ */
+export function carryPriceInclusion<T extends { taxInclusive?: boolean }>(
+  items: readonly T[],
+  from: TaxContext | null | undefined,
+  to: TaxContext | null | undefined,
+): T[] {
+  const src = from?.mode === 'regime' && from.pricesIncludeTax === true;
+  const dst = to?.mode === 'regime' && to.pricesIncludeTax === true;
+  if (src === dst) return [...items];
+  return items.map((i) =>
+    typeof i.taxInclusive === 'boolean' ? i : { ...i, taxInclusive: src },
+  );
 }
 
 /** Order item JSON → pricing lines (cancelled lines must be filtered first). */

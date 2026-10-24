@@ -53,7 +53,10 @@ import {
   settingsVersionOf,
   tillTrackingToken,
   OFFLINE_FLAGS,
+  assertLineWithinMrp,
+  carryPriceInclusion,
   inclusiveTaxSummary,
+  linePriceInclusion,
   orderActionApproval,
   type OrderApprovalAction,
   counterSaleRule,
@@ -2217,6 +2220,19 @@ export class OrderService {
 
     const lines = priced.map((line, i) => {
       const info = tax.rateFor(line.menuItem.id);
+      // TAX-2: a line sold at the tag never above its MRP.
+      asHttpOrderItemErrors(() =>
+        assertLineWithinMrp(
+          {
+            menuItemId: line.menuItem.id,
+            name: line.name,
+            unitPrice: line.basePrice + line.modifierUnitPrice,
+            lineIndex: i,
+          },
+          line.menuItem.mrp,
+          info.taxInclusive,
+        ),
+      );
       return {
         id: `line-${i}`,
         name: line.name,
@@ -2639,12 +2655,34 @@ export class OrderService {
       atCapture,
       outlet,
     );
-    for (const item of orderItems) {
+    const mrpOf = new Map(
+      (menuForCategories.items as Array<{ id: string; mrp?: unknown }>).map(
+        (mi) => [mi.id, mi.mrp as number | string | null | undefined],
+      ),
+    );
+    for (const [lineIndex, item] of orderItems.entries()) {
       const info = tax.rateFor(item.menuItemId);
       item.taxRate = info.taxRate;
       if (info.taxCode) item.taxCode = info.taxCode;
       if (info.taxInclusive !== undefined)
         item.taxInclusive = info.taxInclusive;
+      // TAX-2: a line sold at the tag never above its MRP. A sale already
+      // taken offline is not refused at sync (the money was taken).
+      if (!offline) {
+        asHttpOrderItemErrors(() =>
+          assertLineWithinMrp(
+            {
+              menuItemId: item.menuItemId,
+              name: item.name,
+              unitPrice:
+                item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+              lineIndex,
+            },
+            mrpOf.get(item.menuItemId),
+            info.taxInclusive,
+          ),
+        );
+      }
     }
     // TAX-1: the rate rules in force when the sale happened: a trusted
     // offline capture, else now. Stamped on the context so every re-price
@@ -5792,8 +5830,39 @@ export class OrderService {
                 : { taxRate: Number(existingPricing.taxRate) || 0 };
             item.taxRate = info.taxRate;
             if ('taxCode' in info && info.taxCode) item.taxCode = info.taxCode;
-            if ('taxInclusive' in info && info.taxInclusive !== undefined)
-              item.taxInclusive = info.taxInclusive;
+            // TAX-2: under the order's own (stamped) context, never today's
+            // setting: an item costs the same on the whole bill.
+            const inclusive = linePriceInclusion(
+              existingPricing.taxContext,
+              item.menuItemId,
+              tax.priceInclusion,
+            );
+            if (inclusive !== undefined) item.taxInclusive = inclusive;
+          }
+          // TAX-2: a line sold at the tag never above its MRP (online only).
+          if (!offline) {
+            const mrpOf = new Map(
+              (menu.items as Array<{ id: string; mrp?: unknown }>).map((mi) => [
+                mi.id,
+                mi.mrp as number | string | null | undefined,
+              ]),
+            );
+            newItems.forEach((item, lineIndex) =>
+              asHttpOrderItemErrors(() =>
+                assertLineWithinMrp(
+                  {
+                    menuItemId: item.menuItemId,
+                    name: item.name,
+                    unitPrice:
+                      item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+                    lineIndex,
+                  },
+                  mrpOf.get(item.menuItemId),
+                  item.taxInclusive ??
+                    existingPricing.taxContext?.pricesIncludeTax === true,
+                ),
+              ),
+            );
           }
         }
         const allItems = [...existingItems, ...newItems];
@@ -6900,7 +6969,12 @@ export class OrderService {
       await clearGatewayAttempts(tx, businessId, sourceOrder.id);
 
       const now = new Date().toISOString();
-      const sourceItems = sourceOrder.items as unknown as OrderItem[];
+      // TAX-2: a moved line keeps what its price meant (inclusive or not).
+      const sourceItems = carryPriceInclusion(
+        sourceOrder.items as unknown as OrderItem[],
+        (sourceOrder.pricing as unknown as OrderPricing | null)?.taxContext,
+        (targetOrder.pricing as unknown as OrderPricing | null)?.taxContext,
+      );
       const targetItems = targetOrder.items as unknown as OrderItem[];
       const mergedItems = [...targetItems, ...sourceItems];
       const newPricing = this.repriceFrom(

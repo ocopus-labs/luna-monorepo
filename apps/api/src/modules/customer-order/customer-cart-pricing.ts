@@ -7,6 +7,7 @@ import {
 } from 'src/modules/catalog';
 import type { TaxService } from 'src/modules/tax/tax.service';
 import {
+  asHttpOrderItemErrors,
   orderItemInvalid,
   resolveLineModifiers,
   type ModifierMenuGroup,
@@ -25,8 +26,8 @@ import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from 'src/modules/order/interfaces';
 import {
   inventorySettingsOf,
+  assertLineWithinMrp,
   menuNameTranslations,
-  priceAboveMrp,
   resolveReadyToServe,
 } from '@ocopus/domain';
 import { stockStateKey } from 'src/lib/inventory';
@@ -161,21 +162,6 @@ export function resolveCartItems(
       line.modifiers,
       lineIndex,
     );
-    // TAX-2: never above the MRP (item + options per unit), as on POS.
-    const unitPrice = roundMoney(Number(menuItem.price) + resolved.unitPrice);
-    if (priceAboveMrp(unitPrice, menuItem.mrp)) {
-      const mrp = roundMoney(Number(menuItem.mrp));
-      throw orderItemInvalid(
-        `"${menuItem.name}" is priced at ${unitPrice}, above its MRP of ${mrp}`,
-        {
-          reason: 'price_above_mrp',
-          lineIndex,
-          menuItemId: line.menuItemId,
-          mrp,
-          unitPrice,
-        },
-      );
-    }
     // Ready to serve, snapshotted now. The line still waits (`pending`) with
     // the rest of the order for staff approval; accepting makes it `ready`.
     const readyToServe = resolveReadyToServe(
@@ -247,7 +233,7 @@ export async function applyCartTax(
   } catch (err) {
     deps.logger.warn(`Tax calculation skipped: ${err}`);
   }
-  for (const item of orderItems) {
+  for (const [lineIndex, item] of orderItems.entries()) {
     // Same rate source as POS: the regime when set, else settings.taxRate.
     const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
       regimeDefaultRate,
@@ -257,6 +243,19 @@ export async function applyCartTax(
     item.taxRate = info.taxRate;
     if (info.taxCode) item.taxCode = info.taxCode;
     if (info.taxInclusive !== undefined) item.taxInclusive = info.taxInclusive;
+    // TAX-2: a line sold at the tag never above its MRP, as on POS.
+    asHttpOrderItemErrors(() =>
+      assertLineWithinMrp(
+        {
+          menuItemId: item.menuItemId,
+          name: item.name,
+          unitPrice: item.quantity > 0 ? item.totalPrice / item.quantity : 0,
+          lineIndex,
+        },
+        menuItemMap.get(item.menuItemId)?.mrp,
+        info.taxInclusive,
+      ),
+    );
   }
   return withTaxRules(taxContext, now);
 }
@@ -514,6 +513,8 @@ export function publicOrderPricing(pricing: unknown): Record<string, unknown> {
     // CX5: the GST on the delivery fee (already inside taxAmount).
     deliveryFeeTax: finite(p.deliveryFeeTax),
     deliveryFeeTaxRate: finite(p.deliveryFeeTaxRate),
+    // TAX-2: the GST already inside the menu prices (part of taxAmount).
+    taxIncluded: p.taxInclusive === true ? finite(p.taxIncluded) : undefined,
     total: finite(p.total),
     coupon: coupon ? { code: coupon } : undefined,
   });

@@ -1,4 +1,4 @@
-import { section95BillLine } from '@ocopus/domain';
+import { inclusiveTaxSummary, section95BillLine } from '@ocopus/domain';
 import {
   Injectable,
   Logger,
@@ -319,5 +319,17 @@ export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
     ...(order.taxRegime === 'ecom_9_5' && {
       taxNote: section95BillLine(order.channel),
     }),
+    // TAX-2: the GST inside tag prices, under the totals.
+    ...(() => {
+      const incl = inclusiveTaxSummary(order.pricing);
+      return incl
+        ? {
+            taxInclusive: {
+              taxableValue: incl.taxableValue,
+              taxIncluded: incl.taxIncluded,
+            },
+          }
+        : {};
+    })(),
   };
 }

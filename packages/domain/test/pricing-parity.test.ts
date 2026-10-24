@@ -503,7 +503,9 @@ const SLAB_CASES: Omit<Case, 'menu'>[] = [
  * TAX-2: a retail shop pricing at the MRP on the tag (GST inside). The slab
  * is tested on the value back-calculated from the inclusive price (5% up to
  * ₹2,625 inclusive a piece, 18% above ₹2,950, 18% in between: the fixed
- * point, docs/tax/gst-rate-rules.md §5). `r-over` is priced above its MRP.
+ * point, docs/tax/gst-rate-rules.md §5). The MRP cap is checked by the
+ * server's order composition with the tax setting (`assertLineWithinMrp`),
+ * not by these pricers; see pricing-tax-inclusive.test.ts.
  */
 const RETAIL: Menu = {
   revision: 4,
@@ -516,7 +518,6 @@ const RETAIL: Menu = {
     { id: 'r-odd', name: 'Scarf (rounding residual)', price: 1049.37, categoryId: 'c-shop', taxCode: '6117', customTaxRate: 5 },
     { id: 'r-cola', name: 'Cola (no rule)', price: 40, mrp: 40, categoryId: 'c-shop', taxCode: '2202', customTaxRate: 18 },
     { id: 'r-alter', name: 'Alteration (priced ex-tax)', price: 200, categoryId: 'c-shop', taxCode: '998821', customTaxRate: 18 },
-    { id: 'r-over', name: 'Jeans (above MRP)', price: 2000, mrp: 1999, categoryId: 'c-shop', taxCode: '6203', customTaxRate: 5 },
   ],
 };
 
@@ -558,8 +559,6 @@ const INCLUSIVE_CASES: Omit<Case, 'menu'>[] = [
     discount: { type: 'percentage', value: 10 },
     lines: [L('r-blazer', 1, 3000), L('r-tee', 2, 999), L('r-odd', 1, 1049.37)],
   },
-  // MRP is a ceiling: refused by the API and every pricer.
-  { id: 'mrp:above-refused', kit: 'gstIntraIncl', orderType: 'takeaway', lines: [L('r-tee', 1, 999), L('r-over', 1, 2000)] },
   // The same menu on a tax-exclusive business: tax on top, as before TAX-2.
   { id: 'incl:exclusive-business', kit: 'gstIntra', orderType: 'takeaway', lines: [L('r-tee', 2, 999), L('r-blazer', 1, 3000)] },
 ];
@@ -918,17 +917,6 @@ describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle',
     const item = results.get('incl:per-head-residual')!.reduced!.pricing.taxBreakdown!.items[0]!;
     expect(item.components.map((c) => c.amount)).toEqual([24.99, 24.99]);
     expect(item.taxableValue).toBe(999.39);
-  });
-
-  it('mrp:above-refused: the API and the domain refuse the line above its MRP', () => {
-    const r = results.get('mrp:above-refused')!;
-    expect('error' in r.api && r.api.error).toMatchObject({
-      status: 400,
-      code: 'ORDER_ITEM_INVALID',
-      reason: 'price_above_mrp',
-      lineIndex: 1,
-    });
-    expect(r.reduced).toBeNull();
   });
 
   it('incl:exclusive-business: the same items add GST on top on a tax-exclusive business', () => {

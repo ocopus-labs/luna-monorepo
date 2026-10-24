@@ -2450,15 +2450,6 @@
             "categoryId": "c-shop",
             "taxCode": "998821",
             "customTaxRate": 18
-          },
-          {
-            "id": "r-over",
-            "name": "Jeans (above MRP)",
-            "price": 2000,
-            "mrp": 1999,
-            "categoryId": "c-shop",
-            "taxCode": "6203",
-            "customTaxRate": 5
           }
         ]
       },
@@ -23050,145 +23041,6 @@
         "hub": "same-as-reducer"
       },
       {
-        "id": "mrp:above-refused",
-        "kit": "gstIntraIncl",
-        "orderType": "takeaway",
-        "lines": [
-          {
-            "menuItemId": "r-tee",
-            "quantity": 1,
-            "basePrice": 999
-          },
-          {
-            "menuItemId": "r-over",
-            "quantity": 1,
-            "basePrice": 2000
-          }
-        ],
-        "menu": "retail",
-        "api": {
-          "error": {
-            "status": 400,
-            "code": "ORDER_ITEM_INVALID",
-            "reason": "price_above_mrp",
-            "lineIndex": 1,
-            "menuItemId": "r-over",
-            "mrp": 1999,
-            "unitPrice": 2000
-          }
-        },
-        "reducer": null,
-        "hub": {
-          "fallback": {
-            "status": "active",
-            "items": [
-              {
-                "menuItemId": "r-tee",
-                "name": "Item",
-                "quantity": 1,
-                "basePrice": 999,
-                "totalPrice": 999,
-                "status": "pending",
-                "taxRate": 0
-              },
-              {
-                "menuItemId": "r-over",
-                "name": "Item",
-                "quantity": 1,
-                "basePrice": 2000,
-                "totalPrice": 2000,
-                "status": "pending",
-                "taxRate": 0
-              }
-            ],
-            "pricing": {
-              "subtotal": 2999,
-              "discountAmount": 0,
-              "serviceCharge": 0,
-              "taxRate": 0,
-              "taxAmount": 0,
-              "total": 2999,
-              "taxBreakdown": {
-                "regime": "gst_india",
-                "items": [
-                  {
-                    "itemId": "0192f3a1-7c00-7abc-8def-d10000006000",
-                    "itemName": "Item",
-                    "taxableValue": 999,
-                    "taxInclusive": true,
-                    "taxRate": 0,
-                    "components": [
-                      {
-                        "name": "CGST",
-                        "rate": 0,
-                        "amount": 0
-                      },
-                      {
-                        "name": "SGST",
-                        "rate": 0,
-                        "amount": 0
-                      }
-                    ],
-                    "totalTax": 0
-                  },
-                  {
-                    "itemId": "0192f3a1-7c00-7abc-8def-d10000006001",
-                    "itemName": "Item",
-                    "taxableValue": 2000,
-                    "taxInclusive": true,
-                    "taxRate": 0,
-                    "components": [
-                      {
-                        "name": "CGST",
-                        "rate": 0,
-                        "amount": 0
-                      },
-                      {
-                        "name": "SGST",
-                        "rate": 0,
-                        "amount": 0
-                      }
-                    ],
-                    "totalTax": 0
-                  }
-                ],
-                "componentTotals": {
-                  "CGST": 0,
-                  "SGST": 0
-                },
-                "rateSummary": [
-                  {
-                    "rate": 0,
-                    "taxableValue": 2999,
-                    "components": {
-                      "CGST": 0,
-                      "SGST": 0
-                    },
-                    "total": 0
-                  }
-                ],
-                "totalTax": 0,
-                "metadata": {
-                  "isInterState": false,
-                  "placeOfSupply": "27",
-                  "businessState": "27"
-                }
-              },
-              "taxContext": {
-                "mode": "regime",
-                "regime": "gst_india",
-                "regionCode": "27",
-                "pricesIncludeTax": true
-              },
-              "taxInclusive": true,
-              "taxIncluded": 0
-            },
-            "balanceDue": 2999,
-            "paymentStatus": "pending"
-          }
-        }
-      },
-      {
         "id": "incl:exclusive-business",
         "kit": "gstIntra",
         "orderType": "takeaway",
@@ -23260,7 +23112,7 @@
               "regime": "gst_india",
               "items": [
                 {
-                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006100",
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006000",
                   "itemName": "Cotton tee",
                   "taxCode": "61091000",
                   "taxableValue": 1998,
@@ -23281,7 +23133,7 @@
                   "taxRule": "in-apparel-61-lte"
                 },
                 {
-                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006101",
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006001",
                   "itemName": "Linen blazer",
                   "taxCode": "620333",
                   "taxableValue": 3000,

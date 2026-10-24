@@ -803,8 +803,11 @@
       };
     }
     if (context.mode === "regime") {
-      const own = menuItem?.id !== void 0 ? defaults.priceInclusion?.[menuItem.id] : void 0;
-      const taxInclusive = typeof own === "boolean" ? own : context.pricesIncludeTax === true ? true : void 0;
+      const taxInclusive = linePriceInclusion(
+        context,
+        menuItem?.id,
+        defaults.priceInclusion
+      );
       return {
         taxRate: menuItem?.customTaxRate ?? defaults.regimeDefaultRate,
         ...menuItem?.taxCode && { taxCode: menuItem.taxCode },
@@ -812,6 +815,22 @@
       };
     }
     return { taxRate: defaults.flatRate };
+  }
+  function linePriceInclusion(context, menuItemId, priceInclusion) {
+    if (!context || context.mode !== "regime" || operatorPaysTax(context)) {
+      return void 0;
+    }
+    const own = menuItemId !== void 0 ? priceInclusion?.[menuItemId] : void 0;
+    if (typeof own === "boolean") return own;
+    return context.pricesIncludeTax === true ? true : void 0;
+  }
+  function carryPriceInclusion(items, from, to) {
+    const src = from?.mode === "regime" && from.pricesIncludeTax === true;
+    const dst = to?.mode === "regime" && to.pricesIncludeTax === true;
+    if (src === dst) return [...items];
+    return items.map(
+      (i) => typeof i.taxInclusive === "boolean" ? i : { ...i, taxInclusive: src }
+    );
   }
   function toPricingLines(items, fallbackRate = 0) {
     return items.map((i) => ({
@@ -957,12 +976,6 @@
 
   // src/pricing-order-line-pricing.ts
   var roundMoney = (value) => Math.round(value * 100) / 100;
-  function priceAboveMrp(unitPrice, mrp) {
-    if (mrp === null || mrp === void 0 || mrp === "") return false;
-    const cap = Number(mrp);
-    if (!Number.isFinite(cap) || !(cap > 0)) return false;
-    return roundMoney(Number(unitPrice) || 0) > roundMoney(cap);
-  }
   var PRICE_EPSILON2 = 5e-3;
   function assertComboSellable(menuItem, itemsById, lineIndex, allowUnavailable = false) {
     if (allowUnavailable) return;
@@ -1017,19 +1030,6 @@
         lineIndex,
         options.allowUnavailable
       );
-      const unitPrice = roundMoney(price + resolved.unitPrice);
-      if (priceAboveMrp(unitPrice, menuItem.mrp)) {
-        throw orderItemInvalid(
-          `"${menuItem.name}" is priced at ${unitPrice}, above its MRP of ${roundMoney(Number(menuItem.mrp))}`,
-          {
-            reason: "price_above_mrp",
-            lineIndex,
-            menuItemId: menuItem.id,
-            mrp: roundMoney(Number(menuItem.mrp)),
-            unitPrice
-          }
-        );
-      }
       return {
         menuItem,
         name: menuItem.name,
@@ -1345,7 +1345,11 @@
     if (isClosed(target.status) || isClosed(source.status)) return null;
     if (source.amountPaid > 51e-4 || source.paymentIds.length > 0) return null;
     const known = new Set(target.items.map((i) => i.id));
-    const moved = source.items.filter((i) => !known.has(i.id));
+    const moved = carryPriceInclusion(
+      source.items.filter((i) => !known.has(i.id)),
+      source.pricing?.taxContext,
+      target.pricing?.taxContext
+    );
     const origin = {
       ...target.origin?.create && { create: target.origin.create },
       lines: { ...source.origin?.lines, ...target.origin?.lines },

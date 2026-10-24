@@ -133,7 +133,9 @@ Retail prints one price on the tag, "MRP ₹1,299.00 (incl. of all taxes)", and 
 - `settings.tax.pricesIncludeTax` (Settings › Tax › "Prices include GST"): every item price includes GST.
 - `settings.tax.itemPriceInclusion`: `{ [menuItemId]: boolean }`, per-item exceptions either way (API/MCP only for now).
 - **Stamped per order:** the business setting is stamped on each new order's `pricing.taxContext.pricesIncludeTax`. A later change of the setting never re-prices an open order.
-- **Stamped per line:** each new line carries `taxInclusive` when the business is inclusive or the item has an exception, so a merge into an order with another context keeps the line's meaning.
+- **Stamped per line:** each new line carries `taxInclusive` when the business is inclusive or the item has an exception.
+- **Lines added to an open order** follow the order's stamped context, never today's setting (`linePriceInclusion`), so one item never has two prices on one bill.
+- **A merge** stamps the moved lines with the source order's setting when the two orders disagree (`carryPriceInclusion`, server and reducer), so a moved line keeps its price.
 - Only under a tax regime. A flat-rate business and s.9(5) app orders ignore it.
 - The offline pricing kit (`GET …/sync/pricing`) carries `tax.pricesIncludeTax` and `priceInclusion`, so a till prices offline like the server.
 
@@ -190,7 +192,8 @@ What that gives for the apparel slab:
 
 `catalog_items.mrp` (CAT-1) is the maximum retail price per unit, **inclusive of all taxes** (Legal Metrology (Packaged Commodities) Rules 2011, r.2(m)). No sale may be made above it (r.18(2)).
 
-- **Who refuses:** every pricer (POS create, quote and add-items, the guest cart, the offline reducer, the hub) refuses a line whose unit price (item + options) is above the item's MRP.
+- **Scope: tag (tax-inclusive) lines only.** The MRP is a tax-inclusive price, so the cap applies where the selling price is the figure it caps. A tax-exclusive menu is never refused: a restaurant may charge above MRP for what it serves on the premises (Supreme Court, FHRAI v. Union of India, 2018, as we read it).
+- **Who refuses:** the server, on online sales: POS create, quote and add-items, and guest carts (`assertLineWithinMrp`, after the line's tax setting is known). A device never refuses, and a sale already taken offline is not refused at sync (the money was taken).
 - **The error:** `ORDER_ITEM_INVALID` with `details.reason = 'price_above_mrp'`, plus `mrp` and `unitPrice`. The till shows it on the line in en/hi/mr (`pos_line_price_above_mrp`).
 - **Where the line is:** equal to the MRP is fine; a paisa over is refused. An item with no MRP (null) is never refused.
 - **Branch overrides:** a branch price override reaches the till through the effective catalog, so it is caught at the same point.
@@ -228,8 +231,9 @@ What that gives for the apparel slab:
    - The service charge is computed on the inclusive discounted amount. Its share is treated as tax-inclusive too, so the customer pays price + service charge with the GST inside.
    - A business that wants GST added on top of the charge cannot express that yet.
 4. **MRP on a tax-exclusive item.**
-   - The cap compares the selling price before GST with the MRP. For an item priced ex-tax, price + GST can exceed the MRP without a refusal.
-   - MRP is meant for inclusive pricing. A stricter check needs the final rate (§5.3) and is left for later.
+   - The cap is not applied to tax-exclusive lines at all, so an ex-tax price + GST can exceed the MRP without a refusal.
+   - A retail shop that keeps an ex-tax catalogue with MRPs would need the final rate (§5.3) in the check; left for later.
+   - Offline captures above the MRP are not refused at sync; they are not flagged for review yet either.
 5. **MRP at write time.**
    - The cap is enforced at sale.
    - The catalog editor has no MRP field yet, and saving a price or branch override above the MRP is not refused at save time.

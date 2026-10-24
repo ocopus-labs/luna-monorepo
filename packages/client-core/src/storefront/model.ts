@@ -560,6 +560,11 @@ export interface QuotePricing {
   readonly discountAmount: number;
   readonly serviceCharge: number;
   readonly taxAmount: number;
+  /**
+   * TAX-2: the part of `taxAmount` already inside the menu prices (0 when
+   * prices exclude GST); only `taxAmount − taxIncluded` is added.
+   */
+  readonly taxIncluded: number;
   readonly deliveryFee: number;
   readonly total: number;
 }
@@ -636,6 +641,7 @@ export function parseStorePricing(raw: unknown): QuotePricing {
     discountAmount: num(p.discountAmount),
     serviceCharge: num(p.serviceCharge),
     taxAmount: num(p.taxAmount),
+    taxIncluded: num(p.taxIncluded),
     deliveryFee: num(p.deliveryFee),
     total: num(p.total),
   };
@@ -1044,6 +1050,12 @@ export interface TrackedReceipt {
     readonly taxAmount: number;
     readonly taxLines: readonly { readonly name: string; readonly amount: number }[];
     readonly taxNote: string | null;
+    /** TAX-2: the GST inside the prices; null when prices exclude it. */
+    readonly taxInclusive: {
+      readonly taxableValue: number;
+      readonly taxIncluded: number;
+      readonly taxAdded: number;
+    } | null;
     readonly total: number;
   };
   readonly payments: readonly TrackedReceiptPayment[];
@@ -1119,6 +1131,13 @@ export function parseTrackedReceipt(raw: unknown): TrackedReceipt {
         .map((x) => ({ name: str(obj(x).name), amount: num(obj(x).amount) }))
         .filter((x) => x.name),
       taxNote: strOrNull(p.taxNote),
+      taxInclusive: p.taxInclusive
+        ? {
+            taxableValue: num(obj(p.taxInclusive).taxableValue),
+            taxIncluded: num(obj(p.taxInclusive).taxIncluded),
+            taxAdded: num(obj(p.taxInclusive).taxAdded),
+          }
+        : null,
       total: num(p.total),
     },
     payments: arr(r.payments).map((x) => {

@@ -64,10 +64,24 @@
           </dd>
         </div>
       {/if}
-      <div class="flex justify-between gap-4">
-        <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
-        <dd class="tabular-nums">{money(p.taxAmount, currency)}</dd>
-      </div>
+      {#if p.taxIncluded > 0}
+        <!-- TAX-2: menu prices include GST; only GST on other lines is added. -->
+        {#if p.taxAmount > p.taxIncluded}
+          <div class="flex justify-between gap-4">
+            <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
+            <dd class="tabular-nums">{money(p.taxAmount - p.taxIncluded, currency)}</dd>
+          </div>
+        {/if}
+        <div class="flex justify-between gap-4 text-muted-foreground" data-tax-included>
+          <dt>{m.store_bill_tax_included()}</dt>
+          <dd class="tabular-nums">{money(p.taxIncluded, currency)}</dd>
+        </div>
+      {:else}
+        <div class="flex justify-between gap-4">
+          <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
+          <dd class="tabular-nums">{money(p.taxAmount, currency)}</dd>
+        </div>
+      {/if}
       <div
         class="mt-1 flex justify-between gap-4 border-t border-border pt-3 text-base font-semibold"
       >

@@ -1250,10 +1250,26 @@
                 <dd class="tabular-nums">{fmt(order.pricing.deliveryFee)}</dd>
               </div>
             {/if}
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
-              <dd class="tabular-nums">{fmt(order.pricing.taxAmount)}</dd>
-            </div>
+            {#if order.pricing.taxIncluded > 0}
+              <!-- TAX-2: menu prices include GST; only GST on other lines is added. -->
+              {#if order.pricing.taxAmount > order.pricing.taxIncluded}
+                <div class="flex justify-between">
+                  <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
+                  <dd class="tabular-nums">
+                    {fmt(order.pricing.taxAmount - order.pricing.taxIncluded)}
+                  </dd>
+                </div>
+              {/if}
+              <div class="flex justify-between text-muted-foreground">
+                <dt>{m.store_bill_tax_included()}</dt>
+                <dd class="tabular-nums">{fmt(order.pricing.taxIncluded)}</dd>
+              </div>
+            {:else}
+              <div class="flex justify-between">
+                <dt class="text-muted-foreground">{m.store_bill_tax()}</dt>
+                <dd class="tabular-nums">{fmt(order.pricing.taxAmount)}</dd>
+              </div>
+            {/if}
             <div class="flex justify-between text-base font-semibold">
               <dt>{m.store_track_total()}</dt>
               <dd class="tabular-nums">{fmt(order.pricing.total)}</dd>

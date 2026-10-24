@@ -88,17 +88,33 @@ describe('guest cart on a tax-inclusive business (TAX-2)', () => {
     expect(p.taxIncluded).toBe(95.14);
   });
 
-  it('refuses a line priced above its MRP', () => {
-    let err: unknown;
-    try {
-      resolveCartItems(MENU, [cartLine('m-over', 2000)]);
-    } catch (e) {
-      err = e;
-    }
+  it('refuses a tag-priced line above its MRP', async () => {
+    const { orderItems, menuItemMap } = resolveCartItems(MENU, [
+      cartLine('m-over', 2000),
+    ]);
+    const err = await applyCartTax(
+      deps(GST_INCL),
+      { id: 'b-1', settings: {} },
+      orderItems,
+      menuItemMap,
+    ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BadRequestException);
     expect((err as BadRequestException).getResponse()).toMatchObject({
       code: 'ORDER_ITEM_INVALID',
       details: { reason: 'price_above_mrp', mrp: 1999, unitPrice: 2000 },
     });
+  });
+
+  it('a tax-exclusive business is never refused for the MRP', async () => {
+    const { orderItems, menuItemMap } = resolveCartItems(MENU, [
+      cartLine('m-over', 2000),
+    ]);
+    const ctx = await applyCartTax(
+      deps({ ...GST_INCL, pricesIncludeTax: false }),
+      { id: 'b-1', settings: {} },
+      orderItems,
+      menuItemMap,
+    );
+    expect(ctx.pricesIncludeTax).toBeUndefined();
   });
 });

@@ -51,6 +51,43 @@ export function priceAboveMrp(
   return roundMoney(Number(unitPrice) || 0) > roundMoney(cap);
 }
 
+/**
+ * TAX-2: refuse a line sold at the tag (tax-inclusive) above its MRP. The cap
+ * applies to tax-inclusive lines only: the MRP is a tax-inclusive price, so
+ * only there is the selling price the figure the MRP caps; a tax-exclusive
+ * menu (a restaurant's, which may charge above MRP for what it serves on the
+ * premises) is never refused. Throws `ORDER_ITEM_INVALID` `price_above_mrp`.
+ * The server checks it on online sales (POS create / quote / add items,
+ * guest carts); a device never refuses, and a sale already taken offline is
+ * not refused at sync.
+ */
+export function assertLineWithinMrp(
+  line: {
+    menuItemId: string;
+    name: string;
+    /** Item + options, per unit. */
+    unitPrice: number;
+    lineIndex?: number;
+  },
+  mrp: number | string | null | undefined,
+  taxInclusive: boolean | undefined,
+): void {
+  if (taxInclusive !== true) return;
+  const unitPrice = roundMoney(Number(line.unitPrice) || 0);
+  if (!priceAboveMrp(unitPrice, mrp)) return;
+  const cap = roundMoney(Number(mrp));
+  throw orderItemInvalid(
+    `"${line.name}" is priced at ${unitPrice}, above its MRP of ${cap}`,
+    {
+      reason: 'price_above_mrp',
+      ...(line.lineIndex !== undefined && { lineIndex: line.lineIndex }),
+      menuItemId: line.menuItemId,
+      mrp: cap,
+      unitPrice,
+    },
+  );
+}
+
 export interface PricingMenu {
   items: ReadonlyArray<PricingMenuItem>;
   modifierGroups?: ReadonlyArray<ModifierMenuGroup> | null;
@@ -159,21 +196,6 @@ export function priceSubmittedLines(
       lineIndex,
       options.allowUnavailable,
     );
-    // TAX-2: never sell above the MRP, item and options together (a price
-    // or a branch override above it is refused here, on every pricer).
-    const unitPrice = roundMoney(price + resolved.unitPrice);
-    if (priceAboveMrp(unitPrice, menuItem.mrp)) {
-      throw orderItemInvalid(
-        `"${menuItem.name}" is priced at ${unitPrice}, above its MRP of ${roundMoney(Number(menuItem.mrp))}`,
-        {
-          reason: 'price_above_mrp',
-          lineIndex,
-          menuItemId: menuItem.id,
-          mrp: roundMoney(Number(menuItem.mrp)),
-          unitPrice,
-        },
-      );
-    }
     return {
       menuItem,
       name: menuItem.name,

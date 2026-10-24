@@ -28,6 +28,7 @@ import {
 import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from './order-flow';
 import { orderFlowOf, orderUsesKitchen, settlesAtCreate } from './orders';
 import {
+  carryPriceInclusion,
   lineTaxInfo,
   priceOrder,
   toPricingLines,
@@ -650,7 +651,12 @@ function merge(
   if (isClosed(target.status) || isClosed(source.status)) return null;
   if (source.amountPaid > 0.0051 || source.paymentIds.length > 0) return null;
   const known = new Set(target.items.map((i) => i.id));
-  const moved = source.items.filter((i) => !known.has(i.id));
+  // TAX-2: a moved line keeps what its price meant (as the server's merge).
+  const moved = carryPriceInclusion(
+    source.items.filter((i) => !known.has(i.id)),
+    source.pricing?.taxContext,
+    target.pricing?.taxContext,
+  );
   const origin: LocalOrderOrigin = {
     ...(target.origin?.create && { create: target.origin.create }),
     lines: { ...source.origin?.lines, ...target.origin?.lines },

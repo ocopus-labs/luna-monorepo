@@ -38,6 +38,11 @@ export interface InvoicePdfData {
    * operator issues the tax invoice), with this line under the totals.
    */
   taxNote?: string;
+  /**
+   * TAX-2: some line prices included their GST. Printed under the totals:
+   * the taxable value and the GST inside the prices (CGST Rule 46).
+   */
+  taxInclusive?: { taxableValue: number; taxIncluded: number };
 }
 
 /**
@@ -643,6 +648,16 @@ export class PdfService {
           ? [
               {
                 text: data.taxNote,
+                style: 'muted',
+                alignment: 'right',
+                margin: [0, 12, 0, 0],
+              },
+            ]
+          : []),
+        ...(data.taxInclusive && !data.taxNote
+          ? [
+              {
+                text: `Prices include GST. Taxable value ${fmt(data.taxInclusive.taxableValue)}, GST ${fmt(data.taxInclusive.taxIncluded)}.`,
                 style: 'muted',
                 alignment: 'right',
                 margin: [0, 12, 0, 0],
