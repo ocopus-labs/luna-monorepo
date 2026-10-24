@@ -1,8 +1,11 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { USER_ROLES } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
-import { TableService } from 'src/modules/table/table.service';
+import {
+  TABLE_STATS,
+  type TableStatsReader,
+} from 'src/lib/packs/table-stats.port';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { ExpenseService } from 'src/modules/expense/expense.service';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
@@ -87,7 +90,8 @@ export class HomeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
-    private readonly tables: TableService,
+    // ORD-2: the table pack's figures through a read port (no pack import).
+    @Inject(TABLE_STATS) private readonly tables: TableStatsReader,
     private readonly drawers: CashDrawerService,
     private readonly expenses: ExpenseService,
     private readonly inventory: InventoryService,
@@ -439,9 +443,7 @@ export class HomeService {
   }
 
   /** Drawer status in words, never the amount (that is `overview`). */
-  private async drawerLine(
-    businessId: string,
-  ): Promise<HomeDrawerDto | null> {
+  private async drawerLine(businessId: string): Promise<HomeDrawerDto | null> {
     const current = await this.drawers.getCurrentSession(businessId);
     if (current.session) {
       return {

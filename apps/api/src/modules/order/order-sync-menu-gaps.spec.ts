@@ -39,6 +39,7 @@ jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
 
 import { OrderService, syncMenuGaps } from './order.service';
 import { priceBookOf } from 'src/lib/sync/price-book';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 /**
  * CAT-4: offline lines priced from an older revision R carry R's copy of
@@ -121,7 +122,7 @@ function setup() {
         { id: 'c-drinks', name: 'Drinks', requiresKitchen: true },
       ]),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     prisma as never,
     {} as never,
     {} as never,

@@ -53,6 +53,7 @@ import { withTaxRules } from 'src/modules/tax/utils/order-pricing';
 import { OrderService } from './order.service';
 import type { OrderItem, OrderPricing } from './interfaces';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MENU = {
   items: [
@@ -128,7 +129,7 @@ function setup() {
       defaultTaxRate: 5,
     }),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     store.client,
     {} as never,
     {

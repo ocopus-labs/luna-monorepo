@@ -1,14 +1,15 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
+import { DiscoveryModule } from '@nestjs/core';
 import { OrderController } from './order.controller';
 import { DisplayController } from './display.controller';
 import { OrderService } from './order.service';
+import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import { DisplayService } from './display.service';
 import { OrderGateway } from './order.gateway';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { BusinessModule } from 'src/modules/business/business.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
-import { TableModule } from 'src/modules/table/table.module';
 import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { CouponModule } from 'src/modules/coupon/coupon.module';
 import { TaxModule } from 'src/modules/tax/tax.module';
@@ -25,7 +26,9 @@ import { PrintService } from 'src/lib/common';
     PrismaModule,
     BusinessModule,
     forwardRef(() => SubscriptionModule),
-    TableModule,
+    // ORD-2: finds the packs' ORDER_LIFECYCLE_HOOKS providers (tables,
+    // delivery) without importing their modules.
+    DiscoveryModule,
     LoyaltyModule,
     CouponModule,
     TaxModule,
@@ -37,6 +40,7 @@ import { PrintService } from 'src/lib/common';
   controllers: [OrderController, DisplayController],
   providers: [
     OrderService,
+    OrderLifecycleHooks,
     OrderRejectionService,
     SettledOrderSweepService,
     DisplayService,

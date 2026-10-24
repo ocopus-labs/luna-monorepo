@@ -53,6 +53,7 @@ import {
   DEFAULT_ORDER_TARGET_MINUTES,
   defaultTargetMinutes,
 } from './order-target-time';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MANAGER = { role: 'manager' };
 const STAFF = { role: 'staff' };
@@ -131,7 +132,7 @@ function setup(
     modifierGroups: [],
   };
   const events = { emit: jest.fn() };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     { emitOrderUpdated: jest.fn(), emitOrderCreated: jest.fn() } as never,
     {

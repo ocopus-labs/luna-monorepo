@@ -114,6 +114,7 @@ const menu = {
 };
 
 import type { OrderStatusChangedEvent } from 'src/lib/events/order.events';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const recipesSeed = (): FakeRecipe[] => [
   {
@@ -262,7 +263,7 @@ function setup(
   const availability = new StockAvailabilityService(c);
   const consumption = new OrderConsumptionService(availability);
   const events = { emit: jest.fn() };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     c,
     {
       emitOrderUpdated: jest.fn(),

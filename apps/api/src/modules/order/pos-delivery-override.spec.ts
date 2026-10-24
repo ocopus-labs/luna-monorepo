@@ -56,6 +56,7 @@ jest.mock('src/lib/events', () => ({
 import { ForbiddenException } from '@nestjs/common';
 import { OrderService } from './order.service';
 import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MENU = {
   items: [
@@ -100,7 +101,7 @@ function setup() {
     customer: { findFirst: jest.fn() },
   });
   store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     store.client,
     {} as never,
     {

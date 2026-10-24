@@ -63,6 +63,7 @@ import { ConflictException, Logger } from '@nestjs/common';
 import { OrderService } from './order.service';
 import { CouponService } from 'src/modules/coupon/coupon.service';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const MANAGER = { role: 'manager' };
 const FLAT = { taxContext: { mode: 'flat' } };
@@ -433,7 +434,7 @@ function setup(
       .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
     checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     {
       emitOrderUpdated: jest.fn(),

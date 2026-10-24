@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { DiscoveryModule, DiscoveryService } from '@nestjs/core';
+import { TABLE_STATS, tableStatsPort } from 'src/lib/packs/table-stats.port';
 import { AnalyticsController, HomeController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
 import { AnalyticsChannelsService } from './channels.service';
@@ -18,7 +20,6 @@ import { BusinessModule } from '../business/business.module';
 import { PaymentModule } from '../payment/payment.module';
 import { CashDrawerModule } from '../cash-drawer/cash-drawer.module';
 import { ExpenseModule } from '../expense/expense.module';
-import { TableModule } from '../table/table.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { TeamModule } from '../team/team.module';
 
@@ -29,7 +30,7 @@ import { TeamModule } from '../team/team.module';
     PaymentModule,
     CashDrawerModule,
     ExpenseModule,
-    TableModule,
+    DiscoveryModule,
     InventoryModule,
     TeamModule,
   ],
@@ -51,6 +52,12 @@ import { TeamModule } from '../team/team.module';
     ReportsService,
     SalesRollupService,
     PredictionService,
+    // ORD-2: the table pack's figures (registered by TableModule).
+    {
+      provide: TABLE_STATS,
+      inject: [DiscoveryService],
+      useFactory: tableStatsPort,
+    },
   ],
   exports: [
     AnalyticsService,

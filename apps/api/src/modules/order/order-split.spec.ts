@@ -56,8 +56,8 @@ import {
   openContact,
   sealContact,
 } from 'src/lib/crypto';
-import { OrderService } from './order.service';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const FLAT = { taxContext: { mode: 'flat' } };
 
@@ -161,7 +161,7 @@ function setup(seed: { order: any; redemptions?: any[] }) {
     ),
     startSession: jest.fn(),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     { emitOrderUpdated: jest.fn(), emitOrderCreated: jest.fn() } as never,
     {} as never,

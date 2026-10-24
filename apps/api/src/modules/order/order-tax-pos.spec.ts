@@ -50,6 +50,7 @@ import {
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { DEFAULT_TAX_SETTINGS } from 'src/modules/tax/interfaces';
 import { OrderService, plainCustomerGstin } from './order.service';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const TEST_FIELD_KEY = 'ab'.repeat(32); // 64 hex chars
 const TEST_BLIND_KEY = 'cd'.repeat(32);
@@ -92,7 +93,7 @@ function serviceFor(storedTaxId: string | null, businessType = 'retail') {
     }),
   };
   const none = {} as never;
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     prisma as never,
     none,
     none,

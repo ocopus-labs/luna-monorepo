@@ -42,6 +42,7 @@ jest.mock('src/lib/events', () => ({
 import { OrderService } from './order.service';
 import { priceOrder } from 'src/modules/tax/utils/order-pricing';
 import type { OrderItem, OrderPricing } from './interfaces';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 const ECOM = {
   mode: 'regime' as const,
@@ -168,7 +169,7 @@ function setup(order = appOrder(), other?: Record<string, unknown>) {
       .fn()
       .mockResolvedValue({ id: 't-2', status: 'available', tableNumber: '2' }),
   };
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     prisma as never,
     {} as never,
     {} as never,

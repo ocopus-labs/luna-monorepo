@@ -8,8 +8,9 @@ export {
 export { AssignDeliveryDto, RetryDeliveryDto } from './assign-delivery.dto';
 export { UpdateDeliveryStatusDto } from './update-delivery-status.dto';
 export { ReassignDeliveryDto } from './reassign-delivery.dto';
-export { DeliveryLocationDto } from './delivery-location.dto';
-export { DeliveryFeeOverrideDto } from './delivery-fee-override.dto';
+// ORD-2: the order core's DTOs (an order carries them); re-exported here.
+export { DeliveryLocationDto } from 'src/lib/orders/delivery-location.dto';
+export { DeliveryFeeOverrideDto } from 'src/lib/orders/delivery-fee-override.dto';
 export {
   DriversQueryDto,
   DeliveryFeeQueryDto,

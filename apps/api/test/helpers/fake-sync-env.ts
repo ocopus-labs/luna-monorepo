@@ -33,6 +33,7 @@ import {
   scopedBusinessId,
   staleCatalogRow,
 } from './fake-catalog-raw';
+import { orderServiceWithPacks } from './order-packs';
 
 type Row = Record<string, any>;
 
@@ -735,7 +736,7 @@ export function createSyncEnv(
       return { overridden };
     }),
   };
-  const orders = new OrderService(
+  const orders = orderServiceWithPacks(
     client,
     {
       emitOrderUpdated: jest.fn(),

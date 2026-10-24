@@ -10,15 +10,20 @@ import { StockAvailabilityService } from 'src/modules/inventory/stock-availabili
 import { OrderConsumptionService } from 'src/modules/inventory/order-consumption.service';
 import { RefundRestockService } from 'src/modules/inventory/refund-restock.service';
 import { CustomerOrderService } from 'src/modules/customer-order/customer-order.service';
+import { TableService } from 'src/modules/table/table.service';
+import { TableOrderLifecycle } from 'src/modules/table/table-order.lifecycle';
+import { DeliveryOrderLifecycle } from 'src/modules/delivery/delivery-order.lifecycle';
+import { OrderLifecycleHooks } from 'src/modules/order/order-lifecycle-hooks';
 import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 
 /**
  * The real money-path services for the FND-0a golden nets, wired by hand
  * over one real PrismaService (pos_test), as the other real-DB e2e specs do.
  * Real: menu, order, payment, tax, cash drawer, inventory consumption and
- * restock, QR ordering, audit log. Stubbed: everything that only fans out
+ * restock, QR ordering, audit log, and (ORD-2) the table and delivery packs'
+ * order hooks. Stubbed: everything that only fans out
  * after commit (socket gateway, event emitter, push) or talks to the outside
- * (Cloudinary, Dodo, plan usage counters, tables, loyalty, printing).
+ * (Cloudinary, Dodo, plan usage counters, loyalty, printing).
  */
 export interface GoldenServices {
   prisma: PrismaService;
@@ -100,12 +105,15 @@ export function goldenServices(prisma: PrismaService): GoldenServices {
     prisma,
     gateway as never,
     { checkOrderLimit: () => Promise.resolve({ allowed: true }) } as never,
-    {
-      findByIdOrFail: () => Promise.resolve(null),
-      startSession: () => Promise.resolve(undefined),
-      endSession: () => Promise.resolve(undefined),
-      seatReservationForTable: () => Promise.resolve(undefined),
-    } as never,
+    // ORD-2: the real table and delivery packs' order hooks, as in the app.
+    OrderLifecycleHooks.of([
+      new TableOrderLifecycle(
+        prisma,
+        new TableService(prisma, audit, emitter as never),
+        emitter as never,
+      ),
+      new DeliveryOrderLifecycle(prisma, emitter as never),
+    ]),
     {
       earnOnCompletionTx: () => Promise.resolve(undefined),
       releaseRedemptionTx: () => Promise.resolve(0),

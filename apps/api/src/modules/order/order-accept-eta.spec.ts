@@ -44,6 +44,7 @@ import {
   createFakeMoneyDb,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
 
 type Row = Record<string, any>;
 
@@ -111,7 +112,7 @@ function setup(orders: Row[] = [qrOrder()]) {
   });
   db.client.business.findUnique = jest.fn(async () => ({ settings: {} }));
   const updateMany = jest.spyOn(db.client.order, 'updateMany');
-  const service = new OrderService(
+  const service = orderServiceWithPacks(
     db.client,
     { emitOrderUpdated: jest.fn(), emitOrderCreated: jest.fn() } as never,
     { checkOrderLimit: jest.fn() } as never,
