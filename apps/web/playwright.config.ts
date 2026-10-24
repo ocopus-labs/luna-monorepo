@@ -30,6 +30,12 @@ export default defineConfig({
   },
   projects: [
     { name: 'e2e' },
+    // E2E-1 golden flows: one happy path per vertical (tests/golden) against a
+    // real API and a production web build over pos_test. Run the lot (API
+    // golden e2e too) with `tools/golden/run-golden.sh` from the repo root;
+    // just these against servers already up:
+    //   E2E_BASE_URL=… E2E_API_URL=… E2E_DATABASE_URL=… pnpm --filter web test:golden
+    { name: 'golden', testDir: './tests/golden', retries: 0 },
     // The marketing re-shoot (marketing-brief §8.2), run by hand only: the
     // project exists when MARKETING_SHOTS is set, so a plain run never sees it.
     //   MARKETING_SHOTS=1 pnpm --filter web exec playwright test --project marketing-shots

@@ -85,3 +85,6 @@ apps/api/src/metadata.ts
 
 # PgBouncer credentials (copy of infra/pgbouncer/userlist.txt.example)
 infra/pgbouncer/userlist.txt
+
+# Golden-flow runner logs (tools/golden/run-golden.sh)
+.golden/

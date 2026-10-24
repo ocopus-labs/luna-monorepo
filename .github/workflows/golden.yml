@@ -1,0 +1,214 @@
+name: Golden flows
+
+# E2E-1 (foundations-plan §6): the golden flows per vertical, on PRs that
+# touch the money path. Two jobs, both on a throwaway Postgres named
+# `pos_test` (the specs refuse any other name) and a Redis service:
+#
+#   api  the API golden e2e (apps/api/test/golden-*.e2e-spec.ts and
+#        pricing-v3-gates): real services over the real database.
+#   web  the Playwright `golden` project (apps/web/tests/golden): the built
+#        API + the built web app, one happy path per vertical in Chromium.
+#
+# Both run tools/golden/run-golden.sh, the same command as locally. Every
+# secret is generated here per run; nothing comes from repository secrets.
+
+on:
+  pull_request:
+    paths:
+      - '**/*order*'
+      - '**/*order*/**'
+      - '**/*payment*'
+      - '**/*payment*/**'
+      - '**/*menu*'
+      - '**/*menu*/**'
+      - '**/*catalog*'
+      - '**/*catalog*/**'
+      - '**/*tax*'
+      - '**/*tax*/**'
+      - '**/*inventory*'
+      - '**/*inventory*/**'
+      - 'packages/domain/src/pricing*'
+      - 'packages/domain/src/pricing*/**'
+      # The flows the golden specs drive, and the specs themselves.
+      - 'apps/api/src/modules/appointment/**'
+      - 'apps/api/src/modules/cash-drawer/**'
+      - 'apps/web/src/routes/**/pos/**'
+      - 'apps/web/src/routes/**/cash-drawer/**'
+      - 'apps/api/prisma/schema.prisma'
+      - 'apps/api/prisma/migrations/**'
+      - 'apps/api/test/golden-*'
+      - 'apps/api/test/pricing-v3-gates.e2e-spec.ts'
+      - 'apps/api/test/helpers/**'
+      - 'apps/web/tests/golden/**'
+      - 'apps/web/playwright.config.ts'
+      - 'tools/golden/**'
+      - '.github/workflows/golden.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: golden-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The name matters: every golden spec and run-golden.sh refuse anything
+  # but a database called pos_test.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_test
+  REDIS_URL: redis://localhost:6379
+
+jobs:
+  api:
+    name: Golden API e2e (restaurant, salon, tables, counter, plan gates)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Throwaway secrets
+        run: |
+          for name in BETTER_AUTH_SECRET FIELD_ENCRYPTION_KEY BLIND_INDEX_KEY SUPER_ADMIN_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      # The specs import @ocopus/domain from its dist/, and the Prisma client.
+      - name: Build the API's workspace packages and the Prisma client
+        run: |
+          pnpm turbo run build --filter='api^...' --concurrency=2
+          pnpm --filter api db:generate
+
+      - name: Migrate the empty pos_test
+        working-directory: apps/api
+        run: pnpm exec prisma7 migrate deploy
+
+      # Subscription plans (business creation and the plan gates resolve the
+      # free plan) and a super admin, as on every real environment.
+      - name: Seed
+        env:
+          AUTH_BASE_URL: http://localhost:3134
+          SUPER_ADMIN_EMAIL: golden-admin@example.test
+        run: pnpm --filter api seed
+
+      - name: Golden API e2e
+        run: tools/golden/run-golden.sh api
+
+  web:
+    name: Golden Playwright (restaurant, salon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Throwaway secrets
+        run: |
+          for name in BETTER_AUTH_SECRET SUPER_ADMIN_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Prisma client
+        run: pnpm --filter api db:generate
+
+      - name: Migrate the empty pos_test
+        working-directory: apps/api
+        run: pnpm exec prisma7 migrate deploy
+
+      - name: Seed
+        env:
+          AUTH_BASE_URL: http://localhost:3134
+          SUPER_ADMIN_EMAIL: golden-admin@example.test
+        run: pnpm --filter api seed
+
+      - name: Chromium
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      # Builds the API and the web app, starts both (API :3134, web :5184,
+      # their own generated secrets, mail off, fake billing), runs
+      # `playwright test --project golden`, stops both.
+      - name: Golden Playwright
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: tools/golden/run-golden.sh web
+
+      - name: Upload logs and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-web
+          path: |
+            .golden/
+            apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

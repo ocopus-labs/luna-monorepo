@@ -18,7 +18,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "test": "svelte-kit sync && vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:golden": "playwright test --project golden"
   },
   "dependencies": {
     "@capacitor/app": "8.1.2",
