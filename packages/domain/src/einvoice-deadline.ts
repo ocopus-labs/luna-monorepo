@@ -46,8 +46,8 @@ export const EINVOICE_DEADLINE_LIMITS = {
 /**
  * `orders.einvoice_status` values. `pending` = a B2B invoice that needs an
  * IRN (stamped by the TAX-3 job); `registered` = the IRP accepted it (the
- * IRN was recorded); `simulated` is a local, legally invalid test value and
- * so still counts as unreported.
+ * IRN was recorded); `simulated` is a local, legally invalid, dev-only
+ * test value and is not flagged.
  */
 export const EINVOICE_ORDER_STATUSES = [
   "pending",

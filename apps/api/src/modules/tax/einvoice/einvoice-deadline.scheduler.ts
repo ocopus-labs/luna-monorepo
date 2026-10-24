@@ -9,8 +9,10 @@ import {
 import { PrismaService } from 'src/modules/prisma';
 import { EinvoiceDeadlineService } from './einvoice-deadline.service';
 
-/** Businesses looked at per tick. */
+/** Businesses read per page (every page is processed each tick). */
 const BATCH = 500;
+const scanKey = (businessId: string, day: string) =>
+  `einvoice:scan:${businessId}:${day}`;
 /** The hourly classification looks back this far (one missed tick is covered). */
 const CLASSIFY_LOOKBACK_MS = 2 * 60 * 60_000;
 /** The daily scan runs on the first tick at or after 09:00 business time. */
@@ -47,32 +49,48 @@ export class EinvoiceDeadlineScheduler {
   @CronLock('tax:einvoice-deadline', { ttlMs: 20 * 60_000 })
   async tick(now: Date = new Date()): Promise<{ scanned: number }> {
     let scanned = 0;
-    for (const c of await this.candidates()) {
-      try {
-        await this.deadlines.classify(c.id, {
-          since: new Date(now.getTime() - CLASSIFY_LOOKBACK_MS),
-        });
-        if (await this.dueToday(c, now)) {
-          await this.deadlines.scanBusiness(c.id, now);
-          scanned += 1;
-        }
-      } catch (err) {
-        this.logger.warn(
-          `e-invoice deadline for ${c.id} failed this tick: ${err instanceof Error ? err.message.split('\n')[0].slice(0, 200) : 'unknown'}`,
-        );
+    let after = '';
+    for (;;) {
+      const page = await this.candidates(after);
+      for (const c of page) {
+        if (await this.runOne(c, now)) scanned += 1;
       }
+      if (page.length < BATCH) break;
+      after = page[page.length - 1].id;
     }
     return { scanned };
   }
 
-  /** Past 09:00 locally and today's scan not claimed yet: claim it. */
-  async dueToday(c: Candidate, now: Date): Promise<boolean> {
-    if (wallClockMinutesOf(now, c.timezone) < SCAN_FROM_MINUTE) return false;
+  /** One business: classify, then the daily scan if due. True when it scanned. */
+  private async runOne(c: Candidate, now: Date): Promise<boolean> {
+    let claimedDay: string | null = null;
+    try {
+      await this.deadlines.classify(c.id, {
+        since: new Date(now.getTime() - CLASSIFY_LOOKBACK_MS),
+      });
+      claimedDay = await this.dueToday(c, now);
+      if (!claimedDay) return false;
+      await this.deadlines.scanBusiness(c.id, now);
+      return true;
+    } catch (err) {
+      // A failed scan gives the day back: the next tick tries again (the
+      // per-invoice email claims keep it from emailing anyone twice).
+      if (claimedDay) await this.releaseDay(c.id, claimedDay);
+      this.logger.warn(
+        `e-invoice deadline for ${c.id} failed this tick: ${err instanceof Error ? err.message.split('\n')[0].slice(0, 200) : 'unknown'}`,
+      );
+      return false;
+    }
+  }
+
+  /** Past 09:00 locally and today's scan not claimed yet: claim it (the day). */
+  async dueToday(c: Candidate, now: Date): Promise<string | null> {
+    if (wallClockMinutesOf(now, c.timezone) < SCAN_FROM_MINUTE) return null;
     const day = formatDateOnlyInTz(now, c.timezone);
     const claimed = await this.prisma.noticeDelivery.createMany({
       data: [
         {
-          noticeKey: `einvoice:scan:${c.id}:${day}`,
+          noticeKey: scanKey(c.id, day),
           userId: 'system',
           businessId: c.id,
           status: 'suppressed',
@@ -81,16 +99,25 @@ export class EinvoiceDeadlineScheduler {
       ],
       skipDuplicates: true,
     });
-    return claimed.count > 0;
+    return claimed.count > 0 ? day : null;
+  }
+
+  private async releaseDay(businessId: string, day: string): Promise<void> {
+    await this.prisma.noticeDelivery
+      .deleteMany({
+        where: { noticeKey: scanKey(businessId, day), userId: 'system' },
+      })
+      .catch(() => undefined);
   }
 
   /** Active businesses on a real zone whose stored tax settings opt in. */
-  private async candidates(): Promise<Candidate[]> {
+  private async candidates(after: string): Promise<Candidate[]> {
     return this.prisma.$queryRaw<Candidate[]>(Prisma.sql`
       SELECT r.id, r.timezone
       FROM businesses r
       JOIN pg_timezone_names tz ON tz.name = r.timezone
       WHERE r.status = 'active'
+        AND r.id > ${after}
         AND (r.settings->'tax'->>'enabled') = 'true'
         AND (r.settings->'tax'->>'regime') = 'gst_india'
         AND (r.settings->'tax'->'gstConfig'->>'eInvoiceEnabled') = 'true'

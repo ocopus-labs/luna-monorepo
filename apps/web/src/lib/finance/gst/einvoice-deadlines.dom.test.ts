@@ -97,13 +97,13 @@ describe('EinvoiceDeadlines (Finance › GST)', () => {
   it('shows the badge count, the urgent rows only and a not-yet-due note', () => {
     const node = render();
     expect(node.textContent).toContain('3 need an IRN');
-    const rows = node.querySelectorAll('li');
+    const rows = [...node.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(rows).toHaveLength(3);
-    expect(rows[0].textContent).toContain('INV2627/000101');
-    expect(rows[0].textContent).toMatch(/Report by 29 Oct 2026/);
-    expect(rows[1].textContent).toContain('Last day to report');
-    expect(rows[2].textContent).toContain('A-3');
-    expect(rows[2].textContent).toMatch(/Missed/);
+    expect(rows[0]).toContain('INV2627/000101');
+    expect(rows[0]).toMatch(/Report by 29 Oct 2026/);
+    expect(rows[1]).toContain('Last day to report');
+    expect(rows[2]).toContain('A-3');
+    expect(rows[2]).toMatch(/Missed/);
     expect(node.textContent).toContain('2 more are not due yet');
     expect(node.querySelector('a')?.getAttribute('href')).toBe('/retail/kapda/orders/o1');
     expect(node.querySelectorAll('button')).toHaveLength(3);

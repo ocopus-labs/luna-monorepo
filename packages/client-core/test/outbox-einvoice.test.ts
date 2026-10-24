@@ -148,7 +148,7 @@ describe('outbox: B2B e-invoice age (TAX-3)', () => {
     r.replayer.dispose();
   });
 
-  it('offline at day 20 refuses new B2B sale commands, but not B2C ones, kitchen work, or online capture', async () => {
+  it('offline at day 20 refuses new B2B sale commands, but not payments, B2C sales, kitchen work, or online capture', async () => {
     const r = await setup();
     await r.outbox.applyServerOrder(serverOrder(B2B_ID, { einvoiceStatus: 'failed' }));
     await r.outbox.applyServerOrder(serverOrder(B2C_ID));
@@ -156,8 +156,8 @@ describe('outbox: B2B e-invoice age (TAX-3)', () => {
     r.clock.advance(20 * DAY);
 
     const refused = r.outbox.capture({
-      kind: 'payment.record',
-      payload: { orderId: B2B_ID, amount: 25, method: 'cash', cashReceived: 25 },
+      kind: 'order.discount',
+      payload: { orderId: B2B_ID, type: 'fixed', value: 5 },
       actorUserId: ACTOR,
       grantId: GRANT,
     });
@@ -169,6 +169,15 @@ describe('outbox: B2B e-invoice age (TAX-3)', () => {
     // Nothing was stored for the refused ones.
     expect((await r.store.unfinished(BIZ, 10)).length).toBe(1);
 
+    // Money already received is always recorded (the drawer must balance).
+    await expect(
+      r.outbox.capture({
+        kind: 'payment.record',
+        payload: { orderId: B2B_ID, amount: 25, method: 'cash', cashReceived: 25 },
+        actorUserId: ACTOR,
+        grantId: GRANT,
+      }),
+    ).resolves.toBeTruthy();
     await expect(r.outbox.capture(addItems(B2C_ID))).resolves.toBeTruthy();
     await expect(
       r.outbox.capture({

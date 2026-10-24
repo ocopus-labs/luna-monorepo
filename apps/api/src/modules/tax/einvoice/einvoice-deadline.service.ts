@@ -231,6 +231,18 @@ export class EinvoiceDeadlineService {
     settings: EinvoiceDeadlineSettings,
     now: Date,
   ): Promise<EinvoiceDeadlineSummary> {
+    return (await this.compute(biz, settings, now)).summary;
+  }
+
+  /** The summary (its list cut to {@link LIST_LIMIT}) and every row. */
+  private async compute(
+    biz: Business,
+    settings: EinvoiceDeadlineSettings,
+    now: Date,
+  ): Promise<{
+    summary: EinvoiceDeadlineSummary;
+    all: EinvoiceDeadlineInvoice[];
+  }> {
     const today = formatDateOnlyInTz(now, biz.timezone);
     const base: EinvoiceDeadlineSummary = {
       applies: settings.applies,
@@ -243,7 +255,7 @@ export class EinvoiceDeadlineService {
       pending: 0,
       invoices: [],
     };
-    if (!settings.applies) return base;
+    if (!settings.applies) return { summary: base, all: [] };
     const from = parseDateOnlyInTz(
       einvoiceWindowStart(today, settings),
       biz.timezone,
@@ -285,11 +297,14 @@ export class EinvoiceDeadlineService {
       (a, b) => rank(a.stage) - rank(b.stage) || a.daysLeft - b.daysLeft,
     );
     return {
-      ...base,
-      warn: invoices.filter((i) => i.stage === 'warn').length,
-      expired: invoices.filter((i) => i.stage === 'expired').length,
-      pending: invoices.length,
-      invoices: invoices.slice(0, LIST_LIMIT),
+      summary: {
+        ...base,
+        warn: invoices.filter((i) => i.stage === 'warn').length,
+        expired: invoices.filter((i) => i.stage === 'expired').length,
+        pending: invoices.length,
+        invoices: invoices.slice(0, LIST_LIMIT),
+      },
+      all: invoices,
     };
   }
 
@@ -319,8 +334,8 @@ export class EinvoiceDeadlineService {
         biz.timezone,
       ),
     });
-    const s = await this.summaryFor(biz, settings, now);
-    const flagged = s.invoices.filter((i) => i.stage !== 'ok');
+    const { summary: s, all } = await this.compute(biz, settings, now);
+    const flagged = all.filter((i) => i.stage !== 'ok');
     let notified = 0;
     if (flagged.length > 0) {
       notified = await this.notifyOwners(biz, s, flagged, now);
@@ -459,6 +474,10 @@ export class EinvoiceDeadlineService {
       },
     });
     if (!order) throw new NotFoundException('Order not found');
+    // A retry of a recording that worked answers the same.
+    if (order.irn === irn && order.einvoiceStatus === 'registered') {
+      return { id: orderId, irn, einvoiceStatus: 'registered' };
+    }
     const invoiced =
       !!order.invoiceNumber ||
       (INVOICED_PAYMENT_STATUSES as readonly string[]).includes(
@@ -475,6 +494,18 @@ export class EinvoiceDeadlineService {
         code: 'EINVOICE_NOT_B2B_INVOICE',
         message:
           'This order is not an invoice waiting for an IRN (not issued yet, already reported, or not a B2B invoice).',
+      });
+    }
+    // One IRN, one document: another invoice's IRN pasted here is refused.
+    const taken = await this.prisma.order.findFirst({
+      where: { businessId, irn, id: { not: orderId } },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException({
+        code: 'EINVOICE_IRN_INVALID',
+        message:
+          'This IRN is already recorded on another invoice. Check you copied the right one.',
       });
     }
     const updated = await this.prisma.$transaction(async (tx) => {

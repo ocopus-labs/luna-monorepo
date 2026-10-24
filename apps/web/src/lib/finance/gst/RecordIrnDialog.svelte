@@ -79,7 +79,7 @@
           autocomplete="off"
           spellcheck={false}
           maxlength={80}
-          class="font-mono text-xs"
+          class="font-mono text-base sm:text-xs"
         />
         {#if touched && invalid}
           <Field.Error>{m.finance_einvoice_irn_error()}</Field.Error>

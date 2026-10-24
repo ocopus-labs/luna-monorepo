@@ -61,7 +61,8 @@ The stamp is written with raw SQL so that `orders.updated_at` does not move. Tha
 `EinvoiceDeadlineScheduler` runs hourly under `@CronLock('tax:einvoice-deadline')`.
 
 - **Classification.** Each run classifies the orders touched in the last 2 hours, so an open B2B order is stamped before a till can take its payment offline.
-- **Daily scan.** Once per business-calendar day, on the first tick from 09:00 business time, it runs the daily scan. The day is claimed in `notice_deliveries` with the key `einvoice:scan:<business>:<day>`. The scan:
+- **Paging.** Every opted-in business is processed each tick, 500 per page.
+- **Daily scan.** Once per business-calendar day, on the first tick from 09:00 business time, it runs the daily scan. The day is claimed in `notice_deliveries` with the key `einvoice:scan:<business>:<day>`. A scan that fails gives the day back, so the next tick retries. The scan:
   - classifies the whole window;
   - flags issued invoices that are `pending`/`failed`;
   - emails each active owner.
@@ -75,7 +76,7 @@ The stamp is written with raw SQL so that `orders.updated_at` does not move. Tha
 ### Finance › GST
 
 - `GET …/tax/einvoice/deadlines` (MANAGER+, ACCOUNTANT) returns the badge counts (`warn`, `expired`) and the list.
-- `POST …/tax/einvoice/irn/:orderId` records the 64-hex IRN from the portal and sets the order `registered`. It writes the audit row `tax.einvoice_irn_recorded`.
+- `POST …/tax/einvoice/irn/:orderId` records the 64-hex IRN from the portal and sets the order `registered`. It writes the audit row `tax.einvoice_irn_recorded`. Retrying with the same IRN returns the same answer. An IRN already recorded on another invoice of the business is refused.
 - The GST page shows the badge and the list only when the deadline applies and something is in `warn` or `expired`.
 
 ### Devices (§9 Q13)
@@ -85,7 +86,8 @@ The stamp is written with raw SQL so that `orders.updated_at` does not move. Tha
   - `warn` from day 3 offline;
   - `block` from day 20.
 - **The sync indicator** adds a calm line when the device is offline.
-- **At `block`,** an offline `order.addItems`, `order.discount`, `order.voidItem` or `payment.record` on a B2B order is refused before anything is stored (`OUTBOX_B2B_SYNC_OVERDUE`; the web shows `offline_einvoice_blocked`). KOTs, statuses, B2C sales and online capture continue.
+- **At `block`,** an offline `order.addItems` or `order.discount` on a B2B order is refused before anything is stored (`OUTBOX_B2B_SYNC_OVERDUE`; the web shows `offline_einvoice_blocked`). Payments and voids are still recorded, so money already received always reaches the drawer. KOTs, statuses, B2C sales and online capture continue.
+- **What counts as unsynced.** Commands that are `pending`, `stuck` or `needs_review` count toward the age. A `failed` command, which the server refused for good, does not: it can never become an invoice.
 - **The signed command envelope is unchanged.**
 
 ## Residual doubts (for a CA)
@@ -94,4 +96,6 @@ The stamp is written with raw SQL so that `orders.updated_at` does not move. Tha
 2. **Credit and debit notes.** The rule covers them too. TAX-3 tracks B2B invoices only. Refund credit notes on B2B invoices are not flagged yet.
 3. **AATO is self-declared.** Luna does not compute it, because aggregate turnover is PAN-wide and includes supplies made outside Luna. The owner picks a band in Settings › Tax.
 4. **What to do with a missed invoice.** Luna only says "talk to your accountant". The usual course (issuing a fresh document, ITC impact for the buyer) needs professional advice.
-5. **A future change** to the threshold or the day count is config only (`EINVOICE_DEADLINE_BANDS`, `EINVOICE_DEADLINE_DEFAULTS`). Check the e-invoice portal's advisories before relying on these values.
+5. **Stamping delay.** The `pending` stamp is applied hourly and emits no change-feed event. A till therefore learns that an open order is B2B on its next order read after the stamp, up to about an hour after the customer was attached. Stamping when a GSTIN customer is attached is an order-path change, left to a follow-up.
+6. **A crash in the middle of a send** can leave an owner's (invoice, stage) claim recorded without the email ever going out.
+7. **A future change** to the threshold or the day count is config only (`EINVOICE_DEADLINE_BANDS`, `EINVOICE_DEADLINE_DEFAULTS`). Check the e-invoice portal's advisories before relying on these values.

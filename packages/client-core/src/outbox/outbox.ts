@@ -665,19 +665,16 @@ export interface Outbox {
   purge(now?: number): Promise<void>;
   /**
    * TAX-3: capture time (device ms) of the oldest command not yet finished
-   * on the server (pending, stuck, needs review, failed) on a B2B order, or
+   * on the server (pending, stuck, needs review) on a B2B order, or
    * null. The replayer's status turns it into the day-3 warning / day-20 block.
    */
   oldestUnsyncedB2b(): Promise<number | null>;
 }
 
 /** TAX-3: sale commands a B2B order refuses offline once the outbox is 20 days behind. */
-const B2B_SALE_KINDS: readonly OfflineCommandKind[] = [
-  'order.addItems',
-  'order.discount',
-  'order.voidItem',
-  'payment.record',
-];
+// Not `payment.record` or `order.voidItem`: money already received (or a
+// line taken back) is always recorded, so the drawer still balances.
+const B2B_SALE_KINDS: readonly OfflineCommandKind[] = ['order.addItems', 'order.discount'];
 
 const DAY_MS = 86_400_000;
 export const OUTBOX_KEEP_MS = 7 * DAY_MS;
@@ -734,7 +731,8 @@ export function createOutbox(opts: OutboxOptions): Outbox {
     const rows = [
       ...open.map((r) => ({ orderId: r.orderId, at: r.createdAt })),
       ...review
-        .filter((r) => r.status === 'needs_review' || r.status === 'failed')
+        // `failed` = refused for good by the server: no invoice, no IRN risk.
+        .filter((r) => r.status === 'needs_review')
         .map((r) => ({ orderId: r.orderId, at: r.createdAt })),
     ];
     const verdict = new Map<string, boolean>();

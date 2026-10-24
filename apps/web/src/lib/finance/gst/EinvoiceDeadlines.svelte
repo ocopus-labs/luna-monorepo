@@ -61,7 +61,7 @@
         <div class="flex min-w-0 flex-col gap-0.5">
           <a
             href={`${tenant}/orders/${encodeURIComponent(invoice.orderId)}`}
-            class="truncate text-sm font-medium text-foreground tabular-nums hover:underline"
+            class="-my-2 inline-flex min-h-11 items-center truncate py-2 text-sm font-medium text-foreground tabular-nums hover:underline"
             >{invoice.invoiceNumber ?? invoice.orderNumber}</a
           >
           <span

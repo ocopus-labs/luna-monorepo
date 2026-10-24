@@ -28,6 +28,8 @@ function build(opts: {
   owners?: object[];
   sendFails?: boolean;
   order?: object | null;
+  /** Another order of the business already holding the IRN. */
+  taken?: object | null;
   updated?: number;
 }) {
   const queries: Sql[] = [];
@@ -88,7 +90,13 @@ function build(opts: {
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       createMany: jest.fn(),
     },
-    order: { findFirst: jest.fn().mockResolvedValue(opts.order ?? null) },
+    order: {
+      findFirst: jest.fn((args: { where: { irn?: string } }) =>
+        Promise.resolve(
+          args.where.irn ? (opts.taken ?? null) : (opts.order ?? null),
+        ),
+      ),
+    },
     auditLog: { create: jest.fn() },
     $transaction: jest.fn(),
   };
@@ -436,6 +444,27 @@ describe('EinvoiceDeadlineService.recordIrn', () => {
     });
   });
 
+  it('answers a retry of a recording that worked the same, and refuses an IRN already on another invoice', async () => {
+    const done = build({
+      order: { ...pending, irn: IRN, einvoiceStatus: 'registered' },
+    });
+    await expect(
+      done.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
+    ).resolves.toEqual({ id: 'o1', irn: IRN, einvoiceStatus: 'registered' });
+    expect(done.executes).toHaveLength(0);
+
+    const dup = build({ order: pending, taken: { id: 'o9' } });
+    await expect(
+      dup.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(dup.prisma.order.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { businessId: BIZ, irn: IRN, id: { not: 'o1' } },
+      }),
+    );
+    expect(dup.executes).toHaveLength(0);
+  });
+
   it('refuses a malformed IRN', async () => {
     const t = build({ order: pending });
     await expect(
@@ -446,7 +475,7 @@ describe('EinvoiceDeadlineService.recordIrn', () => {
   it('refuses an order that is not a pending B2B invoice, or that changed meanwhile', async () => {
     for (const order of [
       { ...pending, einvoiceStatus: null },
-      { ...pending, einvoiceStatus: 'registered', irn: IRN },
+      { ...pending, einvoiceStatus: 'registered', irn: 'b'.repeat(64) },
       { ...pending, invoiceNumber: null, paymentStatus: 'pending' },
     ]) {
       const t = build({ order });
@@ -463,13 +492,18 @@ describe('EinvoiceDeadlineService.recordIrn', () => {
 });
 
 describe('EinvoiceDeadlineScheduler', () => {
-  function sched(claimCount: number) {
+  function sched(
+    claimCount: number,
+    pages?: { id: string; timezone: string }[][],
+  ) {
+    const queue = pages
+      ? [...pages]
+      : [[{ id: BIZ, timezone: 'Asia/Kolkata' }]];
     const prisma = {
-      $queryRaw: jest
-        .fn()
-        .mockResolvedValue([{ id: BIZ, timezone: 'Asia/Kolkata' }]),
+      $queryRaw: jest.fn(() => Promise.resolve(queue.shift() ?? [])),
       noticeDelivery: {
         createMany: jest.fn().mockResolvedValue({ count: claimCount }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const deadlines = {
@@ -486,7 +520,7 @@ describe('EinvoiceDeadlineScheduler', () => {
   it('picks only opted-in GST businesses at ₹10 crore+', async () => {
     const { s, prisma } = sched(1);
     await s.tick(ist('2026-10-24T10:20:00'));
-    const q = text((prisma.$queryRaw.mock.calls[0] as [Sql])[0]);
+    const q = text((prisma.$queryRaw.mock.calls[0] as unknown as [Sql])[0]);
     expect(q).toContain("'eInvoiceEnabled') = 'true'");
     expect(q).toContain("'aatoBand') = '10cr_plus'");
   });
@@ -515,6 +549,32 @@ describe('EinvoiceDeadlineScheduler', () => {
       scanned: 0,
     });
     expect(done.deadlines.scanBusiness).not.toHaveBeenCalled();
+  });
+
+  it('gives the day back when the scan fails, so the next tick retries', async () => {
+    const { s, prisma, deadlines } = sched(1);
+    deadlines.scanBusiness.mockRejectedValueOnce(new Error('db blip'));
+    await expect(s.tick(ist('2026-10-24T10:20:00'))).resolves.toEqual({
+      scanned: 0,
+    });
+    expect(prisma.noticeDelivery.deleteMany).toHaveBeenCalledWith({
+      where: { noticeKey: `einvoice:scan:${BIZ}:2026-10-24`, userId: 'system' },
+    });
+  });
+
+  it('pages through every opted-in business, not only the first 500', async () => {
+    const page = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `b-${String(from + i).padStart(4, '0')}`,
+        timezone: 'Asia/Kolkata',
+      }));
+    const { s, prisma, deadlines } = sched(0, [page(0, 500), page(500, 3)]);
+    await s.tick(ist('2026-10-24T10:20:00'));
+    expect(deadlines.classify).toHaveBeenCalledTimes(503);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(
+      (prisma.$queryRaw.mock.calls[1] as unknown as [Sql])[0].values,
+    ).toContain('b-0499');
   });
 
   it('a failure for one business does not stop the tick', async () => {
