@@ -15088,5 +15088,22 @@
   "ui_ticket_priority_high": "जल्दी",
   "ui_ticket_priority_urgent": "अर्जेंट",
   "ui_toast_dismiss": "बंद करें",
-  "ui_toaster_label": "सूचनाएँ"
+  "ui_toaster_label": "सूचनाएँ",
+  "pay_counter_title": "अभी भुगतान",
+  "pay_counter_subtitle": "काउंटर बिक्री: एक बार में भुगतान, बिल और बंद।",
+  "pay_counter_subtitle_offline": "काउंटर बिक्री, इस डिवाइस पर सेव। सिंक होने पर बिल नंबर मिलेगा।",
+  "pay_counter_back": "बिल पर वापस",
+  "pay_counter_confirm": "{amount} पक्का करें",
+  "pay_counter_mismatch_title": "बिल का कुल अलग निकला",
+  "pay_counter_mismatch_body": "बिल {expected} है, {tendered} नहीं। भुगतान जाँचें और {expected} पक्का करें।",
+  "pay_counter_max_parts": "एक बिल पर ज़्यादा से ज़्यादा {max} भुगतान।",
+  "pay_counter_card_details": "कार्ड के आख़िरी 4 अंक और स्लिप का अप्रूवल कोड डालें।",
+  "pay_counter_remove_part": "भुगतान {n} हटाएँ",
+  "pay_counter_part_last4": "भुगतान {n}: कार्ड के आख़िरी 4 अंक",
+  "pay_counter_part_approval": "भुगतान {n}: अप्रूवल कोड",
+  "pay_counter_part_utr": "भुगतान {n}: UPI रेफ़रेंस",
+  "pay_counter_split_even": "बराबर बाँटें",
+  "pay_counter_ticket_locked": "इस बिक्री का भुगतान लिया जा रहा है",
+  "pay_counter_saved_offline": "बिक्री {number} का भुगतान इस डिवाइस पर हुआ",
+  "pos_ticket_pay_now": "अभी भुगतान"
 }

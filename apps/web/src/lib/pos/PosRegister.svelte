@@ -15,6 +15,14 @@
     createBody,
     createOrder,
     couponKeys,
+    drawerClosedRefusal,
+    instantSale,
+    instantSaleExpectedTotal,
+    instantSaleSettle,
+    offlineSaleTenders,
+    saleChangeMinor,
+    toMinorUnits,
+    type SaleTenderDraft,
     defaultChoices,
     fetchApplicableCoupons,
     fetchLoyaltySummary,
@@ -129,6 +137,7 @@
   import HeldSalesPanel from './HeldSalesPanel.svelte';
   import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
+  import CounterPayPanel from './CounterPayPanel.svelte';
   import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
@@ -161,6 +170,7 @@
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
+    counterSaleRule,
     offlineDiscountVerdict,
     orderUsesKitchen,
     type LocalOrder,
@@ -303,7 +313,15 @@
   );
 
   type Panel =
-    'menu' | 'modifiers' | 'payment' | 'offline-pay' | 'success' | 'tables' | 'orders' | 'held';
+    | 'menu'
+    | 'modifiers'
+    | 'payment'
+    | 'counter-pay'
+    | 'offline-pay'
+    | 'success'
+    | 'tables'
+    | 'orders'
+    | 'held';
   let panel = $state<Panel>('menu');
 
   const tablesQuery = createQuery(() =>
@@ -869,7 +887,8 @@
     if (c.customerId || c.couponCode || c.pointsToRedeem || c.app) {
       return m.pos_offline_extras_blocked();
     }
-    if (c.orderType !== 'dine_in' && c.orderType !== 'takeaway') {
+    // ORD-3b: a counter sale goes through offline too, paid as it is captured.
+    if (c.orderType !== 'dine_in' && c.orderType !== 'takeaway' && c.orderType !== 'counter') {
       return m.pos_offline_types_only();
     }
     const v = cartDiscountVerdict;
@@ -1205,6 +1224,8 @@
       return;
     }
     if (!access.pay) return void send();
+    // ORD-3b: a counter sale is paid before it exists (one instant sale).
+    if (register.cart.orderType === 'counter' && !register.cart.app) return void openCounterPay();
     if (sellOffline) return void offlineCharge();
     quotedForPay = quote.status === 'ready' ? quote.pricing.totalMinor : null;
     const seatedId = register.cart.tableId;
@@ -1289,6 +1310,205 @@
     paidChange = null;
     payingFromCart = false;
     panel = 'menu';
+  }
+
+  // ── Counter sale, paid now (ORD-3b) ──────────────────────────────────
+  /**
+   * Food businesses only ever sell over the counter paid (ORD-3
+   * `counterSaleRule`): nothing at the counter goes to a kitchen, so an
+   * unpaid counter order could sit open unnoticed. Other verticals may
+   * still open one and take the payment later.
+   */
+  const counterRule = $derived(counterSaleRule(page.businessType));
+  /** The bill being paid now: the quote (or offline estimate), or the server's figure after a 409. */
+  let counterPay = $state.raw<{
+    totalMinor: bigint;
+    mode: 'online' | 'offline';
+    mismatch: { expectedMinor: bigint; tenderedMinor: bigint } | null;
+  } | null>(null);
+  let counterBusy = $state(false);
+  let counterError = $state<string | null>(null);
+  let counterUnknown = $state(false);
+  let counterDrawer = $state.raw<{ canRecordLate: boolean } | null>(null);
+
+  function openCounterPay() {
+    let totalMinor: bigint;
+    let saleMode: 'online' | 'offline';
+    if (sellOffline) {
+      const est = offlineEstimate?.order;
+      if (!est) return;
+      totalMinor = toMinorUnits(est.pricing.total.toFixed(2), currency);
+      saleMode = 'offline';
+      offlineOutbox.refreshTakings();
+    } else {
+      if (quote.status !== 'ready') return;
+      totalMinor = quote.pricing.totalMinor;
+      saleMode = 'online';
+    }
+    counterPay = { totalMinor, mode: saleMode, mismatch: null };
+    counterError = null;
+    counterUnknown = false;
+    counterDrawer = null;
+    createError = null;
+    sheetOpen = false;
+    panel = 'counter-pay';
+  }
+
+  function closeCounterPay() {
+    if (counterBusy || counterUnknown) return;
+    counterPay = null;
+    counterError = null;
+    counterDrawer = null;
+    panel = 'menu';
+    focusSearch();
+  }
+
+  /**
+   * Send the counter sale with its tenders as one instant sale (online) or
+   * one outbox command (offline). Online the cart's attempt key is the
+   * sale's idempotency key, kept across a retry whose outcome was unknown,
+   * so a lost response never charges twice.
+   */
+  async function submitCounterSale(rows: SaleTenderDraft[], opts: { lateCash: boolean }) {
+    const sale = counterPay;
+    if (!menu || !sale || counterBusy) return;
+    if (sale.mode === 'offline') return void offlineCounterSale(rows);
+    const cart = register.cart;
+    let body;
+    try {
+      buildOrderItems(cart, menu);
+      const key =
+        cart.attempt && (cart.attempt.unresolved || cart.attempt.hash === hash)
+          ? cart.attempt.key
+          : newAttemptKey();
+      body = createBody(cart, menu, key, {
+        tableNumber: null,
+        managerApprovalToken: approvalToken,
+      });
+      register.replace({ ...cart, attempt: { key, hash, unresolved: true } });
+    } catch (e) {
+      counterError = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    const hasCash = rows.some((r) => r.method === 'cash');
+    counterBusy = true;
+    counterError = null;
+    counterDrawer = null;
+    try {
+      const result = await instantSale(client, businessId, {
+        ...body,
+        settle: instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+      });
+      track('pos_order_submitted', { order_type: 'counter', offline: false });
+      track('pos_payment_completed', { method: rows.length > 1 ? 'split' : rows[0]!.method });
+      register.replace({
+        ...register.cart,
+        attempt: { ...register.cart.attempt!, unresolved: false },
+      });
+      register.approval = null;
+      counterUnknown = false;
+      if (cart.pointsToRedeem && cart.customerId) {
+        void invalidateLoyalty(queryClient, businessId, cart.customerId);
+      }
+      if (cart.couponCode) {
+        void queryClient.invalidateQueries({ queryKey: couponKeys.all(businessId) });
+      }
+      if (hasCash) void cashTendered();
+      if (result.drawerWarning) toast.warning(result.drawerWarning);
+      counterPay = null;
+      payingFromCart = true;
+      paid(result.order, hasCash ? minorFromApi(result.change, currency) : null);
+    } catch (failure) {
+      if (outcomeUnknown(failure)) {
+        counterUnknown = true;
+        counterError = m.pay_unknown_outcome();
+        return;
+      }
+      counterUnknown = false;
+      register.replace({ ...register.cart, attempt: null });
+      const expected = instantSaleExpectedTotal(failure);
+      if (expected !== null) {
+        // The server priced the bill differently: show its figure and let
+        // the cashier confirm the tenders again for it.
+        const expectedMinor = minorFromApi(expected, currency);
+        counterPay = {
+          ...sale,
+          totalMinor: expectedMinor,
+          mismatch: {
+            expectedMinor,
+            tenderedMinor: rows.reduce((s, r) => s + (r.amountMinor ?? 0n), 0n),
+          },
+        };
+        void quoteQuery.refetch();
+        return;
+      }
+      const drawer = drawerClosedRefusal(failure);
+      if (drawer) {
+        counterDrawer = drawer;
+        return;
+      }
+      if (applyStockError(failure, () => void submitCounterSale(rows, opts))) return;
+      if (applyLineError(failure)) {
+        // A line to fix on the ticket: back to it.
+        counterPay = null;
+        panel = 'menu';
+        return;
+      }
+      if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
+        register.approval = null;
+        counterPay = null;
+        panel = 'menu';
+        createError = m.pos_approval_expired();
+        approvalOpen = true;
+        return;
+      }
+      counterError = toPresentedError(failure).message;
+    } finally {
+      counterBusy = false;
+    }
+  }
+
+  /** Offline: the sale and its tenders as one command; the server invoices it at sync. */
+  async function offlineCounterSale(rows: SaleTenderDraft[]) {
+    if (!menu || counterBusy) return;
+    counterBusy = true;
+    counterError = null;
+    try {
+      const order = await captureOrderFromCart(register.cart, menu, null, cartDiscountCapture(), {
+        payments: offlineSaleTenders(rows, currency),
+      });
+      track('pos_order_submitted', { order_type: 'counter', offline: true });
+      track('pos_payment_completed', { method: rows.length > 1 ? 'split' : rows[0]!.method });
+      offlineApproval = null; // used once (OFF-07)
+      if (rows.some((r) => r.method === 'cash')) void cashTendered();
+      const changeMinor = saleChangeMinor(rows);
+      counterPay = null;
+      panel = 'menu';
+      register.reset();
+      toast.success(m.pay_counter_saved_offline({ number: localOrderLabel(order) }), {
+        description:
+          changeMinor > 0n
+            ? m.pos_give_change({ amount: money(changeMinor, currency) })
+            : m.pos_sends_later(),
+        action: { label: m.pos_print_bill(), onClick: () => void printBill(order) },
+      });
+      focusSearch();
+    } catch (e) {
+      counterError = offlineMessage(e);
+    } finally {
+      counterBusy = false;
+    }
+  }
+
+  /** Other verticals: open the counter sale unpaid, as before ORD-3b. */
+  async function counterPayLater() {
+    if (counterRule !== 'open' || counterBusy) return;
+    counterPay = null;
+    panel = 'menu';
+    const order = await create(() => void counterPayLater());
+    if (!order) return;
+    payingFromCart = true;
+    payLater(order);
   }
 
   // ── Offline flows (OFF-04) ────────────────────────────────────────────
@@ -1745,7 +1965,7 @@
   }
 
   function openPanel(p: 'tables' | 'orders' | 'held') {
-    if (paying) return;
+    if (paying || counterPay) return;
     picking = null;
     sheetOpen = false;
     panel = panel === p ? 'menu' : p;
@@ -1757,6 +1977,7 @@
     if (panel === 'success') return startNext();
     if (panel === 'payment' && paying) return payLater(paying);
     if (panel === 'offline-pay') return closeOfflinePay();
+    if (panel === 'counter-pay') return closeCounterPay();
     panel = 'menu';
     focusSearch();
   }
@@ -1861,7 +2082,7 @@
       const handler = run[event.key];
       // F5 and the browser's own keys pass through.
       if (!handler || (dialogOpen && event.key !== 'F1')) return;
-      if (panel === 'payment' && event.key !== 'F1') return;
+      if ((panel === 'payment' || panel === 'counter-pay') && event.key !== 'F1') return;
       event.preventDefault();
       handler();
       return;
@@ -1876,7 +2097,13 @@
       }
       return;
     }
-    if (isTextField(event.target) || panel === 'payment' || panel === 'modifiers') return;
+    if (
+      isTextField(event.target) ||
+      panel === 'payment' ||
+      panel === 'counter-pay' ||
+      panel === 'modifiers'
+    )
+      return;
     if (event.key === '?') {
       event.preventDefault();
       helpOpen = true;
@@ -1960,11 +2187,13 @@
     quote.status === 'ready' ? money(quote.pricing.totalMinor, currency) : null,
   );
   const payingLabel = $derived(
-    paying
-      ? panel === 'success'
-        ? m.pos_paid_order({ number: callNumber(paying) })
-        : m.pos_paying_order({ number: callNumber(paying) })
-      : null,
+    counterPay
+      ? m.pay_counter_ticket_locked()
+      : paying
+        ? panel === 'success'
+          ? m.pos_paid_order({ number: callNumber(paying) })
+          : m.pos_paying_order({ number: callNumber(paying) })
+        : null,
   );
   const dateLabel = $derived(
     new Intl.DateTimeFormat(uiDateLocale(), {
@@ -2336,6 +2565,37 @@
         onPayLater={payLater}
       />
     {/key}
+  {:else if panel === 'counter-pay' && counterPay}
+    <CounterPayPanel
+      totalMinor={counterPay.totalMinor}
+      {currency}
+      tenders={counterPay.mode === 'offline' ? offlineTenders : tenders}
+      initialTender={tender}
+      mode={counterPay.mode}
+      {businessId}
+      businessName={page.businessName}
+      upiQr={access.upiQr}
+      busy={counterBusy}
+      error={counterError}
+      unknown={counterUnknown}
+      mismatch={counterPay.mismatch}
+      drawerClosed={counterDrawer}
+      offlineCaps={counterPay.mode === 'offline'
+        ? {
+            manager: offlineCaps?.approveOffline ?? false,
+            limits: offlineOutbox.claims?.limits ?? null,
+            usedThisPeriod: offlineTakingsTotal(
+              offlineOutbox.takings ?? { grantId: '', cash: 0, card: 0, upi: 0 },
+            ),
+          }
+        : null}
+      canPayLater={counterRule === 'open' && counterPay.mode === 'online'}
+      tenant={page.tenant}
+      {showKeys}
+      onSubmit={(rows, opts) => void submitCounterSale(rows, opts)}
+      onBack={closeCounterPay}
+      onPayLater={() => void counterPayLater()}
+    />
   {:else if panel === 'success' && paying}
     <SuccessPanel
       order={paying}
@@ -2344,7 +2604,9 @@
       customer={payingFromCart ? customer : null}
       timezone={page.timezone}
       canSend={access.sendReceipt}
-      canPrintKot={access.printKot && paying.orderType !== 'dine_in' && orderUsesKitchen(paying.orderType)}
+      canPrintKot={access.printKot &&
+        paying.orderType !== 'dine_in' &&
+        orderUsesKitchen(paying.orderType)}
       kotPrinted={kotPrinted.includes(paying.id)}
       {printingKot}
       {showKeys}

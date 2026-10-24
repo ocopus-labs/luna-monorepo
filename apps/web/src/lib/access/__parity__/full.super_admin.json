@@ -478,7 +478,8 @@
     "reason": null,
     "pay": true,
     "orderTypes": [
-      "takeaway"
+      "takeaway",
+      "counter"
     ],
     "tables": false,
     "customers": true,

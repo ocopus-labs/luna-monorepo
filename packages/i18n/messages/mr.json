@@ -15088,5 +15088,22 @@
   "ui_ticket_priority_high": "लवकर",
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना"
+  "ui_toaster_label": "सूचना",
+  "pay_counter_title": "आत्ता पेमेंट",
+  "pay_counter_subtitle": "काउंटर विक्री: एकाच वेळी पेमेंट, बिल आणि बंद.",
+  "pay_counter_subtitle_offline": "काउंटर विक्री, या डिव्हाइसवर सेव्ह. सिंक झाल्यावर बिलाला नंबर मिळेल.",
+  "pay_counter_back": "बिलवर परत",
+  "pay_counter_confirm": "{amount} निश्चित करा",
+  "pay_counter_mismatch_title": "बिलची एकूण रक्कम वेगळी आली",
+  "pay_counter_mismatch_body": "बिल {expected} आहे, {tendered} नाही. पेमेंट तपासा आणि {expected} निश्चित करा.",
+  "pay_counter_max_parts": "एका बिलवर जास्तीत जास्त {max} पेमेंट.",
+  "pay_counter_card_details": "कार्डचे शेवटचे 4 अंक आणि स्लिपवरचा अप्रूव्हल कोड टाका.",
+  "pay_counter_remove_part": "पेमेंट {n} काढा",
+  "pay_counter_part_last4": "पेमेंट {n}: कार्डचे शेवटचे 4 अंक",
+  "pay_counter_part_approval": "पेमेंट {n}: अप्रूव्हल कोड",
+  "pay_counter_part_utr": "पेमेंट {n}: UPI रेफरन्स",
+  "pay_counter_split_even": "समान वाटा",
+  "pay_counter_ticket_locked": "या विक्रीचे पेमेंट घेत आहे",
+  "pay_counter_saved_offline": "विक्री {number} चे पेमेंट या डिव्हाइसवर झाले",
+  "pos_ticket_pay_now": "आत्ता पेमेंट"
 }

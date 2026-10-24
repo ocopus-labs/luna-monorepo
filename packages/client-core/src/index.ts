@@ -164,6 +164,7 @@ export * from './pos/cart';
 export * from './pos/tender';
 export * from './pos/till';
 export * from './pos/api';
+export * from './pos/instant-sale';
 export * from './pos/stock';
 export * from './pos/promotions';
 export * from './orders/model';

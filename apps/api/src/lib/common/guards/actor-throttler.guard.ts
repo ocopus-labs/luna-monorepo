@@ -60,6 +60,12 @@ export interface ActorThrottleOptions {
    * signed in; a request without a verified device falls back to the user).
    */
   by?: 'actor' | 'device';
+  /**
+   * Count only the requests this returns true for (ORD-3b: `POST …/orders`
+   * is limited only when it carries `settle`, i.e. when money moves). Runs on
+   * the parsed body, before validation; a request it skips costs nothing.
+   */
+  when?: (req: ActorThrottleRequest) => boolean;
 }
 
 /** `device:<id>:biz:<businessId>` for a verified device, else the actor key. */
@@ -84,6 +90,7 @@ export const ACTOR_THROTTLE_KEY = 'ocopus:actor-throttle';
 export interface ActorThrottleRequest extends IpBearingRequest {
   user?: { id?: unknown } | null;
   params?: Record<string, string | undefined>;
+  body?: unknown;
 }
 
 export function actorThrottleTracker(req: ActorThrottleRequest): string {
@@ -110,6 +117,7 @@ export class ActorThrottlerGuard implements CanActivate {
     if (!options) return true;
 
     const req = context.switchToHttp().getRequest<ActorThrottleRequest>();
+    if (options.when && !options.when(req)) return true;
     const tracker =
       options.by === 'device'
         ? deviceThrottleTracker(req)
@@ -153,6 +161,54 @@ export class ActorThrottlerGuard implements CanActivate {
     );
   }
 }
+
+/**
+ * The money-moving writes: a payment, a split payment and an instant sale
+ * (ORD-3b) all share the `payments` bucket, so a client can't double its
+ * budget by alternating between them. Double charges are prevented by the
+ * idempotency key, not by this.
+ *
+ * - `short` 4 / 2 s: the worst honest burst is two tender legs posted back to
+ *   back, each retried once after a dropped response (the retry is a cheap
+ *   409 on the idempotency key, but it still counts).
+ * - `medium` 15 / 10 s: a fast cashier closes a bill every ~3 s (3-4 per 10 s,
+ *   ~8 with split legs); a manager settling a stack of tabs at close clicks
+ *   through about one a second. A client looping on the endpoint is held to
+ *   1.5/s.
+ * - `long` 60 / 60 s: a payment every second for a whole minute is beyond any
+ *   person at a till, so this only ever stops a runaway client.
+ *
+ * The global per-IP tiers (15/1s, 100/10s, 300/60s) still apply first, as the
+ * outer bound for the restaurant's address.
+ */
+export const PAYMENT_WRITE_THROTTLE: ActorThrottleOptions = {
+  scope: 'payments',
+  limits: {
+    short: { ttl: 2_000, limit: 4 },
+    medium: { ttl: 10_000, limit: 15 },
+    long: { ttl: 60_000, limit: 60 },
+  },
+};
+
+/** The request body carries an instant sale's `settle` (ORD-3). */
+export function carriesSettle(req: ActorThrottleRequest): boolean {
+  const body = req.body;
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    (body as { settle?: unknown }).settle != null
+  );
+}
+
+/**
+ * ORD-3b: `POST …/orders` with `settle` records payments, so it is limited
+ * like one, in the same `payments` bucket. A plain create (no `settle`) is
+ * not counted here; the global per-IP tiers still bound it.
+ */
+export const INSTANT_SALE_THROTTLE: ActorThrottleOptions = {
+  ...PAYMENT_WRITE_THROTTLE,
+  when: carriesSettle,
+};
 
 /**
  * Limit a route per signed-in user and business (see `ActorThrottlerGuard`).

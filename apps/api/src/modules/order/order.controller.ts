@@ -82,8 +82,10 @@ import {
   OrderStatsQueryDto,
 } from './dto';
 import {
+  ActorThrottle,
   BusinessRoles,
   generateCsv,
+  INSTANT_SALE_THROTTLE,
   Sanitize,
   clampPagination,
   UserSession,
@@ -155,6 +157,9 @@ export class OrderController {
     USER_ROLES.MANAGER,
     USER_ROLES.STAFF,
   )
+  // ORD-3b: with `settle` (an instant sale) it records payments: limited per
+  // cashier in the payments bucket. A plain create isn't counted.
+  @ActorThrottle(INSTANT_SALE_THROTTLE)
   async createOrder(
     @Param('businessId') businessId: string,
     @Body() dto: CreateOrderDto,

@@ -1104,7 +1104,9 @@
                     ? m.pos_ticket_retry_order()
                     : app
                       ? m.pos_ticket_mark_paid_to({ app: payee(app.channel) })
-                      : m.pos_ticket_charge()}</span
+                      : cart.orderType === 'counter'
+                        ? m.pos_ticket_pay_now()
+                        : m.pos_ticket_charge()}</span
               >
               {#if showKeys && !busy}<Kbd
                   class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
