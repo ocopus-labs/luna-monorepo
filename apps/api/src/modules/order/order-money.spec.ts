@@ -3359,7 +3359,11 @@ describe('QA-5: the order follows its delivery', () => {
 });
 
 describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
-  const create = (s: ReturnType<typeof setup>, orderType: string) =>
+  const create = (
+    s: ReturnType<typeof setup>,
+    orderType: string,
+    options?: { orderSource: string },
+  ) =>
     s.service.createOrder(
       'r-1',
       'u-1',
@@ -3371,13 +3375,17 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
         ],
       } as never,
       {},
+      options as never,
     );
+  /** A service order comes from appointment checkout. */
+  const sourceFor = (orderType: string) =>
+    orderType === 'service' ? { orderSource: 'appointment' } : undefined;
 
   it.each(['counter', 'service'])(
     '%s: a kitchen item is stamped ready to serve and the order stays active (never `ready`)',
     async (orderType) => {
       const s = setup({ orders: [] });
-      const { order } = await create(s, orderType);
+      const { order } = await create(s, orderType, sourceFor(orderType));
       const row = s.order(order.id);
       expect(row.orderType).toBe(orderType);
       expect(row.status).toBe('active');
@@ -3390,7 +3398,7 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
 
   it('the service charge: service keeps it (as dine-in did), counter has none', async () => {
     const s = setup({ orders: [] });
-    const service = (await create(s, 'service')).order;
+    const service = (await create(s, 'service', sourceFor('service'))).order;
     const dine = (await create(s, 'dine_in')).order;
     const counter = (await create(s, 'counter')).order;
     expect(s.order(service.id).pricing.serviceCharge).toBe(10);
@@ -3411,7 +3419,7 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
 
   it('no KOT for a service order', async () => {
     const s = setup({ orders: [] });
-    const { order } = await create(s, 'service');
+    const { order } = await create(s, 'service', sourceFor('service'));
     await expect(s.service.printKot('r-1', order.id, 'u-1')).rejects.toThrow(
       'Nothing on this order goes to the kitchen.',
     );
@@ -3497,6 +3505,66 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
       'served',
       'served',
     ]);
+  });
+
+  it('refuses a `service` order from a body (only appointment checkout files one)', async () => {
+    const s = setup({ orders: [] });
+    await expect(create(s, 'service')).rejects.toThrow(
+      'Service orders are created by checking out an appointment.',
+    );
+    expect(s.created).toHaveLength(0);
+  });
+
+  it('refuses to merge across flows (kitchen into counter and back)', async () => {
+    for (const [target, source] of [
+      ['counter', 'takeaway'],
+      ['takeaway', 'counter'],
+    ]) {
+      const s = setup({
+        orders: [
+          seedOrder({ orderType: target }),
+          seedOrder({ id: 'o-2', orderNumber: 'ORD-2', orderType: source }),
+        ],
+      });
+      await expect(
+        s.service.mergeOrders('r-1', 'o-1', 'u-1', {
+          sourceOrderId: 'o-2',
+        } as never),
+      ).rejects.toThrow(/one goes through the kitchen/);
+      expect(s.db.orders.find((o) => o.id === 'o-2').status).toBe('active');
+    }
+  });
+
+  it('an offline replay of a kitchen state on a direct order is a no-op, as the reducer', async () => {
+    const s = setup({ orders: [seedOrder({ orderType: 'counter' })] });
+    const offline = {
+      commandId: 'cmd-1',
+      kind: 'order.status',
+      deviceId: 'd-1',
+      seq: 1,
+      hash: 'h',
+      prevHash: 'p',
+      capturedAt: new Date(),
+      grantId: 'g-1',
+      online: false,
+      actor: { userId: 'u-1', name: 'Asha', role: 'manager' },
+      menuRevision: 1,
+      fields: {},
+      notes: {},
+      flags: new Set<string>(),
+      noop: false,
+      commit: jest.fn().mockResolvedValue(undefined),
+    };
+    await s.service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'serving' } as never,
+      MANAGER,
+      { offline: offline as never },
+    );
+    expect(offline.noop).toBe(true);
+    expect(s.order().status).toBe('active');
   });
 
   it('a paid takeaway still waits for kitchen done (unchanged)', async () => {

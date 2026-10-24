@@ -2324,6 +2324,14 @@ export class OrderService {
     context?: CreateOrderContext,
     options?: CreateOrderOptions,
   ) {
+    // ORD-1: a `service` order is an appointment's checkout, stamped by the
+    // appointment service only. A body naming it (a till, a sync replay)
+    // would file a kitchen-less order outside any appointment.
+    if (dto.orderType === 'service' && options?.orderSource !== 'appointment') {
+      throw new BadRequestException(
+        'Service orders are created by checking out an appointment.',
+      );
+    }
     // Idempotent retry (BE-01): answered before anything else (order limit,
     // menu prices), so a retry of an order that already went through returns
     // it even if the menu or the limit changed since.
@@ -4461,10 +4469,12 @@ export class OrderService {
           }
         }
         if (offline) {
-          const noop = OrderService.offlineStatusIsNoop(
-            existing.status,
-            dto.status,
-          );
+          // ORD-1: a kitchen state on a `direct` order (counter, service) is
+          // a no-op, as the device's reducer treats it.
+          const noop =
+            OrderService.offlineStatusIsNoop(existing.status, dto.status) ||
+            (orderFlowOf(existing.orderType) === 'direct' &&
+              ['preparing', 'ready', 'serving'].includes(dto.status));
           if (noop) {
             offline.noop = true;
             return {
@@ -6674,6 +6684,16 @@ export class OrderService {
         }
       }
 
+      // ORD-1: a kitchen order's lines can't join a `direct` one (counter,
+      // service) or the other way round: the flows have different states.
+      if (
+        orderFlowOf(targetOrder.orderType) !==
+        orderFlowOf(sourceOrder.orderType)
+      ) {
+        throw new BadRequestException(
+          `Order ${sourceOrder.orderNumber} and order ${targetOrder.orderNumber} can't be merged: one goes through the kitchen and the other doesn't.`,
+        );
+      }
       for (const o of [targetOrder, sourceOrder]) {
         assertAppOrderEditable(o);
         OrderService.assertInvoiceNotIssued(o);
