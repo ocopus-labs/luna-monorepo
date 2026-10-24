@@ -642,6 +642,10 @@ export function createFakeMoneyDb(seed: {
       },
     },
     returnCreditRedemption: {
+      findFirst: ({ where }: { where: Where }) =>
+        Promise.resolve(
+          clone(db.creditRedemptions.find((r) => matches(r, where)) ?? null),
+        ),
       create: ({ data }: { data: Row }) => {
         if (db.creditRedemptions.some((r) => r.paymentId === data.paymentId)) {
           throw new Prisma.PrismaClientKnownRequestError(

@@ -2051,7 +2051,7 @@ export const ERROR_CODES = {
     httpStatus: 422,
     area: "refunds",
     description:
-      "ORD-5: return credit is never turned into money. A payment made with return credit comes back only as credit: a return with `refundMethod: original` or `exchange_credit` (not `cash`/`other`), never `POST payments/:id/refund`.",
+      "ORD-5: return credit is never turned into money. A payment made with return credit comes back only as credit: a return with `refundMethod: original` or `exchange_credit` (not `cash`/`other`), or `POST payments/:id/refund` with `refundMethod: return_credit`, which puts it back on the credit it was spent from (and only a return-credit payment can be refunded that way).",
   },
   OFFLINE_RETURN_CREDIT_NOT_ALLOWED: {
     httpStatus: null,

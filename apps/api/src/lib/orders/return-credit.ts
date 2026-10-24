@@ -256,3 +256,54 @@ export async function readReturnCredit(
   };
   return { ...view, usable: creditUsable(view, now) };
 }
+
+/**
+ * Give credit back to the credit it came from: an amount refund
+ * (`POST payments/:id/refund`, method `return_credit`) of a `return_credit`
+ * payment, e.g. an open bill partly paid with credit that the customer walks
+ * away from (it can't be cancelled while the payment holds money, and a line
+ * return needs a completed bill). Inside the refund's transaction, after the
+ * order and payment locks: lock the credit row, add the amount back (never
+ * above what the payment spent from it, nor above `credit_amount`).
+ */
+export async function restoreReturnCreditTx(
+  tx: Prisma.TransactionClient,
+  p: { businessId: string; paymentId: string; amount: number },
+): Promise<{ creditId: string; balanceAfter: number }> {
+  const spend = await tx.returnCreditRedemption.findFirst({
+    where: { businessId: p.businessId, paymentId: p.paymentId },
+    select: { returnId: true, amount: true },
+  });
+  if (!spend) throw returnCreditNotFound();
+  const rows = await tx.$queryRawUnsafe<CreditRow[]>(
+    `SELECT "id", "order_id", "currency", "credit_amount", "credit_balance", "credit_expires_at"
+       FROM "sales_returns"
+      WHERE "id" = $1 AND "business_id" = $2 AND "credit_balance" IS NOT NULL
+      FOR UPDATE`,
+    spend.returnId,
+    p.businessId,
+  );
+  const row = rows?.[0];
+  if (!row) throw returnCreditNotFound();
+  const amount = round2(p.amount);
+  if (amount > round2(Number(spend.amount)) + 0.001) {
+    // The payment can't give back more credit than it spent (the refund's
+    // own refundable check already caps it at what the payment holds).
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message: 'More than this payment took from the credit.',
+      details: { balance: round2(Number(spend.amount)), requested: amount },
+    });
+  }
+  const balanceAfter = round2(
+    Math.min(
+      Number(row.credit_amount ?? 0),
+      Number(row.credit_balance ?? 0) + amount,
+    ),
+  );
+  await tx.salesReturn.updateMany({
+    where: { id: row.id, businessId: p.businessId },
+    data: { creditBalance: balanceAfter },
+  });
+  return { creditId: row.id, balanceAfter };
+}

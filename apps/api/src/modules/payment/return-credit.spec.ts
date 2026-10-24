@@ -522,17 +522,45 @@ describe('an exchange_credit return', () => {
     });
   });
 
-  it('a plain refund of a return_credit payment is refused (only a line return gives credit back)', async () => {
-    const { service } = setup({
+  it('a plain refund of a return_credit payment goes back onto its credit, never out as money', async () => {
+    const { db, service, drawerSpy } = setup({
+      orders: [paidOrder(), newOrder('o-1', 150)],
+    });
+    // An open bill part-paid with 100 of credit; the customer walks away.
+    const paid = await service.createPayment('r-1', 's', creditPay('o-1', 100));
+    expect(db.salesReturns[0].creditBalance).toBe(0);
+    for (const refundMethod of ['cash', 'other', 'upi']) {
+      expect(
+        await codeOf(
+          service.processRefund('r-1', paid.payment.id, 'mgr-1', {
+            amount: 100,
+            refundMethod,
+            reason: 'walked away',
+            idempotencyKey: `k-ref-${refundMethod}`,
+          } as never),
+        ),
+      ).toBe('RETURN_CREDIT_REFUND_AS_CREDIT');
+    }
+    await service.processRefund('r-1', paid.payment.id, 'mgr-1', {
+      amount: 100,
+      refundMethod: 'return_credit',
+      reason: 'walked away',
+      idempotencyKey: 'k-ref-credit',
+    } as never);
+    expect(db.salesReturns[0].creditBalance).toBe(100);
+    expect(drawerSpy).not.toHaveBeenCalled();
+    expect(db.refunds.at(-1)).toMatchObject({ method: 'return_credit' });
+    // Only a return-credit payment can be refunded onto a credit.
+    const cash = setup({
       orders: [paidOrder()],
-      payments: [pay({ id: 'p-credit', method: 'return_credit' })],
+      payments: [pay({ id: 'p-cash' })],
     });
     expect(
       await codeOf(
-        service.processRefund('r-1', 'p-credit', 'mgr-1', {
+        cash.service.processRefund('r-1', 'p-cash', 'mgr-1', {
           amount: 10,
-          refundMethod: 'cash',
-          idempotencyKey: 'k-ref-credit',
+          refundMethod: 'return_credit',
+          idempotencyKey: 'k-ref-cash-credit',
         } as never),
       ),
     ).toBe('RETURN_CREDIT_REFUND_AS_CREDIT');

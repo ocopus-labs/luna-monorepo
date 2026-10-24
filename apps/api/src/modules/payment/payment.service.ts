@@ -100,6 +100,7 @@ import {
   RETURN_CREDIT_TENDER,
   assertCreditReference,
   redeemReturnCreditTx,
+  restoreReturnCreditTx,
 } from 'src/lib/orders/return-credit';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
@@ -2719,11 +2720,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       });
     }
     PaymentService.assertRefundMethod(target.method, dto.refundMethod);
-    // ORD-5: return credit is given back only by a line return (which issues
-    // new credit); an amount refund would turn it into money.
+    // ORD-5: return credit is never turned into money. A `return_credit`
+    // payment is refunded only back onto its credit (method `return_credit`,
+    // restored in the transaction below), and only such a payment can be.
     if (
-      target.method === RETURN_CREDIT_TENDER ||
-      (dto.refundMethod as string) === RETURN_CREDIT_TENDER
+      (target.method === RETURN_CREDIT_TENDER) !==
+      ((dto.refundMethod as string) === RETURN_CREDIT_TENDER)
     ) {
       throw PaymentService.creditRefundAsCredit();
     }
@@ -2848,6 +2850,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             }),
           },
         });
+        // ORD-5: back onto the credit it was spent from, same transaction.
+        if (payment.method === RETURN_CREDIT_TENDER) {
+          await restoreReturnCreditTx(tx, {
+            businessId,
+            paymentId,
+            amount: dto.amount,
+          });
+        }
         // Return to stock in the same transaction (BE-INV-19).
         const stockStates = await this.postRestock(tx, businessId, {
           orderId: payment.orderId,
@@ -3233,7 +3243,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     return new UnprocessableEntityException({
       code: 'RETURN_CREDIT_REFUND_AS_CREDIT',
       message:
-        'Part of this bill was paid with return credit. Give it back as return credit (a return to the original payment, or as exchange credit).',
+        'Part of this bill was paid with return credit. Give it back as return credit (a return to the original payment or as exchange credit, or a refund of that payment back onto its credit).',
     });
   }
 

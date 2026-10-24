@@ -530,4 +530,40 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     });
     expect(await balanceOf(creditD)).toBe(525);
   });
+  it('10. a credit payment on a bill the customer walks away from is refunded back onto its credit, never as money', async () => {
+    const creditD = (
+      await prisma.salesReturn.findFirstOrThrow({
+        where: { businessId, creditBalance: { gt: 0 } },
+      })
+    ).id;
+    const before = await drawer();
+    const order = await openOrder([{ ...SHIRT }]);
+    const paid = await s.payments.createPayment(businessId, ownerId, {
+      orderId: order.id,
+      amount: 525,
+      method: 'return_credit',
+      returnCreditId: creditD,
+      idempotencyKey: `ord5-walk-${randomUUID()}`,
+    } as never);
+    expect(paid.orderPaymentStatus).toBe('partial');
+    expect(await balanceOf(creditD)).toBe(0);
+    await expect(
+      s.payments.processRefund(businessId, paid.payment.id, ownerId, {
+        amount: 525,
+        refundMethod: 'cash',
+        reason: 'walked away',
+        idempotencyKey: `ord5-walk-cash-${run}`,
+      } as never),
+    ).rejects.toMatchObject({
+      response: { code: 'RETURN_CREDIT_REFUND_AS_CREDIT' },
+    });
+    await s.payments.processRefund(businessId, paid.payment.id, ownerId, {
+      amount: 525,
+      refundMethod: 'return_credit',
+      reason: 'walked away',
+      idempotencyKey: `ord5-walk-credit-${run}`,
+    } as never);
+    expect(await balanceOf(creditD)).toBe(525);
+    expect((await drawer()).expectedAmount).toBe(before.expectedAmount);
+  });
 });
