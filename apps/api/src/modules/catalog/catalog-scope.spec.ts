@@ -137,7 +137,10 @@ describe('CatalogScope write scope (CAT-3)', () => {
     expect(isCatalogWriteScoped(q, 'biz-2')).toBe(false);
     expect(isCatalogScoped(q)).toBe(false);
     expect(() =>
-      withCatalogWriteScope('biz-1', Prisma.sql`UPDATE catalog_items SET name = 'x'`),
+      withCatalogWriteScope(
+        'biz-1',
+        Prisma.sql`UPDATE catalog_items SET name = 'x'`,
+      ),
     ).toThrow(/catalog_write_scope/);
     // A read-scoped statement is not a write-scoped one.
     const read = withCatalogScope(

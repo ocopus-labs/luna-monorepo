@@ -21,7 +21,14 @@ const ctx = {
 
 const menu = () => ({
   categories: [
-    { id: 'c1', name: 'Mains', sortOrder: 1, isActive: true, createdAt: T0, updatedAt: T0 },
+    {
+      id: 'c1',
+      name: 'Mains',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: T0,
+      updatedAt: T0,
+    },
   ],
   items: [
     {
@@ -68,14 +75,22 @@ const menu = () => ({
 /** Rows as the writer reads them: every versioned row at version `v`. */
 function stored(m: unknown, v = 1): RowSet {
   const rows = explodeMenu(m, ctx).rows;
-  for (const k of ['categories', 'items', 'optionGroups', 'options', 'groups'] as const) {
+  for (const k of [
+    'categories',
+    'items',
+    'optionGroups',
+    'options',
+    'groups',
+  ] as const) {
     for (const r of rows[k] as { version?: number }[]) r.version = v;
   }
   return rows;
 }
 
 const edit = (before: RowSet, change: (m: ReturnType<typeof menu>) => void) => {
-  const m = structuredClone(assembleMenu(before)) as unknown as ReturnType<typeof menu>;
+  const m = structuredClone(assembleMenu(before)) as unknown as ReturnType<
+    typeof menu
+  >;
   change(m);
   return { m, plan: planRowWrite(before, explodeMenu(m, ctx).rows, NOW) };
 };
@@ -136,11 +151,21 @@ describe('planRowWrite (CAT-3)', () => {
     });
     expect(plan.diff.items.delete).toEqual([]);
     expect(plan.diff.items.update).toEqual([
-      { row: expect.objectContaining({ id: 'i1', archivedAt: NOW, name: 'Burger' }), version: 2 },
+      {
+        row: expect.objectContaining({
+          id: 'i1',
+          archivedAt: NOW,
+          name: 'Burger',
+        }),
+        version: 2,
+      },
     ]);
     expect(plan.diff.options.delete.map((o) => o.id)).toEqual(['o-l']);
     expect(plan.diff.codes.delete.map((c) => c.code)).toEqual(['890001']);
-    expect(assembleMenu(plan.rows).items.map((i) => i.id)).toEqual(['i2', 'i3']);
+    expect(assembleMenu(plan.rows).items.map((i) => i.id)).toEqual([
+      'i2',
+      'i3',
+    ]);
   });
 
   it('a combo naming a removed item keeps the archived row, not a placeholder', () => {
@@ -152,13 +177,24 @@ describe('planRowWrite (CAT-3)', () => {
     expect(fries).toMatchObject({ name: 'Fries', archivedAt: NOW });
     expect(plan.diff.comboComponents.delete).toEqual([]);
     // Archived again later: untouched.
-    const again = planRowWrite(plan.rows, explodeMenu(assembleMenu(plan.rows), ctx).rows, NOW);
+    const again = planRowWrite(
+      plan.rows,
+      explodeMenu(assembleMenu(plan.rows), ctx).rows,
+      NOW,
+    );
     expect(again.changes).toBe(0);
   });
 
   it('a deleted category still holding archived items becomes a hidden placeholder', () => {
     const base = menu();
-    base.categories.push({ id: 'c2', name: 'Old', sortOrder: 2, isActive: true, createdAt: T0, updatedAt: T0 });
+    base.categories.push({
+      id: 'c2',
+      name: 'Old',
+      sortOrder: 2,
+      isActive: true,
+      createdAt: T0,
+      updatedAt: T0,
+    });
     base.items[1].categoryId = 'c2';
     base.items[2].comboComponents = [];
     (base.items[2] as { isCombo?: boolean }).isCombo = false;
@@ -170,7 +206,11 @@ describe('planRowWrite (CAT-3)', () => {
       x.categories = x.categories.filter((c) => c.id !== 'c2');
     });
     expect(p2.diff.categories.delete).toEqual([]);
-    expect(p2.diff.categories.update[0].row).toMatchObject({ id: 'c2', name: '', isActive: false });
+    expect(p2.diff.categories.update[0].row).toMatchObject({
+      id: 'c2',
+      name: '',
+      isActive: false,
+    });
     expect(assembleMenu(p2.rows).categories.map((c) => c.id)).toEqual(['c1']);
   });
 });

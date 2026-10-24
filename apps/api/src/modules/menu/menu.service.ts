@@ -52,7 +52,10 @@ import {
 import { RecipeService } from '../inventory/recipe.service';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { catalogScopesForSections, requiresKitchenByDefault } from '@ocopus/domain';
+import {
+  catalogScopesForSections,
+  requiresKitchenByDefault,
+} from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
   CatalogRepository,
@@ -67,11 +70,7 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
 
 /** A menu section a write touches (for the `catalog:changed` scopes). */
 type MenuSection =
-  | 'categories'
-  | 'items'
-  | 'modifierGroups'
-  | 'groups'
-  | 'posLayout';
+  'categories' | 'items' | 'modifierGroups' | 'groups' | 'posLayout';
 
 /** Pre-transaction results for an item body: the image and checked roster ids. */
 interface PreparedItemFields {
@@ -1104,8 +1103,11 @@ export class MenuService {
           );
         }
         const now = new Date().toISOString();
-        const changes: { itemId: string; oldPrice: number; newPrice: number }[] =
-          [];
+        const changes: {
+          itemId: string;
+          oldPrice: number;
+          newPrice: number;
+        }[] = [];
         for (const item of draft.items) {
           const newPrice = updateMap.get(item.id);
           if (newPrice === undefined) continue;
@@ -1530,7 +1532,11 @@ export class MenuService {
       items: Omit<CreateMenuItemDto, 'categoryId'>[];
     }[],
     opts: { reuseByName: boolean },
-  ): Promise<{ categories: MenuCategory[]; items: MenuItem[]; reused: number }> {
+  ): Promise<{
+    categories: MenuCategory[];
+    items: MenuItem[];
+    reused: number;
+  }> {
     const requiresKitchen = await this.defaultRequiresKitchen(businessId);
     const prepared = new Map<object, PreparedItemFields>();
     for (const g of groups) {
@@ -1547,9 +1553,12 @@ export class MenuService {
         );
         const categoryIds: string[] = [];
         const itemIds: string[] = [];
-        const ingredients: { id: string; list: NonNullable<
-          ReturnType<MenuService['applyItemFields']>['ingredients']
-        > }[] = [];
+        const ingredients: {
+          id: string;
+          list: NonNullable<
+            ReturnType<MenuService['applyItemFields']>['ingredients']
+          >;
+        }[] = [];
         let reused = 0;
         for (const g of groups) {
           let category = opts.reuseByName
@@ -1569,7 +1578,7 @@ export class MenuService {
           for (const body of g.items) {
             const { item, ingredients: list } = this.addItem(
               draft,
-              { ...body, categoryId: category.id } as CreateMenuItemDto,
+              { ...body, categoryId: category.id },
               prepared.get(body) ?? {},
             );
             itemIds.push(item.id);
@@ -1929,7 +1938,6 @@ export class MenuService {
 
     return posLayout;
   }
-
 
   // ==================== FAVORITES ====================
 

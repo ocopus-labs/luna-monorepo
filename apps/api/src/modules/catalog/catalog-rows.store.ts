@@ -377,7 +377,9 @@ async function insertRows<T>(
   for (let i = 0; i < rows.length; i += per) {
     const values = rows
       .slice(i, i + per)
-      .map((row) => Prisma.sql`(${Prisma.join(cols.map((c) => bind(c, row)))})`);
+      .map(
+        (row) => Prisma.sql`(${Prisma.join(cols.map((c) => bind(c, row)))})`,
+      );
     await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}${suffix}`;
   }
 }
@@ -708,7 +710,10 @@ export type RowDiff = {
 
 export const emptyRowDiff = (): RowDiff =>
   Object.fromEntries(
-    TABLE_ORDER.map((k) => [k, { insert: [], update: [], upsert: [], delete: [] }]),
+    TABLE_ORDER.map((k) => [
+      k,
+      { insert: [], update: [], upsert: [], delete: [] },
+    ]),
   ) as unknown as RowDiff;
 
 export function rowDiffSize(diff: RowDiff): number {
@@ -841,7 +846,12 @@ export async function applyRowDiff(
 ): Promise<void> {
   const touched: Partial<Record<RowKey, unknown[]>> = {};
   for (const k of TABLE_ORDER) {
-    const d = diff[k];
+    const d = diff[k] as {
+      insert: unknown[];
+      upsert: unknown[];
+      delete: unknown[];
+      update: VersionedUpdate<unknown>[];
+    };
     touched[k] = [
       ...d.insert,
       ...d.upsert,
@@ -851,20 +861,18 @@ export async function applyRowDiff(
   }
   assertRowsBelong(touched, businessId, catalogId);
   for (const k of [...TABLE_ORDER].reverse()) {
-    await deleteRows(
-      db,
-      businessId,
-      catalogId,
-      TABLES[k] as TableSpec<unknown>,
-      diff[k].delete,
-    );
+    await deleteRows(db, businessId, catalogId, TABLES[k], diff[k].delete);
   }
   for (const k of TABLE_ORDER) {
     const spec = TABLES[k] as TableSpec<unknown>;
-    const d = diff[k];
+    const d = diff[k] as {
+      insert: unknown[];
+      upsert: unknown[];
+      update: VersionedUpdate<unknown>[];
+    };
     await updateVersioned(db, businessId, catalogId, spec, d.update);
-    await insertRows(db, spec.table, spec.cols, d.insert as unknown[]);
-    await upsertRows(db, spec, d.upsert as unknown[]);
+    await insertRows(db, spec.table, spec.cols, d.insert);
+    await upsertRows(db, spec, d.upsert);
   }
 }
 

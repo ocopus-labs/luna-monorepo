@@ -923,8 +923,7 @@ export function explodeMenu(
         preparation = mr.strings('preparation');
         // Legacy editors stored removals as option objects ({ id, name,
         // price: 0, … }); the list is their names (`removalNames`).
-        removals =
-          removalNames(mods.removals) ?? mr.strings('removals');
+        removals = removalNames(mods.removals) ?? mr.strings('removals');
       }
     }
 

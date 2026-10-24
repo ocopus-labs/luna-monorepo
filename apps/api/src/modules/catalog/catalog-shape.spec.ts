@@ -1233,7 +1233,13 @@ describe('legacy object removals (dev DB, one business)', () => {
         sortOrder: 1,
         modifiers: {
           removals: [
-            { id: 'r1', name: 'No Onion', price: 0, isDefault: true, sortOrder: 0 },
+            {
+              id: 'r1',
+              name: 'No Onion',
+              price: 0,
+              isDefault: true,
+              sortOrder: 0,
+            },
             { id: 'r2', name: 'No Chutney', price: 0, sortOrder: 1 },
           ],
         },
@@ -1246,7 +1252,10 @@ describe('legacy object removals (dev DB, one business)', () => {
         sortOrder: 2,
         modifiers: {
           sizes: [{ id: 'o1', name: 'Large', price: 20, sortOrder: 1 }],
-          removals: ['No Farsan', { id: 'r3', name: 'No Lemon', price: 0, sortOrder: 1 }],
+          removals: [
+            'No Farsan',
+            { id: 'r3', name: 'No Lemon', price: 0, sortOrder: 1 },
+          ],
         },
       },
     ],
@@ -1262,7 +1271,9 @@ describe('legacy object removals (dev DB, one business)', () => {
       ['i2', ['No Farsan', 'No Lemon']],
     ]);
     const menu = assembleMenu(ex.rows) as any;
-    expect(menu.items[0].modifiers).toEqual({ removals: ['No Onion', 'No Chutney'] });
+    expect(menu.items[0].modifiers).toEqual({
+      removals: ['No Onion', 'No Chutney'],
+    });
     expect(menu.items[1].modifiers.removals).toEqual(['No Farsan', 'No Lemon']);
   });
 
@@ -1282,15 +1293,28 @@ describe('legacy object removals (dev DB, one business)', () => {
     (bad.items[0].modifiers.removals as unknown[]).push({ id: 'x', price: 0 });
     const ex = explodeMenu(bad, ctx());
     expect(ex.gates.g7Unrepresentable).toBe(1);
-    expect(ex.rows.food.find((f) => f.itemId === 'i1')?.removals).toBeUndefined();
+    expect(
+      ex.rows.food.find((f) => f.itemId === 'i1')?.removals,
+    ).toBeUndefined();
   });
 });
 
 describe('row versions on the wire (CAT-3)', () => {
   it('explode ignores a version key; assemble emits the row version', () => {
     const blob = {
-      categories: [{ id: 'c1', name: 'Mains', sortOrder: 1, isActive: true, version: 4 }],
-      items: [{ id: 'i1', name: 'Tea', price: 20, categoryId: 'c1', sortOrder: 1, version: 9 }],
+      categories: [
+        { id: 'c1', name: 'Mains', sortOrder: 1, isActive: true, version: 4 },
+      ],
+      items: [
+        {
+          id: 'i1',
+          name: 'Tea',
+          price: 20,
+          categoryId: 'c1',
+          sortOrder: 1,
+          version: 9,
+        },
+      ],
       modifierGroups: [],
     };
     const ex = explodeMenu(blob, ctx());
@@ -1299,6 +1323,8 @@ describe('row versions on the wire (CAT-3)', () => {
     ex.rows.items[0].version = 9;
     expect(assembleMenu(ex.rows).items[0].version).toBe(9);
     // The parity normaliser drops it (a token, not menu content).
-    expect(menuDiff(menuResponseOf(blob, HEAD), assembleMenu(ex.rows))).toEqual([]);
+    expect(menuDiff(menuResponseOf(blob, HEAD), assembleMenu(ex.rows))).toEqual(
+      [],
+    );
   });
 });

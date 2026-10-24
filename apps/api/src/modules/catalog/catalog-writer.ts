@@ -42,9 +42,8 @@ function keyOf(key: RowKey, row: Row): string {
       const c = spec.cols.find((x) => x.name === k);
       // `scope_key` is derived from the catalog's owner when written; the
       // row's own value is the local key, which is what the read-back has.
-      return String(
-        k === 'scope_key' ? (row.scopeKey as string) : (c.get(row) ?? ''),
-      );
+      const v = k === 'scope_key' ? row.scopeKey : c.get(row);
+      return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
     })
     .join('\u0000');
 }
@@ -56,7 +55,8 @@ function keyOf(key: RowKey, row: Row): string {
  * not rewrite its option lists just because `updatedAt` moved.
  */
 function content(key: RowKey, row: Row): string {
-  const { version: _v, ...rest } = row;
+  const rest = { ...row };
+  delete rest.version;
   if (key === 'optionGroups' && rest.ownerItemId !== undefined) {
     delete rest.createdAt;
     delete rest.updatedAt;

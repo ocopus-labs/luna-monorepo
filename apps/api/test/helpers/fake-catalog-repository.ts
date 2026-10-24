@@ -51,11 +51,8 @@ export class FakeCatalogRepository {
       // Heal as a diff so versions of unchanged rows survive.
       this.rows = this.rows
         ? planRowWrite(this.rows, ex.rows, this.now()).rows
-        : planRowWrite(
-            { ...ex.rows, ...emptyLists() },
-            ex.rows,
-            this.now(),
-          ).rows;
+        : planRowWrite({ ...ex.rows, ...emptyLists() }, ex.rows, this.now())
+            .rows;
     }
     this.rows.head = { revision, menuVersion: 1 };
     return { rows: this.rows, revision };
@@ -74,7 +71,8 @@ export class FakeCatalogRepository {
       const result = mutate(draft);
       if (result === NO_CATALOG_CHANGE) {
         return Promise.resolve({
-          result: undefined as T,
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- no result on a no-op
+          result: undefined as unknown as T,
           written: false,
           revision,
           menu,

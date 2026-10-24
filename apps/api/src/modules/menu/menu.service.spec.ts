@@ -377,7 +377,12 @@ describe('MenuService: the multilingual menu (i18n PR 4)', () => {
     expect(item.price).toBe(10);
     expect(db.row.categories.items[0].translations).toEqual(item.translations);
     // A diff without translations keeps them; null removes them.
-    const kept = await service.updateItem('r-1', 'item-1', { price: 12 }, 'u-1');
+    const kept = await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 12 },
+      'u-1',
+    );
     expect(kept.translations).toEqual(item.translations);
     const cleared = await service.updateItem(
       'r-1',

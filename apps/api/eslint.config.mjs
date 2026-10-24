@@ -29,7 +29,7 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-floating-promises': 'warn',
       '@typescript-eslint/no-unsafe-argument': 'warn',
-      "prettier/prettier": ["error", { endOfLine: "auto" }],
+      'prettier/prettier': ['error', { endOfLine: 'auto' }],
     },
   },
   {
@@ -66,13 +66,13 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "MemberExpression[object.name=/^(prisma|tx|db|client|trx)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]",
+            'MemberExpression[object.name=/^(prisma|tx|db|client|trx)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]',
           message:
             'Catalog rows keyed by catalog_id are not tenant-scoped: access them only through src/modules/catalog (CatalogRepository / CatalogScope).',
         },
         {
           selector:
-            "MemberExpression[object.property.name=/^(prisma|tx|db|client)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]",
+            'MemberExpression[object.property.name=/^(prisma|tx|db|client)$/][property.name=/^catalog(Category|Item|ItemFood|ItemService|ComboComponent|OptionGroup|Option|ItemOptionGroup|Group|GroupItem|Code)?$/]',
           message:
             'Catalog rows keyed by catalog_id are not tenant-scoped: access them only through src/modules/catalog (CatalogRepository / CatalogScope).',
         },
@@ -84,7 +84,7 @@ export default tseslint.config(
         },
         {
           selector:
-            "Property[key.name=/^catalog(Services|ServiceStaff|ServiceResources|PosTabs|OutletOverrides)$/] Property[key.name=/^(include|select)$/] Property[key.name=/^(item|catalog)$/]",
+            'Property[key.name=/^catalog(Services|ServiceStaff|ServiceResources|PosTabs|OutletOverrides)$/] Property[key.name=/^(include|select)$/] Property[key.name=/^(item|catalog)$/]',
           message:
             'Do not traverse into catalog rows from outlet rows; read them through src/modules/catalog (CatalogScope).',
         },

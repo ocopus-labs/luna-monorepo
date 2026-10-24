@@ -18,11 +18,36 @@ const T0 = '2026-01-01T00:00:00.000Z';
 
 const blob = () => ({
   categories: [
-    { id: 'c1', name: 'Mains', sortOrder: 1, isActive: true, createdAt: T0, updatedAt: T0 },
+    {
+      id: 'c1',
+      name: 'Mains',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: T0,
+      updatedAt: T0,
+    },
   ],
   items: [
-    { id: 'i1', name: 'Burger', price: 100, categoryId: 'c1', isAvailable: true, sortOrder: 1, createdAt: T0, updatedAt: T0 },
-    { id: 'i2', name: 'Fries', price: 50, categoryId: 'c1', isAvailable: true, sortOrder: 2, createdAt: T0, updatedAt: T0 },
+    {
+      id: 'i1',
+      name: 'Burger',
+      price: 100,
+      categoryId: 'c1',
+      isAvailable: true,
+      sortOrder: 1,
+      createdAt: T0,
+      updatedAt: T0,
+    },
+    {
+      id: 'i2',
+      name: 'Fries',
+      price: 50,
+      categoryId: 'c1',
+      isAvailable: true,
+      sortOrder: 2,
+      createdAt: T0,
+      updatedAt: T0,
+    },
   ],
   modifierGroups: [],
   groups: [],
@@ -35,7 +60,13 @@ function rowsOf(menu: unknown, version = 3): RowSet {
     head: { revision: 7, menuVersion: 1 },
     now: T0,
   }).rows;
-  for (const k of ['categories', 'items', 'optionGroups', 'options', 'groups'] as const) {
+  for (const k of [
+    'categories',
+    'items',
+    'optionGroups',
+    'options',
+    'groups',
+  ] as const) {
     for (const r of rows[k] as { version?: number }[]) r.version = version;
   }
   return rows;
@@ -46,15 +77,18 @@ const sqlOf = (args: unknown[]): Prisma.Sql =>
     ? Prisma.sql(args[0] as unknown as TemplateStringsArray, ...args.slice(1))
     : (args[0] as Prisma.Sql);
 
-function setup(opts: {
-  rowsRevision?: number | null;
-  catalogId?: string | null;
-  rows?: RowSet;
-  json?: unknown;
-} = {}) {
+function setup(
+  opts: {
+    rowsRevision?: number | null;
+    catalogId?: string | null;
+    rows?: RowSet;
+    json?: unknown;
+  } = {},
+) {
   const statements: Prisma.Sql[] = [];
   const rows = opts.rows ?? rowsOf(blob());
-  const { head: _h, ...lists } = rows;
+  const lists: Partial<RowSet> = { ...rows };
+  delete lists.head;
   const tx = {
     $queryRaw: jest.fn((...args: unknown[]) => {
       const q = sqlOf(args);
@@ -64,7 +98,8 @@ function setup(opts: {
           {
             id: 'head-1',
             revision: 7,
-            rowsRevision: opts.rowsRevision === undefined ? 7 : opts.rowsRevision,
+            rowsRevision:
+              opts.rowsRevision === undefined ? 7 : opts.rowsRevision,
             catalogId: opts.catalogId === undefined ? CAT : opts.catalogId,
             ownCatalogId: CAT,
             menuVersion: '1.00',
@@ -87,7 +122,9 @@ function setup(opts: {
       statements.push(q);
       // A versioned UPDATE … FROM (VALUES …) reports one row per tuple.
       const tuples = (q.sql.match(/::int\)/g) ?? []).length;
-      return Promise.resolve(q.sql.startsWith('WITH') && q.sql.includes('UPDATE') ? tuples : 1);
+      return Promise.resolve(
+        q.sql.startsWith('WITH') && q.sql.includes('UPDATE') ? tuples : 1,
+      );
     }),
   };
   const prisma = {
@@ -98,11 +135,13 @@ function setup(opts: {
   return { repo, tx, prisma, statements, text };
 }
 
-const rename = (id: string, name: string) => (m: { items: { id: string; name: string; updatedAt?: string }[] }) => {
-  const item = m.items.find((i) => i.id === id);
-  item.name = name;
-  item.updatedAt = '2026-10-24T00:00:00.000Z';
-};
+const rename =
+  (id: string, name: string) =>
+  (m: { items: { id: string; name: string; updatedAt?: string }[] }) => {
+    const item = m.items.find((i) => i.id === id);
+    item.name = name;
+    item.updatedAt = '2026-10-24T00:00:00.000Z';
+  };
 
 describe('CatalogRepository.write (CAT-3)', () => {
   it('one transaction: lock, read, row UPDATE, head + compat copy, change feed, price book', async () => {
@@ -112,15 +151,24 @@ describe('CatalogRepository.write (CAT-3)', () => {
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     const t = text();
-    expect(t[0]).toMatch(/FROM menu_items h WHERE h\.business_id = \? .*FOR UPDATE OF h/);
+    expect(t[0]).toMatch(
+      /FROM menu_items h WHERE h\.business_id = \? .*FOR UPDATE OF h/,
+    );
     expect(t[1]).toMatch(/^WITH catalog_write_scope AS .*json_build_object/);
-    expect(t[2]).toMatch(/^WITH catalog_write_scope AS .* UPDATE "catalog_items" t SET .* version = t\.version \+ 1 .* AND t\.version = v\."__v"/);
-    expect(t[3]).toMatch(/^UPDATE menu_items SET categories = \?::jsonb, revision = \?, rows_revision = \?/);
+    expect(t[2]).toMatch(
+      /^WITH catalog_write_scope AS .* UPDATE "catalog_items" t SET .* version = t\.version \+ 1 .* AND t\.version = v\."__v"/,
+    );
+    expect(t[3]).toMatch(
+      /^UPDATE menu_items SET categories = \?::jsonb, revision = \?, rows_revision = \?/,
+    );
     expect(t[4]).toContain('"change_log"');
     expect(t[5]).toContain('"menu_revisions"');
     expect(t).toHaveLength(6);
     expect(out).toMatchObject({ written: true, revision: 8, healed: false });
-    expect(out.menu.items.find((i) => i.id === 'i1')).toMatchObject({ name: 'Big Burger', version: 4 });
+    expect(out.menu.items.find((i) => i.id === 'i1')).toMatchObject({
+      name: 'Big Burger',
+      version: 4,
+    });
     expect(out.menu.items.find((i) => i.id === 'i2')?.version).toBe(3);
   });
 
@@ -128,16 +176,28 @@ describe('CatalogRepository.write (CAT-3)', () => {
     const { repo, statements } = setup();
     await repo.write(BIZ, (m) => {
       m.items.splice(1, 1); // archive i2
-      m.categories.push({ id: 'c2', name: 'Drinks', sortOrder: 2, isActive: true, createdAt: T0, updatedAt: T0 } as never);
+      m.categories.push({
+        id: 'c2',
+        name: 'Drinks',
+        sortOrder: 2,
+        isActive: true,
+        createdAt: T0,
+        updatedAt: T0,
+      } as never);
     });
     const rowStatements = statements.filter(
-      (s) => /catalog_(items|categories|options|option_groups|groups|codes|item_food)/.test(s.sql) &&
-        !s.sql.trimStart().startsWith('INSERT'),
+      (s) =>
+        /catalog_(items|categories|options|option_groups|groups|codes|item_food)/.test(
+          s.sql,
+        ) && !s.sql.trimStart().startsWith('INSERT'),
     );
     expect(rowStatements.length).toBeGreaterThan(0);
-    for (const s of rowStatements) expect(isCatalogWriteScoped(s, BIZ)).toBe(true);
+    for (const s of rowStatements)
+      expect(isCatalogWriteScoped(s, BIZ)).toBe(true);
     // Inserts name the business's own catalog only.
-    const inserts = statements.filter((s) => s.sql.trimStart().startsWith('INSERT INTO "catalog_'));
+    const inserts = statements.filter((s) =>
+      s.sql.trimStart().startsWith('INSERT INTO "catalog_'),
+    );
     for (const s of inserts) {
       expect(s.values).toContain(CAT);
       expect(s.values).not.toContain('brand-catalog');
@@ -147,7 +207,9 @@ describe('CatalogRepository.write (CAT-3)', () => {
   it('a stale expectedVersion is a 409 CATALOG_VERSION_CONFLICT and writes nothing', async () => {
     const { repo, tx } = setup();
     const err = await repo
-      .write(BIZ, rename('i1', 'X'), { expect: [{ kind: 'item', id: 'i1', version: 2 }] })
+      .write(BIZ, rename('i1', 'X'), {
+        expect: [{ kind: 'item', id: 'i1', version: 2 }],
+      })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).getResponse()).toMatchObject({
@@ -159,7 +221,9 @@ describe('CatalogRepository.write (CAT-3)', () => {
 
   it('without expectedVersion the edit applies to the current row (last writer wins per row)', async () => {
     const { repo } = setup();
-    const out = await repo.write(BIZ, rename('i1', 'Y'), { expect: [{ kind: 'item', id: 'i1' }] });
+    const out = await repo.write(BIZ, rename('i1', 'Y'), {
+      expect: [{ kind: 'item', id: 'i1' }],
+    });
     expect(out.written).toBe(true);
   });
 
@@ -178,14 +242,20 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(out.healed).toBe(true);
     const t = text();
     expect(t.some((q) => q.includes('SELECT h.categories'))).toBe(true);
-    expect(out.menu.items.find((i) => i.id === 'i2')?.name).toBe('Legacy Fries');
+    expect(out.menu.items.find((i) => i.id === 'i2')?.name).toBe(
+      'Legacy Fries',
+    );
     expect(out.menu.items.find((i) => i.id === 'i1')?.name).toBe('Z');
     // The heal moved the version of the row it changed only.
     expect(out.menu.items.find((i) => i.id === 'i2')?.version).toBe(4);
   });
 
   it('a head with no rows yet is healed (backfill not run)', async () => {
-    const { repo } = setup({ rowsRevision: null, catalogId: null, rows: rowsOf({}) });
+    const { repo } = setup({
+      rowsRevision: null,
+      catalogId: null,
+      rows: rowsOf({}),
+    });
     const out = await repo.write(BIZ, rename('i1', 'Healed'));
     expect(out.healed).toBe(true);
     expect(out.menu.items.map((i) => i.name)).toEqual(['Healed', 'Fries']);
@@ -198,7 +268,9 @@ describe('CatalogRepository.write (CAT-3)', () => {
       addOns: [{ id: 'o1', name: 'B', price: 2, sortOrder: 1 }],
     };
     const { repo, tx } = setup({ rowsRevision: 5, json: dup });
-    const err = await repo.write(BIZ, rename('i1', 'X')).catch((e: unknown) => e);
+    const err = await repo
+      .write(BIZ, rename('i1', 'X'))
+      .catch((e: unknown) => e);
     expect((err as ConflictException).getResponse()).toMatchObject({
       code: 'CATALOG_REPAIR_REQUIRED',
     });
@@ -212,9 +284,20 @@ describe('CatalogRepository.write (CAT-3)', () => {
     });
     const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
     expect(book.values.slice(0, 2)).toEqual([BIZ, 8]);
-    const pricing = JSON.parse(book.values[2] as string);
-    expect(pricing.items.find((i: { id: string }) => i.id === 'i1').price).toBe(111);
-    const compat = statements.find((s) => /UPDATE menu_items\s+SET categories/.test(s.sql));
-    expect(JSON.parse(compat.values[0] as string).items[0]).toMatchObject({ id: 'i1', price: 111, version: 4 });
+    const pricing = JSON.parse(book.values[2] as string) as {
+      items: { id: string; price: number }[];
+    };
+    expect(pricing.items.find((i: { id: string }) => i.id === 'i1').price).toBe(
+      111,
+    );
+    const compat = statements.find((s) =>
+      /UPDATE menu_items\s+SET categories/.test(s.sql),
+    );
+    const copy = JSON.parse(compat.values[0] as string) as { items: unknown[] };
+    expect(copy.items[0]).toMatchObject({
+      id: 'i1',
+      price: 111,
+      version: 4,
+    });
   });
 });

@@ -183,13 +183,21 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
   it('a first write creates the head, the catalog and the rows (self-heal from empty)', async () => {
     const cat = await menu.createCategory(bizA, { name: 'Mains' }, 'u-1');
     mains = cat.id;
-    expect(cat).toMatchObject({ name: 'Mains', requiresKitchen: true, version: 1 });
+    expect(cat).toMatchObject({
+      name: 'Mains',
+      requiresKitchen: true,
+      version: 1,
+    });
     const { head } = await expectParity(bizA);
     expect(head.revision).toBe(1);
   });
 
   it('new categories default requiresKitchen from the business type', async () => {
-    const salonCat = await menu.createCategory(bizSalon, { name: 'Hair' }, 'u-1');
+    const salonCat = await menu.createCategory(
+      bizSalon,
+      { name: 'Hair' },
+      'u-1',
+    );
     expect(salonCat.requiresKitchen).toBe(false);
     const explicit = await menu.createCategory(
       bizSalon,
@@ -260,7 +268,12 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       },
       'u-1',
     );
-    await menu.updateItem(bizA, burger, { price: 125, expectedVersion: b.version }, 'u-1');
+    await menu.updateItem(
+      bizA,
+      burger,
+      { price: 125, expectedVersion: b.version },
+      'u-1',
+    );
     await menu.updateModifierGroup(
       bizA,
       sauces,
@@ -285,7 +298,12 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       { name: 'Lunch', itemIds: [burger, fries] },
       'u-1',
     );
-    await menu.updateGroup(bizA, qg.id, { name: 'Lunch deals', expectedVersion: 1 }, 'u-1');
+    await menu.updateGroup(
+      bizA,
+      qg.id,
+      { name: 'Lunch deals', expectedVersion: 1 },
+      'u-1',
+    );
     await menu.savePOSLayout(
       bizA,
       {
@@ -296,7 +314,11 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       },
       'u-1',
     );
-    const reordered = await menu.reorderCategories(bizA, [drinks, mains], 'u-1');
+    const reordered = await menu.reorderCategories(
+      bizA,
+      [drinks, mains],
+      'u-1',
+    );
     await menu.updateCategory(
       bizA,
       drinks,
@@ -320,7 +342,9 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     expect(json.items.find((i) => i.id === fries)).toBeUndefined();
     const archived = rows.items.find((i) => i.id === fries);
     expect(archived?.archivedAt).toBeDefined();
-    expect(rows.comboComponents.some((c) => c.componentItemId === fries)).toBe(true);
+    expect(rows.comboComponents.some((c) => c.componentItemId === fries)).toBe(
+      true,
+    );
     expect(json.posLayout?.tabs.map((t) => t.id)).toEqual(['t1']);
     // A category whose only items are archived can be deleted (it stays as
     // a hidden placeholder for the archived rows' FK).
@@ -348,7 +372,9 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
   });
 
   it('CAT-04: concurrent edits of different items in one category both survive', async () => {
-    const meal = (await menu.getMenu(bizA)).items.find((i) => i.name === 'Meal');
+    const meal = (await menu.getMenu(bizA)).items.find(
+      (i) => i.name === 'Meal',
+    );
     expect(meal.categoryId).toBe(mains);
     for (let k = 0; k < 3; k++) {
       // Both editors loaded the menu before either saved (the old JSON
@@ -364,16 +390,32 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
   });
 
   it('a stale expectedVersion is a 409 and writes nothing', async () => {
-    const current = (await menu.getMenu(bizA)).items.find((i) => i.id === burger);
-    await menu.updateItem(bizA, burger, { price: 130, expectedVersion: current.version }, 'u-a');
+    const current = (await menu.getMenu(bizA)).items.find(
+      (i) => i.id === burger,
+    );
+    await menu.updateItem(
+      bizA,
+      burger,
+      { price: 130, expectedVersion: current.version },
+      'u-a',
+    );
     const [head] = await loadHeads(prisma, bizA);
     const err = await menu
-      .updateItem(bizA, burger, { price: 1, expectedVersion: current.version }, 'u-b')
+      .updateItem(
+        bizA,
+        burger,
+        { price: 1, expectedVersion: current.version },
+        'u-b',
+      )
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).getResponse()).toMatchObject({
       code: 'CATALOG_VERSION_CONFLICT',
-      details: { kind: 'item', id: burger, currentVersion: current.version + 1 },
+      details: {
+        kind: 'item',
+        id: burger,
+        currentVersion: current.version + 1,
+      },
     });
     const [still] = await loadHeads(prisma, bizA);
     expect(still.revision).toBe(head.revision);
@@ -412,8 +454,12 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await menu.updateCategory(bizA, drinks, { description: 'Iced' }, 'u-1');
     const { rows, json } = await expectParity(bizA);
     expect(json.items.find((i) => i.id === burger)?.name).toBe('Legacy Burger');
-    expect(rows.items.find((i) => i.id === `legacy-${run}`)?.name).toBe('Legacy Item');
-    expect(json.categories.find((c) => c.id === drinks)?.description).toBe('Iced');
+    expect(rows.items.find((i) => i.id === `legacy-${run}`)?.name).toBe(
+      'Legacy Item',
+    );
+    expect(json.categories.find((c) => c.id === drinks)?.description).toBe(
+      'Iced',
+    );
   });
 
   it('a member outlet cannot write the brand catalog', async () => {
@@ -463,13 +509,22 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
   it('counts the statements of a catalog write', async () => {
     const item = (await menu.getMenu(bizA)).items.find((i) => i.id === burger);
     const edit = await countQueries(() =>
-      menu.updateItem(bizA, burger, { price: 140, expectedVersion: item.version }, 'u-1'),
+      menu.updateItem(
+        bizA,
+        burger,
+        { price: 140, expectedVersion: item.version },
+        'u-1',
+      ),
     );
     const bulk = await countQueries(() =>
       menu.bulkUpdatePrices(bizA, 'u-1', [{ itemId: burger, newPrice: 141 }]),
     );
     const create = await countQueries(() =>
-      menu.createItem(bizA, { name: 'Count', price: 9, categoryId: mains }, 'u-1'),
+      menu.createItem(
+        bizA,
+        { name: 'Count', price: 9, categoryId: mains },
+        'u-1',
+      ),
     );
     // eslint-disable-next-line no-console
     console.log(
@@ -494,7 +549,9 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     await expect(
       runPurge(prisma, { only: [bizSalon], confirm: true }),
     ).rejects.toThrow(/does not match their rows/);
-    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBe(head.catalogId);
+    expect((await loadHeads(prisma, bizSalon))[0].catalogId).toBe(
+      head.catalogId,
+    );
     // Healed by the next write, the purge goes through; the write after it
     // rebuilds the rows from the JSON.
     await menu.createCategory(bizSalon, { name: 'Nails' }, 'u-1');

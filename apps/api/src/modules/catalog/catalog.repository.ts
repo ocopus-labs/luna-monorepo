@@ -21,7 +21,8 @@ import {
 import { planRowWrite } from './catalog-writer';
 
 /** The kinds of row an edit can name with `expectedVersion`. */
-export type CatalogVersionedKind = 'item' | 'category' | 'modifierGroup' | 'group';
+export type CatalogVersionedKind =
+  'item' | 'category' | 'modifierGroup' | 'group';
 
 export interface ExpectedVersion {
   kind: CatalogVersionedKind;
@@ -61,8 +62,11 @@ interface HeadLock {
 /** Prisma surfaces a Postgres error from raw SQL with its SQLSTATE in meta. */
 function sqlState(e: unknown): string | undefined {
   if (e instanceof Prisma.PrismaClientKnownRequestError) {
-    const meta = e.meta as Record<string, unknown> | undefined;
-    const code = meta?.code ?? (meta?.driverAdapterError as { cause?: { originalCode?: string } })?.cause?.originalCode;
+    const meta: Record<string, unknown> | undefined = e.meta;
+    const code =
+      meta?.code ??
+      (meta?.driverAdapterError as { cause?: { originalCode?: string } })?.cause
+        ?.originalCode;
     if (typeof code === 'string') return code;
     if (/\b23505\b|unique constraint/i.test(e.message)) return '23505';
   }
@@ -141,7 +145,8 @@ export class CatalogRepository {
   ): Promise<CatalogWriteResult<T>> {
     const now = new Date().toISOString();
     const head = await this.lockHead(tx, businessId);
-    const catalogId = head.ownCatalogId ?? (await this.createCatalog(tx, businessId));
+    const catalogId =
+      head.ownCatalogId ?? (await this.createCatalog(tx, businessId));
     const info: CatalogHeadInfo = {
       revision: head.revision,
       menuVersion: Number(head.menuVersion),
@@ -158,7 +163,15 @@ export class CatalogRepository {
       head.rowsRevision === null ||
       head.rowsRevision < head.revision
     ) {
-      const plan = await this.heal(tx, businessId, catalogId, head, info, before, now);
+      const plan = await this.heal(
+        tx,
+        businessId,
+        catalogId,
+        head,
+        info,
+        before,
+        now,
+      );
       before = plan.rows;
       changes += plan.changes;
       healed = true;
@@ -172,7 +185,7 @@ export class CatalogRepository {
     if (result === NO_CATALOG_CHANGE) {
       if (healed) await this.markRowsCurrent(tx, head, catalogId);
       return {
-        result: undefined as T,
+        result: undefined as unknown as T,
         written: false,
         revision: head.revision,
         menu: current,
@@ -200,7 +213,14 @@ export class CatalogRepository {
     const plan = planRowWrite(before, ex.rows, now);
     if (plan.changes === 0) {
       if (healed) await this.markRowsCurrent(tx, head, catalogId);
-      return { result, written: false, revision: head.revision, menu: current, changes, healed };
+      return {
+        result,
+        written: false,
+        revision: head.revision,
+        menu: current,
+        changes,
+        healed,
+      };
     }
     await applyRowDiff(tx, businessId, catalogId, plan.diff);
     changes += plan.changes;
@@ -285,7 +305,11 @@ export class CatalogRepository {
     now: string,
   ) {
     const [row] = await tx.$queryRaw<
-      { categories: unknown; staff: string[] | null; resources: string[] | null }[]
+      {
+        categories: unknown;
+        staff: string[] | null;
+        resources: string[] | null;
+      }[]
     >`
       SELECT h.categories,
              (SELECT array_agg(u.id) FROM business_users u WHERE u.business_id = ${businessId}) AS staff,
@@ -311,7 +335,8 @@ export class CatalogRepository {
     }
     const plan = planRowWrite(before, ex.rows, now);
     await applyRowDiff(tx, businessId, catalogId, plan.diff);
-    if (ex.leftovers.length) await insertLeftovers(tx, businessId, ex.leftovers);
+    if (ex.leftovers.length)
+      await insertLeftovers(tx, businessId, ex.leftovers);
     this.logger.log(
       `catalog rows for ${businessId} rebuilt from the menu JSON (rows r${head.rowsRevision ?? '-'} → r${head.revision}, ${plan.changes} row change(s))`,
     );
