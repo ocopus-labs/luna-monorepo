@@ -75,7 +75,7 @@
     {@const r = detail.data}
     <PageHeader
       title={DSR_KIND_LABELS[r.kind as DsrKind] ?? r.kind}
-      lead={r.restaurantId
+      lead={(r.businessId ?? r.restaurantId)
         ? 'A guest’s request: the restaurant decides and replies; we help it answer on time.'
         : 'Luna answers this one as the data fiduciary.'}
     />

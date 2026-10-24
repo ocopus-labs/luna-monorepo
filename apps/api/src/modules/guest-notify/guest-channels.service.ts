@@ -197,7 +197,7 @@ export class GuestChannelsService {
     const deliveryId = job.refs.deliveryId;
     const token = openText(job.sealedSecret);
     if (!deliveryId || !token) return { skip: 'bad-job' };
-    const rider = await this.riderTarget(job.restaurantId, deliveryId);
+    const rider = await this.riderTarget(job.businessId, deliveryId);
     if (typeof rider === 'string') return { skip: rider };
     if (rider.riderToken !== hashRiderToken(token)) return { skip: 'rotated' };
     if (!rider.riderTokenExpiresAt || rider.riderTokenExpiresAt <= new Date())
@@ -267,7 +267,7 @@ export class GuestChannelsService {
     const booking = await this.prisma.reservation.findFirst({
       where: {
         id: reservationId,
-        businessId: job.restaurantId,
+        businessId: job.businessId,
         source: 'online',
       },
       select: {
@@ -287,7 +287,7 @@ export class GuestChannelsService {
     )
       return { skip: 'no-booking' };
     const business = await this.prisma.business.findUnique({
-      where: { id: job.restaurantId },
+      where: { id: job.businessId },
       select: { name: true, settings: true, status: true, timezone: true },
     });
     if (!business || BLOCKED_BUSINESS.includes(business.status))

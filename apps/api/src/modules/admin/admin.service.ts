@@ -937,9 +937,11 @@ export class AdminService {
       sessions: undefined,
       authMethods: user.accounts.map((a) => a.providerId),
       lastLogin: user.sessions[0]?.createdAt || null,
-      // wire name `restaurant` until FND-2 (AdminUserMembershipDto)
+      // `business`, plus the deprecated wire name `restaurant` until FND-3
+      // (AdminUserMembershipDto)
       businessUsers: user.businessUsers.map(({ business, ...m }) => ({
         ...m,
+        business,
         restaurant: business,
       })),
       ownedRestaurants: user.ownedRestaurants.map((b) => ({
@@ -1151,10 +1153,12 @@ export class AdminService {
     ]);
 
     return {
-      // wire names `restaurantId` / `restaurant` until FND-2
+      // `businessId` / `business`, plus the deprecated wire names
+      // `restaurantId` / `restaurant` until FND-3
       data: data.map(({ business, ...log }) => ({
         ...log,
         restaurantId: log.businessId,
+        business,
         restaurant: business,
       })),
       total,
@@ -1597,6 +1601,8 @@ export class AdminService {
       ...offsetResult(
         rows.map((r) => ({
           ...r,
+          // deprecated wire name until FND-3 (AdminWebhookRowDto)
+          restaurantId: r.businessId,
           businessName: r.businessId
             ? (names.get(r.businessId) ?? null)
             : null,
@@ -1657,11 +1663,16 @@ export class AdminService {
     ]);
     return {
       ...event,
+      // deprecated wire name until FND-3 (AdminWebhookDetailDto)
+      restaurantId: event.businessId,
       payload: redactWebhookPayload(event.payload),
       businessName: event.businessId
         ? (names.get(event.businessId) ?? null)
         : null,
-      subscription,
+      // deprecated wire name until FND-3 (AdminWebhookSubscriptionRefDto)
+      subscription: subscription
+        ? { ...subscription, restaurantId: subscription.businessId }
+        : null,
     };
   }
 
@@ -3562,7 +3573,8 @@ export class AdminService {
         action: r.action,
         targetType: r.targetType,
         targetId: r.targetId,
-        // wire name until FND-2
+        businessId: r.businessId,
+        // deprecated wire name until FND-3
         restaurantId: r.businessId,
         businessName: r.businessId
           ? (labels.businesses.get(r.businessId) ?? null)

@@ -345,12 +345,12 @@ describe('CustomerMeService', () => {
       prisma.customer.findMany.mockResolvedValue([{ id: 'c-1' }]);
       prisma.order.findMany.mockResolvedValue([row()]);
       const result = await service.getOrders('ec-1', {});
-      expect(result.orders[0].business).toEqual({
-        id: 'r-1',
-        slug: 'res-a',
-        name: 'Res A',
-        logo: null,
-      });
+      const ref = { id: 'r-1', slug: 'res-a', name: 'Res A', logo: null };
+      expect(result.orders[0].business).toEqual(ref);
+      // FND-2: the deprecated wire names stay until FND-3 (installed guest
+      // apps read `restaurant`).
+      expect(result.orders[0].restaurant).toEqual(ref);
+      expect(result.orders[0].businessId).toBe(result.orders[0].restaurantId);
     });
 
     describe('BE-DR-06 tracking token', () => {

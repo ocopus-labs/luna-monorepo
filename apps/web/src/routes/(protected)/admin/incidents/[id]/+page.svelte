@@ -424,7 +424,7 @@
             <time class="col-span-2 text-muted-foreground tabular-nums sm:col-span-1"
               >{formatDateTime(n.createdAt)}</time
             >
-            <span class="min-w-0 truncate">{n.businessName ?? n.restaurantId}</span>
+            <span class="min-w-0 truncate">{n.businessName ?? n.businessId ?? n.restaurantId}</span>
             <span class="text-muted-foreground">{noticeStatusLabel(n.status, n.error)}</span>
           </li>
         {:else}

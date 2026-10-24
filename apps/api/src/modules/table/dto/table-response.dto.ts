@@ -42,6 +42,9 @@ export class TableQrLinkDto {
  */
 export class TableResponseDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   tableNumber: string;
   displayName: string;

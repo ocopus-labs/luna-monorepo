@@ -191,6 +191,9 @@ export class CatalogPosLayout implements POSLayout {
 export class CatalogFavorite {
   id: string;
   userId: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   menuItemId: string;
   createdAt: Date;

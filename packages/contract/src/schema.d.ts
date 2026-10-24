@@ -11505,7 +11505,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/me/consents/assistant/{restaurantId}": {
+    "/api/v1/users/me/consents/assistant/{businessId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -11517,10 +11517,29 @@ export interface paths {
         post?: never;
         /**
          * Withdraw the assistant consent for one business (asked again next time).
-         *     The parameter is `restaurantId`, not `businessId`, on purpose: the
-         *     membership guard must not engage, so someone who has left the business
-         *     (or whose business is suspended) can still withdraw. The delete is
-         *     scoped to the caller's own rows.
+         *     `@NotBusinessScoped`: the membership guard must not engage, so someone
+         *     who has left the business (or whose business is suspended) can still
+         *     withdraw. The delete is scoped to the caller's own rows.
+         */
+        delete: operations["AuthController_withdrawAssistantConsentForBusiness"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/consents/assistant/{restaurantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deprecated alias of DELETE /users/me/consents/assistant/{businessId} (until FND-3).
+         * @deprecated
          */
         delete: operations["AuthController_withdrawAssistantConsent"];
         options?: never;
@@ -12888,6 +12907,8 @@ export interface components {
             totalPages: number;
         };
         AdminUserMembershipDto: {
+            business: components["schemas"]["AdminUserBusinessRefDto"];
+            /** @deprecated */
             restaurant: components["schemas"]["AdminUserBusinessRefDto"];
             role: string;
             status: string;
@@ -12920,6 +12941,7 @@ export interface components {
         };
         AdminWebhookDetailDto: {
             attempts: number;
+            businessId: string | null;
             businessName: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -12939,6 +12961,7 @@ export interface components {
             /** Format: date-time */
             processedAt: string | null;
             provider: string;
+            /** @deprecated */
             restaurantId: string | null;
             /** @description processing | processed | ignored | stale | failed | needs_attention */
             status: string;
@@ -12980,6 +13003,7 @@ export interface components {
         };
         AdminWebhookRowDto: {
             attempts: number;
+            businessId: string | null;
             businessName: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -12993,6 +13017,7 @@ export interface components {
             /** Format: date-time */
             processedAt: string | null;
             provider: string;
+            /** @deprecated */
             restaurantId: string | null;
             /** @description processing | processed | ignored | stale | failed | needs_attention */
             status: string;
@@ -13000,8 +13025,10 @@ export interface components {
             updatedAt: string;
         };
         AdminWebhookSubscriptionRefDto: {
+            businessId: string;
             id: string;
             plan: components["schemas"]["AdminSubscriptionPlanSlugDto"];
+            /** @deprecated */
             restaurantId: string;
             source: string;
             status: string;
@@ -14423,10 +14450,12 @@ export interface components {
             quantity: number;
         };
         CatalogFavorite: {
+            businessId: string;
             /** Format: date-time */
             createdAt: string;
             id: string;
             menuItemId: string;
+            /** @deprecated */
             restaurantId: string;
             userId: string;
         };
@@ -16174,12 +16203,14 @@ export interface components {
         };
         CustomerRecordDto: {
             address: components["schemas"]["CustomerAddressDto"] | null;
+            businessId: string;
             createdAt: string;
             email: string | null;
             id: string;
             name: string;
             notes: string | null;
             phone: string;
+            /** @deprecated */
             restaurantId: string;
             status: string;
             tags: string[];
@@ -17170,6 +17201,7 @@ export interface components {
             backgroundOffsetY: number;
             backgroundOpacity: number;
             backgroundScale: number;
+            businessId: string;
             /** Format: date-time */
             createdAt: string;
             fixtures: components["schemas"]["FloorFixtureResponseDto"][];
@@ -17179,6 +17211,7 @@ export interface components {
             /** @description Send this as `expectedVersion` on `PUT …/layout`. */
             layoutVersion: number;
             name: string;
+            /** @deprecated */
             restaurantId: string;
             sortOrder: number;
             tables: {
@@ -17194,6 +17227,7 @@ export interface components {
         };
         FloorFixtureResponseDto: {
             areaId: string;
+            businessId: string;
             /**
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
@@ -17206,6 +17240,7 @@ export interface components {
             /** @enum {string} */
             kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label: string | null;
+            /** @deprecated */
             restaurantId: string;
             /** @description Degrees clockwise about the centre, 0–359. */
             rotation: number;
@@ -19595,6 +19630,7 @@ export interface components {
             balanceDue: string;
             /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
             businessDay?: string | null;
+            businessId: string;
             /**
              * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
              * @enum {string|null}
@@ -19634,6 +19670,7 @@ export interface components {
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
+            /** @deprecated */
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
@@ -19678,6 +19715,7 @@ export interface components {
             balanceDue: string;
             /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
             businessDay?: string | null;
+            businessId: string;
             /**
              * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
              * @enum {string|null}
@@ -19715,6 +19753,7 @@ export interface components {
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
+            /** @deprecated */
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
@@ -20313,6 +20352,7 @@ export interface components {
         PaymentDto: {
             /** @description Decimal as a string, e.g. "120.00". */
             amount: string;
+            businessId: string;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -20329,6 +20369,7 @@ export interface components {
             processedBy?: string | null;
             /** @description Refund entries recorded on the payment (JSON). */
             refunds: Record<string, never>[];
+            /** @deprecated */
             restaurantId: string;
             /** @enum {string} */
             status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
@@ -20568,6 +20609,7 @@ export interface components {
             before: {
                 [key: string]: unknown;
             } | null;
+            businessId: string | null;
             businessName: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -20575,6 +20617,7 @@ export interface components {
             impersonationSessionId: string | null;
             ip: string | null;
             reason: string | null;
+            /** @deprecated */
             restaurantId: string | null;
             targetId: string | null;
             targetType: string;
@@ -20711,6 +20754,7 @@ export interface components {
             /** Format: date-time */
             alertSentAt: string | null;
             auditRef: string | null;
+            businessId: string | null;
             businessName: string | null;
             channel: string;
             clock: components["schemas"]["PrivacyRequestClockDto"];
@@ -20729,6 +20773,7 @@ export interface components {
             reference: string;
             regime: string;
             resolution: string | null;
+            /** @deprecated */
             restaurantId: string | null;
             status: string;
             subjectId: string | null;
@@ -20753,6 +20798,7 @@ export interface components {
         PrivacyRequestRowDto: {
             /** Format: date-time */
             alertSentAt: string | null;
+            businessId: string | null;
             businessName: string | null;
             channel: string;
             clock: components["schemas"]["PrivacyRequestClockDto"];
@@ -20770,6 +20816,7 @@ export interface components {
             reference: string;
             regime: string;
             resolution: string | null;
+            /** @deprecated */
             restaurantId: string | null;
             status: string;
             subjectId: string | null;
@@ -22424,11 +22471,13 @@ export interface components {
             totalPages: number;
         };
         SecurityIncidentNoticeDto: {
+            businessId: string;
             businessName: string | null;
             /** Format: date-time */
             createdAt: string;
             error: string | null;
             id: string;
+            /** @deprecated */
             restaurantId: string;
             status: string;
             /** @description The owner's user id; the address is never stored. */
@@ -23538,6 +23587,7 @@ export interface components {
         };
         TableResponseDto: {
             areaId: string | null;
+            businessId: string;
             /** Format: date-time */
             callsMutedUntil: string | null;
             capacity: number;
@@ -23563,6 +23613,7 @@ export interface components {
             reservations?: {
                 [key: string]: unknown;
             }[];
+            /** @deprecated */
             restaurantId: string;
             rotation: number;
             seatLayout: {
@@ -44603,6 +44654,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantConsentListResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_withdrawAssistantConsentForBusiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConsentWithdrawResponseDto"];
                 };
             };
         };

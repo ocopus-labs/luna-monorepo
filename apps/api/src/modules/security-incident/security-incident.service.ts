@@ -190,7 +190,8 @@ export class SecurityIncidentService {
       clocks: this.clocks(incident, now),
       notices: incident.notices.map((n) => ({
         id: n.id,
-        // wire name until FND-2
+        businessId: n.businessId,
+        // deprecated wire name until FND-3
         restaurantId: n.businessId,
         businessName: names.get(n.businessId) ?? null,
         userId: n.userId,

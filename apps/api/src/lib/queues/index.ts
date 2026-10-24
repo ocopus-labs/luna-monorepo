@@ -20,3 +20,9 @@ export {
   analyticsJobId,
   type PersonDeleteJobData,
 } from './product-analytics-job';
+export {
+  jobBusinessId,
+  tenantJobKeys,
+  withJobBusinessId,
+  type TenantJobKeys,
+} from './job-business-id';

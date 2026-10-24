@@ -186,7 +186,7 @@ describe('OrderNotificationListener: the guest SMS switch (CX10)', () => {
  */
 describe('OrderNotificationListener.composeSms (send time)', () => {
   const job = (refs: Record<string, string>): SmsJobData => ({
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     notificationLogId: 'log-1',
     template: 'order_status',
     refs,

@@ -16,6 +16,7 @@ import {
 } from '../decorators/allow-inactive-business.decorator';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
+import { NOT_BUSINESS_SCOPED_KEY } from '../decorators/not-business-scoped.decorator';
 
 /**
  * Tenant-isolation guard — the load-bearing authorization path for every
@@ -57,6 +58,8 @@ const makeGuard = (opts: {
   cached?: unknown;
   /** `@AllowAnonymous` / `@OptionalAuth` on the route. */
   isPublic?: boolean;
+  /** `@NotBusinessScoped` on the route. */
+  notBusinessScoped?: boolean;
 }) => {
   const prisma = {
     user: {
@@ -92,11 +95,13 @@ const makeGuard = (opts: {
     getAllAndOverride: jest.fn((key: string) =>
       key === 'PUBLIC' || key === 'OPTIONAL'
         ? opts.isPublic
-        : key === PERMISSION_KEY
-          ? opts.requiredPermissions
-          : key === BUSINESS_ROLES_KEY
-            ? opts.requiredRoles
-            : undefined,
+        : key === NOT_BUSINESS_SCOPED_KEY
+          ? opts.notBusinessScoped
+          : key === PERMISSION_KEY
+            ? opts.requiredPermissions
+            : key === BUSINESS_ROLES_KEY
+              ? opts.requiredRoles
+              : undefined,
     ),
   };
 
@@ -127,6 +132,29 @@ describe('BusinessAccessGuard — non-business-scoped requests', () => {
     request.params = {};
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
+});
+
+/**
+ * FND-2: `DELETE /users/me/consents/assistant/:businessId` carries a business
+ * id only as a value (the handler scopes to the session user), so someone who
+ * has left the business can still withdraw.
+ */
+describe('BusinessAccessGuard — @NotBusinessScoped', () => {
+  it('passes without resolving a membership', async () => {
+    const { guard, context, request, prisma } = makeGuard({
+      notBusinessScoped: true,
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
+    expect(request.businessUser).toBeUndefined();
+  });
+
+  it('without it, a non-member is still refused', async () => {
+    const { guard, context } = makeGuard({});
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 });
 

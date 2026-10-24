@@ -776,6 +776,7 @@ export const zAdminUserDetailCountsDto = z.object({
 });
 
 export const zAdminUserMembershipDto = z.object({
+    business: zAdminUserBusinessRefDto,
     restaurant: zAdminUserBusinessRefDto,
     role: z.string(),
     status: z.string()
@@ -859,6 +860,7 @@ export const zAdminWebhookRetryResponseDto = z.object({
 
 export const zAdminWebhookRowDto = z.object({
     attempts: z.number(),
+    businessId: z.string().nullable(),
     businessName: z.string().nullable(),
     createdAt: z.iso.datetime(),
     dodoSubscriptionId: z.string().nullable(),
@@ -885,6 +887,7 @@ export const zAdminWebhookListDto = z.object({
 });
 
 export const zAdminWebhookSubscriptionRefDto = z.object({
+    businessId: z.string(),
     id: z.string(),
     plan: zAdminSubscriptionPlanSlugDto,
     restaurantId: z.string(),
@@ -894,6 +897,7 @@ export const zAdminWebhookSubscriptionRefDto = z.object({
 
 export const zAdminWebhookDetailDto = z.object({
     attempts: z.number(),
+    businessId: z.string().nullable(),
     businessName: z.string().nullable(),
     createdAt: z.iso.datetime(),
     dodoSubscriptionId: z.string().nullable(),
@@ -1912,6 +1916,7 @@ export const zCatalogComboComponent = z.object({
 });
 
 export const zCatalogFavorite = z.object({
+    businessId: z.string(),
     createdAt: z.iso.datetime(),
     id: z.string(),
     menuItemId: z.string(),
@@ -3059,6 +3064,7 @@ export const zCustomerQuoteDto = z.object({
 
 export const zCustomerRecordDto = z.object({
     address: zCustomerAddressDto.nullable(),
+    businessId: z.string(),
     createdAt: z.string(),
     email: z.string().nullable(),
     id: z.string(),
@@ -4023,6 +4029,7 @@ export const zFavoritesResponseDto = z.object({
 
 export const zFloorFixtureResponseDto = z.object({
     areaId: z.string(),
+    businessId: z.string(),
     color: z.enum([
         'info',
         'success',
@@ -4077,6 +4084,7 @@ export const zFloorAreaResponseDto = z.object({
     backgroundOffsetY: z.number(),
     backgroundOpacity: z.number(),
     backgroundScale: z.number(),
+    businessId: z.string(),
     createdAt: z.iso.datetime(),
     fixtures: z.array(zFloorFixtureResponseDto),
     gridSize: z.number(),
@@ -6725,6 +6733,7 @@ export const zOrderDetailDto = z.object({
     auditTrail: z.array(zOrderAuditEntryDto),
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
+    businessId: z.string(),
     channel: z.enum([
         'swiggy',
         'zomato',
@@ -6804,6 +6813,7 @@ export const zOrderDto = z.object({
     actualCompletionTime: z.iso.datetime().nullish(),
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
+    businessId: z.string(),
     channel: z.enum([
         'swiggy',
         'zomato',
@@ -7163,6 +7173,7 @@ export const zCreatePaymentDto = z.object({
 
 export const zPaymentDto = z.object({
     amount: z.string(),
+    businessId: z.string(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     gateway: z.string().nullish(),
@@ -7406,6 +7417,7 @@ export const zPlatformAuditRowDto = z.object({
     actorUserId: z.string().nullable(),
     after: z.record(z.string(), z.unknown()).nullable(),
     before: z.record(z.string(), z.unknown()).nullable(),
+    businessId: z.string().nullable(),
     businessName: z.string().nullable(),
     createdAt: z.iso.datetime(),
     id: z.string(),
@@ -7557,6 +7569,7 @@ export const zPrivacyRequestContactDto = z.object({
 export const zPrivacyRequestDetailDto = z.object({
     alertSentAt: z.iso.datetime().nullable(),
     auditRef: z.string().nullable(),
+    businessId: z.string().nullable(),
     businessName: z.string().nullable(),
     channel: z.string(),
     clock: zPrivacyRequestClockDto,
@@ -7583,6 +7596,7 @@ export const zPrivacyRequestResponseDto = z.object({
 
 export const zPrivacyRequestRowDto = z.object({
     alertSentAt: z.iso.datetime().nullable(),
+    businessId: z.string().nullable(),
     businessName: z.string().nullable(),
     channel: z.string(),
     clock: zPrivacyRequestClockDto,
@@ -9366,6 +9380,7 @@ export const zSeatWaitlistEntryDto = z.object({
 });
 
 export const zSecurityIncidentNoticeDto = z.object({
+    businessId: z.string(),
     businessName: z.string().nullable(),
     createdAt: z.iso.datetime(),
     error: z.string().nullable(),
@@ -10800,6 +10815,7 @@ export const zTableSessionResponseDto = z.object({
 
 export const zTableResponseDto = z.object({
     areaId: z.string().nullable(),
+    businessId: z.string(),
     callsMutedUntil: z.iso.datetime().nullable(),
     capacity: z.number(),
     createdAt: z.iso.datetime(),
@@ -19062,6 +19078,12 @@ export const zAuthControllerGetProfile0Response = zUserProfileResponseDto;
 export const zAuthControllerCancelDeletionResponse = zDeletionStatusResponseDto;
 
 export const zAuthControllerGetAssistantConsentsResponse = zAssistantConsentListResponseDto;
+
+export const zAuthControllerWithdrawAssistantConsentForBusinessPath = z.object({
+    businessId: z.string()
+});
+
+export const zAuthControllerWithdrawAssistantConsentForBusinessResponse = zAssistantConsentWithdrawResponseDto;
 
 export const zAuthControllerWithdrawAssistantConsentPath = z.object({
     restaurantId: z.string()

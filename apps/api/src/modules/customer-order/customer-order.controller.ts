@@ -57,7 +57,7 @@ import {
 @UseInterceptors(GuestContactInterceptor)
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
-// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+// FND-1/FND-2: rows keep the deprecated `restaurantId` beside `businessId` until FND-3.
 @UseInterceptors(LegacyBusinessIdInterceptor)
 export class CustomerOrderController {
   constructor(private readonly customerOrderService: CustomerOrderService) {}

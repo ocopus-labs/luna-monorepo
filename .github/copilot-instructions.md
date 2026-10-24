@@ -128,7 +128,7 @@ await this.mailService.sendVerificationEmail(email, verificationLink);
 - `Restaurant` — Main business entity (name, address, subscription, settings)
 - Related: `Order`, `Payment`, `MenuItem`, `Table`, `InventoryItem`, `Expense`, etc.
 
-**Multi-tenancy**: `businessId` foreign key (Prisma field; column `restaurant_id` until FND-1b)
+**Multi-tenancy**: `businessId` foreign key (Prisma field; column `restaurant_id` until FND-1b). On the wire the tenant key is `businessId`; `restaurantId` is a deprecated alias until FND-3, never add a new one
 
 **Migrations**:
 ```bash

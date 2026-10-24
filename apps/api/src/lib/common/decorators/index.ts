@@ -37,3 +37,7 @@ export {
   AllowClosingBusiness,
   ALLOW_CLOSING_BUSINESS_KEY,
 } from './allow-inactive-business.decorator';
+export {
+  NotBusinessScoped,
+  NOT_BUSINESS_SCOPED_KEY,
+} from './not-business-scoped.decorator';

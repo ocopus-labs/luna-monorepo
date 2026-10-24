@@ -8,6 +8,7 @@ import {
   type DailySummaryJobData,
   type PausedNoticeJobData,
 } from './daily-summary-sender.service';
+import { withJobBusinessId } from 'src/lib/queues/job-business-id';
 
 /**
  * The `whatsapp-send` queue (WA-06): one job per recipient per day
@@ -26,17 +27,25 @@ export class WhatsappSendProcessor extends WorkerHost {
   async process(job: Job): Promise<string> {
     try {
       if (job.name === 'daily-summary') {
-        const outcome = await this.sender.deliver(
-          job.data as DailySummaryJobData,
-          {
-            made: job.attemptsMade,
-            max: job.opts.attempts ?? 1,
-          },
-        );
+        // FND-2: a job queued before the deploy has `restaurantId` only.
+        const data = withJobBusinessId<DailySummaryJobData>(job.data);
+        if (!data) {
+          this.logger.warn(`whatsapp-send ${job.id} has no business; dropped`);
+          return 'ignored';
+        }
+        const outcome = await this.sender.deliver(data, {
+          made: job.attemptsMade,
+          max: job.opts.attempts ?? 1,
+        });
         return outcome.status;
       }
       if (job.name === 'paused-notice') {
-        await this.sender.sendPausedNotice(job.data as PausedNoticeJobData);
+        const data = withJobBusinessId<PausedNoticeJobData>(job.data);
+        if (!data) {
+          this.logger.warn(`whatsapp-send ${job.id} has no business; dropped`);
+          return 'ignored';
+        }
+        await this.sender.sendPausedNotice(data);
         return 'sent';
       }
       this.logger.warn(`Unknown whatsapp-send job ${job.name}`);

@@ -874,6 +874,27 @@ describe('review fixes (money path, PII, scoping)', () => {
     expect(await outbox.order(ID)).toBeNull();
   });
 
+  // FND-2: the tenant key is `businessId` on the wire; `restaurantId` is the
+  // deprecated alias (older servers, saved copies). Either is honoured.
+  it('reads the owner from businessId first, then restaurantId', async () => {
+    const { outbox } = await setup();
+    const businessId = BIZ;
+    expect(await outbox.applyServerOrder(serverOrder(ID, { businessId: 'b-other' }))).toBeNull();
+    expect(
+      await outbox.applyServerOrder(
+        serverOrder(ID, { businessId: 'b-other', restaurantId: businessId }),
+      ),
+    ).toBeNull();
+    expect(await outbox.order(ID)).toBeNull();
+    expect(
+      await outbox.applyServerOrder(serverOrder(ID, { businessId, restaurantId: businessId })),
+    ).not.toBeNull();
+    const ID2 = '0192f3a1-7c00-7abc-8def-0000000000bc';
+    expect(
+      await outbox.applyServerOrder(serverOrder(ID2, { restaurantId: businessId })),
+    ).not.toBeNull();
+  });
+
   it('a stuck command (maybe committed) cannot be discarded; a rejected one can', async () => {
     const { outbox, store, replayer, clock, timers } = await setup({
       failures: (c) => (c.kind === 'payment.record' ? 99 : 0),

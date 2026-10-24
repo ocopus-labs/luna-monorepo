@@ -138,7 +138,7 @@ export class OrderNotificationListener {
     const { orderId, status } = job.refs;
     if (!this.prisma || !orderId || !status) return { skip: 'bad-job' };
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId: job.restaurantId },
+      where: { id: orderId, businessId: job.businessId },
       select: {
         orderNumber: true,
         orderChannel: true,
@@ -153,7 +153,7 @@ export class OrderNotificationListener {
     if (!(await this.smsAllowed(info.endCustomerId))) return { skip: 'prefs' };
     const locale = guestLocale(
       info.locale,
-      await this.storefrontSettings(job.restaurantId),
+      await this.storefrontSettings(job.businessId),
     );
     const body = buildMessage(
       status,

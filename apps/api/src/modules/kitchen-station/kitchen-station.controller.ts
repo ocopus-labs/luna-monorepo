@@ -35,7 +35,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 @Sanitize()
 // PRO-tier (registry minimumTier): the plan grant is checked by FeatureAccessGuard.
 @RequireBusinessFeature('kds')
-// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+// FND-1/FND-2: rows keep the deprecated `restaurantId` beside `businessId` until FND-3.
 @UseInterceptors(LegacyBusinessIdInterceptor)
 export class KitchenStationController {
   constructor(private readonly kitchenStationService: KitchenStationService) {}

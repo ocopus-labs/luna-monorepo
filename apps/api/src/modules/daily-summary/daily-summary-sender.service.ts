@@ -31,6 +31,7 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MailService } from 'src/modules/mail/mail.service';
 import { decryptField } from 'src/lib/crypto';
+import { tenantJobKeys } from 'src/lib/queues/job-business-id';
 import { resolveBusinessMembership } from 'src/lib/common/utils/business-membership.util';
 import {
   formatDateOnlyInTz,
@@ -59,7 +60,9 @@ export const WHATSAPP_SEND_QUEUE = 'whatsapp-send';
 /** One recipient's summary for one day; the message is rendered once per business. */
 export interface DailySummaryJobData {
   deliveryId: string;
-  restaurantId: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; read `businessId`. TODO(FND-3): remove. */
+  restaurantId?: string;
   businessName: string;
   /** The plan included WhatsApp when it was queued. */
   whatsappAllowed: boolean;
@@ -74,7 +77,9 @@ export interface DailySummaryJobData {
 
 export interface PausedNoticeJobData {
   recipientId: string;
-  restaurantId: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; read `businessId`. TODO(FND-3): remove. */
+  restaurantId?: string;
   businessName: string;
 }
 
@@ -313,7 +318,7 @@ export class DailySummarySenderService {
         'daily-summary',
         {
           deliveryId: w.id,
-          restaurantId: b.id,
+          ...tenantJobKeys(b.id),
           businessName: b.name,
           whatsappAllowed,
           message: own,
@@ -399,8 +404,8 @@ export class DailySummarySenderService {
       // The recipient must be this business's too: the figures are its.
       where: {
         id: job.deliveryId,
-        businessId: job.restaurantId,
-        recipient: { businessId: job.restaurantId },
+        businessId: job.businessId,
+        recipient: { businessId: job.businessId },
       },
       include: { recipient: true },
     });
@@ -492,7 +497,7 @@ export class DailySummarySenderService {
     });
     if (!user?.email) {
       await this.mark(
-        job.restaurantId,
+        job.businessId,
         deliveryId,
         'failed',
         'email',
@@ -518,7 +523,7 @@ export class DailySummarySenderService {
         `Daily summary email failed for delivery ${deliveryId}: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`,
       );
       await this.mark(
-        job.restaurantId,
+        job.businessId,
         deliveryId,
         'failed',
         'email',
@@ -527,7 +532,7 @@ export class DailySummarySenderService {
       return { status: 'failed', reason: 'email' };
     }
     await this.mark(
-      job.restaurantId,
+      job.businessId,
       deliveryId,
       'sent',
       'email',
@@ -609,7 +614,7 @@ export class DailySummarySenderService {
         'paused-notice',
         {
           recipientId: r.id,
-          restaurantId: b.id,
+          ...tenantJobKeys(b.id),
           businessName: b.name,
         } satisfies PausedNoticeJobData,
         {
@@ -636,7 +641,7 @@ export class DailySummarySenderService {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: {
         id: job.recipientId,
-        businessId: job.restaurantId,
+        businessId: job.businessId,
         status: 'active',
         channel: 'whatsapp',
       },
@@ -733,7 +738,7 @@ export class DailySummarySenderService {
     });
     const outcome = await this.deliver({
       deliveryId: id,
-      restaurantId: b.id,
+      businessId: b.id,
       businessName: b.name,
       whatsappAllowed,
       message,

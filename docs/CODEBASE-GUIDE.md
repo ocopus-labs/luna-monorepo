@@ -82,6 +82,19 @@ Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAcce
 (+ `FeatureAccessGuard`). For business-scoped routes:
 - Every Prisma query **must** filter by `businessId` (tenant isolation; column `restaurant_id` until FND-1b). There is also a
   defense-in-depth Prisma extension, but the explicit filter is required.
+- **Wire name: `businessId`.** Responses, socket payloads, queue jobs and new routes name the
+  tenant `businessId` (a nested business object is `business`). `restaurantId` / `restaurant` is a
+  deprecated alias with the same value until **FND-3**: existing response DTOs declare it with
+  `@ApiProperty({ deprecated: true })` beside `businessId`, serializers fill both,
+  `LegacyBusinessIdInterceptor` adds it on controllers that return Prisma rows, DSR exports carry
+  both for one export-format version (`docs/compliance/data-export-format.md`), and queue writers
+  spread `tenantJobKeys(businessId)` while workers read `jobBusinessId(data)`. Clients read
+  `businessId` (`businessId ?? restaurantId` for data from older servers or saved device copies).
+  Never add a new `restaurantId` field. FND-3 (removing the aliases) waits until every device active
+  in the last 30 days reports an app version at or above the FND-2 release and 60 days have passed.
+- A user-scoped route that carries a business id only as a value (not a tenant scope) takes
+  `:businessId` with `@NotBusinessScoped()`, so `BusinessAccessGuard` doesn't resolve a membership;
+  its handler must scope every read and write to the session user.
 - Gate by role with `@BusinessRoles(...)` and by permission with `@RequirePermission(...)`.
 - `BusinessAccessGuard` resolves membership and attaches `req.businessUser` (role, permissions,
   and `business.enabledFeatures`).

@@ -21,6 +21,7 @@ import {
   ApiAcceptedResponse,
   ApiConflictResponse,
   ApiOkResponse,
+  ApiOperation,
 } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { AuthService } from './auth.service';
@@ -41,7 +42,7 @@ import {
   UserPreferencesResponseDto,
   UserProfileResponseDto,
 } from './dto/user-response.dto';
-import { UserSession } from 'src/lib/common';
+import { NotBusinessScoped, UserSession } from 'src/lib/common';
 
 @Controller('users')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -247,17 +248,17 @@ export class AuthController {
 
   /**
    * Withdraw the assistant consent for one business (asked again next time).
-   * The parameter is `restaurantId`, not `businessId`, on purpose: the
-   * membership guard must not engage, so someone who has left the business
-   * (or whose business is suspended) can still withdraw. The delete is
-   * scoped to the caller's own rows.
+   * `@NotBusinessScoped`: the membership guard must not engage, so someone
+   * who has left the business (or whose business is suspended) can still
+   * withdraw. The delete is scoped to the caller's own rows.
    */
-  @Delete('me/consents/assistant/:restaurantId')
+  @Delete('me/consents/assistant/:businessId')
+  @NotBusinessScoped()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: AssistantConsentWithdrawResponseDto })
-  async withdrawAssistantConsent(
+  async withdrawAssistantConsentForBusiness(
     @Session() session: UserSession,
-    @Param('restaurantId') businessId: string,
+    @Param('businessId') businessId: string,
     @Req() req: any,
   ): Promise<AssistantConsentWithdrawResponseDto> {
     return this.consentService.withdrawAssistantConsent(
@@ -265,6 +266,30 @@ export class AuthController {
       businessId,
       { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
     );
+  }
+
+  /**
+   * Deprecated alias of `DELETE me/consents/assistant/{businessId}` (FND-2),
+   * documented until FND-3. Express matches both templates the same way and
+   * the route above is registered first, so at run time every call (old
+   * clients included) lands there; this handler stays for the contract
+   * (and keeps its operation id, so generated names don't move).
+   */
+  @Delete('me/consents/assistant/:restaurantId')
+  @NotBusinessScoped()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    deprecated: true,
+    summary:
+      'Deprecated alias of DELETE /users/me/consents/assistant/{businessId} (until FND-3).',
+  })
+  @ApiOkResponse({ type: AssistantConsentWithdrawResponseDto })
+  async withdrawAssistantConsent(
+    @Session() session: UserSession,
+    @Param('restaurantId') businessId: string,
+    @Req() req: any,
+  ): Promise<AssistantConsentWithdrawResponseDto> {
+    return this.withdrawAssistantConsentForBusiness(session, businessId, req);
   }
 
   /**

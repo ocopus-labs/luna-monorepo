@@ -5,6 +5,8 @@
  * (whitelisted by the controller's ValidationPipe); every mutation carries a
  * reason.
  */
+
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsDate,
@@ -323,6 +325,9 @@ export class PlatformAuditRowDto {
   action: string;
   targetType: string;
   targetId: string | null;
+  businessId: string | null;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true, type: String, nullable: true })
   restaurantId: string | null;
   businessName: string | null;
   reason: string | null;

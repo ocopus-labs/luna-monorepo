@@ -1280,7 +1280,10 @@ export function parseAccountOrders(raw: unknown): {
   return {
     orders: arr(r.orders).map((x) => {
       const o = obj(x);
-      const rest = o.restaurant ? obj(o.restaurant) : null;
+      // FND-2: the wire name is `business`; `restaurant` is the deprecated
+      // alias older servers send (the parsed field keeps its old name).
+      const ref = o.business ?? o.restaurant;
+      const rest = ref ? obj(ref) : null;
       const pricing = parseStorePricing(o.pricing);
       return {
         id: str(o.id),
