@@ -1,3 +1,4 @@
+import { KITCHEN_BUSINESS_TYPES, isValidBusinessType } from './business-types';
 import { USER_ROLES, getRoleRank } from './roles';
 
 /**
@@ -76,6 +77,41 @@ export function orderUsesKitchen(orderType: string | null | undefined): boolean 
 
 export function orderFlowOf(orderType: string | null | undefined): OrderFlowProfile {
   return fulfilmentOf(orderType).flow;
+}
+
+// ── Instant sale (ORD-3) ──
+//
+// A `direct`-flow order created with `settle: { payments }` on `POST …/orders`
+// is created, paid, invoiced and closed in one transaction: an instant sale.
+// The server prices the bill and the payments must cover its total exactly
+// (cash change comes out of `cashReceived`, never the amount). `service`
+// orders are appointment checkouts only, so in practice this is `counter`.
+
+/** Tenders (payments) one instant sale may carry. */
+export const INSTANT_SALE_MAX_TENDERS = 8;
+
+/** Whether an order of this type may be settled as it is created (the `direct` flow). */
+export function settlesAtCreate(orderType: string | null | undefined): boolean {
+  return orderFlowOf(orderType) === 'direct';
+}
+
+/**
+ * How a business may use the `counter` type (ORD-3 gating):
+ * - `instant`: only as an instant sale (created with its payment). Food
+ *   businesses (`KITCHEN_BUSINESS_TYPES`: restaurant, cafe, bar, food truck)
+ *   keep counter sales for the packaged drink or the takeaway counter, but a
+ *   counter order skips the kitchen (no KOT, no void-after-KOT approval), so
+ *   it may never sit open there: it is paid and invoiced the moment it exists.
+ * - `open`: also open and paid later, as any order (retail, salon, gym,
+ *   clinic, other): nothing there goes to a kitchen anyway.
+ * An unknown or missing type is treated as a food business (the safe reading).
+ */
+export type CounterSaleRule = 'instant' | 'open';
+
+export function counterSaleRule(businessType: string | null | undefined): CounterSaleRule {
+  const t = (businessType ?? '').toLowerCase();
+  if (!isValidBusinessType(t)) return 'instant';
+  return KITCHEN_BUSINESS_TYPES.has(t) ? 'instant' : 'open';
 }
 
 /**

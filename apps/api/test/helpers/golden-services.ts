@@ -123,6 +123,9 @@ export function goldenServices(prisma: PrismaService): GoldenServices {
     menu,
     emitter as never,
     {} as never,
+    undefined,
+    // ORD-3: the instant sale port, as PaymentModule provides it.
+    payments,
   );
   const qr = new CustomerOrderService(
     prisma,

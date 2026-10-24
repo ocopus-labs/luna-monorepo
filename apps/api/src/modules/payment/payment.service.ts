@@ -84,6 +84,11 @@ import {
   offlineCapUsed,
   type OfflineContext,
 } from 'src/lib/sync/offline-context';
+import type {
+  InstantSalePayments,
+  InstantSaleSettle,
+  InstantSaleTenders,
+} from 'src/lib/orders/instant-sale';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -250,8 +255,20 @@ export interface DeliveryCollectionInput {
   idempotencyKey: string;
 }
 
+/** What one payment's transaction body recorded (`applyPaymentTx`). */
+export interface PaymentTxOutcome {
+  payment: Payment;
+  orderNumber: string;
+  newBalance: number;
+  newPaymentStatus: 'paid' | 'partial';
+  drawerRecorded?: boolean;
+  lateCashSessionId?: string;
+  /** Assigned when this payment settled the order (tax invoicing on). */
+  invoiceNumber?: string;
+}
+
 @Injectable()
-export class PaymentService {
+export class PaymentService implements InstantSalePayments {
   private readonly logger = new Logger(PaymentService.name);
 
   constructor(
@@ -703,401 +720,25 @@ export class PaymentService {
 
     const paymentNumber = generatePaymentNumber();
 
-    let outcome: {
-      payment: Payment;
-      orderNumber: string;
-      newBalance: number;
-      newPaymentStatus: 'paid' | 'partial';
-      drawerRecorded?: boolean;
-      lateCashSessionId?: string;
-    };
+    let outcome: PaymentTxOutcome;
     try {
-      outcome = await this.prisma.$transaction(async (tx) => {
-        let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-        // QA-5: the same key committed while we waited for the lock (a
-        // rider's queue resending after a timeout): replay it.
-        if (dto.idempotencyKey) {
-          const committed = await tx.payment.findFirst({
-            where: {
-              businessId,
-              idempotencyKey: dto.idempotencyKey,
-            },
-          });
-          if (committed) throw new IdempotentReplay(committed);
-        }
-        // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
-        // payment (same transaction, order already locked); re-read after.
-        if (offline?.beforePayment) {
-          await offline.beforePayment(tx);
-          order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-        }
-        let balanceDue: number;
-        let applied = dto.amount;
-        let touchOrder = true;
-        if (offlineMoney) {
-          const p = PaymentService.offlineCashPayability(order, dto.amount);
-          balanceDue = p.balanceDue;
-          applied = p.applied;
-          touchOrder = p.touchOrder;
-          if (p.excess > 0.005) {
-            // More cash than the server's bill (re-priced, paid twice by two
-            // tills, voided meanwhile): the excess is owed back, flagged.
-            offline!.flags.add('overpaid_offline');
-            offline!.notes.overpaid = {
-              amount: dto.amount,
-              applied,
-              excess: p.excess,
-            };
-          }
-        } else {
-          balanceDue = PaymentService.assertPayable(order, dto.amount);
-        }
-        // QA P2-1: one guest's share of a split bill. Worked out here, on
-        // the locked order and the money already on it; the amount must be
-        // exactly that share (never the client's figure).
-        let split: SplitShare | null = null;
-        if (dto.split) {
-          if (offline) throw PaymentService.splitRefused('SPLIT_NOT_AVAILABLE');
-          const outcome = computeSplitShare(
-            PaymentService.splitOrderInput(order),
-            await PaymentService.splitPriorPayments(
-              tx,
-              businessId,
-              dto.orderId,
-            ),
-            PaymentService.splitRequestOf(dto.split),
-          );
-          if ('code' in outcome)
-            throw PaymentService.splitRefused(outcome.code);
-          if (Math.abs(outcome.share.total - dto.amount) > 0.005) {
-            throw new ConflictException({
-              code: 'SPLIT_BALANCE_MISMATCH',
-              message: `This split's share is ${outcome.share.total}, not ${dto.amount}.`,
-              details: { expected: outcome.share.total },
-            });
-          }
-          split = outcome.share;
-        }
-        // A gateway charge that may have taken money guards the order
-        // (BE-POS-06): don't let a second payment land on top of it.
-        await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
-        const newBalance = roundMoney(balanceDue - applied);
-        const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
-        const taxDetails = PaymentService.taxDetailsFor(order.pricing);
-
-        // OFF-06 (§8.1, §8.2): a card on a standalone terminal is checked
-        // against the terminal's settlement (`manual`); UPI on a static QR
-        // counts toward the order until a manager confirms it (`unverified`).
-        // QA-5: UPI a rider took at the door (to the restaurant's QR) is
-        // checked by a manager the same way.
-        const verification = offlineMoney
-          ? dto.method === 'card'
-            ? 'manual'
-            : dto.method === 'upi'
-              ? 'unverified'
-              : null
-          : rider && dto.method === 'upi'
-            ? 'unverified'
-            : null;
-        if (verification === 'unverified' && offline) {
-          offline.flags.add('upi_unverified');
-        }
-        const tender = offlineMoney ? offline!.tender : undefined;
-        const payment = await tx.payment.create({
-          data: {
-            ...(verification && { verification }),
-            ...(offline && {
-              ...(offline.fields.paymentId && { id: offline.fields.paymentId }),
-              // OFF-05a: the capture time dates the supply (tax period) only
-              // when the money was taken offline and the device clock is
-              // trusted (inside the grant window: no `clock_suspect`). A
-              // command captured online, or with a suspect clock, keeps its
-              // capture time in `sync_commands` and the audit row only.
-              ...(!offline.online &&
-                !offline.flags.has('clock_suspect') && {
-                  clientCapturedAt: offline.capturedAt,
-                }),
-            }),
-            idempotencyHash: fingerprint,
-            paymentNumber,
-            businessId,
-            orderId: dto.orderId,
-            orderNumber: order.orderNumber,
-            // Always inherit the order's currency. Re-reading the outlet here
-            // would mislabel payments against orders placed before a currency
-            // change.
-            currency: order.currency,
-            amount: dto.amount,
-            // QA P0-5: its own column, outside the bill, sales and GST.
-            tipAmount: tip,
-            method: dto.method,
-            status: 'completed',
-            customerInfo: sealContact(dto.customerInfo, {
-              untrusted: true,
-            }) as object,
-            // A JSON string (the envelope) in the Json column (PR-2).
-            billingAddress:
-              sealJson(dto.billingAddress, { untrusted: true }) ?? undefined,
-            taxDetails: taxDetails as object,
-            idempotencyKey: dto.idempotencyKey,
-            // QA-5: a rider's collection has no staff user.
-            processedBy: staffId || null,
-            processedAt: new Date(),
-            receipt: {
-              ...(rider && {
-                collectedBy: 'rider',
-                deliveryId: rider.deliveryId,
-              }),
-              receiptNumber: generateReceiptNumber(),
-              generatedAt: new Date().toISOString(),
-              paymentMethod: dto.method,
-              amountPaid: dto.amount,
-              change: change > 0 ? change : undefined,
-              ...(tip > 0 && { tipAmount: tip }),
-              transactionReference:
-                dto.transactionReference ?? tender?.approvalCode,
-              // OFF-06: only the last 4 and the approval code, never more.
-              ...(tender?.cardLast4 && { cardLast4: tender.cardLast4 }),
-              ...(tender?.approvalCode && {
-                approvalCode: tender.approvalCode,
-              }),
-              ...(tender?.upiReference && {
-                upiReference: tender.upiReference,
-              }),
-              ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
-              // QA P2-1: the share this payment covers (its own receipt).
-              ...(split && { split: split as unknown as object }),
-            },
-          },
-        });
-
-        // Invoice number when the order becomes fully paid (tax enabled),
-        // inside this transaction.
-        const invoiceNumber =
-          touchOrder && newPaymentStatus === 'paid'
-            ? await this.assignInvoiceNumber(tx, businessId, order)
-            : undefined;
-
-        // Build updated audit trail before the single order update
-        const existingAuditTrail =
-          (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
-        existingAuditTrail.push({
-          action: 'order.payment_received',
-          performedBy: staffId || 'rider',
-          performedAt: new Date().toISOString(),
-          details: {
-            paymentNumber,
-            amount: dto.amount,
-            method: dto.method,
-            newPaymentStatus,
-            remainingBalance: newBalance,
-            ...(invoiceNumber && { invoiceNumber }),
-            ...(split && {
-              split: { mode: split.mode, part: split.part, parts: split.parts },
-            }),
-          },
-        });
-
-        // Single atomic order update (balance + status + audit trail). An
-        // offline cash payment on an order already settled or cancelled
-        // leaves its state alone (the excess is flagged for a refund).
-        // OFF-05a: an order invoiced now whose money a device took offline
-        // earlier keeps that capture as its time of supply (tax period).
-        const invoiced = touchOrder
-          ? invoicedAtStamp(newPaymentStatus, order)
-          : {};
-        const supplied = await supplyTimeStamp(
-          tx,
-          { id: dto.orderId, businessId },
-          invoiced,
-        );
-        await tx.order.updateMany({
-          where: { id: dto.orderId, businessId },
-          data: touchOrder
-            ? {
-                balanceDue: newBalance,
-                paymentStatus: newPaymentStatus,
-                auditTrail: existingAuditTrail as unknown as object[],
-                ...(invoiceNumber && { invoiceNumber }),
-                ...invoiced,
-                ...supplied,
-              }
-            : { auditTrail: existingAuditTrail as unknown as object[] },
-        });
-        // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
-        // transaction, one statement (perf PR 2): a staff payment that fails
-        // here is refused and retried; nothing was captured by a gateway.
-        await markOrderSalesDays(tx, businessId, [dto.orderId], new Date(), {
-          savepoint: false,
-        });
-
-        // A paid order can't also have an open "I paid" self-report, or an
-        // unarmed gateway attempt left from a charge that never ran.
-        if (touchOrder && newPaymentStatus === 'paid') {
-          await supersedePendingSelfReport(tx, businessId, dto.orderId);
-          await clearGatewayAttempts(tx, businessId, dto.orderId);
-          // QA P2-8: the settling payment earns the loyalty points.
-          await this.earnOnSettlementTx(tx, businessId, order);
-        }
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId || null,
-            action: 'payment.create',
-            resource: 'payment',
-            resourceId: payment.id,
-            details: {
-              paymentNumber,
-              orderNumber: order.orderNumber,
-              amount: dto.amount,
-              method: dto.method,
-              change,
-              ...(rider && {
-                via: 'rider_link',
-                deliveryId: rider.deliveryId,
-                driverId: rider.driverId,
-                ...(verification && { verification }),
-              }),
-              ...(tip > 0 && { tipAmount: tip }),
-              ...(invoiceNumber && { invoiceNumber }),
-            },
-            ipAddress: context?.ipAddress,
-            userAgent: context?.userAgent,
-          },
-        });
-
-        // Cash goes into the open drawer in the same transaction (ORD-21).
-        // BE-FIN-24: say when there was no drawer to put it in.
-        let drawerRecorded: boolean | undefined;
-        let lateCashSessionId: string | undefined;
-        if (offlineCash && !offline!.flags.has('clock_suspect')) {
-          // OFF-06 (brief §8.3, BE-OFF-10): cash taken offline goes to the
-          // session that was open when it was taken; a session closed since
-          // gets it as late cash (its expected amount and variance
-          // recomputed); none open then = in no drawer. Both are flagged.
-          // A suspect device clock can't choose a session (it could rewrite
-          // an old count): that cash goes to the session open now, flagged.
-          const landed = await this.cashDrawerService.recordOfflineCash(
-            businessId,
-            {
-              id: payment.id,
-              type: 'payment',
-              // QA P0-5: a cash tip is in the drawer too (reported apart).
-              amount: roundMoney(dto.amount + tip),
-              ...(tip > 0 && { tip }),
-              orderId: dto.orderId,
-              orderNumber: order.orderNumber,
-              paymentId: payment.id,
-              description: `Cash payment for order ${order.orderNumber}`,
-              performedBy: staffId,
-              performedAt: offline!.capturedAt.toISOString(),
-            },
-            offline!.capturedAt,
-            tx,
-          );
-          drawerRecorded = landed.outcome !== 'none';
-          if (landed.outcome !== 'open') {
-            offline!.flags.add('late_cash');
-            offline!.notes.lateCash = {
-              outcome: landed.outcome,
-              ...(landed.sessionId && { sessionId: landed.sessionId }),
-            };
-          }
-        } else if (dto.method === 'cash') {
-          if (offlineCash) offline!.flags.add('late_cash');
-          const entry: CashTransaction = {
-            id: payment.id,
-            type: 'payment',
-            // QA P0-5: a cash tip is in the drawer too (reported apart).
-            amount: roundMoney(dto.amount + tip),
-            ...(tip > 0 && { tip }),
-            orderId: dto.orderId,
-            orderNumber: order.orderNumber,
-            paymentId: payment.id,
-            description: rider
-              ? `Cash collected by the rider for order ${order.orderNumber}`
-              : `Cash payment for order ${order.orderNumber}`,
-            performedBy: staffId || 'rider',
-            performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
-          };
-          if (offline) {
-            // A synced command is money already taken: never refused.
-            drawerRecorded = await this.cashDrawerService.recordTransaction(
-              businessId,
-              entry,
-              tx,
-            );
-          } else {
-            const landed = await this.cashIntoDrawer(
-              tx,
-              businessId,
-              entry,
-              dto.lateCash,
-              context,
-            );
-            drawerRecorded = landed.recorded;
-            lateCashSessionId = landed.lateSessionId;
-          }
-        }
-
-        // OFF-03a/OFF-06 (§8.1): money taken offline (cash + card + UPI)
-        // counts against the device's cap for this offline period (the grant
-        // in force), and a UPI payment against the per-payment cap. Above a
-        // cap the money is still recorded (the guest paid): a MANAGER on the
-        // device (their grant entry may approve) or a valid offline approval
-        // covers it; otherwise the manager sees a flag.
-        if (offlineMoney) {
-          const o = offline!;
-          const limits = o.grant?.claims.limits;
-          const used = await offlineCapUsed(tx, businessId, o, 'cash');
-          const caps = offlineTenderCapCheck({
-            method: dto.method,
-            amount: dto.amount,
-            usedThisPeriod: used,
-            limits: {
-              cashPerPeriod: limits?.cashPerPeriod ?? 0,
-              upiPerTxn: limits?.upiPerTxn ?? 0,
-            },
-          });
-          const authorisedBy = o.approver
-            ? o.approver.userId
-            : o.grantStaff?.caps.approveOffline
-              ? o.actor.userId
-              : null;
-          if (caps.overPeriod) {
-            o.notes.cashOverCap = {
-              cap: limits?.cashPerPeriod ?? 0,
-              usedThisPeriod: used,
-              ...(authorisedBy && { approvedBy: authorisedBy }),
-            };
-            if (!authorisedBy) o.flags.add('cash_over_offline_cap');
-          }
-          if (caps.overUpiTxn) {
-            o.notes.upiOverCap = {
-              cap: limits?.upiPerTxn ?? 0,
-              ...(authorisedBy && { approvedBy: authorisedBy }),
-            };
-            if (!authorisedBy) o.flags.add('upi_over_offline_cap');
-          }
-          o.cap = { bucket: 'cash', amount: dto.amount };
-        }
-        if (offline) {
-          await offline.commit(tx, {
-            orderId: dto.orderId,
-            paymentId: payment.id,
-          });
-        }
-
-        return {
-          payment,
-          orderNumber: order.orderNumber,
-          newBalance,
-          newPaymentStatus,
-          drawerRecorded,
-          lateCashSessionId,
-        };
-      });
+      outcome = await this.prisma.$transaction((tx) =>
+        this.applyPaymentTx(tx, {
+          businessId,
+          staffId,
+          dto,
+          context,
+          offline,
+          fingerprint,
+          paymentNumber,
+          change,
+          tip,
+          offlineMoney,
+          offlineCash,
+          paymentId: offline?.fields.paymentId,
+          tender: offline?.tender,
+        }),
+      );
     } catch (error) {
       if (error instanceof IdempotentReplay) {
         return this.replayPayment(businessId, error.payment, fingerprint);
@@ -1488,6 +1129,611 @@ export class PaymentService {
    * fingerprint existed are accepted). Nothing is written: no second drawer
    * entry, no second invoice number.
    */
+  // ── Instant sale (ORD-3) ─────────────────────────────────────────────
+
+  /**
+   * ORD-3: the instant sale's checks before its transaction opens: each
+   * tender is a method staff may record (never a gateway or the app), cash
+   * handed over covers its amount and tip, the offline-only card and UPI
+   * details ride only an offline sync command, a client-minted payment id is
+   * not taken, and (online) cash has a drawer to go into. The transaction
+   * re-checks the balance under the order's lock.
+   */
+  async prepareInstantSale(
+    businessId: string,
+    settle: InstantSaleSettle,
+    context?: PaymentRequestContext,
+    offline?: OfflineContext,
+  ): Promise<void> {
+    const offlineCapture = !!offline && !offline.online;
+    for (const t of settle.payments) {
+      PaymentService.assertManualMethod(t.method);
+      if (
+        t.method === 'cash' &&
+        t.cashReceived !== undefined &&
+        t.cashReceived !== null &&
+        roundMoney(t.cashReceived - t.amount - tipFromRequest(t.tipAmount)) < 0
+      ) {
+        throw new BadRequestException(
+          'Cash received is less than payment amount',
+        );
+      }
+      if (
+        !offlineCapture &&
+        (t.cardLast4 !== undefined ||
+          t.approvalCode !== undefined ||
+          t.upiReference !== undefined)
+      ) {
+        throw new BadRequestException(
+          'Card terminal and UPI details are recorded only with an offline sale.',
+        );
+      }
+    }
+    const ids = offline?.fields.paymentIds ?? [];
+    if (ids.length > 0) {
+      const taken = await this.prisma.payment.findFirst({
+        where: { id: { in: ids } },
+        select: { id: true },
+      });
+      if (taken) throw PaymentService.offlineIdConflict();
+    }
+    // QA P0-3, as `createPayment`: cash taken online needs an open drawer
+    // (a synced command is money already taken: never refused here).
+    if (!offline && settle.payments.some((t) => t.method === 'cash')) {
+      await this.assertDrawerReadyForCash(businessId, settle.lateCash, context);
+    }
+  }
+
+  /**
+   * ORD-3: record an instant sale's tenders **inside the order's create
+   * transaction**, each through the same body as `createPayment`
+   * ({@link applyPaymentTx}): re-validated against the locked order's
+   * balance, cash into the open drawer (offline: the session open at
+   * capture, late cash otherwise), the invoice number with the tender that
+   * settles the bill (`invoicedAt` and `suppliedAt` stamped by
+   * `invoicedAtStamp`/`supplyTimeStamp`), the rollup, the loyalty earn and
+   * the audit rows. A failure rolls the whole sale back, order included.
+   * Payment rows are keyed `sale:<orderId>:<n>`: the order's own idempotency
+   * key guards a retry, so a replay never reaches here.
+   */
+  async recordInstantSaleTx(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      staffId: string;
+      orderId: string;
+      settle: InstantSaleSettle;
+      context?: PaymentRequestContext;
+      offline?: OfflineContext;
+    },
+  ): Promise<InstantSaleTenders> {
+    const { businessId, staffId, orderId, settle, context, offline } = p;
+    const outcomes: PaymentTxOutcome[] = [];
+    let change = 0;
+    let drawerRecorded: boolean | undefined;
+    let lateCashSessionId: string | undefined;
+    for (const [i, t] of settle.payments.entries()) {
+      const dto: CreatePaymentDto = {
+        orderId,
+        amount: t.amount,
+        method: t.method,
+        idempotencyKey: `sale:${orderId}:${i}`,
+        ...(t.cashReceived !== undefined && { cashReceived: t.cashReceived }),
+        ...(t.tipAmount !== undefined && { tipAmount: t.tipAmount }),
+        ...(t.transactionReference && {
+          transactionReference: t.transactionReference,
+        }),
+        ...(settle.lateCash !== undefined && { lateCash: settle.lateCash }),
+      };
+      const tip = tipFromRequest(t.tipAmount);
+      const tenderChange =
+        t.method === 'cash' && t.cashReceived
+          ? roundMoney(t.cashReceived - t.amount - tip)
+          : 0;
+      if (tenderChange < 0) {
+        throw new BadRequestException(
+          'Cash received is less than payment amount',
+        );
+      }
+      const offlineMoney =
+        !!offline &&
+        !offline.online &&
+        (OFFLINE_SYNC_TENDERS as readonly string[]).includes(t.method);
+      const outcome = await this.applyPaymentTx(tx, {
+        businessId,
+        staffId,
+        dto,
+        context,
+        offline,
+        fingerprint: paymentFingerprint(dto),
+        paymentNumber: generatePaymentNumber(),
+        change: tenderChange,
+        tip,
+        offlineMoney,
+        offlineCash: offlineMoney && t.method === 'cash',
+        paymentId: offline?.fields.paymentIds?.[i],
+        tender: {
+          ...(t.cardLast4 && { cardLast4: t.cardLast4 }),
+          ...(t.approvalCode && { approvalCode: t.approvalCode }),
+          ...(t.upiReference && { upiReference: t.upiReference }),
+        },
+        embedded: true,
+      });
+      outcomes.push(outcome);
+      change = roundMoney(change + tenderChange);
+      if (outcome.drawerRecorded !== undefined) {
+        drawerRecorded = (drawerRecorded ?? true) && outcome.drawerRecorded;
+      }
+      lateCashSessionId ??= outcome.lateCashSessionId;
+    }
+    return {
+      outcomes,
+      change,
+      ...(drawerRecorded !== undefined && { drawerRecorded }),
+      ...(lateCashSessionId && { lateCashSessionId }),
+    };
+  }
+
+  /**
+   * ORD-3: after the instant sale committed: open screens hear the money
+   * change, and the cashier gets the warning when cash reached no drawer.
+   * Never throws.
+   */
+  async afterInstantSale(
+    businessId: string,
+    orderId: string,
+    drawerRecorded: boolean | undefined,
+  ): Promise<DrawerWarning | undefined> {
+    this.notifyOrderChanged(businessId, { orderId }, 'payment');
+    return this.drawerWarningFor(businessId, drawerRecorded, 'payment');
+  }
+
+  /**
+   * The payment transaction's body (`createPayment`): lock and re-read the
+   * order, write the payment, invoice the order when it settles (number,
+   * `invoicedAt`, `suppliedAt`), the rollup, the loyalty earn, the audit row,
+   * cash into the drawer (offline: the session open at capture) and the
+   * offline caps. ORD-3 runs it once per tender of an instant sale inside the
+   * order's own create transaction (`embedded`): the order is new there, so
+   * the idempotency, gateway-attempt and self-report reads are skipped, and
+   * the offline command is committed once by the create, not per tender.
+   */
+  private async applyPaymentTx(
+    tx: Prisma.TransactionClient,
+    a: {
+      businessId: string;
+      staffId: string;
+      dto: CreatePaymentDto;
+      context?: PaymentRequestContext;
+      offline?: OfflineContext;
+      fingerprint: string;
+      paymentNumber: string;
+      change: number;
+      tip: number;
+      offlineMoney: boolean;
+      offlineCash: boolean;
+      /** The client-minted payment id (sync path). */
+      paymentId?: string;
+      /** OFF-06: the offline card/UPI details, already checked. */
+      tender?: OfflineContext['tender'];
+      /** ORD-3: a tender of an instant sale, in the order's create transaction. */
+      embedded?: boolean;
+    },
+  ): Promise<PaymentTxOutcome> {
+    const {
+      businessId,
+      staffId,
+      dto,
+      context,
+      offline,
+      fingerprint,
+      paymentNumber,
+      change,
+      tip,
+      offlineMoney,
+      offlineCash,
+    } = a;
+    const embedded = a.embedded === true;
+    const rider = context?.riderCollection;
+    let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+    // QA-5: the same key committed while we waited for the lock (a
+    // rider's queue resending after a timeout): replay it.
+    if (dto.idempotencyKey && !embedded) {
+      const committed = await tx.payment.findFirst({
+        where: {
+          businessId,
+          idempotencyKey: dto.idempotencyKey,
+        },
+      });
+      if (committed) throw new IdempotentReplay(committed);
+    }
+    // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
+    // payment (same transaction, order already locked); re-read after.
+    if (offline?.beforePayment) {
+      await offline.beforePayment(tx);
+      order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+    }
+    let balanceDue: number;
+    let applied = dto.amount;
+    let touchOrder = true;
+    if (offlineMoney) {
+      const p = PaymentService.offlineCashPayability(order, dto.amount);
+      balanceDue = p.balanceDue;
+      applied = p.applied;
+      touchOrder = p.touchOrder;
+      if (p.excess > 0.005) {
+        // More cash than the server's bill (re-priced, paid twice by two
+        // tills, voided meanwhile): the excess is owed back, flagged.
+        offline!.flags.add('overpaid_offline');
+        offline!.notes.overpaid = {
+          amount: dto.amount,
+          applied,
+          excess: p.excess,
+        };
+      }
+    } else {
+      balanceDue = PaymentService.assertPayable(order, dto.amount);
+    }
+    // QA P2-1: one guest's share of a split bill. Worked out here, on
+    // the locked order and the money already on it; the amount must be
+    // exactly that share (never the client's figure).
+    let split: SplitShare | null = null;
+    if (dto.split) {
+      if (offline) throw PaymentService.splitRefused('SPLIT_NOT_AVAILABLE');
+      const outcome = computeSplitShare(
+        PaymentService.splitOrderInput(order),
+        await PaymentService.splitPriorPayments(tx, businessId, dto.orderId),
+        PaymentService.splitRequestOf(dto.split),
+      );
+      if ('code' in outcome) throw PaymentService.splitRefused(outcome.code);
+      if (Math.abs(outcome.share.total - dto.amount) > 0.005) {
+        throw new ConflictException({
+          code: 'SPLIT_BALANCE_MISMATCH',
+          message: `This split's share is ${outcome.share.total}, not ${dto.amount}.`,
+          details: { expected: outcome.share.total },
+        });
+      }
+      split = outcome.share;
+    }
+    // A gateway charge that may have taken money guards the order
+    // (BE-POS-06): don't let a second payment land on top of it.
+    // ORD-3: an instant sale's order was created in this transaction: no
+    // gateway attempt or self-report can be on it yet.
+    if (!embedded) {
+      await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
+    }
+    const newBalance = roundMoney(balanceDue - applied);
+    const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
+    const taxDetails = PaymentService.taxDetailsFor(order.pricing);
+
+    // OFF-06 (§8.1, §8.2): a card on a standalone terminal is checked
+    // against the terminal's settlement (`manual`); UPI on a static QR
+    // counts toward the order until a manager confirms it (`unverified`).
+    // QA-5: UPI a rider took at the door (to the restaurant's QR) is
+    // checked by a manager the same way.
+    const verification = offlineMoney
+      ? dto.method === 'card'
+        ? 'manual'
+        : dto.method === 'upi'
+          ? 'unverified'
+          : null
+      : rider && dto.method === 'upi'
+        ? 'unverified'
+        : null;
+    if (verification === 'unverified' && offline) {
+      offline.flags.add('upi_unverified');
+    }
+    const tender = offlineMoney ? a.tender : undefined;
+    const payment = await tx.payment.create({
+      data: {
+        ...(verification && { verification }),
+        ...(offline && {
+          ...(a.paymentId && { id: a.paymentId }),
+          // OFF-05a: the capture time dates the supply (tax period) only
+          // when the money was taken offline and the device clock is
+          // trusted (inside the grant window: no `clock_suspect`). A
+          // command captured online, or with a suspect clock, keeps its
+          // capture time in `sync_commands` and the audit row only.
+          ...(!offline.online &&
+            !offline.flags.has('clock_suspect') && {
+              clientCapturedAt: offline.capturedAt,
+            }),
+        }),
+        idempotencyHash: fingerprint,
+        paymentNumber,
+        businessId,
+        orderId: dto.orderId,
+        orderNumber: order.orderNumber,
+        // Always inherit the order's currency. Re-reading the outlet here
+        // would mislabel payments against orders placed before a currency
+        // change.
+        currency: order.currency,
+        amount: dto.amount,
+        // QA P0-5: its own column, outside the bill, sales and GST.
+        tipAmount: tip,
+        method: dto.method,
+        status: 'completed',
+        customerInfo: sealContact(dto.customerInfo, {
+          untrusted: true,
+        }) as object,
+        // A JSON string (the envelope) in the Json column (PR-2).
+        billingAddress:
+          sealJson(dto.billingAddress, { untrusted: true }) ?? undefined,
+        taxDetails: taxDetails as object,
+        idempotencyKey: dto.idempotencyKey,
+        // QA-5: a rider's collection has no staff user.
+        processedBy: staffId || null,
+        processedAt: new Date(),
+        receipt: {
+          ...(rider && {
+            collectedBy: 'rider',
+            deliveryId: rider.deliveryId,
+          }),
+          receiptNumber: generateReceiptNumber(),
+          generatedAt: new Date().toISOString(),
+          paymentMethod: dto.method,
+          amountPaid: dto.amount,
+          change: change > 0 ? change : undefined,
+          ...(tip > 0 && { tipAmount: tip }),
+          transactionReference:
+            dto.transactionReference ?? tender?.approvalCode,
+          // OFF-06: only the last 4 and the approval code, never more.
+          ...(tender?.cardLast4 && { cardLast4: tender.cardLast4 }),
+          ...(tender?.approvalCode && {
+            approvalCode: tender.approvalCode,
+          }),
+          ...(tender?.upiReference && {
+            upiReference: tender.upiReference,
+          }),
+          ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
+          // QA P2-1: the share this payment covers (its own receipt).
+          ...(split && { split: split as unknown as object }),
+        },
+      },
+    });
+
+    // Invoice number when the order becomes fully paid (tax enabled),
+    // inside this transaction.
+    const invoiceNumber =
+      touchOrder && newPaymentStatus === 'paid'
+        ? await this.assignInvoiceNumber(tx, businessId, order)
+        : undefined;
+
+    // Build updated audit trail before the single order update
+    const existingAuditTrail =
+      (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
+    existingAuditTrail.push({
+      action: 'order.payment_received',
+      performedBy: staffId || 'rider',
+      performedAt: new Date().toISOString(),
+      details: {
+        paymentNumber,
+        amount: dto.amount,
+        method: dto.method,
+        newPaymentStatus,
+        remainingBalance: newBalance,
+        ...(invoiceNumber && { invoiceNumber }),
+        ...(split && {
+          split: { mode: split.mode, part: split.part, parts: split.parts },
+        }),
+      },
+    });
+
+    // Single atomic order update (balance + status + audit trail). An
+    // offline cash payment on an order already settled or cancelled
+    // leaves its state alone (the excess is flagged for a refund).
+    // OFF-05a: an order invoiced now whose money a device took offline
+    // earlier keeps that capture as its time of supply (tax period).
+    const invoiced = touchOrder ? invoicedAtStamp(newPaymentStatus, order) : {};
+    const supplied = await supplyTimeStamp(
+      tx,
+      { id: dto.orderId, businessId },
+      invoiced,
+    );
+    await tx.order.updateMany({
+      where: { id: dto.orderId, businessId },
+      data: touchOrder
+        ? {
+            balanceDue: newBalance,
+            paymentStatus: newPaymentStatus,
+            auditTrail: existingAuditTrail as unknown as object[],
+            ...(invoiceNumber && { invoiceNumber }),
+            ...invoiced,
+            ...supplied,
+          }
+        : { auditTrail: existingAuditTrail as unknown as object[] },
+    });
+    // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
+    // transaction, one statement (perf PR 2): a staff payment that fails
+    // here is refused and retried; nothing was captured by a gateway.
+    await markOrderSalesDays(tx, businessId, [dto.orderId], new Date(), {
+      savepoint: false,
+    });
+
+    // A paid order can't also have an open "I paid" self-report, or an
+    // unarmed gateway attempt left from a charge that never ran.
+    if (touchOrder && newPaymentStatus === 'paid') {
+      if (!embedded) {
+        await supersedePendingSelfReport(tx, businessId, dto.orderId);
+        await clearGatewayAttempts(tx, businessId, dto.orderId);
+      }
+      // QA P2-8: the settling payment earns the loyalty points.
+      await this.earnOnSettlementTx(tx, businessId, order);
+    }
+
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: staffId || null,
+        action: 'payment.create',
+        resource: 'payment',
+        resourceId: payment.id,
+        details: {
+          paymentNumber,
+          orderNumber: order.orderNumber,
+          amount: dto.amount,
+          method: dto.method,
+          change,
+          ...(rider && {
+            via: 'rider_link',
+            deliveryId: rider.deliveryId,
+            driverId: rider.driverId,
+            ...(verification && { verification }),
+          }),
+          ...(tip > 0 && { tipAmount: tip }),
+          ...(invoiceNumber && { invoiceNumber }),
+        },
+        ipAddress: context?.ipAddress,
+        userAgent: context?.userAgent,
+      },
+    });
+
+    // Cash goes into the open drawer in the same transaction (ORD-21).
+    // BE-FIN-24: say when there was no drawer to put it in.
+    let drawerRecorded: boolean | undefined;
+    let lateCashSessionId: string | undefined;
+    if (offlineCash && !offline!.flags.has('clock_suspect')) {
+      // OFF-06 (brief §8.3, BE-OFF-10): cash taken offline goes to the
+      // session that was open when it was taken; a session closed since
+      // gets it as late cash (its expected amount and variance
+      // recomputed); none open then = in no drawer. Both are flagged.
+      // A suspect device clock can't choose a session (it could rewrite
+      // an old count): that cash goes to the session open now, flagged.
+      const landed = await this.cashDrawerService.recordOfflineCash(
+        businessId,
+        {
+          id: payment.id,
+          type: 'payment',
+          // QA P0-5: a cash tip is in the drawer too (reported apart).
+          amount: roundMoney(dto.amount + tip),
+          ...(tip > 0 && { tip }),
+          orderId: dto.orderId,
+          orderNumber: order.orderNumber,
+          paymentId: payment.id,
+          description: `Cash payment for order ${order.orderNumber}`,
+          performedBy: staffId,
+          performedAt: offline!.capturedAt.toISOString(),
+        },
+        offline!.capturedAt,
+        tx,
+      );
+      drawerRecorded = landed.outcome !== 'none';
+      if (landed.outcome !== 'open') {
+        offline!.flags.add('late_cash');
+        offline!.notes.lateCash = {
+          outcome: landed.outcome,
+          ...(landed.sessionId && { sessionId: landed.sessionId }),
+        };
+      }
+    } else if (dto.method === 'cash') {
+      if (offlineCash) offline!.flags.add('late_cash');
+      const entry: CashTransaction = {
+        id: payment.id,
+        type: 'payment',
+        // QA P0-5: a cash tip is in the drawer too (reported apart).
+        amount: roundMoney(dto.amount + tip),
+        ...(tip > 0 && { tip }),
+        orderId: dto.orderId,
+        orderNumber: order.orderNumber,
+        paymentId: payment.id,
+        description: rider
+          ? `Cash collected by the rider for order ${order.orderNumber}`
+          : `Cash payment for order ${order.orderNumber}`,
+        performedBy: staffId || 'rider',
+        performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
+      };
+      if (offline) {
+        // A synced command is money already taken: never refused.
+        drawerRecorded = await this.cashDrawerService.recordTransaction(
+          businessId,
+          entry,
+          tx,
+        );
+      } else {
+        const landed = await this.cashIntoDrawer(
+          tx,
+          businessId,
+          entry,
+          dto.lateCash,
+          context,
+        );
+        drawerRecorded = landed.recorded;
+        lateCashSessionId = landed.lateSessionId;
+      }
+    }
+
+    // OFF-03a/OFF-06 (§8.1): money taken offline (cash + card + UPI)
+    // counts against the device's cap for this offline period (the grant
+    // in force), and a UPI payment against the per-payment cap. Above a
+    // cap the money is still recorded (the guest paid): a MANAGER on the
+    // device (their grant entry may approve) or a valid offline approval
+    // covers it; otherwise the manager sees a flag.
+    if (offlineMoney) {
+      const o = offline!;
+      const limits = o.grant?.claims.limits;
+      // ORD-3: an instant sale's earlier tenders count too (they ride the
+      // same command, whose row is written once, at the end). Its row holds
+      // one cap: a discount above STAFF keeps `cap_*`, and the takings ride
+      // `result.takings`, which `offlineCapUsed` adds to the cash bucket.
+      const discountHoldsCap = !!o.cap && o.cap.bucket !== 'cash';
+      const running = discountHoldsCap
+        ? (o.takings ?? 0)
+        : o.cap?.bucket === 'cash'
+          ? o.cap.amount
+          : 0;
+      const used = roundMoney(
+        (await offlineCapUsed(tx, businessId, o, 'cash')) + running,
+      );
+      const caps = offlineTenderCapCheck({
+        method: dto.method,
+        amount: dto.amount,
+        usedThisPeriod: used,
+        limits: {
+          cashPerPeriod: limits?.cashPerPeriod ?? 0,
+          upiPerTxn: limits?.upiPerTxn ?? 0,
+        },
+      });
+      const authorisedBy = o.approver
+        ? o.approver.userId
+        : o.grantStaff?.caps.approveOffline
+          ? o.actor.userId
+          : null;
+      if (caps.overPeriod) {
+        o.notes.cashOverCap = {
+          cap: limits?.cashPerPeriod ?? 0,
+          usedThisPeriod: used,
+          ...(authorisedBy && { approvedBy: authorisedBy }),
+        };
+        if (!authorisedBy) o.flags.add('cash_over_offline_cap');
+      }
+      if (caps.overUpiTxn) {
+        o.notes.upiOverCap = {
+          cap: limits?.upiPerTxn ?? 0,
+          ...(authorisedBy && { approvedBy: authorisedBy }),
+        };
+        if (!authorisedBy) o.flags.add('upi_over_offline_cap');
+      }
+      if (discountHoldsCap) o.takings = roundMoney(running + dto.amount);
+      else o.cap = { bucket: 'cash', amount: roundMoney(running + dto.amount) };
+    }
+    if (offline && !embedded) {
+      await offline.commit(tx, {
+        orderId: dto.orderId,
+        paymentId: payment.id,
+      });
+    }
+
+    return {
+      payment,
+      orderNumber: order.orderNumber,
+      newBalance,
+      newPaymentStatus,
+      drawerRecorded,
+      lateCashSessionId,
+      invoiceNumber,
+    };
+  }
+
   private async replayPayment(
     businessId: string,
     payment: Payment & { idempotencyHash?: string | null },

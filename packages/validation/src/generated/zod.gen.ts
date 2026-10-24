@@ -4519,8 +4519,8 @@ export const zGatewayAttemptCheckResponseDto = z.object({
     refundRequired: z.boolean().optional(),
     state: z.enum([
         'none',
-        'failed',
         'pending',
+        'failed',
         'settled'
     ])
 });
@@ -5167,6 +5167,32 @@ export const zIncidentClockDto = z.object({
     note: z.string().nullable(),
     state: z.string(),
     statutory: z.boolean()
+});
+
+export const zInstantSaleTenderDto = z.object({
+    amount: z.number().gte(0.01).lte(999999.99),
+    approvalCode: z.string().optional(),
+    cardLast4: z.string().optional(),
+    cashReceived: z.number().gte(0).lte(999999.99).optional(),
+    method: z.enum([
+        'other',
+        'cash',
+        'razorpay',
+        'upi',
+        'card',
+        'aggregator',
+        'stripe',
+        'wallet',
+        'net_banking'
+    ]),
+    tipAmount: z.number().gte(0).lte(999999.99).optional(),
+    transactionReference: z.string().max(255).optional(),
+    upiReference: z.string().optional()
+});
+
+export const zInstantSaleSettleDto = z.object({
+    lateCash: z.boolean().optional(),
+    payments: z.array(zInstantSaleTenderDto)
 });
 
 export const zInstantWindowDto = z.object({
@@ -6674,6 +6700,7 @@ export const zCreateOrderDto = z.object({
         'urgent'
     ]).optional(),
     serviceCharge: z.number().gte(0).optional(),
+    settle: zInstantSaleSettleDto.optional(),
     tableChoice: z.enum(['seat_booking', 'walk_in']).optional(),
     tableId: z.string().optional(),
     tableNumber: z.string().optional(),
@@ -7081,12 +7108,6 @@ export const zOrderDto = z.object({
     updatedAt: z.iso.datetime()
 });
 
-export const zCreateOrderResponseDto = z.object({
-    idempotentReplay: z.boolean().optional(),
-    message: z.string(),
-    order: zOrderDto
-});
-
 export const zOrderListResponseDto = z.object({
     orders: z.array(zOrderDto),
     total: z.number()
@@ -7402,10 +7423,10 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
-        'failed',
         'pending',
         'cancelled',
         'completed',
+        'failed',
         'partially_refunded',
         'refunded'
     ]),
@@ -7458,6 +7479,21 @@ export const zCreateSplitPaymentResponseDto = z.object({
     remainingBalance: z.number()
 });
 
+export const zInstantSaleResultDto = z.object({
+    change: z.number().optional(),
+    drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
+    lateCash: zLateCashDto.optional(),
+    payments: z.array(zPaymentDto)
+});
+
+export const zCreateOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    message: z.string(),
+    order: zOrderDto,
+    sale: zInstantSaleResultDto.optional()
+});
+
 export const zPaymentListRowDto = z.object({
     amount: z.number(),
     createdAt: z.iso.datetime(),
@@ -7477,10 +7513,10 @@ export const zPaymentListRowDto = z.object({
     refundedAmount: z.number(),
     selfReport: z.boolean(),
     status: z.enum([
-        'failed',
         'pending',
         'cancelled',
         'completed',
+        'failed',
         'partially_refunded',
         'refunded'
     ]),
@@ -7518,9 +7554,9 @@ export const zPaymentRefundRowDto = z.object({
     refundedBy: z.string(),
     refundedByName: z.string().nullable(),
     status: z.enum([
-        'failed',
         'pending',
-        'completed'
+        'completed',
+        'failed'
     ])
 });
 
@@ -13312,9 +13348,9 @@ export const zPlatformInvoiceAdminControllerListQuery = z.object({
     businessId: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     number: z.string().max(16).regex(/^[A-Za-z0-9\/_-]+$/).optional(),
     einvoiceStatus: z.enum([
-        'failed',
         'pending',
         'cancelled',
+        'failed',
         'registered',
         'not_required'
     ]).optional(),
@@ -13827,13 +13863,13 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
         'currentPeriodEnd'
     ]).optional(),
     status: z.enum([
-        'failed',
         'active',
         'expired',
         'trialing',
         'past_due',
         'on_hold',
-        'canceled'
+        'canceled',
+        'failed'
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
@@ -13863,13 +13899,13 @@ export const zAdminControllerExportSubscriptionsQuery = z.object({
         'currentPeriodEnd'
     ]).optional(),
     status: z.enum([
-        'failed',
         'active',
         'expired',
         'trialing',
         'past_due',
         'on_hold',
-        'canceled'
+        'canceled',
+        'failed'
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
@@ -14058,10 +14094,10 @@ export const zAdminControllerGetWebhookEventsQuery = z.object({
     ]).optional(),
     status: z.enum([
         'failed',
-        'stale',
         'processed',
         'processing',
         'ignored',
+        'stale',
         'needs_attention'
     ]).optional(),
     eventType: z.string().optional(),
@@ -17236,10 +17272,10 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'net_banking'
     ]).optional(),
     status: z.enum([
-        'failed',
         'pending',
         'cancelled',
         'completed',
+        'failed',
         'partially_refunded',
         'refunded'
     ]).optional(),
@@ -17277,10 +17313,10 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'net_banking'
     ]).optional(),
     status: z.enum([
-        'failed',
         'pending',
         'cancelled',
         'completed',
+        'failed',
         'partially_refunded',
         'refunded'
     ]).optional(),

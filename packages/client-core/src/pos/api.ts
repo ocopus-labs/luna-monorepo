@@ -65,6 +65,8 @@ export const POS_API = {
   gateways: false,
   /** BE-DR-01: remaining-stock count on menu items ("Last 3 left"). */
   remainingStock: false,
+  /** ORD-3: `settle` on `POST …/orders` for counter sales (created, paid, invoiced, closed at once). */
+  instantSale: true,
 } as const;
 
 export type PosApiFlags = { -readonly [K in keyof typeof POS_API]: boolean };
@@ -218,6 +220,51 @@ export async function createOrder(
     client.api.POST('/api/v1/business/{businessId}/orders', { ...biz(businessId), body }),
   );
   return { order: parsePosOrder(raw.order), replay: raw.idempotentReplay === true };
+}
+
+/** ORD-3: what an instant sale recorded with its order. */
+export interface InstantSaleResult extends CreatedOrder {
+  /** Cash change due back (over the cash tenders). */
+  readonly change: number;
+  /** Cash tenders: false when the cash reached no drawer. */
+  readonly drawerRecorded: boolean | null;
+  /** The cashier-facing sentence when the cash reached no drawer. */
+  readonly drawerWarning: string | null;
+  /** A manager's late cash landed in this closed drawer session. */
+  readonly lateCashSessionId: string | null;
+}
+
+/**
+ * ORD-3: a counter sale in one call: the server prices the bill, records
+ * the payments (cash into the open drawer), issues the invoice and closes
+ * the order in one transaction. The payments must add up to the server's
+ * total (409 `INSTANT_SALE_TOTAL_MISMATCH`, `details.expected`). Send the
+ * same `idempotencyKey` on every retry: a replay returns the same order.
+ */
+export async function instantSale(
+  client: PolicyClient,
+  businessId: string,
+  body: Schema<'CreateOrderDto'> & { settle: Schema<'InstantSaleSettleDto'> },
+): Promise<InstantSaleResult> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders', { ...biz(businessId), body }),
+  );
+  const sale = raw.sale;
+  return {
+    order: parsePosOrder(raw.order),
+    replay: raw.idempotentReplay === true,
+    change: typeof sale?.change === 'number' ? sale.change : 0,
+    drawerRecorded: typeof sale?.drawerRecorded === 'boolean' ? sale.drawerRecorded : null,
+    drawerWarning: sale?.drawerWarning?.message ?? null,
+    lateCashSessionId: sale?.lateCash?.sessionId ?? null,
+  };
+}
+
+/** The bill's total the server expected, from a 409 `INSTANT_SALE_TOTAL_MISMATCH`; else null. */
+export function instantSaleExpectedTotal(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.code !== 'INSTANT_SALE_TOTAL_MISMATCH') return null;
+  const expected = ((error.details ?? {}) as Record<string, unknown>).expected;
+  return typeof expected === 'number' && Number.isFinite(expected) ? expected : null;
 }
 
 /** The booking a dine-in send ran into (QA P1-6, 409 `TABLE_RESERVED_NOW`). */

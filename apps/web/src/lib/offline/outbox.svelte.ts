@@ -666,6 +666,15 @@ class OfflineOutbox {
         const paid = input.payload as { method: string; amount: number };
         this.#addTaking(who.grantId, paid.method, paid.amount);
       }
+      // ORD-3: an instant sale's payments ride its create.
+      if (input.kind === 'order.create') {
+        const sale = (
+          input.payload as { settle?: { payments: { method: string; amount: number }[] } }
+        ).settle;
+        for (const t of sale?.payments ?? []) {
+          this.#addTaking(who.grantId, t.method, t.amount);
+        }
+      }
       if (opts.discountAboveStaff && opts.discountAboveStaff > 0) {
         this.#addApprovedDiscount(who.grantId, opts.discountAboveStaff);
       }

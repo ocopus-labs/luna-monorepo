@@ -1,5 +1,5 @@
 export { PaymentModule } from './payment.module';
-export { PaymentService } from './payment.service';
+export { PaymentService, type PaymentTxOutcome } from './payment.service';
 export { GatewayAttemptService } from './gateway-attempt.service';
 export { RazorpayService, RazorpaySettlementService } from './razorpay';
 export { StripeSettlementService, OnlineStripeIntentDto } from './stripe';

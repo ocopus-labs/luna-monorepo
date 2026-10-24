@@ -906,6 +906,24 @@ export const ERROR_CODES = {
     description:
       "Split bill by item: no line chosen, a line not on the order (or cancelled), or more of a line than is left to pay.",
   },
+  INSTANT_SALE_TOTAL_MISMATCH: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "ORD-3: an instant sale (`POST …/orders` with `settle`) whose payments don't add up to the server's bill exactly. Nothing was created. `details.expected` is the bill's total, `details.tendered` what was sent; re-price the cart and take the total.",
+  },
+  INSTANT_SALE_NOT_AVAILABLE: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "ORD-3: `settle` on an order that can't be paid as it is created: a kitchen-flow type (dine-in, takeaway, delivery, online), an app order or an appointment checkout. Send the order, then take the payment.",
+  },
+  COUNTER_SALE_NEEDS_PAYMENT: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "ORD-3: a `counter` order without `settle` in a food business (restaurant, cafe, bar, food truck), where a counter sale is only ever an instant sale (it skips the kitchen). Add the payment, or choose takeaway.",
+  },
   SPLIT_BALANCE_MISMATCH: {
     httpStatus: 409,
     area: "payments",
@@ -1066,6 +1084,12 @@ export const ERROR_CODES = {
       "A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.",
   },
 
+  IDEMPOTENCY_KEY_REQUIRED: {
+    httpStatus: 400,
+    area: "request",
+    description:
+      "ORD-3: an instant sale (`POST …/orders` with `settle`) sent without an `idempotencyKey`. Money moves with this request, so a retry must be recognisable: mint a key (a UUID) once per sale and resend it unchanged.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     area: "orders",

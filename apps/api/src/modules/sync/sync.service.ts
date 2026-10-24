@@ -1406,6 +1406,14 @@ export class SyncService {
           });
         }
         SyncService.assertCapturedPrices(fields, dto.items.length);
+        if (dto.settle) {
+          SyncService.assertInstantSaleTenders(
+            dto.settle,
+            fields,
+            offline,
+            authority.grantStaff?.caps.tenders ?? [],
+          );
+        }
         const res = await this.orders.createOrder(
           businessId,
           staffId,
@@ -1765,6 +1773,55 @@ export class SyncService {
       select: { id: true },
     });
     if (cleared) throw refuse();
+  }
+
+  /**
+   * ORD-3: an instant sale on the sync path (`order.create` with `settle`).
+   * One client-minted payment id per tender; no late-cash override (offline
+   * cash lands in the session open at capture). Offline, every tender obeys
+   * the OFF-06 rules `payment.record` does: cash, a card on the terminal
+   * (last 4 + approval code) or UPI on the QR, only a tender the person's
+   * grant lists, and never free text.
+   */
+  private static assertInstantSaleTenders(
+    settle: NonNullable<SyncCreateOrderPayloadDto['settle']>,
+    fields: OfflineCommandFields,
+    offline: boolean,
+    grantTenders: readonly string[],
+  ): void {
+    const invalid = (message: string) =>
+      new SyncRejection({ code: 'OFFLINE_COMMAND_INVALID', message });
+    if ((fields.paymentIds?.length ?? 0) !== settle.payments.length) {
+      throw invalid(
+        'An instant sale needs its client-minted payment ids, one per payment.',
+      );
+    }
+    if (settle.lateCash !== undefined) {
+      throw invalid('Late cash is not sent with a synced sale.');
+    }
+    if (!offline) return;
+    for (const t of settle.payments) {
+      const method = t.method as OfflineSyncTender;
+      const tender = (OFFLINE_SYNC_TENDERS as readonly string[]).includes(
+        method,
+      )
+        ? OFFLINE_TENDER_OF_METHOD[method]
+        : null;
+      if (!tender || !grantTenders.includes(tender)) {
+        throw new SyncRejection({
+          code: 'OFFLINE_TENDER_UNAVAILABLE',
+          message:
+            'Only cash, a card on the terminal, or UPI can be recorded offline, as this person’s offline access allows.',
+        });
+      }
+      if (t.transactionReference !== undefined) {
+        throw invalid(
+          'An offline payment carries the card’s last 4 and approval code, or a UPI reference, not free text.',
+        );
+      }
+      const detailsError = offlineTenderDetailsError(t);
+      if (detailsError) throw invalid(detailsError);
+    }
   }
 
   /** Customers, coupons, points, delivery and app orders are online only (§2.2). */

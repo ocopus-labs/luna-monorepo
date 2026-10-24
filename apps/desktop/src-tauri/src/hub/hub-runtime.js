@@ -64,6 +64,38 @@
     return { ...record, items: record.items.map((i) => menuItemForRole(i, role)) };
   }
 
+  // src/orders.ts
+  var ORDER_TYPES = ["dine_in", "takeaway", "delivery", "online", "counter", "service"];
+  var ORDER_TYPE_FULFILMENT = {
+    dine_in: { kitchen: "kitchen", flow: "kitchen", serviceCharge: true },
+    takeaway: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    delivery: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    online: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
+    counter: { kitchen: "none", flow: "direct", serviceCharge: false },
+    service: { kitchen: "none", flow: "direct", serviceCharge: true }
+  };
+  var DEFAULT_FULFILMENT = {
+    kitchen: "kitchen",
+    flow: "kitchen",
+    serviceCharge: false
+  };
+  function fulfilmentOf(orderType) {
+    if (!orderType) return DEFAULT_FULFILMENT;
+    return ORDER_TYPE_FULFILMENT[orderType] ?? DEFAULT_FULFILMENT;
+  }
+  ORDER_TYPES.filter(
+    (t) => ORDER_TYPE_FULFILMENT[t].flow === "direct"
+  );
+  function orderUsesKitchen(orderType) {
+    return fulfilmentOf(orderType).kitchen === "kitchen";
+  }
+  function orderFlowOf(orderType) {
+    return fulfilmentOf(orderType).flow;
+  }
+  function settlesAtCreate(orderType) {
+    return orderFlowOf(orderType) === "direct";
+  }
+
   // src/offline-commands.ts
   var OFFLINE_COMMAND_VERSION = 1;
   var OFFLINE_COMMAND_KINDS = [
@@ -157,35 +189,6 @@
       return "signature";
     }
     return null;
-  }
-
-  // src/orders.ts
-  var ORDER_TYPES = ["dine_in", "takeaway", "delivery", "online", "counter", "service"];
-  var ORDER_TYPE_FULFILMENT = {
-    dine_in: { kitchen: "kitchen", flow: "kitchen", serviceCharge: true },
-    takeaway: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
-    delivery: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
-    online: { kitchen: "kitchen", flow: "kitchen", serviceCharge: false },
-    counter: { kitchen: "none", flow: "direct", serviceCharge: false },
-    service: { kitchen: "none", flow: "direct", serviceCharge: true }
-  };
-  var DEFAULT_FULFILMENT = {
-    kitchen: "kitchen",
-    flow: "kitchen",
-    serviceCharge: false
-  };
-  function fulfilmentOf(orderType) {
-    if (!orderType) return DEFAULT_FULFILMENT;
-    return ORDER_TYPE_FULFILMENT[orderType] ?? DEFAULT_FULFILMENT;
-  }
-  ORDER_TYPES.filter(
-    (t) => ORDER_TYPE_FULFILMENT[t].flow === "direct"
-  );
-  function orderUsesKitchen(orderType) {
-    return fulfilmentOf(orderType).kitchen === "kitchen";
-  }
-  function orderFlowOf(orderType) {
-    return fulfilmentOf(orderType).flow;
   }
 
   // src/order-flow.ts
@@ -1047,7 +1050,33 @@
         lines: Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, cmd.id]))
       }
     };
-    return reprice(base, ctx);
+    return instantSale(reprice(base, ctx), cmd);
+  }
+  function instantSale(order, cmd) {
+    const p = cmd.payload;
+    const settleRaw = p.settle;
+    if (!settleRaw || !Array.isArray(settleRaw.payments) || !settlesAtCreate(order.orderType)) {
+      return order;
+    }
+    const offline = p.offline ?? {};
+    let next = order;
+    settleRaw.payments.forEach((raw, i) => {
+      const amount = num(raw?.amount);
+      if (amount <= 0) return;
+      const id = offline.paymentIds?.[i]?.toLowerCase() ?? `${cmd.id}:${i}`;
+      if (next.paymentIds.includes(id)) return;
+      next = settle({
+        ...next,
+        amountPaid: round23(next.amountPaid + amount),
+        paymentIds: [...next.paymentIds, id]
+      });
+    });
+    if (!closesOnSettle({ ...next, paidAfterKitchenDone: true })) return next;
+    return {
+      ...next,
+      status: "completed",
+      items: next.items.map((i) => i.status === "ready" ? { ...i, status: "served" } : i)
+    };
   }
   function addItems(order, cmd, ctx) {
     if (isClosed(order.status)) return order;

@@ -161,6 +161,11 @@ export const ERROR_MESSAGES = {
   SPLIT_ALREADY_PAID: m.err_split_already_paid,
   SPLIT_LINES_INVALID: m.err_split_lines_invalid,
   SPLIT_BALANCE_MISMATCH: m.err_split_balance_mismatch,
+  // ORD-3: the instant sale.
+  INSTANT_SALE_TOTAL_MISMATCH: m.err_instant_sale_total_mismatch,
+  INSTANT_SALE_NOT_AVAILABLE: m.err_instant_sale_not_available,
+  COUNTER_SALE_NEEDS_PAYMENT: m.err_counter_sale_needs_payment,
+  IDEMPOTENCY_KEY_REQUIRED: m.err_idempotency_key_required,
   MANAGER_APPROVAL_REQUEST_NOT_FOUND: m.err_manager_approval_request_not_found,
   MANAGER_APPROVAL_REQUEST_CLOSED: m.err_manager_approval_request_closed,
   MANAGER_APPROVAL_REQUEST_LIMIT: m.err_manager_approval_request_limit,

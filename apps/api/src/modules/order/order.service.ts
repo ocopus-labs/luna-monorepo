@@ -55,7 +55,15 @@ import {
   OFFLINE_FLAGS,
   orderActionApproval,
   type OrderApprovalAction,
+  counterSaleRule,
+  settlesAtCreate,
 } from '@ocopus/domain';
+import {
+  INSTANT_SALE_PAYMENTS,
+  type InstantSalePayments,
+  type InstantSaleSettle,
+  type InstantSaleTenders,
+} from 'src/lib/orders/instant-sale';
 import {
   consumeOrderQuota,
   orderQuotaHintOf,
@@ -88,6 +96,7 @@ import {
   ConflictException,
   ForbiddenException,
   Optional,
+  Inject,
   ServiceUnavailableException,
   UnprocessableEntityException,
   PayloadTooLargeException,
@@ -475,7 +484,20 @@ export class OrderService {
     private readonly eventEmitter: EventEmitter2,
     private readonly printService: PrintService,
     @Optional() private readonly couponService?: CouponService,
+    // ORD-3: records an instant sale's tenders in the order's transaction.
+    @Optional()
+    @Inject(INSTANT_SALE_PAYMENTS)
+    private readonly paymentService?: InstantSalePayments,
   ) {}
+
+  private payments(): InstantSalePayments {
+    if (!this.paymentService) {
+      throw new ServiceUnavailableException(
+        'Payments are not available right now. Nothing was sold.',
+      );
+    }
+    return this.paymentService;
+  }
 
   private coupons(): CouponService {
     if (!this.couponService) {
@@ -2363,6 +2385,15 @@ export class OrderService {
     // it even if the menu or the limit changed since.
     const idempotencyKey = dto.idempotencyKey;
     const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    // ORD-3: an instant sale moves money, so a retry must be recognisable.
+    const settle: InstantSaleSettle | undefined = dto.settle;
+    if (settle && !idempotencyKey) {
+      throw new BadRequestException({
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        message:
+          'A sale paid as it is rung up needs an idempotencyKey, resent unchanged on every retry.',
+      });
+    }
     if (idempotencyKey) {
       const replay = await this.findOrderByIdempotencyKey(
         businessId,
@@ -2374,9 +2405,15 @@ export class OrderService {
           message: 'Order created successfully',
           order: replay,
           idempotentReplay: true,
+          ...(settle && {
+            sale: await this.replayedSale(businessId, replay.id),
+          }),
         };
       }
     }
+
+    // ORD-3: an instant sale is a `direct`-flow till order only.
+    if (settle) OrderService.assertInstantSaleAllowed(dto, options);
 
     // AG-02: an app order's own rules first (no table, customer, coupon or
     // points; a channel and app id), before any id in the body is read.
@@ -2421,6 +2458,20 @@ export class OrderService {
       select: ORDER_OUTLET_SELECT,
     });
     const inventory = inventoryFlagsOf(outlet);
+    // ORD-3 gating: in a food business a counter sale skips the kitchen, so
+    // it is only ever an instant sale (paid as it is rung up), never an open
+    // order that could sit outside the KOT and its void approvals.
+    if (
+      dto.orderType === 'counter' &&
+      !settle &&
+      counterSaleRule(outlet?.type) === 'instant'
+    ) {
+      throw new BadRequestException({
+        code: 'COUNTER_SALE_NEEDS_PAYMENT',
+        message:
+          'Counter sales are paid as they are rung up here. Add the payment, or choose takeaway.',
+      });
+    }
 
     // Price every line from the menu (prices, names, options, combos,
     // modifier-group rules); nothing priced comes from the request. Offline:
@@ -2679,6 +2730,39 @@ export class OrderService {
       offline.notes.capturedTotal = offline.fields.capturedTotal;
       offline.notes.serverTotal = pricing.total;
     }
+    // ORD-3: the payments must cover the server's bill exactly (never the
+    // client's figure). Offline the money was taken: a gap is settled by
+    // the OFF-06 rules in the transaction (write-off of a re-price, excess
+    // cash owed back), never refused.
+    if (settle) {
+      const tendered = roundMoney(
+        settle.payments.reduce((sum, t) => sum + t.amount, 0),
+      );
+      // A sale with something to pay carries a payment, offline too: a
+      // counter order may never sit open and unpaid in a food business.
+      const nothingTendered =
+        settle.payments.length === 0 && pricing.total > 0.005;
+      if (
+        nothingTendered ||
+        (!lenient && !sameMoney(tendered, pricing.total))
+      ) {
+        throw new ConflictException({
+          code: 'INSTANT_SALE_TOTAL_MISMATCH',
+          message: `The bill is ${pricing.total}; the payments add up to ${tendered}. Take the bill's total.`,
+          details: { expected: pricing.total, tendered },
+        });
+      }
+      await this.payments().prepareInstantSale(
+        businessId,
+        settle,
+        {
+          ipAddress: context?.ipAddress,
+          userAgent: context?.userAgent,
+          actorRole: context?.actorRole,
+        },
+        offline,
+      );
+    }
 
     // Build timestamps
     const timestamps: OrderTimestamps = {
@@ -2786,6 +2870,8 @@ export class OrderService {
     const quotaHint = context?.quota ?? (await this.orderQuotaHint(businessId));
 
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
+    // ORD-3: what the instant sale recorded, filled in the transaction.
+    const sale: { tenders?: InstantSaleTenders; completed?: boolean } = {};
     // Effects the packs' hooks queue in the transaction (floor and board
     // events, the booking link), run once it committed (ORD-2).
     const effects = new AfterCommitEffects();
@@ -2797,6 +2883,7 @@ export class OrderService {
         ...(!lenient && { stockMenuItems: menuForCategories.items }),
         lifecycle: lifecycleCreate,
         effects,
+        ...(settle && { settle, sale }),
         ...(offline && { offline }),
         ...(trackingToken && { trackingToken }),
         businessId,
@@ -2851,6 +2938,9 @@ export class OrderService {
             message: 'Order created successfully',
             order: replay,
             idempotentReplay: true,
+            ...(settle && {
+              sale: await this.replayedSale(businessId, replay.id),
+            }),
           };
         }
       }
@@ -2900,7 +2990,95 @@ export class OrderService {
       ),
     );
 
-    return { message: 'Order created successfully', order };
+    if (!settle) return { message: 'Order created successfully', order };
+
+    // ORD-3: the instant sale's after-commit side: open screens hear the
+    // money change, the close is announced as any completion is (the
+    // loyalty job is idempotent on `earn:<orderId>`), and the cashier is told
+    // when cash reached no drawer.
+    if (sale.completed) {
+      this.eventEmitter.emit(
+        'order.completed',
+        new OrderCompletedEvent(
+          businessId,
+          order.id,
+          order.orderNumber,
+          order.customerId ?? null,
+          pricing.total,
+        ),
+      );
+    }
+    const tenders = sale.tenders;
+    const drawerWarning = await this.payments().afterInstantSale(
+      businessId,
+      order.id,
+      tenders?.drawerRecorded,
+    );
+    return {
+      message: 'Order created successfully',
+      order,
+      sale: {
+        payments: (tenders?.outcomes ?? []).map((o) => o.payment),
+        ...(tenders && tenders.change > 0 && { change: tenders.change }),
+        ...(tenders?.drawerRecorded !== undefined && {
+          drawerRecorded: tenders.drawerRecorded,
+        }),
+        ...(drawerWarning && { drawerWarning }),
+        ...(tenders?.lateCashSessionId && {
+          lateCash: { sessionId: tenders.lateCashSessionId },
+        }),
+      },
+    };
+  }
+
+  /**
+   * ORD-3: the `sale` block of a replayed instant sale, rebuilt from the
+   * payments the first request recorded (keyed `sale:<orderId>:<n>`), so a
+   * retry after a lost response still tells the cashier the change due.
+   */
+  private async replayedSale(businessId: string, orderId: string) {
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        businessId,
+        orderId,
+        idempotencyKey: { startsWith: `sale:${orderId}:` },
+      },
+      orderBy: { idempotencyKey: 'asc' },
+    });
+    const change = roundMoney(
+      payments.reduce(
+        (sum, p) =>
+          sum +
+          (Number((p.receipt as { change?: unknown } | null)?.change) || 0),
+        0,
+      ),
+    );
+    return { payments, ...(change > 0 && { change }) };
+  }
+
+  /**
+   * ORD-3: an instant sale (`settle`) is a till order of a `direct`-flow type
+   * (counter): a kitchen order is paid through its own payment, an app order
+   * is paid to the app, and an appointment's checkout bills its own way.
+   */
+  static assertInstantSaleAllowed(
+    dto: CreateOrderDto,
+    options?: CreateOrderOptions,
+  ): void {
+    const refusal = (message: string) =>
+      new BadRequestException({ code: 'INSTANT_SALE_NOT_AVAILABLE', message });
+    if (!settlesAtCreate(dto.orderType)) {
+      throw refusal(
+        'Only counter sales are paid as they are rung up. Send the order, then take the payment.',
+      );
+    }
+    if (
+      (dto.orderSource && dto.orderSource !== 'pos') ||
+      options?.orderSource ||
+      options?.appointmentId
+    ) {
+      throw refusal('Only a till sale is paid as it is rung up.');
+    }
   }
 
   /**
@@ -3007,6 +3185,10 @@ export class OrderService {
     offline?: OfflineContext;
     /** OFF-05a: the till order's tracking token (`tillTrackingToken`). */
     trackingToken?: string;
+    /** ORD-3: settle the order in this transaction (an instant sale). */
+    settle?: InstantSaleSettle;
+    /** ORD-3: filled in with what the instant sale recorded. */
+    sale?: { tenders?: InstantSaleTenders; completed?: boolean };
   }) {
     const {
       businessId,
@@ -3301,6 +3483,28 @@ export class OrderService {
         );
       }
 
+      // ORD-3: the instant sale, in this transaction: its tenders (cash into
+      // the drawer, the invoice number with the one that settles the bill),
+      // then the close. Any failure rolls the order back with them.
+      let result = created;
+      if (p.settle) {
+        const settled = await this.settleInstantSaleTx(tx, {
+          businessId,
+          staffId,
+          order: created,
+          settle: p.settle,
+          total: pricing.total,
+          context,
+          offline: p.offline,
+          afterCommit: p.effects.add,
+        });
+        result = settled.order;
+        if (p.sale) {
+          p.sale.tenders = settled.tenders;
+          p.sale.completed = settled.completed;
+        }
+      }
+
       // Claim the appointment, last, inside the same transaction. `orderId:
       // null` in the WHERE is the lock: a second checkout of the same
       // appointment blocks on this row until the first commits, then matches
@@ -3338,8 +3542,163 @@ export class OrderService {
       // OFF-03a: the command is recorded with its effect, or not at all.
       if (p.offline) await p.offline.commit(tx, { orderId: created.id });
 
-      return created;
+      return result;
     });
+  }
+
+  /**
+   * ORD-3: settle a new order in its create transaction. Offline (money
+   * already taken), a bill re-priced up since capture is first written off
+   * up to the re-price (OFF-06 4.1), never charged to the guest. Then each
+   * tender goes through the payment body (`PaymentService.recordInstantSaleTx`),
+   * and an order now paid in full closes (`closesOnSettle`, direct flow): its
+   * ready lines served, `completedAt` and `actualCompletionTime`, the audit
+   * row and the packs' `onSettle`. An offline sale left short (a re-price
+   * that could not be written off) stays open and part paid for review.
+   */
+  private async settleInstantSaleTx<T extends { id: string; table: unknown }>(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      staffId: string | null;
+      order: T;
+      settle: InstantSaleSettle;
+      total: number;
+      context?: CreateOrderContext;
+      offline?: OfflineContext;
+      afterCommit: AfterCommitEffects['add'];
+    },
+  ) {
+    const { businessId, staffId, settle, offline } = p;
+    const orderId = p.order.id;
+    const tendered = roundMoney(
+      settle.payments.reduce((sum, t) => sum + t.amount, 0),
+    );
+    if (
+      offline &&
+      !offline.online &&
+      offline.flags.has('repriced') &&
+      p.total - tendered > 0.005
+    ) {
+      await this.applyOfflinePriceAdjustmentTx(
+        tx,
+        businessId,
+        orderId,
+        staffId ?? '',
+        roundMoney(p.total - tendered),
+        offline,
+      );
+    }
+    const tenders: InstantSaleTenders =
+      settle.payments.length > 0
+        ? await this.payments().recordInstantSaleTx(tx, {
+            businessId,
+            staffId: staffId ?? '',
+            orderId,
+            settle,
+            context: {
+              ipAddress: p.context?.ipAddress,
+              userAgent: p.context?.userAgent,
+              actorRole: p.context?.actorRole,
+            },
+            offline,
+          })
+        : { outcomes: [], change: 0 };
+
+    const current = await tx.order.findFirst({
+      where: { id: orderId, businessId },
+    });
+    if (!current) throw new NotFoundException('Order not found');
+    const table = p.order.table;
+    if (
+      !closesOnSettle({
+        status: current.status,
+        balanceDue: Number(current.balanceDue),
+        orderType: current.orderType,
+      })
+    ) {
+      return {
+        order: { ...p.order, ...current, table } as T,
+        tenders,
+        completed: false,
+      };
+    }
+    const now = new Date();
+    const at = now.toISOString();
+    const items = (current.items as unknown as OrderItem[]).map((item) =>
+      item.status === 'ready' ? { ...item, status: 'served' as const } : item,
+    );
+    const timestamps = {
+      ...((current.timestamps ?? {}) as unknown as OrderTimestamps),
+      completedAt: at,
+    };
+    const auditTrail: OrderAuditEntry[] = [
+      ...((current.auditTrail ?? []) as unknown as OrderAuditEntry[]),
+      {
+        action: 'order.status_completed',
+        performedBy: staffId || 'system',
+        performedAt: at,
+        details: { previousStatus: current.status, trigger: 'instant_sale' },
+      },
+    ];
+    const written = await tx.order.updateMany({
+      where: { id: orderId, businessId, status: current.status },
+      data: {
+        status: 'completed',
+        items: items as unknown as object[],
+        timestamps: timestamps as unknown as object,
+        auditTrail: auditTrail as unknown as object[],
+        actualCompletionTime: now,
+      },
+    });
+    if (written.count !== 1) {
+      throw new ConflictException(
+        'This order was changed by someone else. Refresh and try again.',
+      );
+    }
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: staffId || null,
+        action: 'order.completed',
+        resource: 'order',
+        resourceId: orderId,
+        details: {
+          orderNumber: current.orderNumber,
+          trigger: 'instant_sale',
+        } as object,
+        ipAddress: p.context?.ipAddress,
+        userAgent: p.context?.userAgent,
+      },
+    });
+    // The packs' close (a table the order somehow held frees); a counter
+    // sale with no table: nothing.
+    await this.lifecycle.onSettle(tx, {
+      businessId,
+      order: {
+        id: orderId,
+        orderSource: current.orderSource,
+        tableId: current.tableId,
+      },
+      status: 'completed',
+      trigger: 'status',
+      recalledBefore: false,
+      afterCommit: p.afterCommit,
+    });
+    return {
+      order: {
+        ...p.order,
+        ...current,
+        status: 'completed',
+        items: items as unknown as typeof current.items,
+        timestamps: timestamps as unknown as typeof current.timestamps,
+        auditTrail: auditTrail as unknown as typeof current.auditTrail,
+        actualCompletionTime: now,
+        table,
+      } as T,
+      tenders,
+      completed: true,
+    };
   }
 
   /**

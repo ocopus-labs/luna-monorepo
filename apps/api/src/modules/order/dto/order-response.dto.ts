@@ -1,6 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { AGGREGATOR_CHANNELS, ORDER_TAX_REGIMES } from '@ocopus/domain';
-import { BillSplitShareDto } from 'src/modules/payment/dto/payment-response.dto';
+import {
+  BillSplitShareDto,
+  DrawerWarningDto,
+  LateCashDto,
+  PaymentDto,
+} from 'src/modules/payment/dto/payment-response.dto';
 import type {
   AggregatorChannel,
   OrderTaxRegime,
@@ -338,11 +343,30 @@ export class RejectOrderResponseDto {
   tableQrPaused?: boolean;
 }
 
+/** ORD-3: what an instant sale (`settle`) recorded with its order. */
+export class InstantSaleResultDto {
+  /** One row per tender, in request order. */
+  payments: PaymentDto[];
+  /** Cash change due back over the cash tenders. */
+  change?: number;
+  /** Cash tenders only (BE-FIN-24): false when the cash reached no drawer. */
+  drawerRecorded?: boolean;
+  /** Present when `drawerRecorded` is false and the business uses drawers. */
+  drawerWarning?: DrawerWarningDto;
+  /** QA P0-3: a manager's `lateCash` landed in this closed drawer session. */
+  lateCash?: LateCashDto;
+}
+
 export class CreateOrderResponseDto {
   message: string;
   order: OrderDto;
   /** True when an `idempotencyKey` retry returned the existing order. */
   idempotentReplay?: boolean;
+  /**
+   * ORD-3: present on the request that made an instant sale (not on a
+   * replay, whose `order` is already paid and completed).
+   */
+  sale?: InstantSaleResultDto;
 }
 
 /** Body of a 400 `ORDER_ITEM_INVALID`: which line broke the cart contract. */

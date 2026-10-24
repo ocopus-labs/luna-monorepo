@@ -26,7 +26,7 @@ import {
   type OfflineFlag,
 } from './offline-commands';
 import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from './order-flow';
-import { orderFlowOf, orderUsesKitchen } from './orders';
+import { orderFlowOf, orderUsesKitchen, settlesAtCreate } from './orders';
 import {
   lineTaxInfo,
   priceOrder,
@@ -390,7 +390,45 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
       lines: Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, cmd.id])),
     },
   };
-  return reprice(base, ctx);
+  return instantSale(reprice(base, ctx), cmd);
+}
+
+/**
+ * ORD-3: an `order.create` carrying `settle: { payments }` on a `direct`-flow
+ * type (counter) is an instant sale: the payments land with the create and,
+ * the bill paid, the order closes, as the server applies it in one
+ * transaction. Each payment counts once, by its client-minted id
+ * (`offline.paymentIds`), so a server copy that already holds it never
+ * counts it twice. Offline money is never refused for the balance (OFF-03a).
+ * A kitchen-flow type with `settle` is left as a plain create: the server
+ * refuses it.
+ */
+function instantSale(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+  const p = cmd.payload as Payload;
+  const settleRaw = p.settle as { payments?: unknown } | undefined;
+  if (!settleRaw || !Array.isArray(settleRaw.payments) || !settlesAtCreate(order.orderType)) {
+    return order;
+  }
+  const offline = (p.offline ?? {}) as OfflineCommandFields;
+  let next = order;
+  settleRaw.payments.forEach((raw, i) => {
+    const amount = num((raw as Payload | null)?.amount);
+    if (amount <= 0) return;
+    const id = offline.paymentIds?.[i]?.toLowerCase() ?? `${cmd.id}:${i}`;
+    if (next.paymentIds.includes(id)) return;
+    next = settle({
+      ...next,
+      amountPaid: round2(next.amountPaid + amount),
+      paymentIds: [...next.paymentIds, id],
+    });
+  });
+  if (!closesOnSettle({ ...next, paidAfterKitchenDone: true })) return next;
+  // A close serves what was ready (every line of a no-kitchen order), as the server's.
+  return {
+    ...next,
+    status: 'completed',
+    items: next.items.map((i) => (i.status === 'ready' ? { ...i, status: 'served' } : i)),
+  };
 }
 
 function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {

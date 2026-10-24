@@ -15923,6 +15923,15 @@ export interface components {
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
             serviceCharge?: number;
             /**
+             * @description ORD-3: an instant sale. The order is created, its payments recorded (cash
+             *     into the open drawer), invoiced and completed in one transaction. Only
+             *     for `direct`-flow types (`counter`); the payments must cover the server's
+             *     total exactly (409 `INSTANT_SALE_TOTAL_MISMATCH` with the right figure).
+             *     A retry with the same `idempotencyKey` returns the same order, never a
+             *     second payment.
+             */
+            settle?: components["schemas"]["InstantSaleSettleDto"];
+            /**
              * @description QA P1-6: the dine-in table is reserved for a booking due now (within
              *     the hour, or late). The first request without this is refused with 409
              *     `TABLE_RESERVED_NOW` (details: the booking's name, time and party
@@ -15946,6 +15955,11 @@ export interface components {
             idempotentReplay?: boolean;
             message: string;
             order: components["schemas"]["OrderDto"];
+            /**
+             * @description ORD-3: present on the request that made an instant sale (not on a
+             *     replay, whose `order` is already paid and completed).
+             */
+            sale?: components["schemas"]["InstantSaleResultDto"];
         };
         CreatePairingCodeDto: {
             /**
@@ -17926,7 +17940,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "none" | "failed" | "pending" | "settled";
+            state: "none" | "pending" | "failed" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -18636,6 +18650,42 @@ export interface components {
         };
         IncompleteOnboardingListDto: {
             businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
+        };
+        InstantSaleResultDto: {
+            /** @description Cash change due back over the cash tenders. */
+            change?: number;
+            /** @description Cash tenders only (BE-FIN-24): false when the cash reached no drawer. */
+            drawerRecorded?: boolean;
+            /** @description Present when `drawerRecorded` is false and the business uses drawers. */
+            drawerWarning?: components["schemas"]["DrawerWarningDto"];
+            /** @description QA P0-3: a manager's `lateCash` landed in this closed drawer session. */
+            lateCash?: components["schemas"]["LateCashDto"];
+            /** @description One row per tender, in request order. */
+            payments: components["schemas"]["PaymentDto"][];
+        };
+        InstantSaleSettleDto: {
+            /**
+             * @description QA P0-3: MANAGER+ only. With no drawer open, the cash goes in as late
+             *     cash in the most recent session instead of a 409 `CASH_DRAWER_CLOSED`.
+             */
+            lateCash?: boolean;
+            payments: components["schemas"]["InstantSaleTenderDto"][];
+        };
+        InstantSaleTenderDto: {
+            amount: number;
+            /** @description OFF-06, offline sync only: the approval code on the terminal slip. */
+            approvalCode?: string;
+            /** @description OFF-06, offline sync only: a card's last 4 digits (never more card data). */
+            cardLast4?: string;
+            /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
+            cashReceived?: number;
+            /** @enum {string} */
+            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            /** @description QA P0-5: beside the bill, never in `amount`. */
+            tipAmount?: number;
+            transactionReference?: string;
+            /** @description OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4. */
+            upiReference?: string;
         };
         InstantWindowDto: {
             /**
@@ -20849,7 +20899,7 @@ export interface components {
             /** @deprecated */
             restaurantId: string;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -20890,7 +20940,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             /** @description QA P0-5: the tip on top of `amount` (0 when none). */
             tipAmount: number;
             transactionReference: string | null;
@@ -20949,7 +20999,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "failed" | "pending" | "completed";
+            status: "pending" | "completed" | "failed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -26955,7 +27005,7 @@ export interface operations {
                 businessId?: string;
                 /** @description Exact or leading part of a document number. */
                 number?: string;
-                einvoiceStatus?: "failed" | "pending" | "cancelled" | "registered" | "not_required";
+                einvoiceStatus?: "pending" | "cancelled" | "failed" | "registered" | "not_required";
                 supplyType?: "intra" | "inter";
                 /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
                 b2b?: "true" | "false";
@@ -28355,7 +28405,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: "failed" | "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled";
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
                 source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
                 businessId?: string;
@@ -28413,7 +28463,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: "failed" | "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled";
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
                 source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
                 businessId?: string;
@@ -29012,7 +29062,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "processedAt" | "attempts";
                 provider?: "dodo" | "razorpay" | "stripe";
-                status?: "failed" | "stale" | "processed" | "processing" | "ignored" | "needs_attention";
+                status?: "failed" | "processed" | "processing" | "ignored" | "stale" | "needs_attention";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
@@ -38131,7 +38181,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -38192,7 +38242,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */
