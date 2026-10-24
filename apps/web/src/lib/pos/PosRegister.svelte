@@ -1363,8 +1363,11 @@
     }
     counterPay = { totalMinor, mode: saleMode, mismatch: null };
     counterError = null;
-    // Reopened while an earlier try is unresolved: only a retry of it is offered.
-    counterUnknown = saleMode === 'online' && register.locked;
+    // Reopened while an earlier try is unresolved and its request is still
+    // held here: only a resend of it is offered. After a reload the request
+    // is gone, so the cashier picks the tenders again; the key is still the
+    // cart's, so a try that did go through comes back as went-through.
+    counterUnknown = saleMode === 'online' && register.locked && pendingCounterSale !== null;
     counterWentThrough = false;
     counterDrawer = null;
     createError = null;
