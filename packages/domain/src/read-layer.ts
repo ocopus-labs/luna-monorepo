@@ -346,8 +346,9 @@ export function toPersistedFloorAreas<T>(raw: T): T {
  */
 export const STAFF_TABLE_FIELDS = [
   'id',
+  // FND-2: `businessId` is the wire name; `restaurantId` is the deprecated
+  // alias, kept until FND-3 so saved copies and older servers still match.
   'restaurantId',
-  // FND-1: Prisma rows carry `businessId`; the API's wire alias adds `restaurantId` back.
   'businessId',
   'tableNumber',
   'displayName',

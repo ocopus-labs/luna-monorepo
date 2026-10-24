@@ -4,6 +4,9 @@ import type { FloorFixtureColor, FloorFixtureKind } from '@ocopus/domain';
 /** A stored fixture. */
 export class FloorFixtureResponseDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   areaId: string;
   kind: FloorFixtureKind;
@@ -25,6 +28,9 @@ export class FloorFixtureResponseDto {
 /** An area as stored, without its contents. */
 export class FloorAreaFieldsDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   name: string;
   sortOrder: number;

@@ -3693,8 +3693,16 @@
       },
       "AdminUserMembershipDto": {
         "properties": {
-          "restaurant": {
+          "business": {
             "$ref": "#/components/schemas/AdminUserBusinessRefDto"
+          },
+          "restaurant": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserBusinessRefDto"
+              }
+            ],
+            "deprecated": true
           },
           "role": {
             "type": "string"
@@ -3704,9 +3712,10 @@
           }
         },
         "required": [
+          "restaurant",
           "role",
           "status",
-          "restaurant"
+          "business"
         ],
         "type": "object"
       },
@@ -3810,6 +3819,10 @@
           "attempts": {
             "type": "number"
           },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -3859,6 +3872,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
@@ -3881,6 +3895,7 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "provider",
           "eventType",
@@ -3889,7 +3904,7 @@
           "attempts",
           "processedAt",
           "errorMessage",
-          "restaurantId",
+          "businessId",
           "businessName",
           "dodoSubscriptionId",
           "nextAttemptAt",
@@ -4018,6 +4033,10 @@
           "attempts": {
             "type": "number"
           },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -4057,6 +4076,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
@@ -4070,6 +4090,7 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "provider",
           "eventType",
@@ -4078,7 +4099,7 @@
           "attempts",
           "processedAt",
           "errorMessage",
-          "restaurantId",
+          "businessId",
           "businessName",
           "dodoSubscriptionId",
           "nextAttemptAt",
@@ -4089,6 +4110,9 @@
       },
       "AdminWebhookSubscriptionRefDto": {
         "properties": {
+          "businessId": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -4096,6 +4120,7 @@
             "$ref": "#/components/schemas/AdminSubscriptionPlanSlugDto"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "source": {
@@ -4106,10 +4131,11 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "status",
           "source",
-          "restaurantId",
+          "businessId",
           "plan"
         ],
         "type": "object"
@@ -8753,6 +8779,9 @@
       },
       "CatalogFavorite": {
         "properties": {
+          "businessId": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -8764,6 +8793,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "userId": {
@@ -8771,9 +8801,10 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "userId",
-          "restaurantId",
+          "businessId",
           "menuItemId",
           "createdAt"
         ],
@@ -14297,6 +14328,9 @@
             "nullable": true,
             "type": "object"
           },
+          "businessId": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -14318,6 +14352,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "status": {
@@ -14338,8 +14373,9 @@
           }
         },
         "required": [
-          "id",
           "restaurantId",
+          "id",
+          "businessId",
           "name",
           "phone",
           "email",
@@ -17755,6 +17791,9 @@
           "backgroundScale": {
             "type": "number"
           },
+          "businessId": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -17782,6 +17821,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "sortOrder": {
@@ -17804,10 +17844,11 @@
           }
         },
         "required": [
+          "restaurantId",
           "tables",
           "fixtures",
           "id",
-          "restaurantId",
+          "businessId",
           "name",
           "sortOrder",
           "width",
@@ -17839,6 +17880,9 @@
       "FloorFixtureResponseDto": {
         "properties": {
           "areaId": {
+            "type": "string"
+          },
+          "businessId": {
             "type": "string"
           },
           "color": {
@@ -17898,6 +17942,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "rotation": {
@@ -17923,8 +17968,9 @@
           }
         },
         "required": [
-          "id",
           "restaurantId",
+          "id",
+          "businessId",
           "areaId",
           "kind",
           "x",
@@ -26112,6 +26158,9 @@
             "nullable": true,
             "type": "string"
           },
+          "businessId": {
+            "type": "string"
+          },
           "channel": {
             "description": "AG-02: the delivery app of an `aggregator` order; null otherwise.",
             "enum": [
@@ -26219,6 +26268,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "riskFlags": {
@@ -26304,9 +26354,10 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "orderNumber",
-          "restaurantId",
+          "businessId",
           "orderSource",
           "orderType",
           "status",
@@ -26352,6 +26403,9 @@
           "businessDay": {
             "description": "Business-timezone date (YYYY-MM-DD) of the daily number.",
             "nullable": true,
+            "type": "string"
+          },
+          "businessId": {
             "type": "string"
           },
           "channel": {
@@ -26454,6 +26508,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "riskFlags": {
@@ -26506,9 +26561,10 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "orderNumber",
-          "restaurantId",
+          "businessId",
           "orderSource",
           "orderType",
           "status",
@@ -28340,6 +28396,9 @@
             "description": "Decimal as a string, e.g. \"120.00\".",
             "type": "string"
           },
+          "businessId": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -28398,6 +28457,7 @@
             "type": "array"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "status": {
@@ -28417,8 +28477,9 @@
           }
         },
         "required": [
-          "id",
           "restaurantId",
+          "id",
+          "businessId",
           "orderId",
           "orderNumber",
           "paymentNumber",
@@ -29158,6 +29219,10 @@
             "nullable": true,
             "type": "object"
           },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -29182,6 +29247,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
@@ -29194,6 +29260,7 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "createdAt",
           "actorUserId",
@@ -29201,7 +29268,7 @@
           "action",
           "targetType",
           "targetId",
-          "restaurantId",
+          "businessId",
           "businessName",
           "reason",
           "before",
@@ -29671,6 +29738,10 @@
             "nullable": true,
             "type": "string"
           },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -29730,6 +29801,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
@@ -29745,11 +29817,12 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "reference",
           "subjectKind",
           "subjectId",
-          "restaurantId",
+          "businessId",
           "businessName",
           "kind",
           "channel",
@@ -29831,6 +29904,10 @@
             "nullable": true,
             "type": "string"
           },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -29881,6 +29958,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
@@ -29896,11 +29974,12 @@
           }
         },
         "required": [
+          "restaurantId",
           "id",
           "reference",
           "subjectKind",
           "subjectId",
-          "restaurantId",
+          "businessId",
           "businessName",
           "kind",
           "channel",
@@ -35594,6 +35673,9 @@
       },
       "SecurityIncidentNoticeDto": {
         "properties": {
+          "businessId": {
+            "type": "string"
+          },
           "businessName": {
             "nullable": true,
             "type": "string"
@@ -35610,6 +35692,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "status": {
@@ -35622,8 +35705,9 @@
           }
         },
         "required": [
-          "id",
           "restaurantId",
+          "id",
+          "businessId",
           "businessName",
           "userId",
           "status",
@@ -39344,6 +39428,9 @@
             "nullable": true,
             "type": "string"
           },
+          "businessId": {
+            "type": "string"
+          },
           "callsMutedUntil": {
             "format": "date-time",
             "nullable": true,
@@ -39411,6 +39498,7 @@
             "type": "array"
           },
           "restaurantId": {
+            "deprecated": true,
             "type": "string"
           },
           "rotation": {
@@ -39440,13 +39528,14 @@
           }
         },
         "required": [
+          "restaurantId",
           "position",
           "dimensions",
           "seatLayout",
           "settings",
           "maintenanceLog",
           "id",
-          "restaurantId",
+          "businessId",
           "tableNumber",
           "displayName",
           "capacity",
@@ -78442,8 +78531,40 @@
         ]
       }
     },
+    "/api/v1/users/me/consents/assistant/{businessId}": {
+      "delete": {
+        "operationId": "AuthController_withdrawAssistantConsentForBusiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConsentWithdrawResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Withdraw the assistant consent for one business (asked again next time).\n`@NotBusinessScoped`: the membership guard must not engage, so someone\nwho has left the business (or whose business is suspended) can still\nwithdraw. The delete is scoped to the caller's own rows.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/users/me/consents/assistant/{restaurantId}": {
       "delete": {
+        "deprecated": true,
         "operationId": "AuthController_withdrawAssistantConsent",
         "parameters": [
           {
@@ -78467,7 +78588,7 @@
             "description": ""
           }
         },
-        "summary": "Withdraw the assistant consent for one business (asked again next time).\nThe parameter is `restaurantId`, not `businessId`, on purpose: the\nmembership guard must not engage, so someone who has left the business\n(or whose business is suspended) can still withdraw. The delete is\nscoped to the caller's own rows.",
+        "summary": "Deprecated alias of DELETE /users/me/consents/assistant/{businessId} (until FND-3).",
         "tags": [
           "Auth"
         ]

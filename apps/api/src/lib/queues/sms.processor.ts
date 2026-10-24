@@ -4,6 +4,7 @@ import { Job } from 'bullmq';
 import { TwilioSmsProvider } from 'src/modules/notification/providers/twilio-sms.provider';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { maskPhone } from 'src/lib/common/utils/pii-mask';
+import { jobBusinessId } from './job-business-id';
 import {
   SmsComposerRegistry,
   isLegacySmsJob,
@@ -35,16 +36,16 @@ export class SmsProcessor extends WorkerHost {
   }
 
   async process(job: Job<SmsJobData | LegacySmsJobData>): Promise<void> {
-    const data = job.data;
-    // FND-1: jobs are written with `restaurantId`; read the new name first so
-    // a later payload rename needs no second deploy here.
-    const businessId =
-      (data as { businessId?: string }).businessId ?? data.restaurantId;
+    // FND-2: jobs carry `businessId` (and `restaurantId` for one release);
+    // one queued before the deploy has `restaurantId` only.
+    const businessId = jobBusinessId(job.data);
     if (!businessId) {
       // never update a history row without its tenant
       this.logger.warn(`SMS job ${job.id} has no business; dropped`);
       return;
     }
+    // The composers read `businessId`.
+    const data = { ...job.data, businessId };
     let to: string;
     let body: string;
     if (isLegacySmsJob(data)) {

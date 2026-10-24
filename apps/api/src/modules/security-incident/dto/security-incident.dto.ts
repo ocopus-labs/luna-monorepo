@@ -21,7 +21,7 @@ import {
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
 } from '@ocopus/domain';
-import { OmitType, PartialType } from '@nestjs/swagger';
+import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
 import { AdminOffsetListQueryDto } from 'src/lib/admin-list';
 
 const ID_TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -256,6 +256,9 @@ export class IncidentBusinessDto {
 
 export class SecurityIncidentNoticeDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   businessName: string | null;
   /** The owner's user id; the address is never stored. */

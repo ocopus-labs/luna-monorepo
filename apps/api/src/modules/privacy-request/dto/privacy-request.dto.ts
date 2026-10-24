@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -225,6 +226,9 @@ export class PrivacyRequestRowDto {
   reference: string;
   subjectKind: string;
   subjectId: string | null;
+  businessId: string | null;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true, type: String, nullable: true })
   restaurantId: string | null;
   businessName: string | null;
   kind: string;

@@ -274,8 +274,8 @@
               >{row.targetType.replace(/_/g, ' ')}</Table.Cell
             >
             <Table.Cell class="text-sm">
-              {#if row.restaurantId}<a
-                  href="/admin/businesses/{row.restaurantId}"
+              {#if row.businessId ?? row.restaurantId}<a
+                  href="/admin/businesses/{row.businessId ?? row.restaurantId}"
                   class="hover:underline">{row.businessName ?? 'Open'}</a
                 >{:else}<span class="text-muted-foreground">—</span>{/if}
             </Table.Cell>

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 844,
+  "routeCount": 845,
   "routes": [
     {
       "method": "GET",
@@ -21806,6 +21806,27 @@
       "routePath": "/users/me/consents/assistant",
       "controller": "AuthController",
       "handler": "getAssistantConsents",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/users/me/consents/assistant/:businessId",
+      "routePath": "/users/me/consents/assistant/:businessId",
+      "controller": "AuthController",
+      "handler": "withdrawAssistantConsentForBusiness",
       "file": "src/modules/auth/auth.controller.ts",
       "mounted": true,
       "public": false,

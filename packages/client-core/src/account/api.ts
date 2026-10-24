@@ -205,8 +205,8 @@ export async function withdrawAssistantConsent(
   businessId: string,
 ): Promise<void> {
   await unwrap(
-    client.api.DELETE('/api/v1/users/me/consents/assistant/{restaurantId}', {
-      params: { path: { restaurantId: businessId } },
+    client.api.DELETE('/api/v1/users/me/consents/assistant/{businessId}', {
+      params: { path: { businessId } },
     }),
   );
 }

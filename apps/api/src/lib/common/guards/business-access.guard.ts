@@ -13,6 +13,7 @@ import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
+import { NOT_BUSINESS_SCOPED_KEY } from '../decorators/not-business-scoped.decorator';
 import {
   ALLOW_CLOSING_BUSINESS_KEY,
   ALLOW_INACTIVE_BUSINESS_KEY,
@@ -44,6 +45,17 @@ export class BusinessAccessGuard implements CanActivate {
 
     // Absent means this simply is not a business-scoped endpoint — pass through.
     if (businessId === undefined || businessId === null) {
+      return true;
+    }
+
+    // A user-scoped route that carries a business id only as a value
+    // (`@NotBusinessScoped`, FND-2): the handler scopes to the session user.
+    if (
+      this.reflector.getAllAndOverride<boolean>(NOT_BUSINESS_SCOPED_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
       return true;
     }
 

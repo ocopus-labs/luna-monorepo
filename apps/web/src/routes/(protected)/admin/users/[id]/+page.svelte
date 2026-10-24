@@ -201,12 +201,12 @@
       <section aria-labelledby="member" class="flex flex-col gap-3">
         <h2 id="member" class="text-base font-semibold">Member of</h2>
         <ul class="flex flex-col divide-y border-y">
-          {#each u.businessUsers as m (m.restaurant.id)}
+          {#each u.businessUsers as m ((m.business ?? m.restaurant).id)}
+            {@const b = m.business ?? m.restaurant}
             <li class="flex items-center gap-3 py-2.5 text-sm">
               <a
-                href="/admin/businesses/{m.restaurant.id}"
-                class="inline-flex min-h-11 items-center font-medium hover:underline"
-                >{m.restaurant.name}</a
+                href="/admin/businesses/{b.id}"
+                class="inline-flex min-h-11 items-center font-medium hover:underline">{b.name}</a
               >
               <Badge tone="neutral">{m.role.replace(/_/g, ' ')}</Badge>
               {#if m.status !== 'active'}<Badge tone="warning">{m.status}</Badge>{/if}

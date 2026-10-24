@@ -1167,7 +1167,10 @@ export function createOutbox(opts: OutboxOptions): Outbox {
     deviceId,
     capture,
     async applyServerOrder(raw, receivedAt) {
-      const owner = (raw as { restaurantId?: unknown } | null)?.restaurantId;
+      // FND-2: `businessId` is the wire name; `restaurantId` is the deprecated
+      // alias older servers, the hub replica and saved copies may still carry.
+      const keys = raw as { businessId?: unknown; restaurantId?: unknown } | null;
+      const owner = keys?.businessId ?? keys?.restaurantId;
       if (owner !== undefined && owner !== businessId) return null; // another business's order
       const order = localOrderFromServer(raw);
       if (!order) return null;

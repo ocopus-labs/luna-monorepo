@@ -406,7 +406,8 @@ export class DataExportService implements OnModuleDestroy {
    * document. Reads across the businesses they belong to.
    */
   async generateExport(userId: string): Promise<Record<string, unknown>> {
-    // Rows keep `restaurantId` beside `businessId` in the file (FND-1/FND-2).
+    // Rows keep `restaurantId` beside `businessId` in the file for one export-format
+    // version (FND-2, docs/compliance/data-export-format.md); dropped in FND-3.
     return withLegacyBusinessId(
       await TenantContext.runCrossTenant(() => this.collect(userId)),
     );

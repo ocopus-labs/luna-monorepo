@@ -5,7 +5,9 @@ import { FirebasePushProvider } from 'src/modules/notification/providers/firebas
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 export interface PushJobData {
-  restaurantId: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; read `businessId`. TODO(FND-3): remove. */
+  restaurantId?: string;
   recipientId?: string;
   token: string;
   title: string;

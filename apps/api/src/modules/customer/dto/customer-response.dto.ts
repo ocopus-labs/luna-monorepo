@@ -4,6 +4,8 @@
  * the paisa; every figure is a server figure. STAFF list rows carry
  * `phone`/`email` as null and only the masked forms (D8).
  */
+
+import { ApiProperty } from '@nestjs/swagger';
 import { CustomerAddressDto } from './create-customer.dto';
 
 export class CustomerListRowDto {
@@ -65,6 +67,9 @@ export class CustomerStatsResponseDto {
 /** A decrypted customer record (create/update/lookup). */
 export class CustomerRecordDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   name: string;
   phone: string;

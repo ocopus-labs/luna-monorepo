@@ -563,9 +563,17 @@ export class CustomerMeService {
           : trackingTokenFor(o, endCustomerId, now),
         createdAt: o.createdAt,
         estimatedReadyAt: o.estimatedCompletionTime ?? null,
-        // wire names until FND-2 (the guest hub reads `restaurant`)
-        restaurantId: o.businessId,
+        businessId: o.businessId,
         business: {
+          id: o.business.id,
+          slug: o.business.slug,
+          name: o.business.name,
+          logo: o.business.logo,
+        },
+        // deprecated wire names until FND-3: installed guest apps read
+        // `restaurant` (the key FND-1 left out)
+        restaurantId: o.businessId,
+        restaurant: {
           id: o.business.id,
           slug: o.business.slug,
           name: o.business.name,

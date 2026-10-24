@@ -7,6 +7,7 @@ import { openText, sealText } from 'src/lib/crypto';
 import { createHash } from 'crypto';
 import type { SmsJobData, SmsJobRefs, SmsTemplateKey } from './sms-job';
 import type { PushJobData } from 'src/lib/queues';
+import { tenantJobKeys } from 'src/lib/queues/job-business-id';
 
 /** SHA-256 lookup key of a legacy device token (the token is ciphertext). */
 export function deviceTokenHash(token: string): string {
@@ -59,7 +60,8 @@ export class NotificationService {
     });
 
     const job: SmsJobData = {
-      restaurantId: businessId,
+      // both tenant keys for one release (FND-2)
+      ...tenantJobKeys(businessId),
       notificationLogId: log.id,
       template: p.template,
       refs: p.refs,
@@ -103,8 +105,8 @@ export class NotificationService {
       });
 
       const job: PushJobData = {
-        // queue payload keeps its stored name (FND-1)
-        restaurantId: businessId,
+        // both tenant keys for one release (FND-2)
+        ...tenantJobKeys(businessId),
         recipientId: userId,
         token: raw,
         title,

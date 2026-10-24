@@ -2,8 +2,10 @@
  * FND-1 wire compatibility. Prisma calls the tenant key `businessId` now
  * (column `restaurant_id` until FND-1b), but several staff routes return
  * Prisma rows as they are, and their clients (and every installed app) read
- * `restaurantId`. Until FND-2 switches the clients, those responses carry the
- * old name beside the new one: each plain object with a `businessId` and no
+ * `restaurantId`. FND-2 switched our clients to `businessId`, but installed
+ * apps on older builds still read `restaurantId`, so until FND-3 (the
+ * `devices.app_version` census) those responses carry the old name beside
+ * the new one: each plain object with a `businessId` and no
  * `restaurantId` gets `restaurantId` with the same value. Additive only;
  * nothing is removed or renamed.
  *

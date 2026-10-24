@@ -26,7 +26,9 @@ export interface SmsJobRefs {
 }
 
 export interface SmsJobData {
-  restaurantId: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; read `businessId`. TODO(FND-3): remove. */
+  restaurantId?: string;
   /** The `notification_logs` row this send updates. */
   notificationLogId: string;
   template: SmsTemplateKey;
@@ -47,7 +49,9 @@ export interface SmsJobData {
  * doesn't drop texts already in the queue. Nothing queues this shape now.
  */
 export interface LegacySmsJobData {
-  restaurantId: string;
+  /** Jobs this old were written with `restaurantId` only. */
+  businessId?: string;
+  restaurantId?: string;
   recipientId?: string;
   to: string;
   body: string;

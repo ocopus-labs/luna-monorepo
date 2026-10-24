@@ -15,6 +15,9 @@ import type {
 
 export class PaymentDto {
   id: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   orderId: string;
   orderNumber: string;

@@ -218,6 +218,22 @@ describe('account reads (CX3)', () => {
     });
   });
 
+  // FND-2: `business` is the wire name (what FND-1+ servers send); the old
+  // `restaurant` stays readable for older servers.
+  it('reads an order history row with `business`, preferring it over `restaurant`', () => {
+    const { orders } = parseAccountOrders({
+      orders: [
+        { id: 'o1', business: { id: 'b1', name: 'Apla', slug: 'apla', logo: null } },
+        {
+          id: 'o2',
+          business: { id: 'b1', name: 'Apla', slug: 'apla', logo: null },
+          restaurant: { id: 'old', name: 'Old', slug: 'old', logo: null },
+        },
+      ],
+    });
+    expect(orders.map((o) => o.restaurant?.slug)).toEqual(['apla', 'apla']);
+  });
+
   it('asks for live orders of one business with `live=1&business=`', async () => {
     const fetchFn = vi.fn(
       async (_req: Request) =>

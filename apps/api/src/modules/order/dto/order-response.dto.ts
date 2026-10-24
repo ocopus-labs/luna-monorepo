@@ -143,6 +143,9 @@ export class OrderDto {
   /** Business-timezone date (YYYY-MM-DD) of the daily number. */
   businessDay?: string | null;
   invoiceNumber?: string | null;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   customerId?: string | null;
   tableId?: string | null;

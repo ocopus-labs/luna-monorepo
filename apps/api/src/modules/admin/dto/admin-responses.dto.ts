@@ -7,6 +7,8 @@
  * end-customer PII.
  */
 
+import { ApiProperty } from '@nestjs/swagger';
+
 // ── Overview (pa01) ──────────────────────────────────────────────────────
 
 export class AdminOverviewFiguresDto {
@@ -321,6 +323,9 @@ export class AdminUserBusinessRefDto {
 export class AdminUserMembershipDto {
   role: string;
   status: string;
+  business: AdminUserBusinessRefDto;
+  /** @deprecated Same as `business`; kept until FND-3. */
+  @ApiProperty({ deprecated: true, type: () => AdminUserBusinessRefDto })
   restaurant: AdminUserBusinessRefDto;
 }
 
@@ -460,6 +465,9 @@ export class AdminWebhookRowDto {
   attempts: number;
   processedAt: Date | null;
   errorMessage: string | null;
+  businessId: string | null;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true, type: String, nullable: true })
   restaurantId: string | null;
   businessName: string | null;
   dodoSubscriptionId: string | null;
@@ -484,6 +492,9 @@ export class AdminWebhookSubscriptionRefDto {
   id: string;
   status: string;
   source: string;
+  businessId: string;
+  /** @deprecated Same value as `businessId`; kept until FND-3. */
+  @ApiProperty({ deprecated: true })
   restaurantId: string;
   plan: AdminSubscriptionPlanSlugDto;
 }

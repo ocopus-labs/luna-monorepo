@@ -107,8 +107,8 @@
         <div class="flex flex-col gap-1">
           <dt class="text-xs text-muted-foreground">Business</dt>
           <dd class="text-sm font-medium">
-            {#if e.restaurantId}<a
-                href="/admin/businesses/{e.restaurantId}"
+            {#if e.businessId ?? e.restaurantId}<a
+                href="/admin/businesses/{e.businessId ?? e.restaurantId}"
                 class="inline-flex min-h-11 items-center hover:underline"
                 >{e.businessName ?? 'Open'}</a
               >{:else}—{/if}

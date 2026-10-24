@@ -161,7 +161,7 @@ function setup(
 
 const job: DailySummaryJobData = {
   deliveryId: 'del-1',
-  restaurantId: 'biz-1',
+  businessId: 'biz-1',
   businessName: 'Apla Adda',
   whatsappAllowed: true,
   message,

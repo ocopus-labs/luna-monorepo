@@ -1,4 +1,5 @@
 import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import {
   Controller,
   Post,
@@ -13,6 +14,7 @@ import {
   Res,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -113,6 +115,9 @@ function viewerOf(session: UserSession, bu: RequestBusinessUser): CustomerViewer
 @Controller('business/:businessId/customers')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
+// FND-2: customer records are Prisma rows; they keep the deprecated
+// `restaurantId` beside `businessId` (CustomerRecordDto) until FND-3.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 @BusinessRoles(...CUSTOMER_PII_ROLES)
 export class CustomerController {
   constructor(
@@ -365,7 +370,8 @@ export class CustomerController {
       'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="customer-${customerId}.json"`,
     });
-    // Rows keep `restaurantId` beside `businessId` in the file (FND-1/FND-2).
+    // Rows keep `restaurantId` beside `businessId` in the file for one export-format
+    // version (FND-2, docs/compliance/data-export-format.md); dropped in FND-3.
     return withLegacyBusinessId(
       await this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), {
         ...ctxOf(req),

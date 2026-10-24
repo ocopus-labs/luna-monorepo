@@ -614,6 +614,8 @@ export class PrivacyRequestService {
       reference: r.reference,
       subjectKind: r.subjectKind,
       subjectId: r.subjectId,
+      businessId: r.businessId,
+      // deprecated wire name until FND-3
       restaurantId: r.businessId,
       businessName,
       kind: r.kind,

@@ -54,6 +54,7 @@ function expectNoSecrets(job: unknown) {
   expect(Object.keys(job as object).sort()).toEqual(
     expect.arrayContaining([
       'notificationLogId',
+      'businessId',
       'refs',
       'restaurantId',
       'template',
@@ -137,6 +138,8 @@ describe('SMS job data carries no link, number or words', () => {
     expect(h.added).toHaveLength(1);
     expectNoSecrets(h.added[0].data);
     expect(h.added[0].data).toEqual({
+      // FND-2: both tenant keys for one release
+      businessId: 'biz-1',
       restaurantId: 'biz-1',
       notificationLogId: 'log-1',
       template: 'order_status',
@@ -191,6 +194,8 @@ describe('SMS job data carries no link, number or words', () => {
     ).resolves.toBe('sent');
     expectNoSecrets(h.added[0].data);
     expect(h.added[0].data).toEqual({
+      // FND-2: both tenant keys for one release
+      businessId: 'biz-1',
       restaurantId: 'biz-1',
       notificationLogId: 'log-1',
       template: 'booking_confirmed',
@@ -313,11 +318,59 @@ describe('SMS job data carries no link, number or words', () => {
     expect(h.send).toHaveBeenCalledWith({ to: PHONE, body: 'legacy text' });
   });
 
+  it('FND-2: a template job queued before the deploy (restaurantId only) still sends', async () => {
+    const order = {
+      orderNumber: 'A123',
+      orderChannel: 'online',
+      orderType: 'delivery',
+      customerInfo: sealContact({
+        name: 'Asha',
+        phone: PHONE,
+        trackingToken: ORDER_TOKEN,
+      }),
+    };
+    const h = harness({
+      order: { findFirst: jest.fn(async () => order) },
+      endCustomer: { findUnique: jest.fn(async () => null) },
+    });
+    h.added.push({
+      name: 'send-sms',
+      data: {
+        restaurantId: 'biz-1',
+        notificationLogId: 'log-0',
+        template: 'order_status',
+        refs: { orderId: 'ord-1', status: 'serving' },
+      },
+    });
+    await h.run();
+    expect(h.prisma.order.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ businessId: 'biz-1' }),
+      }),
+    );
+    expect(h.prisma.notificationLog.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'log-0', businessId: 'biz-1' },
+      }),
+    );
+  });
+
+  it('a job with neither tenant key is dropped', async () => {
+    const h = harness({});
+    h.added.push({
+      name: 'send-sms',
+      data: { notificationLogId: 'log-0', to: PHONE, body: 'x' },
+    });
+    await h.run();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.prisma.notificationLog.updateMany).not.toHaveBeenCalled();
+  });
+
   it('a template with no composer throws so BullMQ retries it', async () => {
     const registry = new SmsComposerRegistry();
     await expect(
       registry.compose({
-        restaurantId: 'b',
+        businessId: 'b',
         notificationLogId: 'l',
         template: 'order_status',
         refs: {},
