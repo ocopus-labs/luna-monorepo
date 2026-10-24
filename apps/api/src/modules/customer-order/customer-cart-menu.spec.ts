@@ -75,7 +75,7 @@ function db(row: Record<string, unknown>) {
 describe('loadCustomerMenu (CAT-5, guest cart pricing)', () => {
   it('reads the cart’s items (with combo parts) from the rows in ONE scoped statement', async () => {
     const d = db({
-      head: { ...HEAD, stale: false },
+      head: { ...HEAD },
       json: null,
       rows: rowsOf(MENU),
       overrides: [],
@@ -123,7 +123,7 @@ describe('loadCustomerMenu (CAT-5, guest cart pricing)', () => {
 
   it('an item missing from the rows is refused (item_not_found), as on the full menu', async () => {
     const d = db({
-      head: { ...HEAD, stale: false },
+      head: { ...HEAD },
       json: null,
       rows: rowsOf({ ...MENU, items: [] }),
       overrides: [],

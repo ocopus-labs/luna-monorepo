@@ -10,10 +10,13 @@
 --
 -- 1. refuses unless every business has at most one head row (CAT-2 found 0
 --    extra heads on pos and pos_test; the oldest was always the one read);
--- 2. refuses unless every head's rows are current (catalog_id = the
---    business's own catalog and rows_revision = revision) or its JSON is
---    empty: a head whose JSON says something its rows don't would lose that
---    data, so it must be looked at first (none on pos_test at authoring);
+-- 2. refuses unless every head is current (catalog_id names a catalog the
+--    business owns and rows_revision = revision) or is empty on both sides
+--    (empty JSON and no live item in an own catalog). A stale head was read
+--    from its JSON until now; after CAT-7a it reads its rows, so a stale head
+--    with a non-empty JSON (data the rows may not hold) or with live own
+--    items (refused before, orderable after) must be looked at first. None on
+--    pos_test at authoring;
 -- 3. renames `categories` → `categories_retired` and drops its NOT NULL
 --    (nothing writes it any more; new heads leave it NULL). CAT-7b drops it
 --    after >= 2 weeks of soak, with the user's OK;
@@ -48,18 +51,21 @@ BEGIN
 
   SELECT count(*) INTO stale
     FROM "menu_items" h
-   WHERE NOT (h.catalog_id IS NOT NULL
-              AND h.catalog_id = (SELECT c.id FROM "catalogs" c WHERE c.business_id = h.business_id)
-              AND h.rows_revision = h.revision)
-     AND NOT COALESCE(
-           (SELECT bool_and(CASE WHEN jsonb_typeof(h.categories -> k) = 'array'
-                                 THEN jsonb_array_length(h.categories -> k) = 0
-                                 ELSE h.categories -> k IS NULL END)
-              FROM unnest(ARRAY['categories', 'items', 'modifierGroups', 'groups']) k)
-           AND (h.categories -> 'posLayout') IS NULL,
-           false);
+   WHERE NOT (EXISTS (SELECT 1 FROM "catalogs" c
+                       WHERE c.id = h.catalog_id AND c.business_id = h.business_id)
+              AND h.rows_revision IS NOT DISTINCT FROM h.revision)
+     AND (NOT COALESCE(
+            (SELECT bool_and(CASE WHEN jsonb_typeof(h.categories -> k) = 'array'
+                                  THEN jsonb_array_length(h.categories -> k) = 0
+                                  ELSE h.categories -> k IS NULL END)
+               FROM unnest(ARRAY['categories', 'items', 'modifierGroups', 'groups']) k)
+            AND (h.categories -> 'posLayout') IS NULL,
+            false)
+          OR EXISTS (SELECT 1 FROM "catalog_items" i
+                       JOIN "catalogs" c ON c.id = i.catalog_id
+                      WHERE c.business_id = h.business_id AND i.archived_at IS NULL));
   IF stale > 0 THEN
-    RAISE EXCEPTION 'CAT-7a refused: % head(s) have a non-empty menu JSON their catalog rows do not reflect; run the CAT-6 build''s catalog:backfill / catalog:parity for them first', stale;
+    RAISE EXCEPTION 'CAT-7a refused: % head(s) are stale (rows_revision behind, or catalog_id not the business''s own) with a non-empty menu JSON or live own items; run the CAT-8b build''s catalog:parity / a catalog write for them first', stale;
   END IF;
 END $$;
 

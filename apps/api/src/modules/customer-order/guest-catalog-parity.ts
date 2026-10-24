@@ -176,16 +176,16 @@ export async function guestParityOne(
   db: RawDb,
   businessId: string,
 ): Promise<GuestParity> {
-  // `json` = the staff full menu (the reference); `rows` = the guest read.
-  const json = await readMenu(db, businessId);
-  const rows = (await readGuestMenu(db, businessId)).menu ?? json;
+  // `ref` = the staff full menu (the reference); `rows` = the guest read.
+  const ref = await readMenu(db, businessId);
+  const rows = (await readGuestMenu(db, businessId)).menu ?? ref;
 
   const exact = (a: unknown, b: unknown) =>
     stableStringify(wire(a)) === stableStringify(wire(b));
-  const onlineL = publicMenuCategories(json);
+  const onlineL = publicMenuCategories(ref);
   const onlineR = publicMenuCategories(rows);
   const online = diffValues(wire(onlineL), wire(onlineR));
-  const qrL = qrMenuCategories(json);
+  const qrL = qrMenuCategories(ref);
   const qrR = qrMenuCategories(rows);
   const qr = diffValues(wire(qrL), wire(qrR));
   const orderDrift = {
@@ -195,18 +195,18 @@ export async function guestParityOne(
   };
 
   const dishes = { checked: 0, mismatched: [] as string[] };
-  for (const item of json.items ?? []) {
+  for (const item of ref.items ?? []) {
     if (typeof item?.id !== 'string') continue;
     dishes.checked++;
     const one = (await readGuestMenu(db, businessId, { itemId: item.id })).menu;
-    const l = publicMenuCategories(json, { onlyItemId: item.id });
+    const l = publicMenuCategories(ref, { onlyItemId: item.id });
     const r = publicMenuCategories(one, { onlyItemId: item.id });
     if (diffValues(wire(l), wire(r)).length) dishes.mismatched.push(item.id);
     else if (!exact(l, r)) orderDrift.dishes++;
   }
 
   // Guest carts: the full menu vs the cart's pricing menu.
-  const full = json as unknown as CustomerMenuJson;
+  const full = ref as unknown as CustomerMenuJson;
   const carts = cartsFor(full);
   const subsets = new Map<string, CustomerMenuJson>();
   for (const lines of carts) {
@@ -230,7 +230,7 @@ export async function guestParityOne(
   );
 
   const lookups = diffValues(
-    lookupView(json),
+    lookupView(ref),
     lookupView(await readCatalogItems(db, businessId, { categories: true })),
   );
 

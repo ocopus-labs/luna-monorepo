@@ -84,9 +84,8 @@ export class RecipeService {
   ) {}
 
   /**
-   * The business's catalog (CAT-6: from the rows, one statement; the). Live items only:
-   * deleted (archived) and hidden items are absent, as they were from the
-   * copy.
+   * The business's catalog (CAT-6: from the rows, one statement). Live
+   * items only: deleted (archived) and hidden items are absent.
    */
   private async menuOf(businessId: string) {
     const menu = await readMenu(this.prisma, businessId);

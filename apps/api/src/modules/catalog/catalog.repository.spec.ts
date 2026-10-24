@@ -4,9 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CatalogRepository, NO_CATALOG_CHANGE } from './catalog.repository';
+import {
+  CatalogRepository,
+  menuDataOf,
+  NO_CATALOG_CHANGE,
+} from './catalog.repository';
 import { isCatalogScoped, isCatalogWriteScoped } from './catalog-scope';
 import { explodeMenu, type RowSet } from './catalog-shape';
+import { priceBookOf } from 'src/lib/sync/price-book';
 
 /**
  * CAT-3 (foundations plan §3.5): the repository's transaction shape over a
@@ -264,8 +269,14 @@ describe('CatalogRepository.write (CAT-3)', () => {
   });
 
   it('CAT-7a: rows behind the head are still the truth (never rebuilt from JSON)', async () => {
-    const { repo, text } = setup({ rowsRevision: 6 });
+    const { repo, text, statements } = setup({ rowsRevision: 6 });
     const out = await repo.write(BIZ, rename('i1', 'Z'));
+    // The price book of the new revision is exactly the menu the rows give.
+    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    expect(book.values.slice(0, 2)).toEqual([BIZ, 8]);
+    expect(JSON.parse(book.values[2] as string)).toEqual(
+      JSON.parse(JSON.stringify(priceBookOf(menuDataOf(out.menu)))),
+    );
     const t = text();
     expect(t.some((q) => /categories_retired|h\.categories/.test(q))).toBe(
       false,
@@ -309,6 +320,8 @@ describe('CatalogRepository.write (CAT-3)', () => {
     const t = text().filter((q) => q.startsWith('UPDATE menu_items'));
     expect(t).toHaveLength(1);
     expect(t[0]).toMatch(/SET rows_revision = revision, catalog_id = \?/);
+    // Nothing a client sees moves: no revision, change feed or price book.
+    expect(text().some((q) => /change_log|menu_revisions/.test(q))).toBe(false);
   });
 
   it('writes the price book of the new revision from the assembled menu', async () => {

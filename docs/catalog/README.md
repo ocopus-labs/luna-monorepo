@@ -684,16 +684,27 @@ side above; non-zero exit on any mismatch. It takes the database from
 
 The wire (`GET …/menu` → `MenuResponse`) does not change: it is assembled from
 rows. `menu_items.revision` remains the one revision counter, so offline
-commands citing a revision still find their price book. Rolling deploys are
-safe at every step thanks to `rows_revision` self-healing and the JSON compat
-copy (CAT-3 … CAT-8b). CAT-7a stops writing the copy (column renamed
-`categories_retired`); CAT-7b drops it after the soak, with the user's OK.
+commands citing a revision still find their price book. Rolling deploys were
+safe at every step from CAT-3 to CAT-8b thanks to `rows_revision`
+self-healing and the JSON compat copy. **CAT-7a is not rolling**: a CAT-8b
+instance can't read the renamed column (every menu and pricing read selects
+it) and the CAT-7a build needs the unique index, so the deploy is stop
+every API instance → migrate → start the CAT-7a build (or `RECONNECT`
+PgBouncer first). Both sides fail closed (500s, never a wrong price); expect
+a short outage of orders and menus. Before migrating a database, run the
+CAT-8b build's `catalog:parity` against it: that is the last check of the
+JSON against the rows (the CAT-7a parity is rows only), and the migration
+refuses stale heads anyway. CAT-7b drops the column after the soak, with
+the user's OK.
 
 ## CAT-7a: the JSON copy retired
 
 Migration `20261216100000_cat7a_retire_menu_json` (hand-authored, one
 transaction, `LOCK TABLE menu_items`): refuses if any business has more than
-one head, or if any head has a non-empty JSON its rows don't reflect; then
+one head, or if any head is stale (`rows_revision` behind, or `catalog_id`
+not a catalog the business owns) and has either a non-empty JSON or live
+items in an own catalog (it was read from its JSON until now; rows-only
+reads would change what it sells); then
 `RENAME COLUMN categories TO categories_retired`, `DROP NOT NULL`, and
 replaces `menu_items_business_id_idx` with `UNIQUE(business_id)`
 (`menu_items_business_id_key`; not `CONCURRENTLY`: one row per business,
