@@ -36,6 +36,8 @@ export const TENANT_MODELS = new Set<string>([
   'CatalogPosTab',
   'CatalogOutletOverride',
   'CatalogBackfillLeftover',
+  // CAT-8b: an outlet's adopted-item aliases (old local id → brand item).
+  'CatalogItemAlias',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */
@@ -93,10 +95,7 @@ export function decideScope(
 
   if (WHERE_SCOPED_OPS.has(operation)) {
     const where = (a.where ?? {}) as WhereRecord;
-    if (
-      where.businessId !== undefined &&
-      where.businessId !== businessId
-    ) {
+    if (where.businessId !== undefined && where.businessId !== businessId) {
       return {
         kind: 'violation',
         reason: `where.businessId=${String(where.businessId)} != context ${businessId}`,

@@ -19,6 +19,7 @@ import {
   CatalogRowVersionError,
   insertLeftovers,
   loadWritableCatalog,
+  syncBrandPosTabsInTx,
   type RawDb,
   type RowDiff,
   type WritableCatalog,
@@ -34,6 +35,7 @@ import {
   mergeRowSets,
   type CatalogHeadInfo,
   type CatalogIdCollisions,
+  type PosTabRow,
   type RowSet,
 } from './catalog-shape';
 import { planRowWrite } from './catalog-writer';
@@ -51,6 +53,29 @@ export interface ExpectedVersion {
 
 /** Returned by a mutation that decided nothing changes (no revision bump). */
 export const NO_CATALOG_CHANGE: unique symbol = Symbol('NO_CATALOG_CHANGE');
+
+/**
+ * What a catalog mutation may need besides its draft (CAT-8b). The draft is
+ * the writer's own catalog; the brand catalog's categories and quick groups
+ * an outlet may lay out as POS tabs are here (empty outside a franchise and
+ * on brand writes). Computed on first use.
+ */
+export interface CatalogMutationContext {
+  readonly brandCategoryIds: ReadonlySet<string>;
+  readonly brandGroupIds: ReadonlySet<string>;
+}
+
+/** A catalog edit: changes the draft in place, or says nothing changes. */
+export type CatalogMutation<T> = (
+  menu: MenuData,
+  ctx: CatalogMutationContext,
+) => T | typeof NO_CATALOG_CHANGE;
+
+/** The context of a write with no brand catalog (brand writes, tests). */
+export const NO_BRAND_CONTEXT: CatalogMutationContext = Object.freeze({
+  brandCategoryIds: new Set<string>(),
+  brandGroupIds: new Set<string>(),
+});
 
 export interface CatalogWriteResult<T> {
   /** What the mutation returned. */
@@ -94,6 +119,26 @@ function sqlState(e: unknown): string | undefined {
 }
 
 const CATALOG_TX = { timeout: 30_000, maxWait: 10_000 } as const;
+
+/**
+ * The HTTP error a failed catalog write surfaces as: a row version moved
+ * without the head lock (it can't through this repository) is a conflict,
+ * never a 500; a duplicate barcode/SKU is a 409. Anything else as is.
+ */
+export function catalogWriteError(e: unknown): unknown {
+  if (e instanceof CatalogRowVersionError) {
+    return new ConflictException({
+      code: 'CATALOG_VERSION_CONFLICT',
+      message: 'This was changed by someone else. Reload it and try again.',
+    });
+  }
+  if (sqlState(e) === '23505') {
+    return new ConflictException(
+      'A barcode or SKU in this change is already used by another item',
+    );
+  }
+  return e;
+}
 
 /**
  * CAT-3 (foundations plan §3.5): every catalog write of a business, as rows.
@@ -142,7 +187,7 @@ export class CatalogRepository {
 
   async write<T>(
     businessId: string,
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     opts: { expect?: ExpectedVersion[] } = {},
   ): Promise<CatalogWriteResult<T>> {
     try {
@@ -151,27 +196,43 @@ export class CatalogRepository {
         CATALOG_TX,
       );
     } catch (e) {
-      if (e instanceof CatalogRowVersionError) {
-        // Only reachable if a row moved without the head lock (it can't
-        // through this repository): treat it as a conflict, never a 500.
-        throw new ConflictException({
-          code: 'CATALOG_VERSION_CONFLICT',
-          message: 'This was changed by someone else. Reload it and try again.',
-        });
-      }
-      if (sqlState(e) === '23505') {
-        throw new ConflictException(
-          'A barcode or SKU in this change is already used by another item',
-        );
-      }
-      throw e;
+      throw catalogWriteError(e);
     }
+  }
+
+  /**
+   * `write` inside the caller's transaction (CAT-8b adopt: the item archive,
+   * the recipe re-point and the alias commit together). The caller maps
+   * errors with `catalogWriteError` and emits `catalog:changed` after commit.
+   */
+  async writeInExistingTx<T>(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    mutate: CatalogMutation<T>,
+    opts: { expect?: ExpectedVersion[] } = {},
+  ): Promise<CatalogWriteResult<T>> {
+    return this.writeInTx(tx, businessId, mutate, opts);
+  }
+
+  /** The head row of the business, locked (`FOR UPDATE`); created when missing. */
+  async lockHeadInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+  ): Promise<{ revision: number; rowsCurrent: boolean }> {
+    const head = await this.lockHead(tx, businessId);
+    return {
+      revision: head.revision,
+      rowsCurrent:
+        head.catalogId !== null &&
+        head.catalogId === head.ownCatalogId &&
+        head.rowsRevision === head.revision,
+    };
   }
 
   private async writeInTx<T>(
     tx: Prisma.TransactionClient,
     businessId: string,
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     opts: { expect?: ExpectedVersion[] },
   ): Promise<CatalogWriteResult<T>> {
     const now = new Date().toISOString();
@@ -212,7 +273,11 @@ export class CatalogRepository {
     const current = assembleMenu(before);
     checkExpectedVersions(current, opts.expect ?? []);
     const draft = structuredClone(menuDataOf(current));
-    const result = mutate(draft);
+    // CAT-8b: the outlet's POS tabs naming brand categories / quick groups
+    // are part of its layout; the mutation sees the whole layout.
+    const layout = brandLayout(before, loaded, catalogId);
+    withBrandTabs(draft, loaded.brand.posTabs);
+    const result = mutate(draft, layout.ctx);
 
     if (result === NO_CATALOG_CHANGE) {
       if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
@@ -226,6 +291,15 @@ export class CatalogRepository {
       };
     }
 
+    // CAT-8b: brand tabs leave the draft (the own rows can't hold them) and
+    // are written beside the own diff, validated against the brand rows read
+    // under the lock.
+    const brandTabs = splitBrandTabs(
+      draft,
+      businessId,
+      loaded.brand.posTabs,
+      layout,
+    );
     // Float noise from a client's arithmetic (3.4499999999999997) is the
     // 4-decimal value it stands for; anything still unstorable is refused.
     canonicaliseMoney(draft);
@@ -257,7 +331,8 @@ export class CatalogRepository {
       );
     }
     const plan = planRowWrite(before, ex.rows, now);
-    if (plan.changes === 0) {
+    const tabChanges = brandTabChanges(loaded.brand.posTabs, brandTabs);
+    if (plan.changes === 0 && tabChanges === 0) {
       if (healed) await this.markRowsCurrent(tx, businessId, head, catalogId);
       return {
         result,
@@ -271,8 +346,23 @@ export class CatalogRepository {
     // LOC-1: a new own row must not take a wire id the brand catalog uses
     // (the wire carries no catalog; reads would drop the brand row).
     assertNoNewIdCollisions(plan.diff, loaded.brand, before);
+    await this.assertNoAdoptedRevived(tx, businessId, plan.diff, before);
+    await syncBrandPosTabsInTx(
+      tx,
+      businessId,
+      loaded.brand.posTabs,
+      brandTabs,
+      'delete',
+    );
     await applyRowDiff(tx, businessId, catalogId, plan.diff);
-    changes += plan.changes;
+    await syncBrandPosTabsInTx(
+      tx,
+      businessId,
+      loaded.brand.posTabs,
+      brandTabs,
+      'upsert',
+    );
+    changes += plan.changes + tabChanges;
 
     const revision = head.revision + 1;
     plan.rows.head = { ...info, revision };
@@ -321,7 +411,12 @@ export class CatalogRepository {
       // copy, so the price book must be that too.
       catalogReadSource() === 'json'
         ? compat
-        : effectiveMenuData(plan.rows, loaded, catalogId, compat),
+        : effectiveMenuData(
+            plan.rows,
+            { ...loaded, brand: { ...loaded.brand, posTabs: brandTabs } },
+            catalogId,
+            compat,
+          ),
     );
     return { result, written: true, revision, menu, changes, healed };
   }
@@ -596,18 +691,26 @@ export class CatalogRepository {
   /**
    * LOC-1: an outlet left the franchise (or it was deleted): its overrides
    * of that franchise's brand catalog go with it, so a later rejoin starts
-   * from the brand's prices, never from a months-old outlet price.
+   * from the brand's prices, never from a months-old outlet price. CAT-8b:
+   * its POS tabs naming that brand's categories / quick groups go too (they
+   * would name nothing on its menu; a rejoin lays them out again).
    */
   async clearBrandOverridesInTx(
     tx: Prisma.TransactionClient,
     businessId: string,
     franchiseId: string,
   ): Promise<number> {
-    return tx.$executeRaw`
+    const tabs = await tx.$executeRaw`
+      DELETE FROM catalog_pos_tabs t
+       USING catalogs c
+       WHERE t.business_id = ${businessId} AND t.catalog_id = c.id
+         AND c.franchise_id = ${franchiseId}`;
+    const overrides = await tx.$executeRaw`
       DELETE FROM catalog_outlet_overrides o
        USING catalogs c
        WHERE o.business_id = ${businessId} AND o.catalog_id = c.id
          AND c.franchise_id = ${franchiseId}`;
+    return tabs + overrides;
   }
 
   /**
@@ -747,6 +850,39 @@ export class CatalogRepository {
       `catalog rows for ${businessId} rebuilt from the menu JSON (rows r${head.rowsRevision ?? '-'} → r${head.revision}, ${plan.changes} row change(s))`,
     );
     return plan;
+  }
+
+  /**
+   * CAT-8b: an item adopted into the brand (archived, with an alias) can't
+   * come back as a live own item: reports group its id under the brand item,
+   * so its new sales would be credited there. One statement, only when the
+   * edit revives an archived item (rare).
+   */
+  private async assertNoAdoptedRevived(
+    tx: RawDb,
+    businessId: string,
+    diff: RowDiff,
+    before: RowSet,
+  ): Promise<void> {
+    const archived = new Set(
+      before.items.filter((i) => i.archivedAt !== undefined).map((i) => i.id),
+    );
+    const revived = diff.items.update
+      .map((u) => u.row)
+      .filter((r) => r.archivedAt === undefined && archived.has(r.id))
+      .map((r) => r.id);
+    if (!revived.length) return;
+    const hit = await tx.$queryRaw<{ id: string }[]>`
+      SELECT alias_id AS id FROM catalog_item_aliases
+       WHERE business_id = ${businessId} AND alias_id = ANY(${revived}::text[])`;
+    if (hit.length) {
+      throw new ConflictException({
+        code: 'CATALOG_ID_COLLISION',
+        message:
+          'This item was moved to your brand menu and can’t be brought back. Add a new item instead.',
+        details: { items: hit.map((h) => h.id) },
+      });
+    }
   }
 
   private async markRowsCurrent(
@@ -924,4 +1060,168 @@ export function effectiveMenuData(
       localCatalogId: ownCatalogId,
     }),
   );
+}
+
+// ── CAT-8b: brand POS tabs at an outlet ──────────────────────────────────
+
+interface BrandLayout {
+  ctx: CatalogMutationContext;
+  /** Brand category / quick-group id → the brand catalog it lives in. */
+  catalogOf: (type: 'category' | 'group', id: string) => string | undefined;
+}
+
+/**
+ * The brand categories and quick groups an outlet may lay out: those on its
+ * effective menu (own ∪ brand with its overrides, local winning id
+ * collisions, so a brand id an own row uses is the own row's), computed on
+ * first use. Empty outside a franchise.
+ */
+function brandLayout(
+  own: RowSet,
+  loaded: Pick<WritableCatalog, 'brand' | 'overrides'>,
+  ownCatalogId: string,
+): BrandLayout {
+  const b = loaded.brand;
+  let targets: { categories: Set<string>; groups: Set<string> } | undefined;
+  const get = () => {
+    if (targets) return targets;
+    if (!b.categories.length && !b.groups.length) {
+      targets = { categories: new Set(), groups: new Set() };
+      return targets;
+    }
+    const eff = assembleMenu(mergeRowSets(own, b), loaded.overrides, {
+      localCatalogId: ownCatalogId,
+    });
+    const ownCats = new Set(own.categories.map((c) => c.id));
+    const ownGroups = new Set(own.groups.map((g) => g.id));
+    targets = {
+      categories: new Set(
+        eff.categories.map((c) => c.id).filter((id) => !ownCats.has(id)),
+      ),
+      groups: new Set(
+        (eff.groups ?? []).map((g) => g.id).filter((id) => !ownGroups.has(id)),
+      ),
+    };
+    return targets;
+  };
+  const cat = new Map(b.categories.map((c) => [c.id, c.catalogId]));
+  const grp = new Map(b.groups.map((g) => [g.id, g.catalogId]));
+  return {
+    ctx: {
+      get brandCategoryIds() {
+        return get().categories;
+      },
+      get brandGroupIds() {
+        return get().groups;
+      },
+    },
+    catalogOf: (type, id) => (type === 'category' ? cat : grp).get(id),
+  };
+}
+
+const byTabOrder = (
+  a: { id: string; sortOrder: number },
+  b: { id: string; sortOrder: number },
+) =>
+  a.sortOrder !== b.sortOrder
+    ? a.sortOrder - b.sortOrder
+    : a.id < b.id
+      ? -1
+      : a.id > b.id
+        ? 1
+        : 0;
+
+/** The outlet's brand POS tabs added to the draft's layout (wire order). */
+function withBrandTabs(draft: MenuData, tabs: readonly PosTabRow[]): void {
+  if (!tabs.length) return;
+  const all = [
+    ...(draft.posLayout?.tabs ?? []),
+    ...tabs.map((t) => ({
+      id: t.id,
+      type: t.type,
+      referenceId: t.referenceId,
+      sortOrder: t.sortOrder,
+    })),
+  ].sort(byTabOrder);
+  draft.posLayout = { tabs: all };
+}
+
+/**
+ * Take the brand tabs out of the edited draft, as rows. A tab whose target
+ * is an own category / quick group stays in the draft (an own row); one
+ * naming a brand target on the outlet's effective menu, or one that was a
+ * brand tab already and still names the same target (since archived or
+ * hidden: kept as it was, as an own dangling tab is), becomes a brand row in
+ * that target's catalog. Anything else stays an own row, exactly as before
+ * CAT-8b.
+ */
+function splitBrandTabs(
+  draft: MenuData,
+  businessId: string,
+  existing: readonly PosTabRow[],
+  layout: BrandLayout,
+): PosTabRow[] {
+  const tabs = draft.posLayout?.tabs;
+  if (!Array.isArray(tabs) || !tabs.length) return [];
+  const ownCats = new Set(draft.categories.map((c) => c.id));
+  const ownGroups = new Set((draft.groups ?? []).map((g) => g.id));
+  const had = new Map(existing.map((t) => [t.id, t]));
+  const own: typeof tabs = [];
+  const brand: PosTabRow[] = [];
+  for (const t of tabs) {
+    const isOwn =
+      t.type === 'category'
+        ? ownCats.has(t.referenceId)
+        : ownGroups.has(t.referenceId);
+    const onMenu =
+      !isOwn &&
+      (t.type === 'category'
+        ? layout.ctx.brandCategoryIds.has(t.referenceId)
+        : layout.ctx.brandGroupIds.has(t.referenceId));
+    const prev = had.get(t.id);
+    const catalogId = isOwn
+      ? undefined
+      : onMenu
+        ? layout.catalogOf(t.type, t.referenceId)
+        : prev && prev.type === t.type && prev.referenceId === t.referenceId
+          ? prev.catalogId
+          : undefined;
+    if (!catalogId) {
+      own.push(t);
+      continue;
+    }
+    brand.push({
+      businessId,
+      id: t.id,
+      catalogId,
+      type: t.type,
+      referenceId: t.referenceId,
+      sortOrder: Number.isInteger(t.sortOrder) ? t.sortOrder : 0,
+    });
+  }
+  draft.posLayout = { tabs: own };
+  return brand;
+}
+
+/** How many brand tab rows the edit inserts, changes or removes. */
+function brandTabChanges(
+  existing: readonly PosTabRow[],
+  desired: readonly PosTabRow[],
+): number {
+  const want = new Map(desired.map((t) => [t.id, t]));
+  let n = 0;
+  for (const t of existing) {
+    const w = want.get(t.id);
+    if (
+      !w ||
+      w.catalogId !== t.catalogId ||
+      w.type !== t.type ||
+      w.referenceId !== t.referenceId ||
+      w.sortOrder !== t.sortOrder
+    ) {
+      n += 1;
+    }
+    want.delete(t.id);
+  }
+  return n + want.size;
 }

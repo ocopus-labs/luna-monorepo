@@ -37,6 +37,8 @@ import {
   canonicaliseMoney,
   checkExpectedVersions,
   CatalogRepository,
+  NO_BRAND_CONTEXT,
+  type CatalogMutation,
   menuDataOf,
   NO_CATALOG_CHANGE,
   type CatalogWriteResult,
@@ -226,7 +228,7 @@ export class BrandCatalogRepository {
    */
   async writeBrand<T>(
     franchiseId: string,
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     opts: { expect?: ExpectedVersion[] } = {},
   ): Promise<BrandWriteResult<T>> {
     try {
@@ -253,7 +255,7 @@ export class BrandCatalogRepository {
   private async writeBrandInTx<T>(
     tx: Prisma.TransactionClient,
     franchiseId: string,
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     opts: { expect?: ExpectedVersion[] },
   ): Promise<BrandWriteResult<T>> {
     const now = new Date().toISOString();
@@ -262,7 +264,7 @@ export class BrandCatalogRepository {
     const current = assembleMenu(before);
     checkExpectedVersions(current, opts.expect ?? []);
     const draft = structuredClone(menuDataOf(current));
-    const result = mutate(draft);
+    const result = mutate(draft, NO_BRAND_CONTEXT);
     const unchanged = (): BrandWriteResult<T> => ({
       result: result as T,
       written: false,

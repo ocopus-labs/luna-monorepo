@@ -29,6 +29,8 @@ Any authenticated user who knew a franchise UUID could:
 
 `POST /franchise/:id/sync-menu` now has a real `SyncMenuDto` — the body was previously an inline type, so the `ValidationPipe` validated nothing.
 
+> CAT-8b (2026-10-24): `sync-menu` and `PATCH menu-template` are deprecated aliases of "link the outlets to the brand catalog" (bump each outlet's catalog revision; nothing copied). See `docs/catalog/README.md` › CAT-8b.
+
 ### First franchise tests
 
 There were none. Added:

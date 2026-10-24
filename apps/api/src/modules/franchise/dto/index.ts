@@ -29,4 +29,8 @@ export {
   BrandCatalogResponseDto,
   BrandCatalogCreatedResponseDto,
   BrandPolicyResponseDto,
+  AdoptIntoBrandDto,
+  AdoptPreviewResponseDto,
+  AdoptResponseDto,
+  BrandLinkResponseDto,
 } from './brand-catalog.dto';

@@ -43,6 +43,8 @@ export async function createCatalogTables(db: Db): Promise<void> {
     CREATE TABLE catalog_outlet_overrides (business_id text NOT NULL, catalog_id text NOT NULL,
       target_kind text NOT NULL, target_id text NOT NULL, hidden boolean NOT NULL DEFAULT false,
       PRIMARY KEY (business_id, catalog_id, target_kind, target_id));
+    CREATE TABLE catalog_item_aliases (business_id text NOT NULL, alias_id text NOT NULL,
+      catalog_id text NOT NULL, item_id text NOT NULL, PRIMARY KEY (business_id, alias_id));
   `);
 }
 

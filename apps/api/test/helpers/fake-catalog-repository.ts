@@ -3,8 +3,10 @@ import {
   checkExpectedVersions,
   explodeMenu,
   menuDataOf,
+  NO_BRAND_CONTEXT,
   NO_CATALOG_CHANGE,
   planRowWrite,
+  type CatalogMutation,
   type CatalogWriteResult,
   type ExpectedVersion,
   type RowSet,
@@ -60,7 +62,7 @@ export class FakeCatalogRepository {
 
   write<T>(
     businessId: string,
-    mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
+    mutate: CatalogMutation<T>,
     opts: { expect?: ExpectedVersion[] } = {},
   ): Promise<CatalogWriteResult<T>> {
     try {
@@ -68,7 +70,7 @@ export class FakeCatalogRepository {
       const menu = assembleMenu(rows);
       checkExpectedVersions(menu, opts.expect ?? []);
       const draft = structuredClone(menuDataOf(menu));
-      const result = mutate(draft);
+      const result = mutate(draft, NO_BRAND_CONTEXT);
       if (result === NO_CATALOG_CHANGE) {
         return Promise.resolve({
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- no result on a no-op

@@ -1,13 +1,29 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { catalogScopesForSections } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
+import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import {
   brandOwner,
   BrandCatalogRepository,
+  CatalogAdoptRepository,
+  CatalogRepository,
+  catalogWriteError,
+  type AdoptPlan,
   type BrandCatalogInfo,
   type BrandWriteOwner,
 } from 'src/modules/catalog';
+import {
+  loadInventoryFlags,
+  StockAvailabilityService,
+} from 'src/modules/inventory';
+import { PrismaService } from 'src/modules/prisma';
 import {
   MenuService,
   type CreateCategoryDto,
@@ -21,7 +37,11 @@ import {
   type MenuResponse,
 } from 'src/modules/menu';
 import { FRANCHISE_ROLES, FranchiseService } from './franchise.service';
-import type { UpdateBrandPolicyDto } from './dto';
+import type { AdoptIntoBrandDto, UpdateBrandPolicyDto } from './dto';
+
+/** An adopt locks the brand row, then one outlet (§3.5). */
+const ADOPT_TX = { timeout: 30_000, maxWait: 10_000 } as const;
+const MAX_OPTION_MAP = 200;
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
 
@@ -49,6 +69,11 @@ export class BrandCatalogService {
     private readonly brand: BrandCatalogRepository,
     private readonly menu: MenuService,
     private readonly eventEmitter: EventEmitter2,
+    // CAT-8b adopt. Optional only so hand-built specs can omit them.
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly catalog?: CatalogRepository,
+    @Optional() private readonly adopter?: CatalogAdoptRepository,
+    @Optional() private readonly availability?: StockAvailabilityService,
   ) {}
 
   /** HQ write access, then the brand write owner. */
@@ -234,5 +259,153 @@ export class BrandCatalogService {
   async deleteGroup(franchiseId: string, groupId: string, userId: string) {
     const o = await this.owner(franchiseId, userId);
     return this.menu.deleteGroup(o, groupId, userId);
+  }
+
+  // ── CAT-8b: adopt an outlet's own item into a brand item ──────────────
+
+  /**
+   * HQ (franchise owner) may act on this outlet's own catalog: a member of
+   * the franchise (else the plan answers 404), and, when a franchisee runs
+   * it, only if it gave the brand `manager` access (as for overrides).
+   */
+  private async adoptInput(
+    franchiseId: string,
+    dto: AdoptIntoBrandDto,
+    userId: string,
+  ) {
+    await this.franchises.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.OWNER,
+    );
+    const optionMap = dto.optionMap ?? undefined;
+    if (optionMap !== undefined) {
+      const entries = Object.entries(optionMap);
+      const bad = entries.some(
+        ([k, v]) =>
+          typeof v !== 'string' || !k || !v || k.length > 128 || v.length > 128,
+      );
+      if (entries.length > MAX_OPTION_MAP || bad) {
+        throw new BadRequestException(
+          'optionMap must map option ids to option ids (strings)',
+        );
+      }
+    }
+    const { prisma } = this.wired();
+    const b = await prisma.business.findFirst({
+      where: { id: dto.businessId, franchiseId },
+      select: { franchiseRelation: true, hqAccess: true },
+    });
+    // Not a member (or another tenant's business): 404 before any lock or
+    // write touches its rows (the plan re-checks under the locks).
+    if (!b) throw new NotFoundException('Business not found in this franchise');
+    if (b.franchiseRelation === 'franchisee' && b.hqAccess !== 'manager') {
+      throw new ForbiddenException({
+        code: 'FRANCHISE_ACCESS_DENIED',
+        message:
+          'This outlet is run by a franchisee and has not given your brand manager access.',
+      });
+    }
+    return {
+      businessId: dto.businessId,
+      franchiseId,
+      localItemId: dto.localItemId,
+      brandItemId: dto.brandItemId,
+      optionMap,
+      userId,
+    };
+  }
+
+  private wired() {
+    if (!this.prisma || !this.catalog || !this.adopter || !this.availability) {
+      throw new Error('brand adopt is not wired');
+    }
+    return {
+      prisma: this.prisma,
+      catalog: this.catalog,
+      adopter: this.adopter,
+      availability: this.availability,
+    };
+  }
+
+  /**
+   * The dry run: what adopting the outlet's item into the brand item would
+   * change (recipes moved, favorites, quick groups, stock states, revision)
+   * and what refuses it. Reads only, in a read-only transaction.
+   */
+  async previewAdopt(
+    franchiseId: string,
+    dto: AdoptIntoBrandDto,
+    userId: string,
+  ): Promise<{ ok: boolean; plan: AdoptPlan }> {
+    const input = await this.adoptInput(franchiseId, dto, userId);
+    const { prisma, adopter } = this.wired();
+    const plan = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      return adopter.plan(tx, input);
+    }, ADOPT_TX);
+    return { ok: plan.blockers.length === 0, plan };
+  }
+
+  /**
+   * Adopt, one transaction: the brand catalog row locked, then the outlet's
+   * head; the item archived, recipes and favorites moved, the alias written,
+   * the revision bumped (price book, change feed), the stock states of both
+   * ids recomputed and an outlet audit row written. `catalog:changed` and
+   * the stock-state event go out after commit.
+   */
+  async adopt(
+    franchiseId: string,
+    dto: AdoptIntoBrandDto,
+    userId: string,
+    ctx?: AuditContext,
+  ): Promise<{ plan: AdoptPlan; revision: number }> {
+    const input = await this.adoptInput(franchiseId, dto, userId);
+    const { prisma, catalog, adopter, availability } = this.wired();
+    const flags = await loadInventoryFlags(prisma, input.businessId);
+    const out = await prisma
+      .$transaction(async (tx) => {
+        await catalog.lockBrandCatalogsInTx(tx, [franchiseId]);
+        const done = await adopter.apply(tx, input);
+        const stock = await availability.recompute(
+          tx,
+          input.businessId,
+          { menuItemIds: done.plan.stockStateItemIds },
+          flags.settings.lowPortionThreshold,
+        );
+        await tx.auditLog.create({
+          data: {
+            businessId: input.businessId,
+            userId,
+            action: 'catalog.adopted',
+            resource: 'menu_item',
+            resourceId: input.localItemId,
+            details: {
+              franchiseId,
+              localItemId: input.localItemId,
+              brandItemId: input.brandItemId,
+              recipesMoved: done.plan.recipes.length,
+              favoritesMoved: done.plan.favorites.moved,
+              revision: done.revision,
+            } as object,
+            ipAddress: ctx?.ipAddress,
+            userAgent: ctx?.userAgent,
+          },
+        });
+        return { ...done, stock };
+      }, ADOPT_TX)
+      .catch((e: unknown) => {
+        throw catalogWriteError(e);
+      });
+    emitCatalogChanged(
+      this.eventEmitter,
+      input.businessId,
+      out.revision,
+      catalogScopesForSections(['items', 'groups']),
+    );
+    if (flags.enabled) {
+      emitCatalogStockState(this.eventEmitter, input.businessId, out.stock);
+    }
+    return { plan: out.plan, revision: out.revision };
   }
 }

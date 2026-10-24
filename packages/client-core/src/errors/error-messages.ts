@@ -273,6 +273,7 @@ export const ERROR_MESSAGES = {
   CATALOG_OVERRIDE_LOCKED: m.err_catalog_override_locked,
   CATALOG_PRICE_OUT_OF_BAND: m.err_catalog_price_out_of_band,
   CATALOG_REPAIR_REQUIRED: m.err_catalog_repair_required,
+  CATALOG_ADOPT_REFUSED: m.err_catalog_adopt_refused,
   TABLE_PENDING_LIMIT: m.err_table_pending_limit,
   QR_DEVICE_LIMIT: m.err_qr_device_limit,
   QR_PHONE_LIMIT: m.err_qr_phone_limit,

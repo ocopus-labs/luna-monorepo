@@ -278,7 +278,9 @@ describe('B10 — franchise manager is retired', () => {
   });
 });
 
-describe('B2/B3 — pushes answer 409 FEATURE_UNAVAILABLE until F7', () => {
+// CAT-8b: menu-template / sync-menu are now deprecated "link to brand"
+// aliases (franchise-link-brand.spec.ts); the settings pushes stay off.
+describe('B3 — settings pushes answer 409 FEATURE_UNAVAILABLE', () => {
   const pushes: [
     string,
     string,
@@ -290,16 +292,10 @@ describe('B2/B3 — pushes answer 409 FEATURE_UNAVAILABLE until F7', () => {
       (s, u) => s.updateSettings('f-1', { receiptFooter: 'x' }, u),
     ],
     [
-      'PATCH menu-template',
-      'franchise_menu',
-      (s, u) => s.updateMenuTemplate('f-1', {}, u),
-    ],
-    [
       'sync-settings',
       'franchise_settings',
       (s, u) => s.syncSettingsToLocations('f-1', u),
     ],
-    ['sync-menu', 'franchise_menu', (s, u) => s.pushMenuToLocations('f-1', u)],
   ];
 
   it.each(pushes)(

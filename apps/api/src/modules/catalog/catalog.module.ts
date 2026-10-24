@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CatalogReader } from './catalog-reader';
 import { CatalogRepository } from './catalog.repository';
 import { BrandCatalogRepository } from './catalog-brand.repository';
+import { CatalogAdoptRepository } from './catalog-adopt';
 import { CatalogOverrideController } from './catalog-override.controller';
 import { CatalogOverrideService } from './catalog-override.service';
 import { AuditLogService } from 'src/lib/common/services/audit-log.service';
@@ -16,7 +17,9 @@ import { AuditLogService } from 'src/lib/common/services/audit-log.service';
  * core reads (menu, items, barcode/SKU, order pricing) use; CAT-5 the guest,
  * storefront and lookup reads; CAT-6 the reporting, inventory, admin and
  * seed paths (`catalog-seed.ts`); CAT-8 the brand catalog writer and the
- * policy-checked outlet overrides (`BrandCatalogRepository`).
+ * policy-checked outlet overrides (`BrandCatalogRepository`); CAT-8b "adopt
+ * into brand" and the item aliases reports group through
+ * (`CatalogAdoptRepository`).
  */
 @Module({
   controllers: [CatalogOverrideController],
@@ -24,9 +27,15 @@ import { AuditLogService } from 'src/lib/common/services/audit-log.service';
     CatalogRepository,
     CatalogReader,
     BrandCatalogRepository,
+    CatalogAdoptRepository,
     CatalogOverrideService,
     AuditLogService,
   ],
-  exports: [CatalogRepository, CatalogReader, BrandCatalogRepository],
+  exports: [
+    CatalogRepository,
+    CatalogReader,
+    BrandCatalogRepository,
+    CatalogAdoptRepository,
+  ],
 })
 export class CatalogModule {}

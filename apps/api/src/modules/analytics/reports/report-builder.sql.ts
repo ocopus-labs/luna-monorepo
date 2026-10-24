@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { RECEIVED_PAYMENT_STATUSES } from '@ocopus/domain';
+import { catalogItemAliasesSql } from 'src/modules/catalog';
 import {
   CREDIT_NOTE_VALUE_SQL,
   CREDIT_NOTE_RATIO_SQL,
@@ -95,7 +96,11 @@ function dimSql(d: ReportDimensionKey, tz: string): Prisma.Sql {
 }
 
 /** Order-level filters (bound values only), over `o`. */
-function orderFiltersSql(f: BuilderFilters, lineLevel: boolean): Prisma.Sql {
+function orderFiltersSql(
+  f: BuilderFilters,
+  lineLevel: boolean,
+  businessId: string,
+): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (f.staffId) parts.push(Prisma.sql`o.staff_id = ${f.staffId}`);
   if (f.orderSource) {
@@ -103,11 +108,16 @@ function orderFiltersSql(f: BuilderFilters, lineLevel: boolean): Prisma.Sql {
   }
   if (f.orderStatus) parts.push(Prisma.sql`o.status = ${f.orderStatus}`);
   // On order figures a category means "bills with a live line in it"; on
-  // item lines the line itself is filtered (see `lineFactsSql`).
+  // item lines the line itself is filtered (see `lineFactsSql`). CAT-8b: a
+  // line of an adopted item counts in its brand item's category, as the line
+  // facts count it, so line and bill figures under one filter reconcile.
   if (f.category && !lineLevel) {
     parts.push(Prisma.sql`EXISTS (
       SELECT 1 FROM ${ORDER_LINES_SQL}
-      WHERE ${LIVE_LINE_SQL} AND li->>'categoryId' = ${f.category})`);
+      LEFT JOIN (${catalogItemAliasesSql(businessId)}) al
+        ON al.alias_id = NULLIF(li->>'menuItemId', '')
+      WHERE ${LIVE_LINE_SQL}
+        AND COALESCE(al.category_id, NULLIF(li->>'categoryId', '')) = ${f.category})`);
   }
   return parts.length
     ? Prisma.sql`AND ${Prisma.join(parts, ' AND ')}`
@@ -163,7 +173,7 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
     FROM orders o
     WHERE ${invoiceWindowSql(s.businessId, s.window)}
       AND o.currency = ${s.currency}
-      ${orderFiltersSql(s.filters, false)}`;
+      ${orderFiltersSql(s.filters, false, s.businessId)}`;
   const invFacts = split
     ? Prisma.sql`
       SELECT i.order_id, i.staff_id, i.source, i.ts,
@@ -195,31 +205,47 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
       WHERE ${creditNoteWindowSql(s.businessId, s.window)}
         AND o.currency = ${s.currency}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0
-        ${orderFiltersSql(s.filters, false)}`;
+        ${orderFiltersSql(s.filters, false, s.businessId)}`;
   return Prisma.sql`SELECT * FROM (${invFacts} UNION ALL ${cnFacts}) f ${methodFilter}`;
 }
 
-/** Item-line facts (item metrics): non-cancelled lines of the invoices. */
+/**
+ * Item-line facts (item metrics): non-cancelled lines of the invoices.
+ * CAT-8b: an adopted item's lines are keyed (and categorised) as the brand
+ * item it was adopted into (`catalog_item_aliases`), so the menu-item and
+ * category dimensions group its history with the brand item; the category
+ * filter applies to that category. Totals are unchanged.
+ */
 function lineFactsSql(s: BuilderSpec): Prisma.Sql {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const cat = s.filters.category
-    ? Prisma.sql`AND li->>'categoryId' = ${s.filters.category}`
+    ? Prisma.sql`WHERE f.category_id = ${s.filters.category}`
     : Prisma.empty;
   return Prisma.sql`
-    SELECT o.id AS order_id, o.staff_id, COALESCE(o.order_source, 'pos') AS source,
-           ${INVOICE_TIME_SQL} AS ts, ''::text AS method,
-           COALESCE(NULLIF(li->>'menuItemId', ''), 'name:' || COALESCE(li->>'name', '')) AS key,
-           li->>'name' AS name,
-           NULLIF(li->>'categoryId', '') AS category_id,
-           CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
-           ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value
-    FROM orders o
-    CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-    WHERE ${invoiceWindowSql(s.businessId, s.window)}
-      AND o.currency = ${s.currency}
-      AND ${LIVE_LINE_SQL}
-      ${orderFiltersSql(s.filters, true)}
-      ${cat}`;
+    SELECT f.* FROM (
+      SELECT l.order_id, l.staff_id, l.source, l.ts, l.method,
+             COALESCE(a.item_id, l.key) AS key,
+             l.name,
+             COALESCE(a.category_id, l.category_id) AS category_id,
+             l.quantity, l.value
+      FROM (
+        SELECT o.id AS order_id, o.staff_id, COALESCE(o.order_source, 'pos') AS source,
+               ${INVOICE_TIME_SQL} AS ts, ''::text AS method,
+               COALESCE(NULLIF(li->>'menuItemId', ''), 'name:' || COALESCE(li->>'name', '')) AS key,
+               NULLIF(li->>'menuItemId', '') AS menu_item_id,
+               li->>'name' AS name,
+               NULLIF(li->>'categoryId', '') AS category_id,
+               CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
+               ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value
+        FROM orders o
+        CROSS JOIN LATERAL ${ORDER_LINES_SQL}
+        WHERE ${invoiceWindowSql(s.businessId, s.window)}
+          AND o.currency = ${s.currency}
+          AND ${LIVE_LINE_SQL}
+          ${orderFiltersSql(s.filters, true, s.businessId)}
+      ) l
+      LEFT JOIN (${catalogItemAliasesSql(s.businessId)}) a ON a.alias_id = l.menu_item_id
+    ) f ${cat}`;
 }
 
 const D_ALIASES = [Prisma.sql`d0`, Prisma.sql`d1`];

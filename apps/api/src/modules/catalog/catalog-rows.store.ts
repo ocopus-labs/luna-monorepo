@@ -14,6 +14,7 @@ import {
   type CatalogHeadInfo,
   type Leftover,
   type OverrideRow,
+  type PosTabRow,
   type RowSet,
 } from './catalog-shape';
 
@@ -1122,4 +1123,92 @@ export async function insertLeftovers(
     ],
     leftovers,
   );
+}
+
+/**
+ * CAT-8b: the outlet's POS tabs that name a **brand** category or quick group
+ * (`catalog_pos_tabs` rows whose `catalog_id` is the brand catalog in the
+ * business's read scope). The CAT-3 diff only ever writes the own catalog's
+ * rows, so these are written here, under the head lock, by the outlet writer:
+ *
+ * - `existing`: the brand tabs the writer read (`loadWritableCatalog` →
+ *   `brand.posTabs`); `desired`: the brand tabs the edit keeps.
+ * - `phase: 'delete'` removes every existing brand tab not kept as is (run
+ *   before the own diff, so a tab id moving to the own catalog is free);
+ *   `phase: 'upsert'` writes the kept ones that are new or changed (run after
+ *   the own diff, so a tab id moving from the own catalog is free).
+ *
+ * Every statement is bound to the business (`business_id`) and to the
+ * brand part of its read scope (`catalog_scope` minus its own catalog), so a
+ * tab can never name another outlet's catalog or a brand the outlet isn't in.
+ * Returns the rows changed.
+ */
+export async function syncBrandPosTabsInTx(
+  db: RawDb,
+  businessId: string,
+  existing: readonly PosTabRow[],
+  desired: readonly PosTabRow[],
+  phase: 'delete' | 'upsert',
+): Promise<number> {
+  const same = (a: PosTabRow, b: PosTabRow) =>
+    a.catalogId === b.catalogId &&
+    a.type === b.type &&
+    a.referenceId === b.referenceId &&
+    a.sortOrder === b.sortOrder;
+  const want = new Map(desired.map((t) => [t.id, t]));
+  const had = new Map(existing.map((t) => [t.id, t]));
+  for (const t of desired) {
+    if (t.businessId !== businessId) {
+      throw new Error('a POS tab must belong to the writing business');
+    }
+  }
+  const brandScope = Prisma.sql`(SELECT id FROM catalog_scope
+      WHERE id NOT IN (SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}))`;
+  if (phase === 'delete') {
+    const gone = existing
+      .filter((t) => {
+        const w = want.get(t.id);
+        return !w || !same(w, t);
+      })
+      .map((t) => t.id);
+    if (!gone.length) return 0;
+    return db.$executeRaw(
+      withCatalogScope(
+        businessId,
+        Prisma.sql`DELETE FROM catalog_pos_tabs t
+          WHERE t.business_id = ${businessId}
+            AND t.catalog_id IN ${brandScope}
+            AND t.id = ANY(${gone}::text[])`,
+      ),
+    );
+  }
+  const put = desired.filter((t) => {
+    const h = had.get(t.id);
+    return !h || !same(h, t);
+  });
+  if (!put.length) return 0;
+  const n = await db.$executeRaw(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`INSERT INTO catalog_pos_tabs
+          (business_id, id, catalog_id, type, reference_id, sort_order)
+        SELECT ${businessId}, v.id, v.catalog_id, v.type, v.reference_id, v.sort_order
+          FROM unnest(${put.map((t) => t.id)}::text[],
+                      ${put.map((t) => t.catalogId)}::text[],
+                      ${put.map((t) => t.type)}::text[],
+                      ${put.map((t) => t.referenceId)}::text[],
+                      ${put.map((t) => t.sortOrder)}::int[])
+               AS v(id, catalog_id, type, reference_id, sort_order)
+         WHERE v.catalog_id IN ${brandScope}
+        ON CONFLICT (business_id, id) DO UPDATE
+           SET catalog_id = EXCLUDED.catalog_id, type = EXCLUDED.type,
+               reference_id = EXCLUDED.reference_id, sort_order = EXCLUDED.sort_order`,
+    ),
+  );
+  if (n !== put.length) {
+    // A tab named a catalog outside the brand scope: never user input (the
+    // writer resolves tabs against the brand rows it read under the lock).
+    throw new Error('a brand POS tab names a catalog outside the brand scope');
+  }
+  return n;
 }

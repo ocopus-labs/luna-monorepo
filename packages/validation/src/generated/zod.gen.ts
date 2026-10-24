@@ -920,6 +920,95 @@ export const zAdminWebhookDetailResponseDto = z.object({
     event: zAdminWebhookDetailDto
 });
 
+export const zAdoptBlockerDto = z.object({
+    code: z.enum([
+        'no_brand_catalog',
+        'currency_mismatch',
+        'catalog_rows_stale',
+        'local_item_not_found',
+        'local_item_in_combo',
+        'brand_item_out_of_scope',
+        'brand_item_archived',
+        'brand_item_hidden',
+        'already_adopted',
+        'recipe_conflict',
+        'option_recipe_unmapped',
+        'option_map_invalid'
+    ]),
+    details: z.record(z.string(), z.unknown()).optional(),
+    message: z.string()
+});
+
+export const zAdoptBrandItemRefDto = z.object({
+    catalogId: z.string(),
+    customTaxRate: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    price: z.string(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable()
+});
+
+export const zAdoptFavoritesDto = z.object({
+    merged: z.number(),
+    moved: z.number()
+});
+
+export const zAdoptIntoBrandDto = z.object({
+    brandItemId: z.string().min(1).max(128),
+    businessId: z.string().min(1).max(64),
+    localItemId: z.string().min(1).max(128),
+    optionMap: z.record(z.string(), z.string()).optional()
+});
+
+export const zAdoptItemRefDto = z.object({
+    customTaxRate: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    price: z.string(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable()
+});
+
+export const zAdoptRecipeMoveDto = z.object({
+    fromOptionId: z.string().nullable(),
+    fromOptionName: z.string().nullable(),
+    ownerType: z.string(),
+    recipeId: z.string(),
+    toOptionId: z.string().nullable(),
+    toOptionName: z.string().nullable()
+});
+
+export const zAdoptRevisionDto = z.object({
+    current: z.number(),
+    next: z.number()
+});
+
+export const zAdoptPlanDto = z.object({
+    blockers: z.array(zAdoptBlockerDto),
+    brandItem: zAdoptBrandItemRefDto.nullable(),
+    businessId: z.string(),
+    favorites: zAdoptFavoritesDto,
+    franchiseId: z.string(),
+    groups: z.array(z.string()),
+    localItem: zAdoptItemRefDto.nullable(),
+    openOrdersWithItem: z.number(),
+    recipes: z.array(zAdoptRecipeMoveDto),
+    revision: zAdoptRevisionDto,
+    stockStateItemIds: z.array(z.string())
+});
+
+export const zAdoptPreviewResponseDto = z.object({
+    ok: z.boolean(),
+    plan: zAdoptPlanDto
+});
+
+export const zAdoptResponseDto = z.object({
+    message: z.string(),
+    plan: zAdoptPlanDto,
+    revision: z.number()
+});
+
 export const zAgentConsentDto = z.object({
     providers: z.array(z.string().max(100)).max(20),
     version: z.string().max(100)
@@ -1531,6 +1620,18 @@ export const zBrandCatalogInfoDto = z.object({
 export const zBrandCatalogCreatedResponseDto = z.object({
     catalog: zBrandCatalogInfoDto,
     message: z.string()
+});
+
+export const zBrandLinkOutletDto = z.object({
+    businessId: z.string(),
+    linked: z.boolean(),
+    revision: z.number()
+});
+
+export const zBrandLinkResponseDto = z.object({
+    deprecated: z.boolean(),
+    message: z.string(),
+    outlets: z.array(zBrandLinkOutletDto)
 });
 
 export const zBrandPolicyResponseDto = z.object({
@@ -13487,8 +13588,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'completed',
         'open',
+        'completed',
         'pending_verification',
         'rejected',
         'in_progress',
@@ -17289,8 +17390,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'completed',
         'open',
+        'completed',
         'pending_verification',
         'rejected',
         'in_progress',
@@ -18622,6 +18723,22 @@ export const zBrandCatalogControllerCreatePath = z.object({
 
 export const zBrandCatalogControllerCreateResponse = zBrandCatalogCreatedResponseDto;
 
+export const zBrandCatalogControllerAdoptBody = zAdoptIntoBrandDto;
+
+export const zBrandCatalogControllerAdoptPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerAdoptResponse = zAdoptResponseDto;
+
+export const zBrandCatalogControllerPreviewAdoptBody = zAdoptIntoBrandDto;
+
+export const zBrandCatalogControllerPreviewAdoptPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerPreviewAdoptResponse = zAdoptPreviewResponseDto;
+
 export const zBrandCatalogControllerCreateCategoryBody = zCreateCategoryDto;
 
 export const zBrandCatalogControllerCreateCategoryPath = z.object({
@@ -18824,6 +18941,8 @@ export const zFranchiseControllerUpdateMenuTemplatePath = z.object({
     id: z.string()
 });
 
+export const zFranchiseControllerUpdateMenuTemplateResponse = zBrandLinkResponseDto;
+
 export const zFranchiseControllerUpdateSettingsBody = zFranchiseSettingsDto;
 
 export const zFranchiseControllerUpdateSettingsPath = z.object({
@@ -18857,6 +18976,8 @@ export const zFranchiseControllerSyncMenuBody = zSyncMenuDto;
 export const zFranchiseControllerSyncMenuPath = z.object({
     id: z.string()
 });
+
+export const zFranchiseControllerSyncMenuResponse = zBrandLinkResponseDto;
 
 export const zFranchiseControllerSyncSettingsPath = z.object({
     id: z.string()

@@ -18,9 +18,13 @@ export {
 } from './catalog-scope';
 export {
   CatalogRepository,
+  NO_BRAND_CONTEXT,
   NO_CATALOG_CHANGE,
+  catalogWriteError,
   checkExpectedVersions,
   menuDataOf,
+  type CatalogMutation,
+  type CatalogMutationContext,
   type CatalogVersionedKind,
   type CatalogWriteResult,
   type ExpectedVersion,
@@ -55,6 +59,17 @@ export {
   type BrandWriteResult,
   type MemberBump,
 } from './catalog-brand.repository';
+export {
+  CatalogAdoptRepository,
+  catalogItemAliasesSql,
+  mapOption,
+  type AdoptBlocker,
+  type AdoptBlockerCode,
+  type AdoptInput,
+  type AdoptPlan,
+  type AdoptRecipeMove,
+  type AdoptResult,
+} from './catalog-adopt';
 export * from './catalog-policy';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
 export { seedCatalogMenu, type CatalogSeedOutcome } from './catalog-seed';

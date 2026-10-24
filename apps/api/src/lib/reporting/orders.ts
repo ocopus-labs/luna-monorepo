@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import {
   catalogCategoryNamesSql,
+  catalogItemAliasesSql,
   catalogItemImagesSql,
   catalogReadSource,
 } from 'src/modules/catalog';
@@ -135,13 +136,44 @@ export type ItemQuery = {
 );
 
 /**
+ * CAT-8b: `lines` with each adopted item's history grouped under the brand
+ * item it was adopted into (`catalog_item_aliases`): an aliased line's `key`
+ * and `menu_item_id` become the brand item's id and its `category_id` the
+ * brand item's category (while it is on the outlet's menu). Quantities and
+ * values are untouched, so totals are identical; a business that never
+ * adopted gets its lines unchanged. Same statement, no extra round trip.
+ */
+export function aliasedLinesSql(
+  businessId: string,
+  lines: Prisma.Sql,
+): Prisma.Sql {
+  return Prisma.sql`
+    SELECT COALESCE(a.item_id, l.key) AS key,
+           COALESCE(a.item_id, l.menu_item_id) AS menu_item_id,
+           l.name,
+           COALESCE(a.category_id, l.category_id) AS category_id,
+           l.quantity, l.value, l.ts
+      FROM (${lines}) l
+      LEFT JOIN (${catalogItemAliasesSql(businessId)}) a ON a.alias_id = l.menu_item_id`;
+}
+
+/**
+ * Non-cancelled lines of the window's invoices (BE-ANA-05) in the business
+ * currency, adopted items grouped under their brand item (`aliasedLinesSql`).
+ * Columns as `rawItemLinesSql`.
+ */
+export function itemLinesSql(q: ItemQuery): Prisma.Sql {
+  return aliasedLinesSql(q.businessId, rawItemLinesSql(q));
+}
+
+/**
  * Non-cancelled lines of the window's invoices (BE-ANA-05) in the business
  * currency: `key` (`menuItemId`, or `name:<name>`), `menu_item_id`, `name`,
  * `category_id`, `quantity` (a line without a positive quantity counts as
  * 1, as the GST HSN summary counts it), `value` (Σ `totalPrice`, before
  * order discounts and refunds, excl. tax) and `ts` (invoice time).
  */
-export function itemLinesSql(q: ItemQuery): Prisma.Sql {
+function rawItemLinesSql(q: ItemQuery): Prisma.Sql {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const windows = 'liveWindows' in q ? q.liveWindows : [q.window];
   const live = windows.length

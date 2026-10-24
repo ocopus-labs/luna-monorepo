@@ -1456,7 +1456,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: "catalog",
     description:
-      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids). CAT-8: also a brand write whose new ids, or new barcodes/SKUs (`details.codes`), a member outlet's own items already use.",
+      "LOC-1: a catalog write would create a row (item, category, modifier group or quick group) whose id the business's brand (franchise) catalog already uses; the menu carries no catalog, so the id would be ambiguous. Nothing was written. `details` = `{ items, categories, modifierGroups, groups }` (the colliding ids). CAT-8: also a brand write whose new ids, or new barcodes/SKUs (`details.codes`), a member outlet's own items already use. CAT-8b: also an outlet edit bringing back an item adopted into the brand (`details.items`; its id is grouped under the brand item in reports).",
   },
   CATALOG_OVERRIDE_LOCKED: {
     httpStatus: 409,
@@ -1469,6 +1469,12 @@ export const ERROR_CODES = {
     area: "catalog",
     description:
       "CAT-8: an outlet override price is outside the brand's price band (± `price_band_pct` % of the brand price, edges allowed). Nothing was written. `details` = `{ brandPrice, bandPct, min, max }` (decimal strings).",
+  },
+  CATALOG_ADOPT_REFUSED: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "CAT-8b: franchise HQ asked to adopt an outlet's own item into a brand item, and something refuses it (nothing was written). `details.blockers` = [{ code, message, details? }], codes: `no_brand_catalog`, `currency_mismatch`, `catalog_rows_stale`, `local_item_not_found`, `local_item_in_combo`, `brand_item_out_of_scope`, `brand_item_archived`, `brand_item_hidden`, `already_adopted`, `recipe_conflict`, `option_recipe_unmapped` (`details.options`), `option_map_invalid`. `POST …/catalog/adopt/preview` returns the same list without writing.",
   },
   CATALOG_REPAIR_REQUIRED: {
     httpStatus: 409,
