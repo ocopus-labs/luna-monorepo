@@ -12,6 +12,7 @@ import {
   splitInclusive,
   taxableFromInclusive,
   withTaxRules,
+  computeSplitShare,
   type PricingLine,
   type TaxContext,
 } from '../src';
@@ -256,5 +257,61 @@ describe('MRP is a ceiling', () => {
     } catch (e) {
       expect((e as { details: { mrp: number; unitPrice: number } }).details).toMatchObject({ mrp: 1999, unitPrice: 2000 });
     }
+  });
+});
+
+describe('split bills on tax-inclusive orders', () => {
+  const pricing = priceOrder({
+    lines: [
+      { id: 'a', name: 'Tee', amount: 1998, taxRate: 5, taxCode: '6109', quantity: 2 },
+      { id: 'b', name: 'Alteration', amount: 200, taxRate: 18, taxInclusive: false },
+    ],
+    tax: stamped(INCL),
+  });
+  const order = {
+    lines: [
+      { id: 'a', name: 'Tee', quantity: 2, totalPrice: 1998 },
+      { id: 'b', name: 'Alteration', quantity: 1, totalPrice: 200 },
+    ],
+    pricing,
+    balanceDue: pricing.total,
+  };
+
+  it('equal shares add up to the bill and never add the included tax again', () => {
+    const first = computeSplitShare(order, [], { mode: 'equal', parts: 2 });
+    if (!first.ok) throw new Error(first.code);
+    const second = computeSplitShare({ ...order, balanceDue: r2(pricing.total - first.share.total) }, [
+      { amount: first.share.total, split: first.share },
+    ], { mode: 'equal', parts: 2 });
+    if (!second.ok) throw new Error(second.code);
+    expect(r2(first.share.total + second.share.total)).toBe(pricing.total);
+    expect(first.share.taxIncluded).toBe(r2(pricing.taxIncluded! / 2));
+  });
+
+  it('by item: the tee costs its tag price, the alteration adds its GST', () => {
+    const tee = computeSplitShare(order, [], { mode: 'items', lines: [{ lineId: 'a', quantity: 1 }] });
+    if (!tee.ok) throw new Error(tee.code);
+    expect(tee.share.total).toBe(999);
+    const rest = computeSplitShare({ ...order, balanceDue: r2(pricing.total - 999) }, [{ amount: 999, split: tee.share }], {
+      mode: 'items',
+      lines: [
+        { lineId: 'a', quantity: 1 },
+        { lineId: 'b', quantity: 1 },
+      ],
+    });
+    if (!rest.ok) throw new Error(rest.code);
+    expect(rest.share.total).toBe(999 + 236);
+  });
+
+  it('a tax-exclusive bill keeps its shares exactly (no taxIncluded key)', () => {
+    const p = priceOrder({ lines: [{ id: 'a', name: 'Tee', amount: 1000, taxRate: 5 }], tax: INTRA });
+    const out = computeSplitShare(
+      { lines: [{ id: 'a', name: 'Tee', quantity: 1, totalPrice: 1000 }], pricing: p, balanceDue: p.total },
+      [],
+      { mode: 'equal', parts: 2 },
+    );
+    if (!out.ok) throw new Error(out.code);
+    expect(out.share.total).toBe(525);
+    expect('taxIncluded' in out.share).toBe(false);
   });
 });
