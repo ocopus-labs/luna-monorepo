@@ -6316,9 +6316,9 @@ export class OrderService {
         }
 
         const sourceTableId = order.tableId;
-        // ORD-2: the table pack's `onTransfer` checks the target (available
-        // or reserved), frees the source and seats the target in this
-        // transaction, before the order row moves.
+        // ORD-2: the table pack checks the target (available or reserved,
+        // `beforeTransfer`), then, once the order row moved, frees the source
+        // and seats the target in this transaction (`onTransfer`).
         const transfer: OrderTransferContext = {
           businessId,
           order: {
@@ -6332,7 +6332,7 @@ export class OrderService {
           staffId,
           afterCommit: effects.add,
         };
-        await this.lifecycle.onTransfer(tx, transfer);
+        await this.lifecycle.beforeTransfer(tx, transfer);
         if (!transfer.target) {
           throw new NotFoundException(
             `Table with ID ${dto.targetTableId} not found`,
@@ -6367,6 +6367,8 @@ export class OrderService {
           },
           include: ORDER_TABLE_INCLUDE,
         });
+        // Both tables move with the order, in this transaction (QA P1-2).
+        await this.lifecycle.onTransfer(tx, transfer);
         await tx.auditLog.create({
           data: {
             businessId,

@@ -16,7 +16,8 @@ import type { ORDER_TABLE_SELECT } from 'src/lib/tables/table-projection';
  * provider under that token (Nest's DiscoveryService) once the app is up.
  *
  * Rules every hook follows:
- *  - **In-transaction hooks** (`afterCreateInTx`, `onAccept`, `onTransfer`,
+ *  - **In-transaction hooks** (`afterCreateInTx`, `onAccept`,
+ *    `beforeTransfer`, `onTransfer`,
  *    `onMerge`, `onRecall`, `onSettle`) get the order's transaction client
  *    and write only through it, so they commit or roll back with the order;
  *    a hook that throws rolls the whole operation back. No non-DB await
@@ -120,10 +121,12 @@ export interface OrderAcceptContext {
 }
 
 /**
- * An order moved to another table, in its transaction, before the core
- * writes the order row. The table pack checks the target, frees the source
- * and seats the target, and fills in `target` (the core refuses a transfer
- * no hook handled) and `audit` (merged into the `order.transfer` audit row).
+ * An order moved to another table, in its transaction, in two steps around
+ * the core's write of the order row (so the statements come in the order
+ * they always did): `beforeTransfer` checks the target and fills in `target`
+ * (the core refuses a transfer no hook handled); `onTransfer`, after the
+ * order row moved, frees the source, seats the target and fills in `audit`
+ * (merged into the `order.transfer` audit row).
  */
 export interface OrderTransferContext {
   readonly businessId: string;
@@ -236,6 +239,12 @@ export interface OrderDeliveryChargeInput {
   actorRole: string | null | undefined;
 }
 
+/** What a pack adds to a KOT: only these fields, never the core's. */
+export interface OrderKotExtras {
+  /** BE-OO-26: the table session's QR PIN, when table PINs are on. */
+  tableQrPin?: string;
+}
+
 /** What a KOT adds for a pack (the table session's QR PIN). */
 export interface OrderKotContext {
   readonly businessId: string;
@@ -258,6 +267,10 @@ export interface OrderLifecycleHook {
     tx: Prisma.TransactionClient,
     ctx: OrderAcceptContext,
   ): Promise<void>;
+  beforeTransfer?(
+    tx: Prisma.TransactionClient,
+    ctx: OrderTransferContext,
+  ): Promise<void>;
   onTransfer?(
     tx: Prisma.TransactionClient,
     ctx: OrderTransferContext,
@@ -277,7 +290,7 @@ export interface OrderLifecycleHook {
     input: OrderDeliveryChargeInput,
   ): Promise<OrderDeliveryCharge>;
   /** Provider: extra KOT fields (merged in hook order). */
-  kotExtras?(ctx: OrderKotContext): Promise<Record<string, unknown>>;
+  kotExtras?(ctx: OrderKotContext): Promise<OrderKotExtras>;
 }
 
 /**

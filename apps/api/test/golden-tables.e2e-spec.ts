@@ -306,7 +306,12 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
         targetTableId: t[2],
       }),
     );
-    expect(res.order).toMatchObject({ tableId: t[2], tableNumber: 'T3' });
+    expect(res.order).toMatchObject({
+      tableId: t[2],
+      tableNumber: 'T3',
+      // The order's `table` as read with the order write, before the seat.
+      table: { id: t[2], status: 'available' },
+    });
     expect(await table(t[0])).toEqual({
       status: 'available',
       currentSession: null,

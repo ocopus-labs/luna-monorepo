@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   OnApplicationBootstrap,
   Optional,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
   type OrderDeliveryCharge,
   type OrderDeliveryChargeInput,
   type OrderKotContext,
+  type OrderKotExtras,
   type OrderLifecycleHook,
   type OrderMergeContext,
   type OrderRecallContext,
@@ -42,6 +44,7 @@ function sortHooks(hooks: readonly OrderLifecycleHook[]): OrderLifecycleHook[] {
  */
 @Injectable()
 export class OrderLifecycleHooks implements OnApplicationBootstrap {
+  private readonly logger = new Logger(OrderLifecycleHooks.name);
   private hooks: OrderLifecycleHook[] | null = null;
 
   constructor(@Optional() private readonly discovery?: DiscoveryService) {}
@@ -53,7 +56,9 @@ export class OrderLifecycleHooks implements OnApplicationBootstrap {
   }
 
   onApplicationBootstrap(): void {
-    this.list();
+    // Which packs take part in orders here (`table, delivery` in the app).
+    const names = this.list().map((h) => h.name);
+    this.logger.log(`order lifecycle hooks: ${names.join(', ') || 'none'}`);
   }
 
   /** The registered hooks, in run order. */
@@ -87,6 +92,13 @@ export class OrderLifecycleHooks implements OnApplicationBootstrap {
     ctx: OrderAcceptContext,
   ): Promise<void> {
     for (const h of this.list()) await h.onAccept?.(tx, ctx);
+  }
+
+  async beforeTransfer(
+    tx: Prisma.TransactionClient,
+    ctx: OrderTransferContext,
+  ): Promise<void> {
+    for (const h of this.list()) await h.beforeTransfer?.(tx, ctx);
   }
 
   async onTransfer(
@@ -132,8 +144,8 @@ export class OrderLifecycleHooks implements OnApplicationBootstrap {
   }
 
   /** Extra KOT fields from every hook that adds some, merged in order. */
-  async kotExtras(ctx: OrderKotContext): Promise<Record<string, unknown>> {
-    let extras: Record<string, unknown> = {};
+  async kotExtras(ctx: OrderKotContext): Promise<OrderKotExtras> {
+    let extras: OrderKotExtras = {};
     for (const h of this.list()) {
       if (h.kotExtras) extras = { ...extras, ...(await h.kotExtras(ctx)) };
     }

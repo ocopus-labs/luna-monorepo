@@ -8,6 +8,12 @@ import {
   type OrderSettleContext,
 } from 'src/lib/orders/order-lifecycle';
 import { OrderLifecycleHooks } from './order-lifecycle-hooks';
+import { TableModule } from 'src/modules/table/table.module';
+import { TableOrderLifecycle } from 'src/modules/table/table-order.lifecycle';
+import { DeliveryModule } from 'src/modules/delivery/delivery.module';
+import { DeliveryOrderLifecycle } from 'src/modules/delivery/delivery-order.lifecycle';
+import { TABLE_STATS_READER } from 'src/lib/packs/table-stats.port';
+import { TableService } from 'src/modules/table/table.service';
 
 // ORD-2: the order core's hook runner. The packs' hooks run in one fixed
 // order, inside the caller's transaction, one after another; a hook that
@@ -36,11 +42,12 @@ function recorder(log: string[]) {
     ({
       name,
       order,
-      async onSettle(t: unknown, ctx: OrderSettleContext) {
+      onSettle(t: unknown, ctx: OrderSettleContext) {
         log.push(`${name}:${t === tx ? 'tx' : 'other'}`);
         ctx.afterCommit(() => {
           log.push(`${name}:after-commit`);
         });
+        return Promise.resolve();
       },
       ...extra,
     }) satisfies OrderLifecycleHook;
@@ -82,9 +89,11 @@ describe('OrderLifecycleHooks', () => {
     const runner = OrderLifecycleHooks.of([
       hook('table', 100),
       hook('broken', 150, {
-        async onSettle() {
+        onSettle() {
           log.push('broken:tx');
-          throw new BadRequestException('Table is out of service');
+          return Promise.reject(
+            new BadRequestException('Table is out of service'),
+          );
         },
       }),
       hook('delivery', 200),
@@ -116,8 +125,9 @@ describe('OrderLifecycleHooks', () => {
       {
         name: 'fast',
         order: 2,
-        async onSettle() {
+        onSettle() {
           log.push('fast');
+          return Promise.resolve();
         },
       },
     ]);
@@ -167,13 +177,13 @@ describe('OrderLifecycleHooks', () => {
         name: 'b',
         order: 2,
         deliveryCharge: () => Promise.resolve({ ...charge, fee: 99 }),
-        kotExtras: () => Promise.resolve({ b: 1, shared: 'b' }),
+        kotExtras: () => Promise.resolve({ tableQrPin: '2222' }),
       },
       {
         name: 'a',
         order: 1,
         deliveryCharge: () => Promise.resolve(charge),
-        kotExtras: () => Promise.resolve({ a: 1, shared: 'a' }),
+        kotExtras: () => Promise.resolve({ tableQrPin: '1111' }),
       },
     ]);
     await expect(
@@ -189,7 +199,7 @@ describe('OrderLifecycleHooks', () => {
         businessId: 'b-1',
         order: { tableId: null, orderType: 'takeaway' },
       }),
-    ).resolves.toEqual({ a: 1, b: 1, shared: 'b' });
+    ).resolves.toEqual({ tableQrPin: '2222' });
   });
 });
 
@@ -273,5 +283,45 @@ describe('ORDER_LIFECYCLE_HOOKS registration', () => {
     await app.init();
     expect(app.get(OrderLifecycleHooks).list()).toEqual([]);
     await app.close();
+  });
+});
+
+// The real packs register themselves: without these providers dine-in orders
+// would stop seating and freeing tables and delivery orders would be refused.
+describe('the table and delivery packs register their order hooks', () => {
+  const providersOf = (mod: object) =>
+    Reflect.getMetadata('providers', mod) as unknown[];
+
+  it('TableModule provides ORDER_LIFECYCLE_HOOKS and the table stats reader', () => {
+    expect(providersOf(TableModule)).toEqual(
+      expect.arrayContaining([
+        TableOrderLifecycle,
+        { provide: ORDER_LIFECYCLE_HOOKS, useExisting: TableOrderLifecycle },
+        { provide: TABLE_STATS_READER, useExisting: TableService },
+      ]),
+    );
+  });
+
+  it('DeliveryModule provides ORDER_LIFECYCLE_HOOKS', () => {
+    expect(providersOf(DeliveryModule)).toEqual(
+      expect.arrayContaining([
+        DeliveryOrderLifecycle,
+        { provide: ORDER_LIFECYCLE_HOOKS, useExisting: DeliveryOrderLifecycle },
+      ]),
+    );
+  });
+
+  it('runs tables before delivery', () => {
+    const table = new TableOrderLifecycle(
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const delivery = new DeliveryOrderLifecycle({} as never, {} as never);
+    expect(
+      OrderLifecycleHooks.of([delivery, table])
+        .list()
+        .map((h) => h.name),
+    ).toEqual(['table', 'delivery']);
   });
 });

@@ -20,6 +20,7 @@ import type {
   OrderBeforeCreateContext,
   OrderCreatedInTxContext,
   OrderKotContext,
+  OrderKotExtras,
   OrderLifecycleHook,
   OrderMergeContext,
   OrderRecallContext,
@@ -248,11 +249,12 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
     }
   }
 
-  async onTransfer(
-    tx: Prisma.TransactionClient,
+  async beforeTransfer(
+    _tx: Prisma.TransactionClient,
     ctx: OrderTransferContext,
   ): Promise<void> {
-    const { businessId, sourceTableId, targetTableId } = ctx;
+    const { businessId, targetTableId } = ctx;
+    // Read as it always was (the table service), before the order row moves.
     const targetTable = await this.tables.findByIdOrFail(
       businessId,
       targetTableId,
@@ -265,6 +267,14 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
         `Target table is ${targetTable.status}, must be available or reserved`,
       );
     }
+    ctx.target = { tableNumber: targetTable.tableNumber };
+  }
+
+  async onTransfer(
+    tx: Prisma.TransactionClient,
+    ctx: OrderTransferContext,
+  ): Promise<void> {
+    const { businessId, sourceTableId, targetTableId } = ctx;
     // Both tables move with the order, in its transaction (QA P1-2): the
     // source frees only when no other open order is left on it (a second
     // round stays, and keeps the session), and back to `reserved` under a
@@ -288,7 +298,6 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
             ?.guestCount,
         ) || null,
     });
-    ctx.target = { tableNumber: targetTable.tableNumber };
     ctx.audit = { sourceTableFreed: sourceRelease.released, targetSeat };
     ctx.afterCommit(() => {
       if (sourceRelease.released) {
@@ -472,7 +481,7 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
   }
 
   /** The table session's QR PIN for a dine-in KOT, when PINs are on. */
-  async kotExtras(ctx: OrderKotContext): Promise<Record<string, unknown>> {
+  async kotExtras(ctx: OrderKotContext): Promise<OrderKotExtras> {
     const tableId = ctx.order.tableId;
     if (!tableId || ctx.order.orderType !== 'dine_in') return {};
     const business = await this.prisma.business.findUnique({
