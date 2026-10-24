@@ -4,6 +4,11 @@ export {
   CATALOG_WRITE_SCOPE,
   CatalogScope,
   catalogScopeCte,
+  isBrandOwner,
+  isBrandWriteScoped,
+  ownerScopeKey,
+  type BrandWriteOwner,
+  type CatalogWriteOwner,
   catalogWriteScopeCte,
   isCatalogScoped,
   isCatalogWriteScoped,
@@ -43,6 +48,13 @@ export {
   type ItemsPageQuery,
   type ReadOptions,
 } from './catalog-reader';
+export {
+  BrandCatalogRepository,
+  type BrandCatalogInfo,
+  type BrandWriteResult,
+  type MemberBump,
+} from './catalog-brand.repository';
+export * from './catalog-policy';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
 export { seedCatalogMenu, type CatalogSeedOutcome } from './catalog-seed';
 export * from './catalog-shape';

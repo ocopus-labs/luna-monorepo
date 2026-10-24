@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   Logger,
   NotFoundException,
   BadRequestException,
@@ -58,15 +59,19 @@ import {
 } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
+  BrandCatalogRepository,
   CatalogReader,
   CatalogRepository,
+  isBrandOwner,
   NO_CATALOG_CHANGE,
+  type CatalogWriteOwner,
   catalogReadSource,
   emptyMenuResponse,
   type CatalogWriteResult,
   type ExpectedVersion,
 } from 'src/modules/catalog';
 import { MENU_TEMPLATES } from './config/menu-templates';
+import { TenantContext } from 'src/lib/tenant';
 import { getDefaultCategories } from './config/default-categories';
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
@@ -96,7 +101,69 @@ export class MenuService {
     private readonly eventEmitter: EventEmitter2,
     private readonly catalog: CatalogRepository,
     private readonly reader: CatalogReader,
+    // CAT-8: brand-catalog writes (franchise HQ routes only). Optional only
+    // so the existing hand-built specs can omit it.
+    @Optional()
+    private readonly brand?: BrandCatalogRepository,
   ) {}
+
+  /** A write target for logs: the business id or `franchise <id>`. */
+  private label(target: CatalogWriteOwner): string {
+    return isBrandOwner(target)
+      ? `franchise ${target.franchiseId} (brand catalog)`
+      : `business ${target}`;
+  }
+
+  /**
+   * The audit row(s) of a catalog write. A business write: one tenant row,
+   * as before. CAT-8, a brand write: one tenant row on every member outlet
+   * (its menu changed; franchise-plan §4 "outlet-touching mutations write a
+   * tenant audit row on the outlet"), `details.franchiseId` naming the
+   * brand. Cross-tenant by design: the HQ route already checked franchise
+   * access, and only the franchise's members get a row.
+   */
+  private async audit(
+    target: CatalogWriteOwner,
+    userId: string,
+    action: string,
+    resource: string,
+    resourceId: string | null,
+    details: Record<string, unknown>,
+    context?: AuditContext,
+  ): Promise<void> {
+    if (!isBrandOwner(target)) {
+      await this.auditLogService.create(
+        target,
+        userId,
+        action,
+        resource,
+        resourceId,
+        details,
+        context,
+      );
+      return;
+    }
+    const franchiseId = target.franchiseId;
+    await TenantContext.runCrossTenant(async () => {
+      const members = await this.prisma.business.findMany({
+        where: { franchiseId },
+        select: { id: true },
+      });
+      if (!members.length) return;
+      await this.prisma.auditLog.createMany({
+        data: members.map((m) => ({
+          businessId: m.id,
+          userId,
+          action,
+          resource,
+          resourceId,
+          details: { ...details, franchiseId, brand: true } as object,
+          ipAddress: context?.ipAddress ?? null,
+          userAgent: context?.userAgent ?? null,
+        })),
+      });
+    });
+  }
 
   /** CAT-4 kill switch: `CATALOG_READS=json` reads the compat copy. */
   private fromRows(): boolean {
@@ -256,11 +323,32 @@ export class MenuService {
    * goes out only after commit (BE-READ-02).
    */
   private async writeCatalog<T>(
-    businessId: string,
+    target: CatalogWriteOwner,
     sections: readonly MenuSection[],
     mutate: (menu: MenuData) => T | typeof NO_CATALOG_CHANGE,
     expect: ExpectedVersion[] = [],
   ): Promise<CatalogWriteResult<T>> {
+    if (isBrandOwner(target)) {
+      // CAT-8 (§3.5): the brand rows, then every member outlet bumped in the
+      // same transaction; each outlet hears `catalog:changed` after commit.
+      if (!this.brand) throw new Error('brand catalog writes are not wired');
+      const out = await this.brand.writeBrand(target.franchiseId, mutate, {
+        expect,
+      });
+      if (out.written) {
+        const scopes = catalogScopesForSections(sections);
+        for (const m of out.members) {
+          emitCatalogChanged(
+            this.eventEmitter,
+            m.businessId,
+            m.revision,
+            scopes,
+          );
+        }
+      }
+      return out;
+    }
+    const businessId = target;
     const out = await this.catalog.write(businessId, mutate, { expect });
     if (out.written) {
       emitCatalogChanged(
@@ -274,7 +362,12 @@ export class MenuService {
   }
 
   /** CAT-3 default for a new category: food businesses send it to the kitchen. */
-  private async defaultRequiresKitchen(businessId: string): Promise<boolean> {
+  private async defaultRequiresKitchen(
+    target: CatalogWriteOwner,
+  ): Promise<boolean> {
+    // CAT-8: a brand has no business type; unknown = kitchen (food default).
+    if (isBrandOwner(target)) return requiresKitchenByDefault(undefined);
+    const businessId = target;
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { type: true },
@@ -339,23 +432,23 @@ export class MenuService {
    * (restaurant, cafe, bar, food truck: true; others: false; CAT-3).
    */
   async createCategory(
-    businessId: string,
+    target: CatalogWriteOwner,
     dto: CreateCategoryDto,
     userId: string,
     context?: AuditContext,
   ): Promise<MenuCategory> {
     const imageUrl = await this.processImage(dto.image);
     const requiresKitchen =
-      dto.requiresKitchen ?? (await this.defaultRequiresKitchen(businessId));
+      dto.requiresKitchen ?? (await this.defaultRequiresKitchen(target));
 
     const { result: id, menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['categories'],
       (draft) => this.addCategory(draft, dto, imageUrl, requiresKitchen).id,
     );
     const category = findById(menu.categories, id);
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'CREATE',
       'menu_category',
@@ -365,7 +458,7 @@ export class MenuService {
     );
 
     this.logger.log(
-      `Category created: ${category.name} (${id}) for business ${businessId}`,
+      `Category created: ${category.name} (${id}) for ${this.label(target)}`,
     );
     return category;
   }
@@ -374,7 +467,7 @@ export class MenuService {
    * Update a category. A diff: `null` clears `description` / `image`.
    */
   async updateCategory(
-    businessId: string,
+    target: CatalogWriteOwner,
     categoryId: string,
     dto: UpdateCategoryDto,
     userId: string,
@@ -388,7 +481,7 @@ export class MenuService {
           : undefined;
 
     const { menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['categories'],
       (draft) => {
         const index = draft.categories.findIndex((c) => c.id === categoryId);
@@ -410,8 +503,8 @@ export class MenuService {
       },
       [{ kind: 'category', id: categoryId, version: dto.expectedVersion }],
     );
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'UPDATE',
       'menu_category',
@@ -427,40 +520,34 @@ export class MenuService {
    * Delete a category. Refused while it has items; its POS tabs go with it.
    */
   async deleteCategory(
-    businessId: string,
+    target: CatalogWriteOwner,
     categoryId: string,
     userId: string,
     context?: AuditContext,
   ): Promise<void> {
-    await this.writeCatalog(
-      businessId,
-      ['categories', 'posLayout'],
-      (draft) => {
-        if (!findById(draft.categories, categoryId)) {
-          throw new NotFoundException(
-            `Category with ID ${categoryId} not found`,
-          );
-        }
-        const count = draft.items.filter(
-          (i) => i.categoryId === categoryId,
-        ).length;
-        if (count > 0) {
-          throw new BadRequestException(
-            `Cannot delete category with ${count} items. Move or delete items first.`,
-          );
-        }
-        draft.categories = draft.categories.filter((c) => c.id !== categoryId);
-        if (draft.posLayout) {
-          draft.posLayout = {
-            tabs: draft.posLayout.tabs.filter(
-              (t) => !(t.type === 'category' && t.referenceId === categoryId),
-            ),
-          };
-        }
-      },
-    );
-    await this.auditLogService.create(
-      businessId,
+    await this.writeCatalog(target, ['categories', 'posLayout'], (draft) => {
+      if (!findById(draft.categories, categoryId)) {
+        throw new NotFoundException(`Category with ID ${categoryId} not found`);
+      }
+      const count = draft.items.filter(
+        (i) => i.categoryId === categoryId,
+      ).length;
+      if (count > 0) {
+        throw new BadRequestException(
+          `Cannot delete category with ${count} items. Move or delete items first.`,
+        );
+      }
+      draft.categories = draft.categories.filter((c) => c.id !== categoryId);
+      if (draft.posLayout) {
+        draft.posLayout = {
+          tabs: draft.posLayout.tabs.filter(
+            (t) => !(t.type === 'category' && t.referenceId === categoryId),
+          ),
+        };
+      }
+    });
+    await this.audit(
+      target,
       userId,
       'DELETE',
       'menu_category',
@@ -470,7 +557,7 @@ export class MenuService {
     );
 
     this.logger.log(
-      `Category deleted: ${categoryId} for business ${businessId}`,
+      `Category deleted: ${categoryId} for ${this.label(target)}`,
     );
   }
 
@@ -480,12 +567,12 @@ export class MenuService {
    * every unlisted category). An unknown id is a 400.
    */
   async reorderCategories(
-    businessId: string,
+    target: CatalogWriteOwner,
     categoryIds: string[],
     userId: string,
   ): Promise<MenuCategory[]> {
     const { menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['categories'],
       (draft) => {
         const byId = new Map(draft.categories.map((c) => [c.id, c]));
@@ -510,14 +597,9 @@ export class MenuService {
         }));
       },
     );
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'REORDER',
-      'menu_categories',
-      null,
-      { categoryIds },
-    );
+    await this.audit(target, userId, 'REORDER', 'menu_categories', null, {
+      categoryIds,
+    });
 
     return [...menu.categories].sort((a, b) => a.sortOrder - b.sortOrder);
   }
@@ -701,9 +783,24 @@ export class MenuService {
    * belongs to this business's roster.
    */
   private async prepareItemFields(
-    businessId: string,
+    target: CatalogWriteOwner,
     dto: MenuItemOptionalFieldsDto,
   ): Promise<PreparedItemFields> {
+    if (isBrandOwner(target)) {
+      // CAT-8: staff, resources and recipes belong to each outlet, never to
+      // a brand row (outlets keep their own recipes of brand items).
+      if (dto.eligibleStaffIds?.length || dto.eligibleResourceIds?.length) {
+        throw new BadRequestException(
+          'Brand items can’t name team members or resources: each outlet sets those.',
+        );
+      }
+      if (dto.ingredients !== undefined && dto.ingredients !== null) {
+        throw new BadRequestException(
+          'Brand items carry no recipe: each outlet keeps its own.',
+        );
+      }
+    }
+    const businessId = isBrandOwner(target) ? '' : target;
     const prepared: PreparedItemFields = {};
     if (dto.image === null) prepared.image = null;
     else if (dto.image !== undefined) {
@@ -921,14 +1018,14 @@ export class MenuService {
    * (BE-18): the plain fields come from one list, the rest are resolved.
    */
   async createItem(
-    businessId: string,
+    target: CatalogWriteOwner,
     dto: CreateMenuItemDto,
     userId: string,
     context?: AuditContext,
   ): Promise<MenuItem> {
-    const prepared = await this.prepareItemFields(businessId, dto);
+    const prepared = await this.prepareItemFields(target, dto);
     const { result, menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['items'],
       (draft) => {
         const { item, ingredients } = this.addItem(draft, dto, prepared);
@@ -937,17 +1034,17 @@ export class MenuService {
     );
     const item = findById(menu.items, result.id);
 
-    if (result.ingredients?.length) {
+    if (result.ingredients?.length && !isBrandOwner(target)) {
       await this.recipeService.saveLegacyIngredients(
-        businessId,
+        target,
         item.id,
         result.ingredients,
         userId,
       );
     }
 
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'CREATE',
       'menu_item',
@@ -957,7 +1054,7 @@ export class MenuService {
     );
 
     this.logger.log(
-      `Menu item created: ${item.name} (${item.id}) for business ${businessId}`,
+      `Menu item created: ${item.name} (${item.id}) for ${this.label(target)}`,
     );
     return item;
   }
@@ -969,7 +1066,7 @@ export class MenuService {
    * `expectedVersion`, a row someone else saved since is a 409 (CAT-3).
    */
   async updateItem(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     dto: UpdateMenuItemDto,
     userId: string,
@@ -978,11 +1075,12 @@ export class MenuService {
     const expect: ExpectedVersion[] = [
       { kind: 'item', id: itemId, version: dto.expectedVersion },
     ];
-    const prepared = await this.prepareItemFields(businessId, dto);
+    const prepared = await this.prepareItemFields(target, dto);
 
     // The legacy recipe first: a 422 (unit, ingredient) leaves the item as it
     // was. So the item must exist (and not be stale) before it is written.
-    if (dto.ingredients !== undefined) {
+    if (dto.ingredients !== undefined && !isBrandOwner(target)) {
+      const businessId = target;
       const current = await this.getItemById(businessId, itemId);
       if (
         dto.expectedVersion !== undefined &&
@@ -1012,7 +1110,7 @@ export class MenuService {
     }
 
     const { menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['items'],
       (draft) => {
         const index = draft.items.findIndex((i) => i.id === itemId);
@@ -1037,8 +1135,8 @@ export class MenuService {
       expect,
     );
 
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'UPDATE',
       'menu_item',
@@ -1056,12 +1154,12 @@ export class MenuService {
    * so history and combos that name it keep resolving it (CAT-3).
    */
   async deleteItem(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     userId: string,
     context?: AuditContext,
   ): Promise<void> {
-    await this.writeCatalog(businessId, ['items', 'groups'], (draft) => {
+    await this.writeCatalog(target, ['items', 'groups'], (draft) => {
       if (!findById(draft.items, itemId)) {
         throw new NotFoundException(`Menu item with ID ${itemId} not found`);
       }
@@ -1077,13 +1175,18 @@ export class MenuService {
           : g,
       );
     });
-    await this.prisma.staffFavorite.deleteMany({
-      where: { businessId, menuItemId: itemId },
-    });
-    // Its recipes and stock states go with it.
-    await this.recipeService.deleteForMenuItem(businessId, itemId);
-    await this.auditLogService.create(
-      businessId,
+    // CAT-8: a brand item is archived for every outlet; each outlet's
+    // favorites, recipes and stock states of it stay (history, re-adds).
+    if (!isBrandOwner(target)) {
+      const businessId = target;
+      await this.prisma.staffFavorite.deleteMany({
+        where: { businessId, menuItemId: itemId },
+      });
+      // Its recipes and stock states go with it.
+      await this.recipeService.deleteForMenuItem(businessId, itemId);
+    }
+    await this.audit(
+      target,
       userId,
       'DELETE',
       'menu_item',
@@ -1092,7 +1195,7 @@ export class MenuService {
       context,
     );
 
-    this.logger.log(`Menu item deleted: ${itemId} for business ${businessId}`);
+    this.logger.log(`Menu item deleted: ${itemId} for ${this.label(target)}`);
   }
 
   /**
@@ -1100,12 +1203,12 @@ export class MenuService {
    * taps never read the same stale value.
    */
   async toggleItemAvailability(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     userId: string,
   ): Promise<MenuItem> {
     let isAvailable = false;
-    const { menu } = await this.writeCatalog(businessId, ['items'], (draft) => {
+    const { menu } = await this.writeCatalog(target, ['items'], (draft) => {
       const index = draft.items.findIndex((i) => i.id === itemId);
       if (index === -1) {
         throw new NotFoundException(`Menu item with ID ${itemId} not found`);
@@ -1117,14 +1220,10 @@ export class MenuService {
         updatedAt: new Date().toISOString(),
       };
     });
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'UPDATE',
-      'menu_item',
-      null,
-      { itemId, updatedFields: ['isAvailable'] },
-    );
+    await this.audit(target, userId, 'UPDATE', 'menu_item', null, {
+      itemId,
+      updatedFields: ['isAvailable'],
+    });
     return findById(menu.items, itemId);
   }
 
@@ -1133,13 +1232,13 @@ export class MenuService {
    * (404 naming the missing ones, nothing written).
    */
   async bulkUpdateAvailability(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemIds: string[],
     isAvailable: boolean,
     userId: string,
   ): Promise<MenuItem[]> {
     const wanted = new Set(itemIds);
-    const { menu } = await this.writeCatalog(businessId, ['items'], (draft) => {
+    const { menu } = await this.writeCatalog(target, ['items'], (draft) => {
       const known = new Set(draft.items.map((i) => i.id));
       const missingIds = itemIds.filter((id) => !known.has(id));
       if (missingIds.length > 0) {
@@ -1154,17 +1253,10 @@ export class MenuService {
         item.updatedAt = now;
       }
     });
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'BULK_UPDATE',
-      'menu_items',
-      null,
-      {
-        itemIds,
-        isAvailable,
-      },
-    );
+    await this.audit(target, userId, 'BULK_UPDATE', 'menu_items', null, {
+      itemIds,
+      isAvailable,
+    });
 
     return menu.items.filter((i) => wanted.has(i.id));
   }
@@ -1174,7 +1266,7 @@ export class MenuService {
    * decimals); every id must be an item of this menu and appear once.
    */
   async bulkUpdatePrices(
-    businessId: string,
+    target: CatalogWriteOwner,
     userId: string,
     updates: { itemId: string; newPrice: number }[],
   ): Promise<{ updatedCount: number; items: MenuItem[] }> {
@@ -1184,7 +1276,7 @@ export class MenuService {
     }
 
     const { result: audit, menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['items'],
       (draft) => {
         const known = new Set(draft.items.map((i) => i.id));
@@ -1214,21 +1306,14 @@ export class MenuService {
     );
     const updatedItems = menu.items.filter((i) => updateMap.has(i.id));
 
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'BULK_UPDATE',
-      'menu_items',
-      null,
-      {
-        action: 'bulk_price_update',
-        updatedCount: updatedItems.length,
-        updates: audit,
-      },
-    );
+    await this.audit(target, userId, 'BULK_UPDATE', 'menu_items', null, {
+      action: 'bulk_price_update',
+      updatedCount: updatedItems.length,
+      updates: audit,
+    });
 
     this.logger.log(
-      `Bulk price update: ${updatedItems.length} items updated for business ${businessId}`,
+      `Bulk price update: ${updatedItems.length} items updated for ${this.label(target)}`,
     );
 
     return { updatedCount: updatedItems.length, items: updatedItems };
@@ -1398,13 +1483,13 @@ export class MenuService {
    * Create a new modifier group
    */
   async createModifierGroup(
-    businessId: string,
+    target: CatalogWriteOwner,
     dto: CreateModifierGroupDto,
     userId: string,
     context?: AuditContext,
   ): Promise<ModifierGroup> {
     const { result: id, menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['modifierGroups'],
       (draft) => {
         const now = new Date().toISOString();
@@ -1436,8 +1521,8 @@ export class MenuService {
       },
     );
     const group = findById(menu.modifierGroups, id);
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'CREATE',
       'modifier_group',
@@ -1447,7 +1532,7 @@ export class MenuService {
     );
 
     this.logger.log(
-      `Modifier group created: ${group.name} (${id}) for business ${businessId}`,
+      `Modifier group created: ${group.name} (${id}) for ${this.label(target)}`,
     );
     return group;
   }
@@ -1458,14 +1543,14 @@ export class MenuService {
    * out is removed; a new one gets a fresh id.
    */
   async updateModifierGroup(
-    businessId: string,
+    target: CatalogWriteOwner,
     groupId: string,
     dto: UpdateModifierGroupDto,
     userId: string,
     context?: AuditContext,
   ): Promise<ModifierGroup> {
     const { menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['modifierGroups'],
       (draft) => {
         const index = draft.modifierGroups.findIndex((g) => g.id === groupId);
@@ -1504,8 +1589,8 @@ export class MenuService {
       },
       [{ kind: 'modifierGroup', id: groupId, version: dto.expectedVersion }],
     );
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'UPDATE',
       'modifier_group',
@@ -1521,13 +1606,13 @@ export class MenuService {
    * Delete a modifier group. It is detached from every item that had it.
    */
   async deleteModifierGroup(
-    businessId: string,
+    target: CatalogWriteOwner,
     groupId: string,
     userId: string,
     context?: AuditContext,
   ): Promise<void> {
     const { result } = await this.writeCatalog(
-      businessId,
+      target,
       ['modifierGroups', 'items'],
       (draft) => {
         const group = findById(draft.modifierGroups, groupId);
@@ -1556,13 +1641,16 @@ export class MenuService {
         return { removedOptionIds, detached };
       },
     );
-    // Its options' shared recipes go with it.
-    await this.recipeService.deleteForOptions(
-      businessId,
-      result.removedOptionIds,
-    );
-    await this.auditLogService.create(
-      businessId,
+    // Its options' shared recipes go with it (an outlet's own group only:
+    // outlets keep their recipes of a brand group's options).
+    if (!isBrandOwner(target)) {
+      await this.recipeService.deleteForOptions(
+        target,
+        result.removedOptionIds,
+      );
+    }
+    await this.audit(
+      target,
       userId,
       'DELETE',
       'modifier_group',
@@ -1572,7 +1660,7 @@ export class MenuService {
     );
 
     this.logger.log(
-      `Modifier group deleted: ${groupId} for business ${businessId}`,
+      `Modifier group deleted: ${groupId} for ${this.label(target)}`,
     );
   }
 
@@ -1878,9 +1966,13 @@ export class MenuService {
     return [...new Set(ids)].filter((id) => known.has(id));
   }
 
-  async createGroup(businessId: string, dto: CreateGroupDto, userId: string) {
+  async createGroup(
+    target: CatalogWriteOwner,
+    dto: CreateGroupDto,
+    userId: string,
+  ) {
     const { result: id, menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['groups'],
       (draft) => {
         const groups: MenuGroup[] = (draft.groups ??= []);
@@ -1902,26 +1994,22 @@ export class MenuService {
       },
     );
     const group = findById(menu.groups ?? [], id);
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'CREATE',
-      'menu_group',
-      null,
-      { groupId: id, name: group.name },
-    );
+    await this.audit(target, userId, 'CREATE', 'menu_group', null, {
+      groupId: id,
+      name: group.name,
+    });
 
     return group;
   }
 
   async updateGroup(
-    businessId: string,
+    target: CatalogWriteOwner,
     groupId: string,
     dto: UpdateGroupDto,
     userId: string,
   ) {
     const { menu } = await this.writeCatalog(
-      businessId,
+      target,
       ['groups'],
       (draft) => {
         const groups: MenuGroup[] = draft.groups ?? [];
@@ -1943,20 +2031,20 @@ export class MenuService {
       },
       [{ kind: 'group', id: groupId, version: dto.expectedVersion }],
     );
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'UPDATE',
-      'menu_group',
-      null,
-      { groupId, updatedFields: editedFields(dto) },
-    );
+    await this.audit(target, userId, 'UPDATE', 'menu_group', null, {
+      groupId,
+      updatedFields: editedFields(dto),
+    });
 
     return findById(menu.groups ?? [], groupId);
   }
 
-  async deleteGroup(businessId: string, groupId: string, userId: string) {
-    await this.writeCatalog(businessId, ['groups', 'posLayout'], (draft) => {
+  async deleteGroup(
+    target: CatalogWriteOwner,
+    groupId: string,
+    userId: string,
+  ) {
+    await this.writeCatalog(target, ['groups', 'posLayout'], (draft) => {
       const groups: MenuGroup[] = draft.groups ?? [];
       const filtered = groups.filter((g) => g.id !== groupId);
       if (filtered.length === groups.length)
@@ -1971,14 +2059,7 @@ export class MenuService {
         };
       }
     });
-    await this.auditLogService.create(
-      businessId,
-      userId,
-      'DELETE',
-      'menu_group',
-      null,
-      { groupId },
-    );
+    await this.audit(target, userId, 'DELETE', 'menu_group', null, { groupId });
   }
 
   // ==================== POS LAYOUT ====================

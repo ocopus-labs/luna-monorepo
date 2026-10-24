@@ -5,7 +5,8 @@ The catalog is moving from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: LOC-1.** Reads and the price book serve each business's
+**Status: CAT-8a.** HQ writes the brand catalog and outlets override it
+(below, "Brand catalog API"). Reads and the price book serve each business's
 **effective catalog** (own ∪ brand, outlet overrides applied; below). Every
 catalog write goes to the rows
 (`CatalogRepository`, below); the rows are the source of truth and
@@ -87,7 +88,13 @@ format) and the three partial UNIQUE indexes.
   (`withCatalogScope(businessId, sql)`), which costs no extra round trip;
   repository specs assert `isCatalogScoped(sql)` on every query.
 - Brand-catalog writes go only through franchise HQ routes
-  (`validateFranchiseAccess`, `hqScope`; CAT-8).
+  (`/franchise/:franchiseId/catalog/…`, `validateFranchiseAccess` first;
+  CAT-8a) and the **brand write scope**: `withCatalogWriteScope({ franchiseId })`
+  is the same `catalog_write_scope` CTE over `catalogs.franchise_id`, so the
+  CAT-3 row statements write a brand catalog and nothing else
+  (`isBrandWriteScoped`); a business write scope never contains a brand
+  catalog and the reverse. `hqScope` (franchise-plan F5) doesn't exist yet;
+  brand writes read no outlet data.
 
 ### Tenant-audit prerequisites (closed in CAT-3)
 
@@ -114,8 +121,8 @@ format) and the three partial UNIQUE indexes.
 - Override writes go through `CatalogRepository.writeOverrideInTx` only: the
   target must be in the business's **read** scope (its own or its brand's
   catalog; `INSERT … SELECT … JOIN catalog_scope`), and the outlet's
-  revision is bumped in the same transaction (LOC-1). CAT-8 adds the route
-  and the price policy.
+  revision is bumped in the same transaction (LOC-1). CAT-8a adds the route
+  and the price policy (below).
 
 ## Writes (CAT-3)
 
@@ -326,9 +333,102 @@ either committed or will see the brand row in its own read and refuse).
 table-by-table load of its effective catalog; a business with no brand rows
 and no overrides is still compared byte-for-byte with its compat copy.
 
-Known limit (CAT-8): a POS tab naming a brand category or group would be
-an outlet row with the brand `catalog_id`, which the writer doesn't load;
-CAT-8 must handle brand POS tabs before it lets an outlet lay them out.
+Known limit (still open after CAT-8a): a POS tab naming a brand category or
+group would be an outlet row with the brand `catalog_id`, which the writer
+doesn't load; brand POS tabs must be handled before an outlet may lay them
+out.
+
+## Brand catalog API (CAT-8a)
+
+Foundations plan §3.2–3.5 (replaces franchise-plan F7's copy-and-push with
+shared rows). Code: `catalog-brand.repository.ts` (`BrandCatalogRepository`),
+`catalog-policy.ts`, `catalog-override.{controller,service}.ts`, and in the
+franchise module `brand-catalog.{controller,service}.ts`.
+
+**HQ routes** (`/franchise/:franchiseId/catalog`; reads: any HQ member,
+writes: `franchise_owner`, checked with `validateFranchiseAccess` before
+anything else; outlet staff have no membership → 403
+`FRANCHISE_ACCESS_DENIED`):
+
+| Route | What |
+|---|---|
+| `GET` | the brand catalog (currency, policy) and its rows as a menu, with row versions |
+| `POST {currency}` | create it (ISO 4217; one per franchise, 409 on a second). Default policy (§9 Q7): `free`, locked `name`, `description`, `image`, `taxCategory`, `modifiers`, `sku`, `barcode` |
+| `PATCH policy {pricePolicy, priceBandPct, lockedFields}` | the override policy (below) |
+| `POST|PATCH|DELETE categories[/:id]`, `POST categories/reorder` | categories |
+| `POST|PATCH|DELETE items[/:id]`, `PATCH items/bulk-price` | items (delete = archive) |
+| `POST|PATCH|DELETE modifier-groups[/:id]` | library groups and their options |
+| `POST|PATCH|DELETE groups[/:id]` | quick groups |
+
+Bodies are the outlet catalog DTOs and the mutations are `MenuService`'s
+CAT-3 ones, called with the brand owner `{ franchiseId }` instead of a
+business id: versions (`expectedVersion` → 409), option-id reconciliation,
+archive on delete, money stored exactly or refused all behave as at an
+outlet. Options are edited through their group (`options`) or item
+(`modifiers`). Outlet-only data is refused on brand items (team members,
+resources, recipes: 400) and never reaches brand rows (no POS layout, no
+service staff/resources). Deleting a brand item keeps every outlet's
+recipes, stock states and favorites of it.
+
+**Publish = every write.** One transaction (§3.5): lock the brand
+`catalogs` row `FOR UPDATE`, read its rows (one statement), apply the
+mutation and write the row diff (brand write scope), check the price book
+backstop, re-apply the policy to the outlets' overrides (a brand price
+change can push an override out of the band), then
+`bumpFranchiseMembersInTx`: every member outlet's head locked in id order,
+new ids and new barcodes/SKUs checked against the members' own catalogs (409
+`CATALOG_ID_COLLISION`), and each outlet bumped (revision, change feed,
+price book of its effective menu). `catalog:changed` per outlet after
+commit; a tenant audit row per member outlet (`details.franchiseId`). Ids
+are shared by every outlet, so a brand edit is visible at each member's next
+`GET …/menu` and in its price book, and an offline command citing an older
+revision still re-prices from that revision's price book. Members in
+another currency are bumped but don't see the brand (LOC-1 scope).
+
+Timing (pos_test, `test/catalog-brand.e2e-spec.ts`): 50 outlets × a
+300-item brand catalog: an item edit ≈ 0.7 s, a bulk price edit of all 300
+items ≈ 0.9 s (budget 2 s; beyond it, CAT-10). The cost is the per-outlet
+bump (a full effective-menu read and a price book each), linear in outlets.
+
+**Policy** (`catalogs.price_policy`, `price_band_pct`, `locked_fields`),
+enforced server-side on every override write:
+
+- `free`: any price; `band`: the price must lie within ± `price_band_pct` %
+  of the **brand** price (edges inclusive, exact decimals; options use the
+  brand option price), else 400 `CATALOG_PRICE_OUT_OF_BAND`
+  (`details.min/max/brandPrice/bandPct`); `locked` (or `price` in
+  `locked_fields`): 409 `CATALOG_OVERRIDE_LOCKED` (`details.field`).
+- `locked_fields` `hidden` / `sortOrder` refuse those override fields; the
+  other lockable fields (`name`, `description`, `image`, `taxCategory`,
+  `modifiers`, `sku`, `barcode`) can't be overridden at all (outlets never
+  write brand rows) and are recorded for the web screens (F8).
+- Clearing (`null`, `hidden: false`) is always allowed. Availability is
+  always the outlet's and can't be locked (400).
+- A policy change clears every override it no longer allows in the same
+  transaction and bumps only those outlets.
+
+**Outlet overrides** (`PUT|DELETE /business/:businessId/catalog/overrides/:kind/:id`,
+kind `item` | `option`; variants are CAT-9): MANAGER+ at the outlet,
+`menu`/`services` feature. The target must be a live brand item/option in
+the outlet's read scope (another outlet's row, a non-member, another
+currency, an archived item: 404; the outlet's own item: 400, edit it
+directly). Resolved with the brand row `FOR SHARE` (lock order: brand row,
+then the head), checked against the policy, written by `writeOverrideInTx`
+(partial: absent keys kept, `null` clears) or removed by
+`deleteOverrideInTx`, the outlet's revision bumped in the same transaction.
+`hq_access`: HQ reaching a franchisee outlet through the franchise fallback
+is refused (403 `FRANCHISE_ACCESS_DENIED`) unless the outlet chose
+`manager` access (until F2 maps memberships by it).
+
+**Kill switch.** Brand writes always write rows; under `CATALOG_READS=json`
+outlets read their compat copy (own rows only, no brand items) and the bump
+records that copy as the price book.
+
+**Not in 8a (CAT-8b):** `catalog_item_aliases` and "adopt into brand",
+`sync-menu` / `menu-template` (still 409 `FEATURE_UNAVAILABLE`), F3's
+"link to brand". Plan gate: franchise-plan F4 (`franchiseCoverage`) isn't
+built; brand routes are gated by HQ role only (creating a franchise stays
+Enterprise-gated).
 
 ## Guest, storefront and lookup reads (CAT-5)
 

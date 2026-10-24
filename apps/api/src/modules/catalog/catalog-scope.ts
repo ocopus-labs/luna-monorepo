@@ -120,14 +120,46 @@ export function isCatalogScoped(sql: Prisma.Sql, businessId?: string): boolean {
 export const CATALOG_WRITE_SCOPE = 'catalog_write_scope';
 
 /**
- * `catalog_write_scope AS (…)`: the one catalog `businessId` may write, its
- * own. A brand (franchise) catalog has `business_id` NULL, so it is never in
- * it: brand writes go only through franchise HQ routes (CAT-8).
+ * Who a write scope is for: a business (string; its own local catalog) or,
+ * CAT-8, a franchise (`{ franchiseId }`; its brand catalog). Only the
+ * franchise HQ routes build a brand owner, after `validateFranchiseAccess`.
  */
-export function catalogWriteScopeCte(businessId: string): Prisma.Sql {
-  requireBusinessId(businessId);
+export type CatalogWriteOwner = string | BrandWriteOwner;
+export interface BrandWriteOwner {
+  readonly franchiseId: string;
+}
+
+export function isBrandOwner(
+  owner: CatalogWriteOwner,
+): owner is BrandWriteOwner {
+  return typeof owner === 'object' && owner !== null;
+}
+
+/** The owner's `catalog_codes.scope_key` (`b:<businessId>` / `f:<franchiseId>`). */
+export function ownerScopeKey(owner: CatalogWriteOwner): string {
+  return isBrandOwner(owner) ? `f:${owner.franchiseId}` : `b:${owner}`;
+}
+
+/**
+ * `catalog_write_scope AS (…)`: the one catalog the owner may write. For a
+ * business, its own: a brand (franchise) catalog has `business_id` NULL, so
+ * it is never in it (brand writes go only through franchise HQ routes,
+ * CAT-8). For a franchise (CAT-8, HQ routes only), its brand catalog; a
+ * business catalog has `franchise_id` NULL, so it is never in that one.
+ */
+export function catalogWriteScopeCte(owner: CatalogWriteOwner): Prisma.Sql {
+  if (isBrandOwner(owner)) {
+    const f = owner.franchiseId;
+    if (typeof f !== 'string' || f.trim() === '') {
+      throw new Error('CatalogScope: a franchiseId is required');
+    }
+    return Prisma.sql`catalog_write_scope AS (
+    SELECT c.id FROM catalogs c WHERE c.franchise_id = ${f}
+  )`;
+  }
+  requireBusinessId(owner);
   return Prisma.sql`catalog_write_scope AS (
-    SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}
+    SELECT c.id FROM catalogs c WHERE c.business_id = ${owner}
   )`;
 }
 
@@ -140,7 +172,7 @@ function referencesWriteScope(sql: Prisma.Sql): boolean {
  * filter on `catalog_write_scope`, or it throws.
  */
 export function withCatalogWriteScope(
-  businessId: string,
+  owner: CatalogWriteOwner,
   statement: Prisma.Sql,
   moreCtes: readonly Prisma.Sql[] = [],
 ): Prisma.Sql {
@@ -149,7 +181,7 @@ export function withCatalogWriteScope(
       `CatalogScope: the statement must join or filter on ${CATALOG_WRITE_SCOPE}`,
     );
   }
-  const ctes = [catalogWriteScopeCte(businessId), ...moreCtes];
+  const ctes = [catalogWriteScopeCte(owner), ...moreCtes];
   return Prisma.sql`WITH ${Prisma.join(ctes, ', ')} ${statement}`;
 }
 
@@ -171,6 +203,24 @@ export function isCatalogWriteScoped(
   );
 }
 
+/**
+ * CAT-8: true when `sql` opens with the brand write CTE (a franchise's brand
+ * catalog) and its body references it (with `franchiseId`: bound to it).
+ */
+export function isBrandWriteScoped(
+  sql: Prisma.Sql,
+  franchiseId?: string,
+): boolean {
+  if (franchiseId !== undefined && sql.values[0] !== franchiseId) return false;
+  const text = code(sql.text).replace(/\s+/g, ' ').trim();
+  const head =
+    /^WITH catalog_write_scope AS \( SELECT c\.id FROM catalogs c WHERE c\.franchise_id = \$1 \)/;
+  if (!head.test(text)) return false;
+  return new RegExp(`\\b${CATALOG_WRITE_SCOPE}\\b`).test(
+    text.replace(head, ''),
+  );
+}
+
 /** The scope helpers as one import (`CatalogScope.wrap(businessId, sql)`). */
 export const CatalogScope = {
   name: CATALOG_SCOPE,
@@ -181,4 +231,5 @@ export const CatalogScope = {
   writeCte: catalogWriteScopeCte,
   wrapWrite: withCatalogWriteScope,
   isWriteScoped: isCatalogWriteScoped,
+  isBrandWriteScoped,
 } as const;

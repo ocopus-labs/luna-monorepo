@@ -4572,11 +4572,11 @@
           },
           "by": {
             "enum": [
-              "method",
               "category",
-              "source",
+              "item",
               "staff",
-              "item"
+              "source",
+              "method"
             ],
             "type": "string"
           },
@@ -5162,8 +5162,8 @@
           },
           "grain": {
             "enum": [
-              "day",
-              "week"
+              "week",
+              "day"
             ],
             "type": "string"
           },
@@ -6744,6 +6744,110 @@
         ],
         "type": "object"
       },
+      "BrandCatalogCreatedResponseDto": {
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/BrandCatalogInfoDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "catalog"
+        ],
+        "type": "object"
+      },
+      "BrandCatalogInfoDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "franchiseId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lockedFields": {
+            "items": {
+              "enum": [
+                "name",
+                "description",
+                "image",
+                "taxCategory",
+                "modifiers",
+                "sku",
+                "barcode",
+                "price",
+                "hidden",
+                "sortOrder"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priceBandPct": {
+            "description": "Decimal string (e.g. \"10.00\"); null unless `band`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "pricePolicy": {
+            "enum": [
+              "free",
+              "band",
+              "locked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pricePolicy",
+          "priceBandPct",
+          "lockedFields",
+          "id",
+          "franchiseId",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "BrandCatalogResponseDto": {
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/BrandCatalogInfoDto"
+          },
+          "menu": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuResponseDto"
+              }
+            ],
+            "description": "The brand rows as a menu (ids shared by every member outlet)."
+          }
+        },
+        "required": [
+          "catalog",
+          "menu"
+        ],
+        "type": "object"
+      },
+      "BrandPolicyResponseDto": {
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/BrandCatalogInfoDto"
+          },
+          "outletsUpdated": {
+            "description": "Outlets whose overrides the new policy cleared (their revision moved).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "catalog",
+          "outletsUpdated"
+        ],
+        "type": "object"
+      },
       "BreakdownOtherDto": {
         "properties": {
           "quantity": {
@@ -6964,10 +7068,10 @@
           },
           "status": {
             "enum": [
+              "pending",
               "preparing",
               "ready",
-              "served",
-              "pending"
+              "served"
             ],
             "type": "string"
           }
@@ -9177,6 +9281,22 @@
         ],
         "type": "object"
       },
+      "CatalogOverrideResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "description": "The outlet's catalog revision after the change (null: nothing changed).",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "CatalogPosLayout": {
         "properties": {
           "tabs": {
@@ -9309,9 +9429,9 @@
           },
           "stockState": {
             "enum": [
-              "out",
               "ok",
-              "low"
+              "low",
+              "out"
             ],
             "type": "string"
           },
@@ -9344,9 +9464,9 @@
           },
           "state": {
             "enum": [
-              "out",
               "ok",
-              "low"
+              "low",
+              "out"
             ],
             "type": "string"
           }
@@ -10843,6 +10963,21 @@
         ],
         "type": "object"
       },
+      "CreateBrandCatalogDto": {
+        "properties": {
+          "currency": {
+            "description": "ISO 4217. Brand prices apply only at member outlets in this currency.",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Za-z]{3}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency"
+        ],
+        "type": "object"
+      },
       "CreateBusinessDto": {
         "properties": {
           "address": {
@@ -11378,9 +11513,9 @@
               "border",
               "success",
               "warning",
+              "destructive",
               "foreground",
               "primary",
-              "destructive",
               "chart-1",
               "chart-2",
               "chart-3",
@@ -11697,9 +11832,9 @@
           },
           "channel": {
             "enum": [
+              "phone",
               "email",
               "admin",
-              "phone",
               "self_service",
               "web_form",
               "in_person"
@@ -12104,8 +12239,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "online",
               "service",
+              "online",
               "dine_in",
               "takeaway",
               "counter"
@@ -16241,8 +16376,8 @@
           },
           "direction": {
             "enum": [
-              "out",
-              "in"
+              "in",
+              "out"
             ],
             "type": "string"
           },
@@ -17484,9 +17619,9 @@
           },
           "status": {
             "enum": [
-              "approved",
               "pending",
               "paid",
+              "approved",
               "rejected"
             ],
             "type": "string"
@@ -17911,9 +18046,9 @@
               "border",
               "success",
               "warning",
+              "destructive",
               "foreground",
               "primary",
-              "destructive",
               "chart-1",
               "chart-2",
               "chart-3",
@@ -18013,9 +18148,9 @@
               "border",
               "success",
               "warning",
+              "destructive",
               "foreground",
               "primary",
-              "destructive",
               "chart-1",
               "chart-2",
               "chart-3",
@@ -18731,8 +18866,8 @@
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
               "none",
-              "pending",
               "failed",
+              "pending",
               "settled"
             ],
             "type": "string"
@@ -21935,8 +22070,8 @@
           "source": {
             "enum": [
               "recipe",
-              "components",
-              "none"
+              "none",
+              "components"
             ],
             "type": "string"
           },
@@ -21987,8 +22122,8 @@
           "source": {
             "enum": [
               "recipe",
-              "components",
-              "none"
+              "none",
+              "components"
             ],
             "type": "string"
           },
@@ -26250,8 +26385,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "online",
               "service",
+              "online",
               "dine_in",
               "takeaway",
               "counter"
@@ -26329,11 +26464,11 @@
           "status": {
             "enum": [
               "active",
+              "cancelled",
+              "completed",
               "preparing",
               "ready",
               "serving",
-              "completed",
-              "cancelled",
               "refunded",
               "pending_approval"
             ],
@@ -26499,8 +26634,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "online",
               "service",
+              "online",
               "dine_in",
               "takeaway",
               "counter"
@@ -26551,11 +26686,11 @@
           "status": {
             "enum": [
               "active",
+              "cancelled",
+              "completed",
               "preparing",
               "ready",
               "serving",
-              "completed",
-              "cancelled",
               "refunded",
               "pending_approval"
             ],
@@ -28484,10 +28619,10 @@
           },
           "status": {
             "enum": [
-              "completed",
+              "failed",
               "pending",
               "cancelled",
-              "failed",
+              "completed",
               "partially_refunded",
               "refunded"
             ],
@@ -28632,10 +28767,10 @@
           },
           "status": {
             "enum": [
-              "completed",
+              "failed",
               "pending",
               "cancelled",
-              "failed",
+              "completed",
               "partially_refunded",
               "refunded"
             ],
@@ -28811,9 +28946,9 @@
           },
           "status": {
             "enum": [
-              "completed",
+              "failed",
               "pending",
-              "failed"
+              "completed"
             ],
             "type": "string"
           }
@@ -30714,8 +30849,8 @@
           },
           "status": {
             "enum": [
-              "sent",
               "cancelled",
+              "sent",
               "received",
               "partially_received",
               "draft"
@@ -31017,10 +31152,10 @@
           },
           "verdict": {
             "enum": [
+              "over",
               "within",
               "short_open",
-              "short_closed",
-              "over"
+              "short_closed"
             ],
             "type": "string"
           }
@@ -31482,8 +31617,8 @@
           "orderType": {
             "enum": [
               "delivery",
-              "online",
               "service",
+              "online",
               "dine_in",
               "takeaway",
               "counter"
@@ -32477,8 +32612,8 @@
           },
           "status": {
             "enum": [
-              "approved",
-              "denied"
+              "denied",
+              "approved"
             ],
             "type": "string"
           }
@@ -32651,8 +32786,8 @@
             "description": "`device` (biometric-unlocked, signed by your own phone), `password`, or `session` (signed in within 5 minutes).",
             "enum": [
               "session",
-              "password",
-              "device"
+              "device",
+              "password"
             ],
             "type": "string"
           },
@@ -32692,11 +32827,11 @@
           },
           "status": {
             "enum": [
-              "approved",
-              "expired",
               "pending",
               "cancelled",
-              "denied"
+              "expired",
+              "denied",
+              "approved"
             ],
             "type": "string"
           }
@@ -32882,9 +33017,9 @@
           "family": {
             "description": "`item` dimensions take item metrics only.",
             "enum": [
-              "time",
               "order",
-              "item"
+              "item",
+              "time"
             ],
             "type": "string"
           },
@@ -34440,9 +34575,9 @@
             "enum": [
               "other",
               "refused",
-              "closed",
               "unreachable",
-              "wrong_address"
+              "wrong_address",
+              "closed"
             ],
             "type": "string"
           },
@@ -36122,6 +36257,32 @@
         ],
         "type": "object"
       },
+      "SetCatalogOverrideDto": {
+        "properties": {
+          "hidden": {
+            "description": "Hidden at this outlet: absent from its menu and refused at order time.",
+            "type": "boolean"
+          },
+          "isAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "price": {
+            "description": "The outlet's price, in the brand catalog's currency (≤ 4 decimals).",
+            "maximum": 9999999999,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "sortOrder": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "SetEnabledDto": {
         "properties": {
           "enabled": {
@@ -36153,10 +36314,10 @@
         "properties": {
           "status": {
             "enum": [
+              "pending",
               "preparing",
               "ready",
-              "served",
-              "pending"
+              "served"
             ],
             "type": "string"
           }
@@ -36263,8 +36424,8 @@
           "commissionType": {
             "description": "`null` removes the rate. Distinct from a value of 0, which means \"on\ncommission, earning nothing\" — the two behave differently once a\nper-service rate enters the picture.",
             "enum": [
-              "flat",
-              "percentage"
+              "percentage",
+              "flat"
             ],
             "type": "string"
           },
@@ -41608,6 +41769,44 @@
         ],
         "type": "object"
       },
+      "UpdateBrandPolicyDto": {
+        "properties": {
+          "lockedFields": {
+            "items": {
+              "enum": [
+                "name",
+                "description",
+                "image",
+                "taxCategory",
+                "modifiers",
+                "sku",
+                "barcode",
+                "price",
+                "hidden",
+                "sortOrder"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priceBandPct": {
+            "description": "Allowed % either side of the brand price; required for `band`.",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "pricePolicy": {
+            "enum": [
+              "free",
+              "band",
+              "locked"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateBusinessDto": {
         "properties": {
           "address": {
@@ -42311,9 +42510,9 @@
               "border",
               "success",
               "warning",
+              "destructive",
               "foreground",
               "primary",
-              "destructive",
               "chart-1",
               "chart-2",
               "chart-3",
@@ -43295,11 +43494,11 @@
           "status": {
             "enum": [
               "active",
+              "cancelled",
+              "completed",
               "preparing",
               "ready",
               "serving",
-              "completed",
-              "cancelled",
               "refunded"
             ],
             "type": "string"
@@ -43520,8 +43719,8 @@
           "status": {
             "enum": [
               "completed",
-              "in_progress",
               "rejected",
+              "in_progress",
               "withdrawn"
             ],
             "type": "string"
@@ -44299,8 +44498,8 @@
           "status": {
             "enum": [
               "active",
-              "inactive",
-              "suspended"
+              "suspended",
+              "inactive"
             ],
             "type": "string"
           }
@@ -46378,8 +46577,8 @@
             "schema": {
               "enum": [
                 "off",
-                "expired",
                 "live",
+                "expired",
                 "scheduled"
               ],
               "type": "string"
@@ -47044,8 +47243,8 @@
             "schema": {
               "enum": [
                 "status",
-                "amount",
                 "plan",
+                "amount",
                 "period_end",
                 "cancel_at_period_end",
                 "scheduled_change",
@@ -47062,8 +47261,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "resolvedAt",
                 "lastSeenAt",
+                "resolvedAt",
                 "firstSeenAt"
               ],
               "type": "string"
@@ -47272,9 +47471,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "failed",
                 "pending",
                 "cancelled",
-                "failed",
                 "registered",
                 "not_required"
               ],
@@ -47492,9 +47691,9 @@
             "schema": {
               "enum": [
                 "active",
-                "inactive",
                 "deleted",
-                "suspended"
+                "suspended",
+                "inactive"
               ],
               "type": "string"
             }
@@ -47680,9 +47879,9 @@
             "schema": {
               "enum": [
                 "active",
-                "inactive",
                 "deleted",
-                "suspended"
+                "suspended",
+                "inactive"
               ],
               "type": "string"
             }
@@ -49081,8 +49280,8 @@
                 "completed",
                 "open",
                 "pending_verification",
-                "in_progress",
                 "rejected",
+                "in_progress",
                 "withdrawn"
               ],
               "type": "string"
@@ -49136,9 +49335,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "phone",
                 "email",
                 "admin",
-                "phone",
                 "self_service",
                 "web_form",
                 "in_person"
@@ -50008,13 +50207,13 @@
             "required": false,
             "schema": {
               "enum": [
+                "failed",
                 "active",
                 "expired",
                 "trialing",
                 "past_due",
                 "on_hold",
-                "canceled",
-                "failed"
+                "canceled"
               ],
               "type": "string"
             }
@@ -50033,12 +50232,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "admin",
                 "free",
                 "dodo",
                 "razorpay",
                 "comp",
-                "trial"
+                "trial",
+                "admin"
               ],
               "type": "string"
             }
@@ -50174,13 +50373,13 @@
             "required": false,
             "schema": {
               "enum": [
+                "failed",
                 "active",
                 "expired",
                 "trialing",
                 "past_due",
                 "on_hold",
-                "canceled",
-                "failed"
+                "canceled"
               ],
               "type": "string"
             }
@@ -50199,12 +50398,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "admin",
                 "free",
                 "dodo",
                 "razorpay",
                 "comp",
-                "trial"
+                "trial",
+                "admin"
               ],
               "type": "string"
             }
@@ -51273,10 +51472,10 @@
             "schema": {
               "enum": [
                 "failed",
+                "stale",
                 "processed",
                 "processing",
                 "ignored",
-                "stale",
                 "needs_attention"
               ],
               "type": "string"
@@ -52428,11 +52627,11 @@
             "required": true,
             "schema": {
               "enum": [
-                "method",
                 "category",
-                "source",
+                "item",
                 "staff",
-                "item"
+                "source",
+                "method"
               ],
               "type": "string"
             }
@@ -52454,8 +52653,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "quantity",
-                "value"
+                "value",
+                "quantity"
               ],
               "type": "string"
             }
@@ -53594,8 +53793,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "day",
-                "week"
+                "week",
+                "day"
               ],
               "type": "string"
             }
@@ -55490,6 +55689,90 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/catalog/overrides/{kind}/{targetId}": {
+      "delete": {
+        "operationId": "CatalogOverrideController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "targetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOverrideResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "CatalogOverride"
+        ]
+      },
+      "put": {
+        "operationId": "CatalogOverrideController_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "targetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCatalogOverrideDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOverrideResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "CatalogOverride"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/commissions": {
       "get": {
         "operationId": "CommissionController_report",
@@ -55643,9 +55926,9 @@
             "schema": {
               "enum": [
                 "active",
-                "inactive",
-                "archived",
                 "expired",
+                "archived",
+                "inactive",
                 "scheduled"
               ],
               "type": "string"
@@ -65073,11 +65356,11 @@
             "schema": {
               "enum": [
                 "active",
+                "cancelled",
+                "completed",
                 "preparing",
                 "ready",
                 "serving",
-                "completed",
-                "cancelled",
                 "refunded",
                 "pending_approval"
               ],
@@ -65107,8 +65390,8 @@
             "schema": {
               "enum": [
                 "delivery",
-                "online",
                 "service",
+                "online",
                 "dine_in",
                 "takeaway",
                 "counter"
@@ -65634,11 +65917,11 @@
             "schema": {
               "enum": [
                 "active",
+                "cancelled",
+                "completed",
                 "preparing",
                 "ready",
                 "serving",
-                "completed",
-                "cancelled",
                 "refunded",
                 "pending_approval"
               ],
@@ -65668,8 +65951,8 @@
             "schema": {
               "enum": [
                 "delivery",
-                "online",
                 "service",
+                "online",
                 "dine_in",
                 "takeaway",
                 "counter"
@@ -67136,10 +67419,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "completed",
+                "failed",
                 "pending",
                 "cancelled",
-                "failed",
+                "completed",
                 "partially_refunded",
                 "refunded"
               ],
@@ -67288,10 +67571,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "completed",
+                "failed",
                 "pending",
                 "cancelled",
-                "failed",
+                "completed",
                 "partially_refunded",
                 "refunded"
               ],
@@ -68126,8 +68409,8 @@
                 "completed",
                 "open",
                 "pending_verification",
-                "in_progress",
                 "rejected",
+                "in_progress",
                 "withdrawn"
               ],
               "type": "string"
@@ -68181,9 +68464,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "phone",
                 "email",
                 "admin",
-                "phone",
                 "self_service",
                 "web_form",
                 "in_person"
@@ -70581,9 +70864,9 @@
             "required": false,
             "schema": {
               "enum": [
-                "approved",
                 "pending",
                 "cancelled",
+                "approved",
                 "rejected"
               ],
               "type": "string"
@@ -72971,8 +73254,8 @@
             "schema": {
               "enum": [
                 "active",
-                "inactive",
-                "suspended"
+                "suspended",
+                "inactive"
               ],
               "type": "string"
             }
@@ -73072,10 +73355,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "expired",
                 "all",
                 "pending",
                 "cancelled",
+                "expired",
                 "accepted"
               ],
               "type": "string"
@@ -75164,6 +75447,691 @@
         },
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog": {
+      "get": {
+        "operationId": "BrandCatalogController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandCatalogResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "post": {
+        "operationId": "BrandCatalogController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrandCatalogDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandCatalogCreatedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/categories": {
+      "post": {
+        "operationId": "BrandCatalogController_createCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/categories/reorder": {
+      "post": {
+        "operationId": "BrandCatalogController_reorderCategories",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCategoriesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/categories/{categoryId}": {
+      "delete": {
+        "operationId": "BrandCatalogController_deleteCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandCatalogController_updateCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/groups": {
+      "post": {
+        "operationId": "BrandCatalogController_createGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickGroupMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/groups/{groupId}": {
+      "delete": {
+        "operationId": "BrandCatalogController_deleteGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandCatalogController_updateGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickGroupMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/items": {
+      "post": {
+        "operationId": "BrandCatalogController_createItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuItemDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/items/bulk-price": {
+      "patch": {
+        "operationId": "BrandCatalogController_bulkUpdatePrices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUpdatePricesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemBulkResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}": {
+      "delete": {
+        "operationId": "BrandCatalogController_deleteItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Archives the brand item for every outlet (never a hard delete).",
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandCatalogController_updateItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuItemDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
+      "post": {
+        "operationId": "BrandCatalogController_createModifierGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateModifierGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/modifier-groups/{groupId}": {
+      "delete": {
+        "operationId": "BrandCatalogController_deleteModifierGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandCatalogController_updateModifierGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateModifierGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/policy": {
+      "patch": {
+        "operationId": "BrandCatalogController_setPolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandPolicyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPolicyResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
         ]
       }
     },

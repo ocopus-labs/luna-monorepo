@@ -1,8 +1,11 @@
 import { Prisma } from '@prisma/client';
 import {
   catalogScopeCte,
+  isBrandOwner,
+  ownerScopeKey,
   withCatalogScope,
   withCatalogWriteScope,
+  type CatalogWriteOwner,
 } from './catalog-scope';
 import {
   canonDecimal,
@@ -336,6 +339,47 @@ export async function loadWritableCatalogRows(
   return rowSetFromJson(head, row?.rows);
 }
 
+/** RowSet tables that carry `business_id` (outlet rows): never in a brand catalog. */
+export const OUTLET_ROW_KEYS = [
+  'serviceStaff',
+  'serviceResources',
+  'posTabs',
+] as const satisfies readonly RowKey[];
+
+/** The RowSet tables a brand catalog has (everything but the outlet rows). */
+export const BRAND_ROW_KEYS: readonly RowKey[] = ROW_KEYS.filter(
+  (k) => !(OUTLET_ROW_KEYS as readonly RowKey[]).includes(k),
+);
+
+/**
+ * CAT-8: the rows of a franchise's **brand** catalog (the brand write scope,
+ * `catalogs.franchise_id`), with their `version`s, in ONE statement, for the
+ * brand writer inside its transaction and the HQ reads. Outlet rows (service
+ * staff/resources, POS tabs) belong to businesses and are never read here.
+ * Callers take `franchiseId` from an HQ route checked with
+ * `validateFranchiseAccess`.
+ */
+export async function loadBrandCatalogRows(
+  db: RawDb,
+  franchiseId: string,
+  head: CatalogHeadInfo,
+): Promise<RowSet> {
+  const owner = { franchiseId };
+  const selects = rowSelects({
+    scope: 'catalog_write_scope',
+    // Only the outlet rows' condition uses it, and they aren't selected.
+    businessId: `f:${franchiseId}`,
+    withVersion: true,
+  });
+  const [row] = await db.$queryRaw<{ rows: Record<RowKey, Loose[]> }[]>(
+    withCatalogWriteScope(
+      owner,
+      Prisma.sql`SELECT ${rowsJsonSql(selects, BRAND_ROW_KEYS)} AS rows`,
+    ),
+  );
+  return rowSetFromJson(head, row?.rows);
+}
+
 /** The override columns, over the alias `t` (`catalog_outlet_overrides`). */
 const OVERRIDE_COLUMNS = Prisma.sql`t.business_id AS "businessId", t.catalog_id AS "catalogId",
              t.target_kind AS "targetKind", t.target_id AS "targetId",
@@ -481,7 +525,8 @@ function bind<T>(c: Col<T>, row: T): Prisma.Sql {
 
 /** A guarded insert: rows land only if `catalogId` is in the write scope. */
 interface InsertGuard {
-  businessId: string;
+  /** A business (its own catalog) or, CAT-8, a franchise (its brand catalog). */
+  owner: CatalogWriteOwner;
   catalogId: string;
   /** Every row must be written (false for `ON CONFLICT DO NOTHING`). */
   exact: boolean;
@@ -507,11 +552,11 @@ async function insertRows<T>(
       await db.$executeRaw`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names}) VALUES ${Prisma.join(values)}${suffix}`;
       continue;
     }
-    // CAT-3: the rows land only when `catalogId` is the business's own
-    // catalog (the local-only write scope), in the same statement.
+    // CAT-3: the rows land only when `catalogId` is the owner's own
+    // catalog (the write scope), in the same statement.
     const n = await db.$executeRaw(
       withCatalogWriteScope(
-        guard.businessId,
+        guard.owner,
         Prisma.sql`INSERT INTO ${Prisma.raw(`"${table}"`)} (${names})
           SELECT * FROM (VALUES ${Prisma.join(values)}) AS v(${names})
            WHERE EXISTS (SELECT 1 FROM catalog_write_scope s WHERE s.id = ${guard.catalogId})${suffix}`,
@@ -787,9 +832,11 @@ export async function assertOwnCatalog(
  */
 export function assertRowsBelong(
   rows: Partial<Record<RowKey, readonly unknown[]>>,
-  businessId: string,
+  owner: CatalogWriteOwner,
   catalogId: string,
 ): void {
+  const brand = isBrandOwner(owner);
+  const scopeKey = ownerScopeKey(owner);
   for (const [key, list] of Object.entries(rows)) {
     if (!Array.isArray(list)) continue;
     for (const r of list as Array<{
@@ -799,8 +846,9 @@ export function assertRowsBelong(
     }>) {
       if (
         r.catalogId !== catalogId ||
-        (r.businessId !== undefined && r.businessId !== businessId) ||
-        (key === 'codes' && r.scopeKey !== `b:${businessId}`)
+        // CAT-8: a brand catalog has no outlet rows (they name a business).
+        (r.businessId !== undefined && (brand || r.businessId !== owner)) ||
+        (key === 'codes' && r.scopeKey !== scopeKey)
       ) {
         throw new Error(`a ${key} row names another catalog or business`);
       }
@@ -882,15 +930,19 @@ const keyTuple = (spec: TableSpec<unknown>, row: unknown) =>
 
 async function deleteRows(
   db: RawDb,
-  businessId: string,
+  owner: CatalogWriteOwner,
   catalogId: string,
   spec: TableSpec<unknown>,
   rows: readonly unknown[],
 ): Promise<void> {
   if (!rows.length) return;
   const keys = Prisma.raw(spec.key.map((k) => `t."${k}"`).join(', '));
-  const outlet = spec.key.includes('business_id')
-    ? Prisma.sql` AND t.business_id = ${businessId}`
+  const outletTable = spec.key.includes('business_id');
+  if (outletTable && isBrandOwner(owner)) {
+    throw new Error('a brand catalog has no outlet rows');
+  }
+  const outlet = outletTable
+    ? Prisma.sql` AND t.business_id = ${owner}`
     : Prisma.empty;
   // `scope_key` is derived from the owner, so a code row is matched by the
   // derived value too (and the catalog filter below keeps it local).
@@ -899,7 +951,7 @@ async function deleteRows(
     const tuples = rows.slice(i, i + per).map((r) => keyTuple(spec, r));
     await db.$executeRaw(
       withCatalogWriteScope(
-        businessId,
+        owner,
         Prisma.sql`DELETE FROM ${Prisma.raw(`"${spec.table}"`)} t
           USING catalog_write_scope s
           WHERE s.id = t.catalog_id AND t.catalog_id = ${catalogId}${outlet}
@@ -911,7 +963,7 @@ async function deleteRows(
 
 async function updateVersioned(
   db: RawDb,
-  businessId: string,
+  owner: CatalogWriteOwner,
   catalogId: string,
   spec: TableSpec<unknown>,
   updates: readonly VersionedUpdate<unknown>[],
@@ -944,7 +996,7 @@ async function updateVersioned(
     );
     const n = await db.$executeRaw(
       withCatalogWriteScope(
-        businessId,
+        owner,
         Prisma.sql`UPDATE ${Prisma.raw(`"${spec.table}"`)} t SET ${sets}
           FROM (VALUES ${Prisma.join(values)}) AS v(${vNames}), catalog_write_scope s
           WHERE ${match} AND t.version = v."__v"
@@ -975,15 +1027,17 @@ async function upsertRows(
 }
 
 /**
- * Apply a row diff to the business's own catalog `catalogId`, which the
- * caller has already checked is the business's (under the head-row lock).
- * Every row must name it; deletes and updates also join the local-only
- * write scope. Deletes run children first, then inserts / updates /
+ * Apply a row diff to the owner's own catalog `catalogId`, which the caller
+ * has already checked is the owner's (under the head-row lock; CAT-8: the
+ * brand catalog row lock). `owner` is a business id (its local catalog) or
+ * `{ franchiseId }` (its brand catalog, HQ routes only). Every row must name
+ * it; deletes and updates also join the owner's write scope, inserts are
+ * guarded by it. Deletes run children first, then inserts / updates /
  * upserts parents first. One statement per (table, kind) at most.
  */
 export async function applyRowDiff(
   db: RawDb,
-  businessId: string,
+  owner: CatalogWriteOwner,
   catalogId: string,
   diff: RowDiff,
 ): Promise<void> {
@@ -1002,9 +1056,9 @@ export async function applyRowDiff(
       ...d.update.map((u) => u.row),
     ];
   }
-  assertRowsBelong(touched, businessId, catalogId);
+  assertRowsBelong(touched, owner, catalogId);
   for (const k of [...TABLE_ORDER].reverse()) {
-    await deleteRows(db, businessId, catalogId, TABLES[k], diff[k].delete);
+    await deleteRows(db, owner, catalogId, TABLES[k], diff[k].delete);
   }
   for (const k of TABLE_ORDER) {
     const spec = TABLES[k] as TableSpec<unknown>;
@@ -1013,8 +1067,8 @@ export async function applyRowDiff(
       upsert: unknown[];
       update: VersionedUpdate<unknown>[];
     };
-    await updateVersioned(db, businessId, catalogId, spec, d.update);
-    const guard = { businessId, catalogId };
+    await updateVersioned(db, owner, catalogId, spec, d.update);
+    const guard = { owner, catalogId };
     await insertRows(db, spec.table, spec.cols, d.insert, Prisma.empty, {
       ...guard,
       exact: true,
