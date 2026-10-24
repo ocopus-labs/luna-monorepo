@@ -4,3 +4,13 @@ export { DisplayService } from './display.service';
 export { DisplayController } from './display.controller';
 export * from './dto';
 export * from './interfaces';
+export {
+  asHttpOrderItemErrors,
+  orderItemInvalid,
+  resolveLineModifiers,
+  type ModifierMenuGroup,
+} from './order-modifier-validation';
+export {
+  assertComboSellable,
+  type PricingMenuItem,
+} from './order-line-pricing';

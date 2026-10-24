@@ -5,8 +5,8 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { MailService } from 'src/modules/mail/mail.service';
+import { PrismaService } from 'src/modules/prisma';
+import { MailService } from 'src/modules/mail';
 import {
   PdfService,
   InvoicePdfData,

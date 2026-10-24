@@ -105,7 +105,7 @@ import {
   UnprocessableEntityException,
   PayloadTooLargeException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -147,7 +147,7 @@ import {
   discountAmountOn,
   findUsableManagerApproval,
   type ApprovalGrant,
-} from 'src/modules/manager-approval/manager-approval.tokens';
+} from 'src/modules/manager-approval';
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
@@ -157,16 +157,16 @@ import {
 } from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { tableHasAcceptedPartyLocked } from 'src/lib/tables/table-release.util';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
-import type { OrderLoyaltyRedemption } from 'src/modules/loyalty/interfaces';
-// From their files, not the barrel: the barrel loads the coupon controller,
-// and specs stub 'src/lib/common'.
-import { CouponService } from 'src/modules/coupon/coupon.service';
+import { UsageTrackingService } from 'src/modules/subscription';
 import {
+  LoyaltyService,
+  type OrderLoyaltyRedemption,
+} from 'src/modules/loyalty';
+import {
+  CouponService,
   releaseCouponsForOrderTx,
   syncCouponRedemptionAmountTx,
-} from 'src/modules/coupon/coupon-release';
+} from 'src/modules/coupon';
 import {
   couponDiscount,
   meetsCouponMinimum,
@@ -174,7 +174,11 @@ import {
   redemptionValue,
   type OrderCouponTerms,
 } from 'src/lib/loyalty';
-import { TaxService } from 'src/modules/tax/tax.service';
+import {
+  TaxService,
+  resolvePlaceOfSupply,
+  resolveTaxSettings,
+} from 'src/modules/tax';
 import {
   businessPricingSettings,
   lineTaxInfo,
@@ -183,9 +187,7 @@ import {
   withTaxRules,
   type PricingDiscount,
   type TaxContext,
-} from 'src/modules/tax/utils/order-pricing';
-import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
-import { resolveTaxSettings } from 'src/modules/tax/utils/tax-settings';
+} from '@ocopus/domain';
 import {
   isPriceBookRevisionVerified,
   priceLinesForSync,
@@ -209,18 +211,16 @@ import {
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
   OrderConsumptionService,
-  type ConsumableLine,
-} from 'src/modules/inventory/order-consumption.service';
-import { optionIdsOf } from 'src/lib/inventory';
-import {
   inventoryFlagsOf,
+  type ConsumableLine,
   type InventoryFlags,
-} from 'src/modules/inventory/inventory-flags';
+} from 'src/modules/inventory';
+import { optionIdsOf } from 'src/lib/inventory';
 import {
   emitCatalogStockState,
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
-import { MenuService } from 'src/modules/menu/menu.service';
+import { MenuService, type MenuResponse } from 'src/modules/menu';
 import {
   assertSameRequest,
   generateOrderNumber,
@@ -230,12 +230,11 @@ import {
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
 import { receiptInvoiceDates } from '@ocopus/print';
-import type { MenuResponse } from 'src/modules/menu/interfaces';
 import {
   calculateCommissions,
   type CommissionEarning,
   type CommissionRate,
-} from 'src/modules/commission/commission.calculator';
+} from 'src/lib/commission';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
   OrderCreatedEvent,

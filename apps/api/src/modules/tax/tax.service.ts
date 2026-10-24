@@ -22,7 +22,7 @@ import {
   settingsVersionOf,
 } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import type { TaxSettings, TaxRegime } from './interfaces';
 import {
   resolveTaxSettings,

@@ -22,6 +22,8 @@ jest.mock('src/modules/menu/menu.service', () => ({
   MenuService: class MenuService {},
 }));
 jest.mock('src/lib/common', () => ({
+  // The real exports first (decorators the barrels' controllers use), then the stubs.
+  ...jest.requireActual('src/lib/common'),
   generateOrderNumber: () => 'ORD',
   PrintService: class PrintService {},
 }));

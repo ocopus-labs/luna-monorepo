@@ -5,7 +5,7 @@ import {
   DrawerWarningDto,
   LateCashDto,
   PaymentDto,
-} from 'src/modules/payment/dto/payment-response.dto';
+} from 'src/modules/payment';
 import type {
   AggregatorChannel,
   OrderTaxRegime,

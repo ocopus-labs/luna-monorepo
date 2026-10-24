@@ -5,25 +5,23 @@ import {
   readPricingMenu,
   type RawDb,
 } from 'src/modules/catalog';
-import type { TaxService } from 'src/modules/tax/tax.service';
+import type { TaxService } from 'src/modules/tax';
 import {
   asHttpOrderItemErrors,
   orderItemInvalid,
   resolveLineModifiers,
   type ModifierMenuGroup,
-} from 'src/modules/order/order-modifier-validation';
-import {
   assertComboSellable,
   type PricingMenuItem,
-} from 'src/modules/order/order-line-pricing';
+} from 'src/modules/order';
 import {
   businessPricingSettings,
   lineTaxInfo,
   withTaxRules,
   type TaxContext,
-} from 'src/modules/tax/utils/order-pricing';
+} from '@ocopus/domain';
 import { roundMoney } from 'src/lib/payments';
-import type { OrderItem } from 'src/modules/order/interfaces';
+import type { OrderItem } from 'src/modules/order';
 import {
   inventorySettingsOf,
   assertLineWithinMrp,
@@ -34,7 +32,7 @@ import { stockStateKey } from 'src/lib/inventory';
 import type {
   StockAvailabilityService,
   StockStateEntry,
-} from 'src/modules/inventory/stock-availability.service';
+} from 'src/modules/inventory';
 
 /**
  * The one way a customer cart (online storefront or QR table) becomes priced
