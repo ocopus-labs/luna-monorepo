@@ -15175,5 +15175,9 @@
   "pay_counter_split_even": "Split evenly",
   "pay_counter_ticket_locked": "Taking payment for this sale",
   "pay_counter_saved_offline": "Sale {number} paid on this device",
-  "pos_ticket_pay_now": "Pay now"
+  "pos_ticket_pay_now": "Pay now",
+  "pay_counter_went_through": "This sale already went through on an earlier try. Don't charge the customer again.",
+  "pay_counter_start_next": "Start the next sale",
+  "pay_counter_check_orders": "Find the sale in Orders to print its bill.",
+  "pay_counter_unresolved_offline": "An earlier try of this sale may have gone through. Check Orders when you are back online before charging again."
 }

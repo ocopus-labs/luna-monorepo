@@ -21,7 +21,9 @@
     instantSaleSettle,
     offlineSaleTenders,
     saleChangeMinor,
+    currencyMinorDigits,
     toMinorUnits,
+    type InstantSaleBody,
     type SaleTenderDraft,
     defaultChoices,
     fetchApplicableCoupons,
@@ -138,6 +140,7 @@
   import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import CounterPayPanel from './CounterPayPanel.svelte';
+  import { counterFailureKind, counterRequest, type PendingCounterSale } from './counter-attempt';
   import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
@@ -1330,14 +1333,27 @@
   let counterError = $state<string | null>(null);
   let counterUnknown = $state(false);
   let counterDrawer = $state.raw<{ canRecordLate: boolean } | null>(null);
+  /** The key holds a sale from an earlier try (409 `IDEMPOTENCY_KEY_REUSED`): never charge again. */
+  let counterWentThrough = $state(false);
+  /** The exact request sent under the cart's attempt key, resent unchanged on a retry. */
+  let pendingCounterSale: PendingCounterSale<InstantSaleBody> | null = null;
 
   function openCounterPay() {
     let totalMinor: bigint;
     let saleMode: 'online' | 'offline';
     if (sellOffline) {
+      // An online try of this sale may have gone through: never capture it
+      // again offline under a new id (it would be a second sale at sync).
+      if (register.locked) {
+        createError = m.pay_counter_unresolved_offline();
+        return;
+      }
       const est = offlineEstimate?.order;
       if (!est) return;
-      totalMinor = toMinorUnits(est.pricing.total.toFixed(2), currency);
+      totalMinor = toMinorUnits(
+        est.pricing.total.toFixed(currencyMinorDigits(currency) ?? 2),
+        currency,
+      );
       saleMode = 'offline';
       offlineOutbox.refreshTakings();
     } else {
@@ -1347,7 +1363,9 @@
     }
     counterPay = { totalMinor, mode: saleMode, mismatch: null };
     counterError = null;
-    counterUnknown = false;
+    // Reopened while an earlier try is unresolved: only a retry of it is offered.
+    counterUnknown = saleMode === 'online' && register.locked;
+    counterWentThrough = false;
     counterDrawer = null;
     createError = null;
     sheetOpen = false;
@@ -1355,7 +1373,7 @@
   }
 
   function closeCounterPay() {
-    if (counterBusy || counterUnknown) return;
+    if (counterBusy || counterUnknown || counterWentThrough) return;
     counterPay = null;
     counterError = null;
     counterDrawer = null;
@@ -1371,36 +1389,42 @@
    */
   async function submitCounterSale(rows: SaleTenderDraft[], opts: { lateCash: boolean }) {
     const sale = counterPay;
-    if (!menu || !sale || counterBusy) return;
+    if (!menu || !sale || counterBusy || counterWentThrough) return;
     if (sale.mode === 'offline') return void offlineCounterSale(rows);
     const cart = register.cart;
-    let body;
+    /** This resends the key of an earlier try whose outcome was unknown. */
+    const retrying = !!cart.attempt?.unresolved;
+    let request: PendingCounterSale<InstantSaleBody>;
     try {
-      buildOrderItems(cart, menu);
       const key =
         cart.attempt && (cart.attempt.unresolved || cart.attempt.hash === hash)
           ? cart.attempt.key
           : newAttemptKey();
-      body = createBody(cart, menu, key, {
-        tableNumber: null,
-        managerApprovalToken: approvalToken,
+      request = counterRequest(retrying ? pendingCounterSale : null, key, (k) => {
+        buildOrderItems(cart, menu!);
+        return {
+          ...createBody(cart, menu!, k, { tableNumber: null, managerApprovalToken: approvalToken }),
+          settle: instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+        };
       });
+      pendingCounterSale = request;
       register.replace({ ...cart, attempt: { key, hash, unresolved: true } });
     } catch (e) {
       counterError = e instanceof Error ? e.message : String(e);
       return;
     }
-    const hasCash = rows.some((r) => r.method === 'cash');
+    const sent = request.body.settle.payments;
+    const hasCash = sent.some((p) => p.method === 'cash');
     counterBusy = true;
     counterError = null;
     counterDrawer = null;
     try {
-      const result = await instantSale(client, businessId, {
-        ...body,
-        settle: instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
-      });
+      const result = await instantSale(client, businessId, request.body);
       track('pos_order_submitted', { order_type: 'counter', offline: false });
-      track('pos_payment_completed', { method: rows.length > 1 ? 'split' : rows[0]!.method });
+      track('pos_payment_completed', {
+        method: sent.length > 1 ? 'split' : (sent[0]?.method ?? 'cash'),
+      });
+      pendingCounterSale = null;
       register.replace({
         ...register.cart,
         attempt: { ...register.cart.attempt!, unresolved: false },
@@ -1419,24 +1443,42 @@
       payingFromCart = true;
       paid(result.order, hasCash ? minorFromApi(result.change, currency) : null);
     } catch (failure) {
-      if (outcomeUnknown(failure)) {
+      const kind = counterFailureKind(failure, retrying);
+      if (kind === 'unknown') {
         counterUnknown = true;
         counterError = m.pay_unknown_outcome();
         return;
       }
+      if (kind === 'went-through') {
+        // The key already holds this sale: it was recorded on an earlier try.
+        counterWentThrough = true;
+        counterUnknown = false;
+        counterError = m.pay_counter_went_through();
+        refreshRoom();
+        return;
+      }
+      if (kind === 'retry-later') {
+        // Refused before the key was checked (session, rate limit…): the
+        // earlier try may still have gone through, so the key stays.
+        counterUnknown = true;
+        counterError = toPresentedError(failure).message;
+        return;
+      }
+      // Refused, and nothing was recorded under the key: a new try gets a new key.
       counterUnknown = false;
+      pendingCounterSale = null;
       register.replace({ ...register.cart, attempt: null });
       const expected = instantSaleExpectedTotal(failure);
       if (expected !== null) {
         // The server priced the bill differently: show its figure and let
-        // the cashier confirm the tenders again for it.
+        // the cashier take the payment again for it.
         const expectedMinor = minorFromApi(expected, currency);
         counterPay = {
           ...sale,
           totalMinor: expectedMinor,
           mismatch: {
             expectedMinor,
-            tenderedMinor: rows.reduce((s, r) => s + (r.amountMinor ?? 0n), 0n),
+            tenderedMinor: sent.reduce((sum, p) => sum + minorFromApi(p.amount, currency), 0n),
           },
         };
         void quoteQuery.refetch();
@@ -1468,9 +1510,26 @@
     }
   }
 
+  /** The sale went through on an earlier try: clear the till for the next one. */
+  function counterStartNext() {
+    counterWentThrough = false;
+    counterUnknown = false;
+    counterError = null;
+    pendingCounterSale = null;
+    counterPay = null;
+    panel = 'menu';
+    register.reset();
+    toast.info(m.pay_counter_check_orders());
+    focusSearch();
+  }
+
   /** Offline: the sale and its tenders as one command; the server invoices it at sync. */
   async function offlineCounterSale(rows: SaleTenderDraft[]) {
     if (!menu || counterBusy) return;
+    if (register.locked) {
+      counterError = m.pay_counter_unresolved_offline();
+      return;
+    }
     counterBusy = true;
     counterError = null;
     try {
@@ -1502,7 +1561,7 @@
 
   /** Other verticals: open the counter sale unpaid, as before ORD-3b. */
   async function counterPayLater() {
-    if (counterRule !== 'open' || counterBusy) return;
+    if (counterRule !== 'open' || counterBusy || register.locked) return;
     counterPay = null;
     panel = 'menu';
     const order = await create(() => void counterPayLater());
@@ -2589,7 +2648,9 @@
             ),
           }
         : null}
-      canPayLater={counterRule === 'open' && counterPay.mode === 'online'}
+      canPayLater={counterRule === 'open' && counterPay.mode === 'online' && !register.locked}
+      wentThrough={counterWentThrough}
+      onStartNext={counterStartNext}
       tenant={page.tenant}
       {showKeys}
       onSubmit={(rows, opts) => void submitCounterSale(rows, opts)}

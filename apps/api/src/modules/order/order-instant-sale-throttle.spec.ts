@@ -83,9 +83,7 @@ describe('POST …/orders instant sale throttle (ORD-3b)', () => {
   });
 
   const create = (body: unknown, userId?: string) =>
-    guard.canActivate(
-      ctx(request(body, userId), createOrder, OrderController),
-    );
+    guard.canActivate(ctx(request(body, userId), createOrder, OrderController));
   const pay = (userId?: string) =>
     guard.canActivate(
       ctx(request({}, userId), PaymentRoute.prototype.pay, PaymentRoute),

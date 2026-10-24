@@ -15105,5 +15105,9 @@
   "pay_counter_split_even": "समान वाटा",
   "pay_counter_ticket_locked": "या विक्रीचे पेमेंट घेत आहे",
   "pay_counter_saved_offline": "विक्री {number} चे पेमेंट या डिव्हाइसवर झाले",
-  "pos_ticket_pay_now": "आत्ता पेमेंट"
+  "pos_ticket_pay_now": "आत्ता पेमेंट",
+  "pay_counter_went_through": "ही विक्री आधीच्या प्रयत्नात झाली आहे. ग्राहकाकडून पुन्हा पैसे घेऊ नका.",
+  "pay_counter_start_next": "पुढची विक्री सुरू करा",
+  "pay_counter_check_orders": "बिल प्रिंट करण्यासाठी विक्री ऑर्डर्समध्ये पाहा.",
+  "pay_counter_unresolved_offline": "या विक्रीचा आधीचा प्रयत्न कदाचित झाला आहे. पुन्हा पैसे घेण्यापूर्वी ऑनलाइन आल्यावर ऑर्डर्स पाहा."
 }

@@ -78,6 +78,12 @@
     } | null;
     /** Other verticals may still open the sale and take payment later (never a restaurant). */
     canPayLater: boolean;
+    /**
+     * The sale went through on an earlier try (its key already holds it):
+     * nothing more may be charged; the cashier starts the next sale.
+     */
+    wentThrough?: boolean;
+    onStartNext?: () => void;
     tenant: string;
     showKeys: boolean;
     onSubmit: (rows: SaleTenderDraft[], opts: { lateCash: boolean }) => void;
@@ -101,6 +107,8 @@
     drawerClosed,
     offlineCaps,
     canPayLater,
+    wentThrough = false,
+    onStartNext,
     tenant,
     showKeys,
     onSubmit,
@@ -159,17 +167,30 @@
   }
   let rows = $state<Row[]>([]);
 
-  // The bill changed (a 409 with the server's figure): start the tenders
-  // again from the new total, keeping the chosen methods.
+  // The bill changed (a 409 with the server's figure): take the payment
+  // again from the new total, keeping the chosen methods. Cash handed and
+  // card/UPI references were for the old figure, so they are entered again.
   // svelte-ignore state_referenced_locally
   let shownTotal = totalMinor;
   $effect.pre(() => {
     const t = totalMinor;
     if (t === shownTotal && untrack(() => rows.length) > 0) return;
+    const changed = t !== shownTotal;
     shownTotal = t;
     untrack(() => {
-      if (tenderedMinor !== null && tenderedMinor < t) tenderedMinor = null;
-      rows = evenRows(Math.max(2, rows.length), rows);
+      if (changed) {
+        tenderedMinor = null;
+        reference = '';
+        cardLast4 = '';
+        approvalCode = '';
+        upiReference = '';
+        rows = evenRows(Math.max(2, rows.length), []).map((r, i) => ({
+          ...r,
+          method: rows[i]?.method ?? r.method,
+        }));
+      } else {
+        rows = evenRows(Math.max(2, rows.length), rows);
+      }
     });
   });
 
@@ -306,7 +327,7 @@
   }
 
   function pay(opts: { lateCash?: boolean } = {}) {
-    if (busy || tenders.length === 0) return;
+    if (busy || wentThrough || tenders.length === 0) return;
     if (method === 'cash' && tenderedMinor !== null && tenderedMinor < totalMinor) {
       localError = m.pay_cash_short({ amount: fmt(totalMinor) });
       return;
@@ -380,7 +401,7 @@
   );
   const pad4 = $derived((4 - (quick.length % 4)) % 4);
   const pad3 = $derived((3 - (quick.length % 3)) % 3);
-  const locked = $derived(busy || unknown);
+  const locked = $derived(busy || unknown || wentThrough);
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -538,7 +559,8 @@
                         size={240}
                       />
                     {:else}
-                      <Button variant="outline" size="sm" onclick={loadQr}>{m.pay_show_qr()}</Button
+                      <Button variant="outline" size="touch" onclick={loadQr}
+                        >{m.pay_show_qr()}</Button
                       >
                     {/if}
                   </div>
@@ -758,7 +780,7 @@
           {/if}
 
           {#if blockedByCap}
-            <Alert tone="warning" role="none" title={m.offline_pay_over_till_limit()}>
+            <Alert tone="warning" title={m.offline_pay_over_till_limit()}>
               {caps.overUpiTxn ? m.offline_pay_over_upi() : m.offline_pay_over_period()}
               {m.offline_pay_manager_must()}
             </Alert>
@@ -797,13 +819,13 @@
           ? m.pay_drawer_closed_body_manager()
           : m.pay_drawer_closed_body()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" href="{tenant}/cash-drawer"
+          <Button variant="outline" size="touch" href="{tenant}/cash-drawer"
             >{m.pay_drawer_open()}</Button
           >
           {#if drawerClosed?.canRecordLate}
             <Button
               variant="secondary"
-              size="sm"
+              size="touch"
               disabled={busy}
               onclick={() => pay({ lateCash: true })}>{m.pay_drawer_record_late()}</Button
             >
@@ -814,33 +836,41 @@
     {#if shownError}
       <Alert tone={unknown ? 'warning' : 'destructive'} role="alert">{shownError}</Alert>
     {/if}
-    <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
-      {#if canPayLater}
-        <Button
-          variant="ghost"
-          class="h-14 @[30rem]:w-36"
-          onclick={onPayLater}
-          disabled={locked}
-          data-counter-pay-later>{m.pay_later()}</Button
-        >
-      {/if}
+    {#if wentThrough}
       <Button
-        class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
-        disabled={busy || tenders.length === 0 || blockedByCap}
-        onclick={() => pay()}
-        aria-keyshortcuts="Enter"
-        data-counter-pay-submit
+        class="h-14 w-full rounded-2xl text-base font-semibold"
+        onclick={() => onStartNext?.()}
+        data-counter-start-next>{m.pay_counter_start_next()}</Button
       >
-        <span class="flex min-w-0 items-center gap-2 truncate">
-          {#if busy}<Spinner class="size-4" label="" /> {m.pay_recording()}
-          {:else if unknown}{m.common_retry()}
-          {:else}{primaryLabel}{/if}
-        </span>
-        {#if showKeys && !busy}<Kbd
-            class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-            >{m.pos_key_enter()}</Kbd
-          >{/if}
-      </Button>
-    </div>
+    {:else}
+      <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
+        {#if canPayLater}
+          <Button
+            variant="ghost"
+            class="h-14 @[30rem]:w-36"
+            onclick={onPayLater}
+            disabled={locked}
+            data-counter-pay-later>{m.pay_later()}</Button
+          >
+        {/if}
+        <Button
+          class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
+          disabled={busy || tenders.length === 0 || blockedByCap}
+          onclick={() => pay()}
+          aria-keyshortcuts="Enter"
+          data-counter-pay-submit
+        >
+          <span class="flex min-w-0 items-center gap-2 truncate">
+            {#if busy}<Spinner class="size-4" label="" /> {m.pay_recording()}
+            {:else if unknown}{m.common_retry()}
+            {:else}{primaryLabel}{/if}
+          </span>
+          {#if showKeys && !busy}<Kbd
+              class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
+              >{m.pos_key_enter()}</Kbd
+            >{/if}
+        </Button>
+      </div>
+    {/if}
   </footer>
 </div>

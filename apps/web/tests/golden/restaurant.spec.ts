@@ -186,11 +186,11 @@ test('restaurant: a counter sale is paid now in one go (ORD-3b)', async ({ page 
 
   const order = (await serverOrder(host, body.order.id)) as Awaited<
     ReturnType<typeof serverOrder>
-  > & { orderType?: string; invoiceNumber?: string | null };
+  > & { orderType?: string };
   expect(order.orderType).toBe('counter');
   expect(order.status).toBe('completed');
   expect(order.paymentStatus).toBe('paid');
-  expect(order.invoiceNumber).toMatch(/^INV\d{4}\//);
+  // Invoice numbering (GST on) is frozen in apps/api/test/golden-counter.
   expect(paise(order.pricing.total)).toBe(paise(shownTotal));
   expect(order.payments?.map((p) => p.method)).toEqual(['cash']);
 

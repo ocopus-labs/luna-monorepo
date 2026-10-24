@@ -222,6 +222,9 @@ export async function createOrder(
   return { order: parsePosOrder(raw.order), replay: raw.idempotentReplay === true };
 }
 
+/** ORD-3: `POST …/orders` with `settle`: a counter sale and its tenders in one body. */
+export type InstantSaleBody = Schema<'CreateOrderDto'> & { settle: Schema<'InstantSaleSettleDto'> };
+
 /** ORD-3: what an instant sale recorded with its order. */
 export interface InstantSaleResult extends CreatedOrder {
   /** Cash change due back (over the cash tenders). */
@@ -244,7 +247,7 @@ export interface InstantSaleResult extends CreatedOrder {
 export async function instantSale(
   client: PolicyClient,
   businessId: string,
-  body: Schema<'CreateOrderDto'> & { settle: Schema<'InstantSaleSettleDto'> },
+  body: InstantSaleBody,
 ): Promise<InstantSaleResult> {
   const raw = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders', { ...biz(businessId), body }),

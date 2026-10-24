@@ -15105,5 +15105,9 @@
   "pay_counter_split_even": "बराबर बाँटें",
   "pay_counter_ticket_locked": "इस बिक्री का भुगतान लिया जा रहा है",
   "pay_counter_saved_offline": "बिक्री {number} का भुगतान इस डिवाइस पर हुआ",
-  "pos_ticket_pay_now": "अभी भुगतान"
+  "pos_ticket_pay_now": "अभी भुगतान",
+  "pay_counter_went_through": "यह बिक्री पिछली कोशिश में ही हो चुकी है। ग्राहक से दोबारा पैसे न लें।",
+  "pay_counter_start_next": "अगली बिक्री शुरू करें",
+  "pay_counter_check_orders": "बिल प्रिंट करने के लिए बिक्री ऑर्डर्स में देखें।",
+  "pay_counter_unresolved_offline": "इस बिक्री की पिछली कोशिश शायद हो चुकी है। दोबारा पैसे लेने से पहले ऑनलाइन होने पर ऑर्डर्स देखें।"
 }

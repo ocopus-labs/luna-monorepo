@@ -31,6 +31,7 @@ interface Overrides {
   mode?: 'online' | 'offline';
   mismatch?: { expectedMinor: bigint; tenderedMinor: bigint } | null;
   canPayLater?: boolean;
+  wentThrough?: boolean;
   offlineCaps?: {
     manager: boolean;
     limits: { cashPerPeriod: number; upiPerTxn: number } | null;
@@ -60,6 +61,8 @@ function render(o: Overrides = {}) {
       drawerClosed: null,
       offlineCaps: o.offlineCaps ?? null,
       canPayLater: o.canPayLater ?? false,
+      wentThrough: o.wentThrough ?? false,
+      onStartNext: () => undefined,
       tenant: '/restaurant/chai',
       showKeys: false,
       onSubmit: (rows, opts) => submitted.push({ rows, lateCash: opts.lateCash }),
@@ -157,6 +160,13 @@ describe('CounterPayPanel (ORD-3b)', () => {
     // The limit and what was taken stay hidden from staff.
     expect(target.textContent).not.toContain('100.00');
     expect(target.textContent).not.toContain('90.00');
+  });
+
+  it('a sale that went through on an earlier try offers only the next sale', () => {
+    const { target, submitted } = render({ wentThrough: true });
+    expect(target.querySelector('[data-counter-pay-submit]')).toBeNull();
+    expect(target.querySelector('[data-counter-start-next]')).not.toBeNull();
+    expect(submitted).toHaveLength(0);
   });
 
   it('has no serious accessibility violation', async () => {

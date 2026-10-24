@@ -62,11 +62,7 @@ describe('saleTenderProblems (ORD-3b)', () => {
       index: 0,
     });
     expect(
-      saleTenderProblems(
-        [{ ...card, cardLast4: '4242', approvalCode: 'AB12CD' }],
-        200n,
-        'offline',
-      ),
+      saleTenderProblems([{ ...card, cardLast4: '4242', approvalCode: 'AB12CD' }], 200n, 'offline'),
     ).toEqual([]);
   });
 
