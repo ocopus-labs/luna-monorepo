@@ -69,13 +69,20 @@ hook instead), `pack-*-imports-other-pack`, and `no-deep-module-import` /
 `no-deep-module-import-from-shared` (outside module `x`, import `src/modules/x` (its
 `index.ts`) only, never `src/modules/x/<file>`). Spec and e2e files are not checked.
 
-- `pnpm --filter api boundaries` (CI step "API module boundaries", turbo task `boundaries`)
-  fails only on violations that are **not** in
-  `apps/api/.dependency-cruiser-known-violations.json`, the baseline of today's debt.
+- `pnpm --filter api boundaries` (CI step "API module boundaries", turbo task `boundaries`,
+  ~10 s, `apps/api/scripts/boundaries.mjs`) is a ratchet (BND-2). It fails when:
+  1. a violation is not in `apps/api/.dependency-cruiser-known-violations.json` (new debt);
+  2. a file you changed against the base ref (`BOUNDARIES_BASE_REF`, default `origin/dev`;
+     committed, uncommitted and untracked files) imports another module's internals instead of
+     its barrel, even if the baseline lists it. Touch a file, clean its imports; untouched legacy
+     files are grandfathered;
+  3. the baseline lists violations that are gone (stale): run
+     `pnpm --filter api boundaries:ratchet` and commit the smaller file;
+  4. the baseline has more entries than the base ref's copy.
 - New module: add it to one layer in `.dependency-cruiser.cjs`.
-- The baseline only shrinks. After removing violations, run
-  `pnpm --filter api boundaries:baseline` and commit the smaller file. Never regenerate it to
-  make a new violation pass; if you truly must, say so in the PR and why.
+- `boundaries:ratchet` rewrites the baseline but refuses while any violation is new, so it can
+  only shrink. `--accept-new` overrides that for a deliberate exception (say so in the PR); CI
+  still fails if the file grew overall.
 
 ### Multi-tenancy & guards (security-critical)
 Three global guards run in order: `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`

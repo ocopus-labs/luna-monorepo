@@ -1,12 +1,13 @@
 /**
  * Module boundary rules for apps/api (BND-1, foundations plan §1 and §6).
  *
- * Report-only with a baseline: `pnpm --filter api boundaries` runs
- * dependency-cruiser with `--ignore-known`, so it fails only on violations
- * that are NOT in `.dependency-cruiser-known-violations.json`. The baseline
- * may only shrink. Regenerate it with `pnpm --filter api boundaries:baseline`
- * after removing violations, never to make a new one pass (if you must, say
- * so in the PR). See docs/CODEBASE-GUIDE.md "Module layers and boundary lint".
+ * Enforced as a ratchet by scripts/boundaries.mjs (BND-2):
+ * `pnpm --filter api boundaries` fails on a violation that is NOT in
+ * `.dependency-cruiser-known-violations.json`, on a deep module import in any
+ * file changed against the base ref (even a baselined one), on a stale
+ * baseline, and if the baseline grew. The baseline may only shrink: after
+ * removing violations run `pnpm --filter api boundaries:ratchet` and commit
+ * the smaller file. See docs/CODEBASE-GUIDE.md "Module layers and boundary lint".
  *
  * Layers (a module may import its own layer and the layers above it):
  *   platform        tenancy, identity, billing of the SaaS itself, infra,
