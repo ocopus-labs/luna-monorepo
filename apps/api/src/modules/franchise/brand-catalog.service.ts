@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { catalogScopesForSections } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
+  brandOwner,
   BrandCatalogRepository,
   type BrandCatalogInfo,
   type BrandWriteOwner,
@@ -60,7 +61,7 @@ export class BrandCatalogService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    return { franchiseId };
+    return brandOwner(franchiseId);
   }
 
   async get(

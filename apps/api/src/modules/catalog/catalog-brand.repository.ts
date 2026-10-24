@@ -25,7 +25,7 @@ import {
   loadBrandCatalogRows,
   type RawDb,
 } from './catalog-rows.store';
-import { withCatalogScope } from './catalog-scope';
+import { brandOwner, withCatalogScope } from './catalog-scope';
 import {
   assembleMenu,
   explodeMenu,
@@ -304,7 +304,7 @@ export class BrandCatalogRepository {
     const plan = planRowWrite(before, ex.rows, now);
     if (plan.changes === 0) return unchanged();
 
-    await applyRowDiff(tx, { franchiseId }, brand.id, plan.diff);
+    await applyRowDiff(tx, brandOwner(franchiseId), brand.id, plan.diff);
 
     const menu = assembleMenu(plan.rows);
     // Backstop (money path): what the rows will charge is what the edit
@@ -466,14 +466,30 @@ export class BrandCatalogRepository {
     businessId: string,
     targetKind: 'item' | 'option',
     targetId: string,
+    /** false: an archived brand item still resolves (removing its override). */
+    requireLive = true,
   ): Promise<{ catalogId: string; policy: BrandPolicy; brandPrice: string }> {
     const table = Prisma.raw(
       targetKind === 'item' ? 'catalog_items' : 'catalog_options',
     );
     const live =
-      targetKind === 'item'
+      targetKind === 'item' && requireLive
         ? Prisma.sql` AND t.archived_at IS NULL`
         : Prisma.empty;
+    // Two statements on purpose. A row lock re-checks only the locked row
+    // after waiting: in one statement, a subquery's brand price would come
+    // from the snapshot taken *before* a concurrent brand write committed,
+    // and an out-of-band override could pass. So: lock the brand row first
+    // (waiting out any brand write), then read the policy and the target in
+    // a second statement, whose snapshot sees that write.
+    await tx.$queryRaw(
+      withCatalogScope(
+        businessId,
+        Prisma.sql`SELECT c.id FROM catalogs c JOIN catalog_scope s ON s.id = c.id
+         WHERE c.franchise_id IS NOT NULL
+           FOR SHARE OF c`,
+      ),
+    );
     const [row] = await tx.$queryRaw<
       Array<{
         catalogId: string;
@@ -493,8 +509,7 @@ export class BrandCatalogRepository {
                EXISTS (SELECT 1 FROM ${table} t JOIN catalog_scope s2 ON s2.id = t.catalog_id
                         WHERE t.catalog_id <> c.id AND t.id = ${targetId}) AS "ownTwin"
           FROM catalogs c JOIN catalog_scope s ON s.id = c.id
-         WHERE c.franchise_id IS NOT NULL
-           FOR SHARE OF c`,
+         WHERE c.franchise_id IS NOT NULL`,
       ),
     );
     if (row?.ownTwin) {
@@ -557,7 +572,13 @@ export class BrandCatalogRepository {
     targetId: string,
   ): Promise<{ revision: number | undefined }> {
     return this.prisma.$transaction(async (tx) => {
-      const t = await this.resolveTarget(tx, businessId, targetKind, targetId);
+      const t = await this.resolveTarget(
+        tx,
+        businessId,
+        targetKind,
+        targetId,
+        false,
+      );
       const revision = await this.catalog.deleteOverrideInTx(tx, businessId, {
         catalogId: t.catalogId,
         targetKind,

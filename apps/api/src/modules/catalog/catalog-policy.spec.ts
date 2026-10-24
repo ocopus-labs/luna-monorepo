@@ -221,6 +221,28 @@ describe('overridePriceOf (CAT-8a)', () => {
     expect(overridePriceOf(undefined)).toBeUndefined();
   });
 
+  it('noise at any magnitude is absorbed; a real 5th decimal is refused at any magnitude', () => {
+    expect(overridePriceOf(199.99 * 1.1)).toBe('219.989');
+    expect(overridePriceOf(1234567.8912)).toBe('1234567.8912');
+    expect(() => overridePriceOf(123456.12345)).toThrow(BadRequestException);
+    expect(() => overridePriceOf(12.34567)).toThrow(BadRequestException);
+  });
+
+  it('the out-of-band message shows whole paise inside the exact band', () => {
+    try {
+      assertOverrideAllowed(band('10.00'), '199.99', { price: '250' });
+    } catch (e) {
+      expect((e as BadRequestException).message).toContain(
+        'between 180.00 and 219.98',
+      );
+      expect(
+        ((e as BadRequestException).getResponse() as { details: unknown })
+          .details,
+      ).toMatchObject({ min: '179.991', max: '219.989' });
+    }
+    expect.assertions(2);
+  });
+
   it('refuses negatives, non-finite values and more than 4 decimals', () => {
     for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, 1.23456]) {
       expect(() => overridePriceOf(bad)).toThrow(BadRequestException);

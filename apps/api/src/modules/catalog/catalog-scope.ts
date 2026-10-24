@@ -127,12 +127,36 @@ export const CATALOG_WRITE_SCOPE = 'catalog_write_scope';
 export type CatalogWriteOwner = string | BrandWriteOwner;
 export interface BrandWriteOwner {
   readonly franchiseId: string;
+  readonly [BRAND_OWNER]: true;
+}
+
+/**
+ * Module-private brand: only `brandOwner()` stamps it, so an object that
+ * merely looks like `{ franchiseId }` (an untyped request value: `qs` turns
+ * `?businessId[franchiseId]=X` into one) is never a brand owner; it fails the
+ * business-id check instead.
+ */
+const BRAND_OWNER: unique symbol = Symbol('catalog.brandOwner');
+
+/**
+ * The brand write owner for `franchiseId`. Call it only after
+ * `validateFranchiseAccess` on an HQ route (`BrandCatalogService`).
+ */
+export function brandOwner(franchiseId: string): BrandWriteOwner {
+  if (typeof franchiseId !== 'string' || franchiseId.trim() === '') {
+    throw new Error('CatalogScope: a franchiseId is required');
+  }
+  return Object.freeze({ franchiseId, [BRAND_OWNER]: true as const });
 }
 
 export function isBrandOwner(
   owner: CatalogWriteOwner,
 ): owner is BrandWriteOwner {
-  return typeof owner === 'object' && owner !== null;
+  return (
+    typeof owner === 'object' &&
+    owner !== null &&
+    (owner as Partial<BrandWriteOwner>)[BRAND_OWNER] === true
+  );
 }
 
 /** The owner's `catalog_codes.scope_key` (`b:<businessId>` / `f:<franchiseId>`). */

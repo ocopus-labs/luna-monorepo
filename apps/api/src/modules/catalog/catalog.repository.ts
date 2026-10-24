@@ -478,6 +478,7 @@ export class CatalogRepository {
         SELECT DISTINCT k.code FROM catalog_codes k
           JOIN catalogs c ON c.id = k.catalog_id
           JOIN businesses b ON b.id = c.business_id
+          JOIN catalogs f ON f.franchise_id = b.franchise_id AND f.currency = b.currency
          WHERE b.franchise_id = ${franchiseId}
            AND (CASE k.kind WHEN 'barcode' THEN 'b:' ELSE 's:' END) || k.code
                = ANY(${[...new Set(opts.newCodes)]}::text[])

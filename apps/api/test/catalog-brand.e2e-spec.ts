@@ -512,6 +512,29 @@ d('CAT-8a brand catalog API on pos_test', () => {
         },
       ])[0],
     ).toMatchObject({ basePrice: 180, totalPrice: 240 });
+    // The option price is the server's (the override), never the request's:
+    // a line naming the option without a price is charged 60.
+    expect(
+      priceSubmittedLines(pricing, [
+        {
+          menuItemId: burger,
+          name: 'Brand burger',
+          quantity: 1,
+          modifiers: { size: { id: largeOpt, name: 'Large' } },
+        },
+      ])[0],
+    ).toMatchObject({ basePrice: 180, totalPrice: 240 });
+    // A stale client price for the option is refused, not charged.
+    expect(() =>
+      priceSubmittedLines(pricing, [
+        {
+          menuItemId: burger,
+          name: 'Brand burger',
+          quantity: 1,
+          modifiers: { size: { id: largeOpt, name: 'Large', price: 0 } },
+        },
+      ]),
+    ).toThrow();
     const book = await priceBook(company, await revisionOf(company));
     expect(book.items.find((i) => i.id === burger)?.price).toBe(180);
     // A partial write keeps what it doesn't name; null clears.
@@ -750,6 +773,130 @@ d('CAT-8a brand catalog API on pos_test', () => {
     });
     expect(synced.lines[0]).toMatchObject({ basePrice: 200 });
     expect([...synced.flags]).toContain('priced_from_offline_menu');
+  });
+
+  it('race: an override waiting on a brand price change is checked against the new brand price', async () => {
+    await brand.setPolicy(
+      brandF,
+      { pricePolicy: 'band', priceBandPct: 10 },
+      hq,
+    );
+    expect(await priceAt(company, burger)).toBe(240); // band 216..264
+    const catalogId = (await brand.get(brandF, hq)).catalog.id;
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((r) => (locked = r));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    // A brand write in flight (as writeBrand: brand row FOR UPDATE, rows,
+    // catalogs.updated_at), paused before commit.
+    const a = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM catalogs WHERE id = ${catalogId} FOR UPDATE`;
+        await tx.$executeRaw`UPDATE catalog_items SET price = 120 WHERE catalog_id = ${catalogId} AND id = ${burger}`;
+        await tx.$executeRaw`UPDATE catalogs SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = ${catalogId}`;
+        locked();
+        await gate;
+      },
+      { timeout: 30_000 },
+    );
+    await lockTaken;
+    // In band for the old brand price (240), far out for the new one (120).
+    const b = codeOf(
+      overrides.set(company, 'item', burger, { price: 250 }, asManager, hq),
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await a;
+    expect(await b).toMatchObject({
+      status: 400,
+      code: 'CATALOG_PRICE_OUT_OF_BAND',
+      details: { brandPrice: '120', min: '108', max: '132' },
+    });
+    const book = await priceBook(company, await revisionOf(company));
+    expect(book.items.find((i) => i.id === burger)?.price).not.toBe(250);
+    // Back through the real writer (bumps every member).
+    await brand.updateItem(brandF, burger, { price: 240 }, hq);
+    expect(await priceAt(company, burger)).toBe(240);
+  });
+
+  it('band edges at 4 decimals agree between the override check and the policy sweep; price books follow', async () => {
+    await brand.updateItem(brandF, cola, { price: 199.99 }, hq); // band 10 %: 179.991..219.989
+    await overrides.set(
+      company,
+      'item',
+      cola,
+      { price: 179.991 },
+      asManager,
+      hq,
+    );
+    await overrides.set(
+      franchiseeMgr,
+      'item',
+      cola,
+      { price: 219.989 },
+      asManager,
+      hq,
+    );
+    for (const [biz, bad] of [
+      [company, 179.9909],
+      [franchiseeMgr, 219.9891],
+    ] as const) {
+      expect(
+        await codeOf(
+          overrides.set(biz, 'item', cola, { price: bad }, asManager, hq),
+        ),
+      ).toMatchObject({ code: 'CATALOG_PRICE_OUT_OF_BAND' });
+    }
+    const overrideRows = () => prisma.$queryRaw<
+      { businessId: string; price: string | null }[]
+    >`
+      SELECT business_id AS "businessId", price::text AS price FROM catalog_outlet_overrides
+       WHERE target_id = ${cola} AND business_id = ANY(${[company, franchiseeMgr]}::text[])
+       ORDER BY business_id`;
+    // A brand write touching another field and a policy re-save keep both
+    // edge overrides, and the re-save bumps nobody.
+    await brand.updateItem(brandF, cola, { description: 'Chilled' }, hq);
+    const revs = {
+      company: await revisionOf(company),
+      franchisee: await revisionOf(franchisee),
+    };
+    const resave = await brand.setPolicy(
+      brandF,
+      { pricePolicy: 'band', priceBandPct: 10 },
+      hq,
+    );
+    expect(resave.outletsUpdated).toBe(0);
+    expect(await revisionOf(company)).toBe(revs.company);
+    expect((await overrideRows()).map((r) => r.price).sort()).toEqual([
+      '179.9910',
+      '219.9890',
+    ]);
+    // Brand price 199.98 (band 179.982..219.978): the top override is out
+    // and cleared by the brand write; the price books follow.
+    await brand.updateItem(brandF, cola, { price: 199.98 }, hq);
+    expect(await priceAt(franchiseeMgr, cola)).toBe(199.98);
+    expect(await priceAt(company, cola)).toBe(179.991);
+    const mgrBook = await priceBook(
+      franchiseeMgr,
+      await revisionOf(franchiseeMgr),
+    );
+    expect(mgrBook.items.find((i) => i.id === cola)?.price).toBe(199.98);
+    // A tightened band clears the company override; its new price book has
+    // the brand price; an outlet without overrides isn't bumped.
+    const before = await revisionOf(franchisee);
+    const tight = await brand.setPolicy(
+      brandF,
+      { pricePolicy: 'band', priceBandPct: 5 },
+      hq,
+    );
+    expect(tight.outletsUpdated).toBe(1);
+    expect(await revisionOf(franchisee)).toBe(before);
+    const cBook = await priceBook(company, await revisionOf(company));
+    expect(cBook.items.find((i) => i.id === cola)?.price).toBe(199.98);
+    for (const biz of [company, franchiseeMgr]) {
+      await overrides.remove(biz, 'item', cola, asManager, hq);
+    }
+    await brand.setPolicy(brandF, { pricePolicy: 'free' }, hq);
   });
 
   it('a removed brand item is archived (hidden at every outlet), never deleted', async () => {

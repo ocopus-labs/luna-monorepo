@@ -63,14 +63,14 @@ describe('BrandCatalogService (CAT-8a)', () => {
       FRANCHISE_ROLES.OWNER,
     );
     expect(menu.createItem).toHaveBeenCalledWith(
-      { franchiseId: 'fr-1' },
+      expect.objectContaining({ franchiseId: 'fr-1' }),
       expect.anything(),
       'u-1',
       undefined,
     );
     await svc.bulkUpdatePrices('fr-1', [{ itemId: 'i', newPrice: 2 }], 'u-1');
     expect(menu.bulkUpdatePrices).toHaveBeenCalledWith(
-      { franchiseId: 'fr-1' },
+      expect.objectContaining({ franchiseId: 'fr-1' }),
       'u-1',
       [{ itemId: 'i', newPrice: 2 }],
     );

@@ -72,6 +72,7 @@ import {
 } from 'src/modules/catalog';
 import { MENU_TEMPLATES } from './config/menu-templates';
 import { TenantContext } from 'src/lib/tenant';
+import { redactAuditDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { getDefaultCategories } from './config/default-categories';
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
@@ -144,11 +145,14 @@ export class MenuService {
       return;
     }
     const franchiseId = target.franchiseId;
+    const safe = redactAuditDetails({ ...details, franchiseId, brand: true });
     await TenantContext.runCrossTenant(async () => {
-      const members = await this.prisma.business.findMany({
-        where: { franchiseId },
-        select: { id: true },
-      });
+      // The members whose menu the brand write changed: same currency as
+      // the brand catalog (LOC-1 read scope).
+      const members = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT b.id FROM businesses b
+          JOIN catalogs c ON c.franchise_id = b.franchise_id AND c.currency = b.currency
+         WHERE b.franchise_id = ${franchiseId}`;
       if (!members.length) return;
       await this.prisma.auditLog.createMany({
         data: members.map((m) => ({
@@ -157,7 +161,7 @@ export class MenuService {
           action,
           resource,
           resourceId,
-          details: { ...details, franchiseId, brand: true } as object,
+          details: safe,
           ipAddress: context?.ipAddress ?? null,
           userAgent: context?.userAgent ?? null,
         })),

@@ -110,7 +110,8 @@ export function assertOverrideAllowed(
       if (p.lessThan(min) || p.greaterThan(max)) {
         throw new BadRequestException({
           code: 'CATALOG_PRICE_OUT_OF_BAND',
-          message: `Your brand allows prices within ${Number(pct)}% of ${brandPrice}: between ${min.toFixed(2)} and ${max.toFixed(2)}.`,
+          // Shown in whole paise, inside the exact band (min up, max down).
+          message: `Your brand allows prices within ${Number(pct)}% of ${brandPrice}: between ${min.toDecimalPlaces(2, Prisma.Decimal.ROUND_UP).toFixed(2)} and ${max.toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN).toFixed(2)}.`,
           details: {
             brandPrice,
             bandPct: pct,
@@ -221,7 +222,9 @@ export function overridePriceOf(
     );
   }
   const r = Number(v.toFixed(4));
-  if (Math.abs(v - r) > 1e-9 * Math.max(1, Math.abs(v))) {
+  // Float noise only: a few ulps of `v` (never as much as the 5e-5 a real
+  // 5th decimal is away, at any price up to the column's limit).
+  if (Math.abs(v - r) > Math.max(1e-9, Math.abs(v) * 8 * Number.EPSILON)) {
     throw new BadRequestException(
       'An override price can have at most 4 decimals',
     );

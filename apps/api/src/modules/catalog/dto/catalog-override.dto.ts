@@ -19,7 +19,9 @@ export class SetCatalogOverrideDto {
   /** The outlet's price, in the brand catalog's currency (≤ 4 decimals). */
   @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 4 })
+  // Decimals are checked by the service (`overridePriceOf`: float noise is
+  // the value it stands for, a real 5th decimal is a 400).
+  @IsNumber({ allowNaN: false, allowInfinity: false })
   @Min(0)
   @Max(9_999_999_999)
   price?: number | null;

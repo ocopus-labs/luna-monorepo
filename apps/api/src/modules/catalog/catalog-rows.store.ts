@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import {
+  brandOwner,
   catalogScopeCte,
   isBrandOwner,
   ownerScopeKey,
@@ -364,7 +365,7 @@ export async function loadBrandCatalogRows(
   franchiseId: string,
   head: CatalogHeadInfo,
 ): Promise<RowSet> {
-  const owner = { franchiseId };
+  const owner = brandOwner(franchiseId);
   const selects = rowSelects({
     scope: 'catalog_write_scope',
     // Only the outlet rows' condition uses it, and they aren't selected.

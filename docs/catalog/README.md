@@ -379,7 +379,10 @@ change can push an override out of the band), then
 new ids and new barcodes/SKUs checked against the members' own catalogs (409
 `CATALOG_ID_COLLISION`), and each outlet bumped (revision, change feed,
 price book of its effective menu). `catalog:changed` per outlet after
-commit; a tenant audit row per member outlet (`details.franchiseId`). Ids
+commit; a tenant audit row per same-currency member outlet
+(`details.franchiseId`, redacted). The brand write owner is unforgeable
+(`brandOwner(franchiseId)` stamps a module-private symbol; a look-alike
+`{ franchiseId }` object fails the business-id check). Ids
 are shared by every outlet, so a brand edit is visible at each member's next
 `GET …/menu` and in its price book, and an offline command citing an older
 revision still re-prices from that revision's price book. Members in
@@ -412,8 +415,12 @@ kind `item` | `option`; variants are CAT-9): MANAGER+ at the outlet,
 `menu`/`services` feature. The target must be a live brand item/option in
 the outlet's read scope (another outlet's row, a non-member, another
 currency, an archived item: 404; the outlet's own item: 400, edit it
-directly). Resolved with the brand row `FOR SHARE` (lock order: brand row,
-then the head), checked against the policy, written by `writeOverrideInTx`
+directly). The brand row is taken `FOR SHARE` in its own statement (lock
+order: brand row, then the head), and the policy and brand price are read
+in the next one, so an override waiting on a brand write is checked against
+the price that write committed (a row lock re-checks only the locked row;
+a subquery in the locking statement would read the old snapshot). Then it
+is checked against the policy, written by `writeOverrideInTx`
 (partial: absent keys kept, `null` clears) or removed by
 `deleteOverrideInTx`, the outlet's revision bumped in the same transaction.
 `hq_access`: HQ reaching a franchisee outlet through the franchise fallback

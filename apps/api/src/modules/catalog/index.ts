@@ -4,6 +4,7 @@ export {
   CATALOG_WRITE_SCOPE,
   CatalogScope,
   catalogScopeCte,
+  brandOwner,
   isBrandOwner,
   isBrandWriteScoped,
   ownerScopeKey,

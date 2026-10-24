@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { BrandCatalogRepository } from './catalog-brand.repository';
 import { NO_CATALOG_CHANGE } from './catalog.repository';
 import {
+  brandOwner,
   isBrandWriteScoped,
   isCatalogScoped,
   isCatalogWriteScoped,
@@ -323,9 +324,17 @@ describe('BrandCatalogRepository overrides (CAT-8a)', () => {
       { price: '180' },
       'u-1',
     );
-    const resolve = statements.find((s) => s.sql.includes('"ownTwin"'));
-    expect(isCatalogScoped(resolve, BIZ)).toBe(true);
-    expect(resolve.sql).toMatch(/FOR SHARE OF c/);
+    // Lock first, then read (a fresh snapshot after any brand write the
+    // lock waited for): the brand price is never read before the lock.
+    const lockAt = statements.findIndex((s) => /FOR SHARE OF c/.test(s.sql));
+    const readAt = statements.findIndex((s) => s.sql.includes('"ownTwin"'));
+    expect(lockAt).toBeGreaterThanOrEqual(0);
+    expect(readAt).toBe(lockAt + 1);
+    expect(statements[lockAt].sql).not.toContain('price');
+    expect(statements[readAt].sql).not.toMatch(/FOR SHARE/);
+    for (const i of [lockAt, readAt]) {
+      expect(isCatalogScoped(statements[i], BIZ)).toBe(true);
+    }
     expect(catalog.writeOverrideInTx).toHaveBeenCalledWith(
       expect.anything(),
       BIZ,
@@ -400,27 +409,25 @@ describe('BrandCatalogRepository overrides (CAT-8a)', () => {
 describe('assertRowsBelong with a brand owner (CAT-8a)', () => {
   it('brand rows name the brand catalog, carry no business and an f: code scope', () => {
     const rows = brandRows();
-    expect(() =>
-      assertRowsBelong(rows, { franchiseId: F }, BRAND),
-    ).not.toThrow();
+    expect(() => assertRowsBelong(rows, brandOwner(F), BRAND)).not.toThrow();
     expect(() =>
       assertRowsBelong(
         { posTabs: [{ businessId: 'biz-1', catalogId: BRAND }] as never },
-        { franchiseId: F },
+        brandOwner(F),
         BRAND,
       ),
     ).toThrow(/names another catalog or business/);
     expect(() =>
       assertRowsBelong(
         { codes: [{ catalogId: BRAND, scopeKey: 'b:biz-1' }] as never },
-        { franchiseId: F },
+        brandOwner(F),
         BRAND,
       ),
     ).toThrow();
     expect(() =>
       assertRowsBelong(
         { codes: [{ catalogId: BRAND, scopeKey: `f:${F}` }] as never },
-        { franchiseId: F },
+        brandOwner(F),
         BRAND,
       ),
     ).not.toThrow();
