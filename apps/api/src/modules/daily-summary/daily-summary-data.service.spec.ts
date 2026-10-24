@@ -46,7 +46,7 @@ const sales = (netSales: number, bills: number, excluded = 0) => ({
 
 function setup() {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'biz-1',
         name: 'Apla Adda',
@@ -144,7 +144,7 @@ describe('DailySummaryDataService', () => {
     expect(reporting.rolledSalesFigures).toHaveBeenCalledWith(
       expect.anything(),
       {
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         timeZone: 'Asia/Kolkata',
         currency: 'INR',
         from: '2026-10-11',

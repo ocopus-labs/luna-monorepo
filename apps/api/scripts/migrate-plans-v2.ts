@@ -139,7 +139,7 @@ async function main() {
 
     // 2. Feature grace for what the v2 tiers no longer grant ---------------
     if (run('grace')) {
-      const businesses = await prisma.restaurant.findMany({
+      const businesses = await prisma.business.findMany({
         where: { status: { not: 'deleted' } },
         select: {
           id: true,
@@ -163,7 +163,7 @@ async function main() {
         }
         bump(`grace_opened ${tier}`);
         if (!apply) continue;
-        await prisma.restaurant.update({
+        await prisma.business.update({
           where: { id: biz.id },
           data: { featureGraceExpiresAt: new Date(now.getTime() + graceMs) },
         });

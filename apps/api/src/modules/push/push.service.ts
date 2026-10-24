@@ -62,7 +62,7 @@ export interface PushBusinessScope {
 }
 
 type SubscriptionWithBusinesses = PushSubscription & {
-  businesses: Pick<PushSubscriptionBusiness, 'restaurantId'>[];
+  businesses: Pick<PushSubscriptionBusiness, 'businessId'>[];
 };
 
 function notFound(): NotFoundException {
@@ -75,7 +75,7 @@ function notFound(): NotFoundException {
 /**
  * Push subscriptions (user-scoped, PUSH-02) and per-business preferences
  * (business-scoped). Every query filters by the session's `userId`; the
- * business ones also by `restaurantId` (the route's `businessId`, membership
+ * business ones also by `businessId` (the route's `businessId`, membership
  * proven by `BusinessAccessGuard`).
  */
 @Injectable()
@@ -114,7 +114,7 @@ export class PushService {
       lastSuccessAt: row.lastSuccessAt,
       failureCount: row.failureCount,
       disabled: !!row.disabledAt,
-      businessIds: row.businesses.map((b) => b.restaurantId),
+      businessIds: row.businesses.map((b) => b.businessId),
     };
   }
 
@@ -268,7 +268,7 @@ export class PushService {
       }
       return tx.pushSubscription.findUniqueOrThrow({
         where: { id: saved.id },
-        include: { businesses: { select: { restaurantId: true } } },
+        include: { businesses: { select: { businessId: true } } },
       });
     });
     this.logger.log(`Push subscription ${row.id} registered (${row.channel})`);
@@ -278,7 +278,7 @@ export class PushService {
   async list(userId: string): Promise<PushDeviceDto[]> {
     const rows = await this.prisma.pushSubscription.findMany({
       where: { userId },
-      include: { businesses: { select: { restaurantId: true } } },
+      include: { businesses: { select: { businessId: true } } },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((r) => this.toDevice(r));
@@ -290,7 +290,7 @@ export class PushService {
   ): Promise<SubscriptionWithBusinesses> {
     const row = await this.prisma.pushSubscription.findFirst({
       where: { id, userId },
-      include: { businesses: { select: { restaurantId: true } } },
+      include: { businesses: { select: { businessId: true } } },
     });
     if (!row) throw notFound();
     return row;
@@ -308,14 +308,14 @@ export class PushService {
     const row = await this.prisma.pushSubscription.findFirst({
       where: { id: subscriptionId, userId: scope.userId },
       select: {
-        device: { select: { kind: true, restaurantId: true, revokedAt: true } },
+        device: { select: { kind: true, businessId: true, revokedAt: true } },
       },
     });
     const device = row?.device;
     if (!device) return;
     if (
       device.revokedAt ||
-      (device.kind === 'shared' && device.restaurantId !== scope.businessId)
+      (device.kind === 'shared' && device.businessId !== scope.businessId)
     ) {
       throw new ForbiddenException({
         code: 'PUSH_DEVICE_NOT_ALLOWED',
@@ -410,7 +410,7 @@ export class PushService {
   }
 
   private async timezoneOf(businessId: string): Promise<string> {
-    const b = await this.prisma.restaurant.findUnique({
+    const b = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { timezone: true },
     });
@@ -452,7 +452,7 @@ export class PushService {
     const row = await this.prisma.pushSubscriptionBusiness.findFirst({
       where: {
         subscriptionId,
-        restaurantId: scope.businessId,
+        businessId: scope.businessId,
         subscription: { userId: scope.userId },
       },
     });
@@ -497,14 +497,14 @@ export class PushService {
     ) as Record<string, boolean>;
     const row = await this.prisma.pushSubscriptionBusiness.upsert({
       where: {
-        subscriptionId_restaurantId: {
+        subscriptionId_businessId: {
           subscriptionId,
-          restaurantId: scope.businessId,
+          businessId: scope.businessId,
         },
       },
       create: {
         subscriptionId,
-        restaurantId: scope.businessId,
+        businessId: scope.businessId,
         enabled: dto.enabled,
         events,
         quietStart,
@@ -529,7 +529,7 @@ export class PushService {
     await this.prisma.pushSubscriptionBusiness.deleteMany({
       where: {
         subscriptionId,
-        restaurantId: scope.businessId,
+        businessId: scope.businessId,
         subscription: { userId: scope.userId },
       },
     });
@@ -549,7 +549,7 @@ export class PushService {
     const since = new Date(now.getTime() - ALERTS_WINDOW_MS);
     const rows = await this.prisma.notificationLog.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         type: 'push',
         createdAt: { gte: since },
         metadata: { path: ['userIds'], array_contains: [userId] },

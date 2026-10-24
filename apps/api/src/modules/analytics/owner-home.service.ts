@@ -63,20 +63,20 @@ export class OwnerHomeService {
    * is owners and managers only, and the payload doesn't vary between them.
    */
   async today(
-    restaurantId: string,
+    businessId: string,
     now: Date = new Date(),
   ): Promise<OwnerHomeTodayDto> {
     if (!this.cache || HOME_CACHE_TTL_MS <= 0) {
-      return (await this.compute(restaurantId, now)).dto;
+      return (await this.compute(businessId, now)).dto;
     }
-    const generation = this.cache.localGeneration(restaurantId);
-    const version = await this.cache.version(restaurantId);
-    if (version === 'x') return (await this.compute(restaurantId, now)).dto;
+    const generation = this.cache.localGeneration(businessId);
+    const version = await this.cache.version(businessId);
+    if (version === 'x') return (await this.compute(businessId, now)).dto;
     const started = Date.now();
     const hit = await this.responses.remember(
-      `${restaurantId}|${version}|${generation}`,
+      `${businessId}|${version}|${generation}`,
       async () => {
-        const { dto, rangeEnd } = await this.compute(restaurantId, now);
+        const { dto, rangeEnd } = await this.compute(businessId, now);
         return {
           dto,
           until:
@@ -89,14 +89,14 @@ export class OwnerHomeService {
   }
 
   private async compute(
-    restaurantId: string,
+    businessId: string,
     now: Date,
   ): Promise<{ dto: OwnerHomeTodayDto; rangeEnd: number }> {
-    const { ctx, range } = await this.analytics.range(restaurantId, {}, now);
+    const { ctx, range } = await this.analytics.range(businessId, {}, now);
     const cmp = compareRange(range, now);
-    const base = { scope: restaurantId, currency: ctx.currency };
+    const base = { scope: businessId, currency: ctx.currency };
     const hourWindow = {
-      restaurantId,
+      businessId,
       currency: ctx.currency,
       timeZone: ctx.timeZone,
     };
@@ -111,7 +111,7 @@ export class OwnerHomeService {
       run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
       run(() =>
         this.figures(
-          restaurantId,
+          businessId,
           ctx,
           range,
           cmp.ghost,
@@ -121,9 +121,9 @@ export class OwnerHomeService {
       ),
       run(() =>
         this.pastTrading.remember(
-          `${restaurantId}|${ctx.timeZone}|${todayStart.toISOString()}`,
+          `${businessId}|${ctx.timeZone}|${todayStart.toISOString()}`,
           async () => ({
-            span: await tradingHours(this.prisma, restaurantId, ctx.timeZone, {
+            span: await tradingHours(this.prisma, businessId, ctx.timeZone, {
               start: startOfDayOffsetInTz(now, -28, ctx.timeZone),
               end: todayStart,
             }),
@@ -179,17 +179,17 @@ export class OwnerHomeService {
    * one statement (`homeFigures`); the old separate reads if it fails.
    */
   private async figures(
-    restaurantId: string,
+    businessId: string,
     ctx: { currency: string; timeZone: string; enabledFeatures: string[] },
     range: { start: Date; end: Date },
     ghost: { start: Date; end: Date },
     today: { start: Date; end: Date },
-    hourWindow: { restaurantId: string; currency: string; timeZone: string },
+    hourWindow: { businessId: string; currency: string; timeZone: string },
   ) {
     const withTables = ctx.enabledFeatures.includes('tables');
     try {
       return await homeFigures(this.prisma, {
-        restaurantId,
+        businessId,
         currency: ctx.currency,
         timeZone: ctx.timeZone,
         range,
@@ -200,24 +200,24 @@ export class OwnerHomeService {
       });
     } catch (err) {
       this.logger.warn(
-        `owner-home figures statement failed for ${restaurantId}, reading part by part: ${String(err)}`,
+        `owner-home figures statement failed for ${businessId}, reading part by part: ${String(err)}`,
       );
     }
     const [counts, live, pending, hours, previousHours, todayTrading, stats] =
       await Promise.all([
-        orderCounts(this.prisma, restaurantId, range),
-        liveOrders(this.prisma, restaurantId),
+        orderCounts(this.prisma, businessId, range),
+        liveOrders(this.prisma, businessId),
         this.prisma.order.count({
           where: {
-            restaurantId,
+            businessId,
             status: 'pending_approval',
             deletedAt: null,
           },
         }),
         placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
         placedOrdersByHour(this.prisma, { ...hourWindow, window: ghost }),
-        tradingHours(this.prisma, restaurantId, ctx.timeZone, today),
-        withTables ? this.tables.getTableStats(restaurantId) : null,
+        tradingHours(this.prisma, businessId, ctx.timeZone, today),
+        withTables ? this.tables.getTableStats(businessId) : null,
       ]);
     return {
       counts,

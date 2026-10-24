@@ -1,0 +1,13 @@
+{
+  "name": "@ocopus/tool-codemods",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "One-off, re-runnable source codemods (ts-morph). FND-1: rename-business-id.",
+  "scripts": {
+    "rename-business-id": "node --max-old-space-size=8192 rename-business-id.ts"
+  },
+  "devDependencies": {
+    "ts-morph": "^28.0.0"
+  }
+}

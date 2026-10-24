@@ -29,7 +29,7 @@ interface StoredLine {
 }
 interface StoredRecipe {
   id: string;
-  restaurantId: string;
+  businessId: string;
   ownerType: string;
   inventoryItemId: string | null;
   menuItemId: string | null;
@@ -57,7 +57,7 @@ function setup(
   const items: FakeInventoryItem[] = opts.items ?? [
     {
       id: 'gravy',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       kind: 'prep',
       baseUnit: 'ml',
       displayUnit: 'l',
@@ -66,13 +66,13 @@ function setup(
     },
     {
       id: 'tomato',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       stockBase: '10000',
       avgCostBase: '0.10',
     },
     {
       id: 'cream',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       baseUnit: 'ml',
       displayUnit: 'l',
       stockBase: '3000',
@@ -121,7 +121,7 @@ function setup(
     ]
   ).map((r) => ({
     id: `rec-${++seq}`,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     ownerType: 'prep_item',
     menuItemId: null,
     optionId: null,
@@ -138,7 +138,7 @@ function setup(
       r.lines.map(async (l, i) => ({
         id: `${r.id}-l${i}`,
         recipeId: r.id,
-        restaurantId: r.restaurantId,
+        businessId: r.businessId,
         inventoryItemId: l.inventoryItemId,
         qty: D(l.qty),
         unit: l.unit,
@@ -146,7 +146,7 @@ function setup(
         yieldPctOverride: l.yieldPctOverride ? D(l.yieldPctOverride) : null,
         sortOrder: l.sortOrder,
         inventoryItem: await origFindFirst({
-          where: { id: l.inventoryItemId, restaurantId: r.restaurantId },
+          where: { id: l.inventoryItemId, businessId: r.businessId },
         }),
       })),
     );
@@ -199,7 +199,7 @@ function setup(
       return recipes
         .filter(
           (r) =>
-            r.restaurantId === where.restaurantId &&
+            r.businessId === where.businessId &&
             r.ownerType === 'prep_item' &&
             r.inventoryItemId &&
             owners.includes(r.inventoryItemId),
@@ -241,7 +241,7 @@ function setup(
     unitCostBase: D(b.unitCostBase),
     producedAt: new Date('2026-10-16T10:00:00Z'),
     prepItem: await origFindFirst({
-      where: { id: b.prepItemId, restaurantId: b.restaurantId },
+      where: { id: b.prepItemId, businessId: b.businessId },
     }),
   });
   c.productionBatch = {
@@ -250,7 +250,7 @@ function setup(
         data.idempotencyKey &&
         batches.some(
           (b) =>
-            b.restaurantId === data.restaurantId &&
+            b.businessId === data.businessId &&
             b.idempotencyKey === data.idempotencyKey,
         )
       ) {
@@ -381,7 +381,7 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
       items: [
         {
           id: 'gravy',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'prep',
           baseUnit: 'ml',
           displayUnit: 'l',
@@ -390,13 +390,13 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
         },
         {
           id: 'tomato',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           stockBase: '10000',
           avgCostBase: '0.10',
         },
         {
           id: 'cream',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           baseUnit: 'ml',
           displayUnit: 'l',
           stockBase: '3000',
@@ -461,14 +461,14 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
       items: [
         {
           id: 'paste',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'prep',
           stockBase: '0',
           avgCostBase: '0',
         },
         {
           id: 'onion',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           stockBase: '10000',
           avgCostBase: '0.04',
           yieldPct: '90',
@@ -505,7 +505,7 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
       items: [
         {
           id: 'stock',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'prep',
           baseUnit: 'ml',
           displayUnit: 'l',
@@ -514,7 +514,7 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
         },
         {
           id: 'water',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           baseUnit: 'ml',
           displayUnit: 'l',
           stockBase: '0',
@@ -523,7 +523,7 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
         },
         {
           id: 'bones',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           stockBase: '5000',
           avgCostBase: '0.05',
         },
@@ -599,7 +599,7 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
       items: [
         {
           id: 'gravy',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'prep',
           baseUnit: 'ml',
           displayUnit: 'l',
@@ -608,11 +608,11 @@ describe('ProductionService.produce (§5.8, §9.3 E)', () => {
         },
         {
           id: 'tomato',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           stockBase: '10000',
           avgCostBase: '0.10',
         },
-        { id: 'cream', restaurantId: 'r-1', baseUnit: 'ml', stockBase: '3000' },
+        { id: 'cream', businessId: 'r-1', baseUnit: 'ml', stockBase: '3000' },
       ],
     });
     await expect(
@@ -771,8 +771,8 @@ describe('ProductionService prep recipes (D18)', () => {
   it('A uses B, B can’t use A → 422 RECIPE_CYCLE', async () => {
     const t = setup({
       items: [
-        { id: 'a', restaurantId: 'r-1', kind: 'prep', stockBase: '0' },
-        { id: 'b', restaurantId: 'r-1', kind: 'prep', stockBase: '0' },
+        { id: 'a', businessId: 'r-1', kind: 'prep', stockBase: '0' },
+        { id: 'b', businessId: 'r-1', kind: 'prep', stockBase: '0' },
       ],
       recipes: [
         {
@@ -828,14 +828,14 @@ describe('ProductionService prep recipes (D18)', () => {
       items: [
         {
           id: 'gravy',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'prep',
           baseUnit: 'ml',
           displayUnit: 'l',
           stockBase: '0',
         },
-        { id: 'foreign', restaurantId: 'r-2', stockBase: '1000' },
-        { id: 'old', restaurantId: 'r-1', stockBase: '1000', isActive: false },
+        { id: 'foreign', businessId: 'r-2', stockBase: '1000' },
+        { id: 'old', businessId: 'r-1', stockBase: '1000', isActive: false },
       ],
       recipes: [],
     });

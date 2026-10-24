@@ -33,7 +33,7 @@ function world(table: Row | null, settings: Row = {}) {
     table: {
       findFirst: jest.fn(async ({ where }: any) => {
         const t = rows.find(
-          (r) => r.id === where.id && r.restaurantId === where.restaurantId,
+          (r) => r.id === where.id && r.businessId === where.businessId,
         );
         return t ? structuredClone(t) : null;
       }),
@@ -41,7 +41,7 @@ function world(table: Row | null, settings: Row = {}) {
         const hit = rows.filter(
           (r) =>
             r.id === where.id &&
-            r.restaurantId === where.restaurantId &&
+            r.businessId === where.businessId &&
             (where.status === undefined || r.status === where.status) &&
             (where.updatedAt === undefined ||
               +r.updatedAt === +where.updatedAt),
@@ -52,7 +52,7 @@ function world(table: Row | null, settings: Row = {}) {
         return { count: hit.length };
       }),
     },
-    restaurant: { findUnique: jest.fn(async () => ({ settings })) },
+    business: { findUnique: jest.fn(async () => ({ settings })) },
   };
   const audit = { create: jest.fn() };
   const events = { emit: jest.fn() };
@@ -66,7 +66,7 @@ function world(table: Row | null, settings: Row = {}) {
 
 const seated = (session: Row | null = { startedAt: 'x', qrPin: '4821' }) => ({
   id: 't-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'occupied',
   currentSession: session,
   qrPausedAt: null,
@@ -111,7 +111,7 @@ describe('BE-OO-26: staff read the table PIN', () => {
         first = false;
         // Another request stored its PIN between our read and write.
         await realUpdate({
-          where: { id: 't-1', restaurantId: 'r-1' },
+          where: { id: 't-1', businessId: 'r-1' },
           data: { currentSession: { startedAt: 'x', qrPin: '1234' } },
         });
       }
@@ -141,7 +141,7 @@ describe('BE-OO-29: staff resume QR ordering on a paused table', () => {
     expect(rows[0].qrPausedAt).toBeNull();
     expect(table.qrPausedAt).toBeNull();
     expect(prisma.table.updateMany).toHaveBeenCalledWith({
-      where: { id: 't-1', restaurantId: 'r-1' },
+      where: { id: 't-1', businessId: 'r-1' },
       data: { qrPausedAt: null },
     });
     expect(audit.create).toHaveBeenCalledWith(

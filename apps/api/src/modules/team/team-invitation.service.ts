@@ -102,9 +102,9 @@ export class TeamInvitationService {
     };
   }
 
-  private async assertSeatFree(restaurantId: string): Promise<void> {
+  private async assertSeatFree(businessId: string): Promise<void> {
     const limit =
-      await this.usageTrackingService.checkTeamMemberLimit(restaurantId);
+      await this.usageTrackingService.checkTeamMemberLimit(businessId);
     if (!limit.allowed) {
       throw new ForbiddenException({
         code: 'PLAN_LIMIT_REACHED',
@@ -114,7 +114,7 @@ export class TeamInvitationService {
           current: limit.current,
           used: limit.current,
           limit: limit.limit,
-          businessId: restaurantId,
+          businessId,
         },
       });
     }
@@ -135,14 +135,14 @@ export class TeamInvitationService {
   }
 
   private async sendEmail(
-    restaurantId: string,
+    businessId: string,
     row: Pick<TeamInvitation, 'email' | 'role' | 'message' | 'expiresAt'>,
     token: string,
     inviterId: string,
   ): Promise<void> {
     const [business, inviter, invitee] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      this.prisma.business.findUnique({
+        where: { id: businessId },
         select: { name: true, settings: true },
       }),
       this.prisma.user.findUnique({
@@ -189,7 +189,7 @@ export class TeamInvitationService {
   // ── Business side ────────────────────────────────────────────────────
 
   async create(
-    restaurantId: string,
+    businessId: string,
     dto: InviteTeamMemberDto,
     actor: TeamActor,
     context?: AuditContext,
@@ -208,7 +208,7 @@ export class TeamInvitationService {
       custom.every((p) => defaults.includes(p));
     const permissions = custom && !sameAsDefaults ? custom : [];
 
-    await this.assertSeatFree(restaurantId);
+    await this.assertSeatFree(businessId);
 
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
@@ -217,7 +217,7 @@ export class TeamInvitationService {
     if (existingUser) {
       const member = await this.prisma.businessUser.findFirst({
         where: {
-          restaurantId,
+          businessId,
           userId: existingUser.id,
           status: { not: TEAM_MEMBER_REMOVED },
         },
@@ -230,19 +230,19 @@ export class TeamInvitationService {
         });
       }
       await this.team.assertFranchiseDoesNotOutrank(
-        restaurantId,
+        businessId,
         existingUser.id,
         dto.role,
       );
     }
 
     const pending = await this.prisma.teamInvitation.findFirst({
-      where: { restaurantId, email, status: 'pending' },
+      where: { businessId, email, status: 'pending' },
     });
     if (pending) {
       if (TeamInvitationService.statusOf(pending) === 'expired') {
         await this.prisma.teamInvitation.updateMany({
-          where: { id: pending.id, restaurantId, status: 'pending' },
+          where: { id: pending.id, businessId, status: 'pending' },
           data: { status: 'expired' },
         });
       } else {
@@ -255,7 +255,7 @@ export class TeamInvitationService {
     try {
       row = await this.prisma.teamInvitation.create({
         data: {
-          restaurantId,
+          businessId,
           email,
           role: dto.role,
           permissions,
@@ -273,7 +273,7 @@ export class TeamInvitationService {
         error.code === 'P2002'
       ) {
         const other = await this.prisma.teamInvitation.findFirst({
-          where: { restaurantId, email, status: 'pending' },
+          where: { businessId, email, status: 'pending' },
           select: { id: true },
         });
         throw this.alreadyInvited(other?.id ?? null);
@@ -281,9 +281,9 @@ export class TeamInvitationService {
       throw error;
     }
 
-    await this.sendEmail(restaurantId, row, token, actor.userId);
+    await this.sendEmail(businessId, row, token, actor.userId);
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'INVITE_MEMBER',
       'team_invitation',
@@ -303,7 +303,7 @@ export class TeamInvitationService {
   }
 
   async list(
-    restaurantId: string,
+    businessId: string,
     actor: TeamActor,
     status: TeamInvitationStatus | 'all' = 'pending',
   ): Promise<{ invitations: TeamInvitationDto[]; total: number }> {
@@ -324,7 +324,7 @@ export class TeamInvitationService {
               }
             : { status };
     const where: Prisma.TeamInvitationWhereInput = {
-      restaurantId,
+      businessId,
       ...this.scopeFor(actor),
       ...byStatus,
     };
@@ -341,12 +341,12 @@ export class TeamInvitationService {
   }
 
   private async findForActor(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
   ): Promise<InvitationRow> {
     const row = await this.prisma.teamInvitation.findFirst({
-      where: { id, restaurantId, ...this.scopeFor(actor) },
+      where: { id, businessId, ...this.scopeFor(actor) },
     });
     if (!row) {
       throw new NotFoundException({
@@ -359,12 +359,12 @@ export class TeamInvitationService {
 
   /** New link, new 7 days; the old link stops working (D4). */
   async resend(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamInvitationDto> {
-    const row = await this.findForActor(restaurantId, id, actor);
+    const row = await this.findForActor(businessId, id, actor);
     const status = TeamInvitationService.statusOf(row);
     if (status !== 'pending' && status !== 'expired') {
       throw new ConflictException({
@@ -377,7 +377,7 @@ export class TeamInvitationService {
     if (row.status === 'expired') {
       const other = await this.prisma.teamInvitation.findFirst({
         where: {
-          restaurantId,
+          businessId,
           email: row.email,
           status: 'pending',
           NOT: { id },
@@ -386,7 +386,7 @@ export class TeamInvitationService {
       });
       if (other) throw this.alreadyInvited(other.id);
     }
-    await this.assertSeatFree(restaurantId);
+    await this.assertSeatFree(businessId);
 
     const { token, tokenHash, expiresAt } = this.newToken();
     const updated = await this.prisma.teamInvitation.update({
@@ -394,9 +394,9 @@ export class TeamInvitationService {
       data: { tokenHash, expiresAt, sentAt: new Date(), status: 'pending' },
       include: { invitedBy: { select: { id: true, name: true } } },
     });
-    await this.sendEmail(restaurantId, updated, token, actor.userId);
+    await this.sendEmail(businessId, updated, token, actor.userId);
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'RESEND_INVITATION',
       'team_invitation',
@@ -408,16 +408,16 @@ export class TeamInvitationService {
   }
 
   async cancel(
-    restaurantId: string,
+    businessId: string,
     id: string,
     actor: TeamActor,
     context?: AuditContext,
   ): Promise<TeamInvitationDto> {
-    const row = await this.findForActor(restaurantId, id, actor);
+    const row = await this.findForActor(businessId, id, actor);
     const result = await this.prisma.teamInvitation.updateMany({
       where: {
         id: row.id,
-        restaurantId,
+        businessId,
         status: { in: ['pending', 'expired'] },
       },
       data: { status: 'cancelled', cancelledAt: new Date() },
@@ -429,7 +429,7 @@ export class TeamInvitationService {
       });
     }
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       actor.userId,
       'CANCEL_INVITATION',
       'team_invitation',
@@ -438,7 +438,7 @@ export class TeamInvitationService {
       context,
     );
     const updated = await this.prisma.teamInvitation.findFirstOrThrow({
-      where: { id: row.id, restaurantId },
+      where: { id: row.id, businessId },
       include: { invitedBy: { select: { id: true, name: true } } },
     });
     return this.present(updated);
@@ -450,7 +450,7 @@ export class TeamInvitationService {
     const row = await this.prisma.teamInvitation.findUnique({
       where: { tokenHash: hashToken(token) },
       include: {
-        restaurant: {
+        business: {
           select: {
             id: true,
             name: true,
@@ -463,7 +463,7 @@ export class TeamInvitationService {
         invitedBy: { select: { id: true, name: true } },
       },
     });
-    if (!row || row.restaurant.status === 'deleted') {
+    if (!row || row.business.status === 'deleted') {
       throw new NotFoundException({
         code: 'INVITATION_NOT_FOUND',
         message:
@@ -485,9 +485,9 @@ export class TeamInvitationService {
       role: row.role,
       roleLabel: getRoleDisplayName(row.role as UserRole) || row.role,
       business: {
-        name: row.restaurant.name,
-        type: row.restaurant.type,
-        logo: row.restaurant.logo ?? null,
+        name: row.business.name,
+        type: row.business.type,
+        logo: row.business.logo ?? null,
       },
       inviterName: status === 'pending' ? (row.invitedBy?.name ?? null) : null,
       expiresAt: row.expiresAt,
@@ -502,17 +502,17 @@ export class TeamInvitationService {
   ): Promise<InvitationAcceptResponseDto> {
     const row = await this.findByToken(token);
     const business = {
-      id: row.restaurant.id,
-      name: row.restaurant.name,
-      slug: row.restaurant.slug,
-      type: row.restaurant.type,
+      id: row.business.id,
+      name: row.business.name,
+      slug: row.business.slug,
+      type: row.business.type,
     };
 
     const status = TeamInvitationService.statusOf(row);
     if (status === 'accepted') {
       // The same person opening the link again lands in the business.
       if (row.acceptedByUserId === userId) {
-        const member = await this.team.findByUserId(row.restaurantId, userId);
+        const member = await this.team.findByUserId(row.businessId, userId);
         if (member && member.status !== TEAM_MEMBER_REMOVED) {
           return {
             business,
@@ -538,10 +538,10 @@ export class TeamInvitationService {
       });
     }
 
-    if (row.restaurant.status !== 'active') {
+    if (row.business.status !== 'active') {
       throw new ForbiddenException({
         code: 'BUSINESS_SUSPENDED',
-        message: `${row.restaurant.name} isn't taking new team members right now.`,
+        message: `${row.business.name} isn't taking new team members right now.`,
       });
     }
 
@@ -563,22 +563,22 @@ export class TeamInvitationService {
     }
 
     const existing = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: row.restaurantId, userId },
+      where: { businessId: row.businessId, userId },
       select: { id: true, status: true },
     });
     if (existing && existing.status !== TEAM_MEMBER_REMOVED) {
       throw new ConflictException({
         code: 'TEAM_ALREADY_MEMBER',
-        message: `You're already on the team at ${row.restaurant.name}.`,
+        message: `You're already on the team at ${row.business.name}.`,
       });
     }
     await this.team.assertFranchiseDoesNotOutrank(
-      row.restaurantId,
+      row.businessId,
       userId,
       row.role,
     );
     const seat = await this.usageTrackingService.checkTeamMemberLimit(
-      row.restaurantId,
+      row.businessId,
     );
 
     const permissions = row.permissions.length
@@ -589,11 +589,11 @@ export class TeamInvitationService {
       // Seats are counted at accept (BE-TEAM-01), under a per-business lock so
       // two invitees accepting at once can't both take the last seat.
       if (seat.limit !== -1) {
-        const lockKey = `team-seats:${row.restaurantId}`;
+        const lockKey = `team-seats:${row.businessId}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
         const used = await tx.businessUser.count({
           where: {
-            restaurantId: row.restaurantId,
+            businessId: row.businessId,
             status: { not: TEAM_MEMBER_REMOVED },
           },
         });
@@ -606,7 +606,7 @@ export class TeamInvitationService {
               current: used,
               used,
               limit: seat.limit,
-              businessId: row.restaurantId,
+              businessId: row.businessId,
             },
           });
         }
@@ -615,7 +615,7 @@ export class TeamInvitationService {
       const claimed = await tx.teamInvitation.updateMany({
         where: {
           id: row.id,
-          restaurantId: row.restaurantId,
+          businessId: row.businessId,
           status: 'pending',
         },
         data: {
@@ -647,7 +647,7 @@ export class TeamInvitationService {
       }
       const created = await tx.businessUser.create({
         data: {
-          restaurantId: row.restaurantId,
+          businessId: row.businessId,
           userId,
           role: row.role,
           status: 'active',
@@ -659,7 +659,7 @@ export class TeamInvitationService {
     });
 
     await this.auditLogService.create(
-      row.restaurantId,
+      row.businessId,
       userId,
       'ACCEPT_INVITATION',
       'team_invitation',
@@ -671,10 +671,10 @@ export class TeamInvitationService {
       this.cacheManager,
       this.prisma,
       userId,
-      row.restaurantId,
+      row.businessId,
     );
 
-    const member = await this.team.findByIdOrFail(row.restaurantId, memberId);
+    const member = await this.team.findByIdOrFail(row.businessId, memberId);
     return {
       business,
       member: this.team.present(member, { userId, role: member.role }),

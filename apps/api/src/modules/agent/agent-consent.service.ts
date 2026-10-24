@@ -47,16 +47,16 @@ export class AgentConsentService {
 
   /** Where this user stands with the current disclosure. */
   async state(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     providerSlugs: readonly string[],
   ): Promise<AgentConsentState> {
     const providers = normalizeProviders(providerSlugs);
     const row = await this.prisma.agentConsent.findUnique({
       where: {
-        userId_restaurantId_version: {
+        userId_businessId_version: {
           userId,
-          restaurantId,
+          businessId,
           version: ASSISTANT_DISCLOSURE_VERSION,
         },
       },
@@ -80,7 +80,7 @@ export class AgentConsentService {
    * the client re-reads.
    */
   async acknowledge(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     input: { version: string; providers: readonly string[] },
     currentProviderSlugs: readonly string[],
@@ -102,15 +102,15 @@ export class AgentConsentService {
     const providers = current as unknown as Prisma.InputJsonValue;
     const row = await this.prisma.agentConsent.upsert({
       where: {
-        userId_restaurantId_version: {
+        userId_businessId_version: {
           userId,
-          restaurantId,
+          businessId,
           version: ASSISTANT_DISCLOSURE_VERSION,
         },
       },
       create: {
         userId,
-        restaurantId,
+        businessId,
         version: ASSISTANT_DISCLOSURE_VERSION,
         providers,
       },
@@ -132,7 +132,7 @@ export class AgentConsentService {
    * §5.11). Counts only, never who.
    */
   async acknowledgedCount(
-    restaurantId: string,
+    businessId: string,
     providerSlugs: readonly string[],
     userIds: readonly string[],
   ): Promise<number> {
@@ -140,7 +140,7 @@ export class AgentConsentService {
     const providers = normalizeProviders(providerSlugs);
     const rows = await this.prisma.agentConsent.findMany({
       where: {
-        restaurantId,
+        businessId,
         version: ASSISTANT_DISCLOSURE_VERSION,
         userId: { in: [...userIds] },
       },
@@ -151,11 +151,11 @@ export class AgentConsentService {
 
   /** Refuse a chat turn until the current disclosure is acknowledged. */
   async assertConsented(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     providerSlugs: readonly string[],
   ): Promise<void> {
-    const state = await this.state(restaurantId, userId, providerSlugs);
+    const state = await this.state(businessId, userId, providerSlugs);
     if (state.required) {
       throw new ForbiddenException({
         code: 'CONSENT_REQUIRED',

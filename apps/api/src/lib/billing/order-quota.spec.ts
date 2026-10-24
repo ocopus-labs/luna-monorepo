@@ -24,12 +24,12 @@ const NOW = new Date('2026-10-20T10:00:00Z');
 function setup(plan: 'free' | 'pro' | null, used = 0) {
   const db = createFakeBillingDb({
     subscriptionPlan: [PLANS.free, PLANS.pro],
-    restaurant: [seedBusiness('biz-1')],
+    business: [seedBusiness('biz-1')],
     subscription: plan
       ? [
           {
             id: 's1',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             billingUserId: 'u',
             planId: `plan-${plan}`,
             status: 'active',
@@ -45,7 +45,7 @@ function setup(plan: 'free' | 'pro' | null, used = 0) {
     const { start, end } = platformMonthRange(NOW);
     db.tables.usageRecord.push({
       id: 'u1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       periodStart: start,
       periodEnd: end,
       ordersCount: used,
@@ -160,11 +160,11 @@ describe('consumeOrderQuota: plans v2 Free (300 a month, business timezone)', ()
   function setupV2(timezone: string, used = 0, usedAt = NOW) {
     const db = createFakeBillingDb({
       subscriptionPlan: [FREE_V2, PLANS.pro],
-      restaurant: [seedBusiness('biz-1', 'u-owner', { timezone })],
+      business: [seedBusiness('biz-1', 'u-owner', { timezone })],
       subscription: [
         {
           id: 's1',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           billingUserId: 'u',
           planId: 'plan-free',
           status: 'active',
@@ -178,7 +178,7 @@ describe('consumeOrderQuota: plans v2 Free (300 a month, business timezone)', ()
       const { start, end } = businessMonthRange(usedAt, timezone);
       db.tables.usageRecord.push({
         id: 'u1',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         periodStart: start,
         periodEnd: end,
         ordersCount: used,
@@ -240,11 +240,11 @@ describe('consumeOrderQuota: the count survives a key change (plans v2)', () => 
   ) {
     const db = createFakeBillingDb({
       subscriptionPlan: [FREE_V2],
-      restaurant: [seedBusiness('biz-1', 'u-owner', { timezone })],
+      business: [seedBusiness('biz-1', 'u-owner', { timezone })],
       subscription: [
         {
           id: 's1',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           billingUserId: 'u',
           planId: 'plan-free',
           status: 'active',
@@ -258,7 +258,7 @@ describe('consumeOrderQuota: the count survives a key change (plans v2)', () => 
       const { start, end } = businessMonthRange(MID_OCT, r.zone);
       db.tables.usageRecord.push({
         id: `u${i}`,
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         periodStart: start,
         periodEnd: end,
         ordersCount: r.count,
@@ -310,7 +310,7 @@ describe('consumeOrderQuota: one-statement fast path (perf PR 2)', () => {
     db.subscription.findMany.mock.calls.length +
     db.subscriptionPlan.findFirst.mock.calls.length +
     db.subscriptionPlan.findUnique.mock.calls.length +
-    db.restaurant.findUnique.mock.calls.length;
+    db.business.findUnique.mock.calls.length;
 
   it('counts with one UPDATE … RETURNING and no plan, subscription or restaurant read', async () => {
     const db: any = setup('free', 5);

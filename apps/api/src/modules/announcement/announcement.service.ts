@@ -193,19 +193,19 @@ export class AnnouncementService {
   ): Promise<AnnouncementAudience> {
     const memberships = await this.prisma.businessUser.findMany({
       where: { userId, status: 'active' },
-      select: { role: true, restaurantId: true },
+      select: { role: true, businessId: true },
     });
-    const ids = [...new Set(memberships.map((m) => m.restaurantId))];
+    const ids = [...new Set(memberships.map((m) => m.businessId))];
     const live = ids.length
       ? await this.prisma.subscription.findMany({
           where: {
-            restaurantId: { in: ids },
+            businessId: { in: ids },
             status: { in: [...LIVE_STATUSES] },
           },
-          select: { restaurantId: true, plan: { select: { slug: true } } },
+          select: { businessId: true, plan: { select: { slug: true } } },
         })
       : [];
-    const planOf = new Map(live.map((s) => [s.restaurantId, s.plan.slug]));
+    const planOf = new Map(live.map((s) => [s.businessId, s.plan.slug]));
     return {
       platformRole: platformRole ?? null,
       roles: new Set(memberships.map((m) => m.role)),

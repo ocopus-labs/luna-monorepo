@@ -223,7 +223,7 @@ export class PrivacyIntakeService {
           receivedAt: now,
           dueAt,
           ...(restaurant
-            ? { restaurantId: restaurant.id, subjectKind: 'guest' }
+            ? { businessId: restaurant.id, subjectKind: 'guest' }
             : {}),
         },
       });
@@ -264,12 +264,12 @@ export class PrivacyIntakeService {
     if (!value) return null;
     return TenantContext.runCrossTenant(async () => {
       const slug = value.toLowerCase().replace(/^.*\/(order|t|privacy)\//, '');
-      const bySlug = await this.prisma.restaurant.findFirst({
+      const bySlug = await this.prisma.business.findFirst({
         where: { slug, status: { not: 'deleted' } },
         select: { id: true, name: true },
       });
       if (bySlug) return bySlug;
-      const byName = await this.prisma.restaurant.findMany({
+      const byName = await this.prisma.business.findMany({
         where: {
           name: { equals: value, mode: 'insensitive' },
           status: { not: 'deleted' },

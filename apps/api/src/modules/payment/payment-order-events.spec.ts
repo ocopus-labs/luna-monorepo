@@ -40,7 +40,7 @@ import {
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'pending',
   status: 'active',
@@ -115,7 +115,7 @@ describe('BE-ORD-03 payment writes emit order.money_changed after commit', () =>
       payments: [
         {
           id: 'p-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           orderNumber: 'ORD-1',
           paymentNumber: 'PAY-1',
@@ -175,7 +175,7 @@ describe('OrderEventListener.handleOrderMoneyChanged', () => {
   };
 
   it('re-reads the order tenant-scoped and emits order:updated', async () => {
-    const order = { id: 'o-1', restaurantId: 'r-1', status: 'active' };
+    const order = { id: 'o-1', businessId: 'r-1', status: 'active' };
     const findFirst = jest.fn().mockResolvedValue(order);
     const { listener, gateway } = make({ order: { findFirst } });
     await listener.handleOrderMoneyChanged(
@@ -183,7 +183,7 @@ describe('OrderEventListener.handleOrderMoneyChanged', () => {
     );
     expect(findFirst.mock.calls[0][0].where).toEqual({
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(gateway.emitOrderUpdated).toHaveBeenCalledWith('r-1', order);
   });
@@ -200,7 +200,7 @@ describe('OrderEventListener.handleOrderMoneyChanged', () => {
     );
     expect(payFind.mock.calls[0][0].where).toEqual({
       id: 'p-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(gateway.emitOrderUpdated).toHaveBeenCalledWith('r-1', {
       id: 'o-9',

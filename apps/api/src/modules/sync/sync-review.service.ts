@@ -16,7 +16,7 @@ import type {
  * device couldn't get through (stuck). A manager acknowledges the flags; a
  * flag a later command adds re-opens the order.
  *
- * Every query is scoped by `restaurantId`. Names come from this business's
+ * Every query is scoped by `businessId`. Names come from this business's
  * members and devices only, so an id from another tenant resolves to nothing.
  * Customer data is never read: the queue is about the sale, not the guest.
  */
@@ -73,7 +73,7 @@ export class SyncReviewService {
 
     const rows = await this.prisma.order.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         deletedAt: null,
         createdAt: { gte: since },
         NOT: { offlineFlags: { isEmpty: true } },
@@ -111,7 +111,7 @@ export class SyncReviewService {
     const later = since2
       ? await this.prisma.auditLog.findMany({
           where: {
-            restaurantId: businessId,
+            businessId,
             action: 'sync.command_applied',
             resource: 'order',
             resourceId: { in: reviewedRows.map((r) => r.id) },
@@ -153,7 +153,7 @@ export class SyncReviewService {
     const [commands, audits, devices, syncStates, failures] = await Promise.all([
       orderIds.length
         ? this.prisma.syncCommand.findMany({
-            where: { restaurantId: businessId, orderId: { in: orderIds } },
+            where: { businessId, orderId: { in: orderIds } },
             select: {
               orderId: true,
               kind: true,
@@ -167,7 +167,7 @@ export class SyncReviewService {
       orderIds.length
         ? this.prisma.auditLog.findMany({
             where: {
-              restaurantId: businessId,
+              businessId,
               action: 'sync.command_applied',
               resource: 'order',
               resourceId: { in: orderIds },
@@ -180,12 +180,12 @@ export class SyncReviewService {
       this.prisma.device.findMany({
         where: {
           OR: [
-            { restaurantId: businessId, kind: 'shared' },
+            { businessId, kind: 'shared' },
             // OFF-04b: an owner's or manager's own device that was granted
             // offline selling here (its grants are scoped to this business).
             {
               kind: 'personal',
-              offlineGrants: { some: { restaurantId: businessId } },
+              offlineGrants: { some: { businessId } },
             },
           ],
         },
@@ -198,11 +198,11 @@ export class SyncReviewService {
         },
       }),
       this.prisma.deviceSyncState.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { deviceId: true, lastSeq: true, chainBrokenAt: true, updatedAt: true },
       }),
       this.prisma.syncCommandFailure.findMany({
-        where: { restaurantId: businessId, attempts: { gte: STUCK_ATTEMPTS } },
+        where: { businessId, attempts: { gte: STUCK_ATTEMPTS } },
         select: {
           commandId: true,
           deviceId: true,
@@ -237,7 +237,7 @@ export class SyncReviewService {
     }
     const members = userIds.size
       ? await this.prisma.businessUser.findMany({
-          where: { restaurantId: businessId, userId: { in: [...userIds] } },
+          where: { businessId, userId: { in: [...userIds] } },
           select: { userId: true, user: { select: { name: true } } },
         })
       : [];
@@ -340,7 +340,7 @@ export class SyncReviewService {
   ): Promise<ResolveSyncReviewResponseDto> {
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findFirst({
-        where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
         select: { id: true, offlineFlags: true, offlineReviewedFlags: true },
       });
       const carried = flagsOf(order?.offlineFlags);
@@ -382,7 +382,7 @@ export class SyncReviewService {
       const added = acknowledged.filter((f) => !(order.offlineReviewedFlags ?? []).includes(f));
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'sync.review_resolved',
           resource: 'order',

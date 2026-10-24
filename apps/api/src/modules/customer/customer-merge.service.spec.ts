@@ -31,7 +31,7 @@ const d = (iso: string) => new Date(iso);
 function customerRow(id: string, over: Record<string, unknown> = {}) {
   return {
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     name: id === S ? 'Asha Rao' : 'asha rao',
     phone: encryptField(id === S ? '+919876543210' : '+919812345678'),
     email: id === S ? null : encryptField('asha@x.in'),
@@ -190,8 +190,8 @@ describe('CustomerMergeService.merge', () => {
       });
       expect(prisma.customerMerge.findUnique).toHaveBeenCalledWith({
         where: {
-          restaurantId_idempotencyKey: {
-            restaurantId: 'r-1',
+          businessId_idempotencyKey: {
+            businessId: 'r-1',
             idempotencyKey: 'merge-key-1',
           },
         },
@@ -265,7 +265,7 @@ describe('CustomerMergeService.merge', () => {
       const err = await rejectionOf(service.merge('r-1', dto(), MANAGER));
       expect(err.getStatus()).toBe(404);
       expect(tx.customer.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         id: { in: [S, D] },
       });
     });
@@ -277,7 +277,7 @@ describe('CustomerMergeService.merge', () => {
         code: 'CUSTOMER_MERGE_REFERRAL_CONFLICT',
       });
       expect(tx.loyaltyReferral.findFirst.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         OR: [
           { referrerId: S, referredCustomerId: D },
           { referrerId: D, referredCustomerId: S },
@@ -294,7 +294,7 @@ describe('CustomerMergeService.merge', () => {
         details: { openOrders: 1 },
       });
       expect(tx.order.count.mock.calls[0][0].where).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: D,
       });
       expect(tx.customer.update).not.toHaveBeenCalled();
@@ -331,7 +331,7 @@ describe('CustomerMergeService.merge', () => {
         (c) => c[0],
       );
       expect(dupUpdate).toEqual({
-        where: { id: D, restaurantId: 'r-1' },
+        where: { id: D, businessId: 'r-1' },
         data: { status: 'merged', mergedIntoId: S, endCustomerId: null },
       });
       const order = (fn: jest.Mock, i = 0) => fn.mock.invocationCallOrder[i];
@@ -348,7 +348,7 @@ describe('CustomerMergeService.merge', () => {
       expect(q.values).not.toContain(S);
 
       // Survivor: the duplicate's phone, re-encrypted and re-indexed.
-      expect(survivorUpdate.where).toEqual({ id: S, restaurantId: 'r-1' });
+      expect(survivorUpdate.where).toEqual({ id: S, businessId: 'r-1' });
       expect(decryptField(survivorUpdate.data.phone)).toBe('+919812345678');
       expect(survivorUpdate.data.phoneIndex).toBe(blindIndex('+919812345678'));
       expect(survivorUpdate.data.phoneLast4).toBe('5678');
@@ -366,19 +366,19 @@ describe('CustomerMergeService.merge', () => {
       const res = await service.merge('r-1', dto(), MANAGER);
 
       expect(tx.order.updateMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', customerId: D },
+        where: { businessId: 'r-1', customerId: D },
         data: { customerId: S },
       });
       expect(tx.appointment.updateMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', customerId: D },
+        where: { businessId: 'r-1', customerId: D },
         data: { customerId: S },
       });
       expect(tx.campaignRecipient.updateMany).toHaveBeenCalledWith({
-        where: { customerId: D, campaign: { restaurantId: 'r-1' } },
+        where: { customerId: D, campaign: { businessId: 'r-1' } },
         data: { customerId: S },
       });
       for (const [arg] of tx.loyaltyReferral.updateMany.mock.calls) {
-        expect(arg.where.restaurantId).toBe('r-1');
+        expect(arg.where.businessId).toBe('r-1');
       }
       expect(res.moved).toMatchObject({
         orders: 4,
@@ -431,7 +431,7 @@ describe('CustomerMergeService.merge', () => {
         data: { points: 0, lifetimePoints: 0 },
       });
       expect(tx.loyaltyAccount.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: { in: [S, D] },
       });
       expect(res.moved).toMatchObject({ loyaltyPoints: 300 });
@@ -494,7 +494,7 @@ describe('CustomerMergeService.merge', () => {
 
       const merge = tx.customerMerge.create.mock.calls[0][0].data;
       expect(merge).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         survivorId: S,
         mergedId: D,
         performedBy: 'u-m',
@@ -512,7 +512,7 @@ describe('CustomerMergeService.merge', () => {
 
       const audit = tx.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'customer.merge',
         resourceId: S,
       });

@@ -132,7 +132,7 @@ export class SalesRollupService {
   @Cron('0 5 * * * *')
   @CronLock('analytics:sales-rollup-repair', { ttlMs: 50 * 60_000 })
   async nightlyRepair(now: Date = new Date()): Promise<number> {
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { status: { not: 'deleted' } },
       select: { id: true, timezone: true },
     });
@@ -154,7 +154,7 @@ export class SalesRollupService {
    * Returns false (and leaves the events for the next tick) on failure.
    */
   async recompute(
-    restaurantId: string,
+    businessId: string,
     day: string,
     timeZone: string | null,
     eventIds: readonly string[],
@@ -163,11 +163,11 @@ export class SalesRollupService {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          const result = await recomputeSalesDay(tx, restaurantId, day, tz);
+          const result = await recomputeSalesDay(tx, businessId, day, tz);
           if (eventIds.length) {
             await tx.$executeRaw(Prisma.sql`
               DELETE FROM sales_daily_events
-              WHERE restaurant_id = ${restaurantId}
+              WHERE restaurant_id = ${businessId}
                 AND id IN (${Prisma.join(eventIds.map((id) => Prisma.sql`${id}::bigint`))})`);
           }
           return result;
@@ -176,7 +176,7 @@ export class SalesRollupService {
       );
     } catch (err) {
       this.logger.warn(
-        `rollup recompute failed for ${restaurantId} ${day}: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}`,
+        `rollup recompute failed for ${businessId} ${day}: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}`,
       );
       return null;
     }

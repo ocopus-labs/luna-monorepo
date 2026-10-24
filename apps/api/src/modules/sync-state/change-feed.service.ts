@@ -37,7 +37,7 @@ const ORDER_STAFF_SELECT = { id: true, name: true } as const;
  *
  * Every read is scoped by the business id `BusinessAccessGuard` authorised:
  * the change rows by `restaurant_id`, and the inlined rows (orders, tables,
- * stock states) by `restaurantId` again, so an id in another business's log
+ * stock states) by `businessId` again, so an id in another business's log
  * can never pull that business's row. Inlined rows go through the same
  * projections a device store uses (`toPersistedOrder`, the staff table
  * allow-list then `toPersistedTable`): no customer contact data, tracking
@@ -113,7 +113,7 @@ export class ChangeFeedService {
     const [orders, tables, stock] = await Promise.all([
       when(orderIds.length > 0, () =>
         this.prisma.order.findMany({
-          where: { restaurantId: businessId, id: { in: orderIds } },
+          where: { businessId, id: { in: orderIds } },
           include: {
             table: { select: ORDER_TABLE_SELECT },
             staff: { select: ORDER_STAFF_SELECT },
@@ -122,12 +122,12 @@ export class ChangeFeedService {
       ),
       when(tableIds.length > 0, () =>
         this.prisma.table.findMany({
-          where: { restaurantId: businessId, id: { in: tableIds } },
+          where: { businessId, id: { in: tableIds } },
         }),
       ),
       when(stockKeys.length > 0, () =>
         this.prisma.catalogStockState.findMany({
-          where: { restaurantId: businessId, OR: stockKeys },
+          where: { businessId, OR: stockKeys },
           select: {
             menuItemId: true,
             optionId: true,

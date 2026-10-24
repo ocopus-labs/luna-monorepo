@@ -87,13 +87,13 @@ async function main() {
           { ...settings, ordering: withoutLegacyOrderingKeys(ordering) },
           ['qrOrdering'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: row.id },
           data: { settings: next },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId: row.id,
+            businessId: row.id,
             userId: null,
             action: 'ordering.settings_migrated',
             resource: 'ordering',

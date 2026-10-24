@@ -60,8 +60,8 @@ export class EndCustomerDataExportService {
         where: { endCustomerId },
         select: {
           id: true,
-          restaurantId: true,
-          restaurant: { select: { name: true, slug: true } },
+          businessId: true,
+          business: { select: { name: true, slug: true } },
           // The profile's own contact details, decrypted below (BE-CUS-30).
           name: true,
           phone: true,
@@ -109,7 +109,7 @@ export class EndCustomerDataExportService {
           orderChannel: true,
           items: true,
           pricing: true,
-          restaurantId: true,
+          businessId: true,
           createdAt: true,
         },
         take: 10000,
@@ -120,7 +120,7 @@ export class EndCustomerDataExportService {
       const couponUses = await this.prisma.couponRedemption.findMany({
         where: { endCustomerId },
         select: {
-          restaurantId: true,
+          businessId: true,
           orderId: true,
           discountAmount: true,
           releasedAt: true,
@@ -136,7 +136,7 @@ export class EndCustomerDataExportService {
       const reviews = await this.prisma.menuItemReview.findMany({
         where: { endCustomerId },
         select: {
-          restaurantId: true,
+          businessId: true,
           menuItemId: true,
           orderId: true,
           rating: true,
@@ -157,7 +157,7 @@ export class EndCustomerDataExportService {
           ? { OR: [{ endCustomerId }, { orderId: { in: orderIds } }] }
           : { endCustomerId },
         select: {
-          restaurantId: true,
+          businessId: true,
           orderId: true,
           reservationId: true,
           rating: true,
@@ -178,7 +178,7 @@ export class EndCustomerDataExportService {
         ? await this.prisma.deliveryFeedback.findMany({
             where: { orderId: { in: orderIds } },
             select: {
-              restaurantId: true,
+              businessId: true,
               orderId: true,
               thumbs: true,
               reasons: true,
@@ -199,7 +199,7 @@ export class EndCustomerDataExportService {
         select: {
           id: true,
           orderId: true,
-          restaurantId: true,
+          businessId: true,
           deviceLabel: true,
           locale: true,
           createdAt: true,
@@ -216,7 +216,7 @@ export class EndCustomerDataExportService {
         where: { endCustomerId, source: 'online' },
         select: {
           id: true,
-          restaurantId: true,
+          businessId: true,
           customerName: true,
           customerPhone: true,
           partySize: true,
@@ -277,7 +277,7 @@ export class EndCustomerDataExportService {
         couponRedemptions: {
           count: couponUses.length,
           records: couponUses.map((r) => ({
-            restaurantId: r.restaurantId,
+            businessId: r.businessId,
             code: r.coupon.code,
             orderId: r.orderId,
             discountAmount: Number(r.discountAmount),

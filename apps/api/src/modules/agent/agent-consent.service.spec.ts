@@ -42,9 +42,9 @@ describe('AgentConsentService', () => {
     expect(prisma.agentConsent.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          userId_restaurantId_version: {
+          userId_businessId_version: {
             userId: 'u-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             version: ASSISTANT_DISCLOSURE_VERSION,
           },
         },
@@ -94,7 +94,7 @@ describe('AgentConsentService', () => {
     ];
     expect(upsert.create).toMatchObject({
       userId: 'u-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       providers: ['cerebras', 'groq'],
     });
   });

@@ -51,8 +51,8 @@ import type { InventoryItemDto } from './dto';
 
 type Db = Prisma.TransactionClient;
 
-const PREP_RECIPE = (restaurantId: string, inventoryItemId: string) => ({
-  restaurantId,
+const PREP_RECIPE = (businessId: string, inventoryItemId: string) => ({
+  businessId,
   ownerType: 'prep_item',
   inventoryItemId,
 });
@@ -79,11 +79,11 @@ export class ProductionService {
 
   private async prepItemOrFail(
     db: Pick<Db, 'inventoryItem'>,
-    restaurantId: string,
+    businessId: string,
     id: string,
   ) {
     const item = await db.inventoryItem.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       select: {
         id: true,
         name: true,
@@ -110,13 +110,13 @@ export class ProductionService {
   // ── Recipe ───────────────────────────────────────────────────────────
 
   async getRecipe(
-    restaurantId: string,
+    businessId: string,
     prepItemId: string,
     canSeeCost: boolean,
   ): Promise<PrepRecipeDto | null> {
-    await this.prepItemOrFail(this.prisma, restaurantId, prepItemId);
+    await this.prepItemOrFail(this.prisma, businessId, prepItemId);
     const r = await this.prisma.recipe.findFirst({
-      where: PREP_RECIPE(restaurantId, prepItemId),
+      where: PREP_RECIPE(businessId, prepItemId),
       include: RECIPE_LINE_INCLUDE,
     });
     if (!r || !r.yieldBase) return null;
@@ -171,7 +171,7 @@ export class ProductionService {
    */
   private async assertNoCycle(
     tx: Db,
-    restaurantId: string,
+    businessId: string,
     prepItemId: string,
     ingredientIds: readonly string[],
   ) {
@@ -192,9 +192,9 @@ export class ProductionService {
       }
       const lines = await tx.recipeLine.findMany({
         where: {
-          restaurantId,
+          businessId,
           recipe: {
-            restaurantId,
+            businessId,
             ownerType: 'prep_item',
             inventoryItemId: { in: frontier },
           },
@@ -206,7 +206,7 @@ export class ProductionService {
   }
 
   async saveRecipe(
-    restaurantId: string,
+    businessId: string,
     prepItemId: string,
     dto: SavePrepRecipeDto,
     actor: InventoryActor,
@@ -217,17 +217,17 @@ export class ProductionService {
         message: `A recipe can have at most ${MAX_RECIPE_LINES} ingredients.`,
       });
     }
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const changes = await this.prisma.$transaction(async (tx) => {
-      const item = await this.prepItemOrFail(tx, restaurantId, prepItemId);
+      const item = await this.prepItemOrFail(tx, businessId, prepItemId);
       const existing = await tx.recipe.findFirst({
-        where: PREP_RECIPE(restaurantId, prepItemId),
+        where: PREP_RECIPE(businessId, prepItemId),
         include: { lines: true },
       });
       if (!dto.lines.length) {
         if (existing) {
           await tx.recipe.deleteMany({
-            where: { id: existing.id, restaurantId },
+            where: { id: existing.id, businessId },
           });
         }
       } else {
@@ -241,9 +241,9 @@ export class ProductionService {
             details: { lineIndex: dup, reason: 'duplicate' },
           });
         }
-        await this.assertNoCycle(tx, restaurantId, prepItemId, ids);
+        await this.assertNoCycle(tx, businessId, prepItemId, ids);
         const found = await tx.inventoryItem.findMany({
-          where: { id: { in: ids }, restaurantId, isActive: true },
+          where: { id: { in: ids }, businessId, isActive: true },
           select: {
             id: true,
             baseUnit: true,
@@ -278,7 +278,7 @@ export class ProductionService {
             });
           }
           return {
-            restaurantId,
+            businessId,
             inventoryItemId: ing.id,
             qty: roundQty(l.qty).toFixed(3),
             unit: l.unit.trim(),
@@ -326,7 +326,7 @@ export class ProductionService {
         if (!same) {
           const recipe = existing
             ? await tx.recipe.update({
-                where: { id: existing.id, restaurantId },
+                where: { id: existing.id, businessId },
                 data: {
                   yieldBase: yieldBase.toFixed(3),
                   version: { increment: 1 },
@@ -336,7 +336,7 @@ export class ProductionService {
               })
             : await tx.recipe.create({
                 data: {
-                  ...PREP_RECIPE(restaurantId, prepItemId),
+                  ...PREP_RECIPE(businessId, prepItemId),
                   menuItemId: null,
                   optionId: null,
                   mode: 'base',
@@ -345,7 +345,7 @@ export class ProductionService {
                 },
               });
           await tx.recipeLine.deleteMany({
-            where: { recipeId: recipe.id, restaurantId },
+            where: { recipeId: recipe.id, businessId },
           });
           await tx.recipeLine.createMany({
             data: lines.map((l) => ({ ...l, recipeId: recipe.id })),
@@ -354,7 +354,7 @@ export class ProductionService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'inventory.prep_recipe_saved',
           resource: 'recipe',
@@ -374,9 +374,9 @@ export class ProductionService {
       return [];
     });
     if (flags.enabled)
-      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+      emitCatalogStockState(this.eventEmitter, businessId, changes);
     return this.getRecipe(
-      restaurantId,
+      businessId,
       prepItemId,
       canSeeStockCost(actor.role),
     );
@@ -420,15 +420,15 @@ export class ProductionService {
   }
 
   async listBatches(
-    restaurantId: string,
+    businessId: string,
     opts: { prepItemId?: string; limit: number; offset: number },
     canSeeCost: boolean,
   ) {
     const where: Prisma.ProductionBatchWhereInput = {
-      restaurantId,
+      businessId,
       ...(opts.prepItemId && { prepItemId: opts.prepItemId }),
     };
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.productionBatch.findMany({
         where,
@@ -457,11 +457,11 @@ export class ProductionService {
 
   /** Prep items with their recipe summary and when they were last made. */
   async listPrepItems(
-    restaurantId: string,
+    businessId: string,
     canSeeCost: boolean,
   ): Promise<PrepItemSummaryDto[]> {
     const { items } = await this.inventory.findAll(
-      restaurantId,
+      businessId,
       { kind: 'prep', isActive: true, limit: 500, offset: 0 },
       canSeeCost,
     );
@@ -470,7 +470,7 @@ export class ProductionService {
     const [recipes, last] = await Promise.all([
       this.prisma.recipe.findMany({
         where: {
-          restaurantId,
+          businessId,
           ownerType: 'prep_item',
           inventoryItemId: { in: ids },
         },
@@ -482,7 +482,7 @@ export class ProductionService {
       }),
       this.prisma.productionBatch.groupBy({
         by: ['prepItemId'],
-        where: { restaurantId, prepItemId: { in: ids } },
+        where: { businessId, prepItemId: { in: ids } },
         _max: { producedAt: true },
       }),
     ]);
@@ -500,7 +500,7 @@ export class ProductionService {
   }
 
   async produce(
-    restaurantId: string,
+    businessId: string,
     prepItemId: string,
     dto: ProduceBatchDto,
     actor: InventoryActor,
@@ -513,21 +513,21 @@ export class ProductionService {
     const requestHash = requestFingerprint({ prepItemId, ...dto });
     if (dto.idempotencyKey) {
       const prior = await this.replay(
-        restaurantId,
+        businessId,
         dto.idempotencyKey,
         requestHash,
         canSeeCost,
       );
       if (prior) return prior;
     }
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     let outcome: {
       batchId: string;
       changes: Awaited<ReturnType<StockAvailabilityService['recompute']>>;
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
-        const item = await this.prepItemOrFail(tx, restaurantId, prepItemId);
+        const item = await this.prepItemOrFail(tx, businessId, prepItemId);
         if (!item.trackStock) {
           throw new UnprocessableEntityException({
             code: 'STOCK_UNTRACKED',
@@ -536,7 +536,7 @@ export class ProductionService {
           });
         }
         const recipe = await tx.recipe.findFirst({
-          where: PREP_RECIPE(restaurantId, prepItemId),
+          where: PREP_RECIPE(businessId, prepItemId),
           include: RECIPE_LINE_INCLUDE,
         });
         if (!recipe || !recipe.yieldBase || !recipe.lines.length) {
@@ -554,9 +554,9 @@ export class ProductionService {
             ...recipe.lines.map((l) => l.inventoryItemId),
           ]),
         ].sort();
-        await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "restaurant_id" = ${restaurantId} AND "id" IN (${Prisma.join(lockIds)}) ORDER BY "id" FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "restaurant_id" = ${businessId} AND "id" IN (${Prisma.join(lockIds)}) ORDER BY "id" FOR UPDATE`;
         const fresh = await tx.inventoryItem.findMany({
-          where: { restaurantId, id: { in: lockIds } },
+          where: { businessId, id: { in: lockIds } },
           select: { id: true, avgCostBase: true, trackStock: true },
         });
         const now = new Map(fresh.map((f) => [f.id, f]));
@@ -642,11 +642,11 @@ export class ProductionService {
           performedById: actor.userId,
           performedBy: actor.name,
         });
-        await postMovements(tx, restaurantId, movements);
+        await postMovements(tx, businessId, movements);
         await tx.productionBatch.create({
           data: {
             id: batchId,
-            restaurantId,
+            businessId,
             prepItemId,
             recipeId: recipe.id,
             recipeVersion: recipe.version,
@@ -665,7 +665,7 @@ export class ProductionService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId: actor.userId,
             action: 'inventory.prep_produced',
             resource: 'production_batch',
@@ -684,7 +684,7 @@ export class ProductionService {
         });
         const changes = await this.availability.recompute(
           tx,
-          restaurantId,
+          businessId,
           { inventoryItemIds: lockIds },
           flags.settings.lowPortionThreshold,
         );
@@ -693,7 +693,7 @@ export class ProductionService {
     } catch (err) {
       if (dto.idempotencyKey && isUniqueViolation(err)) {
         const prior = await this.replay(
-          restaurantId,
+          businessId,
           dto.idempotencyKey,
           requestHash,
           canSeeCost,
@@ -703,26 +703,26 @@ export class ProductionService {
       throw err;
     }
     if (flags.enabled)
-      emitCatalogStockState(this.eventEmitter, restaurantId, outcome.changes);
+      emitCatalogStockState(this.eventEmitter, businessId, outcome.changes);
     return {
-      batch: await this.batchById(restaurantId, outcome.batchId, canSeeCost),
-      item: await this.inventory.getItem(restaurantId, prepItemId, canSeeCost),
+      batch: await this.batchById(businessId, outcome.batchId, canSeeCost),
+      item: await this.inventory.getItem(businessId, prepItemId, canSeeCost),
     };
   }
 
   private async batchById(
-    restaurantId: string,
+    businessId: string,
     id: string,
     canSeeCost: boolean,
   ) {
     const b = await this.prisma.productionBatch.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: {
         prepItem: { select: { name: true, baseUnit: true, displayUnit: true } },
       },
     });
     if (!b) throw new NotFoundException('Batch not found');
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     return ProductionService.batchView(
       b,
       canSeeCost,
@@ -731,13 +731,13 @@ export class ProductionService {
   }
 
   private async replay(
-    restaurantId: string,
+    businessId: string,
     key: string,
     requestHash: string,
     canSeeCost: boolean,
   ) {
     const prior = await this.prisma.productionBatch.findFirst({
-      where: { restaurantId, idempotencyKey: key },
+      where: { businessId, idempotencyKey: key },
       select: { id: true, prepItemId: true, requestHash: true },
     });
     if (!prior) return null;
@@ -749,9 +749,9 @@ export class ProductionService {
       });
     }
     return {
-      batch: await this.batchById(restaurantId, prior.id, canSeeCost),
+      batch: await this.batchById(businessId, prior.id, canSeeCost),
       item: await this.inventory.getItem(
-        restaurantId,
+        businessId,
         prior.prepItemId,
         canSeeCost,
       ),

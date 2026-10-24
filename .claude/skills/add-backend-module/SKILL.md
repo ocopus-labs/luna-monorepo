@@ -47,10 +47,10 @@ opt into them, you do not register them:
   `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF` (ACCOUNTANT sits beside STAFF; there is no VIEWER, removed 2026-10-07).
   Reads → `STAFF` (plus `ACCOUNTANT` for finance); writes → `MANAGER`+; destructive or config → `BUSINESS_OWNER`+.
 - `BusinessAccessGuard` sets `req.businessUser` after verifying membership via the
-  `BusinessUser` table. **Take `restaurantId` from there** — never from the body,
+  `BusinessUser` table. **Take `businessId` from there** — never from the body,
   query, or route params, which the client controls.
 
-**Tenant scoping.** Every Prisma query against business data includes `restaurantId`.
+**Tenant scoping.** Every Prisma query against business data includes `businessId`.
 This is a security requirement, not a convention. Run the `tenant-isolation-auditor`
 agent on the diff to catch queries that miss it.
 

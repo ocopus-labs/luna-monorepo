@@ -8,7 +8,7 @@ export interface StaffLocaleReader {
       select: { id: true; preferences: true };
     }): Promise<{ id: string; preferences: unknown }[]>;
   };
-  restaurant: {
+  business: {
     findUnique(args: {
       where: { id: string };
       select: { settings: true };
@@ -24,14 +24,14 @@ export interface StaffLocaleReader {
 export async function loadStaffLocales(
   prisma: StaffLocaleReader,
   userIds: readonly string[],
-  restaurantId: string | null,
+  businessId: string | null,
 ): Promise<Map<string, ServerLocale>> {
   const ids = [...new Set(userIds)];
   const out = new Map<string, ServerLocale>();
   if (ids.length === 0) return out;
-  const businessRead: Promise<{ settings: unknown } | null> = restaurantId
-    ? prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+  const businessRead: Promise<{ settings: unknown } | null> = businessId
+    ? prisma.business.findUnique({
+        where: { id: businessId },
         select: { settings: true },
       })
     : Promise.resolve<{ settings: unknown } | null>(null);
@@ -52,10 +52,10 @@ export async function loadStaffLocales(
 export async function loadStaffLocale(
   prisma: StaffLocaleReader,
   userId: string,
-  restaurantId: string | null,
+  businessId: string | null,
 ): Promise<ServerLocale> {
   return (
-    (await loadStaffLocales(prisma, [userId], restaurantId)).get(userId) ?? 'en'
+    (await loadStaffLocales(prisma, [userId], businessId)).get(userId) ?? 'en'
   );
 }
 
@@ -69,10 +69,10 @@ export interface AccountLocaleReader {
   };
   businessUser: {
     findFirst(args: {
-      where: { userId: string; status: string; restaurantId?: string };
+      where: { userId: string; status: string; businessId?: string };
       orderBy: { joinedAt: 'desc' };
-      select: { restaurant: { select: { settings: true } } };
-    }): Promise<{ restaurant: { settings: unknown } | null } | null>;
+      select: { business: { select: { settings: true } } };
+    }): Promise<{ business: { settings: unknown } | null } | null>;
   };
 }
 
@@ -101,13 +101,13 @@ export async function loadAccountLocale(
       userId: user?.id ?? '',
       status: 'active',
       ...(typeof defaultBusinessId === 'string'
-        ? { restaurantId: defaultBusinessId }
+        ? { businessId: defaultBusinessId }
         : {}),
     },
     orderBy: { joinedAt: 'desc' },
-    select: { restaurant: { select: { settings: true } } },
+    select: { business: { select: { settings: true } } },
   });
   if (!user) return 'en';
   if (chosen) return chosen;
-  return staffLocale(user.preferences, member?.restaurant?.settings ?? null);
+  return staffLocale(user.preferences, member?.business?.settings ?? null);
 }

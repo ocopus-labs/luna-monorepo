@@ -156,7 +156,7 @@ export class AccountingService {
 
     const exportRecord = await this.prisma.accountingExport.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         provider: providerName,
         format: provider.format,
         startDate: dateOfKey(range.from),
@@ -185,7 +185,7 @@ export class AccountingService {
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       await this.prisma.accountingExport.updateMany({
-        where: { id: exportRecord.id, restaurantId: businessId },
+        where: { id: exportRecord.id, businessId },
         data: { status: 'failed', error: reason.slice(0, 500) },
       });
       this.logger.error(
@@ -201,11 +201,11 @@ export class AccountingService {
     }
 
     await this.prisma.accountingExport.updateMany({
-      where: { id: exportRecord.id, restaurantId: businessId },
+      where: { id: exportRecord.id, businessId },
       data: { status: 'ready', fileUrl, recordCount },
     });
     await recordExportAudit(this.prisma, {
-      restaurantId: businessId,
+      businessId,
       userId: actor.userId,
       kind: 'accounting',
       from: range.from,
@@ -233,7 +233,7 @@ export class AccountingService {
     const [exports, total] = await Promise.all([
       this.listRows(businessId, {}, limit, offset),
       this.prisma.accountingExport.count({
-        where: { restaurantId: businessId },
+        where: { businessId },
       }),
     ]);
     return { exports, total };
@@ -246,7 +246,7 @@ export class AccountingService {
     offset = 0,
   ): Promise<AccountingExportRow[]> {
     const rows = await this.prisma.accountingExport.findMany({
-      where: { restaurantId: businessId, ...where },
+      where: { businessId, ...where },
       orderBy: { createdAt: 'desc' },
       take: limit,
       skip: offset,
@@ -272,7 +272,7 @@ export class AccountingService {
             where: {
               id: { in: userIds },
               // Only names of people in this business.
-              businessUsers: { some: { restaurantId: businessId } },
+              businessUsers: { some: { businessId } },
             },
             select: { id: true, name: true },
           })
@@ -293,7 +293,7 @@ export class AccountingService {
     actor?: AccountingActor,
   ) {
     const exportRecord = await this.prisma.accountingExport.findFirst({
-      where: { id: exportId, restaurantId: businessId },
+      where: { id: exportId, businessId },
     });
 
     if (!exportRecord) {
@@ -325,12 +325,12 @@ export class AccountingService {
     }
 
     await this.prisma.accountingExport.updateMany({
-      where: { id: exportId, restaurantId: businessId },
+      where: { id: exportId, businessId },
       data: { downloadedAt: new Date(), downloadCount: { increment: 1 } },
     });
     if (actor) {
       await recordExportAudit(this.prisma, {
-        restaurantId: businessId,
+        businessId,
         userId: actor.userId,
         kind: 'accounting',
         action: 'download',
@@ -364,7 +364,7 @@ export class AccountingService {
     // One past the export row limit per table, to detect "over it".
     const CAP = FINANCE_EXPORT_MAX_ROWS + 1;
 
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { name: true },
     });
@@ -391,7 +391,7 @@ export class AccountingService {
     // Payments that took money, taken in the range.
     const payments = await this.prisma.payment.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         deletedAt: null,
         currency,
         status: { in: [...RECEIVED_PAYMENT_STATUSES] },
@@ -415,7 +415,7 @@ export class AccountingService {
     // Spend in the books: approved and paid, on the receipt's calendar date.
     const expenses = await this.prisma.expense.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         currency,
         status: { in: [EXPENSE_STATUSES.APPROVED, EXPENSE_STATUSES.PAID] },
         expenseDate: { gte: dateOfKey(range.from), lte: dateOfKey(range.to) },
@@ -437,10 +437,10 @@ export class AccountingService {
     // Money actually returned, on the day it was returned (D2).
     const refunds = await this.prisma.refund.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'completed',
         refundedAt: window,
-        payment: { restaurantId: businessId, currency },
+        payment: { businessId, currency },
       },
       select: {
         refundedAt: true,

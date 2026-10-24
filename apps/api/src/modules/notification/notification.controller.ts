@@ -8,16 +8,20 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { NotificationService } from './notification.service';
 import { RegisterDeviceTokenDto, RemoveDeviceTokenDto } from './dto';
 import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/notifications')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class NotificationController {
   constructor(private readonly notificationService: NotificationService) {}
 

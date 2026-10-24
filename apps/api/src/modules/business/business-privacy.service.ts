@@ -29,7 +29,7 @@ export class BusinessPrivacyService {
   ) {}
 
   async guestNotice(slug: string): Promise<GuestPrivacyResponseDto> {
-    const r = await this.prisma.restaurant.findUnique({
+    const r = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         id: true,

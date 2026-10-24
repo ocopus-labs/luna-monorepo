@@ -51,7 +51,7 @@ export const EMPTY_AGGREGATE: CustomerAggregate = {
  * Columns: customer_id, visits, spend_net, last_visit_at, first_visit_at.
  */
 export function customerNetSpendSql(
-  restaurantId: string,
+  businessId: string,
   customerIds: string[] | null,
 ): Prisma.Sql {
   const narrow =
@@ -70,7 +70,7 @@ export function customerNetSpendSql(
            MIN(o.created_at) AS first_visit_at
     FROM orders o
     ${ORDER_CREDITED_LATERAL_SQL}
-    WHERE o.restaurant_id = ${restaurantId}
+    WHERE o.restaurant_id = ${businessId}
       AND o.customer_id IS NOT NULL
       ${narrow}
       AND o.deleted_at IS NULL
@@ -81,7 +81,7 @@ export function customerNetSpendSql(
 /** One SQL over the page's customers, through {@link customerNetSpendSql}. */
 export async function loadCustomerAggregates(
   prisma: { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
-  restaurantId: string,
+  businessId: string,
   customerIds: string[],
 ): Promise<Map<string, CustomerAggregate>> {
   const out = new Map<string, CustomerAggregate>();
@@ -94,7 +94,7 @@ export async function loadCustomerAggregates(
       last_visit_at: Date | null;
       first_visit_at: Date | null;
     }>
-  >(customerNetSpendSql(restaurantId, customerIds));
+  >(customerNetSpendSql(businessId, customerIds));
   for (const r of rows) {
     out.set(r.customer_id, {
       visits: Number(r.visits),

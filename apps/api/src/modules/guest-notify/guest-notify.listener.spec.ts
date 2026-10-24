@@ -164,9 +164,9 @@ describe('GuestNotifyListener', () => {
     } as any);
     const where = prisma.refund.findFirst.mock.calls[0][0].where;
     expect(where).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
       status: { in: ['pending', 'completed'] },
-      payment: { restaurantId: BIZ, deletedAt: null, orderId: 'o-1' },
+      payment: { businessId: BIZ, deletedAt: null, orderId: 'o-1' },
     });
     expect(queue.add).toHaveBeenCalledWith(
       'event',
@@ -189,7 +189,7 @@ describe('GuestNotifyListener', () => {
       cause: 'refund',
     } as any);
     expect(prisma.refund.findFirst.mock.calls[0][0].where.payment).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
       deletedAt: null,
       id: 'p-1',
     });

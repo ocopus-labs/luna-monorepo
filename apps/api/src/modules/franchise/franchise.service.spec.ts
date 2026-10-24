@@ -59,7 +59,7 @@ const makeService = (membership: { role: Role } | null) => {
         menuTemplate: { categories: ['mains'] },
       }),
     },
-    restaurant: {
+    business: {
       findMany: jest
         .fn()
         .mockResolvedValue([{ id: 'b-1', name: 'Location 1' }]),
@@ -290,7 +290,7 @@ describe('FranchiseService.createBusiness', () => {
 
     // The single create path is BusinessService's -- a second one here is how
     // the two diverged in the first place.
-    expect(prisma.restaurant.create).not.toHaveBeenCalled();
+    expect(prisma.business.create).not.toHaveBeenCalled();
   });
 });
 

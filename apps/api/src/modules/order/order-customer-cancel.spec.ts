@@ -47,7 +47,7 @@ const MANAGER = { role: 'manager' };
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'pending_approval',
   paymentStatus: 'pending',
@@ -157,7 +157,7 @@ afterEach(() => jest.restoreAllMocks());
 
 const SELF_REPORT = {
   id: 'p-self',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   amount: 100,
   method: 'upi',
@@ -278,7 +278,7 @@ describe('Q3 / CUS-13c: the customer cancels an unpaid order', () => {
       });
       harness.db.gatewayAttempts.push({
         id: 'ga-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         gateway: 'razorpay',
         reference: 'order_rzp',
@@ -356,7 +356,7 @@ describe('Q3 / CUS-13c: the customer cancels an unpaid order', () => {
       tables: [
         {
           id: 't-4',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           status: 'occupied',
           currentSession: session,
         },
@@ -376,7 +376,7 @@ describe('Q3 / CUS-13c: the customer cancels an unpaid order', () => {
       tables: [
         {
           id: 't-4',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           status: 'occupied',
           currentSession: { orderId: 'o-1' },
         },

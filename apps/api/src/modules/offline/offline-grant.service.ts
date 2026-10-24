@@ -104,7 +104,7 @@ const NAME_MAX = 60;
  * revoked devices, suspended or deleted businesses, a business that turned
  * offline off, and callers without an offline role.
  *
- * Every query is scoped to the device's own business (`device.restaurantId`,
+ * Every query is scoped to the device's own business (`device.businessId`,
  * never a client-supplied id).
  */
 @Injectable()
@@ -136,7 +136,7 @@ export class OfflineGrantService {
     if (device?.kind === 'personal') {
       return this.issuePersonal(deviceId, device, session, now, request);
     }
-    const { restaurantId } = this.assertSharedDevice(deviceId, device, session);
+    const { businessId } = this.assertSharedDevice(deviceId, device, session);
     const signing = this.keyring.signing;
     if (!signing) {
       throw new HttpException(
@@ -151,7 +151,7 @@ export class OfflineGrantService {
 
     const [row, business] = await Promise.all([
       this.prisma.device.findFirst({
-        where: { id: deviceId, restaurantId, kind: 'shared' },
+        where: { id: deviceId, businessId, kind: 'shared' },
         select: {
           id: true,
           mode: true,
@@ -160,8 +160,8 @@ export class OfflineGrantService {
           wipeRequestedAt: true,
         },
       }),
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      this.prisma.business.findUnique({
+        where: { id: businessId },
         select: {
           status: true,
           timezone: true,
@@ -174,7 +174,7 @@ export class OfflineGrantService {
     if (!row) throw DEVICE_NOT_FOUND();
     if (row.revokedAt) throw DEVICE_REVOKED(!!row.wipeRequestedAt);
     assertBusinessUsable(business?.status);
-    await this.assertCallerMayWorkOffline(session.user.id, restaurantId);
+    await this.assertCallerMayWorkOffline(session.user.id, businessId);
 
     const settings = offlineSettingsOf(business.settings, business.currency);
     if (!settings.enabled) {
@@ -185,17 +185,17 @@ export class OfflineGrantService {
     }
 
     const [staff, menu, deviceCode] = await Promise.all([
-      this.grantStaff(restaurantId, deviceId, settings),
+      this.grantStaff(businessId, deviceId, settings),
       this.prisma.menuItem.findFirst({
-        where: { restaurantId },
+        where: { businessId },
         orderBy: { createdAt: 'asc' },
         select: { revision: true },
       }),
-      this.ensureDeviceCode(restaurantId, deviceId, row.seriesCode),
+      this.ensureDeviceCode(businessId, deviceId, row.seriesCode),
     ]);
     return this.sign(now, signing, session.user.id, {
       deviceId,
-      restaurantId,
+      businessId,
       business,
       settings,
       staff,
@@ -253,9 +253,9 @@ export class OfflineGrantService {
     if (!isNativeClient(request.client)) {
       throw ineligible('Offline selling works only in the app.');
     }
-    const restaurantId =
+    const businessId =
       typeof request.businessId === 'string' ? request.businessId.trim() : '';
-    if (!restaurantId) {
+    if (!businessId) {
       throw ineligible('Say which business this device sells offline for.');
     }
     const signing = this.keyring.signing;
@@ -281,7 +281,7 @@ export class OfflineGrantService {
     const membership = await resolveBusinessMembership(
       this.prisma,
       userId,
-      restaurantId,
+      businessId,
     );
     if (!membership) {
       throw new ForbiddenException({
@@ -289,8 +289,8 @@ export class OfflineGrantService {
         message: 'You do not have access to this business',
       });
     }
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: {
         status: true,
         timezone: true,
@@ -337,7 +337,7 @@ export class OfflineGrantService {
         select: { name: true },
       }),
       this.prisma.menuItem.findFirst({
-        where: { restaurantId },
+        where: { businessId },
         orderBy: { createdAt: 'asc' },
         select: { revision: true },
       }),
@@ -352,7 +352,7 @@ export class OfflineGrantService {
     ];
     return this.sign(now, signing, userId, {
       deviceId,
-      restaurantId,
+      businessId,
       business,
       settings,
       staff,
@@ -369,7 +369,7 @@ export class OfflineGrantService {
     issuedTo: string,
     g: {
       deviceId: string;
-      restaurantId: string;
+      businessId: string;
       business: {
         timezone: string | null;
         currency: string | null;
@@ -383,7 +383,7 @@ export class OfflineGrantService {
       mode: OfflineGrantClaims['device']['mode'];
     },
   ): Promise<OfflineGrantResponseDto> {
-    const { deviceId, restaurantId, business, settings, staff } = g;
+    const { deviceId, businessId, business, settings, staff } = g;
     const currency = business.currency || 'INR';
     const iat = Math.floor(now.getTime() / 1000);
     const exp = iat + settings.windowHours * 3600;
@@ -392,7 +392,7 @@ export class OfflineGrantService {
       typ: OFFLINE_GRANT_TYPE,
       jti: randomUUID(),
       sub: deviceId,
-      bid: restaurantId,
+      bid: businessId,
       iat,
       nbf: iat,
       exp,
@@ -412,7 +412,7 @@ export class OfflineGrantService {
     await this.prisma.offlineGrant.create({
       data: {
         id: claims.jti,
-        restaurantId,
+        businessId,
         deviceId,
         issuedTo,
         kid: signing.kid,
@@ -443,19 +443,19 @@ export class OfflineGrantService {
     ctx: OfflineAuditContext = {},
     now: Date = new Date(),
   ): Promise<DevicePinUserResponseDto> {
-    const { restaurantId } = this.assertSharedDevice(deviceId, device, session);
+    const { businessId } = this.assertSharedDevice(deviceId, device, session);
     const userId = session.user.id;
-    await this.assertLiveDevice(deviceId, restaurantId);
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    await this.assertLiveDevice(deviceId, businessId);
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { status: true },
     });
     assertBusinessUsable(business?.status);
-    await this.assertCallerMayWorkOffline(userId, restaurantId);
+    await this.assertCallerMayWorkOffline(userId, businessId);
 
     const row = await this.prisma.$transaction(async (tx) => {
       const others = await tx.devicePinUser.count({
-        where: { deviceId, restaurantId, userId: { not: userId } },
+        where: { deviceId, businessId, userId: { not: userId } },
       });
       if (others >= OFFLINE_MAX_PIN_USERS_PER_DEVICE) {
         throw new ConflictException({
@@ -465,12 +465,12 @@ export class OfflineGrantService {
       }
       const saved = await tx.devicePinUser.upsert({
         where: { deviceId_userId: { deviceId, userId } },
-        create: { deviceId, userId, restaurantId, setAt: now },
-        update: { restaurantId, setAt: now },
+        create: { deviceId, userId, businessId, setAt: now },
+        update: { businessId, setAt: now },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId,
           action: 'device.pin_registered',
           resource: 'device',
@@ -497,16 +497,16 @@ export class OfflineGrantService {
     session: UserSession,
     ctx: OfflineAuditContext = {},
   ): Promise<DevicePinUserRemovedResponseDto> {
-    const { restaurantId } = this.assertSharedDevice(deviceId, device, session);
+    const { businessId } = this.assertSharedDevice(deviceId, device, session);
     const userId = session.user.id;
     const removed = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.devicePinUser.deleteMany({
-        where: { deviceId, userId, restaurantId },
+        where: { deviceId, userId, businessId },
       });
       if (count > 0) {
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'device.pin_removed',
             resource: 'device',
@@ -532,7 +532,7 @@ export class OfflineGrantService {
     deviceId: string,
     device: RequestDevice | null,
     session: UserSession,
-  ): { restaurantId: string } {
+  ): { businessId: string } {
     if (!device) {
       throw new UnauthorizedException({
         code: 'DEVICE_SIGNATURE_INVALID',
@@ -545,7 +545,7 @@ export class OfflineGrantService {
         message: 'A device can only ask for itself.',
       });
     }
-    if (device.kind !== 'shared' || !device.restaurantId) {
+    if (device.kind !== 'shared' || !device.businessId) {
       throw new ForbiddenException({
         code: 'OFFLINE_GRANT_DEVICE_INELIGIBLE',
         message: 'Only a shared device paired to a business can work offline.',
@@ -563,15 +563,15 @@ export class OfflineGrantService {
         message: 'Sign in on this device first.',
       });
     }
-    return { restaurantId: device.restaurantId };
+    return { businessId: device.businessId };
   }
 
   private async assertLiveDevice(
     deviceId: string,
-    restaurantId: string,
+    businessId: string,
   ): Promise<void> {
     const row = await this.prisma.device.findFirst({
-      where: { id: deviceId, restaurantId, kind: 'shared' },
+      where: { id: deviceId, businessId, kind: 'shared' },
       select: { revokedAt: true, wipeRequestedAt: true },
     });
     if (!row) throw DEVICE_NOT_FOUND();
@@ -581,12 +581,12 @@ export class OfflineGrantService {
   /** Fresh (uncached) membership: a demotion takes effect on the next grant. */
   private async assertCallerMayWorkOffline(
     userId: string,
-    restaurantId: string,
+    businessId: string,
   ): Promise<void> {
     const membership = await resolveBusinessMembership(
       this.prisma,
       userId,
-      restaurantId,
+      businessId,
     );
     if (!membership) {
       throw new ForbiddenException({
@@ -617,7 +617,7 @@ export class OfflineGrantService {
    * three tries (or with every code taken) the grant goes out without one.
    */
   private async ensureDeviceCode(
-    restaurantId: string,
+    businessId: string,
     deviceId: string,
     current: string | null,
   ): Promise<string | null> {
@@ -625,20 +625,20 @@ export class OfflineGrantService {
     if (have) return have;
     for (let attempt = 0; attempt < 3; attempt++) {
       const rows = await this.prisma.device.findMany({
-        where: { restaurantId, seriesCode: { not: null } },
+        where: { businessId, seriesCode: { not: null } },
         select: { seriesCode: true },
       });
       const code = nextDeviceCode(rows.map((r) => r.seriesCode ?? ''));
       if (!code) return null;
       try {
         const res = await this.prisma.device.updateMany({
-          where: { id: deviceId, restaurantId, seriesCode: null },
+          where: { id: deviceId, businessId, seriesCode: null },
           data: { seriesCode: code },
         });
         if (res.count === 1) return code;
         // Another request gave this device its code first.
         const again = await this.prisma.device.findFirst({
-          where: { id: deviceId, restaurantId },
+          where: { id: deviceId, businessId },
           select: { seriesCode: true },
         });
         return again?.seriesCode?.trim() || null;
@@ -650,12 +650,12 @@ export class OfflineGrantService {
   }
 
   private async grantStaff(
-    restaurantId: string,
+    businessId: string,
     deviceId: string,
     settings: OfflineSettings,
   ): Promise<OfflineGrantStaff[]> {
     const pins = await this.prisma.devicePinUser.findMany({
-      where: { deviceId, restaurantId },
+      where: { deviceId, businessId },
       select: { userId: true },
       orderBy: { setAt: 'desc' },
       take: OFFLINE_MAX_PIN_USERS_PER_DEVICE,
@@ -665,7 +665,7 @@ export class OfflineGrantService {
     const [roles, users] = await Promise.all([
       resolveBusinessRoles(
         this.prisma as unknown as MembershipPrisma,
-        restaurantId,
+        businessId,
         ids,
       ),
       this.prisma.user.findMany({

@@ -81,7 +81,7 @@ function makeMocks(w: World = {}) {
     w.order === undefined
       ? {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           orderNumber: 'ORD-20261022-0042',
           dailyNumber: 42,
           orderType: 'takeaway',
@@ -118,7 +118,7 @@ function makeMocks(w: World = {}) {
   );
   const prisma = {
     order: { findFirst: jest.fn(async (..._a: any[]) => order) },
-    restaurant: { findUnique: jest.fn(async (..._a: any[]) => business) },
+    business: { findUnique: jest.fn(async (..._a: any[]) => business) },
     endCustomer: { findUnique: jest.fn(async (..._a: any[]) => endCustomer) },
     refund: { findFirst: jest.fn(async (..._a: any[]) => w.refund ?? null) },
     businessReview: {
@@ -180,7 +180,7 @@ describe('order_placed email', () => {
     // tenant scope on the order read
     expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({
       id: ORDER,
-      restaurantId: BIZ,
+      businessId: BIZ,
       deletedAt: null,
     });
   });
@@ -192,7 +192,7 @@ describe('order_placed email', () => {
       const { service, mail } = makeMocks({
         order: {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           orderNumber: 'ORD-1',
           dailyNumber: 7,
           orderType: 'takeaway',
@@ -215,7 +215,7 @@ describe('order_placed email', () => {
     const { service, mail } = makeMocks({
       order: {
         id: ORDER,
-        restaurantId: BIZ,
+        businessId: BIZ,
         orderNumber: 'ORD-1',
         dailyNumber: 7,
         orderType: 'takeaway',
@@ -290,7 +290,7 @@ describe('order_placed email', () => {
       {
         order: {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           orderNumber: 'O-1',
           dailyNumber: 1,
           orderType: 'takeaway',
@@ -307,7 +307,7 @@ describe('order_placed email', () => {
       {
         order: {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           orderNumber: 'O-1',
           dailyNumber: 1,
           orderType: 'dine_in',
@@ -399,7 +399,7 @@ describe('push fan-out', () => {
     expect(
       prisma.guestPushSubscription.findMany.mock.calls[0][0].where,
     ).toEqual({
-      OR: [{ orderId: ORDER, restaurantId: BIZ }, { endCustomerId: EC }],
+      OR: [{ orderId: ORDER, businessId: BIZ }, { endCustomerId: EC }],
     });
     expect(jobs[0].data.content.lang).toBe('hi');
     expect(jobs[0].data.content.body).toContain('#42');
@@ -432,7 +432,7 @@ describe('push fan-out', () => {
     expect(
       prisma.guestPushSubscription.findMany.mock.calls[0][0].where,
     ).toEqual({
-      OR: [{ orderId: ORDER, restaurantId: BIZ }],
+      OR: [{ orderId: ORDER, businessId: BIZ }],
     });
   });
 
@@ -487,7 +487,7 @@ describe('order_cancelled / refund_started', () => {
     const { service, mail, queue } = makeMocks({
       order: {
         id: ORDER,
-        restaurantId: BIZ,
+        businessId: BIZ,
         orderNumber: 'O-1',
         dailyNumber: 1,
         orderType: 'takeaway',
@@ -535,10 +535,10 @@ describe('order_cancelled / refund_started', () => {
     expect(copy.subject).toContain('₹250.00');
     expect(copy.paragraphs.join(' ')).toContain('₹250.00');
     expect(prisma.refund.findFirst.mock.calls[0][0].where).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
       status: { in: ['pending', 'completed'] },
       id: 'rf-1',
-      payment: { orderId: ORDER, restaurantId: BIZ, deletedAt: null },
+      payment: { orderId: ORDER, businessId: BIZ, deletedAt: null },
     });
   });
 
@@ -567,8 +567,8 @@ describe('review reply', () => {
     id: 'rev-1',
     reply: 'Thanks for coming!',
     endCustomerId: EC,
-    order: { customerInfo: { locale: 'en' }, restaurantId: BIZ },
-    restaurant: { name: BIZ_NAME, settings: SETTINGS, status: 'active' },
+    order: { customerInfo: { locale: 'en' }, businessId: BIZ },
+    business: { name: BIZ_NAME, settings: SETTINGS, status: 'active' },
     ...over,
   });
   const job: GuestNotifyEventJob = {
@@ -583,7 +583,7 @@ describe('review reply', () => {
     expect(res.email).toBe('sent');
     expect(
       prisma.businessReview.findFirst.mock.calls[0][0].where,
-    ).toMatchObject({ id: 'rev-1', restaurantId: BIZ });
+    ).toMatchObject({ id: 'rev-1', businessId: BIZ });
     const opts = mail.sendGuestNotice.mock.calls[0][3];
     expect(opts.idempotencyKey).toBe('gn-review_reply-rev-1');
     expect(opts.headers['List-Unsubscribe-Post']).toBe(
@@ -661,7 +661,7 @@ describe('review reply', () => {
   it('suspended business → nothing', async () => {
     const { service, mail } = makeMocks({
       review: review({
-        restaurant: { name: BIZ_NAME, settings: SETTINGS, status: 'suspended' },
+        business: { name: BIZ_NAME, settings: SETTINGS, status: 'suspended' },
       }),
     });
     const res = await service.handle(job, 'gn-review_reply-rev-1');
@@ -689,7 +689,7 @@ describe('deliver()', () => {
     p256dh: encryptField('p256-key'),
     auth: encryptField('auth-key'),
     failureCount: 0,
-    restaurantId: BIZ,
+    businessId: BIZ,
     orderId: ORDER,
     ...over,
   });
@@ -741,7 +741,7 @@ describe('deliver()', () => {
     ).resolves.toBe('sent');
     expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({
       id: ORDER,
-      restaurantId: BIZ,
+      businessId: BIZ,
       deletedAt: null,
     });
     const sent = send.mock.calls[0][1] as { url: string; path: string };
@@ -812,7 +812,7 @@ describe('deliver()', () => {
 
   it("an order-scoped row of another business → 'skipped', nothing sent", async () => {
     const { service, send, prisma } = makeMocks({
-      sub: row({ restaurantId: 'biz-B' }),
+      sub: row({ businessId: 'biz-B' }),
     });
     await expect(service.deliver(job(), { made: 0, max: 3 })).resolves.toBe(
       'skipped',
@@ -823,7 +823,7 @@ describe('deliver()', () => {
 
   it('an account row (no orderId) is sent whatever business fanned it out', async () => {
     const { service, send } = makeMocks({
-      sub: row({ orderId: null, restaurantId: null }),
+      sub: row({ orderId: null, businessId: null }),
     });
     await expect(service.deliver(job(), { made: 0, max: 3 })).resolves.toBe(
       'sent',

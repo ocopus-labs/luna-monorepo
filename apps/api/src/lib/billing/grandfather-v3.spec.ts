@@ -432,10 +432,10 @@ describe('planBusiness: enabledFeatures backfill', () => {
 });
 
 type UniqueArgs = {
-  where: { restaurantId_slug_source: { slug: string; source: string } };
+  where: { businessId_slug_source: { slug: string; source: string } };
 };
 type CreateArgs = {
-  data: { restaurantId: string; slug: string; source: string; expiresAt: Date };
+  data: { businessId: string; slug: string; source: string; expiresAt: Date };
 };
 
 // ── apply ────────────────────────────────────────────────────────────
@@ -450,7 +450,7 @@ function fakeTx(
     $queryRaw: jest.fn().mockResolvedValue([]),
     businessFeatureGrant: {
       findUnique: jest.fn(({ where }: UniqueArgs) => {
-        const k = where.restaurantId_slug_source;
+        const k = where.businessId_slug_source;
         return rows.find((r) => r.slug === k.slug && r.source === k.source)
           ? { id: 'x' }
           : null;
@@ -462,7 +462,7 @@ function fakeTx(
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ enabledFeatures: enabled }),
       update: jest.fn().mockResolvedValue({}),
     },
@@ -495,7 +495,7 @@ describe('applyBusinessPlan', () => {
     ]);
     for (const call of tx.businessFeatureGrant.create.mock.calls) {
       expect(call[0].data).toMatchObject({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         source: 'grandfather',
         createdBy: GRANDFATHER_ACTOR,
         expiresAt: IN_90,
@@ -503,13 +503,13 @@ describe('applyBusinessPlan', () => {
     }
     expect(tx.auditLog.create).toHaveBeenCalledTimes(4); // 3 grants + 1 feature enable
     for (const call of tx.auditLog.create.mock.calls as Array<
-      [{ data: { restaurantId: string; userId: string | null } }]
+      [{ data: { businessId: string; userId: string | null } }]
     >) {
-      expect(call[0].data.restaurantId).toBe('biz-1');
+      expect(call[0].data.businessId).toBe('biz-1');
       expect(call[0].data.userId).toBeNull();
     }
     expect(tx.platformAuditLog.create).toHaveBeenCalledTimes(3);
-    expect(tx.restaurant.update).toHaveBeenCalledWith({
+    expect(tx.business.update).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
       data: { enabledFeatures: ['menu', 'online-ordering', 'reviews'] },
     });
@@ -527,14 +527,14 @@ describe('applyBusinessPlan', () => {
       'attendance',
     ]);
     expect(r.enabled).toEqual([]);
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 });
 
 describe('runGrandfather', () => {
   function fakeDb() {
     const grants: Array<{
-      restaurantId: string;
+      businessId: string;
       slug: string;
       source: string;
       expiresAt: Date | null;
@@ -550,11 +550,11 @@ describe('runGrandfather', () => {
       },
     ];
     const count = (ids: string[]) =>
-      ids.map((id) => ({ restaurantId: id, _count: { _all: 1 } }));
+      ids.map((id) => ({ businessId: id, _count: { _all: 1 } }));
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([]),
-      restaurant: {
+      business: {
         findMany: jest.fn().mockResolvedValue(restaurants),
         findUnique: jest.fn(() => ({
           enabledFeatures: restaurants[0].enabledFeatures,
@@ -576,7 +576,7 @@ describe('runGrandfather', () => {
       businessFeatureGrant: {
         findMany: jest.fn(() => Promise.resolve(grants.map((g) => ({ ...g })))),
         findUnique: jest.fn(({ where }: UniqueArgs) => {
-          const k = where.restaurantId_slug_source;
+          const k = where.businessId_slug_source;
           return grants.find((g) => g.slug === k.slug && g.source === k.source)
             ? { id: 'x' }
             : null;
@@ -613,7 +613,7 @@ describe('runGrandfather', () => {
     expect(r.enableCounts).toEqual({ 'online-ordering': 1, reviews: 1 });
     expect(r.unknownCompIds).toEqual(['nope']);
     expect(tx.businessFeatureGrant.create).not.toHaveBeenCalled();
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('apply, then apply again: the second run inserts nothing', async () => {
@@ -642,7 +642,7 @@ describe('runGrandfather', () => {
   it('dry run lists businesses over the device limit (report only, no grant)', async () => {
     const { prisma, tx } = fakeDb();
     tx.device.groupBy.mockResolvedValue([
-      { restaurantId: 'biz-1', _count: { _all: 3 } },
+      { businessId: 'biz-1', _count: { _all: 3 } },
     ]);
     const r = await runGrandfather(prisma, {
       apply: false,

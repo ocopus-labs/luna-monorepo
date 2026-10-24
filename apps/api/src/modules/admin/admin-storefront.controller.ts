@@ -69,7 +69,7 @@ export class AdminStorefrontController {
           action: 'admin.storefront.reset',
           targetType: 'business',
           targetId: businessId,
-          restaurantId: businessId,
+          businessId,
           reason: note ? `${dto.reasonCode}: ${note}` : dto.reasonCode,
           // Keys and the code only: never the removed owner text or links.
           after: { reasonCode: dto.reasonCode, clearedKeys: [...clearedKeys] },

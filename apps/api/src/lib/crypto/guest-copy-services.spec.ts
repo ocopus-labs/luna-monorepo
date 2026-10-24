@@ -97,7 +97,7 @@ describe('delivery rows', () => {
     await createPendingDelivery(
       { delivery: { create } } as any,
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         customerName: 'Asha',
         customerPhone: ` ${PHONE} `,
@@ -253,7 +253,7 @@ describe('receipts', () => {
   function setup(customerInfo: Record<string, unknown>) {
     const order = {
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderNumber: 'ORD-1',
       invoiceNumber: 'INV2627/000123',
       createdAt: new Date('2026-10-17T10:00:00Z'),
@@ -269,7 +269,7 @@ describe('receipts', () => {
         { name: 'Thali', quantity: 1, unitPrice: 500, totalPrice: 500 },
       ],
       payments: [{ id: 'p-1', method: 'upi', amount: 525 }],
-      restaurant: {
+      business: {
         name: 'Cafe',
         address: {},
         contact: {},

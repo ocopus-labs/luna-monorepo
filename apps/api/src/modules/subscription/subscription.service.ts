@@ -187,7 +187,7 @@ export class SubscriptionService implements OnModuleInit {
   async startBusinessPlan(
     tx: Tx,
     input: {
-      restaurantId: string;
+      businessId: string;
       ownerId: string;
       gstin?: string | null;
       now?: Date;
@@ -215,7 +215,7 @@ export class SubscriptionService implements OnModuleInit {
         data: [
           {
             ownerUserId: input.ownerId,
-            restaurantId: input.restaurantId,
+            businessId: input.businessId,
             planId: trialPlan.id,
             startedAt: now,
             endsAt,
@@ -227,7 +227,7 @@ export class SubscriptionService implements OnModuleInit {
       if (claimed.count === 1) {
         await tx.subscription.create({
           data: {
-            restaurantId: input.restaurantId,
+            businessId: input.businessId,
             billingUserId: input.ownerId,
             planId: trialPlan.id,
             status: 'trialing',
@@ -244,7 +244,7 @@ export class SubscriptionService implements OnModuleInit {
       eligibility.reason ?? (trialPlan ? ('trial_used' as const) : undefined);
     await this.createFreeRow(
       tx,
-      input.restaurantId,
+      input.businessId,
       input.ownerId,
       null,
       reason ? { trialIneligibleReason: reason } : undefined,
@@ -256,7 +256,7 @@ export class SubscriptionService implements OnModuleInit {
 
   async createFreeRow(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     billingUserId: string,
     carryFrom: Pick<
       Subscription,
@@ -270,7 +270,7 @@ export class SubscriptionService implements OnModuleInit {
     if (!free) throw new NotFoundException("Plan 'free' not found");
     return tx.subscription.create({
       data: {
-        restaurantId,
+        businessId,
         billingUserId,
         planId: free.id,
         status: 'active',
@@ -288,12 +288,12 @@ export class SubscriptionService implements OnModuleInit {
    */
   async lapseToFree(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     closeAs: 'expired' | 'canceled',
     now: Date,
   ): Promise<Subscription | null> {
     const live = await tx.subscription.findFirst({
-      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
     });
     if (live) {
       await tx.subscription.update({
@@ -309,20 +309,20 @@ export class SubscriptionService implements OnModuleInit {
     // The Free row belongs to the business's current owner. Billing details
     // carry over only when the payer hasn't changed: a GSTIN and legal name
     // don't move with a new proprietor (ownership transfer, §3.6).
-    const business = await tx.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
       select: { ownerId: true },
     });
     const payer = business?.ownerId ?? live?.billingUserId;
     if (payer) {
       await this.createFreeRow(
         tx,
-        restaurantId,
+        businessId,
         payer,
         live && live.billingUserId === payer ? live : null,
       );
     }
-    await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
+    await this.setFeatureGraceInTx(tx, businessId, 'FREE', now);
     return live;
   }
 
@@ -332,23 +332,23 @@ export class SubscriptionService implements OnModuleInit {
    * Never closes another row — a late event for an old subscription must
    * not end the one that replaced it (BE-PA-07).
    */
-  async ensureLiveRow(tx: Tx, restaurantId: string, now: Date): Promise<void> {
+  async ensureLiveRow(tx: Tx, businessId: string, now: Date): Promise<void> {
     const live = await tx.subscription.findFirst({
-      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
       select: { id: true },
     });
     if (live) return;
-    const business = await tx.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
       select: { ownerId: true },
     });
     if (!business) return;
     const last = await tx.subscription.findFirst({
-      where: { restaurantId, billingUserId: business.ownerId },
+      where: { businessId, billingUserId: business.ownerId },
       orderBy: { createdAt: 'desc' },
     });
-    await this.createFreeRow(tx, restaurantId, business.ownerId, last);
-    await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
+    await this.createFreeRow(tx, businessId, business.ownerId, last);
+    await this.setFeatureGraceInTx(tx, businessId, 'FREE', now);
   }
 
   // ── Feature grace (§3.2, §3.4) ─────────────────────────────────────────
@@ -360,12 +360,12 @@ export class SubscriptionService implements OnModuleInit {
    */
   async setFeatureGraceInTx(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     tier: FeatureTier,
     now: Date,
   ): Promise<boolean> {
-    const biz = await tx.restaurant.findUnique({
-      where: { id: restaurantId },
+    const biz = await tx.business.findUnique({
+      where: { id: businessId },
       select: {
         type: true,
         enabledFeatures: true,
@@ -375,14 +375,14 @@ export class SubscriptionService implements OnModuleInit {
     if (!biz) return false;
     // A live grant keeps what it grants: a `tier:` grant raises the tier,
     // a feature grant keeps its slug (pricing v3 §2.2).
-    const grants = (await loadLiveGrants(tx, restaurantId, now)).slugs;
+    const grants = (await loadLiveGrants(tx, businessId, now)).slugs;
     const effective = tierWithGrants(tier, grants);
     if (!SubscriptionService.exceedsTier(biz, effective, grants)) return false;
     if (biz.featureGraceExpiresAt && biz.featureGraceExpiresAt > now) {
       return false;
     }
-    await tx.restaurant.update({
-      where: { id: restaurantId },
+    await tx.business.update({
+      where: { id: businessId },
       data: {
         featureGraceExpiresAt: new Date(
           now.getTime() + billingConfig().featureGraceDays * DAY_MS,
@@ -473,7 +473,7 @@ export class SubscriptionService implements OnModuleInit {
           },
         ],
       },
-      select: { id: true, restaurantId: true, status: true },
+      select: { id: true, businessId: true, status: true },
       take: 500,
     });
 
@@ -485,7 +485,7 @@ export class SubscriptionService implements OnModuleInit {
         currentPeriodEnd: { lte: now },
         endedAt: null,
       },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
       take: 500,
     });
 
@@ -497,7 +497,7 @@ export class SubscriptionService implements OnModuleInit {
     for (const row of due) {
       try {
         await this.prisma.$transaction(async (tx) => {
-          await lockBusiness(tx, row.restaurantId!);
+          await lockBusiness(tx, row.businessId!);
           // Re-read under the transaction: a checkout may have replaced it.
           const fresh = await tx.subscription.findUnique({
             where: { id: row.id },
@@ -509,15 +509,15 @@ export class SubscriptionService implements OnModuleInit {
           if (fresh.status === 'trialing' && conversionKeepsTrial(fresh, now)) {
             return;
           }
-          await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
+          await this.lapseToFree(tx, row.businessId!, 'expired', now);
           if (row.status === 'trialing') {
             await tx.trialGrant.updateMany({
-              where: { restaurantId: row.restaurantId, endedAt: null },
+              where: { businessId: row.businessId, endedAt: null },
               data: { endedAt: now, endReason: 'ended' },
             });
           }
         });
-        await this.invalidateBusiness(row.restaurantId);
+        await this.invalidateBusiness(row.businessId);
         lapsed++;
       } catch (err) {
         this.logger.error(
@@ -528,22 +528,22 @@ export class SubscriptionService implements OnModuleInit {
     for (const row of cancelled) {
       try {
         await this.prisma.$transaction(async (tx) => {
-          await lockBusiness(tx, row.restaurantId!);
+          await lockBusiness(tx, row.businessId!);
           await tx.subscription.update({
             where: { id: row.id },
             data: { endedAt: now },
           });
           const live = await tx.subscription.findFirst({
             where: {
-              restaurantId: row.restaurantId,
+              businessId: row.businessId,
               status: { in: [...LIVE_STATUSES] },
             },
             select: { id: true },
           });
           if (!live)
-            await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
+            await this.lapseToFree(tx, row.businessId!, 'expired', now);
         });
-        await this.invalidateBusiness(row.restaurantId);
+        await this.invalidateBusiness(row.businessId);
         lapsed++;
       } catch (err) {
         this.logger.error(
@@ -563,7 +563,7 @@ export class SubscriptionService implements OnModuleInit {
   @Cron(CronExpression.EVERY_HOUR)
   @CronLock('subscription:expired-grace-periods')
   async handleExpiredGracePeriods(now = new Date()): Promise<number> {
-    const expired = await this.prisma.restaurant.findMany({
+    const expired = await this.prisma.business.findMany({
       where: { featureGraceExpiresAt: { lte: now } },
       select: { id: true, type: true, enabledFeatures: true, slug: true },
       take: 500,
@@ -576,7 +576,7 @@ export class SubscriptionService implements OnModuleInit {
         now,
       );
       const kept = SubscriptionService.featuresWithinTier(biz, tier, grants);
-      await this.prisma.restaurant.update({
+      await this.prisma.business.update({
         where: { id: biz.id },
         data: { enabledFeatures: kept, featureGraceExpiresAt: null },
       });
@@ -585,7 +585,7 @@ export class SubscriptionService implements OnModuleInit {
       // run on the cloud and their own offline outbox.
       if (!featureGranted(tier, 'lan-hub', kept, grants)) {
         await this.prisma.device.updateMany({
-          where: { restaurantId: biz.id, isHub: true },
+          where: { businessId: biz.id, isHub: true },
           data: {
             isHub: false,
             hubDesignatedAt: null,
@@ -624,27 +624,27 @@ export class SubscriptionService implements OnModuleInit {
   async handleExpiredGrants(now = new Date()): Promise<number> {
     const due = await this.prisma.businessFeatureGrant.findMany({
       where: { endedAt: null, expiresAt: { lte: now } },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
       orderBy: { expiresAt: 'asc' },
       take: 500,
     });
-    const businesses = [...new Set(due.map((g) => g.restaurantId))];
+    const businesses = [...new Set(due.map((g) => g.businessId))];
     let ended = 0;
-    for (const restaurantId of businesses) {
+    for (const businessId of businesses) {
       try {
         await this.prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${restaurantId}`}))`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${businessId}`}))`;
           const res = await tx.businessFeatureGrant.updateMany({
-            where: { restaurantId, endedAt: null, expiresAt: { lte: now } },
+            where: { businessId, endedAt: null, expiresAt: { lte: now } },
             data: { endedAt: now, endReason: 'expired' },
           });
           ended += res.count;
-          await this.reopenGraceForGrantsInTx(tx, restaurantId, now);
+          await this.reopenGraceForGrantsInTx(tx, businessId, now);
         });
-        await this.invalidateBusiness(restaurantId);
+        await this.invalidateBusiness(businessId);
       } catch (err) {
         this.logger.error(
-          `Grant expiry for business ${restaurantId} failed: ${err instanceof Error ? err.name : 'error'}`,
+          `Grant expiry for business ${businessId} failed: ${err instanceof Error ? err.name : 'error'}`,
         );
       }
     }
@@ -659,7 +659,7 @@ export class SubscriptionService implements OnModuleInit {
    */
   async reopenGraceForGrantsInTx(
     tx: Tx,
-    restaurantId: string,
+    businessId: string,
     now: Date,
   ): Promise<boolean> {
     const { tier } = await resolveEntitlement(
@@ -667,10 +667,10 @@ export class SubscriptionService implements OnModuleInit {
         subscription: tx.subscription,
         subscriptionPlan: tx.subscriptionPlan,
       },
-      restaurantId,
+      businessId,
       now,
     );
-    return this.setFeatureGraceInTx(tx, restaurantId, tier, now);
+    return this.setFeatureGraceInTx(tx, businessId, tier, now);
   }
 
   // ── Ownership and GSTIN (§3.5, §3.6) ───────────────────────────────────
@@ -687,14 +687,14 @@ export class SubscriptionService implements OnModuleInit {
     now = new Date(),
   ): Promise<void> {
     const live = await this.prisma.subscription.findFirst({
-      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
     });
     if (!live) return;
     if (live.status === 'trialing' || live.source === 'trial') {
       await this.prisma.$transaction(async (tx) => {
         await this.lapseToFree(tx, businessId, 'expired', now);
         await tx.trialGrant.updateMany({
-          where: { restaurantId: businessId, endedAt: null },
+          where: { businessId, endedAt: null },
           data: { endedAt: now, endReason: 'ownership_transfer' },
         });
       });
@@ -731,7 +731,7 @@ export class SubscriptionService implements OnModuleInit {
     });
     if (other && other.ownerUserId !== ownerId) {
       const live = await this.prisma.subscription.findFirst({
-        where: { restaurantId: businessId, status: 'trialing' },
+        where: { businessId, status: 'trialing' },
         select: { id: true },
       });
       if (!live) return 'noop';
@@ -768,7 +768,7 @@ export class SubscriptionService implements OnModuleInit {
     allowed: boolean;
     message?: string;
   }> {
-    const owned = await this.prisma.restaurant.findMany({
+    const owned = await this.prisma.business.findMany({
       where: { ownerId, status: 'active' },
       select: { id: true },
       orderBy: { createdAt: 'asc' },

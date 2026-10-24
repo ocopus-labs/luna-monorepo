@@ -192,7 +192,7 @@ export interface ColumnOptions {
  * about what the system stores.
  */
 const ALWAYS_HIDDEN = new Set([
-  'restaurantId',
+  'businessId',
   'phoneIndex',
   'emailIndex',
   'deletedAt',

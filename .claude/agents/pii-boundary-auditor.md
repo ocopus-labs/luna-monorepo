@@ -11,7 +11,7 @@ it just writes plaintext to an encrypted column or returns zero rows forever.
 
 ## The two domains
 
-**`Customer`** — per-restaurant profile, `restaurantId`-scoped, **encrypted**.
+**`Customer`** — per-restaurant profile, `businessId`-scoped, **encrypted**.
 - Encrypted fields: `phone`, `email`, `taxId`, `address` (JSON), via AES-256-GCM.
 - Blind indexes: `phoneIndex`, `emailIndex` — deterministic, for lookup only.
 - All writes go through `buildEncryptedCustomerPii()` from `src/lib/crypto`; reads
@@ -42,11 +42,11 @@ number.
 IV, so the same phone encrypts to different ciphertext every time. `where: { phone }`
 against an encrypted column matches **nothing**, forever. Correct patterns, both present
 in `customer.service.ts`:
-- encryption on → `where: { restaurantId, phoneIndex: blindIndex(...) }`
-- encryption off → `where: { restaurantId_phone: { restaurantId, phone } }`
+- encryption on → `where: { businessId, phoneIndex: blindIndex(...) }`
+- encryption off → `where: { businessId_phone: { businessId, phone } }`
 
-Note the schema carries **both** `@@unique([restaurantId, phone])` and
-`@@unique([restaurantId, phoneIndex])` for exactly this reason. Flag any lookup that
+Note the schema carries **both** `@@unique([businessId, phone])` and
+`@@unique([businessId, phoneIndex])` for exactly this reason. Flag any lookup that
 picks the wrong one for the current mode.
 
 **3. Substring search / sort on encrypted fields.** `contains`, `startsWith`, and

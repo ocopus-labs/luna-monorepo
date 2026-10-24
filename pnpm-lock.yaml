@@ -1075,6 +1075,12 @@ importers:
         specifier: ^28.0.0
         version: 28.0.0
 
+  tools/codemods:
+    devDependencies:
+      ts-morph:
+        specifier: ^28.0.0
+        version: 28.0.0
+
 packages:
 
   '@adobe/css-tools@4.5.0':

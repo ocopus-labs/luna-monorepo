@@ -62,7 +62,7 @@ const RESTAURANT = {
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'paid',
   status: 'active',
@@ -74,7 +74,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const rzpPayment = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-rzp',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-RZP',
@@ -89,7 +89,7 @@ const rzpPayment = (overrides: Record<string, unknown> = {}) => ({
 
 const OPEN_DRAWER = {
   id: 'd-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'open',
   cashIn: [],
   cashOut: [],
@@ -347,7 +347,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
           {
             id: 'ref-crash',
             paymentId: 'p-rzp',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             amount: 25,
             reason: '',
             method: 'upi',
@@ -388,7 +388,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
         {
           id: 'ref-live',
           paymentId: 'p-rzp',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           amount: 10,
           reason: '',
           method: 'upi',
@@ -478,7 +478,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
         {
           id: 'ref-live',
           paymentId: 'p-rzp',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           amount: 80,
           reason: '',
           method: 'upi',
@@ -768,7 +768,7 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     db.onLock('orders', () => {
       db.payments.push({
         id: 'p-first',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         amount: 100,
         status: 'completed',
@@ -812,7 +812,7 @@ describe('gateway refund resume safety (review 2a-2d) and the reconciler (9)', (
   const staleRow = (overrides: Record<string, unknown> = {}) => ({
     id: 'ref-stale',
     paymentId: 'p-st',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     amount: 40,
     reason: '',
     method: 'card',
@@ -1049,7 +1049,7 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
   const stalePending = (overrides: Record<string, unknown> = {}) => ({
     id: 'ref-x',
     paymentId: 'p-rzp',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     amount: 40,
     reason: '',
     method: 'upi',
@@ -1161,7 +1161,7 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
 });
 
 describe('invoice numbers are per business (phase C)', () => {
-  it('the schema makes (restaurantId, invoiceNumber) unique, not the number alone', () => {
+  it('the schema makes (businessId, invoiceNumber) unique, not the number alone', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { readFileSync } = require('node:fs') as typeof import('node:fs');
     const schema = readFileSync(
@@ -1172,7 +1172,7 @@ describe('invoice numbers are per business (phase C)', () => {
       schema.indexOf('model Order {'),
       schema.indexOf('@@map("orders")'),
     );
-    expect(order).toMatch(/@@unique\(\[restaurantId, invoiceNumber\]\)/);
+    expect(order).toMatch(/@@unique\(\[businessId, invoiceNumber\]\)/);
     expect(order).not.toMatch(/invoiceNumber\s+String\?\s+@unique/);
   });
 

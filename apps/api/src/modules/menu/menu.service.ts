@@ -106,7 +106,7 @@ export class MenuService {
    */
   async getMenu(businessId: string): Promise<MenuResponse> {
     const menuRecord = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -151,14 +151,14 @@ export class MenuService {
    */
   private async getOrCreateMenuRecord(businessId: string) {
     let menuRecord = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { createdAt: 'asc' },
     });
 
     if (!menuRecord) {
       menuRecord = await this.prisma.menuItem.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           categories: {
             categories: [],
             items: [],
@@ -220,12 +220,12 @@ export class MenuService {
           categories: next as object,
           revision: { increment: 1 },
         },
-        select: { restaurantId: true, revision: true },
+        select: { businessId: true, revision: true },
       });
       // OFF-02a: the change feed row and the price book row of this
       // revision commit with it (offline-write-brief §4.1, §5.2).
       await recordChange(tx, {
-        restaurantId: written.restaurantId,
+        businessId: written.businessId,
         entity: 'menu',
         entityId: menuId,
         op: 'upsert',
@@ -233,7 +233,7 @@ export class MenuService {
       });
       await recordMenuRevision(
         tx,
-        written.restaurantId,
+        written.businessId,
         written.revision,
         next,
       );
@@ -241,7 +241,7 @@ export class MenuService {
     });
     emitCatalogChanged(
       this.eventEmitter,
-      saved.restaurantId,
+      saved.businessId,
       saved.revision,
       catalogScopesForSections(Object.keys(changes)),
     );
@@ -699,7 +699,7 @@ export class MenuService {
     if (dto.eligibleStaffIds?.length) {
       const found = await this.prisma.businessUser.findMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           id: { in: dto.eligibleStaffIds },
           status: { not: 'removed' },
         },
@@ -716,7 +716,7 @@ export class MenuService {
     if (dto.eligibleResourceIds?.length) {
       const found = await this.prisma.resource.findMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           id: { in: dto.eligibleResourceIds },
         },
         select: { id: true },
@@ -959,7 +959,7 @@ export class MenuService {
 
     await this.saveMenuData(menuRecord.id, { items, groups });
     await this.prisma.staffFavorite.deleteMany({
-      where: { restaurantId: businessId, menuItemId: itemId },
+      where: { businessId, menuItemId: itemId },
     });
     // Its recipes and stock states go with it.
     await this.recipeService.deleteForMenuItem(businessId, itemId);
@@ -1639,7 +1639,7 @@ export class MenuService {
     }
 
     // Look up business type for context-appropriate categories
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { type: true },
     });
@@ -1836,7 +1836,7 @@ export class MenuService {
   async getFavorites(businessId: string, userId: string) {
     const [favorites, menu] = await Promise.all([
       this.prisma.staffFavorite.findMany({
-        where: { restaurantId: businessId, userId },
+        where: { businessId, userId },
         orderBy: { createdAt: 'asc' },
       }),
       this.getMenu(businessId),
@@ -1854,13 +1854,13 @@ export class MenuService {
     await this.getItemById(businessId, menuItemId);
     const favorite = await this.prisma.staffFavorite.upsert({
       where: {
-        userId_restaurantId_menuItemId: {
+        userId_businessId_menuItemId: {
           userId,
-          restaurantId: businessId,
+          businessId,
           menuItemId,
         },
       },
-      create: { userId, restaurantId: businessId, menuItemId },
+      create: { userId, businessId, menuItemId },
       update: {},
     });
     return favorite;
@@ -1868,7 +1868,7 @@ export class MenuService {
 
   async removeFavorite(businessId: string, userId: string, menuItemId: string) {
     await this.prisma.staffFavorite.deleteMany({
-      where: { userId, restaurantId: businessId, menuItemId },
+      where: { userId, businessId, menuItemId },
     });
   }
 }

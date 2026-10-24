@@ -60,7 +60,7 @@ function setup(
   const refunds = opts.refunds ?? [];
   const audit: Row[] = [];
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         timezone: opts.timezone ?? 'Asia/Kolkata',
@@ -102,7 +102,7 @@ function setup(
 
 const order = (id: string, extra: Row = {}): Row => ({
   id,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: `ORD-${id}`,
   invoiceNumber: `INV/2026-27/${id}`,
   currency: 'INR',
@@ -120,7 +120,7 @@ const order = (id: string, extra: Row = {}): Row => ({
 
 const refundRow = (id: string, amount: number, refundedAt: string, o: Row) => ({
   id,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'completed',
   amount,
   creditNoteAmount: null,
@@ -208,7 +208,7 @@ describe('GST summary (BE-FIN-05/-06/-20)', () => {
     await tax.getGstSummary('r-1', '2026-10-01', '2026-10-31');
     const where = prisma.order.findMany.mock.calls[0][0].where;
     expect(where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       currency: 'INR',
       deletedAt: null,
     });
@@ -220,10 +220,10 @@ describe('GST summary (BE-FIN-05/-06/-20)', () => {
     expect(where.OR[0]).toEqual({ suppliedAt: window });
     expect(where.OR[1]).toEqual({ suppliedAt: null, invoicedAt: window });
     const rf = prisma.refund.findMany.mock.calls[0][0].where;
-    expect(rf.restaurantId).toBe('r-1');
+    expect(rf.businessId).toBe('r-1');
     expect(rf.payment).toMatchObject({
-      restaurantId: 'r-1',
-      order: { restaurantId: 'r-1' },
+      businessId: 'r-1',
+      order: { businessId: 'r-1' },
     });
   });
 
@@ -403,7 +403,7 @@ describe('tax export (BE-FIN-21/-30/-31)', () => {
     });
     expect(audit).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-acct',
         action: 'finance.tax_return.export',
         details: {

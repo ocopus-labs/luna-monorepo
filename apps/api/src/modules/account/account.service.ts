@@ -73,7 +73,7 @@ interface OutletRow {
 }
 
 interface DayAggregateRow {
-  restaurantId: string;
+  businessId: string;
   day: string;
   /** Bills (invoices). */
   orders: number;
@@ -84,7 +84,7 @@ interface DayAggregateRow {
 }
 
 interface TotalAggregateRow {
-  restaurantId: string;
+  businessId: string;
   orders: number;
   revenue: number;
   gross?: number;
@@ -135,7 +135,7 @@ export class AccountService {
   /**
    * Every outlet the caller is an active member of.
    *
-   * This is the one place the account endpoints cross `restaurantId`
+   * This is the one place the account endpoints cross `businessId`
    * boundaries, and it is the only tenant filter they get: the tenant
    * middleware seeds a scope for `business/:businessId` routes only, so
    * everything downstream must be constrained to these ids explicitly.
@@ -143,14 +143,14 @@ export class AccountService {
   private async getAccessibleOutlets(userId: string): Promise<OutletRow[]> {
     const memberships = await this.prisma.businessUser.findMany({
       where: { userId, status: 'active' },
-      select: { restaurantId: true, role: true },
+      select: { businessId: true, role: true },
     });
     if (!memberships.length) return [];
-    const roleOf = new Map(memberships.map((m) => [m.restaurantId, m.role]));
+    const roleOf = new Map(memberships.map((m) => [m.businessId, m.role]));
 
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: {
-        id: { in: memberships.map((m) => m.restaurantId) },
+        id: { in: memberships.map((m) => m.businessId) },
         status: { not: 'deleted' },
       },
       select: {
@@ -198,7 +198,7 @@ export class AccountService {
     }
     const slugs = new Map(
       (
-        await this.prisma.restaurant.findMany({
+        await this.prisma.business.findMany({
           where: { id: { in: outlets.map((o) => o.id) } },
           select: { id: true, slug: true },
         })
@@ -521,9 +521,9 @@ export class AccountService {
       { by: 'restaurant_day', timeZone },
     );
     return [...byKey.entries()].map(([k, f]) => {
-      const [restaurantId, day] = k.split('|');
+      const [businessId, day] = k.split('|');
       return {
-        restaurantId,
+        businessId,
         day,
         orders: f.bills,
         revenue: f.netSales,
@@ -543,8 +543,8 @@ export class AccountService {
       { scope: ids, currency, window: range },
       { by: 'restaurant' },
     );
-    return [...byKey.entries()].map(([restaurantId, f]) => ({
-      restaurantId,
+    return [...byKey.entries()].map(([businessId, f]) => ({
+      businessId,
       orders: f.bills,
       revenue: f.netSales,
       gross: f.grossSales,
@@ -631,7 +631,7 @@ export class AccountService {
   ): Promise<number> {
     return this.prisma.customer.count({
       where: {
-        restaurantId: { in: ids },
+        businessId: { in: ids },
         createdAt: { gte: range.start, lt: range.end },
       },
     });
@@ -661,7 +661,7 @@ export class AccountService {
   ): Promise<number> {
     return this.prisma.refund.count({
       where: {
-        restaurantId: { in: ids },
+        businessId: { in: ids },
         status: 'completed',
         refundedAt: { gte: range.start, lt: range.end },
       },
@@ -670,15 +670,15 @@ export class AccountService {
 
   private async countLowStock(ids: string[]): Promise<Map<string, number>> {
     const rows = await this.prisma.inventoryItem.groupBy({
-      by: ['restaurantId'],
+      by: ['businessId'],
       where: {
-        restaurantId: { in: ids },
+        businessId: { in: ids },
         isActive: true,
         status: { in: ['low_stock', 'out_of_stock'] },
       },
       _count: { _all: true },
     });
-    return new Map(rows.map((r) => [r.restaurantId, r._count._all]));
+    return new Map(rows.map((r) => [r.businessId, r._count._all]));
   }
 
   private async topItems(
@@ -731,12 +731,12 @@ export class AccountService {
 
   private recentAuditEvents(ids: string[]) {
     return this.prisma.auditLog.findMany({
-      where: { restaurantId: { in: ids } },
+      where: { businessId: { in: ids } },
       orderBy: { createdAt: 'desc' },
       take: ACTIVITY_LIMIT,
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         action: true,
         resource: true,
         details: true,
@@ -858,7 +858,7 @@ export class AccountService {
       { revenue: number; orders: number; gross: number }
     >();
     for (const row of dayRows) {
-      const entry = totals.get(row.restaurantId) ?? {
+      const entry = totals.get(row.businessId) ?? {
         revenue: 0,
         orders: 0,
         gross: 0,
@@ -866,10 +866,10 @@ export class AccountService {
       entry.revenue += row.revenue;
       entry.orders += row.orders;
       entry.gross += row.gross ?? row.revenue;
-      totals.set(row.restaurantId, entry);
+      totals.set(row.businessId, entry);
     }
 
-    const previous = new Map(previousRows.map((r) => [r.restaurantId, r]));
+    const previous = new Map(previousRows.map((r) => [r.businessId, r]));
 
     const sparkDays = dayKeysInRange(
       {
@@ -880,10 +880,10 @@ export class AccountService {
     );
     const sparkIndex = new Map<string, Map<string, number>>();
     for (const row of sparklineRows) {
-      let byDay = sparkIndex.get(row.restaurantId);
+      let byDay = sparkIndex.get(row.businessId);
       if (!byDay) {
         byDay = new Map();
-        sparkIndex.set(row.restaurantId, byDay);
+        sparkIndex.set(row.businessId, byDay);
       }
       byDay.set(row.day, (byDay.get(row.day) ?? 0) + row.revenue);
     }
@@ -949,7 +949,7 @@ export class AccountService {
   private buildActivity(
     events: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       action: string;
       resource: string;
       details: Prisma.JsonValue;
@@ -996,7 +996,7 @@ export class AccountService {
           typeof details.description === 'string'
             ? details.description
             : this.humanizeResource(event.resource),
-        businessName: nameById.get(event.restaurantId) ?? 'Unknown business',
+        businessName: nameById.get(event.businessId) ?? 'Unknown business',
         minutesAgo: Math.max(
           0,
           Math.round((now.getTime() - event.createdAt.getTime()) / 60_000),
@@ -1251,11 +1251,11 @@ export class AccountService {
 
   private async countStaff(ids: string[]): Promise<Map<string, number>> {
     const rows = await this.prisma.businessUser.groupBy({
-      by: ['restaurantId'],
-      where: { restaurantId: { in: ids }, status: 'active' },
+      by: ['businessId'],
+      where: { businessId: { in: ids }, status: 'active' },
       _count: { _all: true },
     });
-    return new Map(rows.map((r) => [r.restaurantId, r._count._all]));
+    return new Map(rows.map((r) => [r.businessId, r._count._all]));
   }
 
   /**
@@ -1264,39 +1264,39 @@ export class AccountService {
    */
   private async countActiveStaff(ids: string[]): Promise<Map<string, number>> {
     const rows = await this.prisma.staffShift.groupBy({
-      by: ['restaurantId'],
-      where: { restaurantId: { in: ids }, status: 'active' },
+      by: ['businessId'],
+      where: { businessId: { in: ids }, status: 'active' },
       _count: { _all: true },
     });
-    return new Map(rows.map((r) => [r.restaurantId, r._count._all]));
+    return new Map(rows.map((r) => [r.businessId, r._count._all]));
   }
 
   private async countPendingOrders(
     ids: string[],
   ): Promise<Map<string, number>> {
     const rows = await this.prisma.order.groupBy({
-      by: ['restaurantId'],
+      by: ['businessId'],
       where: {
-        restaurantId: { in: ids },
+        businessId: { in: ids },
         status: 'active',
         paymentStatus: { in: ['pending', 'partial'] },
         deletedAt: null,
       },
       _count: { _all: true },
     });
-    return new Map(rows.map((r) => [r.restaurantId, r._count._all]));
+    return new Map(rows.map((r) => [r.businessId, r._count._all]));
   }
 
   private async lastOrderAt(ids: string[]): Promise<Map<string, Date>> {
     const rows = await this.prisma.order.groupBy({
-      by: ['restaurantId'],
-      where: { restaurantId: { in: ids }, deletedAt: null },
+      by: ['businessId'],
+      where: { businessId: { in: ids }, deletedAt: null },
       _max: { createdAt: true },
     });
     return new Map(
       rows
         .filter((r) => r._max.createdAt)
-        .map((r) => [r.restaurantId, r._max.createdAt]),
+        .map((r) => [r.businessId, r._max.createdAt]),
     );
   }
 
@@ -1361,33 +1361,33 @@ export class AccountService {
     const live = outlets.length
       ? await this.prisma.subscription.findMany({
           where: {
-            restaurantId: { in: outlets.map((o) => o.id) },
+            businessId: { in: outlets.map((o) => o.id) },
             status: { in: ['trialing', 'past_due', 'on_hold'] },
           },
-          select: { restaurantId: true, status: true, trialEnd: true },
+          select: { businessId: true, status: true, trialEnd: true },
         })
       : [];
     for (const sub of live) {
-      if (!sub.restaurantId) continue;
+      if (!sub.businessId) continue;
       if (sub.status === 'trialing' && sub.trialEnd) {
         const days = Math.ceil(
           (sub.trialEnd.getTime() - now.getTime()) / 86_400_000,
         );
         if (days >= 0 && days <= 7) {
-          push(sub.restaurantId, {
+          push(sub.businessId, {
             kind: 'subscription',
             message: `Trial ends in ${days} day${days === 1 ? '' : 's'}`,
             severity: days <= 2 ? 'destructive' : 'warning',
           });
         }
       } else if (sub.status === 'past_due') {
-        push(sub.restaurantId, {
+        push(sub.businessId, {
           kind: 'subscription',
           message: 'Payment failed',
           severity: 'destructive',
         });
       } else if (sub.status === 'on_hold') {
-        push(sub.restaurantId, {
+        push(sub.businessId, {
           kind: 'subscription',
           message: 'Plan on hold',
           severity: 'destructive',

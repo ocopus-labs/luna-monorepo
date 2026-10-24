@@ -146,15 +146,15 @@ describe('CustomerMeService', () => {
   describe('getLoyalty', () => {
     const row = (
       id: string,
-      restaurantId: string,
+      businessId: string,
       points: number,
-      name = `Biz ${restaurantId}`,
+      name = `Biz ${businessId}`,
     ) => ({
       id,
-      restaurantId,
-      restaurant: {
+      businessId,
+      business: {
         name,
-        slug: `slug-${restaurantId}`,
+        slug: `slug-${businessId}`,
         logo: null,
         currency: 'INR',
       },
@@ -191,7 +191,7 @@ describe('CustomerMeService', () => {
       const where = prisma.customer.findMany.mock.calls[0][0].where;
       expect(where.endCustomerId).toBe('ec-1');
       expect(where.loyaltyAccount).toEqual({ isNot: null });
-      expect(where.restaurant.status).toEqual({
+      expect(where.business.status).toEqual({
         notIn: ['deleted', 'suspended'],
       });
       expect(loyalty.getGuestView).toHaveBeenCalledWith('r-1', 'c-1');
@@ -215,7 +215,7 @@ describe('CustomerMeService', () => {
       await service.getLoyalty('ec-1', { slug: 'apla-adda' });
       const where = prisma.customer.findMany.mock.calls[0][0].where;
       expect(where.endCustomerId).toBe('ec-1');
-      expect(where.restaurant.slug).toBe('apla-adda');
+      expect(where.business.slug).toBe('apla-adda');
     });
 
     it('drops a business whose loyalty feature is off (no view)', async () => {
@@ -274,11 +274,11 @@ describe('CustomerMeService', () => {
       items: [],
       pricing: {},
       createdAt: new Date(),
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       endCustomerId: null as string | null,
       customerInfo: {},
       trackingToken: null as string | null,
-      restaurant: R1,
+      business: R1,
       ...over,
     });
 
@@ -324,10 +324,10 @@ describe('CustomerMeService', () => {
       await service.getOrders('ec-1', { slug: 'res-a' });
       expect(prisma.customer.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { endCustomerId: 'ec-1', restaurant: { slug: 'res-a' } },
+          where: { endCustomerId: 'ec-1', business: { slug: 'res-a' } },
         }),
       );
-      expect(prisma.order.findMany.mock.calls[0][0].where.restaurant).toEqual({
+      expect(prisma.order.findMany.mock.calls[0][0].where.business).toEqual({
         slug: 'res-a',
       });
     });
@@ -345,7 +345,7 @@ describe('CustomerMeService', () => {
       prisma.customer.findMany.mockResolvedValue([{ id: 'c-1' }]);
       prisma.order.findMany.mockResolvedValue([row()]);
       const result = await service.getOrders('ec-1', {});
-      expect(result.orders[0].restaurant).toEqual({
+      expect(result.orders[0].business).toEqual({
         id: 'r-1',
         slug: 'res-a',
         name: 'Res A',
@@ -489,7 +489,7 @@ describe('CustomerMeService', () => {
       });
       expect(where.trackingToken).toEqual({ not: null });
       expect(where.endCustomerId).toBe('ec-1');
-      expect(where.restaurant).toEqual({
+      expect(where.business).toEqual({
         status: { notIn: ['deleted', 'suspended'] },
       });
       const since = (where.createdAt as { gte: Date }).gte.getTime();
@@ -565,18 +565,18 @@ describe('CustomerMeService', () => {
       pricing: {},
       createdAt: new Date(),
       estimatedCompletionTime: new Date('2026-10-22T10:00:00Z'),
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       endCustomerId: 'ec-1',
       trackingToken: 'tok',
       customerInfo: { endCustomerId: 'ec-1' },
-      restaurant: { id: 'r-1', slug: 'res-a', name: 'Res A', logo, status },
+      business: { id: 'r-1', slug: 'res-a', name: 'Res A', logo, status },
     });
 
     it('a suspended or closing business: no token in the list', async () => {
       prisma.order.findMany.mockResolvedValue([liveRow('suspended', null)]);
       const { orders } = await service.getOrders('ec-1', {});
       expect(orders[0].trackingToken).toBeNull();
-      expect(orders[0].restaurant).toEqual({
+      expect(orders[0].business).toEqual({
         id: 'r-1',
         slug: 'res-a',
         name: 'Res A',
@@ -589,7 +589,7 @@ describe('CustomerMeService', () => {
         liveRow('active', 'https://x/l.png'),
       ]);
       const { orders } = await service.getOrders('ec-1', { live: true });
-      expect(orders[0].restaurant).toEqual({
+      expect(orders[0].business).toEqual({
         id: 'r-1',
         slug: 'res-a',
         name: 'Res A',
@@ -605,14 +605,14 @@ describe('CustomerMeService', () => {
   // --------------- CX3: places ---------------
   describe('getPlaces', () => {
     beforeEach(() => {
-      prisma.restaurant = { findMany: jest.fn().mockResolvedValue([]) };
+      prisma.business = { findMany: jest.fn().mockResolvedValue([]) };
     });
 
     it('is empty when the account has no orders anywhere', async () => {
       prisma.customer.findMany.mockResolvedValue([]);
       prisma.order.groupBy.mockResolvedValue([]);
       expect(await service.getPlaces('ec-1')).toEqual({ places: [] });
-      expect(prisma.restaurant.findMany).not.toHaveBeenCalled();
+      expect(prisma.business.findMany).not.toHaveBeenCalled();
     });
 
     it('QA-6: groups the caller’s profiles’ orders and the orders it placed, at usable businesses', async () => {
@@ -624,11 +624,11 @@ describe('CustomerMeService', () => {
       );
       expect(prisma.order.groupBy).toHaveBeenCalledWith(
         expect.objectContaining({
-          by: ['restaurantId'],
+          by: ['businessId'],
           where: {
             OR: [{ customerId: { in: ['c-1'] } }, { endCustomerId: 'ec-1' }],
             deletedAt: null,
-            restaurant: { status: { notIn: ['deleted', 'suspended'] } },
+            business: { status: { notIn: ['deleted', 'suspended'] } },
           },
         }),
       );
@@ -638,12 +638,12 @@ describe('CustomerMeService', () => {
       prisma.customer.findMany.mockResolvedValue([]);
       prisma.order.groupBy.mockResolvedValue([
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           _max: { createdAt: new Date('2026-10-20T12:00:00Z') },
           _count: { _all: 1 },
         },
       ]);
-      prisma.restaurant.findMany.mockResolvedValue([
+      prisma.business.findMany.mockResolvedValue([
         { id: 'r-1', name: 'A', slug: 'a', logo: null },
       ]);
       const { places } = await service.getPlaces('ec-1');
@@ -667,22 +667,22 @@ describe('CustomerMeService', () => {
       prisma.customer.findMany.mockResolvedValue([{ id: 'c-1' }]);
       prisma.order.groupBy.mockResolvedValue([
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           _max: { createdAt: d('20') },
           _count: { _all: 5 },
         },
         {
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           _max: { createdAt: d('15') },
           _count: { _all: 1 },
         },
         {
-          restaurantId: 'r-gone',
+          businessId: 'r-gone',
           _max: { createdAt: d('25') },
           _count: { _all: 1 },
         },
       ]);
-      prisma.restaurant.findMany.mockResolvedValue([
+      prisma.business.findMany.mockResolvedValue([
         { id: 'r-2', name: 'Rasoi', slug: 'rasoi', logo: 'https://x/l.png' },
         { id: 'r-1', name: 'Apla Adda', slug: 'apla-adda', logo: null },
       ]);
@@ -697,19 +697,19 @@ describe('CustomerMeService', () => {
   // --------------- QA-6: rewards where points aren't collecting ---------------
   describe('getLoyaltyNotCollecting', () => {
     beforeEach(() => {
-      prisma.restaurant = { findMany: jest.fn() };
+      prisma.business = { findMany: jest.fn() };
       (loyalty as unknown as { getProgram: jest.Mock }).getProgram = jest.fn();
     });
 
     it('lists businesses the account ordered at with a live programme and no own points account', async () => {
       prisma.order.groupBy.mockResolvedValue([
-        { restaurantId: 'r-1', _max: { createdAt: new Date() } },
-        { restaurantId: 'r-2', _max: { createdAt: new Date() } },
-        { restaurantId: 'r-3', _max: { createdAt: new Date() } },
+        { businessId: 'r-1', _max: { createdAt: new Date() } },
+        { businessId: 'r-2', _max: { createdAt: new Date() } },
+        { businessId: 'r-3', _max: { createdAt: new Date() } },
       ]);
       // r-2: the account has its own (verified-phone) record with points.
-      prisma.customer.findMany.mockResolvedValue([{ restaurantId: 'r-2' }]);
-      prisma.restaurant.findMany.mockResolvedValue([
+      prisma.customer.findMany.mockResolvedValue([{ businessId: 'r-2' }]);
+      prisma.business.findMany.mockResolvedValue([
         { id: 'r-1', name: 'A', slug: 'a', logo: null },
         { id: 'r-3', name: 'C', slug: 'c', logo: null },
       ]);
@@ -913,8 +913,8 @@ describe('CustomerMeService', () => {
         id: 'o-1',
         items: [],
         customerId: 'c-1',
-        restaurantId: 'r-1',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        businessId: 'r-1',
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.customer.findFirst.mockResolvedValue(null); // not owned
       await expect(service.reorder('ec-1', 'o-1')).rejects.toBeInstanceOf(
@@ -927,9 +927,9 @@ describe('CustomerMeService', () => {
         id: 'o-1',
         items: [{ menuItemId: 'm-1', name: 'Chai', quantity: 1 }],
         customerId: 'c-walkin',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomerId: 'ec-1',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue({
         categories: {
@@ -948,9 +948,9 @@ describe('CustomerMeService', () => {
         id: 'o-1',
         items: [],
         customerId: 'c-walkin',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomerId: 'ec-other',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.customer.findFirst.mockResolvedValue(null);
       await expect(service.reorder('ec-1', 'o-1')).rejects.toBeInstanceOf(
@@ -958,7 +958,7 @@ describe('CustomerMeService', () => {
       );
       expect(prisma.customer.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'c-walkin', restaurantId: 'r-1', endCustomerId: 'ec-1' },
+          where: { id: 'c-walkin', businessId: 'r-1', endCustomerId: 'ec-1' },
         }),
       );
     });
@@ -972,11 +972,11 @@ describe('CustomerMeService', () => {
           { menuItemId: 'm-off', name: 'Paused Item', quantity: 1 },
         ],
         customerId: 'c-1',
-        restaurantId: 'r-1',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        businessId: 'r-1',
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.customer.findFirst.mockResolvedValue({
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue({
         categories: {
@@ -1020,11 +1020,11 @@ describe('CustomerMeService', () => {
           { menuItemId: 'm-2', name: 'Chai', quantity: 3, totalPrice: 180 },
         ],
         customerId: 'c-1',
-        restaurantId: 'r-1',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        businessId: 'r-1',
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.customer.findFirst.mockResolvedValue({
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue({
         categories: {
@@ -1061,11 +1061,11 @@ describe('CustomerMeService', () => {
           },
         ],
         customerId: 'c-1',
-        restaurantId: 'r-1',
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        businessId: 'r-1',
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.customer.findFirst.mockResolvedValue({
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue({
         categories: {
@@ -1113,8 +1113,8 @@ describe('CustomerMeService', () => {
         { menuItemId: 'm-b', name: 'Burger', quantity: 1, status: 'cancelled' },
       ],
       customerId: 'c-1',
-      restaurantId: 'r-1',
-      restaurant: { slug: 'res-a', name: 'Res A' },
+      businessId: 'r-1',
+      business: { slug: 'res-a', name: 'Res A' },
     });
 
     it('ONL-FR-55: keeps the options (by id) at today’s prices', async () => {
@@ -1127,7 +1127,7 @@ describe('CustomerMeService', () => {
         }),
       );
       prisma.customer.findFirst.mockResolvedValue({
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
 
@@ -1153,7 +1153,7 @@ describe('CustomerMeService', () => {
         burgerOrder({ addOns: [{ id: 'a-gone', name: 'Bacon', price: 30 }] }),
       );
       prisma.customer.findFirst.mockResolvedValue({
-        restaurant: { slug: 'res-a', name: 'Res A' },
+        business: { slug: 'res-a', name: 'Res A' },
       });
       prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
 

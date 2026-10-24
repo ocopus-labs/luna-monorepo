@@ -102,7 +102,7 @@ function makePrisma() {
       findFirst: jest.fn(async () => null),
       upsert: jest.fn(async ({ create }: any) => ({ ...create })),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ timezone: 'Asia/Kolkata' })),
     },
     user: {
@@ -387,9 +387,9 @@ describe('PushService business prefs', () => {
     expect(prisma.pushSubscriptionBusiness.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          subscriptionId_restaurantId: {
+          subscriptionId_businessId: {
             subscriptionId: sub.id,
-            restaurantId: 'biz-A',
+            businessId: 'biz-A',
           },
         },
       }),
@@ -407,7 +407,7 @@ describe('PushService business prefs', () => {
     expect(prisma.pushSubscriptionBusiness.findFirst).toHaveBeenCalledWith({
       where: {
         subscriptionId: sub.id,
-        restaurantId: 'biz-A',
+        businessId: 'biz-A',
         subscription: { userId: 'u1' },
       },
     });
@@ -416,7 +416,7 @@ describe('PushService business prefs', () => {
       {
         where: {
           subscriptionId: sub.id,
-          restaurantId: 'biz-A',
+          businessId: 'biz-A',
           subscription: { userId: 'u1' },
         },
       },
@@ -438,7 +438,7 @@ describe('PushService business prefs', () => {
     const { prisma, svc, sub } = await withSub();
     prisma.rows.get(sub.id).device = {
       kind: 'shared',
-      restaurantId: 'biz-X',
+      businessId: 'biz-X',
       revokedAt: null,
     };
     await expect(
@@ -449,7 +449,7 @@ describe('PushService business prefs', () => {
     expect(prisma.pushSubscriptionBusiness.upsert).not.toHaveBeenCalled();
     prisma.rows.get(sub.id).device = {
       kind: 'shared',
-      restaurantId: 'biz-A',
+      businessId: 'biz-A',
       revokedAt: null,
     };
     await expect(
@@ -463,7 +463,7 @@ describe('PushService business prefs', () => {
     const { prisma, svc, sub } = await withSub();
     prisma.rows.get(sub.id).device = {
       kind: 'personal',
-      restaurantId: null,
+      businessId: null,
       revokedAt: new Date(),
     };
     await expect(
@@ -473,7 +473,7 @@ describe('PushService business prefs', () => {
     });
     prisma.rows.get(sub.id).device = {
       kind: 'personal',
-      restaurantId: null,
+      businessId: null,
       revokedAt: null,
     };
     await expect(
@@ -532,7 +532,7 @@ describe('PushService.listAlerts (Owner home, NAT-08)', () => {
     const out = await svc.listAlerts('biz-1', 'u-owner', now);
     const arg = (findMany.mock.calls[0] as any[])[0];
     expect(arg.where).toEqual({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       type: 'push',
       createdAt: { gte: new Date('2026-10-07T08:00:00Z') },
       metadata: { path: ['userIds'], array_contains: ['u-owner'] },

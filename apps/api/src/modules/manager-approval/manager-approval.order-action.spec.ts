@@ -38,7 +38,7 @@ function approvalsDb(rows: Row[]) {
         const hit = rows.filter(
           (a) =>
             a.id === where.id &&
-            a.restaurantId === where.restaurantId &&
+            a.businessId === where.businessId &&
             a.usedAt === null &&
             a.expiresAt > where.expiresAt.gt,
         );
@@ -52,7 +52,7 @@ function approvalsDb(rows: Row[]) {
 
 const actionRow = (overrides: Row = {}): Row => ({
   id: 'ap-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   approverMemberId: 'bu-mgr',
   approverUserId: 'u-mgr',
   requestedByUserId: 'u-staff',
@@ -71,7 +71,7 @@ const actionRow = (overrides: Row = {}): Row => ({
 const req = (
   overrides: Partial<OrderActionApprovalRequest> = {},
 ): OrderActionApprovalRequest => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   token: 'tok-1',
   requestedByUserId: 'u-staff',
   action: 'void_after_kot',
@@ -106,7 +106,7 @@ describe('consumeOrderActionApproval', () => {
     expect(db.managerApproval.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'ap-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         usedAt: null,
         expiresAt: { gt: NOW },
       },
@@ -129,7 +129,7 @@ describe('consumeOrderActionApproval', () => {
 
   const refusals: Array<[string, Row, Partial<OrderActionApprovalRequest>]> = [
     ['an unknown token', {}, { token: 'nope' }],
-    ['another business', {}, { restaurantId: 'r-2' }],
+    ['another business', {}, { businessId: 'r-2' }],
     ['another cashier', {}, { requestedByUserId: 'u-other' }],
     ['another action', {}, { action: 'cancel_order' }],
     ['another line of the same order', {}, { itemId: 'it-biryani' }],
@@ -216,7 +216,7 @@ describe('findUsableManagerApproval refuses an order-action token for a discount
       const err = await findUsableManagerApproval(
         db as never,
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           token: 'tok-1',
           requestedByUserId: 'u-staff',
           discount: { type: 'none' as never, value: 0 },
@@ -238,7 +238,7 @@ function world() {
   const members: Row[] = [
     {
       id: 'bu-mgr',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-mgr',
       role: 'manager',
       status: 'active',
@@ -255,7 +255,7 @@ function world() {
       return row[k] === v;
     });
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ franchiseId: null }),
     },
     franchise: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -268,7 +268,7 @@ function world() {
     order: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(
-          where.restaurantId === 'r-1' && where.id === 'o-1'
+          where.businessId === 'r-1' && where.id === 'o-1'
             ? { id: 'o-1', items: [{ id: 'it-chai' }, { id: 'it-biryani' }] }
             : null,
         ),
@@ -329,7 +329,7 @@ function world() {
         const rows = approvals.filter(
           (a) =>
             a.id === where.id &&
-            a.restaurantId === where.restaurantId &&
+            a.businessId === where.businessId &&
             a.usedAt === null &&
             a.expiresAt > where.expiresAt.gt,
         );
@@ -377,7 +377,7 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
       expect(res.approvalToken).toEqual(expect.any(String));
       expect(approvals).toHaveLength(1);
       expect(approvals[0]).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         approverMemberId: 'bu-mgr',
         approverUserId: 'u-mgr',
         requestedByUserId: 'u-staff',
@@ -416,7 +416,7 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
       itemId: 'it-chai',
     } as never);
     const base = {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       token: approvalToken,
       requestedByUserId: 'u-staff',
       orderId: 'o-1',
@@ -451,7 +451,7 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
     } as never);
     await expect(
       findUsableManagerApproval(prisma, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         token: approvalToken,
         requestedByUserId: 'u-staff',
         discount: { type: 'fixed', value: 0 },
@@ -568,7 +568,7 @@ describe('ManagerApprovalService.approve — the discount path is unchanged', ()
     });
     await expect(
       findUsableManagerApproval(prisma, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         token: approvalToken,
         requestedByUserId: 'u-staff',
         discount: { type: 'fixed', value: 50 },
@@ -578,7 +578,7 @@ describe('ManagerApprovalService.approve — the discount path is unchanged', ()
     // …and never as an order action.
     await expect(
       consumeOrderActionApproval(prisma, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         token: approvalToken,
         requestedByUserId: 'u-staff',
         action: 'void_after_kot',

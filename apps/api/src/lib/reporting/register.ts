@@ -49,7 +49,7 @@ export interface SalesRegisterRow {
 }
 
 function registerSql(
-  restaurantId: string,
+  businessId: string,
   w: InstantWindow,
   limit: number,
 ): Prisma.Sql {
@@ -67,7 +67,7 @@ function registerSql(
              ${ORDER_TOTAL_SQL}::text AS net,
              o.currency, o.customer_info AS customer, o.id AS row_id
       FROM orders o
-      WHERE ${invoiceWindowSql(restaurantId, w)}
+      WHERE ${invoiceWindowSql(businessId, w)}
       UNION ALL
       SELECT 'Credit note', o.invoice_number, rf.credit_note_number,
              rf.refunded_at,
@@ -81,7 +81,7 @@ function registerSql(
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id
-      WHERE ${creditNoteWindowSql(restaurantId, w)}
+      WHERE ${creditNoteWindowSql(businessId, w)}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0
     ) r
     ORDER BY r.at ASC, r.row_id ASC
@@ -91,15 +91,15 @@ function registerSql(
 /** Rows the register would hold (for the 413 check before any row is read). */
 export async function salesRegisterCount(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   w: InstantWindow,
 ): Promise<number> {
   const rows = await prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-    SELECT ((SELECT COUNT(*) FROM orders o WHERE ${invoiceWindowSql(restaurantId, w)})
+    SELECT ((SELECT COUNT(*) FROM orders o WHERE ${invoiceWindowSql(businessId, w)})
           + (SELECT COUNT(*) FROM refunds rf
                JOIN payments p ON p.id = rf.payment_id
                JOIN orders o ON o.id = p.order_id
-             WHERE ${creditNoteWindowSql(restaurantId, w)}
+             WHERE ${creditNoteWindowSql(businessId, w)}
                AND ${CREDIT_NOTE_VALUE_SQL} > 0))::int AS n`);
   return Number(rows[0]?.n ?? 0);
 }
@@ -135,7 +135,7 @@ export function registerCustomer(info: unknown): string {
 
 export async function salesRegister(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   w: InstantWindow,
   limit: number,
 ): Promise<SalesRegisterRow[]> {
@@ -158,7 +158,7 @@ export async function salesRegister(
       currency: string;
       customer: unknown;
     }>
-  >(registerSql(restaurantId, w, limit));
+  >(registerSql(businessId, w, limit));
   return rows.map((r) => ({
     document: r.document,
     invoiceNumber: r.invoice_number,

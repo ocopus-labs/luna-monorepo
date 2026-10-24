@@ -231,7 +231,7 @@ export class TaxExportService {
 
     if (actor) {
       await recordExportAudit(this.prisma, {
-        restaurantId: businessId,
+        businessId,
         userId: actor.userId,
         kind: 'tax_return',
         from: range.from,

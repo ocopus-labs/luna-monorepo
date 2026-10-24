@@ -16,7 +16,7 @@ describe('inventory lock order', () => {
     const db = createFakeStockDb({
       items: ['inv-c', 'inv-a', 'inv-b'].map((id) => ({
         id,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: '10',
       })),
     });
@@ -39,17 +39,17 @@ describe('inventory lock order', () => {
     const db = createFakePoDb({
       items: ['inv-z', 'inv-a', 'inv-m'].map((id) => ({
         id,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: '0',
         displayUnit: 'piece',
         baseUnit: 'pc',
       })),
       restaurants: [{ id: 'r-1', enabledFeatures: ['inventory'] }],
-      suppliers: [{ id: 's-1', restaurantId: 'r-1', name: 'Supplier' }],
+      suppliers: [{ id: 's-1', businessId: 'r-1', name: 'Supplier' }],
       pos: [
         {
           id: 'po-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           status: 'sent',
           supplierId: 's-1',
           lines: ['inv-z', 'inv-a', 'inv-m'].map((id, n) => ({

@@ -73,7 +73,7 @@ export class RazorpayController {
     @Session() session?: UserSession,
   ) {
     const order = await this.prisma.order.findFirst({
-      where: { id: body.orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: body.orderId, businessId, deletedAt: null },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.status === 'cancelled') {
@@ -347,7 +347,7 @@ export class RazorpayWebhookController {
               provider: 'razorpay',
               eventType,
               eventId,
-              restaurantId: businessId ?? null,
+              businessId: businessId ?? null,
               payload: payload as Prisma.InputJsonValue,
               status: 'failed',
               errorMessage: (error as Error)?.message ?? 'unknown error',
@@ -380,7 +380,7 @@ export class RazorpayWebhookController {
         provider: 'razorpay',
         eventType,
         eventId,
-        restaurantId: businessId ?? null,
+        businessId: businessId ?? null,
         payload: payload as Prisma.InputJsonValue,
         status,
         errorMessage,

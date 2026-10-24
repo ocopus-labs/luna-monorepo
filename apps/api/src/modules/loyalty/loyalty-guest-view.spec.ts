@@ -48,7 +48,7 @@ const makePrisma = (
       ? null
       : {
           id: 'la-1',
-          restaurantId: BIZ,
+          businessId: BIZ,
           customerId: 'c-1',
           points: 1234,
           lifetimePoints: 1500,
@@ -57,7 +57,7 @@ const makePrisma = (
           ...opts.account,
         };
   return {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         settings: {
           loyalty: {
@@ -107,26 +107,26 @@ describe('LoyaltyService.getGuestView (CX13)', () => {
     await service.getGuestView(BIZ, 'c-1');
 
     expect(prisma.customer.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'c-1', restaurantId: BIZ } }),
+      expect.objectContaining({ where: { id: 'c-1', businessId: BIZ } }),
     );
     for (const call of prisma.loyaltyAccount.findFirst.mock.calls) {
-      expect(call[0].where).toEqual({ restaurantId: BIZ, customerId: 'c-1' });
+      expect(call[0].where).toEqual({ businessId: BIZ, customerId: 'c-1' });
     }
     expect(prisma.loyaltyTier.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     const ledgerCall = prisma.loyaltyTransaction.findMany.mock.calls.find(
       (c: any[]) => c[0].take === 10,
     );
     expect((ledgerCall as any[])[0].where).toMatchObject({
       loyaltyAccountId: 'la-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       type: { not: 'erase' },
     });
     expect(ledgerCall[0].take).toBe(10);
     expect(prisma.order.findMany.mock.calls[0][0].where).toEqual({
       id: { in: ['o-1'] },
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
   });
 

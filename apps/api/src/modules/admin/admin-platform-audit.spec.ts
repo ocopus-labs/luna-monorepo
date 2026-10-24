@@ -58,7 +58,7 @@ function makeService(tx: Record<string, any>, root: Record<string, any> = {}) {
   const prisma: Record<string, any> = {
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     franchiseUser: { findMany: jest.fn().mockResolvedValue([]) },
-    restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+    business: { findMany: jest.fn().mockResolvedValue([]) },
     platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
     ...root,
     $transaction: jest.fn((fn: (t: unknown) => Promise<unknown>) => fn(tx)),
@@ -140,7 +140,7 @@ describe('updateUserGlobalRole (BE-PA-03)', () => {
 describe('bulkBusinessAction (BE-PA-02)', () => {
   it('one transaction per business: a failing item is listed, the rest go through', async () => {
     const t = {
-      restaurant: {
+      business: {
         findUnique: jest.fn(({ where }: { where: { id: string } }) =>
           Promise.resolve(
             where.id === 'b-missing' ? null : { status: 'active' },
@@ -152,7 +152,7 @@ describe('bulkBusinessAction (BE-PA-02)', () => {
       platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const { service, prisma } = makeService(t, {
-      restaurant: {
+      business: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest
           .fn()
@@ -175,7 +175,7 @@ describe('bulkBusinessAction (BE-PA-02)', () => {
     expect(t.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'admin.business.bulk_suspend',
-        restaurantId: 'b-3',
+        businessId: 'b-3',
         before: { status: 'active' },
         after: { status: 'suspended' },
       }),
@@ -235,7 +235,7 @@ describe('getAllSubscriptions (pa06)', () => {
   it('lists per business with the payer email masked and MRR from Dodo amounts', async () => {
     const row = {
       id: 's-1',
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       billingUserId: 'u-1',
       planId: 'p-pro',
       status: 'active',
@@ -250,7 +250,7 @@ describe('getAllSubscriptions (pa06)', () => {
       cancelAtPeriodEnd: false,
       dodoSubscriptionId: 'sub_1',
       createdAt: new Date('2026-10-01T00:00:00Z'),
-      restaurant: { id: 'b-1', name: 'Bandra', type: 'restaurant' },
+      business: { id: 'b-1', name: 'Bandra', type: 'restaurant' },
       billingUser: { id: 'u-1', email: 'rohit.owner@example.com' },
       plan: { id: 'p-pro', slug: 'pro', displayName: 'Pro' },
     };

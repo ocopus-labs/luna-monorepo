@@ -60,10 +60,10 @@ export interface CartLineInput {
 
 export async function loadCustomerMenu(
   prisma: Pick<PrismaService, 'menuItem'>,
-  restaurantId: string,
+  businessId: string,
 ): Promise<CustomerMenuJson | null> {
   const menuData = await prisma.menuItem.findFirst({
-    where: { restaurantId },
+    where: { businessId },
     orderBy: { createdAt: 'asc' },
     select: { categories: true },
   });
@@ -256,14 +256,14 @@ export interface CartStockGate {
  */
 export async function assertCartStock(
   gate: CartStockGate | undefined,
-  restaurantId: string,
+  businessId: string,
   channel: 'qr' | 'online',
   orderItems: readonly OrderItem[],
   menuItemMap: ReadonlyMap<string, CartMenuItem>,
 ): Promise<void> {
   if (!gate) return;
   await gate.checkLines(
-    restaurantId,
+    businessId,
     channel,
     orderItems.map((item, lineIndex) => {
       const opts = [

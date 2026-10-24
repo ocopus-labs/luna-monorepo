@@ -20,13 +20,13 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
     drivers: seed.drivers ?? [
       {
         id: 'd-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         isActive: true,
         status: 'available',
       },
       {
         id: 'd-2',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         isActive: true,
         status: 'available',
       },
@@ -34,7 +34,7 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
     orders: seed.orders ?? [
       {
         id: 'o-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'active',
         orderType: 'delivery',
         deliveryAddress: null,
@@ -143,7 +143,7 @@ function world(seed: { deliveries?: Row[]; drivers?: Row[]; orders?: Row[] }) {
 
 const pending = (overrides: Row = {}): Row => ({
   id: 'del-p',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   status: 'pending',
   driverId: null,
@@ -157,7 +157,7 @@ describe('createPendingDelivery (BE-DLV-01)', () => {
   it('writes a pending row with the customer, address, fee and a tracking token', async () => {
     const { client, db } = world({});
     await createPendingDelivery(client, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-9',
       customerName: ' Asha ',
       customerPhone: '+919800000001',
@@ -247,8 +247,8 @@ describe('assignDelivery: one delivery per order (BE-14)', () => {
     const { db, service, client } = world({
       deliveries: [pending(), pending({ id: 'del-q', orderId: 'o-2' })],
       orders: [
-        { id: 'o-1', restaurantId: 'r-1', status: 'active', pricing: {} },
-        { id: 'o-2', restaurantId: 'r-1', status: 'active', pricing: {} },
+        { id: 'o-1', businessId: 'r-1', status: 'active', pricing: {} },
+        { id: 'o-2', businessId: 'r-1', status: 'active', pricing: {} },
       ],
     });
     // Both read the driver as available before either transaction ran.

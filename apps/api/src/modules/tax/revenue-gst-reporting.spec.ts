@@ -64,7 +64,7 @@ function makePrisma(orders: Row[], payments: Row[], refunds: Row[]) {
         : cmp(o[k], v),
     );
   return {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         settings: {
@@ -132,7 +132,7 @@ const day = (d: number) => new Date(Date.UTC(2026, 9, d, 6));
 
 const order = (id: string, paymentStatus: string, extra: Row = {}) => ({
   id,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: id.toUpperCase(),
   invoiceNumber: `INV/${id}`,
   status: 'completed',
@@ -178,7 +178,7 @@ function dataset() {
   const refund = (id: string, paymentId: string, extra: Row): Row => ({
     id,
     paymentId,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     refundedAt: day(5),
     creditNoteAmount: null,
     ...extra,
@@ -352,7 +352,7 @@ describe('revenue (order stats, trend, customer LTV)', () => {
 
   it('order stats: a date is a business-timezone day, in the business currency', async () => {
     const prisma: any = makePrisma([], [], []);
-    prisma.restaurant.findUnique = jest
+    prisma.business.findUnique = jest
       .fn()
       .mockResolvedValue({ timezone: 'Asia/Kolkata', currency: 'AED' });
     prisma.$queryRaw = statsRaw([]);
@@ -394,7 +394,7 @@ describe('revenue (order stats, trend, customer LTV)', () => {
 
     it('net sales per business day, every day present', async () => {
       const prisma: any = makePrisma([], [], []);
-      prisma.restaurant.findUnique = jest
+      prisma.business.findUnique = jest
         .fn()
         .mockResolvedValue({ timezone: 'Asia/Kolkata', currency: 'INR' });
       prisma.$queryRaw = jest.fn().mockResolvedValue([
@@ -497,7 +497,7 @@ describe('revenue (order stats, trend, customer LTV)', () => {
     const prisma: any = makePrisma(orders, payments, refunds);
     prisma.customer.findFirst = jest.fn().mockResolvedValue({
       id: 'c-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Asha',
       phone: null,
       email: null,
@@ -625,7 +625,7 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
       {
         id: 'rf-dep',
         paymentId: 'p-dep',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         amount: 500,
         status: 'completed',
         refundedAt: day(5),
@@ -644,9 +644,9 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           payment: {
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             order: {
-              restaurantId: 'r-1',
+              businessId: 'r-1',
               deletedAt: null,
               currency: 'INR',
               // AG-04: refunds of 9(5) app orders are Table 14(b), not credit notes.
@@ -678,7 +678,7 @@ describe('negative net tax liability (round 2, item 8)', () => {
       {
         id: 'rf-old',
         paymentId: 'p-old',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         amount: 118,
         status: 'completed',
         refundedAt: day(5),

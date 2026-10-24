@@ -111,7 +111,7 @@ const DEVICE_NOT_FOUND = () =>
  *   with its public key and a signature over the code, which registers it as
  *   a `shared` device of that business, in the mode the manager chose.
  * - **Management.** MANAGER+ list, rename, change the mode and revoke. Every
- *   query is scoped by `restaurantId`. Revoking ends every session on the
+ *   query is scoped by `businessId`. Revoking ends every session on the
  *   device in the same transaction, then drops its sockets
  *   (`DEVICE_REVOKED_EVENT`); its next request gets 401 `DEVICE_REVOKED`
  *   (with `wipe` when asked).
@@ -148,7 +148,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         where: { id },
         select: {
           id: true,
-          restaurantId: true,
+          businessId: true,
           userId: true,
           kind: true,
           mode: true,
@@ -171,7 +171,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   ): Promise<PairingCodeResponseDto> {
     const now = new Date();
     const waiting = await this.prisma.devicePairingCode.count({
-      where: { restaurantId: businessId, usedAt: null, expiresAt: { gt: now } },
+      where: { businessId, usedAt: null, expiresAt: { gt: now } },
     });
     if (waiting >= DEVICE_LIMITS.maxActivePairingCodes) {
       throw new HttpException(
@@ -202,7 +202,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
           const created = await tx.devicePairingCode.create({
             data: {
               codeHash: hashPairingCode(code),
-              restaurantId: businessId,
+              businessId,
               createdBy: userId,
               mode: dto.mode,
               name: dto.name ?? null,
@@ -211,7 +211,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
           });
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId,
               action: 'device.pairing_code_created',
               resource: 'device',
@@ -251,13 +251,13 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     codeId: string,
   ): Promise<PairingCodeStatusResponseDto> {
     const row = await this.prisma.devicePairingCode.findFirst({
-      where: { id: codeId, restaurantId: businessId },
+      where: { id: codeId, businessId },
     });
     if (!row) throw PAIRING_INVALID();
     let device: DeviceDto | null = null;
     if (row.deviceId) {
       const d = await this.prisma.device.findFirst({
-        where: { id: row.deviceId, restaurantId: businessId },
+        where: { id: row.deviceId, businessId },
       });
       if (d) [device] = await this.present([d]);
     }
@@ -327,8 +327,8 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         where: { codeHash: hashPairingCode(code) },
       });
       if (!pairing) throw PAIRING_INVALID();
-      const business = await tx.restaurant.findUnique({
-        where: { id: pairing.restaurantId },
+      const business = await tx.business.findUnique({
+        where: { id: pairing.businessId },
         select: { id: true, name: true, slug: true, type: true, status: true },
       });
       // A suspended or deleted business can't take new devices; same answer.
@@ -346,7 +346,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       const device = await tx.device.create({
         data: {
           kind: 'shared',
-          restaurantId: business.id,
+          businessId: business.id,
           userId: null,
           mode: pairing.mode,
           name: pairing.name ?? dto.name ?? defaultSharedName(pairing.mode),
@@ -364,7 +364,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: business.id,
+          businessId: business.id,
           userId: pairing.createdBy,
           action: 'device.paired',
           resource: 'device',
@@ -412,7 +412,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     );
     const rows = await this.prisma.device.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         OR: [{ revokedAt: null }, { revokedAt: { gte: since } }],
       },
@@ -437,7 +437,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   ): Promise<DeviceDto> {
     const device = await this.prisma.$transaction(async (tx) => {
       const before = await tx.device.findFirst({
-        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+        where: { id: deviceId, businessId, kind: 'shared' },
       });
       if (!before) throw DEVICE_NOT_FOUND();
       if (before.revokedAt) {
@@ -458,7 +458,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action:
             data.name !== undefined ? 'device.renamed' : 'device.mode_changed',
@@ -494,7 +494,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   ): Promise<DeviceDto> {
     const device = await this.prisma.$transaction(async (tx) => {
       const before = await tx.device.findFirst({
-        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+        where: { id: deviceId, businessId, kind: 'shared' },
       });
       if (!before) throw DEVICE_NOT_FOUND();
       return this.revokeRow(
@@ -506,7 +506,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         async (sessionsEnded) => {
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId,
               action: 'device.revoked',
               resource: 'device',
@@ -587,11 +587,11 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   ): Promise<DeviceHeartbeatResponseDto> {
     // LAN-01: only the live hub's own report is kept (scoped to its row and
     // business; any other device's `hub` field is ignored).
-    if (hub && device.kind === 'shared' && device.restaurantId) {
+    if (hub && device.kind === 'shared' && device.businessId) {
       await this.prisma.device.updateMany({
         where: {
           id: device.id,
-          restaurantId: device.restaurantId,
+          businessId: device.businessId,
           kind: 'shared',
           isHub: true,
           revokedAt: null,
@@ -625,7 +625,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       name: row.name,
       kind: row.kind as DeviceKind,
       mode: (row.mode as DeviceMode | null) ?? null,
-      businessId: row.restaurantId,
+      businessId: row.businessId,
       serverTime: now.toISOString(),
     };
   }
@@ -643,12 +643,12 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     ctx: DeviceAuditContext = {},
     now: Date = new Date(),
   ): Promise<DeviceHeartbeatResponseDto> {
-    if (device.kind !== 'shared' || !device.restaurantId)
+    if (device.kind !== 'shared' || !device.businessId)
       throw DEVICE_NOT_FOUND();
-    const restaurantId = device.restaurantId;
+    const businessId = device.businessId;
     const row = await this.prisma.$transaction(async (tx) => {
       const before = await tx.device.findFirst({
-        where: { id: device.id, restaurantId, kind: 'shared', revokedAt: null },
+        where: { id: device.id, businessId, kind: 'shared', revokedAt: null },
       });
       if (!before) throw DEVICE_NOT_FOUND();
       if (before.mode === mode) {
@@ -659,14 +659,14 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       }
       // The same scope on the write, so a revoke landing in between wins.
       const written = await tx.device.updateMany({
-        where: { id: before.id, restaurantId, kind: 'shared', revokedAt: null },
+        where: { id: before.id, businessId, kind: 'shared', revokedAt: null },
         data: { mode, lastSeenAt: now },
       });
       if (written.count !== 1) throw DEVICE_NOT_FOUND();
       const updated = { ...before, mode, lastSeenAt: now };
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: null,
           action: 'device.mode_changed',
           resource: 'device',
@@ -687,7 +687,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       name: row.name,
       kind: row.kind as DeviceKind,
       mode: (row.mode as DeviceMode | null) ?? null,
-      businessId: row.restaurantId,
+      businessId: row.businessId,
       serverTime: now.toISOString(),
     };
   }
@@ -716,7 +716,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     );
     const rows = await this.prisma.device.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         OR: [{ revokedAt: null }, { revokedAt: { gte: since } }],
       },
@@ -771,7 +771,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     try {
       device = await this.prisma.$transaction(async (tx) => {
         const target = await tx.device.findFirst({
-          where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+          where: { id: deviceId, businessId, kind: 'shared' },
         });
         if (!target) throw DEVICE_NOT_FOUND();
         if (target.revokedAt || target.platform !== 'windows') {
@@ -784,7 +784,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         if (target.isHub) return target;
         const previous = await tx.device.findFirst({
           where: {
-            restaurantId: businessId,
+            businessId,
             kind: 'shared',
             isHub: true,
             NOT: { id: target.id },
@@ -793,14 +793,14 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         });
         if (previous) {
           await tx.device.updateMany({
-            where: { id: previous.id, restaurantId: businessId },
+            where: { id: previous.id, businessId },
             data: HUB_CLEARED,
           });
         }
         const written = await tx.device.updateMany({
           where: {
             id: target.id,
-            restaurantId: businessId,
+            businessId,
             kind: 'shared',
             revokedAt: null,
           },
@@ -815,7 +815,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         if (written.count !== 1) throw DEVICE_NOT_FOUND();
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'device.hub_designated',
             resource: 'device',
@@ -861,17 +861,17 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   ): Promise<DeviceDto> {
     const device = await this.prisma.$transaction(async (tx) => {
       const target = await tx.device.findFirst({
-        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+        where: { id: deviceId, businessId, kind: 'shared' },
       });
       if (!target) throw DEVICE_NOT_FOUND();
       if (!target.isHub) return target;
       await tx.device.updateMany({
-        where: { id: target.id, restaurantId: businessId },
+        where: { id: target.id, businessId },
         data: HUB_CLEARED,
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'device.hub_cleared',
           resource: 'device',
@@ -959,7 +959,7 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     businessId: string,
   ) {
     const live = await db.device.count({
-      where: { restaurantId: businessId, kind: 'shared', revokedAt: null },
+      where: { businessId, kind: 'shared', revokedAt: null },
     });
     if (live >= DEVICE_LIMITS.maxSharedDevicesPerBusiness) {
       throw new ConflictException({

@@ -97,7 +97,7 @@ function model(rows: Row[], opts: { uniqueLive?: boolean } = {}) {
         opts.uniqueLive &&
         rows.some(
           (x) =>
-            x.restaurantId === data.restaurantId &&
+            x.businessId === data.businessId &&
             x.tableId === data.tableId &&
             x.type === data.type &&
             ['open', 'acknowledged'].includes(x.status),
@@ -164,7 +164,7 @@ function setup(over: { settings?: Row; features?: string[] } = {}) {
   const table = model([
     {
       id: 't1',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableNumber: '4',
       displayName: 'T4',
       status: 'occupied',
@@ -175,7 +175,7 @@ function setup(over: { settings?: Row; features?: string[] } = {}) {
     },
     {
       id: 't9',
-      restaurantId: 'r2',
+      businessId: 'r2',
       tableNumber: '4',
       displayName: 'T4',
       status: 'available',
@@ -194,7 +194,7 @@ function setup(over: { settings?: Row; features?: string[] } = {}) {
   ]);
   const auditLog = model([]);
   const prisma: Row = {
-    restaurant,
+    business: restaurant,
     table,
     serviceRequest,
     order,
@@ -298,7 +298,7 @@ describe('guest create', () => {
     // The live check misses (the other tap hasn't committed), the insert collides.
     prisma.serviceRequest.rows.push({
       id: 'sr-winner',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableId: 't1',
       type: 'waiter',
       status: 'open',
@@ -340,7 +340,7 @@ describe('guest create', () => {
     const { service, prisma } = setup();
     prisma.serviceRequest.rows.push({
       id: 'sr-old',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableId: 't1',
       type: 'water',
       status: 'resolved',
@@ -375,7 +375,7 @@ describe('guest create', () => {
     prisma.serviceRequest.rows.push(
       {
         id: 'a',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'waiter',
         status: 'expired',
@@ -384,7 +384,7 @@ describe('guest create', () => {
       },
       {
         id: 'b',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'bill',
         status: 'cancelled',
@@ -419,7 +419,7 @@ describe('guest create', () => {
   it('a blocked device is 403 QR_ORDERING_BLOCKED', async () => {
     const { service, prisma } = setup();
     prisma.qrBlock.rows.push({
-      restaurantId: 'r1',
+      businessId: 'r1',
       kind: 'device',
       valueHash: HASH,
       // isQrBlocked compares with the real clock, not NOW.
@@ -436,7 +436,7 @@ describe('guest create', () => {
   it('a block at another business does not apply here', async () => {
     const { service, prisma } = setup();
     prisma.qrBlock.rows.push({
-      restaurantId: 'r2',
+      businessId: 'r2',
       kind: 'device',
       valueHash: HASH,
       // isQrBlocked compares with the real clock, not NOW.
@@ -545,7 +545,7 @@ describe('guest create', () => {
     const { service, prisma } = setup();
     prisma.order.rows.push({
       id: 'o1',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableId: 't1',
       trackingToken: 'trk-1',
       orderSource: 'customer_qr',
@@ -579,7 +579,7 @@ describe('guest create', () => {
     prisma.order.rows.push(
       {
         id: 'o2',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: null,
         trackingToken: 'trk-online',
         orderSource: 'online',
@@ -588,7 +588,7 @@ describe('guest create', () => {
       },
       {
         id: 'o3',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         trackingToken: 'trk-done',
         orderSource: 'customer_qr',
@@ -621,7 +621,7 @@ describe('guest list and cancel', () => {
     prisma.serviceRequest.rows.push(
       {
         id: 'x1',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't2',
         type: 'water',
         status: 'open',
@@ -629,7 +629,7 @@ describe('guest list and cancel', () => {
       },
       {
         id: 'x2',
-        restaurantId: 'r2',
+        businessId: 'r2',
         tableId: 't9',
         type: 'water',
         status: 'open',
@@ -637,7 +637,7 @@ describe('guest list and cancel', () => {
       },
       {
         id: 'x3',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'bill',
         status: 'resolved',
@@ -674,7 +674,7 @@ describe('guest list and cancel', () => {
     prisma.order.rows.push(
       {
         id: 'o-mine',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         orderSource: 'customer_qr',
         deletedAt: null,
@@ -686,7 +686,7 @@ describe('guest list and cancel', () => {
       },
       {
         id: 'o-theirs',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         orderSource: 'customer_qr',
         deletedAt: null,
@@ -723,7 +723,7 @@ describe('guest list and cancel', () => {
     const { service, prisma } = setup();
     prisma.order.rows.push({
       id: 'o',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableId: 't1',
       orderSource: 'customer_qr',
       deletedAt: null,
@@ -779,7 +779,7 @@ describe('guest list and cancel', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     prisma.serviceRequest.rows.push({
       id: 'x2',
-      restaurantId: 'r2',
+      businessId: 'r2',
       tableId: 't9',
       type: 'water',
       status: 'open',
@@ -815,7 +815,7 @@ describe('staff', () => {
     prisma.table.rows[0].callsMutedUntil = new Date(NOW.getTime() + 60_000);
     prisma.serviceRequest.rows.push({
       id: 'x',
-      restaurantId: 'r2',
+      businessId: 'r2',
       tableId: 't9',
       type: 'water',
       status: 'open',
@@ -865,7 +865,7 @@ describe('staff', () => {
     const { service, prisma } = setup();
     prisma.serviceRequest.rows.push({
       id: 'foreign',
-      restaurantId: 'r2',
+      businessId: 'r2',
       tableId: 't9',
       type: 'water',
       status: 'open',
@@ -921,7 +921,7 @@ describe('staff', () => {
       request: { status: 'resolved' },
     });
     expect(prisma.qrBlock.rows[0]).toMatchObject({
-      restaurantId: 'r1',
+      businessId: 'r1',
       kind: 'device',
       valueHash: HASH,
       expiresAt: new Date(NOW.getTime() + 30 * 86_400_000),
@@ -967,7 +967,7 @@ describe('sweep and bill auto-close', () => {
     prisma.serviceRequest.rows.push(
       {
         id: 'old-open',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'waiter',
         status: 'open',
@@ -975,7 +975,7 @@ describe('sweep and bill auto-close', () => {
       },
       {
         id: 'new-open',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'water',
         status: 'open',
@@ -983,7 +983,7 @@ describe('sweep and bill auto-close', () => {
       },
       {
         id: 'old-ack',
-        restaurantId: 'r2',
+        businessId: 'r2',
         tableId: 't9',
         type: 'bill',
         status: 'acknowledged',
@@ -992,7 +992,7 @@ describe('sweep and bill auto-close', () => {
       },
       {
         id: 'new-ack',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'bill',
         status: 'acknowledged',
@@ -1021,7 +1021,7 @@ describe('sweep and bill auto-close', () => {
     const { service, prisma } = setup();
     prisma.serviceRequest.rows.push({
       id: 'race',
-      restaurantId: 'r1',
+      businessId: 'r1',
       tableId: 't1',
       type: 'waiter',
       status: 'open',
@@ -1041,7 +1041,7 @@ describe('sweep and bill auto-close', () => {
     prisma.serviceRequest.rows.push(
       {
         id: 'bill',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'bill',
         status: 'acknowledged',
@@ -1049,7 +1049,7 @@ describe('sweep and bill auto-close', () => {
       },
       {
         id: 'water',
-        restaurantId: 'r1',
+        businessId: 'r1',
         tableId: 't1',
         type: 'water',
         status: 'open',
@@ -1057,7 +1057,7 @@ describe('sweep and bill auto-close', () => {
       },
       {
         id: 'foreign',
-        restaurantId: 'r2',
+        businessId: 'r2',
         tableId: 't1',
         type: 'bill',
         status: 'open',

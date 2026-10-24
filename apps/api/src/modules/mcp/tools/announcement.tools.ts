@@ -6,7 +6,7 @@ import { McpContext } from '../interfaces';
  * TENANT-ISOLATION NOTE — read before adding tools here.
  *
  * `AnnouncementService` is PLATFORM-GLOBAL. None of its methods take a
- * restaurantId/businessId: they operate on super-admin broadcasts that span
+ * businessId: they operate on super-admin broadcasts that span
  * every tenant on the platform. An MCP key is always scoped to a single
  * business, so exposing those methods here would let one tenant's key read or
  * mutate platform-wide state.

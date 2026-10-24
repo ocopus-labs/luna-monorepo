@@ -40,7 +40,7 @@ function makePrisma(
         {
           id: 'bu-1',
           role: 'manager',
-          restaurant: { id: 'r-1', name: 'Chai Point' },
+          business: { id: 'r-1', name: 'Chai Point' },
         },
       ]),
     },
@@ -60,7 +60,7 @@ function makePrisma(
     },
     agentConsent: {
       findMany: many([
-        { restaurantId: 'r-1', version: '1', providers: ['openrouter'] },
+        { businessId: 'r-1', version: '1', providers: ['openrouter'] },
       ]),
     },
     session: {
@@ -90,7 +90,7 @@ function makePrisma(
       findMany: many([
         {
           id: 's-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           title: 'Sales today',
           messages: [
             {
@@ -104,20 +104,20 @@ function makePrisma(
     },
     staffShift: {
       findMany: many([
-        { restaurantId: 'r-1', status: 'closed', clockInAt: new Date() },
+        { businessId: 'r-1', status: 'closed', clockInAt: new Date() },
       ]),
     },
     shift: { findMany: many() },
     managerApproval: { findMany: many() },
     apiKey: {
       findMany: many([
-        { name: 'Tally sync', scopes: ['orders:read'], restaurantId: 'r-1' },
+        { name: 'Tally sync', scopes: ['orders:read'], businessId: 'r-1' },
       ]),
     },
     subscription: {
       findMany: many([
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           status: 'active',
           taxId: encryptField('27ABCDE1234F1Z5'),
           billingLegalName: encryptField('Asha Foods'),
@@ -128,7 +128,7 @@ function makePrisma(
     platformInvoice: {
       findMany: many([
         {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           number: 'LUNA/2627/1',
           totalPaise: 69900,
           buyer: { gstin: encryptField('27ABCDE1234F1Z5') },
@@ -143,11 +143,11 @@ function makePrisma(
     loyaltyAccount: { findMany: many() },
     staffCommission: {
       findMany: many([
-        { restaurantId: 'r-1', amount: '40.00', itemName: 'Facial' },
+        { businessId: 'r-1', amount: '40.00', itemName: 'Facial' },
       ]),
     },
     leaveRequest: {
-      findMany: many([{ restaurantId: 'r-1', type: 'sick', reason: 'Fever' }]),
+      findMany: many([{ businessId: 'r-1', type: 'sick', reason: 'Fever' }]),
     },
     overtimeLog: { findMany: many() },
     staffFavorite: { findMany: many() },
@@ -229,9 +229,11 @@ describe('DataExportService (staff export v2, compliance PR-4)', () => {
           ],
           shifts: [expect.objectContaining({ status: 'closed' })],
           apiKeys: [
+            // wire names: the file keeps the old key beside the new one (FND-1/FND-2)
             {
               name: 'Tally sync',
               scopes: ['orders:read'],
+              businessId: 'r-1',
               restaurantId: 'r-1',
             },
           ],
@@ -584,13 +586,13 @@ describe('DataExportService (staff export v2, compliance PR-4)', () => {
           id: 'bu-1',
           role: 'manager',
           status: 'active',
-          restaurant: { id: 'r-1', name: 'A' },
+          business: { id: 'r-1', name: 'A' },
         },
         {
           id: 'bu-2',
           role: 'staff',
           status: 'removed',
-          restaurant: { id: 'r-2', name: 'B' },
+          business: { id: 'r-2', name: 'B' },
         },
       ]);
       const { service } = makeService(prisma);
@@ -598,7 +600,7 @@ describe('DataExportService (staff export v2, compliance PR-4)', () => {
       expect(prisma.agentSession.findMany.mock.calls[0][0].where).toMatchObject(
         {
           userId: 'u-1',
-          restaurantId: { in: ['r-1'] },
+          businessId: { in: ['r-1'] },
         },
       );
       expect(prisma.order.findMany.mock.calls[0][0].select).not.toHaveProperty(

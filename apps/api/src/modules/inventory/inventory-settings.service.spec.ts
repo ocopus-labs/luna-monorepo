@@ -13,14 +13,14 @@ import { InventorySettingsService } from './inventory-settings.service';
 const makeMocks = (settings: Record<string, unknown>) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn().mockResolvedValue({}),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: { findUnique: jest.fn(), update: jest.fn() },
+    business: { findUnique: jest.fn(), update: jest.fn() },
     auditLog: { create: jest.fn() },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
@@ -32,7 +32,7 @@ const makeMocks = (settings: Record<string, unknown>) => {
     events as any,
   );
   const saved = () =>
-    tx.restaurant.update.mock.calls[0][0].data.settings as Record<string, any>;
+    tx.business.update.mock.calls[0][0].data.settings as Record<string, any>;
   const changes = () =>
     tx.auditLog.create.mock.calls[0][0].data.details.changes as Record<
       string,
@@ -79,7 +79,7 @@ describe('InventorySettingsService.update: tolerances', () => {
       'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
       'r-1',
     );
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
     expect(m.saved().inventory.tolerances).toEqual(out.tolerances);
     expect(m.saved().taxRate).toBe('5');
     expect(out.version).toBe(4);
@@ -94,7 +94,7 @@ describe('InventorySettingsService.update: tolerances', () => {
     });
     expect(m.tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-o',
         action: 'inventory.settings_updated',
       }),
@@ -182,7 +182,7 @@ describe('InventorySettingsService.update: variance target and owner notify', ()
         'u-o',
       ),
     ).rejects.toMatchObject({ response: { code: 'SETTINGS_CONFLICT' } });
-    expect(m.tx.restaurant.update).not.toHaveBeenCalled();
+    expect(m.tx.business.update).not.toHaveBeenCalled();
     expect(m.tx.auditLog.create).not.toHaveBeenCalled();
   });
 });

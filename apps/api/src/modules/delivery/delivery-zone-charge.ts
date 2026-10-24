@@ -112,11 +112,11 @@ export async function resolveDeliveryCharge(
 ): Promise<DeliveryCharge> {
   const [zones, bandRows] = await Promise.all([
     prisma.deliveryZone.findMany({
-      where: { restaurantId: businessId, isActive: true },
+      where: { businessId, isActive: true },
       orderBy: { name: 'asc' },
     }),
     prisma.deliveryBand.findMany({
-      where: { restaurantId: businessId, isActive: true },
+      where: { businessId, isActive: true },
       orderBy: { maxKm: 'asc' },
     }),
   ]);

@@ -126,7 +126,7 @@ export class DisplayService {
     );
     if (cached) return 'missing' in cached ? null : cached;
 
-    const row = await this.prisma.restaurant.findUnique({
+    const row = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         id: true,
@@ -292,7 +292,7 @@ export class DisplayService {
 
     const open = await this.prisma.order.findMany({
       where: {
-        restaurantId: board.id,
+        businessId: board.id,
         status: { in: OPEN_STATUSES },
         deletedAt: null,
         // D6: delivery is deferred; a courier order isn't called at the counter.
@@ -306,7 +306,7 @@ export class DisplayService {
       ? []
       : await this.prisma.order.findMany({
           where: {
-            restaurantId: board.id,
+            businessId: board.id,
             status: 'completed',
             deletedAt: null,
             actualCompletionTime: { gte: since },

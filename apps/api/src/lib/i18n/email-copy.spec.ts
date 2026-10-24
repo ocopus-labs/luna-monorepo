@@ -187,7 +187,7 @@ describe('recipient language chains', () => {
           { id: 'b', preferences: {} },
         ]),
       },
-      restaurant: {
+      business: {
         findUnique: jest
           .fn()
           .mockResolvedValue({ settings: { language: 'mr' } }),
@@ -200,7 +200,7 @@ describe('recipient language chains', () => {
       ['gone', 'mr'],
     ]);
     expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+    expect(prisma.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'biz-1' },
       select: { settings: true },
     });
@@ -219,7 +219,7 @@ describe('recipient language chains', () => {
         findFirst: jest
           .fn()
           .mockResolvedValue(
-            settings === undefined ? null : { restaurant: { settings } },
+            settings === undefined ? null : { business: { settings } },
           ),
       },
     });
@@ -233,7 +233,7 @@ describe('recipient language chains', () => {
     expect(await loadAccountLocale(p as never, { id: 'u' })).toBe('hi');
     expect(p.businessUser.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'u', status: 'active', restaurantId: 'biz-9' },
+        where: { userId: 'u', status: 'active', businessId: 'biz-9' },
       }),
     );
     expect(

@@ -59,7 +59,7 @@ export interface PrivacyActor {
 }
 
 /** Owners see their own business's requests; null scope is Luna's admin. */
-export type PrivacyScope = { restaurantId: string } | null;
+export type PrivacyScope = { businessId: string } | null;
 
 const SORT = {
   createdAt: column('createdAt'),
@@ -97,13 +97,13 @@ export class PrivacyRequestService {
     const asOf = snapshotAt(q.asOf, now);
     const created = istDateRange(q.from, q.to);
     const search = searchText(q.search);
-    const restaurantId =
-      scope?.restaurantId ?? ('businessId' in q ? q.businessId : undefined);
+    const businessId =
+      scope?.businessId ?? ('businessId' in q ? q.businessId : undefined);
     const clockWhere = this.clockWhere(q.clock, now);
     const where: Prisma.DataSubjectRequestWhereInput = {
       AND: [
         {
-          ...(restaurantId ? { restaurantId } : {}),
+          ...(businessId ? { businessId } : {}),
           ...(q.status ? { status: q.status } : {}),
           ...(q.state === 'active'
             ? { status: { in: [...DSR_OPEN_STATUSES] } }
@@ -138,7 +138,7 @@ export class PrivacyRequestService {
       'createdAt',
     ) as Prisma.DataSubjectRequestOrderByWithRelationInput[];
     const base: Prisma.DataSubjectRequestWhereInput = scope
-      ? { restaurantId: scope.restaurantId }
+      ? { businessId: scope.businessId }
       : {};
 
     const [rows, total, openCount, overdueCount] = await Promise.all([
@@ -147,7 +147,7 @@ export class PrivacyRequestService {
         orderBy,
         skip: p.skip,
         take: p.limit,
-        include: { restaurant: { select: { name: true } } },
+        include: { business: { select: { name: true } } },
       }),
       this.prisma.dataSubjectRequest.count({ where }),
       this.prisma.dataSubjectRequest.count({
@@ -163,7 +163,7 @@ export class PrivacyRequestService {
     ]);
     return {
       ...offsetResult(
-        rows.map((r) => this.row(r, r.restaurant?.name ?? null, now)),
+        rows.map((r) => this.row(r, r.business?.name ?? null, now)),
         total,
         p,
         asOf,
@@ -188,7 +188,7 @@ export class PrivacyRequestService {
       await this.auditRead(r, scope, actor);
     }
     return {
-      ...this.row(r, r.restaurant?.name ?? null, now),
+      ...this.row(r, r.business?.name ?? null, now),
       auditRef: r.auditRef,
       contact: r.intake
         ? {
@@ -211,7 +211,7 @@ export class PrivacyRequestService {
     now: Date = new Date(),
   ): Promise<PrivacyRequestDetailDto> {
     if (dto.businessId) {
-      const exists = await this.prisma.restaurant.findUnique({
+      const exists = await this.prisma.business.findUnique({
         where: { id: dto.businessId },
         select: { id: true },
       });
@@ -235,7 +235,7 @@ export class PrivacyRequestService {
         {
           subjectKind: dto.subjectKind,
           subjectId: dto.subjectId ?? null,
-          restaurantId: dto.businessId ?? null,
+          businessId: dto.businessId ?? null,
           kind: dto.kind,
           channel: dto.channel as never,
           regime: dto.regime ?? 'dpdp',
@@ -250,7 +250,7 @@ export class PrivacyRequestService {
         action: 'privacy_request.logged',
         targetType: 'privacy_request',
         targetId: created.id,
-        restaurantId: dto.businessId ?? null,
+        businessId: dto.businessId ?? null,
         after: {
           reference: created.reference,
           kind: dto.kind,
@@ -310,7 +310,7 @@ export class PrivacyRequestService {
         where: {
           id: r.id,
           status: { in: [...DSR_OPEN_STATUSES] },
-          ...(scope ? { restaurantId: scope.restaurantId } : {}),
+          ...(scope ? { businessId: scope.businessId } : {}),
         },
         data: data as Prisma.DataSubjectRequestUpdateManyMutationInput,
       });
@@ -324,7 +324,7 @@ export class PrivacyRequestService {
       if (scope) {
         await tx.auditLog.create({
           data: {
-            restaurantId: scope.restaurantId,
+            businessId: scope.businessId,
             userId: actor.userId,
             action: 'privacy_request.updated',
             resource: 'privacy_request',
@@ -340,7 +340,7 @@ export class PrivacyRequestService {
           action: 'privacy_request.updated',
           targetType: 'privacy_request',
           targetId: r.id,
-          restaurantId: r.restaurantId,
+          businessId: r.businessId,
           before: { status: r.status, regime: r.regime },
           after: changes,
           ip: actor.ipAddress ?? null,
@@ -373,7 +373,7 @@ export class PrivacyRequestService {
       'business.legal_hold',
       now,
     );
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { id: true, legalHoldUntil: true },
     });
@@ -390,7 +390,7 @@ export class PrivacyRequestService {
       }
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { legalHoldUntil: until },
       });
@@ -401,7 +401,7 @@ export class PrivacyRequestService {
           : 'business.legal_hold_cleared',
         targetType: 'business',
         targetId: businessId,
-        restaurantId: businessId,
+        businessId,
         reason: dto.reason,
         before: {
           legalHoldUntil: business.legalHoldUntil?.toISOString() ?? null,
@@ -442,7 +442,7 @@ export class PrivacyRequestService {
       },
       orderBy: { dueAt: 'asc' },
       take: 200,
-      include: { restaurant: { select: { name: true } } },
+      include: { business: { select: { name: true } } },
     });
     let sent = 0;
     for (const r of candidates) {
@@ -451,7 +451,7 @@ export class PrivacyRequestService {
       try {
         await this.alert(
           r,
-          r.restaurant?.name ?? null,
+          r.business?.name ?? null,
           clock.daysRemaining ?? 0,
         );
         await this.prisma.dataSubjectRequest.updateMany({
@@ -482,10 +482,10 @@ export class PrivacyRequestService {
       : `It is due on ${due}, in ${daysRemaining} day(s).`;
     const handlerEmails = new Set<string>();
     let url = `${primaryFrontendUrl()}/admin/privacy-requests?q=${encodeURIComponent(r.reference)}`;
-    if (r.restaurantId) {
-      for (const e of await this.ownerEmails(r.restaurantId))
+    if (r.businessId) {
+      for (const e of await this.ownerEmails(r.businessId))
         handlerEmails.add(e);
-      url = await this.ownerUrl(r.restaurantId, r.reference);
+      url = await this.ownerUrl(r.businessId, r.reference);
     } else if (r.handledBy) {
       const u = await this.prisma.user.findUnique({
         where: { id: r.handledBy },
@@ -508,7 +508,7 @@ export class PrivacyRequestService {
       await this.mail.sendBillingNotice(
         email,
         notice(
-          r.restaurantId
+          r.businessId
             ? 'Your business is the data fiduciary for its guests: you decide and reply.'
             : 'You are handling this request.',
         ),
@@ -588,12 +588,12 @@ export class PrivacyRequestService {
         id,
         ...(scope
           ? {
-              restaurantId: scope.restaurantId,
+              businessId: scope.businessId,
               status: { not: 'pending_verification' },
             }
           : {}),
       },
-      include: { intake: true, restaurant: { select: { name: true } } },
+      include: { intake: true, business: { select: { name: true } } },
     });
     if (!r) {
       throw new NotFoundException({
@@ -614,7 +614,7 @@ export class PrivacyRequestService {
       reference: r.reference,
       subjectKind: r.subjectKind,
       subjectId: r.subjectId,
-      restaurantId: r.restaurantId,
+      restaurantId: r.businessId,
       businessName,
       kind: r.kind,
       channel: r.channel,
@@ -670,14 +670,14 @@ export class PrivacyRequestService {
   }
 
   /** Emails of a business's owners (record owner plus active owner members). */
-  async ownerEmails(restaurantId: string): Promise<string[]> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async ownerEmails(businessId: string): Promise<string[]> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { ownerId: true },
     });
     const members = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'active',
         role: { in: [...OWNER_ROLES] },
       },
@@ -702,9 +702,9 @@ export class PrivacyRequestService {
   }
 
   /** The owner’s requests screen, Settings › Privacy requests. */
-  async ownerUrl(restaurantId: string, reference: string): Promise<string> {
-    const b = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async ownerUrl(businessId: string, reference: string): Promise<string> {
+    const b = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { slug: true, type: true },
     });
     const base = primaryFrontendUrl();
@@ -720,7 +720,7 @@ export class PrivacyRequestService {
     if (scope) {
       await this.prisma.auditLog.create({
         data: {
-          restaurantId: scope.restaurantId,
+          businessId: scope.businessId,
           userId: actor.userId,
           action: 'privacy_request.contact_viewed',
           resource: 'privacy_request',
@@ -737,7 +737,7 @@ export class PrivacyRequestService {
       action: 'privacy_request.contact_viewed',
       targetType: 'privacy_request',
       targetId: r.id,
-      restaurantId: r.restaurantId,
+      businessId: r.businessId,
       after: { reference: r.reference },
       ip: actor.ipAddress ?? null,
       userAgent: actor.userAgent ?? null,

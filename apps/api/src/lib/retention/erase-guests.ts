@@ -10,7 +10,7 @@ import { invoiceTermCutoff, utcTimestamp } from './statutory-invoice';
 type Tx = Prisma.TransactionClient;
 
 export type RetentionEraseScope =
-  { restaurantId: string; customerIds: string[] } | { restaurantIds: string[] };
+  { businessId: string; customerIds: string[] } | { businessIds: string[] };
 
 export interface RetentionEraseSummary {
   customers: number;
@@ -26,8 +26,8 @@ export interface RetentionEraseSummary {
 
 function scopeSql(scope: RetentionEraseScope): Prisma.Sql {
   return 'customerIds' in scope
-    ? Prisma.sql`c."restaurant_id" = ${scope.restaurantId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
-    : Prisma.sql`c."restaurant_id" IN (${Prisma.join(scope.restaurantIds)})`;
+    ? Prisma.sql`c."restaurant_id" = ${scope.businessId} AND c."id" IN (${Prisma.join(scope.customerIds)})`
+    : Prisma.sql`c."restaurant_id" IN (${Prisma.join(scope.businessIds)})`;
 }
 
 export interface StatutoryTaxId {
@@ -51,7 +51,7 @@ export async function readStatutoryTaxIds(
   invoiceCutoff: Date,
 ): Promise<StatutoryTaxId[]> {
   if ('customerIds' in scope && scope.customerIds.length === 0) return [];
-  if ('restaurantIds' in scope && scope.restaurantIds.length === 0) return [];
+  if ('businessIds' in scope && scope.businessIds.length === 0) return [];
   return tx.$queryRaw<StatutoryTaxId[]>`
     SELECT c."id", c."restaurant_id", c."tax_id" FROM "customers" c
     WHERE ${scopeSql(scope)} AND c."tax_id" IS NOT NULL
@@ -100,7 +100,7 @@ export async function eraseGuestsForRetention(
     gstinsKept: 0,
   };
   if ('customerIds' in scope && scope.customerIds.length === 0) return empty;
-  if ('restaurantIds' in scope && scope.restaurantIds.length === 0)
+  if ('businessIds' in scope && scope.businessIds.length === 0)
     return empty;
 
   const invoiceCutoff = invoiceTermCutoff(now);
@@ -148,10 +148,10 @@ export async function eraseGuestsForRetention(
   const customerWhere =
     'customerIds' in scope
       ? {
-          restaurantId: scope.restaurantId,
+          businessId: scope.businessId,
           customerId: { in: scope.customerIds },
         }
-      : { restaurantId: { in: scope.restaurantIds } };
+      : { businessId: { in: scope.businessIds } };
   // The keyed phone hash on coupon uses would still link the person; the
   // provider message id points into the mail provider's logs; a manual
   // adjust reason may name them (same as the DSR erase).
@@ -167,11 +167,11 @@ export async function eraseGuestsForRetention(
     where:
       'customerIds' in scope
         ? {
-            restaurantId: scope.restaurantId,
+            businessId: scope.businessId,
             type: 'adjust',
             account: { customerId: { in: scope.customerIds } },
           }
-        : { restaurantId: { in: scope.restaurantIds }, type: 'adjust' },
+        : { businessId: { in: scope.businessIds }, type: 'adjust' },
     data: { description: 'Adjusted' },
   });
 
@@ -181,8 +181,8 @@ export async function eraseGuestsForRetention(
   await tx.customer.updateMany({
     where:
       'customerIds' in scope
-        ? { restaurantId: scope.restaurantId, id: { in: scope.customerIds } }
-        : { restaurantId: { in: scope.restaurantIds } },
+        ? { businessId: scope.businessId, id: { in: scope.customerIds } }
+        : { businessId: { in: scope.businessIds } },
     data: { endCustomerId: null },
   });
   return { customers, ...copies, ...bookings, gstinsKept: keepTaxId.length };

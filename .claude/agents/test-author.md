@@ -59,7 +59,7 @@ Write tests that fail if the contract breaks — not tests that mirror the code.
 
 **Tenant isolation**
 - A query for tenant A with tenant B's id returns nothing / throws, rather than
-  leaking. Assert the `where` includes `restaurantId`.
+  leaking. Assert the `where` includes `businessId`.
 
 **PII** (see the `pii-and-compliance` skill)
 - Encrypt-on-write / decrypt-on-read symmetry.

@@ -136,7 +136,7 @@ const SESSION_START = '2026-10-07T09:00:00.000Z';
 /** An order staff accepted for the party seated now. */
 const acceptedQr = (overrides: Row = {}): Row => ({
   id: 'o-accepted',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   tableId: 't-1',
   orderSource: 'customer_qr',
   status: 'active',
@@ -159,7 +159,7 @@ function world(
   const tables: Row[] = [
     {
       id: 't-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableNumber: '4',
       qrToken: null,
       status: 'occupied',
@@ -173,9 +173,9 @@ function world(
   const created: Row[] = [];
   const pickTable = (where: Row) =>
     tables.find((t) =>
-      where.restaurantId_tableNumber
-        ? t.restaurantId === where.restaurantId_tableNumber.restaurantId &&
-          t.tableNumber === where.restaurantId_tableNumber.tableNumber
+      where.businessId_tableNumber
+        ? t.businessId === where.businessId_tableNumber.businessId &&
+          t.tableNumber === where.businessId_tableNumber.tableNumber
         : matches(t, where),
     ) ?? null;
   const tx = {
@@ -190,7 +190,7 @@ function world(
     auditLog: { create: jest.fn() },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         id: 'r-1',
         status: 'active',
@@ -323,7 +323,7 @@ describe('tableHasAcceptedParty (QA P2-10)', () => {
     expect(yes).toBe(true);
     const { where } = db.order.findFirst.mock.calls[0][0];
     expect(where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableId: 't-1',
       orderSource: 'customer_qr',
       status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
@@ -370,7 +370,7 @@ describe('tableHasAcceptedParty (QA P2-10)', () => {
       acceptedQr({ status: 'completed' }),
       acceptedQr({ status: 'cancelled' }),
       acceptedQr({ orderSource: 'pos' }),
-      acceptedQr({ restaurantId: 'r-2' }),
+      acceptedQr({ businessId: 'r-2' }),
       acceptedQr({ deletedAt: new Date() }),
     ];
     for (const row of rowsThatDontCount) {
@@ -487,7 +487,7 @@ describe('QA P2-10: a later round from an accepted table skips the queue', () =>
         acceptedQr(),
         {
           id: 'o-rejected',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-9',
           qrDeviceHash: qrAbuseHash('device', d.id),
           status: 'cancelled',

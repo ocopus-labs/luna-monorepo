@@ -101,15 +101,15 @@ describe('AnnouncementService', () => {
     const prisma = {
       businessUser: {
         findMany: jest.fn().mockResolvedValue([
-          { role: 'restaurant_owner', restaurantId: 'b1' },
-          { role: 'staff', restaurantId: 'b2' },
+          { role: 'restaurant_owner', businessId: 'b1' },
+          { role: 'staff', businessId: 'b2' },
         ]),
       },
       subscription: {
         // b2 has no live row: it's on Free.
         findMany: jest
           .fn()
-          .mockResolvedValue([{ restaurantId: 'b1', plan: { slug: 'pro' } }]),
+          .mockResolvedValue([{ businessId: 'b1', plan: { slug: 'pro' } }]),
       },
       subscriptionPlan: { findMany: jest.fn() },
       announcement: {
@@ -149,7 +149,7 @@ describe('AnnouncementService', () => {
     expect(out.map((x) => x.id)).toEqual(['all', 'owners', 'free']);
     expect(prisma.businessUser.findMany).toHaveBeenCalledWith({
       where: { userId: 'u1', status: 'active' },
-      select: { role: true, restaurantId: true },
+      select: { role: true, businessId: true },
     });
   });
 

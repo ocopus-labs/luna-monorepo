@@ -68,7 +68,7 @@ function makePrisma(opts: {
   deletionRequestedAt?: Date | null;
 }) {
   const prisma = {
-    restaurant: {
+    business: {
       findMany: jest.fn().mockResolvedValue(opts.businesses ?? []),
     },
     franchise: {
@@ -102,7 +102,7 @@ describe('AnonymizationService.findDeletionBlockers', () => {
 
     await service.findDeletionBlockers('u-1');
 
-    expect(prisma.restaurant.findMany).toHaveBeenCalledWith(
+    expect(prisma.business.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           status: { not: 'deleted' },
@@ -420,7 +420,7 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+      business: { findMany: jest.fn().mockResolvedValue([]) },
       customer: { updateMany: jest.fn() },
       devicePinUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $executeRaw: jest.fn().mockResolvedValue(0),
@@ -480,7 +480,7 @@ describe('AnonymizationService.anonymizeUser — compliance PR-1', () => {
       },
       notificationRecipient: { deleteMany: counted() },
       teamInvitation: { updateMany: counted() },
-      restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+      business: { findMany: jest.fn().mockResolvedValue([]) },
       devicePinUser: { deleteMany: counted() },
       $executeRaw: jest.fn().mockResolvedValue(0),
       session: { deleteMany: counted() },
@@ -500,7 +500,7 @@ describe('AnonymizationService.anonymizeUser — compliance PR-1', () => {
 
   it('re-checks ownership inside the transaction and erases nothing if it owns a business now', async () => {
     const t = tx({
-      restaurant: {
+      business: {
         findMany: jest
           .fn()
           .mockResolvedValue([{ id: 'b-1', name: 'Acme', slug: 'acme' }]),
@@ -597,7 +597,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      restaurant: {
+      business: {
         findMany: jest.fn((args: { where: { status?: unknown } }) =>
           Promise.resolve(
             args.where.status === 'deleted'
@@ -609,8 +609,8 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       customer: { updateMany: jest.fn() },
       order: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'o-1', restaurantId: 'r-1' },
-          { id: 'o-2', restaurantId: 'r-2' },
+          { id: 'o-1', businessId: 'r-1' },
+          { id: 'o-2', businessId: 'r-2' },
         ]),
         updateMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
@@ -673,10 +673,10 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
 
     // Every guest copy of those deleted businesses, walk-ins included (PR-2).
     expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: { in: ['r-1', 'r-2'] },
+      businessId: { in: ['r-1', 'r-2'] },
     });
     expect(tx.order.updateMany.mock.calls[0][0]).toMatchObject({
-      where: { restaurantId: { in: ['r-1', 'r-2'] } },
+      where: { businessId: { in: ['r-1', 'r-2'] } },
       data: {
         customerInfo: { name: 'Erased customer' },
         deliveryAddress: null,
@@ -687,10 +687,10 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     );
     // Their reservations and waitlist entries go too (compliance PR-2).
     expect(tx.reservation.updateMany.mock.calls[0][0].where).toEqual({
-      restaurantId: { in: ['r-1', 'r-2'] },
+      businessId: { in: ['r-1', 'r-2'] },
     });
     expect(tx.waitlistEntry.updateMany.mock.calls[0][0].where).toEqual({
-      restaurantId: { in: ['r-1', 'r-2'] },
+      businessId: { in: ['r-1', 'r-2'] },
     });
   });
 
@@ -730,7 +730,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
   it('an erasure refused inside the transaction writes no outbox row', async () => {
     const tx = makeTx([]);
     // Ownership gained since the cron's check: refused, rolled back.
-    tx.restaurant.findMany = jest.fn((args: { where: { status?: unknown } }) =>
+    tx.business.findMany = jest.fn((args: { where: { status?: unknown } }) =>
       Promise.resolve(
         args.where.status === 'deleted'
           ? []

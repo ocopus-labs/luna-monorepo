@@ -136,7 +136,7 @@ export class CampaignDispatchService {
     tx: Prisma.TransactionClient,
     campaign: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       segmentId: string | null;
       audience: string;
     },
@@ -150,7 +150,7 @@ export class CampaignDispatchService {
       };
     }
     const reasons = audienceReasonsSql(
-      ctx.restaurantId,
+      ctx.businessId,
       members.sql,
       ctx.settings,
       new Date(),
@@ -164,7 +164,7 @@ export class CampaignDispatchService {
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO campaign_recipients
         (id, restaurant_id, campaign_id, customer_id, channel, status, created_at, updated_at)
-      SELECT gen_random_uuid()::text, ${ctx.restaurantId}, ${campaign.id}, x.customer_id,
+      SELECT gen_random_uuid()::text, ${ctx.businessId}, ${campaign.id}, x.customer_id,
              'email', 'pending', now(), now()
       FROM (${reasons}) x
       WHERE x.reason IS NULL
@@ -178,7 +178,7 @@ export class CampaignDispatchService {
   /** The members SQL for a campaign's audience, or null when its segment is gone. */
   async membersSql(
     campaign: {
-      restaurantId: string;
+      businessId: string;
       segmentId: string | null;
       audience: string;
     },
@@ -188,17 +188,17 @@ export class CampaignDispatchService {
     if (campaign.audience === 'segment') {
       if (!campaign.segmentId) return null;
       const seg = await this.prisma.customerSegment.findFirst({
-        where: { id: campaign.segmentId, restaurantId: campaign.restaurantId },
+        where: { id: campaign.segmentId, businessId: campaign.businessId },
         select: { name: true, rules: true },
       });
       if (!seg) return null;
       const { rules, biz } = await this.segments.rulesFor(
-        campaign.restaurantId,
+        campaign.businessId,
         seg.rules,
       );
       return {
         sql: this.segments.membersSql(
-          campaign.restaurantId,
+          campaign.businessId,
           rules,
           biz,
           active,
@@ -208,7 +208,7 @@ export class CampaignDispatchService {
     }
     const biz = { timezone: ctx.timezone, loyaltyOn: ctx.loyaltyOn };
     return {
-      sql: this.segments.membersSql(campaign.restaurantId, {}, biz, active),
+      sql: this.segments.membersSql(campaign.businessId, {}, biz, active),
       segmentName: null,
     };
   }
@@ -216,17 +216,17 @@ export class CampaignDispatchService {
   /** The pause reason is the campaign's status code (`pausedReason`). */
   private async pause(
     campaignId: string,
-    restaurantId: string,
+    businessId: string,
     { code: reason }: { code: CampaignPauseReason },
     resumeAt: Date | null,
     from: string[],
   ) {
     const r = await this.prisma.campaign.updateMany({
-      where: { id: campaignId, restaurantId, status: { in: from } },
+      where: { id: campaignId, businessId, status: { in: from } },
       data: { status: 'paused', pausedReason: reason, resumeAt },
     });
     if (r.count > 0 && resumeAt)
-      await this.enqueueRun(campaignId, restaurantId, resumeAt, 'resume');
+      await this.enqueueRun(campaignId, businessId, resumeAt, 'resume');
     this.logger.log(
       `Campaign ${campaignId} paused: ${reason}${resumeAt ? ` until ${resumeAt.toISOString()}` : ''}`,
     );
@@ -236,7 +236,7 @@ export class CampaignDispatchService {
   async run(campaignId: string, businessId: string): Promise<RunResult> {
     const ctx = await loadCampaignContext(this.prisma, businessId);
     let campaign = await this.prisma.campaign.findFirst({
-      where: { id: campaignId, restaurantId: businessId },
+      where: { id: campaignId, businessId },
     });
     if (!ctx || !campaign) return 'stopped';
     const now = new Date();
@@ -269,7 +269,7 @@ export class CampaignDispatchService {
         const r = await tx.campaign.updateMany({
           where: {
             id: campaign!.id,
-            restaurantId: businessId,
+            businessId,
             status: 'scheduled',
           },
           data: {
@@ -281,7 +281,7 @@ export class CampaignDispatchService {
         if (r.count === 0) return false;
         const built = await this.buildRecipients(tx, campaign!, ctx);
         await tx.campaign.updateMany({
-          where: { id: campaign!.id, restaurantId: businessId },
+          where: { id: campaign!.id, businessId },
           data: {
             audienceSnapshot: snapshot(
               built.counts,
@@ -306,7 +306,7 @@ export class CampaignDispatchService {
       await this.prisma.campaign.updateMany({
         where: {
           id: campaign.id,
-          restaurantId: businessId,
+          businessId,
           status: 'paused',
           pausedReason: campaign.pausedReason,
         },
@@ -314,7 +314,7 @@ export class CampaignDispatchService {
       });
     }
     campaign = await this.prisma.campaign.findFirst({
-      where: { id: campaignId, restaurantId: businessId },
+      where: { id: campaignId, businessId },
     });
     if (!campaign || campaign.status !== 'sending') return 'stopped';
 
@@ -339,14 +339,14 @@ export class CampaignDispatchService {
 
     for (;;) {
       const live = await this.prisma.campaign.findFirst({
-        where: { id: campaign.id, restaurantId: businessId },
+        where: { id: campaign.id, businessId },
         select: { status: true },
       });
       if (live?.status !== 'sending') return 'stopped';
       const batch = await this.prisma.campaignRecipient.findMany({
         where: {
           campaignId: campaign.id,
-          restaurantId: businessId,
+          businessId,
           status: { in: ['pending', 'deferred'] },
         },
         select: { id: true, customerId: true },
@@ -432,7 +432,7 @@ export class CampaignDispatchService {
   async dispatchOne(
     campaign: {
       id: string;
-      restaurantId: string;
+      businessId: string;
       subject: string | null;
       body: string;
       replyTo: string | null;
@@ -452,12 +452,12 @@ export class CampaignDispatchService {
     try {
       claim = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw(
-          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`campaign-recipient:${ctx.restaurantId}:${recipient.customerId}`}, 0))`,
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`campaign-recipient:${ctx.businessId}:${recipient.customerId}`}, 0))`,
         );
         const claimed = await tx.campaignRecipient.updateMany({
           where: {
             id: recipient.id,
-            restaurantId: ctx.restaurantId,
+            businessId: ctx.businessId,
             status: { in: ['pending', 'deferred'] },
           },
           data: {
@@ -470,7 +470,7 @@ export class CampaignDispatchService {
 
         const [customer, consent, recent] = await Promise.all([
           tx.customer.findFirst({
-            where: { id: recipient.customerId, restaurantId: ctx.restaurantId },
+            where: { id: recipient.customerId, businessId: ctx.businessId },
             select: {
               status: true,
               erasedAt: true,
@@ -480,7 +480,7 @@ export class CampaignDispatchService {
           }),
           tx.customerConsent.findFirst({
             where: {
-              restaurantId: ctx.restaurantId,
+              businessId: ctx.businessId,
               customerId: recipient.customerId,
               channel: 'email',
               purpose: 'marketing',
@@ -489,7 +489,7 @@ export class CampaignDispatchService {
           }),
           tx.campaignRecipient.count({
             where: {
-              restaurantId: ctx.restaurantId,
+              businessId: ctx.businessId,
               customerId: recipient.customerId,
               channel: 'email',
               id: { not: recipient.id },
@@ -523,7 +523,7 @@ export class CampaignDispatchService {
         });
         if (reason) {
           await tx.campaignRecipient.updateMany({
-            where: { id: recipient.id, restaurantId: ctx.restaurantId },
+            where: { id: recipient.id, businessId: ctx.businessId },
             data: { status: 'excluded', excludedReason: reason },
           });
           return { kind: 'excluded', reason } as const;
@@ -532,12 +532,12 @@ export class CampaignDispatchService {
           // One business's sends queue here so the month's sum and this
           // send's count agree (two campaigns can't both take the last one).
           await tx.$executeRaw(
-            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`campaign-allowance:${ctx.restaurantId}`}, 0))`,
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`campaign-allowance:${ctx.businessId}`}, 0))`,
           );
           const month = `${day.slice(0, 7)}-01`;
           const [row] = await tx.$queryRaw<Array<{ sent: number | null }>>(
             Prisma.sql`SELECT COALESCE(SUM(sent), 0)::int AS sent FROM marketing_send_counters
-              WHERE restaurant_id = ${ctx.restaurantId} AND channel = 'email'
+              WHERE restaurant_id = ${ctx.businessId} AND channel = 'email'
                 AND day >= ${month}::date AND day < (${month}::date + interval '1 month')`,
           );
           if (Number(row?.sent ?? 0) >= monthlyAllowance) {
@@ -546,7 +546,7 @@ export class CampaignDispatchService {
         }
         const counted = await tx.$queryRaw<Array<{ sent: number }>>(Prisma.sql`
           INSERT INTO marketing_send_counters (restaurant_id, day, channel, sent, updated_at)
-          VALUES (${ctx.restaurantId}, ${day}::date, 'email', 1, now())
+          VALUES (${ctx.businessId}, ${day}::date, 'email', 1, now())
           ON CONFLICT (restaurant_id, day, channel) DO UPDATE
             SET sent = marketing_send_counters.sent + 1, updated_at = now()
             WHERE marketing_send_counters.sent < ${ctx.settings.dailyCap}
@@ -565,15 +565,15 @@ export class CampaignDispatchService {
 
     const email = decryptField(claim.emailCipher);
     if (!email || isCiphertextEnvelope(email) || !email.includes('@')) {
-      await this.finishRecipient(recipient.id, ctx.restaurantId, {
+      await this.finishRecipient(recipient.id, ctx.businessId, {
         status: 'failed',
         errorCode: 'PII_UNAVAILABLE',
       });
-      await this.uncount(ctx.restaurantId, claim.day);
+      await this.uncount(ctx.businessId, claim.day);
       return 'failed';
     }
     const token = signUnsubscribeToken({
-      restaurantId: ctx.restaurantId,
+      businessId: ctx.businessId,
       customerId: recipient.customerId,
       channel: 'email',
       campaignId: campaign.id,
@@ -601,7 +601,7 @@ export class CampaignDispatchService {
         fromName: campaign.fromName ?? ctx.fromName,
         idempotencyKey: `campaign-recipient-${recipient.id}`,
       });
-      await this.finishRecipient(recipient.id, ctx.restaurantId, {
+      await this.finishRecipient(recipient.id, ctx.businessId, {
         status: 'sent',
         sentAt: new Date(),
         providerMessageId: res.id ?? null,
@@ -612,17 +612,17 @@ export class CampaignDispatchService {
       if (e instanceof MailQuotaPausedError) {
         // Nothing left the building: deferred (retryable), and not counted.
         const deferred = { code: 'MAIL_QUOTA_PAUSED' } as const;
-        await this.finishRecipient(recipient.id, ctx.restaurantId, {
+        await this.finishRecipient(recipient.id, ctx.businessId, {
           status: 'deferred',
           errorCode: deferred.code,
         });
-        await this.uncount(ctx.restaurantId, claim.day);
+        await this.uncount(ctx.businessId, claim.day);
         return { quotaUntil: e.until };
       }
       this.logger.warn(
         `Campaign ${campaign.id} recipient ${recipient.id} failed at the provider`,
       );
-      await this.finishRecipient(recipient.id, ctx.restaurantId, {
+      await this.finishRecipient(recipient.id, ctx.businessId, {
         status: 'failed',
         errorCode: 'PROVIDER_ERROR',
       });
@@ -632,19 +632,19 @@ export class CampaignDispatchService {
 
   private finishRecipient(
     id: string,
-    restaurantId: string,
+    businessId: string,
     data: Prisma.CampaignRecipientUpdateManyMutationInput,
   ) {
     return this.prisma.campaignRecipient.updateMany({
-      where: { id, restaurantId, status: 'sending' },
+      where: { id, businessId, status: 'sending' },
       data,
     });
   }
 
-  private uncount(restaurantId: string, day: string) {
+  private uncount(businessId: string, day: string) {
     return this.prisma.$executeRaw(Prisma.sql`
       UPDATE marketing_send_counters SET sent = GREATEST(0, sent - 1), updated_at = now()
-      WHERE restaurant_id = ${restaurantId} AND day = ${day}::date AND channel = 'email'`);
+      WHERE restaurant_id = ${businessId} AND day = ${day}::date AND channel = 'email'`);
   }
 
   /**
@@ -652,10 +652,10 @@ export class CampaignDispatchService {
    * partially_failed (some failed) or failed (none sent, some failed).
    * Returns whether it closed.
    */
-  async finalize(campaignId: string, restaurantId: string): Promise<boolean> {
+  async finalize(campaignId: string, businessId: string): Promise<boolean> {
     const rows = await this.prisma.campaignRecipient.groupBy({
       by: ['status'],
-      where: { campaignId, restaurantId },
+      where: { campaignId, businessId },
       _count: { _all: true },
     });
     const n = (s: string) => rows.find((r) => r.status === s)?._count._all ?? 0;
@@ -666,7 +666,7 @@ export class CampaignDispatchService {
       failed === 0 ? 'sent' : sent === 0 ? 'failed' : 'partially_failed';
     const now = new Date();
     const r = await this.prisma.campaign.updateMany({
-      where: { id: campaignId, restaurantId, status: 'sending' },
+      where: { id: campaignId, businessId, status: 'sending' },
       data: {
         status,
         sendFinishedAt: now,

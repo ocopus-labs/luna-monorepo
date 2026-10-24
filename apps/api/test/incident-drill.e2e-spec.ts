@@ -56,7 +56,7 @@ d('incident tabletop drill (compliance PR-6) on pos_test', () => {
         { id: adminId, email: `drill-admin-${run}@example.test`, name: 'A' },
       ],
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Drill Cafe ${run}`,
@@ -69,7 +69,7 @@ d('incident tabletop drill (compliance PR-6) on pos_test', () => {
       },
     });
     await prisma.businessUser.create({
-      data: { restaurantId: businessId, userId: managerId, role: 'manager' },
+      data: { businessId, userId: managerId, role: 'manager' },
     });
   });
 
@@ -84,9 +84,9 @@ d('incident tabletop drill (compliance PR-6) on pos_test', () => {
       await prisma.securityIncident.deleteMany({ where: { id: incidentId } });
     }
     await prisma.businessUser.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({
       where: { id: { in: [ownerId, managerId, adminId] } },
     });

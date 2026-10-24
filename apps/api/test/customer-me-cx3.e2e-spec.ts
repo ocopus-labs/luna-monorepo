@@ -40,7 +40,7 @@ d('CX3 customer hub reads on pos_test', () => {
   let n = 0;
 
   async function order(opts: {
-    restaurantId: string;
+    businessId: string;
     customerId: string;
     status: string;
     placedBy: string | null;
@@ -52,7 +52,7 @@ d('CX3 customer hub reads on pos_test', () => {
       data: {
         orderNumber: `CX3-${id}`,
         status: opts.status,
-        restaurantId: opts.restaurantId,
+        businessId: opts.businessId,
         orderType: 'takeaway',
         orderChannel: 'online',
         customerId: opts.customerId,
@@ -81,7 +81,7 @@ d('CX3 customer hub reads on pos_test', () => {
       [bizOne, 'One'],
       [bizTwo, 'Two'],
     ] as const) {
-      await prisma.restaurant.create({
+      await prisma.business.create({
         data: {
           id,
           name: `CX3 ${name} ${run}`,
@@ -100,11 +100,11 @@ d('CX3 customer hub reads on pos_test', () => {
         { id: guestB, email: `cx3-b-${run}@example.test`, name: 'Guest B' },
       ],
     });
-    const customer = async (restaurantId: string, endCustomerId: string) =>
+    const customer = async (businessId: string, endCustomerId: string) =>
       (
         await prisma.customer.create({
           data: {
-            restaurantId,
+            businessId,
             endCustomerId,
             name: 'Guest',
             phone: 'enc:placeholder',
@@ -117,14 +117,14 @@ d('CX3 customer hub reads on pos_test', () => {
     ids.bOne = await customer(bizOne, guestB);
 
     orders.aOneDone = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.aOne,
       status: 'completed',
       placedBy: guestA,
       ageMs: 72 * HOUR,
     });
     orders.aOneLive = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.aOne,
       status: 'preparing',
       placedBy: guestA,
@@ -133,21 +133,21 @@ d('CX3 customer hub reads on pos_test', () => {
     // On A's row but typed in by someone else (a shared phone): listed,
     // never live and never with its token.
     orders.aOneTypedByOther = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.aOne,
       status: 'active',
       placedBy: null,
       ageMs: 2 * HOUR,
     });
     orders.aTwoLive = await order({
-      restaurantId: bizTwo,
+      businessId: bizTwo,
       customerId: ids.aTwo,
       status: 'ready',
       placedBy: guestA,
       ageMs: 0.5 * HOUR,
     });
     orders.bOneLive = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.bOne,
       status: 'active',
       placedBy: guestB,
@@ -158,15 +158,15 @@ d('CX3 customer hub reads on pos_test', () => {
   afterAll(async () => {
     if (!prisma) return;
     await prisma.order.deleteMany({
-      where: { restaurantId: { in: [bizOne, bizTwo] } },
+      where: { businessId: { in: [bizOne, bizTwo] } },
     });
     await prisma.customer.deleteMany({
-      where: { restaurantId: { in: [bizOne, bizTwo] } },
+      where: { businessId: { in: [bizOne, bizTwo] } },
     });
     await prisma.endCustomer.deleteMany({
       where: { id: { in: [guestA, guestB] } },
     });
-    await prisma.restaurant.deleteMany({
+    await prisma.business.deleteMany({
       where: { id: { in: [bizOne, bizTwo] } },
     });
     await prisma.user.deleteMany({ where: { id: ownerId } });
@@ -196,7 +196,7 @@ d('CX3 customer hub reads on pos_test', () => {
       orders.aOneDone,
     ]);
     expect(got).not.toContain(orders.bOneLive);
-    expect(new Set(page.orders.map((o) => o.restaurant?.id))).toEqual(
+    expect(new Set(page.orders.map((o) => o.business?.id))).toEqual(
       new Set([bizOne, bizTwo]),
     );
   });
@@ -269,14 +269,14 @@ d('CX3 customer hub reads on pos_test', () => {
 
   it('live: an open order older than 24 h, or without a token, is not live', async () => {
     const old = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.aOne,
       status: 'active',
       placedBy: guestA,
       ageMs: 30 * HOUR,
     });
     const tokenless = await order({
-      restaurantId: bizOne,
+      businessId: bizOne,
       customerId: ids.aOne,
       status: 'active',
       placedBy: guestA,
@@ -319,7 +319,7 @@ d('CX3 customer hub reads on pos_test', () => {
   });
 
   it('a closing (deleted) business: out of places and live, its history kept without tokens', async () => {
-    await prisma.restaurant.update({
+    await prisma.business.update({
       where: { id: bizTwo },
       data: { status: 'deleted' },
     });
@@ -332,7 +332,7 @@ d('CX3 customer hub reads on pos_test', () => {
       const kept = all.orders.find((o) => o.id === orders.aTwoLive);
       expect(kept?.trackingToken).toBeNull();
     } finally {
-      await prisma.restaurant.update({
+      await prisma.business.update({
         where: { id: bizTwo },
         data: { status: 'active' },
       });
@@ -340,7 +340,7 @@ d('CX3 customer hub reads on pos_test', () => {
   });
 
   it('a suspended business drops out of places', async () => {
-    await prisma.restaurant.update({
+    await prisma.business.update({
       where: { id: bizTwo },
       data: { status: 'suspended' },
     });
@@ -348,7 +348,7 @@ d('CX3 customer hub reads on pos_test', () => {
       const { places } = await service.getPlaces(guestA);
       expect(places.map((p) => p.id)).toEqual([bizOne]);
     } finally {
-      await prisma.restaurant.update({
+      await prisma.business.update({
         where: { id: bizTwo },
         data: { status: 'active' },
       });

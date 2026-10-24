@@ -76,7 +76,7 @@ function harness(prismaExtra: Record<string, unknown>) {
       create: jest.fn(async ({ data }: any) => ({ id: 'log-1', ...data })),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         name: 'Apla Adda',
         settings: {},
@@ -201,7 +201,7 @@ describe('SMS job data carries no link, number or words', () => {
     await h.run();
     expect(h.prisma.reservation.findFirst.mock.calls[0][0].where).toEqual({
       id: 'res-1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       source: 'online',
     });
     expect(h.send).toHaveBeenCalledWith({
@@ -217,7 +217,7 @@ describe('SMS job data carries no link, number or words', () => {
       riderToken: hashRiderToken(RIDER_TOKEN),
       riderTokenExpiresAt: new Date(Date.now() + 3_600_000),
       driver: { phone: PHONE },
-      restaurant: {
+      business: {
         name: 'Apla Adda',
         status: 'active',
         settings: {
@@ -252,7 +252,7 @@ describe('SMS job data carries no link, number or words', () => {
       riderToken: hashRiderToken(RIDER_TOKEN),
       riderTokenExpiresAt: new Date(Date.now() + 3_600_000),
       driver: { phone: PHONE },
-      restaurant: {
+      business: {
         name: 'Apla Adda',
         status: 'active',
         settings: {
@@ -268,7 +268,7 @@ describe('SMS job data carries no link, number or words', () => {
     await h.run();
     expect(h.send).not.toHaveBeenCalled();
     expect(h.prisma.notificationLog.updateMany).toHaveBeenCalledWith({
-      where: { id: 'log-1', restaurantId: 'biz-1' },
+      where: { id: 'log-1', businessId: 'biz-1' },
       data: { status: 'skipped', error: 'rotated' },
     });
   });
@@ -281,7 +281,7 @@ describe('SMS job data carries no link, number or words', () => {
           riderToken: hashRiderToken(RIDER_TOKEN),
           riderTokenExpiresAt: new Date(Date.now() + 3_600_000),
           driver: { phone: PHONE },
-          restaurant: {
+          business: {
             name: 'Apla Adda',
             status: 'active',
             settings: {
@@ -301,6 +301,7 @@ describe('SMS job data carries no link, number or words', () => {
     const h = harness({});
     h.added.push({
       name: 'send-sms',
+      // wire names: a stored job keeps its old payload keys
       data: {
         restaurantId: 'biz-1',
         to: PHONE,

@@ -52,9 +52,9 @@ apps/api/src/modules/<feature>/
     `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF` (ACCOUNTANT sits beside STAFF; there is no VIEWER, removed 2026-10-07).
     Reads typically `STAFF` (plus `ACCOUNTANT` for finance); writes `MANAGER`+; destructive/config
     `BUSINESS_OWNER`+.
-  - `req.businessUser` is set by `BusinessAccessGuard` — take `restaurantId` from
+  - `req.businessUser` is set by `BusinessAccessGuard` — take `businessId` from
     there. **Never** accept it from the request body or params.
-- **Tenant scoping.** Every Prisma query includes `restaurantId`. No exceptions on
+- **Tenant scoping.** Every Prisma query includes `businessId`. No exceptions on
   business data.
 - **Feature gating.** If the feature is toggleable, add
   `@RequireBusinessFeature('<slug>')` from `src/lib/common` and make sure the slug

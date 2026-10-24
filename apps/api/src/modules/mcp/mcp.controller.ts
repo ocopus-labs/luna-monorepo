@@ -28,7 +28,7 @@ function inKeyTenant<T>(
   key: ValidatedApiKey,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return TenantContext.run({ restaurantId: key.restaurantId }, fn);
+  return TenantContext.run({ businessId: key.businessId }, fn);
 }
 
 /** The parts of the Express request and response the key check touches. */

@@ -36,10 +36,10 @@ import { MAX_TITLE_LENGTH } from './dto';
  * Who is asking. Every query in this service filters on both fields — a
  * conversation is scoped to a business *and* to the operator who had it. A
  * manager sharing a tenant with the owner must not be able to read the owner's
- * threads, so `restaurantId` alone would not be enough isolation here.
+ * threads, so `businessId` alone would not be enough isolation here.
  */
 export interface AgentSessionContext {
-  restaurantId: string;
+  businessId: string;
   userId: string;
 }
 
@@ -141,7 +141,7 @@ export class AgentSessionService {
   ): Promise<AgentSessionDto> {
     const session = await this.prisma.agentSession.create({
       data: {
-        restaurantId: ctx.restaurantId,
+        businessId: ctx.businessId,
         userId: ctx.userId,
         title: dto.title ?? null,
       },
@@ -156,7 +156,7 @@ export class AgentSessionService {
     const limit = dto.limit ?? DEFAULT_SESSION_LIMIT;
 
     const where: Prisma.AgentSessionWhereInput = {
-      restaurantId: ctx.restaurantId,
+      businessId: ctx.businessId,
       userId: ctx.userId,
       deletedAt: null,
       archived: dto.archived ?? false,
@@ -229,7 +229,7 @@ export class AgentSessionService {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT s.id
       FROM agent_sessions s
-      WHERE s.restaurant_id = ${ctx.restaurantId}
+      WHERE s.restaurant_id = ${ctx.businessId}
         AND s.user_id = ${ctx.userId}
         AND s.deleted_at IS NULL
         AND (
@@ -353,7 +353,7 @@ export class AgentSessionService {
     const session = await this.prisma.agentSession.findFirst({
       where: {
         id: sessionId,
-        restaurantId: ctx.restaurantId,
+        businessId: ctx.businessId,
         userId: ctx.userId,
         deletedAt: null,
       },
@@ -483,7 +483,7 @@ export class AgentSessionService {
    * action is fatal to the call itself.
    */
   async recordToolCalls(
-    context: { messageId: string; sessionId: string; restaurantId: string },
+    context: { messageId: string; sessionId: string; businessId: string },
     calls: ToolCallInput[],
   ): Promise<void> {
     if (!calls.length) return;
@@ -524,7 +524,7 @@ export class AgentSessionService {
           create: {
             messageId: context.messageId,
             sessionId: context.sessionId,
-            restaurantId: context.restaurantId,
+            businessId: context.businessId,
             toolCallId: call.toolCallId,
             ...data,
           },
@@ -550,10 +550,10 @@ export class AgentSessionService {
    * hint would take the whole assistant down with it.
    */
   async businessLocale(
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ currency: string; timezone: string }> {
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { currency: true, timezone: true },
     });
     return {
@@ -598,7 +598,7 @@ export class AgentSessionService {
    * from another business matches no row.
    */
   async claimApprovals(args: {
-    restaurantId: string;
+    businessId: string;
     sessionId: string;
     messageId: string;
     userId: string;
@@ -611,7 +611,7 @@ export class AgentSessionService {
       for (const answer of args.answers) {
         const claimed = await tx.agentToolCall.updateMany({
           where: {
-            restaurantId: args.restaurantId,
+            businessId: args.businessId,
             sessionId: args.sessionId,
             messageId: args.messageId,
             toolCallId: answer.toolCallId,
@@ -638,7 +638,7 @@ export class AgentSessionService {
           id: args.messageId,
           sessionId: args.sessionId,
           supersededAt: null,
-          session: { restaurantId: args.restaurantId },
+          session: { businessId: args.businessId },
         },
         data: { parts: encodeParts(args.parts) as Prisma.InputJsonValue },
       });
@@ -671,7 +671,7 @@ export class AgentSessionService {
         id: messageId,
         supersededAt: null,
         session: {
-          restaurantId: ctx.restaurantId,
+          businessId: ctx.businessId,
           userId: ctx.userId,
           deletedAt: null,
         },
@@ -744,7 +744,7 @@ export class AgentSessionService {
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.agentSession.create({
         data: {
-          restaurantId: ctx.restaurantId,
+          businessId: ctx.businessId,
           userId: ctx.userId,
           title: title ?? source.title,
           providerSlug: source.providerSlug,

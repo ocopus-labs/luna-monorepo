@@ -243,14 +243,14 @@ export class CustomerOrderService {
    * The business's cached access state (tier, grants, toggles, grace) for
    * the guest plan gates (pricing v3 §3.2, §3.5).
    */
-  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
-    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
   async getOrderingSettings(
     businessId: string,
   ): Promise<OrderingSettings & { version: number }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true },
     });
@@ -304,14 +304,14 @@ export class CustomerOrderService {
           { ...existingSettings, ordering: storedOrdering },
           ['qrOrdering'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: businessId },
           data: { settings: nextSettings as object },
         });
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'ordering.settings_updated',
             resource: 'ordering',
@@ -348,7 +348,7 @@ export class CustomerOrderService {
     device?: QrDevice,
     now: Date = new Date(),
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -393,8 +393,8 @@ export class CustomerOrderService {
     if (tableNumber) {
       const row = await this.prisma.table.findUnique({
         where: {
-          restaurantId_tableNumber: {
-            restaurantId: restaurant.id,
+          businessId_tableNumber: {
+            businessId: restaurant.id,
             tableNumber,
           },
         },
@@ -489,7 +489,7 @@ export class CustomerOrderService {
   }
 
   async getPublicMenu(slug: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true, enabledFeatures: true },
     });
@@ -512,7 +512,7 @@ export class CustomerOrderService {
     );
 
     const menuData = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: restaurant.id },
+      where: { businessId: restaurant.id },
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
@@ -589,7 +589,7 @@ export class CustomerOrderService {
    * violation is a 400 `ORDER_ITEM_INVALID` with `details.lineIndex`.
    */
   async quoteCustomerOrder(slug: string, dto: CustomerQuoteDto) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -673,7 +673,7 @@ export class CustomerOrderService {
     device: QrDevice,
     phoneHold: { release?: () => void },
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -734,8 +734,8 @@ export class CustomerOrderService {
     // Validate table exists
     const table = await this.prisma.table.findUnique({
       where: {
-        restaurantId_tableNumber: {
-          restaurantId: restaurant.id,
+        businessId_tableNumber: {
+          businessId: restaurant.id,
           tableNumber: dto.tableNumber,
         },
       },
@@ -753,7 +753,7 @@ export class CustomerOrderService {
     const deviceHash = qrAbuseHash('device', device.id);
     const phoneHash = qrPhoneHash(dto.customerPhone);
     await assertNotBlockedOrPaused(this.prisma, {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       table,
       deviceHash,
       phoneHash,
@@ -766,14 +766,14 @@ export class CustomerOrderService {
     }
     if (ordering.qrTablePin) {
       await assertTablePin(this.prisma, qrStore, {
-        restaurantId: restaurant.id,
+        businessId: restaurant.id,
         tableId: table.id,
         deviceHash,
         tablePin: dto.tablePin,
       });
     }
     await assertQrLimits(this.prisma, qrStore, {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       tableId: table.id,
       deviceHash,
       phoneHash,
@@ -804,7 +804,7 @@ export class CustomerOrderService {
     // Find or create the per-restaurant Customer by phone: E.164, the blind
     // index, and a P2002 re-read on a concurrent create (BE-CUS-12, -17).
     const customer = await findOrCreateCustomerByPhone(this.prisma, {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       phone: dto.customerPhone,
       name: dto.customerName,
       createdBy: 'customer_self_order',
@@ -832,7 +832,7 @@ export class CustomerOrderService {
     // BE-OO-28 hints for staff (never block). Table QR is pay-at-the-end:
     // nothing gates placing or accepting on payment (qr-ordering-simple-brief).
     const riskFlags = await computeQrRiskFlags(this.prisma, {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       table,
       deviceHash,
       deviceMinted: device.minted,
@@ -866,7 +866,7 @@ export class CustomerOrderService {
             orderNumber,
             dailyNumber: daily.dailyNumber,
             businessDay: daily.businessDay,
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             currency: restaurant.currency,
             idempotencyKey: idempotencyKey ?? null,
             idempotencyHash: fingerprint,
@@ -911,7 +911,7 @@ export class CustomerOrderService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             userId: null,
             action: 'order.create',
             resource: 'order',
@@ -956,7 +956,7 @@ export class CustomerOrderService {
     phoneHold.release = undefined;
     // BE-OO-27: the order counts against its device and phone caps.
     await countQrOrder(qrStore, {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       deviceHash,
       phoneHash,
     });
@@ -1015,12 +1015,12 @@ export class CustomerOrderService {
    * belongs to an order from another channel, is a 409.
    */
   private async findQrOrderReplay(
-    restaurantId: string,
+    businessId: string,
     idempotencyKey: string,
     fingerprint: string,
   ) {
     const order = await this.prisma.order.findUnique({
-      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+      where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
     });
     if (!order) return null;
     if (order.orderSource !== 'customer_qr') throw idempotencyKeyReused();
@@ -1054,8 +1054,8 @@ export class CustomerOrderService {
    */
   private async orderForToken(trackingToken: string, now: Date = new Date()) {
     const order = await this.findOrderForToken(trackingToken);
-    const owner = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const owner = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: { status: true },
     });
     assertBusinessPubliclyUsable(owner?.status);
@@ -1068,7 +1068,7 @@ export class CustomerOrderService {
    *
    * A unique-index lookup on `orders.tracking_token`. The public track routes
    * have no business context, so this is deliberately not scoped by
-   * `restaurantId`: the token is a globally unique uuid and is the capability.
+   * `businessId`: the token is a globally unique uuid and is the capability.
    * It used to filter `customerInfo.trackingToken` (a JSON path), which no
    * index serves, so every guest call scanned every tenant's orders.
    */
@@ -1092,12 +1092,12 @@ export class CustomerOrderService {
    * (for "Order again") and nothing about the order or the guest.
    */
   private async assertTrackingLive(
-    order: TrackingRetentionOrder & { restaurantId: string },
+    order: TrackingRetentionOrder & { businessId: string },
     now: Date,
   ): Promise<void> {
     if (!orderTrackingExpired(order, now)) return;
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: { name: true, slug: true, status: true },
     });
     // A suspended / deleted business answers with its blocked code first, so
@@ -1115,10 +1115,10 @@ export class CustomerOrderService {
   }
 
   /** The open (pending) self-report on an order, if any. */
-  private openSelfReport(order: { id: string; restaurantId: string }) {
+  private openSelfReport(order: { id: string; businessId: string }) {
     return this.prisma.payment.findFirst({
       where: {
-        restaurantId: order.restaurantId,
+        businessId: order.businessId,
         orderId: order.id,
         idempotencyKey: selfReportIdempotencyKey(order.id),
         status: 'pending',
@@ -1163,12 +1163,12 @@ export class CustomerOrderService {
    * null when the guest's order isn't this session's (the party left).
    */
   private async tableBillOf(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     own: { id: string; createdAt: Date },
   ): Promise<{ balanceDue: number; orders: number } | null> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId },
+      where: { id: tableId, businessId },
       select: { currentSession: true },
     });
     const session = table?.currentSession as {
@@ -1181,7 +1181,7 @@ export class CustomerOrderService {
     if (own.id !== session.orderId && own.createdAt < started) return null;
     const rows = await this.prisma.order.findMany({
       where: {
-        restaurantId,
+        businessId,
         tableId,
         deletedAt: null,
         status: { in: [...ACCEPTED_OPEN_ORDER_STATUSES] },
@@ -1195,8 +1195,8 @@ export class CustomerOrderService {
 
   async getOrderByToken(trackingToken: string, now: Date = new Date()) {
     const order = await this.findOrderForToken(trackingToken);
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: {
         name: true,
         slug: true,
@@ -1225,7 +1225,7 @@ export class CustomerOrderService {
     const delivery =
       order.orderType === 'delivery'
         ? await this.prisma.delivery.findFirst({
-            where: { orderId: order.id, restaurantId: order.restaurantId },
+            where: { orderId: order.id, businessId: order.businessId },
             select: {
               trackingToken: true,
               status: true,
@@ -1270,7 +1270,7 @@ export class CustomerOrderService {
       order.orderType === 'dine_in' &&
       order.tableId &&
       (ACCEPTED_OPEN_ORDER_STATUSES as readonly string[]).includes(order.status)
-        ? await this.tableBillOf(order.restaurantId, order.tableId, order)
+        ? await this.tableBillOf(order.businessId, order.tableId, order)
         : null;
     const awaiting = !!pendingSelfReport;
     const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
@@ -1278,7 +1278,7 @@ export class CustomerOrderService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     // Pricing v3 §3.4–3.5: the review sheet and the guest theme follow the
     // business's plan (one cached read for both).
-    const access = await this.featureAccess(order.restaurantId);
+    const access = await this.featureAccess(order.businessId);
     const isReady = order.status === 'ready' || order.status === 'serving';
     const isQr = order.orderSource === 'customer_qr';
     // OFF-05a: a till's order (a provisional bill taken offline prints this
@@ -1607,7 +1607,7 @@ export class CustomerOrderService {
    */
   private async refundStarted(order: {
     id: string;
-    restaurantId: string;
+    businessId: string;
     status: string;
     paymentStatus: string;
   }): Promise<{
@@ -1621,13 +1621,13 @@ export class CustomerOrderService {
     if (!mayHave) return null;
     const rows = await this.prisma.refund.findMany({
       where: {
-        restaurantId: order.restaurantId,
+        businessId: order.businessId,
         status: { in: ['pending', 'completed'] },
         // Only payments the bill counts: not deleted, not a UPI payment
         // marked not received (OFF-06), as buildOrderReceipt.
         payment: {
           orderId: order.id,
-          restaurantId: order.restaurantId,
+          businessId: order.businessId,
           deletedAt: null,
           OR: [{ verification: null }, { verification: { not: 'disputed' } }],
         },
@@ -1657,8 +1657,8 @@ export class CustomerOrderService {
    */
   async getReceiptByToken(trackingToken: string, now: Date = new Date()) {
     const order = await this.findOrderForToken(trackingToken);
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: {
         name: true,
         slug: true,
@@ -1677,7 +1677,7 @@ export class CustomerOrderService {
     const payments = await this.prisma.payment.findMany({
       where: {
         orderId: order.id,
-        restaurantId: order.restaurantId,
+        businessId: order.businessId,
         deletedAt: null,
       },
       orderBy: { createdAt: 'asc' },
@@ -1764,7 +1764,7 @@ export class CustomerOrderService {
       // The guest page theme and languages (GC1, i18n PR 4), as the tracker.
       storefront: trackerStorefront(
         business,
-        storefrontPlanOf(await this.featureAccess(order.restaurantId)),
+        storefrontPlanOf(await this.featureAccess(order.businessId)),
       ),
     };
   }
@@ -1793,7 +1793,7 @@ export class CustomerOrderService {
         details: { status: order.status, paymentStatus: order.paymentStatus },
       });
     }
-    await this.orderService.cancelByCustomer(order.restaurantId, order.id);
+    await this.orderService.cancelByCustomer(order.businessId, order.id);
     return this.getOrderByToken(trackingToken);
   }
 
@@ -1873,7 +1873,7 @@ export class CustomerOrderService {
     const findHolder = () =>
       this.prisma.payment.findFirst({
         where: {
-          restaurantId: order.restaurantId,
+          businessId: order.businessId,
           orderId: order.id,
           idempotencyKey,
         },
@@ -1888,7 +1888,7 @@ export class CustomerOrderService {
         const updated = await this.prisma.payment.updateMany({
           where: {
             id: holder.id,
-            restaurantId: order.restaurantId,
+            businessId: order.businessId,
             status: 'pending',
             deletedAt: null,
           },
@@ -1900,7 +1900,7 @@ export class CustomerOrderService {
           );
         }
         return this.prisma.payment.findFirst({
-          where: { id: holder.id, restaurantId: order.restaurantId },
+          where: { id: holder.id, businessId: order.businessId },
         });
       }
       if (holder.deletedAt === null) {
@@ -1911,7 +1911,7 @@ export class CustomerOrderService {
       }
       // Soft-deleted by staff: move it off the live key, then report afresh.
       await this.prisma.payment.updateMany({
-        where: { id: holder.id, restaurantId: order.restaurantId },
+        where: { id: holder.id, businessId: order.businessId },
         data: { idempotencyKey: closedSelfReportIdempotencyKey(order.id) },
       });
       return null;
@@ -1920,7 +1920,7 @@ export class CustomerOrderService {
     const create = () =>
       this.prisma.payment.create({
         data: {
-          restaurantId: order.restaurantId,
+          businessId: order.businessId,
           orderId: order.id,
           orderNumber: order.orderNumber,
           paymentNumber: generatePaymentNumber(),
@@ -1963,7 +1963,7 @@ export class CustomerOrderService {
     // BE-ORD-03: the report is committed; staff screens showing this order
     // refetch it (the order row itself is unchanged by a self-report).
     try {
-      this.orderGateway.emitOrderUpdated(order.restaurantId, order);
+      this.orderGateway.emitOrderUpdated(order.businessId, order);
     } catch (err) {
       this.logger.warn(`WebSocket emit failed for self-report: ${err}`);
     }
@@ -1986,7 +1986,7 @@ export class CustomerOrderService {
     note?: string,
     trackingToken?: string,
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true },
     });
@@ -2000,7 +2000,7 @@ export class CustomerOrderService {
       // Ownership before retention: another business's token is a 404 here,
       // never that business's expired-link body.
       const order = await this.findOrderForToken(trackingToken);
-      if (order.restaurantId !== restaurant.id) {
+      if (order.businessId !== restaurant.id) {
         throw new NotFoundException('Order not found');
       }
       await this.assertTrackingLive(order, new Date());
@@ -2080,14 +2080,14 @@ export class CustomerOrderService {
     // Dodo expects amount in smallest currency unit (paise for INR)
     const amountInSmallestUnit = Math.round(amountDue * 100);
     // A payment is starting (see markPaymentStarted).
-    await markPaymentStarted(this.prisma, order.restaurantId, order.id, 'dodo');
+    await markPaymentStarted(this.prisma, order.businessId, order.id, 'dodo');
 
     try {
       const result = await this.dodoService.createOrderPaymentCheckout({
         orderId: order.id,
         orderNumber: order.orderNumber,
         trackingToken,
-        businessId: order.restaurantId,
+        businessId: order.businessId,
         amountInSmallestUnit,
         currency: order.currency || 'INR',
         customerName: customerInfo.name || 'Customer',

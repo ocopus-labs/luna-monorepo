@@ -52,7 +52,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
       data: {
         id,
         orderNumber: `QA5-${run}-${n}`,
-        restaurantId: businessId,
+        businessId,
         orderType: 'delivery',
         orderSource: 'online',
         status: 'pending_approval',
@@ -82,7 +82,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     });
     await prisma.$transaction((tx) =>
       createPendingDelivery(tx, {
-        restaurantId: businessId,
+        businessId,
         orderId: id,
         customerName: 'Guest',
         customerPhone: '+919800000001',
@@ -95,14 +95,14 @@ d('QA-5 delivery closes the order on pos_test', () => {
       }),
     );
     const row = await prisma.delivery.findFirstOrThrow({
-      where: { orderId: id, restaurantId: businessId },
+      where: { orderId: id, businessId },
     });
     return { orderId: id, deliveryId: row.id };
   }
 
   const accept = (orderId: string) =>
     prisma.order.updateMany({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       data: { status: 'active' },
     });
   const tokenOf = (u: string) => u.split('/').pop()!;
@@ -156,7 +156,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `qa5-${run}@example.test`, name: 'Owner' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `QA5 ${run}`,
@@ -180,7 +180,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     await prisma.deliveryDriver.createMany({
       data: driverIds.map((id, i) => ({
         id,
-        restaurantId: businessId,
+        businessId,
         name: `Rider ${i}`,
         phone: `+9198000001${10 + i}`,
         status: 'available',
@@ -189,7 +189,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     await prisma.cashDrawerSession.create({
       data: {
         id: drawerId,
-        restaurantId: businessId,
+        businessId,
         openedById: ownerId,
         status: 'open',
         openingAmount: 1000,
@@ -199,7 +199,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
 
   afterAll(async () => {
     if (!prisma) return;
-    const where = { restaurantId: businessId };
+    const where = { businessId };
     await prisma.payment.deleteMany({ where });
     await prisma.delivery.deleteMany({ where });
     await prisma.deliveryDriver.deleteMany({ where });
@@ -213,7 +213,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
       )
       .catch(() => undefined);
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -249,7 +249,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     });
     await delivery.riderMove(token, 'picked_up');
     const cooking = await prisma.order.findFirstOrThrow({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
     });
     expect(cooking.status).toBe('serving');
     expect(
@@ -300,7 +300,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     );
 
     const order = await prisma.order.findFirstOrThrow({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
     });
     expect(order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
     expect(Number(order.balanceDue)).toBe(0);
@@ -363,7 +363,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
       idempotencyKey: randomUUID(),
     });
     const order = await prisma.order.findFirstOrThrow({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
     });
     expect(order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
     const drawer = await prisma.cashDrawerSession.findUniqueOrThrow({
@@ -376,7 +376,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     // The rider still owes the drawer this cash: variance recomputed.
     expect(Number(drawer.expectedAmount)).toBeCloseTo(1586.96 + TOTAL, 2);
     const audit = await prisma.auditLog.findFirst({
-      where: { restaurantId: businessId, action: 'LATE_CASH' },
+      where: { businessId, action: 'LATE_CASH' },
     });
     expect(audit).not.toBeNull();
   });
@@ -385,7 +385,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     const { orderId, deliveryId } = await placeCod(4);
     await accept(orderId);
     const free = await prisma.deliveryDriver.findFirstOrThrow({
-      where: { restaurantId: businessId, status: 'available' },
+      where: { businessId, status: 'available' },
     });
     await delivery.assignDelivery(businessId, orderId, free.id, ownerId);
     const token = tokenOf(
@@ -415,7 +415,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
       verification: 'unverified',
     });
     const order = await prisma.order.findFirstOrThrow({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
     });
     expect(order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
   });
@@ -439,7 +439,7 @@ d('QA-5 delivery closes the order on pos_test', () => {
     expect(
       (
         await prisma.order.findFirstOrThrow({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
         })
       ).status,
     ).toBe('serving');

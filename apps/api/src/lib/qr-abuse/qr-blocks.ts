@@ -20,7 +20,7 @@ export function qrPhoneHash(phone: string): string {
  */
 export async function isQrBlocked(
   db: BlockDb,
-  restaurantId: string,
+  businessId: string,
   hashes: { deviceHash?: string | null; phoneHash?: string | null },
   now = new Date(),
 ): Promise<boolean> {
@@ -30,7 +30,7 @@ export async function isQrBlocked(
   if (hashes.phoneHash) or.push({ kind: 'phone', valueHash: hashes.phoneHash });
   if (or.length === 0) return false;
   const hit = await db.qrBlock.findFirst({
-    where: { restaurantId, expiresAt: { gt: now }, OR: or },
+    where: { businessId, expiresAt: { gt: now }, OR: or },
     select: { id: true },
   });
   return hit !== null;
@@ -46,7 +46,7 @@ export async function isQrBlocked(
 export async function recordBookingSpamBlock(
   tx: BlockDb,
   p: {
-    restaurantId: string;
+    businessId: string;
     deviceHash: string | null;
     phone: string | null;
     staffId: string | null;
@@ -61,14 +61,14 @@ export async function recordBookingSpamBlock(
   for (const b of blocks) {
     await tx.qrBlock.upsert({
       where: {
-        restaurantId_kind_valueHash: {
-          restaurantId: p.restaurantId,
+        businessId_kind_valueHash: {
+          businessId: p.businessId,
           kind: b.kind,
           valueHash: b.valueHash,
         },
       },
       create: {
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         kind: b.kind,
         valueHash: b.valueHash,
         orderId: null,
@@ -95,7 +95,7 @@ type SpamTx = Pick<Prisma.TransactionClient, 'qrBlock' | 'order' | 'table'>;
 export async function recordQrSpamReject(
   tx: SpamTx,
   p: {
-    restaurantId: string;
+    businessId: string;
     orderId: string;
     tableId: string | null;
     deviceHash: string | null;
@@ -112,14 +112,14 @@ export async function recordQrSpamReject(
   for (const b of blocks) {
     await tx.qrBlock.upsert({
       where: {
-        restaurantId_kind_valueHash: {
-          restaurantId: p.restaurantId,
+        businessId_kind_valueHash: {
+          businessId: p.businessId,
           kind: b.kind,
           valueHash: b.valueHash,
         },
       },
       create: {
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         kind: b.kind,
         valueHash: b.valueHash,
         orderId: p.orderId,
@@ -134,7 +134,7 @@ export async function recordQrSpamReject(
   const since = new Date(now.getTime() - QR_SPAM_PAUSE_WINDOW_MS);
   const recent = await tx.order.findMany({
     where: {
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       tableId: p.tableId,
       orderSource: 'customer_qr',
       status: 'cancelled',
@@ -160,7 +160,7 @@ export async function recordQrSpamReject(
     : spam.length + 1;
   if (count < QR_SPAM_PAUSE_COUNT) return { paused: false };
   const paused = await tx.table.updateMany({
-    where: { id: p.tableId, restaurantId: p.restaurantId, qrPausedAt: null },
+    where: { id: p.tableId, businessId: p.businessId, qrPausedAt: null },
     data: { qrPausedAt: now },
   });
   return { paused: paused.count === 1 };

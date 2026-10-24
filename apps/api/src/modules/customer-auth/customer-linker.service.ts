@@ -35,12 +35,12 @@ export class CustomerLinkerService {
    * already exists — see the walk-in branch below.
    */
   async findOrLinkCustomer(args: {
-    restaurantId: string;
+    businessId: string;
     endCustomer: EndCustomerSummary;
     /** Phone entered at checkout; used only when the account has no verified one. */
     contactPhone?: string | null;
   }) {
-    const { restaurantId, endCustomer } = args;
+    const { businessId, endCustomer } = args;
 
     const verifiedPhone = endCustomer.phoneNumber;
     const rawPhone = verifiedPhone ?? args.contactPhone;
@@ -56,13 +56,13 @@ export class CustomerLinkerService {
     }
     const phoneVerified = verifiedPhone !== null && verifiedPhone !== undefined;
 
-    const existing = await this.findExistingByPhone(restaurantId, phone);
+    const existing = await this.findExistingByPhone(businessId, phone);
 
     if (!existing) {
       this.logger.log(
         {
           event: 'customer.create',
-          restaurantId,
+          businessId,
           endCustomerId: endCustomer.id,
           phoneSuffix: phone.slice(-4),
           phoneVerified,
@@ -74,7 +74,7 @@ export class CustomerLinkerService {
       try {
         const created = await this.prisma.customer.create({
           data: {
-            restaurantId,
+            businessId,
             name: endCustomer.name ?? 'Customer',
             endCustomerId: endCustomer.id,
             createdBy: 'self-signup',
@@ -92,7 +92,7 @@ export class CustomerLinkerService {
           err instanceof Prisma.PrismaClientKnownRequestError &&
           err.code === 'P2002'
         ) {
-          const winner = await this.findExistingByPhone(restaurantId, phone);
+          const winner = await this.findExistingByPhone(businessId, phone);
           if (winner) return decryptCustomerPii(winner);
         }
         throw err;
@@ -124,7 +124,7 @@ export class CustomerLinkerService {
             event: 'customer.walkin_autolink_skipped',
             customerId: existing.id,
             endCustomerId: endCustomer.id,
-            restaurantId,
+            businessId,
           },
           'Walk-in auto-link skipped: phone not verified',
         );
@@ -136,7 +136,7 @@ export class CustomerLinkerService {
           event: 'customer.walkin_autolink',
           customerId: existing.id,
           endCustomerId: endCustomer.id,
-          restaurantId,
+          businessId,
         },
         'Walk-in customer auto-linked to end-customer',
       );
@@ -153,7 +153,7 @@ export class CustomerLinkerService {
         customerId: existing.id,
         existingEndCustomerId: existing.endCustomerId,
         incomingEndCustomerId: endCustomer.id,
-        restaurantId,
+        businessId,
       },
       'Customer already linked to different end-customer',
     );
@@ -167,12 +167,12 @@ export class CustomerLinkerService {
    * matched on the blind index (BE-CUS-12). Erased and merged rows have no
    * index and are never returned.
    */
-  private async findExistingByPhone(restaurantId: string, phone: string) {
+  private async findExistingByPhone(businessId: string, phone: string) {
     const resolved = resolveCustomerPhone(phone);
     if (!resolved) return null;
     return this.prisma.customer.findFirst({
       where: {
-        restaurantId,
+        businessId,
         ...customerPhoneWhere(resolved),
         status: { in: ['active', 'inactive'] },
       },

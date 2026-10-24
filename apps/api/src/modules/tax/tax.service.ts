@@ -108,7 +108,7 @@ export class TaxService {
   async getSettings(
     businessId: string,
   ): Promise<TaxSettings & { version: number }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: TAX_SETTINGS_ROW_SELECT,
     });
@@ -160,7 +160,7 @@ export class TaxService {
       .$transaction(async (tx) => {
         const existingSettings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(existingSettings, 'tax', expectedVersion);
-        const locale = await tx.restaurant.findUnique({
+        const locale = await tx.business.findUnique({
           where: { id: businessId },
           select: { currency: true, address: true },
         });
@@ -226,14 +226,14 @@ export class TaxService {
           { ...existingSettings, tax: newTax },
           ['tax'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: businessId },
           data: { settings: nextSettings as object },
         });
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'tax.settings_updated',
             resource: 'tax',
@@ -302,7 +302,7 @@ export class TaxService {
    * when tax/invoicing is not enabled for the business.
    */
   generateInvoiceNumberInTx(
-    tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'restaurant'>,
+    tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'business'>,
     businessId: string,
   ): Promise<string | null> {
     return assignInvoiceNumberInTx(tx, businessId);
@@ -402,7 +402,7 @@ export class TaxService {
         ...window,
         taxRegime: 'ecom_9_5',
       }),
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: { settings: true, type: true },
       }),

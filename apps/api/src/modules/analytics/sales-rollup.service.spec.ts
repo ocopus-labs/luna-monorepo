@@ -40,7 +40,7 @@ function harness() {
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) =>
       Promise.resolve(fn(tx)),
     ),
-    restaurant: { findMany: jest.fn() },
+    business: { findMany: jest.fn() },
   };
   const service = new SalesRollupService(prisma as never);
   return { prisma, tx, statements, service };
@@ -139,7 +139,7 @@ describe('nightlyRepair', () => {
     // 22:35 UTC = 04:05 IST on 11 Oct; 18:35 in New York.
     const now = new Date('2026-10-10T22:35:00Z');
     expect(localHour(now, 'Asia/Kolkata')).toBe(REPAIR_HOUR);
-    h.prisma.restaurant.findMany.mockResolvedValue([
+    h.prisma.business.findMany.mockResolvedValue([
       { id: 'r-in', timezone: 'Asia/Kolkata' },
       { id: 'r-ny', timezone: 'America/New_York' },
     ]);

@@ -127,7 +127,7 @@ describe('StripeWebhookController — idempotency', () => {
         create: expect.objectContaining({
           provider: 'stripe',
           eventId: 'stripe:b-1:evt_stripe_1',
-          restaurantId: 'b-1',
+          businessId: 'b-1',
           status: 'processed',
         }),
       }),

@@ -121,14 +121,14 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
     await service.getReorderSuggestions('r-1');
     expect(prisma.recipeLine.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: 'r-1' }),
+        where: expect.objectContaining({ businessId: 'r-1' }),
       }),
     );
     expect(prisma.stockTransaction.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({
         by: ['inventoryItemId'],
         where: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           inventoryItemId: { in: ['flour', 'cans', 'milk', 'sugar'] },
           kind: { in: ['sale', 'sale_reversal'] },
           performedAt: { gte: new Date('2026-09-25T10:00:00Z') },
@@ -139,13 +139,13 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
     expect(prisma.inventoryItem.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           id: { in: ['flour', 'cans', 'milk', 'sugar'] },
         },
       }),
     );
     expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+      expect.objectContaining({ where: { businessId: 'r-1' } }),
     );
   });
 

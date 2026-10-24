@@ -20,10 +20,10 @@ function setup(suppressed: boolean) {
     id: 'inv-1',
     kind: 'invoice',
     number: 'OC/26-27/000001',
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     totalPaise: 82_482,
     description: 'ocopus Growth plan, monthly, 12 Oct – 11 Nov 2026',
-    restaurant: { name: 'Masala Junction', type: 'restaurant', slug: 'masala' },
+    business: { name: 'Masala Junction', type: 'restaurant', slug: 'masala' },
   };
   const invoices = {
     forEmail: jest.fn().mockResolvedValue({ doc, billingUserId: 'u-owner' }),

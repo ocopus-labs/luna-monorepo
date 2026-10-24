@@ -88,7 +88,7 @@ function prismaOf(world: World, over: any = {}) {
         })),
       ),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         id: BIZ,
         name: 'Spice Route',
@@ -122,7 +122,7 @@ function prismaOf(world: World, over: any = {}) {
           .filter((s) => matches(s, where))
           .map((s) => ({
             ...s,
-            businesses: s.businesses.filter((b: any) => b.restaurantId === BIZ),
+            businesses: s.businesses.filter((b: any) => b.businessId === BIZ),
           })),
       ),
       findFirst: jest.fn(
@@ -149,7 +149,7 @@ function prismaOf(world: World, over: any = {}) {
         async ({ where }: any) =>
           world.logs.find(
             (l) =>
-              l.restaurantId === where.restaurantId &&
+              l.businessId === where.businessId &&
               l.metadata?.dedupe === where.metadata?.equals,
           ) ?? null,
       ),
@@ -163,7 +163,7 @@ const member = (
   role: string,
   user: any = { banned: false, banExpires: null },
 ) => ({
-  restaurantId: BIZ,
+  businessId: BIZ,
   userId,
   role,
   status: 'active',
@@ -185,7 +185,7 @@ const sub = (userId: string, over: any = {}) => ({
   device: null,
   businesses: [
     {
-      restaurantId: BIZ,
+      businessId: BIZ,
       enabled: true,
       events: { daily_summary: true, qr_waiting: true, order_ready: true },
       quietStart: null,
@@ -373,7 +373,7 @@ describe('PushDispatchService.deliver (status → prune mapping)', () => {
     ['the subscription was disabled', { disabledAt: NOW }, null],
     [
       'the business was switched off on the device',
-      { businesses: [{ restaurantId: BIZ, enabled: false }] },
+      { businesses: [{ businessId: BIZ, enabled: false }] },
       null,
     ],
     ['the business row is gone', { businesses: [] }, null],
@@ -394,7 +394,7 @@ describe('PushDispatchService.deliver (status → prune mapping)', () => {
       'the device was revoked (M3)',
       {
         deviceId: 'd1',
-        device: { kind: 'personal', restaurantId: null, revokedAt: NOW },
+        device: { kind: 'personal', businessId: null, revokedAt: NOW },
       },
       null,
     ],
@@ -402,7 +402,7 @@ describe('PushDispatchService.deliver (status → prune mapping)', () => {
       'the shared device is paired to another business (M2)',
       {
         deviceId: 'd1',
-        device: { kind: 'shared', restaurantId: 'biz-B', revokedAt: null },
+        device: { kind: 'shared', businessId: 'biz-B', revokedAt: null },
       },
       null,
     ],
@@ -427,7 +427,7 @@ describe('PushDispatchService.deliver (status → prune mapping)', () => {
       world(
         {
           deviceId: 'd1',
-          device: { kind: 'shared', restaurantId: BIZ, revokedAt: null },
+          device: { kind: 'shared', businessId: BIZ, revokedAt: null },
         },
         expired,
       ),
@@ -504,7 +504,7 @@ describe('PushDispatchService.fanOut', () => {
     prisma.managerApprovalRequest = {
       findFirst: jest.fn(async ({ where }: any) =>
         where.id === 'mar-1' &&
-        where.restaurantId === BIZ &&
+        where.businessId === BIZ &&
         where.status === 'pending' &&
         where.expiresAt.gt instanceof Date
           ? { id: 'mar-1' }
@@ -607,15 +607,15 @@ describe('PushDispatchService.fanOut', () => {
     const subs = [
       sub('owner', {
         deviceId: 'till-B',
-        device: { kind: 'shared', restaurantId: 'biz-B', revokedAt: null },
+        device: { kind: 'shared', businessId: 'biz-B', revokedAt: null },
       }),
       sub('mgr', {
         deviceId: 'old',
-        device: { kind: 'personal', restaurantId: null, revokedAt: NOW },
+        device: { kind: 'personal', businessId: null, revokedAt: NOW },
       }),
       sub('staff', {
         deviceId: 'till-A',
-        device: { kind: 'shared', restaurantId: BIZ, revokedAt: null },
+        device: { kind: 'shared', businessId: BIZ, revokedAt: null },
       }),
     ];
     const { q, d } = make(world({ subs }));
@@ -630,7 +630,7 @@ describe('PushDispatchService.fanOut', () => {
   it('skips a device whose business row is switched off', async () => {
     const subs = [
       sub('owner', {
-        businesses: [{ restaurantId: BIZ, enabled: false, events: {} }],
+        businesses: [{ businessId: BIZ, enabled: false, events: {} }],
       }),
     ];
     const { q, d } = make(world({ subs }));
@@ -650,23 +650,23 @@ describe('PushDispatchService.fanOut', () => {
       NOW,
     );
     expect(prisma.businessUser.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       status: 'active',
     });
     expect(prisma.order.findFirst.mock.calls[0][0].where).toMatchObject({
       id: 'ord-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect(prisma.order.count.mock.calls[0][0].where).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect(
       prisma.pushSubscription.findMany.mock.calls[0][0].where.businesses,
     ).toEqual({
-      some: { restaurantId: BIZ, enabled: true },
+      some: { businessId: BIZ, enabled: true },
     });
     expect(prisma.staffShift.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
   });
 
@@ -701,7 +701,7 @@ describe('PushDispatchService.fanOut', () => {
     );
     const log = prisma.notificationLog.create.mock.calls[0][0].data;
     expect(log).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       type: 'push',
       recipient: '3 devices',
     });
@@ -784,6 +784,6 @@ describe('PushDispatchService.fanOut', () => {
     ).resolves.toMatchObject({
       reason: 'push_off',
     });
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 });

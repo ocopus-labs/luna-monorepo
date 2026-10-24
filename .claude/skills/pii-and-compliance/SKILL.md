@@ -10,7 +10,7 @@ silently — nothing throws, you just write plaintext or match zero rows.
 
 ## Domain 1 — `Customer` (per-restaurant, ENCRYPTED)
 
-`restaurantId`-scoped profile. Encrypted at field level with AES-256-GCM:
+`businessId`-scoped profile. Encrypted at field level with AES-256-GCM:
 
 | Encrypted | Blind index (lookup only) |
 |---|---|
@@ -30,7 +30,7 @@ Always spread the helper. Never set `phone`/`email`/`taxId`/`address` directly:
 
 ```ts
 data: {
-  restaurantId, name: dto.name, createdBy: userId,
+  businessId, name: dto.name, createdBy: userId,
   ...this.buildPiiWriteData({ phone: dto.phone, email: dto.email, address, taxId }),
 }
 ```
@@ -46,15 +46,15 @@ AES-GCM uses a **random IV**, so the same phone encrypts differently every time.
 constraints for this reason:
 
 ```prisma
-@@unique([restaurantId, phone])       // usable only when encryption is OFF
-@@unique([restaurantId, phoneIndex])  // the real lookup key when it is ON
+@@unique([businessId, phone])       // usable only when encryption is OFF
+@@unique([businessId, phoneIndex])  // the real lookup key when it is ON
 ```
 
 ```ts
 // encryption ON
-where: { restaurantId, phoneIndex: blindIndex(normalizedPhone) }
+where: { businessId, phoneIndex: blindIndex(normalizedPhone) }
 // encryption OFF
-where: { restaurantId_phone: { restaurantId, phone } }
+where: { businessId_phone: { businessId, phone } }
 ```
 
 `src/modules/customer/customer.service.ts` handles both branches correctly — copy it.

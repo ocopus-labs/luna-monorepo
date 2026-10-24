@@ -29,7 +29,7 @@ import { SaveFloorLayoutDto } from './dto';
 const R = 'r-1';
 const AREA = {
   id: 'area-1',
-  restaurantId: R,
+  businessId: R,
   name: 'Main floor',
   width: 1200,
   height: 800,
@@ -127,7 +127,7 @@ describe('FloorPlanService.saveLayout', () => {
     });
     // The version claim is conditional and tenant-scoped.
     expect(prisma.floorArea.updateMany).toHaveBeenCalledWith({
-      where: { id: 'area-1', restaurantId: R, layoutVersion: 3 },
+      where: { id: 'area-1', businessId: R, layoutVersion: 3 },
       data: { layoutVersion: { increment: 1 } },
     });
     expect(prisma.table.update).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('FloorPlanService.saveLayout', () => {
       ),
     ).rejects.toThrow('Floor area area-x not found');
     expect(prisma.floorArea.findFirst).toHaveBeenCalledWith({
-      where: { id: 'area-x', restaurantId: R },
+      where: { id: 'area-x', businessId: R },
     });
   });
 
@@ -174,7 +174,7 @@ describe('FloorPlanService.saveLayout', () => {
     });
     expect(prisma.table.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ['t-1', 't-other'] }, restaurantId: R },
+        where: { id: { in: ['t-1', 't-other'] }, businessId: R },
       }),
     );
     expect(prisma.table.update).not.toHaveBeenCalled();
@@ -261,7 +261,7 @@ describe('FloorPlanService.saveLayout', () => {
       details: { ids: ['f-elsewhere'] },
     });
     expect(prisma.floorFixture.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: R, areaId: 'area-1' },
+      where: { businessId: R, areaId: 'area-1' },
       select: { id: true },
     });
     expect(prisma.floorFixture.deleteMany).not.toHaveBeenCalled();
@@ -329,7 +329,7 @@ describe('FloorPlanService.saveLayout', () => {
     );
 
     expect(prisma.table.update).toHaveBeenCalledWith({
-      where: { id: 't-1', restaurantId: R },
+      where: { id: 't-1', businessId: R },
       data: {
         areaId: 'area-1',
         position: { x: 100, y: 100 },
@@ -339,7 +339,7 @@ describe('FloorPlanService.saveLayout', () => {
       },
     });
     expect(prisma.table.update).toHaveBeenCalledWith({
-      where: { id: 't-2', restaurantId: R },
+      where: { id: 't-2', businessId: R },
       data: expect.objectContaining({
         areaId: 'area-1',
         shape: 'round',
@@ -349,22 +349,22 @@ describe('FloorPlanService.saveLayout', () => {
     });
     // The area the table left gets its version bumped too.
     expect(prisma.floorArea.update).toHaveBeenCalledWith({
-      where: { id: 'area-2', restaurantId: R },
+      where: { id: 'area-2', businessId: R },
       data: { layoutVersion: { increment: 1 } },
       select: { layoutVersion: true },
     });
     expect(prisma.floorFixture.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: R, areaId: 'area-1', id: { notIn: ['f-1'] } },
+      where: { businessId: R, areaId: 'area-1', id: { notIn: ['f-1'] } },
     });
     expect(prisma.floorFixture.update).toHaveBeenCalledWith({
-      where: { id: 'f-1', restaurantId: R },
+      where: { id: 'f-1', businessId: R },
       data: expect.objectContaining({ kind: 'bar_counter', sortOrder: 0 }),
     });
     expect(prisma.floorFixture.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
           kind: 'pillar',
-          restaurantId: R,
+          businessId: R,
           areaId: 'area-1',
           color: 'muted',
           sortOrder: 1,
@@ -406,7 +406,7 @@ describe('FloorPlanService areas', () => {
       details: { tableCount: 2 },
     });
     expect(prisma.table.count).toHaveBeenCalledWith({
-      where: { restaurantId: R, areaId: 'area-1' },
+      where: { businessId: R, areaId: 'area-1' },
     });
     expect(prisma.floorArea.deleteMany).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
@@ -416,10 +416,10 @@ describe('FloorPlanService areas', () => {
     const { prisma, service } = setup();
     await service.deleteArea(R, 'area-1', 'u');
     expect(prisma.floorFixture.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: R, areaId: 'area-1' },
+      where: { businessId: R, areaId: 'area-1' },
     });
     expect(prisma.floorArea.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'area-1', restaurantId: R },
+      where: { id: 'area-1', businessId: R },
     });
   });
 
@@ -476,9 +476,9 @@ describe('FloorPlanService areas', () => {
     const result = await service.listAreas(R);
     expect(prisma.floorArea.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: R },
+        where: { businessId: R },
         include: {
-          fixtures: expect.objectContaining({ where: { restaurantId: R } }),
+          fixtures: expect.objectContaining({ where: { businessId: R } }),
         },
       }),
     );
@@ -504,7 +504,7 @@ describe('FloorPlanService fixtures', () => {
     await service.createFixture(R, 'area-1', { kind: 'pillar', x: 10, y: 10 });
     expect(prisma.floorFixture.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: R,
+        businessId: R,
         areaId: 'area-1',
         width: 40,
         height: 40,
@@ -524,7 +524,7 @@ describe('FloorPlanService fixtures', () => {
       service.updateFixture(R, 'area-1', 'f-x', { x: 5 }),
     ).rejects.toThrow('Fixture f-x not found');
     expect(prisma.floorFixture.findFirst).toHaveBeenCalledWith({
-      where: { id: 'f-x', areaId: 'area-1', restaurantId: R },
+      where: { id: 'f-x', areaId: 'area-1', businessId: R },
     });
   });
 });

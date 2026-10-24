@@ -295,7 +295,7 @@ export class PaymentService {
         );
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: null,
             action: 'loyalty.refund_settle_pending',
             resource: 'order',
@@ -418,7 +418,7 @@ export class PaymentService {
   }
 
   /**
-   * True when a write failed because of the `(restaurantId, idempotencyKey)`
+   * True when a write failed because of the `(businessId, idempotencyKey)`
    * unique constraint — i.e. a concurrent/retried request already inserted a
    * payment with the same key. This is the authoritative duplicate guard; the
    * pre-check `findFirst` above only catches the common serial-retry case.
@@ -475,7 +475,7 @@ export class PaymentService {
   ): Promise<SplitPriorPayment[]> {
     const rows = await db.payment.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         orderId,
         deletedAt: null,
         // A fully refunded share is owed again (its money went back), so
@@ -566,7 +566,7 @@ export class PaymentService {
     refusal: SplitRefusal | null;
   }> {
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: dto.orderId, businessId, deletedAt: null },
       select: { items: true, pricing: true, balanceDue: true },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -596,7 +596,7 @@ export class PaymentService {
     const locked = await lockOrderForPayment(tx, orderId, businessId);
     const order = locked
       ? await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId, deletedAt: null },
+          where: { id: orderId, businessId, deletedAt: null },
         })
       : null;
     if (!order) throw new NotFoundException('Order not found');
@@ -619,13 +619,13 @@ export class PaymentService {
     // Idempotent retry (offline-write-brief F2, OFF-03a): a key already used
     // replays the payment it recorded, as order creation does; the same key
     // with another body is a 409 IDEMPOTENCY_KEY_REUSED. The fast path for
-    // serial retries; the DB unique constraint on (restaurantId,
+    // serial retries; the DB unique constraint on (businessId,
     // idempotencyKey) is the authoritative guard against concurrent sends —
     // see the try/catch around the transaction.
     const fingerprint = paymentFingerprint(dto);
     const existingPayment = await this.prisma.payment.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         idempotencyKey: dto.idempotencyKey,
       },
     });
@@ -644,7 +644,7 @@ export class PaymentService {
 
     // Fast-path validation on a plain read; re-validated under the row lock.
     const preview = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: dto.orderId, businessId, deletedAt: null },
     });
     if (!preview) {
       throw new NotFoundException('Order not found');
@@ -666,7 +666,7 @@ export class PaymentService {
         // (a rider's queue resending): replay it, don't refuse it.
         const committed = await this.prisma.payment.findFirst({
           where: {
-            restaurantId: businessId,
+            businessId,
             idempotencyKey: dto.idempotencyKey,
           },
         });
@@ -719,7 +719,7 @@ export class PaymentService {
         if (dto.idempotencyKey) {
           const committed = await tx.payment.findFirst({
             where: {
-              restaurantId: businessId,
+              businessId,
               idempotencyKey: dto.idempotencyKey,
             },
           });
@@ -820,7 +820,7 @@ export class PaymentService {
             }),
             idempotencyHash: fingerprint,
             paymentNumber,
-            restaurantId: businessId,
+            businessId,
             orderId: dto.orderId,
             orderNumber: order.orderNumber,
             // Always inherit the order's currency. Re-reading the outlet here
@@ -908,11 +908,11 @@ export class PaymentService {
           : {};
         const supplied = await supplyTimeStamp(
           tx,
-          { id: dto.orderId, restaurantId: businessId },
+          { id: dto.orderId, businessId },
           invoiced,
         );
         await tx.order.updateMany({
-          where: { id: dto.orderId, restaurantId: businessId },
+          where: { id: dto.orderId, businessId },
           data: touchOrder
             ? {
                 balanceDue: newBalance,
@@ -942,7 +942,7 @@ export class PaymentService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId || null,
             action: 'payment.create',
             resource: 'payment',
@@ -1107,7 +1107,7 @@ export class PaymentService {
         // winner's payment (or 409 when the bodies differ).
         const winner = await this.prisma.payment.findFirst({
           where: {
-            restaurantId: businessId,
+            businessId,
             idempotencyKey: dto.idempotencyKey,
           },
         });
@@ -1197,7 +1197,7 @@ export class PaymentService {
   ) {
     return this.prisma.payment.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         idempotencyKey: PaymentService.deliveryCollectionKey(deliveryId, key),
         deletedAt: null,
       },
@@ -1219,7 +1219,7 @@ export class PaymentService {
     const [rows, openCount] = await Promise.all([
       this.prisma.payment.findMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           deletedAt: null,
           method: 'upi',
           verification: status,
@@ -1243,7 +1243,7 @@ export class PaymentService {
       }),
       this.prisma.payment.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           deletedAt: null,
           method: 'upi',
           verification: 'unverified',
@@ -1259,7 +1259,7 @@ export class PaymentService {
     ];
     const devices = deviceIds.length
       ? await this.prisma.device.findMany({
-          where: { id: { in: deviceIds }, restaurantId: businessId },
+          where: { id: { in: deviceIds }, businessId },
           select: { id: true, name: true },
         })
       : [];
@@ -1303,7 +1303,7 @@ export class PaymentService {
   ): Promise<UpiVerificationResultDto> {
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        where: { id: paymentId, businessId, deletedAt: null },
         select: { id: true, orderId: true, amount: true, verification: true },
       });
       if (!payment) throw new NotFoundException('Payment not found');
@@ -1315,7 +1315,7 @@ export class PaymentService {
       const moved = await tx.payment.updateMany({
         where: {
           id: paymentId,
-          restaurantId: businessId,
+          businessId,
           method: 'upi',
           verification: 'unverified',
         },
@@ -1324,7 +1324,7 @@ export class PaymentService {
       if (moved.count === 0) throw PaymentService.upiNotPending();
       const stillOpen = await tx.payment.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           orderId: payment.orderId,
           deletedAt: null,
           method: 'upi',
@@ -1339,7 +1339,7 @@ export class PaymentService {
         !reviewed.includes('upi_unverified')
       ) {
         await tx.order.updateMany({
-          where: { id: order.id, restaurantId: businessId },
+          where: { id: order.id, businessId },
           data: {
             offlineReviewedFlags: [...reviewed, 'upi_unverified'],
             offlineReviewedAt: new Date(),
@@ -1349,7 +1349,7 @@ export class PaymentService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'payment.upi_verified',
           resource: 'payment',
@@ -1389,7 +1389,7 @@ export class PaymentService {
   ): Promise<UpiVerificationResultDto> {
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        where: { id: paymentId, businessId, deletedAt: null },
         select: { id: true, orderId: true, amount: true, refunds: true },
       });
       if (!payment) throw new NotFoundException('Payment not found');
@@ -1404,7 +1404,7 @@ export class PaymentService {
       const moved = await tx.payment.updateMany({
         where: {
           id: paymentId,
-          restaurantId: businessId,
+          businessId,
           method: 'upi',
           verification: 'unverified',
         },
@@ -1427,7 +1427,7 @@ export class PaymentService {
         tx,
         {
           id: order.id,
-          restaurantId: businessId,
+          businessId,
           pricing: order.pricing,
           invoicedAt: order.invoicedAt,
         },
@@ -1438,7 +1438,7 @@ export class PaymentService {
       );
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'payment.upi_disputed',
           resource: 'payment',
@@ -1503,7 +1503,7 @@ export class PaymentService {
     }
     assertSamePaymentRequest(payment.idempotencyHash, fingerprint);
     const order = await this.prisma.order.findFirst({
-      where: { id: payment.orderId, restaurantId: businessId },
+      where: { id: payment.orderId, businessId },
       select: { paymentStatus: true, balanceDue: true },
     });
     const change = Number(
@@ -1783,7 +1783,7 @@ export class PaymentService {
     // whole transaction rolls back, so no partial split is ever duplicated.
     const existingSplitPayment = await this.prisma.payment.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         idempotencyKey: dto.idempotencyKey,
       },
     });
@@ -1822,7 +1822,7 @@ export class PaymentService {
 
     // Fast-path validation on a plain read; re-validated under the row lock.
     const preview = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: dto.orderId, businessId, deletedAt: null },
     });
     if (!preview) {
       throw new NotFoundException('Order not found');
@@ -1868,7 +1868,7 @@ export class PaymentService {
           const payment = await tx.payment.create({
             data: {
               paymentNumber,
-              restaurantId: businessId,
+              businessId,
               orderId: dto.orderId,
               orderNumber: order.orderNumber,
               currency: order.currency,
@@ -1949,7 +1949,7 @@ export class PaymentService {
         });
         const invoiced = invoicedAtStamp(newPaymentStatus, order);
         await tx.order.updateMany({
-          where: { id: dto.orderId, restaurantId: businessId },
+          where: { id: dto.orderId, businessId },
           data: {
             balanceDue: newBalance,
             paymentStatus: newPaymentStatus,
@@ -1959,7 +1959,7 @@ export class PaymentService {
             // OFF-05a: an earlier offline payment dates the supply.
             ...(await supplyTimeStamp(
               tx,
-              { id: dto.orderId, restaurantId: businessId },
+              { id: dto.orderId, businessId },
               invoiced,
             )),
           },
@@ -1977,7 +1977,7 @@ export class PaymentService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'payment.split',
             resource: 'payment',
@@ -2113,7 +2113,7 @@ export class PaymentService {
     }
 
     const payment = await tx.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
       include: { order: true },
     });
     if (!payment || payment.orderId !== orderId) {
@@ -2159,7 +2159,7 @@ export class PaymentService {
     paymentId: string,
   ): Promise<number> {
     const pending = await tx.refund.findMany({
-      where: { paymentId, restaurantId: businessId, status: 'pending' },
+      where: { paymentId, businessId, status: 'pending' },
       select: { amount: true },
     });
     return roundMoney(pending.reduce((s, r) => s + Number(r.amount), 0));
@@ -2181,7 +2181,7 @@ export class PaymentService {
     payment: Payment & {
       order: {
         id: string;
-        restaurantId: string;
+        businessId: string;
         pricing: unknown;
         invoiceNumber?: string | null;
       };
@@ -2263,7 +2263,7 @@ export class PaymentService {
 
     await tx.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: staffId,
         action: 'payment.refund',
         resource: 'payment',
@@ -2320,7 +2320,7 @@ export class PaymentService {
     // need it to take the ORDER lock first (same lock order as every payment
     // writer: order, then payment).
     const target = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
       select: {
         orderId: true,
         method: true,
@@ -2405,7 +2405,7 @@ export class PaymentService {
         // included: if the gateway does complete, the customer would be
         // refunded twice.
         const pendingRefunds = await tx.refund.count({
-          where: { paymentId, restaurantId: businessId, status: 'pending' },
+          where: { paymentId, businessId, status: 'pending' },
         });
         if (pendingRefunds > 0) {
           throw new ConflictException({
@@ -2438,7 +2438,7 @@ export class PaymentService {
           data: {
             id: entry.id,
             paymentId,
-            restaurantId: businessId,
+            businessId,
             amount: dto.amount,
             reason: dto.reason ?? '',
             method: dto.refundMethod,
@@ -2581,7 +2581,7 @@ export class PaymentService {
   private findRefundByClientKey(businessId: string, clientKey: string) {
     return this.prisma.refund.findUnique({
       where: {
-        restaurantId_clientKey: { restaurantId: businessId, clientKey },
+        businessId_clientKey: { businessId, clientKey },
       },
     });
   }
@@ -2626,11 +2626,11 @@ export class PaymentService {
     }
 
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId },
+      where: { id: paymentId, businessId },
     });
     if (!payment) throw new NotFoundException('Payment not found');
     const order = await this.prisma.order.findFirst({
-      where: { id: payment.orderId, restaurantId: businessId },
+      where: { id: payment.orderId, businessId },
       select: { paymentStatus: true, balanceDue: true },
     });
     return {
@@ -2672,7 +2672,7 @@ export class PaymentService {
     const claimed = await this.prisma.refund.updateMany({
       where: {
         id: refundId,
-        restaurantId: businessId,
+        businessId,
         status: 'pending',
         OR: [{ resumeLeaseUntil: null }, { resumeLeaseUntil: { lt: now } }],
       },
@@ -2708,7 +2708,7 @@ export class PaymentService {
     // request that owns it (or one still waiting on the gateway) can't be
     // raced. Never start a second one alongside it.
     const pending = await this.prisma.refund.findFirst({
-      where: { paymentId, restaurantId: businessId, status: 'pending' },
+      where: { paymentId, businessId, status: 'pending' },
     });
     if (pending) {
       if (!(await this.claimRefundLease(businessId, pending.id))) {
@@ -2761,14 +2761,14 @@ export class PaymentService {
         // retry after a refusal gets a fresh key (Stripe caches the refusal
         // under the old one).
         const attempts = await tx.refund.count({
-          where: { paymentId, restaurantId: businessId },
+          where: { paymentId, businessId },
         });
         const idempotencyKey = `refund:${paymentId}:${attempts + 1}`;
 
         const row = await tx.refund.create({
           data: {
             paymentId,
-            restaurantId: businessId,
+            businessId,
             amount: dto.amount,
             reason: dto.reason ?? '',
             method: dto.refundMethod,
@@ -2791,7 +2791,7 @@ export class PaymentService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'payment.refund_requested',
             resource: 'payment',
@@ -2868,13 +2868,13 @@ export class PaymentService {
     let failed = 0;
     let skipped = 0;
     for (const row of stale) {
-      if (!(await this.claimRefundLease(row.restaurantId, row.id))) {
+      if (!(await this.claimRefundLease(row.businessId, row.id))) {
         skipped += 1;
         continue;
       }
       try {
         await this.completeGatewayRefund(
-          row.restaurantId,
+          row.businessId,
           row,
           row.gateway as GatewayName,
           row.refundedBy,
@@ -2943,7 +2943,7 @@ export class PaymentService {
   ) {
     const label = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
     const payment = await this.prisma.payment.findFirst({
-      where: { id: refund.paymentId, restaurantId: businessId },
+      where: { id: refund.paymentId, businessId },
       select: { gatewayPaymentId: true, orderId: true },
     });
     if (!payment?.gatewayPaymentId) {
@@ -2972,7 +2972,7 @@ export class PaymentService {
         await this.prisma.auditLog
           .create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId: null,
               action: 'payment.refund_unverifiable',
               resource: 'refund',
@@ -2991,7 +2991,7 @@ export class PaymentService {
       if (!credentialsGone && isDefinitiveGatewayRejection(error)) {
         const reason = gatewayErrorMessage(error);
         await this.prisma.refund.updateMany({
-          where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+          where: { id: refund.id, businessId, status: 'pending' },
           data: {
             status: 'failed',
             failureReason: reason.slice(0, 500),
@@ -3009,7 +3009,7 @@ export class PaymentService {
       // Outcome unknown: keep the row pending and hold it for the whole wait
       // window — nobody (staff retry or reconciler) touches it before then.
       await this.prisma.refund.updateMany({
-        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        where: { id: refund.id, businessId, status: 'pending' },
         data: {
           failureReason: 'unconfirmed',
           resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
@@ -3026,7 +3026,7 @@ export class PaymentService {
 
     if (gatewayRefund.status === 'failed') {
       await this.prisma.refund.updateMany({
-        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        where: { id: refund.id, businessId, status: 'pending' },
         data: {
           status: 'failed',
           gatewayRefundId: gatewayRefund.id,
@@ -3050,7 +3050,7 @@ export class PaymentService {
       // One instant for the row, the payment's entry and the credit note's FY.
       const completedAt = new Date();
       const flipped = await tx.refund.updateMany({
-        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        where: { id: refund.id, businessId, status: 'pending' },
         data: {
           status: 'completed',
           gatewayRefundId: gatewayRefund.id,
@@ -3088,7 +3088,7 @@ export class PaymentService {
         },
       );
       await tx.refund.updateMany({
-        where: { id: refund.id, restaurantId: businessId },
+        where: { id: refund.id, businessId },
         data: {
           creditNoteAmount: applied.creditNoteAmount,
           ...(applied.creditNote && {
@@ -3194,7 +3194,7 @@ export class PaymentService {
    */
   private async findSelfReport(businessId: string, paymentId: string) {
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
     });
     if (
       !payment ||
@@ -3244,7 +3244,7 @@ export class PaymentService {
       // Fresh read of the report under the order lock (customer edits change
       // the amount, and are pinned below by updatedAt).
       const current = await tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        where: { id: paymentId, businessId, deletedAt: null },
       });
       if (!current || current.status !== 'pending') {
         throw new ConflictException('Payment has already been processed');
@@ -3257,7 +3257,7 @@ export class PaymentService {
       const flipped = await tx.payment.updateMany({
         where: {
           id: paymentId,
-          restaurantId: businessId,
+          businessId,
           status: 'pending',
           idempotencyKey: selfReportIdempotencyKey(report.orderId),
           updatedAt: expectedAt,
@@ -3299,7 +3299,7 @@ export class PaymentService {
 
       const invoiced = invoicedAtStamp(newPaymentStatus, order);
       await tx.order.updateMany({
-        where: { id: order.id, restaurantId: businessId },
+        where: { id: order.id, businessId },
         data: {
           balanceDue: newBalance,
           paymentStatus: newPaymentStatus,
@@ -3309,7 +3309,7 @@ export class PaymentService {
           // OFF-05a: an earlier offline payment dates the supply.
           ...(await supplyTimeStamp(
             tx,
-            { id: order.id, restaurantId: businessId },
+            { id: order.id, businessId },
             invoiced,
           )),
         },
@@ -3324,7 +3324,7 @@ export class PaymentService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: staffId,
           action: 'payment.self_report_confirm',
           resource: 'payment',
@@ -3343,7 +3343,7 @@ export class PaymentService {
       });
 
       const payment = await tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId },
+        where: { id: paymentId, businessId },
       });
       return { payment, newBalance, newPaymentStatus };
     });
@@ -3382,7 +3382,7 @@ export class PaymentService {
       const rejected = await tx.payment.updateMany({
         where: {
           id: paymentId,
-          restaurantId: businessId,
+          businessId,
           status: 'pending',
           idempotencyKey: selfReportIdempotencyKey(report.orderId),
           updatedAt: expectedAt,
@@ -3408,7 +3408,7 @@ export class PaymentService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: staffId,
           action: 'payment.self_report_reject',
           resource: 'payment',
@@ -3427,7 +3427,7 @@ export class PaymentService {
       });
 
       return tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId },
+        where: { id: paymentId, businessId },
       });
     });
 
@@ -3454,7 +3454,7 @@ export class PaymentService {
       ? await this.prisma.refund.groupBy({
           by: ['paymentId', 'status'],
           where: {
-            restaurantId: businessId,
+            businessId,
             paymentId: { in: ids },
             status: { in: ['completed', 'pending'] },
           },
@@ -3512,7 +3512,7 @@ export class PaymentService {
     options: { revealContact?: boolean } = {},
   ) {
     const payments = await this.prisma.payment.findMany({
-      where: { restaurantId: businessId, orderId, deletedAt: null },
+      where: { businessId, orderId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -3535,7 +3535,7 @@ export class PaymentService {
     options: { revealContact?: boolean } = {},
   ) {
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
       include: {
         order: {
           select: {
@@ -3573,7 +3573,7 @@ export class PaymentService {
     timeZone: string,
   ): Promise<ListWindow> {
     const shift = await this.prisma.staffShift.findFirst({
-      where: { restaurantId: businessId, userId, status: 'active' },
+      where: { businessId, userId, status: 'active' },
       orderBy: { clockInAt: 'desc' },
       select: { clockInAt: true },
     });
@@ -3616,7 +3616,7 @@ export class PaymentService {
       businessId,
     );
     const base: Prisma.PaymentWhereInput = {
-      restaurantId: businessId,
+      businessId,
       deletedAt: null,
     };
     let window: ListWindow | undefined;
@@ -3761,7 +3761,7 @@ export class PaymentService {
     );
     const range = parseOptionalFinanceRange(options.from, options.to, timeZone);
     const where: Prisma.PaymentWhereInput = {
-      restaurantId: businessId,
+      businessId,
       deletedAt: null,
       ...(range && { createdAt: { gte: range.start, lt: range.end } }),
       ...(options.method && { method: options.method }),
@@ -3895,7 +3895,7 @@ export class PaymentService {
         this.prisma.payment.groupBy({
           by: ['method', 'status'],
           where: {
-            restaurantId: businessId,
+            businessId,
             deletedAt: null,
             createdAt: window,
             ...inCurrency,
@@ -3908,11 +3908,11 @@ export class PaymentService {
         this.prisma.refund.groupBy({
           by: ['method'],
           where: {
-            restaurantId: businessId,
+            businessId,
             status: 'completed',
             refundedAt: window,
             payment: {
-              restaurantId: businessId,
+              businessId,
               deletedAt: null,
               ...inCurrency,
             },
@@ -3922,7 +3922,7 @@ export class PaymentService {
         }),
         this.prisma.payment.aggregate({
           where: {
-            restaurantId: businessId,
+            businessId,
             deletedAt: null,
             status: 'pending',
             idempotencyKey: { startsWith: 'self-report:' },
@@ -3936,10 +3936,10 @@ export class PaymentService {
         // waiting now, whenever it was started.
         this.prisma.refund.aggregate({
           where: {
-            restaurantId: businessId,
+            businessId,
             status: 'pending',
             payment: {
-              restaurantId: businessId,
+              businessId,
               deletedAt: null,
               ...inCurrency,
             },
@@ -3978,10 +3978,10 @@ export class PaymentService {
 
   async generateReceipt(businessId: string, paymentId: string) {
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
       include: {
         order: true,
-        restaurant: {
+        business: {
           select: { name: true, address: true, contact: true },
         },
       },
@@ -4026,7 +4026,7 @@ export class PaymentService {
 
     return {
       receipt,
-      business: payment.restaurant,
+      business: payment.business,
       orderNumber: payment.orderNumber,
       paymentNumber: payment.paymentNumber,
     };
@@ -4049,7 +4049,7 @@ export class PaymentService {
     context?: { ipAddress?: string; userAgent?: string },
   ) {
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
     });
 
     if (!payment) {
@@ -4094,7 +4094,7 @@ export class PaymentService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: staffId,
           action: 'payment.delete',
           resource: 'payment',
@@ -4129,7 +4129,7 @@ export class PaymentService {
     options?: { limit?: number; offset?: number },
   ): Promise<PaymentRefundListResponseDto> {
     const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      where: { id: paymentId, businessId, deletedAt: null },
       select: {
         id: true,
         currency: true,
@@ -4143,7 +4143,7 @@ export class PaymentService {
 
     const [rows, total] = await Promise.all([
       this.prisma.refund.findMany({
-        where: { paymentId, restaurantId: businessId },
+        where: { paymentId, businessId },
         orderBy: { refundedAt: 'desc' },
         take: options?.limit || 50,
         skip: options?.offset || 0,
@@ -4163,7 +4163,7 @@ export class PaymentService {
         },
       }),
       this.prisma.refund.count({
-        where: { paymentId, restaurantId: businessId },
+        where: { paymentId, businessId },
       }),
     ]);
 

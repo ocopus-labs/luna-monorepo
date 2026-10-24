@@ -75,10 +75,10 @@ import type {
 const LIVE: string[] = [...SERVICE_REQUEST_LIVE_STATUSES];
 const CLOSED_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
 
-const deviceCapKey = (restaurantId: string, deviceHash: string) =>
-  `sr-dev:${restaurantId}:${deviceHash}`;
-const tableCapKey = (restaurantId: string, tableId: string) =>
-  `sr-tbl:${restaurantId}:${tableId}`;
+const deviceCapKey = (businessId: string, deviceHash: string) =>
+  `sr-dev:${businessId}:${deviceHash}`;
+const tableCapKey = (businessId: string, tableId: string) =>
+  `sr-tbl:${businessId}:${tableId}`;
 
 type TableRow = Pick<
   Table,
@@ -104,7 +104,7 @@ const TABLE_SELECT = {
 } as const;
 
 interface GuestContext {
-  restaurantId: string;
+  businessId: string;
   currency: string;
   ordering: OrderingSettings;
   enabled: boolean;
@@ -190,7 +190,7 @@ export class ServiceRequestService {
     auth: GuestTableAuthDto,
     device: QrDevice,
   ): Promise<GuestContext> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         id: true,
@@ -218,7 +218,7 @@ export class ServiceRequestService {
       const order = await this.prisma.order.findFirst({
         where: {
           trackingToken: auth.trackingToken,
-          restaurantId: restaurant.id,
+          businessId: restaurant.id,
           orderSource: 'customer_qr',
           deletedAt: null,
           tableId: { not: null },
@@ -229,12 +229,12 @@ export class ServiceRequestService {
       if (!order?.tableId) throw invalidTableQr();
       viaOrderId = order.id;
       table = await this.prisma.table.findFirst({
-        where: { id: order.tableId, restaurantId: restaurant.id },
+        where: { id: order.tableId, businessId: restaurant.id },
         select: TABLE_SELECT,
       });
     } else if (auth.table) {
       table = await this.prisma.table.findFirst({
-        where: { restaurantId: restaurant.id, tableNumber: auth.table },
+        where: { businessId: restaurant.id, tableNumber: auth.table },
         select: TABLE_SELECT,
       });
       if (table) {
@@ -248,7 +248,7 @@ export class ServiceRequestService {
     if (!table) throw invalidTableQr();
 
     return {
-      restaurantId: restaurant.id,
+      businessId: restaurant.id,
       currency: restaurant.currency || (settings.currency as string) || 'INR',
       ordering,
       enabled,
@@ -295,7 +295,7 @@ export class ServiceRequestService {
     }
     const rows = await this.prisma.serviceRequest.findMany({
       where: {
-        restaurantId: ctx.restaurantId,
+        businessId: ctx.businessId,
         tableId: ctx.table.id,
         status: { in: LIVE },
       },
@@ -323,7 +323,7 @@ export class ServiceRequestService {
   private async guestBill(ctx: GuestContext): Promise<GuestBillDto | null> {
     const order = await this.prisma.order.findFirst({
       where: {
-        restaurantId: ctx.restaurantId,
+        businessId: ctx.businessId,
         tableId: ctx.table.id,
         orderSource: 'customer_qr',
         deletedAt: null,
@@ -357,7 +357,7 @@ export class ServiceRequestService {
     now = new Date(),
   ): Promise<{ request: GuestServiceRequestDto; deduplicated: boolean }> {
     const ctx = await this.guestContext(slug, dto, device);
-    const { restaurantId, table, deviceHash } = ctx;
+    const { businessId, table, deviceHash } = ctx;
     if (!ctx.enabled) {
       throw new ConflictException({
         code: 'SERVICE_REQUESTS_OFF',
@@ -367,7 +367,7 @@ export class ServiceRequestService {
     }
     // BE-OO-29 gates: a device staff marked as spam, a paused table.
     await assertNotBlockedOrPaused(this.prisma, {
-      restaurantId,
+      businessId,
       table,
       deviceHash,
       phoneHash: '',
@@ -381,21 +381,21 @@ export class ServiceRequestService {
     // The ordering gates, when the business turned them on (§2.5).
     if (
       ctx.ordering.qrRequireSeated &&
-      !(await isTableSeated(this.prisma, restaurantId, table))
+      !(await isTableSeated(this.prisma, businessId, table))
     ) {
       throw tableNotSeated();
     }
     const store = getQrCounterStore();
     if (ctx.ordering.qrTablePin) {
       await assertTablePin(this.prisma, store, {
-        restaurantId,
+        businessId,
         tableId: table.id,
         deviceHash,
         tablePin: dto.tablePin,
       });
     }
 
-    const live = await this.findLive(restaurantId, table.id, dto.type);
+    const live = await this.findLive(businessId, table.id, dto.type);
     if (live) {
       return { request: this.guestView(live, deviceHash), deduplicated: true };
     }
@@ -403,7 +403,7 @@ export class ServiceRequestService {
     // Cooldown: the same request answered (or missed) here under a minute ago.
     const recent = await this.prisma.serviceRequest.findFirst({
       where: {
-        restaurantId,
+        businessId,
         tableId: table.id,
         type: dto.type,
         status: { in: ['resolved', 'expired'] },
@@ -435,8 +435,8 @@ export class ServiceRequestService {
     }
 
     // Hourly caps (Redis; a missing Redis allows, like the QR order caps).
-    const byDevice = await store.get(deviceCapKey(restaurantId, deviceHash));
-    const byTable = await store.get(tableCapKey(restaurantId, table.id));
+    const byDevice = await store.get(deviceCapKey(businessId, deviceHash));
+    const byTable = await store.get(tableCapKey(businessId, table.id));
     if (
       (byDevice !== null && byDevice >= SERVICE_REQUEST_LIMITS.devicePerHour) ||
       (byTable !== null && byTable >= SERVICE_REQUEST_LIMITS.tablePerHour)
@@ -454,7 +454,7 @@ export class ServiceRequestService {
     try {
       row = await this.prisma.serviceRequest.create({
         data: {
-          restaurantId,
+          businessId,
           tableId: table.id,
           type: dto.type,
           status: 'open',
@@ -466,23 +466,23 @@ export class ServiceRequestService {
     } catch (err) {
       // Two taps at once: the partial unique index let one through.
       if (!isUniqueViolation(err)) throw err;
-      const winner = await this.findLive(restaurantId, table.id, dto.type);
+      const winner = await this.findLive(businessId, table.id, dto.type);
       if (!winner) throw err;
       return {
         request: this.guestView(winner, deviceHash),
         deduplicated: true,
       };
     }
-    await store.incr(deviceCapKey(restaurantId, deviceHash), QR_HOUR_MS);
-    await store.incr(tableCapKey(restaurantId, table.id), QR_HOUR_MS);
+    await store.incr(deviceCapKey(businessId, deviceHash), QR_HOUR_MS);
+    await store.incr(tableCapKey(businessId, table.id), QR_HOUR_MS);
 
     await this.broadcast(
-      restaurantId,
+      businessId,
       [row],
       SERVICE_REQUEST_SOCKET_EVENTS.requested,
     );
     // Push E6 to the floor staff on shift (never throws).
-    emitServiceRequestCreated(this.events, restaurantId, row.id);
+    emitServiceRequestCreated(this.events, businessId, row.id);
     return { request: this.guestView(row, deviceHash), deduplicated: false };
   }
 
@@ -496,7 +496,7 @@ export class ServiceRequestService {
   ): Promise<{ request: GuestServiceRequestDto }> {
     const ctx = await this.guestContext(slug, auth, device);
     const row = await this.prisma.serviceRequest.findFirst({
-      where: { id, restaurantId: ctx.restaurantId, tableId: ctx.table.id },
+      where: { id, businessId: ctx.businessId, tableId: ctx.table.id },
     });
     // Someone else's call at the table looks the same as no call.
     if (!row || row.deviceHash !== ctx.deviceHash) throw requestNotFound();
@@ -504,21 +504,21 @@ export class ServiceRequestService {
       return { request: this.guestView(row, ctx.deviceHash) };
     }
     const done = await this.prisma.serviceRequest.updateMany({
-      where: { id, restaurantId: ctx.restaurantId, status: { in: LIVE } },
+      where: { id, businessId: ctx.businessId, status: { in: LIVE } },
       data: { status: 'cancelled', closedAt: now },
     });
     const fresh = await this.prisma.serviceRequest.findFirst({
-      where: { id, restaurantId: ctx.restaurantId },
+      where: { id, businessId: ctx.businessId },
     });
     if (done.count === 1 && fresh) {
-      await this.broadcast(ctx.restaurantId, [fresh]);
+      await this.broadcast(ctx.businessId, [fresh]);
     }
     return { request: this.guestView(fresh ?? row, ctx.deviceHash) };
   }
 
-  private findLive(restaurantId: string, tableId: string, type: string) {
+  private findLive(businessId: string, tableId: string, type: string) {
     return this.prisma.serviceRequest.findFirst({
-      where: { restaurantId, tableId, type, status: { in: LIVE } },
+      where: { businessId, tableId, type, status: { in: LIVE } },
     });
   }
 
@@ -526,7 +526,7 @@ export class ServiceRequestService {
 
   /** Staff rows with table labels and acknowledger names (one query each). */
   private async staffViews(
-    restaurantId: string,
+    businessId: string,
     rows: ServiceRequest[],
   ): Promise<StaffServiceRequestDto[]> {
     if (rows.length === 0) return [];
@@ -538,7 +538,7 @@ export class ServiceRequestService {
     ];
     const [tables, users] = await Promise.all([
       this.prisma.table.findMany({
-        where: { restaurantId, id: { in: tableIds } },
+        where: { businessId, id: { in: tableIds } },
         select: { id: true, tableNumber: true, displayName: true },
       }),
       userIds.length
@@ -567,13 +567,13 @@ export class ServiceRequestService {
 
   /** After the write: one event per row on the business room. Never throws. */
   private async broadcast(
-    restaurantId: string,
+    businessId: string,
     rows: ServiceRequest[],
     event: string = SERVICE_REQUEST_SOCKET_EVENTS.updated,
   ): Promise<void> {
     if (!this.gateway?.server || rows.length === 0) return;
     try {
-      const views = await this.staffViews(restaurantId, rows);
+      const views = await this.staffViews(businessId, rows);
       for (const v of views) {
         const payload: ServiceRequestSocketPayload = {
           id: v.id,
@@ -586,7 +586,7 @@ export class ServiceRequestService {
           createdAt: v.createdAt,
           acknowledgedAt: v.acknowledgedAt,
         };
-        this.gateway.server.to(`business:${restaurantId}`).emit(event, payload);
+        this.gateway.server.to(`business:${businessId}`).emit(event, payload);
       }
     } catch (err) {
       this.logger.warn(
@@ -597,23 +597,23 @@ export class ServiceRequestService {
 
   /** `GET business/:id/service-requests`: the floor's calls and muted tables. */
   async listForStaff(
-    restaurantId: string,
+    businessId: string,
     statuses: ServiceRequestStatus[],
     now = new Date(),
   ): Promise<StaffServiceRequestsResponseDto> {
     const [rows, muted] = await Promise.all([
       this.prisma.serviceRequest.findMany({
-        where: { restaurantId, status: { in: statuses } },
+        where: { businessId, status: { in: statuses } },
         orderBy: { createdAt: 'asc' },
         take: 200,
       }),
       this.prisma.table.findMany({
-        where: { restaurantId, callsMutedUntil: { gt: now } },
+        where: { businessId, callsMutedUntil: { gt: now } },
         select: { id: true, callsMutedUntil: true },
       }),
     ]);
     return {
-      requests: await this.staffViews(restaurantId, rows),
+      requests: await this.staffViews(businessId, rows),
       mutedTables: muted.map((t) => ({
         tableId: t.id,
         until: t.callsMutedUntil.toISOString(),
@@ -622,16 +622,16 @@ export class ServiceRequestService {
     };
   }
 
-  private async one(restaurantId: string, id: string) {
+  private async one(businessId: string, id: string) {
     const row = await this.prisma.serviceRequest.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!row) throw requestNotFound();
     return row;
   }
 
-  private async viewOf(restaurantId: string, row: ServiceRequest) {
-    return (await this.staffViews(restaurantId, [row]))[0];
+  private async viewOf(businessId: string, row: ServiceRequest) {
+    return (await this.staffViews(businessId, [row]))[0];
   }
 
   /**
@@ -640,23 +640,23 @@ export class ServiceRequestService {
    * `SERVICE_REQUEST_ALREADY_TAKEN` with who has it.
    */
   async acknowledge(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     now = new Date(),
   ): Promise<{ request: StaffServiceRequestDto }> {
     const done = await this.prisma.serviceRequest.updateMany({
-      where: { id, restaurantId, status: 'open' },
+      where: { id, businessId, status: 'open' },
       data: {
         status: 'acknowledged',
         acknowledgedAt: now,
         acknowledgedById: userId,
       },
     });
-    const row = await this.one(restaurantId, id);
-    const view = await this.viewOf(restaurantId, row);
+    const row = await this.one(businessId, id);
+    const view = await this.viewOf(businessId, row);
     if (done.count === 1) {
-      await this.broadcast(restaurantId, [row]);
+      await this.broadcast(businessId, [row]);
       return { request: view };
     }
     if (row.status === 'acknowledged') {
@@ -676,13 +676,13 @@ export class ServiceRequestService {
 
   /** "Done": from open or acknowledged. Resolving a resolved call is a no-op. */
   async resolve(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     now = new Date(),
   ): Promise<{ request: StaffServiceRequestDto }> {
     const done = await this.prisma.serviceRequest.updateMany({
-      where: { id, restaurantId, status: { in: LIVE } },
+      where: { id, businessId, status: { in: LIVE } },
       data: {
         status: 'resolved',
         resolvedAt: now,
@@ -690,10 +690,10 @@ export class ServiceRequestService {
         closedAt: now,
       },
     });
-    const row = await this.one(restaurantId, id);
-    if (done.count === 1) await this.broadcast(restaurantId, [row]);
+    const row = await this.one(businessId, id);
+    if (done.count === 1) await this.broadcast(businessId, [row]);
     else if (row.status !== 'resolved') throw requestClosed(row.status);
-    return { request: await this.viewOf(restaurantId, row) };
+    return { request: await this.viewOf(businessId, row) };
   }
 
   /**
@@ -702,7 +702,7 @@ export class ServiceRequestService {
    * order rejected as spam gets (BE-OO-29). Audited.
    */
   async markSpam(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     now = new Date(),
@@ -710,11 +710,11 @@ export class ServiceRequestService {
     const { row, changed, blocked } = await this.prisma.$transaction(
       async (tx) => {
         const before = await tx.serviceRequest.findFirst({
-          where: { id, restaurantId },
+          where: { id, businessId },
         });
         if (!before) throw requestNotFound();
         const upd = await tx.serviceRequest.updateMany({
-          where: { id, restaurantId, status: { in: LIVE } },
+          where: { id, businessId, status: { in: LIVE } },
           data: {
             status: 'resolved',
             resolvedAt: now,
@@ -729,14 +729,14 @@ export class ServiceRequestService {
           );
           await tx.qrBlock.upsert({
             where: {
-              restaurantId_kind_valueHash: {
-                restaurantId,
+              businessId_kind_valueHash: {
+                businessId,
                 kind: 'device',
                 valueHash: before.deviceHash,
               },
             },
             create: {
-              restaurantId,
+              businessId,
               kind: 'device',
               valueHash: before.deviceHash,
               createdBy: userId,
@@ -748,7 +748,7 @@ export class ServiceRequestService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'service_request.spam',
             resource: 'service_request',
@@ -761,7 +761,7 @@ export class ServiceRequestService {
           },
         });
         const after = await tx.serviceRequest.findFirst({
-          where: { id, restaurantId },
+          where: { id, businessId },
         });
         return {
           row: after ?? before,
@@ -770,8 +770,8 @@ export class ServiceRequestService {
         };
       },
     );
-    if (changed) await this.broadcast(restaurantId, [row]);
-    return { request: await this.viewOf(restaurantId, row), blocked };
+    if (changed) await this.broadcast(businessId, [row]);
+    return { request: await this.viewOf(businessId, row), blocked };
   }
 
   /**
@@ -779,7 +779,7 @@ export class ServiceRequestService {
    * live calls are cleared with it: muting means "stop the alerts". Audited.
    */
   async muteTable(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     minutes: number,
     userId: string,
@@ -788,18 +788,18 @@ export class ServiceRequestService {
     const until = new Date(now.getTime() + minutes * 60_000);
     const cleared = await this.prisma.$transaction(async (tx) => {
       const upd = await tx.table.updateMany({
-        where: { id: tableId, restaurantId },
+        where: { id: tableId, businessId },
         data: { callsMutedUntil: until },
       });
       if (upd.count === 0) throw new NotFoundException('Table not found');
       const live = await tx.serviceRequest.findMany({
-        where: { restaurantId, tableId, status: { in: LIVE } },
+        where: { businessId, tableId, status: { in: LIVE } },
         select: { id: true },
       });
       if (live.length) {
         await tx.serviceRequest.updateMany({
           where: {
-            restaurantId,
+            businessId,
             id: { in: live.map((r) => r.id) },
             status: { in: LIVE },
           },
@@ -813,7 +813,7 @@ export class ServiceRequestService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId,
           action: 'table.calls_muted',
           resource: 'table',
@@ -827,27 +827,27 @@ export class ServiceRequestService {
       });
       return live.length
         ? tx.serviceRequest.findMany({
-            where: { restaurantId, id: { in: live.map((r) => r.id) } },
+            where: { businessId, id: { in: live.map((r) => r.id) } },
           })
         : [];
     });
-    await this.broadcast(restaurantId, cleared);
+    await this.broadcast(businessId, cleared);
     return { tableId, callsMutedUntil: until.toISOString() };
   }
 
   async unmuteTable(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     userId: string,
   ): Promise<{ tableId: string; callsMutedUntil: string | null }> {
     const upd = await this.prisma.table.updateMany({
-      where: { id: tableId, restaurantId },
+      where: { id: tableId, businessId },
       data: { callsMutedUntil: null },
     });
     if (upd.count === 0) throw new NotFoundException('Table not found');
     await this.prisma.auditLog.create({
       data: {
-        restaurantId,
+        businessId,
         userId,
         action: 'table.calls_unmuted',
         resource: 'table',
@@ -878,7 +878,7 @@ export class ServiceRequestService {
       },
       orderBy: { createdAt: 'asc' },
       take: batch,
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     const longAcked = await this.prisma.serviceRequest.findMany({
       where: {
@@ -889,22 +889,22 @@ export class ServiceRequestService {
       },
       orderBy: { acknowledgedAt: 'asc' },
       take: batch,
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
 
     const changed = new Map<string, string[]>();
-    const note = (restaurantId: string, id: string) =>
-      changed.set(restaurantId, [...(changed.get(restaurantId) ?? []), id]);
+    const note = (businessId: string, id: string) =>
+      changed.set(businessId, [...(changed.get(businessId) ?? []), id]);
 
     let expired = 0;
     for (const r of stale) {
       const u = await this.prisma.serviceRequest.updateMany({
-        where: { id: r.id, restaurantId: r.restaurantId, status: 'open' },
+        where: { id: r.id, businessId: r.businessId, status: 'open' },
         data: { status: 'expired', closedAt: now },
       });
       if (u.count === 1) {
         expired += 1;
-        note(r.restaurantId, r.id);
+        note(r.businessId, r.id);
       }
     }
     let resolved = 0;
@@ -912,21 +912,21 @@ export class ServiceRequestService {
       const u = await this.prisma.serviceRequest.updateMany({
         where: {
           id: r.id,
-          restaurantId: r.restaurantId,
+          businessId: r.businessId,
           status: 'acknowledged',
         },
         data: { status: 'resolved', resolvedAt: now, closedAt: now },
       });
       if (u.count === 1) {
         resolved += 1;
-        note(r.restaurantId, r.id);
+        note(r.businessId, r.id);
       }
     }
-    for (const [restaurantId, ids] of changed) {
+    for (const [businessId, ids] of changed) {
       const rows = await this.prisma.serviceRequest.findMany({
-        where: { restaurantId, id: { in: ids } },
+        where: { businessId, id: { in: ids } },
       });
-      await this.broadcast(restaurantId, rows);
+      await this.broadcast(businessId, rows);
     }
     return { expired, resolved };
   }
@@ -936,24 +936,24 @@ export class ServiceRequestService {
    * settling the bill closes it). System resolve: no staff id.
    */
   async resolveBillCalls(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     now = new Date(),
   ): Promise<number> {
     const live = await this.prisma.serviceRequest.findMany({
-      where: { restaurantId, tableId, type: 'bill', status: { in: LIVE } },
+      where: { businessId, tableId, type: 'bill', status: { in: LIVE } },
       select: { id: true },
     });
     if (live.length === 0) return 0;
     const ids = live.map((r) => r.id);
     const u = await this.prisma.serviceRequest.updateMany({
-      where: { restaurantId, id: { in: ids }, status: { in: LIVE } },
+      where: { businessId, id: { in: ids }, status: { in: LIVE } },
       data: { status: 'resolved', resolvedAt: now, closedAt: now },
     });
     const rows = await this.prisma.serviceRequest.findMany({
-      where: { restaurantId, id: { in: ids } },
+      where: { businessId, id: { in: ids } },
     });
-    await this.broadcast(restaurantId, rows);
+    await this.broadcast(businessId, rows);
     return u.count;
   }
 }

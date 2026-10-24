@@ -10,7 +10,7 @@ export const ANALYTICS_CACHE_TTL_MS = 60_000;
 /** The version key lives longer than any entry it guards. */
 const VERSION_TTL_MS = 7 * 86_400_000;
 
-const versionKey = (restaurantId: string) => `anl:ver:${restaurantId}`;
+const versionKey = (businessId: string) => `anl:ver:${businessId}`;
 
 /** Query params in a stable order, empty values dropped. */
 function stableParams(params: Record<string, unknown>): string {
@@ -64,17 +64,17 @@ export class AnalyticsCacheService {
 
   constructor(@Inject(CACHE_MANAGER) private readonly cache: Cache) {}
 
-  async version(restaurantId: string): Promise<string> {
+  async version(businessId: string): Promise<string> {
     try {
-      return (await this.cache.get<string>(versionKey(restaurantId))) ?? '0';
+      return (await this.cache.get<string>(versionKey(businessId))) ?? '0';
     } catch {
       return 'x';
     }
   }
 
   /** This instance's generation for the business (see the class doc). */
-  localGeneration(restaurantId: string): string {
-    return `${this.resets}.${this.generations.get(restaurantId) ?? 0}`;
+  localGeneration(businessId: string): string {
+    return `${this.resets}.${this.generations.get(businessId) ?? 0}`;
   }
 
   /**
@@ -89,19 +89,19 @@ export class AnalyticsCacheService {
    * a burst of N events costs at most two writes. The local generation
    * moves on every event, synchronously.
    */
-  async bump(restaurantId: string): Promise<void> {
+  async bump(businessId: string): Promise<void> {
     if (
       this.generations.size >= 50_000 &&
-      !this.generations.has(restaurantId)
+      !this.generations.has(businessId)
     ) {
       this.generations.clear();
       this.resets += 1;
     }
     this.generations.set(
-      restaurantId,
-      (this.generations.get(restaurantId) ?? 0) + 1,
+      businessId,
+      (this.generations.get(businessId) ?? 0) + 1,
     );
-    const inFlight = this.bumps.get(restaurantId);
+    const inFlight = this.bumps.get(businessId);
     if (inFlight) {
       inFlight.again = true;
       return inFlight.running;
@@ -111,29 +111,29 @@ export class AnalyticsCacheService {
       try {
         do {
           state.again = false;
-          await this.writeVersion(restaurantId);
+          await this.writeVersion(businessId);
         } while (state.again);
       } finally {
-        this.bumps.delete(restaurantId);
+        this.bumps.delete(businessId);
       }
     })();
-    this.bumps.set(restaurantId, state);
+    this.bumps.set(businessId, state);
     return state.running;
   }
 
-  private async writeVersion(restaurantId: string): Promise<void> {
+  private async writeVersion(businessId: string): Promise<void> {
     try {
       // A fresh, unique value (not an increment): concurrent bumps from two
       // instances can't collapse into one, and a lost bump is bounded by
       // the entries' TTL.
       await this.cache.set(
-        versionKey(restaurantId),
+        versionKey(businessId),
         `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         VERSION_TTL_MS,
       );
     } catch (err) {
       this.logger.warn(
-        `analytics cache bump failed for ${restaurantId}: ${String(err)}`,
+        `analytics cache bump failed for ${businessId}: ${String(err)}`,
       );
     }
   }
@@ -145,7 +145,7 @@ export class AnalyticsCacheService {
    * time it runs at, which becomes the response's `asOf`.
    */
   async remember<T>(
-    restaurantId: string,
+    businessId: string,
     endpoint: string,
     role: string,
     params: Record<string, unknown>,
@@ -156,8 +156,8 @@ export class AnalyticsCacheService {
     if (typeof params.from !== 'string' || typeof params.to !== 'string') {
       return compute(new Date());
     }
-    const v = await this.version(restaurantId);
-    const key = `anl:${restaurantId}:${v}:${endpoint}:${role || '-'}:${stableParams(params)}`;
+    const v = await this.version(businessId);
+    const key = `anl:${businessId}:${v}:${endpoint}:${role || '-'}:${stableParams(params)}`;
     if (v !== 'x') {
       try {
         const hit = await this.cache.get<T>(key);
@@ -203,7 +203,7 @@ export class AnalyticsCacheService {
 
 function businessIdOf(event: unknown): string | undefined {
   if (!event || typeof event !== 'object') return undefined;
-  const e = event as { businessId?: unknown; restaurantId?: unknown };
-  const id = e.businessId ?? e.restaurantId;
+  const e = event as { businessId?: unknown };
+  const id = e.businessId;
   return typeof id === 'string' && id ? id : undefined;
 }

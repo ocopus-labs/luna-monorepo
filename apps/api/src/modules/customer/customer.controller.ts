@@ -1,3 +1,4 @@
+import { withLegacyBusinessId } from 'src/lib/common/utils/legacy-business-id.util';
 import {
   Controller,
   Post,
@@ -364,10 +365,13 @@ export class CustomerController {
       'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="customer-${customerId}.json"`,
     });
-    return this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), {
-      ...ctxOf(req),
-      requestId: query.requestId,
-    });
+    // Rows keep `restaurantId` beside `businessId` in the file (FND-1/FND-2).
+    return withLegacyBusinessId(
+      await this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), {
+        ...ctxOf(req),
+        requestId: query.requestId,
+      }),
+    );
   }
 
   @Post(':customerId/erase')

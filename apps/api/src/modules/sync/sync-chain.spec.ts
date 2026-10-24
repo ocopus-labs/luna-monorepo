@@ -66,7 +66,7 @@ describe('recordChainVerdict', () => {
     const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
     await recordChainVerdict(db as never, {
       deviceId: 'd-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       seq: 3,
       hash: H(3),
       broken: false,

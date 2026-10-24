@@ -70,13 +70,13 @@ afterAll(() => {
 /** A Karnataka goods business whose customer has an encrypted GSTIN. */
 function serviceFor(storedTaxId: string | null, businessType = 'retail') {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ type: businessType }),
     },
     customer: {
       findFirst: jest.fn(({ where }: { where: Record<string, string> }) =>
         Promise.resolve(
-          where.id === 'cust-1' && where.restaurantId === 'biz-1'
+          where.id === 'cust-1' && where.businessId === 'biz-1'
             ? { taxId: storedTaxId }
             : null,
         ),
@@ -147,7 +147,7 @@ describe('order place of supply from an encrypted GSTIN (BE-CUS-09)', () => {
 
     expect(prisma.customer.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'cust-1', restaurantId: 'biz-1' },
+        where: { id: 'cust-1', businessId: 'biz-1' },
       }),
     );
     expect(context.mode).toBe('regime');
@@ -223,7 +223,7 @@ describe('tax inputs from the outlet row createOrder already read (perf PR 2)', 
     expect(context.placeOfSupply).toBe('27');
     expect(components(context.placeOfSupply)).toEqual(['IGST']);
     expect(taxService.getSettings).not.toHaveBeenCalled();
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 
   it('a restaurant outlet row stays in its own state', async () => {
@@ -238,7 +238,7 @@ describe('tax inputs from the outlet row createOrder already read (perf PR 2)', 
       outlet('restaurant'),
     );
     expect(context.placeOfSupply).toBe(KARNATAKA);
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 
   it('tax off on the row: flat mode, as getSettings would answer', async () => {

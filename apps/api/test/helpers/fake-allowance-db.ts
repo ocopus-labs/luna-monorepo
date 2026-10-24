@@ -20,7 +20,7 @@
 
 export interface FakePeriod {
   id: string;
-  restaurantId: string;
+  businessId: string;
   periodKey: string;
   periodStart: Date;
   periodEnd: Date;
@@ -32,7 +32,7 @@ export interface FakePeriod {
 }
 
 export interface FakeLedgerRow {
-  restaurantId: string;
+  businessId: string;
   periodKey: string;
   kind: string;
   source: string;
@@ -44,7 +44,7 @@ export interface FakeLedgerRow {
 }
 
 export interface FakeDaily {
-  restaurantId: string;
+  businessId: string;
   userId: string;
   /** `YYYY-MM-DD` */
   day: string;
@@ -86,10 +86,10 @@ export function fakeAllowanceDb(
   };
 
   const findPeriod = (rid: string, key: string) =>
-    periods.find((p) => p.restaurantId === rid && p.periodKey === key);
+    periods.find((p) => p.businessId === rid && p.periodKey === key);
   const findDaily = (rid: string, uid: string, day: string) =>
     daily.find(
-      (d) => d.restaurantId === rid && d.userId === uid && d.day === day,
+      (d) => d.businessId === rid && d.userId === uid && d.day === day,
     );
 
   /** One transaction's undo log and held locks. */
@@ -131,7 +131,7 @@ export function fakeAllowanceDb(
         if (findPeriod(rid, key)) return [];
         const row: FakePeriod = {
           id: `p-${++seq}`,
-          restaurantId: rid,
+          businessId: rid,
           periodKey: key,
           periodStart: start,
           periodEnd: end,
@@ -163,7 +163,7 @@ export function fakeAllowanceDb(
         ];
         const row = findDaily(rid, uid, day);
         if (!row) {
-          const created = { restaurantId: rid, userId: uid, day, messages: 1 };
+          const created = { businessId: rid, userId: uid, day, messages: 1 };
           daily.push(created);
           undo.push(() => daily.splice(daily.indexOf(created), 1));
           return [{ messages: 1 }];
@@ -250,7 +250,7 @@ export function fakeAllowanceDb(
         if (!row) {
           row = {
             id: `p-${++seq}`,
-            restaurantId: rid,
+            businessId: rid,
             periodKey: key,
             periodStart: start,
             periodEnd: end,
@@ -317,7 +317,7 @@ export function fakeAllowanceDb(
         for (const release of ctx.held) release();
       }
     },
-    restaurant: {
+    business: {
       findUnique: () => Promise.resolve({ ...restaurant }),
     },
     aiAllowancePeriod: {
@@ -325,11 +325,11 @@ export function fakeAllowanceDb(
         where,
       }: {
         where: {
-          restaurantId_periodKey: { restaurantId: string; periodKey: string };
+          businessId_periodKey: { businessId: string; periodKey: string };
         };
       }) => {
-        const k = where.restaurantId_periodKey;
-        const row = findPeriod(k.restaurantId, k.periodKey);
+        const k = where.businessId_periodKey;
+        const row = findPeriod(k.businessId, k.periodKey);
         return Promise.resolve(
           row ? { used: row.used, bonus: row.bonus } : null,
         );
@@ -340,16 +340,16 @@ export function fakeAllowanceDb(
         where,
       }: {
         where: {
-          restaurantId_userId_date: {
-            restaurantId: string;
+          businessId_userId_date: {
+            businessId: string;
             userId: string;
             date: Date;
           };
         };
       }) => {
-        const k = where.restaurantId_userId_date;
+        const k = where.businessId_userId_date;
         const row = findDaily(
-          k.restaurantId,
+          k.businessId,
           k.userId,
           k.date.toISOString().slice(0, 10),
         );
@@ -366,7 +366,7 @@ export function fakeAllowanceDb(
     },
   };
 
-  return { prisma, periods, ledger, daily, restaurant, findPeriod };
+  return { prisma, periods, ledger, daily, business: restaurant, findPeriod };
 }
 
 /** Let the fire-and-forget warning path finish. */

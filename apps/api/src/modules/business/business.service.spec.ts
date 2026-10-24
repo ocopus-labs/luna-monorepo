@@ -50,7 +50,7 @@ describe('BusinessService — settings merge', () => {
 
   let service: BusinessService;
   let prisma: {
-    restaurant: { findUnique: jest.Mock; update: jest.Mock };
+    business: { findUnique: jest.Mock; update: jest.Mock };
     $queryRawUnsafe: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -58,7 +58,7 @@ describe('BusinessService — settings merge', () => {
 
   beforeEach(() => {
     prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           id: 'biz-1',
           slug: 'acme',
@@ -87,8 +87,8 @@ describe('BusinessService — settings merge', () => {
   });
 
   function settingsWrittenToDb(): Record<string, unknown> {
-    expect(prisma.restaurant.update).toHaveBeenCalledTimes(1);
-    return prisma.restaurant.update.mock.calls[0][0].data.settings as Record<
+    expect(prisma.business.update).toHaveBeenCalledTimes(1);
+    return prisma.business.update.mock.calls[0][0].data.settings as Record<
       string,
       unknown
     >;
@@ -187,7 +187,7 @@ describe('BusinessService — settings merge', () => {
         details: { section: 'identity', currentVersion: 0 },
       },
     });
-    expect(prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(prisma.business.update).not.toHaveBeenCalled();
   });
 });
 
@@ -223,12 +223,12 @@ describe('BusinessService — create persists onboarding settings', () => {
 
     const prisma = {
       // generateSlug() probes for collisions
-      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => unknown) =>
           cb({
-            restaurant: { create: restaurantCreate },
+            business: { create: restaurantCreate },
             user: { updateMany: userUpdateMany },
             businessUser: { create: jest.fn().mockResolvedValue({}) },
             auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -375,7 +375,7 @@ describe('BusinessService.create: no location limit, first plan row (D6, §3.5)'
       .fn()
       .mockResolvedValue({ id: 'b-2', name: 'Second', type: 'restaurant' });
     const tx = {
-      restaurant: { create: restaurantCreate },
+      business: { create: restaurantCreate },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       businessUser: { create: jest.fn().mockResolvedValue({}) },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -383,7 +383,7 @@ describe('BusinessService.create: no location limit, first plan row (D6, §3.5)'
     };
     const service = new BusinessService(
       {
-        restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+        business: { findUnique: jest.fn().mockResolvedValue(null) },
         $transaction: jest.fn((cb: (t: unknown) => unknown) => cb(tx)),
       } as never,
       {} as never,
@@ -402,7 +402,7 @@ describe('BusinessService.create: no location limit, first plan row (D6, §3.5)'
       'user-1',
     );
     expect(startBusinessPlan).toHaveBeenCalledWith(tx, {
-      restaurantId: 'b-2',
+      businessId: 'b-2',
       ownerId: 'user-1',
     });
     expect(tx.auditLog.create.mock.calls[0][0].data.details).toMatchObject({
@@ -416,7 +416,7 @@ describe('BusinessService — logo upload failures surface', () => {
 
   function makeService(cloudinary: { uploadImage: jest.Mock }) {
     const prisma = {
-      restaurant: {
+      business: {
         // findById() looks up by `id`; generateSlug() probes by `slug` and must
         // see null or it loops forever appending a counter.
         findUnique: jest
@@ -439,7 +439,7 @@ describe('BusinessService — logo upload failures surface', () => {
         .fn()
         .mockImplementation((cb: (tx: unknown) => unknown) =>
           cb({
-            restaurant: {
+            business: {
               create: jest
                 .fn()
                 .mockImplementation(({ data }) =>
@@ -531,7 +531,7 @@ describe('BusinessService — business-context cache invalidation', () => {
   let cache: Map<string, unknown>;
   let cacheManager: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
   let prisma: {
-    restaurant: {
+    business: {
       findFirst: jest.Mock;
       findUnique: jest.Mock;
       update: jest.Mock;
@@ -568,7 +568,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     };
 
     prisma = {
-      restaurant: {
+      business: {
         findFirst: jest.fn().mockResolvedValue({ ...BUSINESS }),
         findUnique: jest.fn().mockResolvedValue({
           ...BUSINESS,
@@ -644,10 +644,10 @@ describe('BusinessService — business-context cache invalidation', () => {
 
   it('serves the second call from cache without re-querying', async () => {
     await service.getBusinessContext('user-1', 'acme');
-    const afterFirst = prisma.restaurant.findUnique.mock.calls.length;
+    const afterFirst = prisma.business.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
 
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(afterFirst);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(afterFirst);
   });
 
   it('strands every cached context when a feature is enabled', async () => {
@@ -660,10 +660,10 @@ describe('BusinessService — business-context cache invalidation', () => {
     // The old entries are still in the store — they expire on their own TTL —
     // but nothing can reach them any more, which is the guarantee that matters
     // when the store cannot pattern-delete a per-user key.
-    const beforeRefetch = prisma.restaurant.findUnique.mock.calls.length;
+    const beforeRefetch = prisma.business.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
     expect(contextKeys()).toContain('biz-ctx:b4:user-1:acme:v1');
-    expect(prisma.restaurant.findUnique.mock.calls.length).toBeGreaterThan(
+    expect(prisma.business.findUnique.mock.calls.length).toBeGreaterThan(
       beforeRefetch,
     );
   });
@@ -673,9 +673,9 @@ describe('BusinessService — business-context cache invalidation', () => {
       ...BUSINESS,
       enabledFeatures: [...BUSINESS.enabledFeatures, 'inventory'],
     };
-    prisma.restaurant.findFirst.mockResolvedValue(withInventory);
+    prisma.business.findFirst.mockResolvedValue(withInventory);
     // The toggle reads the locked row with findUnique (BE-SET-07).
-    prisma.restaurant.findUnique.mockResolvedValue({
+    prisma.business.findUnique.mockResolvedValue({
       ...withInventory,
       businessUsers: [{ role: 'restaurant_owner' }],
     });

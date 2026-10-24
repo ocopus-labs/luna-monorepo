@@ -152,7 +152,7 @@ afterAll(async () => {
 
 function service() {
   const prisma = {
-    restaurant: { findMany: jest.fn().mockResolvedValue(BUSINESSES) },
+    business: { findMany: jest.fn().mockResolvedValue(BUSINESSES) },
     $queryRaw: client.$queryRaw,
   };
   return new AdminMetricsService(prisma as never, {} as never);
@@ -276,7 +276,7 @@ describe('MRR series over the ledger', () => {
   it('months are IST, the current one partial, and parity holds per month', async () => {
     const ev = (id: string, b: string, after: number, at: string) => ({
       id,
-      restaurantId: b,
+      businessId: b,
       subscriptionId: `s-${b}`,
       mrrAfterPaise: after,
       occurredAt: new Date(at),

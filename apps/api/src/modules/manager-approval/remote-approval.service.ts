@@ -197,7 +197,7 @@ export class RemoteApprovalService {
     orderId: string,
   ) {
     const order = await db.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       select: { id: true, status: true, deletedAt: true, pricing: true },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -260,7 +260,7 @@ export class RemoteApprovalService {
 
     const open = await this.prisma.managerApprovalRequest.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         requestedByUserId,
         status: 'pending',
         expiresAt: { gt: now },
@@ -279,7 +279,7 @@ export class RemoteApprovalService {
 
     const row = await this.prisma.managerApprovalRequest.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         requestedByUserId,
         action: 'discount',
         discountType: dto.discount.type,
@@ -325,7 +325,7 @@ export class RemoteApprovalService {
     const row = await this.prisma.managerApprovalRequest.findFirst({
       where: {
         id: requestId,
-        restaurantId: businessId,
+        businessId,
         requestedByUserId: userId,
       },
     });
@@ -357,7 +357,7 @@ export class RemoteApprovalService {
     const res = await this.prisma.managerApprovalRequest.updateMany({
       where: {
         id: requestId,
-        restaurantId: businessId,
+        businessId,
         requestedByUserId: userId,
         status: 'pending',
       },
@@ -367,7 +367,7 @@ export class RemoteApprovalService {
       const row = await this.prisma.managerApprovalRequest.findFirst({
         where: {
           id: requestId,
-          restaurantId: businessId,
+          businessId,
           requestedByUserId: userId,
         },
       });
@@ -410,7 +410,7 @@ export class RemoteApprovalService {
       const row = await tx.managerApprovalRequest.findFirst({
         where: {
           id: requestId,
-          restaurantId: businessId,
+          businessId,
           requestedByUserId: userId,
         },
       });
@@ -426,7 +426,7 @@ export class RemoteApprovalService {
         ? await tx.businessUser.findFirst({
             where: {
               id: row.decidedByMemberId,
-              restaurantId: businessId,
+              businessId,
               userId: row.decidedByUserId,
               status: 'active',
             },
@@ -445,7 +445,7 @@ export class RemoteApprovalService {
       const won = await tx.managerApprovalRequest.updateMany({
         where: {
           id: row.id,
-          restaurantId: businessId,
+          businessId,
           status: 'approved',
           claimedAt: null,
           expiresAt: { gt: now },
@@ -456,7 +456,7 @@ export class RemoteApprovalService {
 
       const approval = await tx.managerApproval.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           approverMemberId: row.decidedByMemberId!,
           approverUserId: row.decidedByUserId,
           requestedByUserId: row.requestedByUserId,
@@ -471,7 +471,7 @@ export class RemoteApprovalService {
         },
       });
       await tx.managerApprovalRequest.updateMany({
-        where: { id: row.id, restaurantId: businessId },
+        where: { id: row.id, businessId },
         data: { approvalId: approval.id },
       });
       return { row, approval };
@@ -518,7 +518,7 @@ export class RemoteApprovalService {
   ) {
     const rows = await this.prisma.managerApprovalRequest.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'pending',
         expiresAt: { gt: now },
       },
@@ -536,7 +536,7 @@ export class RemoteApprovalService {
         select: { id: true, name: true },
       }),
       this.prisma.order.findMany({
-        where: { id: { in: orderIds }, restaurantId: businessId },
+        where: { id: { in: orderIds }, businessId },
         select: { id: true, orderNumber: true, pricing: true, currency: true },
       }),
     ]);
@@ -588,7 +588,7 @@ export class RemoteApprovalService {
       throw new ForbiddenException('Only a manager or owner can decide this.');
     }
     const row = await this.prisma.managerApprovalRequest.findFirst({
-      where: { id: requestId, restaurantId: businessId },
+      where: { id: requestId, businessId },
     });
     if (!row) throw RemoteApprovalService.notFound();
     if (row.requestedByUserId === approver.userId) {
@@ -632,7 +632,7 @@ export class RemoteApprovalService {
     if (methods.includes('password')) {
       const misses = await this.prisma.auditLog.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           userId: approver.userId,
           action: 'manager_approval.remote_reauth_refused',
           createdAt: { gt: new Date(now.getTime() - REAUTH_FAILURE_WINDOW_MS) },
@@ -760,7 +760,7 @@ export class RemoteApprovalService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`remote-approval:${businessId}:${approver.userId}`}))`;
       const today = await tx.managerApprovalRequest.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           decidedByUserId: approver.userId,
           status: 'approved',
           decidedAt: { gt: new Date(now.getTime() - 24 * 3_600_000) },
@@ -780,7 +780,7 @@ export class RemoteApprovalService {
       const won = await tx.managerApprovalRequest.updateMany({
         where: {
           id: row.id,
-          restaurantId: businessId,
+          businessId,
           status: 'pending',
           expiresAt: { gt: now },
         },
@@ -800,7 +800,7 @@ export class RemoteApprovalService {
     });
     if (!decided) {
       const fresh = await this.prisma.managerApprovalRequest.findFirst({
-        where: { id: row.id, restaurantId: businessId },
+        where: { id: row.id, businessId },
       });
       if (!fresh) throw RemoteApprovalService.notFound();
       return this.repeatOrClosed(fresh, approver, 'approved', now);
@@ -840,7 +840,7 @@ export class RemoteApprovalService {
     const won = await this.prisma.managerApprovalRequest.updateMany({
       where: {
         id: row.id,
-        restaurantId: businessId,
+        businessId,
         status: 'pending',
         expiresAt: { gt: now },
       },
@@ -853,7 +853,7 @@ export class RemoteApprovalService {
     });
     if (won.count !== 1) {
       const fresh = await this.prisma.managerApprovalRequest.findFirst({
-        where: { id: row.id, restaurantId: businessId },
+        where: { id: row.id, businessId },
       });
       if (!fresh) throw RemoteApprovalService.notFound();
       return this.repeatOrClosed(fresh, approver, 'denied', now);

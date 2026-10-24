@@ -24,7 +24,7 @@ function setup(
 ) {
   const row: Record<string, unknown> = {
     id: ID,
-    restaurantId: BIZ,
+    businessId: BIZ,
     segmentId: null,
     audience: 'all',
     name: 'Diwali',
@@ -48,7 +48,7 @@ function setup(
   };
   const matches = (where: any) =>
     where.id === row.id &&
-    where.restaurantId === row.restaurantId &&
+    where.businessId === row.businessId &&
     (!where.status ||
       (typeof where.status === 'string'
         ? row.status === where.status
@@ -71,7 +71,7 @@ function setup(
       count: jest.fn(async () => 0),
     },
     user: { findMany: jest.fn(async () => []) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({
         name: 'Cafe Uno',
         timezone: 'Asia/Kolkata',

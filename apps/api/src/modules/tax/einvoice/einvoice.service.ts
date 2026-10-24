@@ -62,7 +62,7 @@ export class EinvoiceService {
     this.validateEinvoicePrerequisites(taxSettings);
 
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: {
         id: true,
         invoiceNumber: true,
@@ -70,7 +70,7 @@ export class EinvoiceService {
         irn: true,
         einvoiceStatus: true,
         paymentStatus: true,
-        restaurant: { select: { timezone: true } },
+        business: { select: { timezone: true } },
       },
     });
 
@@ -95,7 +95,7 @@ export class EinvoiceService {
     const financialYear = financialYearFor(
       taxSettings.financialYearStart,
       order.invoicedAt ?? new Date(),
-      order.restaurant?.timezone ?? undefined,
+      order.business?.timezone ?? undefined,
     );
 
     const irn = generateIrn(
@@ -150,7 +150,7 @@ export class EinvoiceService {
     this.validateEinvoicePrerequisites(taxSettings);
 
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: {
         id: true,
         orderType: true,
@@ -220,7 +220,7 @@ export class EinvoiceService {
     orderId: string,
   ): Promise<EinvoiceStatusResponse> {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: {
         id: true,
         irn: true,

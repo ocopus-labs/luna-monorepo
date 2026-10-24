@@ -310,7 +310,7 @@ describe('heatmap (M19 by weekday × hour)', () => {
   it('168 cells; the 00:30 IST order is Tuesday hour 0; Σ cells = M10', async () => {
     const r = range('2026-10-01', '2026-10-15');
     const map = await placedOrdersHeatmap(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       timeZone: TZ,
       window: r,
@@ -334,7 +334,7 @@ describe('heatmap (M19 by weekday × hour)', () => {
     const tz = 'America/New_York';
     const r = range('2026-11-01', '2026-11-01', tz);
     const map = await placedOrdersHeatmap(client, {
-      restaurantId: NY,
+      businessId: NY,
       currency: 'INR',
       timeZone: tz,
       window: r,
@@ -351,7 +351,7 @@ describe('heatmap (M19 by weekday × hour)', () => {
   it('London fall-back day: both 01:30s are hour 1 on Sunday 25 Oct', async () => {
     const tz = 'Europe/London';
     const map = await placedOrdersHeatmap(client, {
-      restaurantId: LDN,
+      businessId: LDN,
       currency: 'INR',
       timeZone: tz,
       window: range('2026-10-25', '2026-10-25', tz),
@@ -378,7 +378,7 @@ describe('heatmap (M19 by weekday × hour)', () => {
 describe('voided lines (M12)', () => {
   it('cancelled lines on live orders only; USD counted, not valued; fractional quantities', async () => {
     const v = await voidedLines(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       window: range('2026-10-07', '2026-10-07'),
     });
@@ -389,7 +389,7 @@ describe('voided lines (M12)', () => {
 describe('customers (M26)', () => {
   it('new vs returning, merged duplicates as the survivor, walk-ins counted', async () => {
     const c = await customerCounts(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       window: range('2026-10-01', '2026-10-31'),
     });
@@ -404,7 +404,7 @@ describe('customers (M26)', () => {
 
   it('a customer whose first bill is in the window is new there, returning after', async () => {
     const sept = await customerCounts(client, {
-      restaurantId: R,
+      businessId: R,
       currency: 'INR',
       window: range('2026-09-01', '2026-09-30'),
     });
@@ -415,7 +415,7 @@ describe('customers (M26)', () => {
 describe('stock costs (M23, M25)', () => {
   it('cost of sales is −Σ sale and sale_reversal values; wastage −Σ waste; tenant-scoped', async () => {
     const s = await stockCosts(client, {
-      restaurantId: R,
+      businessId: R,
       window: range('2026-10-01', '2026-10-31'),
     });
     expect(s).toEqual({
@@ -429,7 +429,7 @@ describe('stock costs (M23, M25)', () => {
 
   it('nothing costed (the ledger wrote 0.00) → null cost of sales, never ₹0', async () => {
     const s = await stockCosts(client, {
-      restaurantId: R,
+      businessId: R,
       window: range('2026-11-01', '2026-11-30'),
     });
     expect(s.costOfSales).toBeNull();
@@ -439,7 +439,7 @@ describe('stock costs (M23, M25)', () => {
 
   it('some items without a cost → the figure is flagged partial', async () => {
     const s = await stockCosts(client, {
-      restaurantId: R,
+      businessId: R,
       window: range('2026-12-01', '2026-12-31'),
     });
     expect(s).toEqual({

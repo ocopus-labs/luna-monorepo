@@ -65,7 +65,7 @@ export class CustomerDsrService {
 
   private async load(businessId: string, customerId: string) {
     const c = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+      where: { id: customerId, businessId },
     });
     if (!c) {
       throw new NotFoundException({
@@ -116,13 +116,13 @@ export class CustomerDsrService {
     const walkIn = guestWalkInOrders(businessId, indexes);
     const [business, consent, account, orders, appointments, coupons, sends] =
       await Promise.all([
-        this.prisma.restaurant.findUnique({
+        this.prisma.business.findUnique({
           where: { id: businessId },
           select: { name: true },
         }),
         this.consents.list(businessId, customerId),
         this.prisma.loyaltyAccount.findFirst({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           include: {
             loyaltyTier: { select: { name: true } },
             transactions: {
@@ -141,7 +141,7 @@ export class CustomerDsrService {
         }),
         this.prisma.order.findMany({
           where: {
-            restaurantId: businessId,
+            businessId,
             deletedAt: null,
             ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
           },
@@ -162,13 +162,13 @@ export class CustomerDsrService {
           },
         }),
         this.prisma.appointment.findMany({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           orderBy: { createdAt: 'asc' },
           select: { id: true, status: true, createdAt: true },
         }),
         // Coupon uses linked to the customer (never the keyed phone hash).
         this.prisma.couponRedemption.findMany({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           orderBy: { createdAt: 'asc' },
           select: {
             orderId: true,
@@ -181,7 +181,7 @@ export class CustomerDsrService {
         }),
         // Marketing send history (phase C): which campaigns, what happened.
         this.prisma.campaignRecipient.findMany({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           orderBy: { createdAt: 'asc' },
           select: {
             status: true,
@@ -206,7 +206,7 @@ export class CustomerDsrService {
     ] = await Promise.all([
       // An empty `in` list matches nothing, so no branch per query.
       this.prisma.reservation.findMany({
-        where: { restaurantId: businessId, phoneIndex: { in: indexes } },
+        where: { businessId, phoneIndex: { in: indexes } },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,
@@ -230,7 +230,7 @@ export class CustomerDsrService {
         },
       }),
       this.prisma.waitlistEntry.findMany({
-        where: { restaurantId: businessId, phoneIndex: { in: indexes } },
+        where: { businessId, phoneIndex: { in: indexes } },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,
@@ -244,7 +244,7 @@ export class CustomerDsrService {
         },
       }),
       this.prisma.delivery.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        where: { businessId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
@@ -258,7 +258,7 @@ export class CustomerDsrService {
         },
       }),
       this.prisma.receiptDelivery.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        where: { businessId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
@@ -273,12 +273,12 @@ export class CustomerDsrService {
       this.prisma.businessReview.findMany({
         // Order reviews, and (CX11) reviews of their online bookings.
         where: {
-          restaurantId: businessId,
+          businessId,
           OR: [
             { orderId: { in: orderIds } },
             {
               reservation: {
-                is: { restaurantId: businessId, phoneIndex: { in: indexes } },
+                is: { businessId, phoneIndex: { in: indexes } },
               },
             },
           ],
@@ -297,7 +297,7 @@ export class CustomerDsrService {
         },
       }),
       this.prisma.menuItemReview.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        where: { businessId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
@@ -309,7 +309,7 @@ export class CustomerDsrService {
         },
       }),
       this.prisma.deliveryFeedback.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        where: { businessId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
@@ -321,7 +321,7 @@ export class CustomerDsrService {
       // CX10: browsers that turned on updates for these orders by the link
       // (label and dates; the sealed push address is never exported).
       this.prisma.guestPushSubscription.findMany({
-        where: { restaurantId: businessId, orderId: { in: orderIds } },
+        where: { businessId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'asc' },
         select: {
           orderId: true,
@@ -340,7 +340,7 @@ export class CustomerDsrService {
     const request = await this.prisma.$transaction(async (tx) => {
       const audit = await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: viewer.userId,
           action: 'customer.data_export',
           resource: 'customer',
@@ -485,7 +485,7 @@ export class CustomerDsrService {
         // invoice inside its term that is ₹50,000+ B2C or to a GST-registered
         // buyer keeps the recipient's name, address and GSTIN; the phone,
         // email and everything else go. Read before the erase nulls them.
-        const scope = { restaurantId: businessId, customerIds: [customerId] };
+        const scope = { businessId, customerIds: [customerId] };
         const keepTaxIds = await readStatutoryTaxIds(tx, scope, invoiceCutoff);
         const { statutoryKept = 0, ...copies } = await redactCustomerCopies(
           tx,
@@ -500,7 +500,7 @@ export class CustomerDsrService {
         );
         await tx.order.updateMany({
           where: {
-            restaurantId: businessId,
+            businessId,
             ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
             NOT: { feedback: { equals: Prisma.AnyNull } },
           },
@@ -512,14 +512,14 @@ export class CustomerDsrService {
         const reviewedOrderIds = (
           await tx.order.findMany({
             where: {
-              restaurantId: businessId,
+              businessId,
               ...(walkIn ? { OR: [{ customerId }, walkIn] } : { customerId }),
             },
             select: { id: true },
           })
         ).map((o) => o.id);
         const reviewed = {
-          restaurantId: businessId,
+          businessId,
           orderId: { in: reviewedOrderIds },
         };
         await tx.businessReview.updateMany({
@@ -536,24 +536,24 @@ export class CustomerDsrService {
         // Reservations and waitlist entries hold no customer id: matched by
         // the phone blind index, before eraseCustomerPii nulls it (PR-2).
         const bookings = await redactGuestBookings(tx, {
-          restaurantId: businessId,
+          businessId,
           customerIds: [customerId],
         });
         // The keyed phone hash on coupon uses would still link the person,
         // and a manager's free-text adjust reason may name them.
         await tx.couponRedemption.updateMany({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           data: { customerKey: null },
         });
         // The provider message id points at the mail provider's logs (which
         // hold the address); drop the link. Rows keep ids and outcomes only.
         await tx.campaignRecipient.updateMany({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
           data: { providerMessageId: null },
         });
         await tx.loyaltyTransaction.updateMany({
           where: {
-            restaurantId: businessId,
+            businessId,
             type: 'adjust',
             account: { customerId },
           },
@@ -561,14 +561,14 @@ export class CustomerDsrService {
         });
         await eraseCustomerPii(
           tx,
-          { restaurantId: businessId, customerIds: [customerId] },
+          { businessId, customerIds: [customerId] },
           viewer.userId,
         );
         await restoreStatutoryTaxIds(tx, keepTaxIds);
         // The end-customer account (customer-auth) is the person's own; the
         // link goes so their next order doesn't re-attach this record.
         await tx.customer.update({
-          where: { id: customerId, restaurantId: businessId },
+          where: { id: customerId, businessId },
           data: { endCustomerId: null },
         });
         const summary = {
@@ -581,7 +581,7 @@ export class CustomerDsrService {
         };
         const audit = await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: viewer.userId,
             action: 'customer.erase',
             resource: 'customer',
@@ -631,7 +631,7 @@ export class CustomerDsrService {
       await tx.dataSubjectRequest.updateMany({
         where: {
           id: opts.requestId,
-          restaurantId: businessId,
+          businessId,
           status: { in: ['open', 'in_progress'] },
         },
         data: { subjectKind: 'guest', subjectId: customerId },
@@ -645,7 +645,7 @@ export class CustomerDsrService {
           handledBy: viewer.userId,
           auditRef: ref,
         },
-        { restaurantId: businessId },
+        { businessId },
       );
       // Closed by someone else meanwhile: undo the export or erase.
       if (!closed) {
@@ -659,7 +659,7 @@ export class CustomerDsrService {
     return recordFulfilledDsr(tx, {
       subjectKind: 'guest',
       subjectId: customerId,
-      restaurantId: businessId,
+      businessId,
       kind,
       channel: 'admin',
       handledBy: viewer.userId,
@@ -675,7 +675,7 @@ export class CustomerDsrService {
     viewer: CustomerViewer,
   ): Promise<number> {
     const account = await tx.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { id: true },
     });
     if (!account) return 0;
@@ -687,7 +687,7 @@ export class CustomerDsrService {
       await tx.loyaltyTransaction.create({
         data: {
           loyaltyAccountId: now.id,
-          restaurantId: businessId,
+          businessId,
           sourceType: 'erase',
           type: 'erase',
           points: -now.points,
@@ -721,7 +721,7 @@ export class CustomerDsrService {
     deliveries: number;
     receipts: number;
   }> {
-    return redactCustomerCopies(tx, { restaurantId: businessId, customerIds });
+    return redactCustomerCopies(tx, { businessId, customerIds });
   }
 }
 

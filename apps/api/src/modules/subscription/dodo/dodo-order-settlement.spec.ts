@@ -58,7 +58,7 @@ function setup(
     orders: [
       {
         id: 'o-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         paymentStatus: 'pending',
         status: 'pending_approval',
@@ -166,7 +166,7 @@ describe('Dodo order settlement', () => {
     const { db, deliver } = setup({}, [
       {
         id: 'p-self',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         amount: 500,
         status: 'pending',
@@ -180,7 +180,7 @@ describe('Dodo order settlement', () => {
   });
 
   it('resolves the order inside the business named in the metadata (tenant-scoped)', async () => {
-    const { deliver, rows, order } = setup({ restaurantId: 'r-other' });
+    const { deliver, rows, order } = setup({ businessId: 'r-other' });
     await deliver();
     expect(rows()).toHaveLength(0);
     expect(order()).toMatchObject({ paymentStatus: 'pending' });
@@ -192,7 +192,7 @@ describe('Dodo order settlement', () => {
     expect(rows()).toHaveLength(0);
     expect(db.auditLogs).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'payment.capture_unapplied',
         resourceId: 'pay_dodo_1',
         details: expect.objectContaining({ gateway: 'dodo', amount: 500 }),

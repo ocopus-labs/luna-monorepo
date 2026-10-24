@@ -44,7 +44,7 @@ interface GuardRequest {
     role: string;
     permissions: string[];
     franchiseAccess?: boolean;
-    restaurant?: unknown;
+    business?: unknown;
   };
 }
 
@@ -71,7 +71,7 @@ const makeGuard = (opts: {
     // resolveEntitlement: no subscription row → Free.
     subscription: { findMany: jest.fn().mockResolvedValue([]) },
     subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         franchiseId: opts.franchiseIdOfBusiness ?? null,
         enabledFeatures: [],
@@ -479,7 +479,7 @@ const makeLiveGuard = (opts: {
     // resolveEntitlement: no subscription row → Free.
     subscription: { findMany: jest.fn().mockResolvedValue([]) },
     subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(() =>
         Promise.resolve({
           slug: 'acme',
@@ -676,11 +676,11 @@ describe('BusinessAccessGuard — business status (IDT-03)', () => {
       membership: { id: 'bu-1', role: 'manager', permissions: [] },
     });
     await live.run();
-    const afterFirst = live.prisma.restaurant.findUnique.mock.calls.length;
+    const afterFirst = live.prisma.business.findUnique.mock.calls.length;
     await live.run();
 
     // The second request is answered entirely from cache.
-    expect(live.prisma.restaurant.findUnique).toHaveBeenCalledTimes(afterFirst);
+    expect(live.prisma.business.findUnique).toHaveBeenCalledTimes(afterFirst);
     expect(
       live.store.get(accessCacheKeys.businessFeatures('b-1')),
     ).toMatchObject({ status: 'active' });

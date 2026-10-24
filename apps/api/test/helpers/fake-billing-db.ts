@@ -22,7 +22,7 @@ const LIVE = ['trialing', 'active', 'past_due', 'on_hold'];
 const TABLES = [
   'subscription',
   'subscriptionPlan',
-  'restaurant',
+  'business',
   'user',
   'trialGrant',
   'usageRecord',
@@ -53,10 +53,10 @@ const UNIQUES: Partial<Record<Table, string[][]>> = {
     ['rzpPlanIdMonthly'],
     ['rzpPlanIdYearly'],
   ],
-  restaurant: [['id']],
+  business: [['id']],
   user: [['id']],
   trialGrant: [['ownerUserId'], ['gstinKey']],
-  usageRecord: [['id'], ['restaurantId', 'periodStart']],
+  usageRecord: [['id'], ['businessId', 'periodStart']],
   subscriptionPayment: [
     ['id'],
     ['dodoPaymentId'],
@@ -66,13 +66,13 @@ const UNIQUES: Partial<Record<Table, string[][]>> = {
   // Unique per provider (BE-RZP-07).
   webhookEvent: [['id'], ['provider', 'eventId']],
   noticeDelivery: [['id'], ['noticeKey', 'userId']],
-  businessFeatureGrant: [['id'], ['restaurantId', 'slug', 'source']],
+  businessFeatureGrant: [['id'], ['businessId', 'slug', 'source']],
 };
 
 const INCLUDES: Record<string, { table: Table; key: string }> = {
   plan: { table: 'subscriptionPlan', key: 'planId' },
   pendingPlan: { table: 'subscriptionPlan', key: 'pendingPlanId' },
-  restaurant: { table: 'restaurant', key: 'restaurantId' },
+  business: { table: 'business', key: 'businessId' },
 };
 
 function eqValue(a: unknown, b: unknown): boolean {
@@ -177,11 +177,11 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         continue;
       }
       if (
-        key === 'restaurantId_periodStart' ||
+        key === 'businessId_periodStart' ||
         key === 'noticeKey_userId' ||
         key === 'provider_eventId' ||
         key === 'gateway_gatewayPaymentId' ||
-        key === 'restaurantId_slug_source'
+        key === 'businessId_slug_source'
       ) {
         if (!matches(table, row, cond as Row)) return false;
         continue;
@@ -237,13 +237,13 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
     }
     if (
       table === 'subscription' &&
-      row.restaurantId &&
+      row.businessId &&
       LIVE.includes(row.status)
     ) {
       const clash = tables.subscription.find(
         (r) =>
           r !== except &&
-          r.restaurantId === row.restaurantId &&
+          r.businessId === row.businessId &&
           LIVE.includes(r.status),
       );
       if (clash) {
@@ -298,7 +298,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         billingCity: null,
         metadata: null,
         franchiseId: null,
-        restaurantId: null,
+        businessId: null,
       });
     }
     if (table === 'subscriptionPayment') {
@@ -318,7 +318,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         errorMessage: null,
         processedAt: null,
         nextAttemptAt: null,
-        restaurantId: null,
+        businessId: null,
         gatewaySubscriptionId: null,
         dodoSubscriptionId: null,
       });
@@ -335,7 +335,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         gstinKey: null,
         endedAt: null,
         endReason: null,
-        restaurantId: null,
+        businessId: null,
       });
     return base;
   }
@@ -510,7 +510,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
           payload,
           eventAt,
           subId,
-          restaurantId,
+          businessId,
           now,
         ] = values as any[];
         const clash = tables.webhookEvent.find(
@@ -527,7 +527,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
           attempts: 0,
           eventTimestamp: eventAt,
           gatewaySubscriptionId: subId,
-          restaurantId,
+          businessId,
           createdAt: now,
           updatedAt: now,
         };

@@ -40,7 +40,7 @@ d('CX5 delivery races on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `dlv-${run}@example.test`, name: 'Owner' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Delivery ${run}`,
@@ -58,7 +58,7 @@ d('CX5 delivery races on pos_test', () => {
         data: {
           id,
           orderNumber: `D-${run}-${i}`,
-          restaurantId: businessId,
+          businessId,
           orderType: 'delivery',
           customerInfo: {},
           items: [],
@@ -68,7 +68,7 @@ d('CX5 delivery races on pos_test', () => {
       });
       await prisma.$transaction((tx) =>
         createPendingDelivery(tx, {
-          restaurantId: businessId,
+          businessId,
           orderId: id,
           customerName: 'Guest',
           customerPhone: '+919800000001',
@@ -84,7 +84,7 @@ d('CX5 delivery races on pos_test', () => {
     await prisma.deliveryDriver.createMany({
       data: driverIds.map((id, i) => ({
         id,
-        restaurantId: businessId,
+        businessId,
         name: `Rider ${i}`,
         phone: `+9198000000${10 + i}`,
         status: 'available',
@@ -94,13 +94,13 @@ d('CX5 delivery races on pos_test', () => {
 
   afterAll(async () => {
     if (!prisma) return;
-    await prisma.delivery.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.delivery.deleteMany({ where: { businessId } });
     await prisma.deliveryDriver.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.order.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.order.deleteMany({ where: { businessId } });
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -120,7 +120,7 @@ d('CX5 delivery races on pos_test', () => {
     ).toMatchObject({ code: 'DELIVERY_ALREADY_ASSIGNED' });
 
     const row = await prisma.delivery.findFirstOrThrow({
-      where: { orderId: orderIds[0], restaurantId: businessId },
+      where: { orderId: orderIds[0], businessId },
     });
     expect(row.status).toBe('assigned');
     const drivers = await prisma.deliveryDriver.findMany({
@@ -136,7 +136,7 @@ d('CX5 delivery races on pos_test', () => {
   it('two concurrent assigns of one driver: exactly one wins', async () => {
     const free = (
       await prisma.deliveryDriver.findMany({
-        where: { restaurantId: businessId, status: 'available' },
+        where: { businessId, status: 'available' },
       })
     )[0];
     const results = await Promise.allSettled([
@@ -162,7 +162,7 @@ d('CX5 delivery races on pos_test', () => {
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const audits = await prisma.auditLog.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         resourceId: row.id,
         action: 'delivery.status_changed',
       },

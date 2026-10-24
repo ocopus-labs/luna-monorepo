@@ -27,7 +27,7 @@ Errors here charge real customers the wrong amount. Be exacting.
 4. **Webhook idempotency.** Dodo webhooks dedupe through the `WebhookEvent` table.
    Any new webhook handler, or any change to an existing one, must record and check
    the event id before applying effects. Replays must be no-ops.
-5. **Tenant scoping still applies.** Every query needs `restaurantId`.
+5. **Tenant scoping still applies.** Every query needs `businessId`.
 
 ## Additional things to check
 

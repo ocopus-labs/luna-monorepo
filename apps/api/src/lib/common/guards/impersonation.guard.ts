@@ -134,7 +134,7 @@ export async function checkImpersonation(
       action: 'impersonation.write',
       targetType: 'impersonation',
       targetId: imp.targetUserId,
-      restaurantId: store?.restaurantId ?? null,
+      businessId: store?.businessId ?? null,
       impersonationSessionId: imp.id,
       after: { method, path: requestPath(url).slice(0, 200) },
       ip: req.ip ?? null,

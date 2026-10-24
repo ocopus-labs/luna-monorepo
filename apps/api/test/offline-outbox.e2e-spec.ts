@@ -336,7 +336,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     await r1.kick();
     r1.dispose();
     expect(
-      await prisma.syncCommand.count({ where: { restaurantId: businessId } }),
+      await prisma.syncCommand.count({ where: { businessId } }),
     ).toBe(2);
     expect((await dev.store.unfinished(businessId, 10)).length).toBe(4); // the device never heard
 
@@ -369,7 +369,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     // ── 5. The server: exactly once ────────────────────────────────────
     if (process.env.OUTBOX_E2E_TRACE) process.stdout.write(`step 5\n`);
     const rows = await prisma.syncCommand.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { seq: 'asc' },
     });
     expect(
@@ -385,7 +385,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
       [4, 'payment.record', 'ok'],
     ]);
     const orders = await prisma.order.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(orders).toHaveLength(1);
     const o = orders[0]!;
@@ -395,7 +395,7 @@ run('offline outbox → real sync endpoint (pos_test)', () => {
     expect(lineIds).toEqual([...order.lineIds, ...round.lineIds].sort());
     expect((o.items as Json[]).every((i) => !!i.kotPrintedAt)).toBe(true);
     const payments = await prisma.payment.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(payments).toHaveLength(1);
     expect(payments[0]!.id).toBe(cash.paymentId);

@@ -55,12 +55,12 @@ export function sessionQrPin(session: unknown): string | null {
  */
 export async function ensureTableQrPin(
   db: PinDb,
-  restaurantId: string,
+  businessId: string,
   tableId: string,
 ): Promise<string | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const table = await db.table.findFirst({
-      where: { id: tableId, restaurantId },
+      where: { id: tableId, businessId },
       select: { status: true, currentSession: true, updatedAt: true },
     });
     if (!table || table.status !== TABLE_STATUSES.OCCUPIED) return null;
@@ -75,7 +75,7 @@ export async function ensureTableQrPin(
     const written = await db.table.updateMany({
       where: {
         id: tableId,
-        restaurantId,
+        businessId,
         status: TABLE_STATUSES.OCCUPIED,
         updatedAt: table.updatedAt,
       },

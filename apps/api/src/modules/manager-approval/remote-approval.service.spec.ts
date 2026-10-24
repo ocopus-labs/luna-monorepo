@@ -51,21 +51,21 @@ function world() {
   const orders: Row[] = [
     {
       id: 'o-open',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'active',
       deletedAt: null,
       pricing: { subtotal: 1180 },
     },
     {
       id: 'o-paid',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'completed',
       deletedAt: null,
       pricing: { subtotal: 500 },
     },
     {
       id: 'o-other',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       status: 'active',
       deletedAt: null,
       pricing: { subtotal: 900 },
@@ -153,14 +153,14 @@ function world() {
   const members: Row[] = [
     {
       id: 'bu-owner',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-owner',
       role: 'restaurant_owner',
       status: 'active',
     },
     {
       id: 'bu-mgr',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-mgr',
       role: 'manager',
       status: 'active',
@@ -232,7 +232,7 @@ const OWNER_PHONE: ReauthEvidence = {
   session: { createdAt: at(-7 * 86_400_000), deviceId: 'dev-owner' },
   device: {
     id: 'dev-owner',
-    restaurantId: null,
+    businessId: null,
     userId: 'u-owner',
     kind: 'personal',
     mode: null,
@@ -329,7 +329,7 @@ describe('RemoteApprovalService: the till asks', () => {
       expiresAt: at(REMOTE_APPROVAL_LIMITS.requestTtlMs),
     });
     expect(w.requests[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       requestedByUserId: 'u-staff',
       discountType: 'percentage',
       discountValue: 15,
@@ -649,7 +649,7 @@ describe('RemoteApprovalService: approving needs fresh re-auth', () => {
     ) {
       w.requests.push({
         id: `old-${i}`,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'approved',
         decidedByUserId: 'u-owner',
         decidedAt: at(-3_600_000),
@@ -697,7 +697,7 @@ describe('RemoteApprovalService: approving needs fresh re-auth', () => {
     await pending(w);
     w.requests.push({
       id: 'x',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       status: 'pending',
       expiresAt: at(60_000),
       requestedByUserId: 'u-x',
@@ -755,7 +755,7 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
     );
     expect(grant.approver).toEqual({ memberId: 'bu-owner', name: 'Olivia' });
     expect(w.approvals[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       approverUserId: 'u-owner',
       requestedByUserId: 'u-staff',
       action: 'discount',
@@ -768,7 +768,7 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
 
     // A different discount, cashier or business can't use it.
     const base = {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       token: grant.approvalToken,
       requestedByUserId: 'u-staff',
       discountAmount: 6,
@@ -791,7 +791,7 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
     await expect(
       findUsableManagerApproval(
         w.prisma,
-        { ...base, restaurantId: 'r-2', discount: DISCOUNT },
+        { ...base, businessId: 'r-2', discount: DISCOUNT },
         at(6000),
       ),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
@@ -905,7 +905,7 @@ describe('RemoteApprovalService: the till claims a single-use token (money path)
       at(1000),
     );
     const req = {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       token: grant.approvalToken,
       requestedByUserId: 'u-staff',
       discount: DISCOUNT,

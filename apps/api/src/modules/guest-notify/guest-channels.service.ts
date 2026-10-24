@@ -154,20 +154,20 @@ export class GuestChannelsService {
     | 'no-phone'
   > {
     const delivery = await this.prisma.delivery.findFirst({
-      where: { id: deliveryId, restaurantId: businessId },
+      where: { id: deliveryId, businessId },
       select: {
         riderToken: true,
         riderTokenExpiresAt: true,
         driver: { select: { phone: true } },
-        restaurant: { select: { name: true, settings: true, status: true } },
+        business: { select: { name: true, settings: true, status: true } },
       },
     });
     if (
-      !delivery?.restaurant ||
-      BLOCKED_BUSINESS.includes(delivery.restaurant.status)
+      !delivery?.business ||
+      BLOCKED_BUSINESS.includes(delivery.business.status)
     )
       return 'not-found';
-    const settings = delivery.restaurant.settings as {
+    const settings = delivery.business.settings as {
       ordering?: { onlineOrdering?: { delivery?: unknown } };
     } | null;
     if (
@@ -180,7 +180,7 @@ export class GuestChannelsService {
       phone,
       // The rider page follows the device language; a text goes in the business's staff language.
       locale: staffLocale(null, settings),
-      businessName: delivery.restaurant.name,
+      businessName: delivery.business.name,
       riderToken: delivery.riderToken ?? null,
       riderTokenExpiresAt: delivery.riderTokenExpiresAt ?? null,
     };
@@ -267,7 +267,7 @@ export class GuestChannelsService {
     const booking = await this.prisma.reservation.findFirst({
       where: {
         id: reservationId,
-        restaurantId: job.restaurantId,
+        businessId: job.restaurantId,
         source: 'online',
       },
       select: {
@@ -286,7 +286,7 @@ export class GuestChannelsService {
       (booking.spamAt || booking.cancelledBy === 'guest')
     )
       return { skip: 'no-booking' };
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: job.restaurantId },
       select: { name: true, settings: true, status: true, timezone: true },
     });

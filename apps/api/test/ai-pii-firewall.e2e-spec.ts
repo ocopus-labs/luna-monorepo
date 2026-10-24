@@ -42,7 +42,7 @@ d('assistant PII firewall on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `ai-owner-${run}@example.test`, name: 'O' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `AI ${run}`,
@@ -55,7 +55,7 @@ d('assistant PII firewall on pos_test', () => {
       },
     });
     await findOrCreateCustomerByPhone(prisma, {
-      restaurantId: businessId,
+      businessId,
       phone: PHONE,
       name: 'Priya',
       createdBy: 'e2e',
@@ -65,8 +65,8 @@ d('assistant PII firewall on pos_test', () => {
 
   afterAll(async () => {
     if (!prisma) return;
-    await prisma.customer.deleteMany({ where: { restaurantId: businessId } });
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.customer.deleteMany({ where: { businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -164,7 +164,7 @@ d('assistant PII firewall on pos_test', () => {
             const resolved = resolveCustomerPhoneOrThrow(phone);
             const row = await prisma.customer.findFirstOrThrow({
               where: {
-                restaurantId: businessId,
+                businessId,
                 ...customerPhoneWhere(resolved),
               },
             });

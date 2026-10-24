@@ -346,7 +346,7 @@ export function formatTimeInTz(instant: Date, timeZone: string): string {
  * `Date` it is handed **in UTC**. Passing a server-local midnight therefore
  * files the row under the previous day on any negative-offset host. That is
  * especially quiet for `AnalyticsDaily`, which is uniquely keyed on
- * `(restaurantId, date)`: the rollup updates the *wrong* row idempotently, so
+ * `(businessId, date)`: the rollup updates the *wrong* row idempotently, so
  * the mistake never raises an error -- it just reports yesterday's totals.
  *
  * Returns UTC midnight of the outlet's calendar date, which truncates to

@@ -48,7 +48,7 @@ const RESTAURANT = {
 /** A Swiggy order as the order create leaves it: paid to the app. */
 const appOrder = (over: Record<string, unknown> = {}) => ({
   id: 'o-app',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-APP',
   orderSource: 'aggregator',
   channel: 'swiggy',
@@ -65,7 +65,7 @@ const appOrder = (over: Record<string, unknown> = {}) => ({
 
 const appPayment = () => ({
   id: 'p-app',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-app',
   orderNumber: 'ORD-APP',
   paymentNumber: 'PAY-APP',
@@ -80,7 +80,7 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     orders: seed.orders ?? [appOrder()],
     payments: seed.payments ?? [appPayment()],
     restaurants: [RESTAURANT],
-    cashDrawerSessions: [{ id: 'd-open', restaurantId: 'r-1', status: 'open' }],
+    cashDrawerSessions: [{ id: 'd-open', businessId: 'r-1', status: 'open' }],
   });
   const drawer = {
     recordTransaction: jest.fn().mockResolvedValue(true),
@@ -115,7 +115,7 @@ describe('"Paid to the app" is never recorded by staff', () => {
       orders: [
         {
           id: 'o-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderNumber: 'ORD-1',
           paymentStatus: 'pending',
           status: 'active',
@@ -147,7 +147,7 @@ describe('"Paid to the app" is never recorded by staff', () => {
       orders: [
         {
           id: 'o-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderNumber: 'ORD-1',
           paymentStatus: 'pending',
           status: 'active',
@@ -372,7 +372,7 @@ describe('invoice numbers: a 9(5) order never takes one', () => {
     });
     const assign = jest.fn().mockResolvedValue('INV/2026-27/0099');
     const outcome = await settleGatewayPayment(db.client as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-app',
       idempotencyKey: 'rzp-app-1',
       gateway: 'razorpay',
@@ -408,7 +408,7 @@ describe('invoice numbers: a 9(5) order never takes one', () => {
     });
     const assign = jest.fn().mockResolvedValue('INV/2026-27/0099');
     await settleGatewayPayment(db.client as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: 'o-1',
       idempotencyKey: 'rzp-pos-1',
       gateway: 'razorpay',

@@ -13,6 +13,7 @@ import {
   ValidationPipe,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiOkResponse } from '@nestjs/swagger';
@@ -24,6 +25,7 @@ import {
   RequireBusinessFeature,
   type UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerAuthGuard } from 'src/lib/common/guards/customer-auth.guard';
 import { OptionalCustomerAuthGuard } from 'src/modules/customer-auth';
@@ -121,6 +123,8 @@ function actorOf(session: UserSession, req: Request): ReviewActor {
 
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class ReviewController {
   constructor(
     private readonly reviews: ReviewService,
@@ -145,8 +149,8 @@ export class ReviewController {
     @Body() dto: SubmitReviewDto,
     @Req() req: { endCustomer?: { id?: string } },
   ) {
-    const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
-    return this.reviews.submitReview(restaurantId, req.endCustomer.id, dto);
+    const businessId = await this.reviews.getBusinessIdBySlug(slug);
+    return this.reviews.submitReview(businessId, req.endCustomer.id, dto);
   }
 
   @Get('order-online/:slug/me/reviews')
@@ -156,9 +160,9 @@ export class ReviewController {
     @Param('slug') slug: string,
     @Req() req: { endCustomer?: { id?: string } },
   ) {
-    const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
+    const businessId = await this.reviews.getBusinessIdBySlug(slug);
     const reviews = await this.reviews.myReviews(
-      restaurantId,
+      businessId,
       req.endCustomer.id,
     );
     return { reviews };
@@ -290,12 +294,12 @@ export class ReviewController {
     @Param('slug') slug: string,
     @Param('menuItemId') menuItemId: string,
   ) {
-    const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
+    const businessId = await this.reviews.getBusinessIdBySlug(slug);
     // Nothing while the owner keeps reviews (or dish ratings) private (CX9).
-    if (!(await this.reviews.dishReviewsPublic(restaurantId))) {
+    if (!(await this.reviews.dishReviewsPublic(businessId))) {
       return { avgRating: null, reviewCount: 0, reviews: [] };
     }
-    return this.reviews.listItemReviews(restaurantId, menuItemId);
+    return this.reviews.listItemReviews(businessId, menuItemId);
   }
 
   /** The business's public visit reviews (only when the owner shows them). */

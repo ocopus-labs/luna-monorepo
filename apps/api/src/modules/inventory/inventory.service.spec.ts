@@ -21,7 +21,7 @@ function setup(stock = '20000', extra: Record<string, unknown> = {}) {
     items: [
       {
         id: 'flour',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         stockBase: stock,
         avgCostBase: '0.04',
         displayUnit: 'kg',
@@ -42,7 +42,7 @@ function setup(stock = '20000', extra: Record<string, unknown> = {}) {
         (r) =>
           (!where.inventoryItemId ||
             r.inventoryItemId === where.inventoryItemId) &&
-          r.restaurantId === where.restaurantId,
+          r.businessId === where.businessId,
       )
       .reverse()
       .map((r) => ({

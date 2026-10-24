@@ -94,11 +94,11 @@ export class DailySummaryDataService {
   ) {}
 
   async business(
-    restaurantId: string,
+    businessId: string,
     now = new Date(),
   ): Promise<SummaryBusiness | null> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: {
         id: true,
         name: true,
@@ -113,7 +113,7 @@ export class DailySummaryDataService {
     if (!row) return null;
     const entitlement = await resolveEntitlement(
       this.prisma,
-      restaurantId,
+      businessId,
       now,
     );
     return {
@@ -141,7 +141,7 @@ export class DailySummaryDataService {
     now = new Date(),
   ): Promise<boolean> {
     const plan = await rollupPlan(this.prisma, {
-      restaurantId: b.id,
+      businessId: b.id,
       timeZone: b.timeZone,
       from: day,
       to: day,
@@ -162,7 +162,7 @@ export class DailySummaryDataService {
     const lastWeekDay = shiftDay(day, -7);
     const window = parseFinanceRange(day, day, b.timeZone);
     const range = (d: string) => ({
-      restaurantId: b.id,
+      businessId: b.id,
       timeZone: b.timeZone,
       currency: b.currency,
       from: d,
@@ -188,7 +188,7 @@ export class DailySummaryDataService {
       rolledSalesFigures(this.prisma, range(lastWeekDay)),
       orderCounts(this.prisma, b.id, window),
       itemSales(this.prisma, {
-        restaurantId: b.id,
+        businessId: b.id,
         currency: b.currency,
         window,
         limit: 3,
@@ -243,13 +243,13 @@ export class DailySummaryDataService {
     window: { start: Date; end: Date },
   ): Promise<DailySummaryFigures['cash']> {
     const where = {
-      restaurantId: b.id,
+      businessId: b.id,
       status: 'closed',
       closedAt: { gte: window.start, lt: window.end },
     };
     const [any, totals, last] = await Promise.all([
       this.prisma.cashDrawerSession.findFirst({
-        where: { restaurantId: b.id },
+        where: { businessId: b.id },
         select: { id: true },
       }),
       // Every drawer closed that day, summed in the database (no cap).
@@ -282,10 +282,10 @@ export class DailySummaryDataService {
    * (stock ÷ par, so units don't matter; out of stock leads).
    */
   private async lowStock(
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ names: string[]; total: number }> {
     const where: Prisma.InventoryItemWhereInput = {
-      restaurantId,
+      businessId,
       isActive: true,
       trackStock: true,
       stockBase: { lte: this.prisma.inventoryItem.fields.parBase },

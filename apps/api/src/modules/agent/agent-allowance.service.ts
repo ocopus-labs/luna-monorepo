@@ -34,7 +34,7 @@ const PLATFORM_DAILY_ENV = 'AGENT_DAILY_MESSAGE_LIMIT';
 
 /** What a successful reservation holds, so it can be released exactly. */
 export interface AllowanceReservation {
-  restaurantId: string;
+  businessId: string;
   userId: string;
   sessionId: string;
   periodKey: string;
@@ -131,13 +131,13 @@ export class AgentAllowanceService {
    * `429 QUOTA_EXCEEDED` (`details.scope` = `business` | `person`).
    */
   async reserve(input: {
-    restaurantId: string;
+    businessId: string;
     userId: string;
     sessionId: string;
   }): Promise<AllowanceReservation> {
     const now = new Date();
     const { period, timezone, personLimit } = await this.context(
-      input.restaurantId,
+      input.businessId,
       now,
     );
     const day = formatDateOnlyInTz(now, timezone);
@@ -148,12 +148,12 @@ export class AgentAllowanceService {
       const created = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO "ai_allowance_periods"
           ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
-        VALUES (${randomUUID()}, ${input.restaurantId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
+        VALUES (${randomUUID()}, ${input.businessId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
         ON CONFLICT ("restaurant_id", "period_key") DO NOTHING
         RETURNING "id"`;
       if (created.length) {
         await tx.aiAllowanceLedger.create({
-          data: planGrant(input.restaurantId, period, period.planLimit, null),
+          data: planGrant(input.businessId, period, period.planLimit, null),
         });
       }
 
@@ -161,17 +161,17 @@ export class AgentAllowanceService {
       // reservation for this business and period queues here.
       const [row] = await tx.$queryRaw<PeriodRow[]>`
         SELECT "used", "plan_limit", "bonus" FROM "ai_allowance_periods"
-        WHERE "restaurant_id" = ${input.restaurantId} AND "period_key" = ${period.key}
+        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}
         FOR UPDATE`;
 
       // An upgrade (or downgrade) mid-period applies at once.
       if (row.plan_limit !== period.planLimit) {
         await tx.$executeRaw`
           UPDATE "ai_allowance_periods" SET "plan_limit" = ${period.planLimit}, "updated_at" = NOW()
-          WHERE "restaurant_id" = ${input.restaurantId} AND "period_key" = ${period.key}`;
+          WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
         await tx.aiAllowanceLedger.create({
           data: planGrant(
-            input.restaurantId,
+            input.businessId,
             period,
             period.planLimit,
             row.plan_limit,
@@ -189,7 +189,7 @@ export class AgentAllowanceService {
       const charged = await tx.$queryRaw<{ messages: number }[]>`
         INSERT INTO "agent_usage_daily"
           ("id", "restaurant_id", "user_id", "date", "messages", "updated_at")
-        VALUES (${randomUUID()}, ${input.restaurantId}, ${input.userId}, CAST(${day} AS date), 1, NOW())
+        VALUES (${randomUUID()}, ${input.businessId}, ${input.userId}, CAST(${day} AS date), 1, NOW())
         ON CONFLICT ("restaurant_id", "user_id", "date") DO UPDATE
           SET "messages" = "agent_usage_daily"."messages" + 1, "updated_at" = NOW()
           WHERE ${personLimit}::int IS NULL OR "agent_usage_daily"."messages" < ${personLimit}::int
@@ -200,10 +200,10 @@ export class AgentAllowanceService {
 
       await tx.$executeRaw`
         UPDATE "ai_allowance_periods" SET "used" = "used" + 1, "updated_at" = NOW()
-        WHERE "restaurant_id" = ${input.restaurantId} AND "period_key" = ${period.key}`;
+        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
       await tx.aiAllowanceLedger.create({
         data: {
-          restaurantId: input.restaurantId,
+          businessId: input.businessId,
           periodKey: period.key,
           kind: 'consume',
           source: 'turn',
@@ -217,7 +217,7 @@ export class AgentAllowanceService {
 
     if (outcome.total !== null && outcome.total > 0) {
       this.warnOwnersIfCrossed(
-        input.restaurantId,
+        input.businessId,
         period,
         outcome.used,
         outcome.total,
@@ -225,7 +225,7 @@ export class AgentAllowanceService {
     }
 
     return {
-      restaurantId: input.restaurantId,
+      businessId: input.businessId,
       userId: input.userId,
       sessionId: input.sessionId,
       periodKey: period.key,
@@ -246,14 +246,14 @@ export class AgentAllowanceService {
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
           UPDATE "ai_allowance_periods" SET "used" = GREATEST("used" - 1, 0), "updated_at" = NOW()
-          WHERE "restaurant_id" = ${reservation.restaurantId} AND "period_key" = ${reservation.periodKey}`;
+          WHERE "restaurant_id" = ${reservation.businessId} AND "period_key" = ${reservation.periodKey}`;
         await tx.$executeRaw`
           UPDATE "agent_usage_daily" SET "messages" = GREATEST("messages" - 1, 0), "updated_at" = NOW()
-          WHERE "restaurant_id" = ${reservation.restaurantId} AND "user_id" = ${reservation.userId}
+          WHERE "restaurant_id" = ${reservation.businessId} AND "user_id" = ${reservation.userId}
             AND "date" = CAST(${reservation.day} AS date)`;
         await tx.aiAllowanceLedger.create({
           data: {
-            restaurantId: reservation.restaurantId,
+            businessId: reservation.businessId,
             periodKey: reservation.periodKey,
             kind: 'release',
             source: 'turn',
@@ -265,7 +265,7 @@ export class AgentAllowanceService {
       }, TX_OPTIONS);
     } catch (err) {
       this.logger.error(
-        `Failed to release an assistant message for business ${reservation.restaurantId}: ` +
+        `Failed to release an assistant message for business ${reservation.businessId}: ` +
           (err instanceof Error ? err.name : 'error'),
       );
     }
@@ -277,7 +277,7 @@ export class AgentAllowanceService {
    * counter's `bonus` in one transaction.
    */
   async grant(input: {
-    restaurantId: string;
+    businessId: string;
     source: 'pack' | 'comp';
     messages: number;
     createdById?: string;
@@ -293,19 +293,19 @@ export class AgentAllowanceService {
       );
     }
     const now = new Date();
-    const { period } = await this.context(input.restaurantId, now);
+    const { period } = await this.context(input.businessId, now);
     await this.prisma.$transaction(async (tx) => {
       // Same lazy creation as `reserve`, with the plan's grant in the ledger,
       // so the ledger always reconciles to the counter.
       const created = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO "ai_allowance_periods"
           ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
-        VALUES (${randomUUID()}, ${input.restaurantId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
+        VALUES (${randomUUID()}, ${input.businessId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
         ON CONFLICT ("restaurant_id", "period_key") DO NOTHING
         RETURNING "id"`;
       if (created.length) {
         await tx.aiAllowanceLedger.create({
-          data: planGrant(input.restaurantId, period, period.planLimit, null),
+          data: planGrant(input.businessId, period, period.planLimit, null),
         });
       }
       // More messages re-arm the 80 % / 100 % notices for the new total.
@@ -313,10 +313,10 @@ export class AgentAllowanceService {
         UPDATE "ai_allowance_periods"
           SET "bonus" = "bonus" + ${input.messages}, "warned_80_at" = NULL,
               "warned_100_at" = NULL, "updated_at" = NOW()
-        WHERE "restaurant_id" = ${input.restaurantId} AND "period_key" = ${period.key}`;
+        WHERE "restaurant_id" = ${input.businessId} AND "period_key" = ${period.key}`;
       await tx.aiAllowanceLedger.create({
         data: {
-          restaurantId: input.restaurantId,
+          businessId: input.businessId,
           periodKey: period.key,
           kind: 'grant',
           source: input.source,
@@ -334,20 +334,20 @@ export class AgentAllowanceService {
    * the reset date (D6). Never money (D12).
    */
   async quota(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     audience: QuotaAudience,
   ): Promise<AgentQuota> {
     const now = new Date();
     const { period, timezone, personLimit } = await this.context(
-      restaurantId,
+      businessId,
       now,
     );
     const day = formatDateOnlyInTz(now, timezone);
     const [row, personRow] = await Promise.all([
       this.prisma.aiAllowancePeriod.findUnique({
         where: {
-          restaurantId_periodKey: { restaurantId, periodKey: period.key },
+          businessId_periodKey: { businessId, periodKey: period.key },
         },
         select: { used: true, bonus: true },
       }),
@@ -355,8 +355,8 @@ export class AgentAllowanceService {
         ? Promise.resolve<{ messages: number } | null>(null)
         : this.prisma.agentUsageDaily.findUnique({
             where: {
-              restaurantId_userId_date: {
-                restaurantId,
+              businessId_userId_date: {
+                businessId,
                 userId,
                 date: new Date(`${day}T00:00:00.000Z`),
               },
@@ -404,7 +404,7 @@ export class AgentAllowanceService {
   }
 
   /** The allowance as the Features page states it (owners). */
-  async planAllowance(restaurantId: string): Promise<{
+  async planAllowance(businessId: string): Promise<{
     limit: number | null;
     trial: boolean;
     planName: string;
@@ -412,7 +412,7 @@ export class AgentAllowanceService {
     periodEnd: string;
   }> {
     const now = new Date();
-    const { period, entitlement } = await this.context(restaurantId, now);
+    const { period, entitlement } = await this.context(businessId, now);
     return {
       limit: period.planLimit === -1 ? null : period.planLimit,
       trial: period.key.startsWith('trial:'),
@@ -423,11 +423,11 @@ export class AgentAllowanceService {
   }
 
   /** The business's timezone, current period and per-person limit. */
-  private async context(restaurantId: string, now: Date) {
+  private async context(businessId: string, now: Date) {
     const [entitlement, restaurant] = await Promise.all([
-      resolveEntitlement(this.prisma, restaurantId, now),
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      resolveEntitlement(this.prisma, businessId, now),
+      this.prisma.business.findUnique({
+        where: { id: businessId },
         select: { timezone: true, settings: true },
       }),
     ]);
@@ -450,7 +450,7 @@ export class AgentAllowanceService {
    * the commit; `MAIL_DELIVERY=off` suppresses the send.
    */
   private warnOwnersIfCrossed(
-    restaurantId: string,
+    businessId: string,
     period: AllowancePeriod,
     used: number,
     total: number,
@@ -465,17 +465,17 @@ export class AgentAllowanceService {
             ? await this.prisma.$executeRaw`
                 UPDATE "ai_allowance_periods" SET "warned_100_at" = NOW(),
                   "warned_80_at" = COALESCE("warned_80_at", NOW())
-                WHERE "restaurant_id" = ${restaurantId} AND "period_key" = ${period.key}
+                WHERE "restaurant_id" = ${businessId} AND "period_key" = ${period.key}
                   AND "warned_100_at" IS NULL`
             : await this.prisma.$executeRaw`
                 UPDATE "ai_allowance_periods" SET "warned_80_at" = NOW()
-                WHERE "restaurant_id" = ${restaurantId} AND "period_key" = ${period.key}
+                WHERE "restaurant_id" = ${businessId} AND "period_key" = ${period.key}
                   AND "warned_80_at" IS NULL`;
         if (claimed !== 1) return;
-        await this.emailOwners(restaurantId, period, threshold, used, total);
+        await this.emailOwners(businessId, period, threshold, used, total);
       } catch (err) {
         this.logger.warn(
-          `Allowance notice for business ${restaurantId} not sent: ` +
+          `Allowance notice for business ${businessId} not sent: ` +
             (err instanceof Error ? err.name : 'error'),
         );
       }
@@ -483,7 +483,7 @@ export class AgentAllowanceService {
   }
 
   private async emailOwners(
-    restaurantId: string,
+    businessId: string,
     period: AllowancePeriod,
     threshold: 80 | 100,
     used: number,
@@ -491,13 +491,13 @@ export class AgentAllowanceService {
   ): Promise<void> {
     if (!this.mail) return;
     const [business, owners] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      this.prisma.business.findUnique({
+        where: { id: businessId },
         select: { name: true, slug: true, type: true, timezone: true },
       }),
       this.prisma.businessUser.findMany({
         where: {
-          restaurantId,
+          businessId,
           role: USER_ROLES.RESTAURANT_OWNER,
           status: 'active',
         },
@@ -539,11 +539,11 @@ export class AgentAllowanceService {
           email,
           { ...notice, actions: [{ label: 'View assistant usage', url }] },
           // The user id, not the address: keys surface in provider logs.
-          `assistant-allowance:${restaurantId}:${period.key}:${threshold}:${ownerId}`,
+          `assistant-allowance:${businessId}:${period.key}:${threshold}:${ownerId}`,
         )
         .catch((err: unknown) => {
           this.logger.warn(
-            `Allowance notice to an owner of ${restaurantId} failed: ` +
+            `Allowance notice to an owner of ${businessId} failed: ` +
               (err instanceof Error ? err.name : 'error'),
           );
         });
@@ -557,7 +557,7 @@ export function totalOf(planLimit: number, bonus: number): number | null {
 }
 
 function planGrant(
-  restaurantId: string,
+  businessId: string,
   period: AllowancePeriod,
   limit: number,
   previous: number | null,
@@ -570,7 +570,7 @@ function planGrant(
         ? limit
         : limit - previous;
   return {
-    restaurantId,
+    businessId,
     periodKey: period.key,
     kind: 'grant',
     source: 'plan',

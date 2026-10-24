@@ -53,7 +53,7 @@ export class SettledOrderSweepService {
       deletedAt: null,
       updatedAt: { lt: new Date(now.getTime() - GRACE_MS) },
     };
-    const select = { id: true, restaurantId: true } as const;
+    const select = { id: true, businessId: true } as const;
     // Takeaway, delivery, online, dine-in with no table: they close when settled.
     const unseated = await this.prisma.order.findMany({
       where: {
@@ -95,7 +95,7 @@ export class SettledOrderSweepService {
     for (const row of rows) {
       // Never throws: it logs and leaves the order for the next sweep.
       await this.orderService.closeWhenSettled({
-        businessId: row.restaurantId,
+        businessId: row.businessId,
         orderId: row.id,
         cause: 'settlement',
       });

@@ -143,7 +143,7 @@ export class ReservationService {
    * Two reservations conflict if their time windows overlap on the same date.
    */
   private async checkTableConflict(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
     reservationDate: string,
     reservationTime: string,
@@ -152,7 +152,7 @@ export class ReservationService {
   ): Promise<void> {
     const existing = await this.prisma.reservation.findMany({
       where: {
-        restaurantId,
+        businessId,
         tableId,
         reservationDate,
         status: { in: [...ACTIVE_RESERVATION_STATUSES] },
@@ -188,25 +188,25 @@ export class ReservationService {
   }
 
   private async assertTableInBusiness(
-    restaurantId: string,
+    businessId: string,
     tableId: string,
   ): Promise<void> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId },
+      where: { id: tableId, businessId },
       select: { id: true },
     });
     if (!table) throw new BadRequestException('Table not found');
   }
 
   async create(
-    restaurantId: string,
+    businessId: string,
     dto: CreateReservationDto,
     userId: string,
   ) {
     if (dto.tableId) {
-      await this.assertTableInBusiness(restaurantId, dto.tableId);
+      await this.assertTableInBusiness(businessId, dto.tableId);
       await this.checkTableConflict(
-        restaurantId,
+        businessId,
         dto.tableId,
         dto.reservationDate,
         dto.reservationTime,
@@ -216,7 +216,7 @@ export class ReservationService {
 
     const reservation = await this.prisma.reservation.create({
       data: {
-        restaurantId,
+        businessId,
         tableId: dto.tableId || null,
         customerName: dto.customerName,
         customerPhone: this.encContact(dto.customerPhone),
@@ -237,7 +237,7 @@ export class ReservationService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CREATE',
       'reservation',
@@ -247,17 +247,17 @@ export class ReservationService {
     );
 
     // A booking for today holds its table (`reserved`).
-    if (dto.tableId) await this.syncTableStatus(dto.tableId, restaurantId);
+    if (dto.tableId) await this.syncTableStatus(dto.tableId, businessId);
 
     this.logger.log(
-      `Reservation ${reservation.id} created for ${dto.reservationDate} at restaurant ${restaurantId}`,
+      `Reservation ${reservation.id} created for ${dto.reservationDate} at restaurant ${businessId}`,
     );
 
     return this.decrypt(reservation);
   }
 
-  async findAll(restaurantId: string, params: ReservationListParams) {
-    const where: Prisma.ReservationWhereInput = { restaurantId };
+  async findAll(businessId: string, params: ReservationListParams) {
+    const where: Prisma.ReservationWhereInput = { businessId };
 
     const firstDay = params.date ?? params.startDate;
     if (params.date) {
@@ -319,9 +319,9 @@ export class ReservationService {
     };
   }
 
-  async findById(restaurantId: string, id: string) {
+  async findById(businessId: string, id: string) {
     const reservation = await this.prisma.reservation.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: ORDER_TABLE_INCLUDE,
     });
 
@@ -339,13 +339,13 @@ export class ReservationService {
    * whichever route the client used (BE-TBL-01).
    */
   async update(
-    restaurantId: string,
+    businessId: string,
     id: string,
     dto: UpdateReservationDto,
     userId: string,
     userName?: string | null,
   ) {
-    const existing = await this.findById(restaurantId, id);
+    const existing = await this.findById(businessId, id);
 
     const targetStatus =
       dto.status && dto.status !== existing.status ? dto.status : null;
@@ -355,7 +355,7 @@ export class ReservationService {
     }
 
     if (dto.tableId)
-      await this.assertTableInBusiness(restaurantId, dto.tableId);
+      await this.assertTableInBusiness(businessId, dto.tableId);
 
     const updateData: Prisma.ReservationUncheckedUpdateManyInput = {};
     // A seat move takes its table in the seat transaction, not here.
@@ -378,8 +378,8 @@ export class ReservationService {
       (existing as { startsAt?: Date | null }).startsAt &&
       (dto.reservationDate || dto.reservationTime)
     ) {
-      const business = await this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
+      const business = await this.prisma.business.findUnique({
+        where: { id: businessId },
         select: { timezone: true },
       });
       updateData.startsAt = wallClockMinutesToUtc(
@@ -402,7 +402,7 @@ export class ReservationService {
           : existing.tableId;
       if (effectiveTableId) {
         await this.checkTableConflict(
-          restaurantId,
+          businessId,
           effectiveTableId,
           dto.reservationDate || existing.reservationDate,
           dto.reservationTime || existing.reservationTime,
@@ -412,13 +412,13 @@ export class ReservationService {
       }
 
       const written = await this.prisma.reservation.updateMany({
-        where: { id, restaurantId, status: existing.status },
+        where: { id, businessId, status: existing.status },
         data: updateData,
       });
       if (written.count !== 1) throw reservationRaced();
 
       await this.auditLogService.create(
-        restaurantId,
+        businessId,
         userId,
         'UPDATE',
         'reservation',
@@ -433,23 +433,23 @@ export class ReservationService {
         ),
       );
       for (const tableId of tables) {
-        await this.syncTableStatus(tableId, restaurantId);
+        await this.syncTableStatus(tableId, businessId);
       }
     }
 
     if (targetStatus) {
-      return this.moveTo(restaurantId, id, targetStatus, userId, {
+      return this.moveTo(businessId, id, targetStatus, userId, {
         tableId: dto.tableId,
         userName,
       });
     }
 
-    return this.findById(restaurantId, id);
+    return this.findById(businessId, id);
   }
 
   /** Dispatch a status move to its action. */
   private moveTo(
-    restaurantId: string,
+    businessId: string,
     id: string,
     to: string,
     userId: string,
@@ -457,15 +457,15 @@ export class ReservationService {
   ) {
     switch (to) {
       case 'confirmed':
-        return this.confirm(restaurantId, id, userId);
+        return this.confirm(businessId, id, userId);
       case 'seated':
-        return this.seat(restaurantId, id, userId, opts.tableId, opts.userName);
+        return this.seat(businessId, id, userId, opts.tableId, opts.userName);
       case 'completed':
-        return this.complete(restaurantId, id, userId);
+        return this.complete(businessId, id, userId);
       case 'cancelled':
-        return this.cancel(restaurantId, id, userId, opts.reason);
+        return this.cancel(businessId, id, userId, opts.reason);
       case 'no_show':
-        return this.markNoShow(restaurantId, id, userId);
+        return this.markNoShow(businessId, id, userId);
       default:
         // `pending` is never a target (nothing moves back to it).
         throw invalidReservationTransition('current', to);
@@ -478,14 +478,14 @@ export class ReservationService {
    * hold is re-evaluated.
    */
   private async transition(
-    restaurantId: string,
+    businessId: string,
     id: string,
     to: ReservationStatus,
     userId: string,
     audit: { action: string; details?: Record<string, unknown> },
     extra: Prisma.ReservationUncheckedUpdateManyInput = {},
   ) {
-    const reservation = await this.findById(restaurantId, id);
+    const reservation = await this.findById(businessId, id);
     if (!canMoveReservation(reservation.status, to)) {
       throw invalidReservationTransition(reservation.status, to);
     }
@@ -497,7 +497,7 @@ export class ReservationService {
       reservation.source === 'online' ? GUEST_MOMENT[to] : undefined;
     await this.prisma.$transaction(async (tx) => {
       const written = await tx.reservation.updateMany({
-        where: { id, restaurantId, status: reservation.status },
+        where: { id, businessId, status: reservation.status },
         data: {
           status: to,
           ...(stamp && { [stamp]: new Date() }),
@@ -506,16 +506,16 @@ export class ReservationService {
         },
       });
       if (written.count !== 1) throw reservationRaced();
-      if (moment) await recordBookingOutbox(tx, restaurantId, id, moment);
+      if (moment) await recordBookingOutbox(tx, businessId, id, moment);
     });
-    if (moment) emitGuestBooking(this.eventEmitter, restaurantId, id, moment);
+    if (moment) emitGuestBooking(this.eventEmitter, businessId, id, moment);
 
     if (reservation.tableId) {
-      await this.syncTableStatus(reservation.tableId, restaurantId);
+      await this.syncTableStatus(reservation.tableId, businessId);
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       audit.action,
       'reservation',
@@ -523,23 +523,23 @@ export class ReservationService {
       { from: reservation.status, to, ...audit.details },
     );
 
-    return this.findById(restaurantId, id);
+    return this.findById(businessId, id);
   }
 
-  async confirm(restaurantId: string, id: string, userId: string) {
-    return this.transition(restaurantId, id, 'confirmed', userId, {
+  async confirm(businessId: string, id: string, userId: string) {
+    return this.transition(businessId, id, 'confirmed', userId, {
       action: 'CONFIRM',
     });
   }
 
   async cancel(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     reason?: string,
   ) {
     return this.transition(
-      restaurantId,
+      businessId,
       id,
       'cancelled',
       userId,
@@ -557,7 +557,7 @@ export class ReservationService {
    * (`qr_blocks`, the same list QR ordering reads), in one transaction.
    */
   async reject(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     opts: { reason?: string; spam?: boolean; role?: string | null },
@@ -575,7 +575,7 @@ export class ReservationService {
       });
     }
     const reservation = await this.prisma.reservation.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       select: {
         id: true,
         status: true,
@@ -603,7 +603,7 @@ export class ReservationService {
     const notify = reservation.source === 'online' && !opts.spam;
     await this.prisma.$transaction(async (tx) => {
       const written = await tx.reservation.updateMany({
-        where: { id, restaurantId, status: reservation.status },
+        where: { id, businessId, status: reservation.status },
         data: {
           status: 'cancelled',
           cancelledAt: now,
@@ -615,7 +615,7 @@ export class ReservationService {
       if (written.count !== 1) throw reservationRaced();
       if (opts.spam) {
         await recordBookingSpamBlock(tx, {
-          restaurantId,
+          businessId,
           deviceHash: reservation.deviceHash,
           phone: reservation.customerPhone
             ? decryptField(reservation.customerPhone)
@@ -627,16 +627,16 @@ export class ReservationService {
       // The outbox row is written either way (an audit of the moment); the
       // notifier sends nothing for a spam reject.
       if (reservation.source === 'online') {
-        await recordBookingOutbox(tx, restaurantId, id, 'cancelled');
+        await recordBookingOutbox(tx, businessId, id, 'cancelled');
       }
     });
     if (notify)
-      emitGuestBooking(this.eventEmitter, restaurantId, id, 'cancelled');
+      emitGuestBooking(this.eventEmitter, businessId, id, 'cancelled');
     if (reservation.tableId) {
-      await this.syncTableStatus(reservation.tableId, restaurantId);
+      await this.syncTableStatus(reservation.tableId, businessId);
     }
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       opts.spam ? 'REJECT_SPAM' : 'REJECT',
       'reservation',
@@ -644,17 +644,17 @@ export class ReservationService {
       // Codes only: the reason is the business's text to the guest.
       { from: reservation.status, to: 'cancelled', spam: !!opts.spam },
     );
-    return this.findById(restaurantId, id);
+    return this.findById(businessId, id);
   }
 
-  async markNoShow(restaurantId: string, id: string, userId: string) {
-    return this.transition(restaurantId, id, 'no_show', userId, {
+  async markNoShow(businessId: string, id: string, userId: string) {
+    return this.transition(businessId, id, 'no_show', userId, {
       action: 'NO_SHOW',
     });
   }
 
-  async complete(restaurantId: string, id: string, userId: string) {
-    return this.transition(restaurantId, id, 'completed', userId, {
+  async complete(businessId: string, id: string, userId: string) {
+    return this.transition(businessId, id, 'completed', userId, {
       action: 'COMPLETE',
     });
   }
@@ -670,22 +670,22 @@ export class ReservationService {
    * changes.
    */
   async seat(
-    restaurantId: string,
+    businessId: string,
     id: string,
     userId: string,
     tableId?: string,
     userName?: string | null,
   ) {
-    const reservation = await this.findById(restaurantId, id);
+    const reservation = await this.findById(businessId, id);
     if (!canMoveReservation(reservation.status, 'seated')) {
       throw invalidReservationTransition(reservation.status, 'seated');
     }
 
     const seatTableId = tableId || reservation.tableId;
-    if (tableId) await this.assertTableInBusiness(restaurantId, tableId);
+    if (tableId) await this.assertTableInBusiness(businessId, tableId);
     if (seatTableId) {
       await this.checkTableConflict(
-        restaurantId,
+        businessId,
         seatTableId,
         reservation.reservationDate,
         reservation.reservationTime,
@@ -696,7 +696,7 @@ export class ReservationService {
 
     await this.prisma.$transaction(async (tx) => {
       const written = await tx.reservation.updateMany({
-        where: { id, restaurantId, status: reservation.status },
+        where: { id, businessId, status: reservation.status },
         data: {
           status: 'seated',
           seatedAt: new Date(),
@@ -707,7 +707,7 @@ export class ReservationService {
 
       if (seatTableId) {
         await startTableSession(tx, {
-          restaurantId,
+          businessId,
           tableId: seatTableId,
           allowed: SEATABLE_TABLE_STATUSES.reservation,
           seed: {
@@ -723,12 +723,12 @@ export class ReservationService {
 
     // Seated somewhere else: the originally assigned table may be free now.
     if (reservation.tableId && reservation.tableId !== seatTableId) {
-      await this.syncTableStatus(reservation.tableId, restaurantId);
+      await this.syncTableStatus(reservation.tableId, businessId);
     }
     if (seatTableId) {
       emitTableUpdated(
         this.eventEmitter,
-        restaurantId,
+        businessId,
         seatTableId,
         TABLE_STATUSES.OCCUPIED,
         'session_started',
@@ -736,7 +736,7 @@ export class ReservationService {
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'SEAT',
       'reservation',
@@ -744,22 +744,22 @@ export class ReservationService {
       { from: reservation.status, to: 'seated', tableId: seatTableId ?? null },
     );
 
-    return this.findById(restaurantId, id);
+    return this.findById(businessId, id);
   }
 
-  async delete(restaurantId: string, id: string, userId: string) {
-    const reservation = await this.findById(restaurantId, id);
+  async delete(businessId: string, id: string, userId: string) {
+    const reservation = await this.findById(businessId, id);
 
     await this.prisma.reservation.delete({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
 
     if (reservation.tableId) {
-      await this.syncTableStatus(reservation.tableId, restaurantId);
+      await this.syncTableStatus(reservation.tableId, businessId);
     }
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'DELETE',
       'reservation',
@@ -768,31 +768,31 @@ export class ReservationService {
     );
 
     this.logger.log(
-      `Reservation ${id} deleted from restaurant ${restaurantId}`,
+      `Reservation ${id} deleted from restaurant ${businessId}`,
     );
   }
 
-  async getStats(restaurantId: string) {
-    const today = await businessToday(this.prisma, restaurantId);
+  async getStats(businessId: string) {
+    const today = await businessToday(this.prisma, businessId);
 
     const [total, todayCount, pending, confirmed, cancelled, upcoming] =
       await Promise.all([
-        this.prisma.reservation.count({ where: { restaurantId } }),
+        this.prisma.reservation.count({ where: { businessId } }),
         this.prisma.reservation.count({
-          where: { restaurantId, reservationDate: today },
+          where: { businessId, reservationDate: today },
         }),
         this.prisma.reservation.count({
-          where: { restaurantId, status: 'pending' },
+          where: { businessId, status: 'pending' },
         }),
         this.prisma.reservation.count({
-          where: { restaurantId, status: 'confirmed' },
+          where: { businessId, status: 'confirmed' },
         }),
         this.prisma.reservation.count({
-          where: { restaurantId, status: 'cancelled' },
+          where: { businessId, status: 'cancelled' },
         }),
         this.prisma.reservation.count({
           where: {
-            restaurantId,
+            businessId,
             reservationDate: { gte: today },
             status: { in: [...HOLDING_RESERVATION_STATUSES] },
           },
@@ -818,9 +818,9 @@ export class ReservationService {
    * Conditional on the status just read, so it never overwrites a table
    * another device seated in between.
    */
-  async syncTableStatus(tableId: string, restaurantId: string): Promise<void> {
+  async syncTableStatus(tableId: string, businessId: string): Promise<void> {
     const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId },
+      where: { id: tableId, businessId },
       select: { id: true, status: true },
     });
     if (!table) return;
@@ -832,10 +832,10 @@ export class ReservationService {
       return;
     }
 
-    const today = await businessToday(this.prisma, restaurantId);
+    const today = await businessToday(this.prisma, businessId);
     const activeReservations = await this.prisma.reservation.count({
       where: {
-        restaurantId,
+        businessId,
         tableId,
         reservationDate: today,
         status: { in: [...HOLDING_RESERVATION_STATUSES] },
@@ -849,13 +849,13 @@ export class ReservationService {
     if (next === table.status) return;
 
     const written = await this.prisma.table.updateMany({
-      where: { id: tableId, restaurantId, status: table.status },
+      where: { id: tableId, businessId, status: table.status },
       data: { status: next },
     });
     if (written.count === 1) {
       emitTableUpdated(
         this.eventEmitter,
-        restaurantId,
+        businessId,
         tableId,
         next,
         'reservation',

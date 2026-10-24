@@ -54,7 +54,7 @@ export class AuditLogService {
    * scalar values only.
    */
   async create(
-    restaurantId: string | null,
+    businessId: string | null,
     userId: string | null,
     action: string,
     resource: string,
@@ -62,7 +62,7 @@ export class AuditLogService {
     details: Record<string, unknown>,
     context?: AuditContext,
   ): Promise<void> {
-    if (!restaurantId) {
+    if (!businessId) {
       this.logger.debug(`Platform audit: ${action} on ${resource}`);
       await writePlatformAudit(this.prisma, {
         actorUserId: userId,
@@ -80,7 +80,7 @@ export class AuditLogService {
 
     await this.prisma.auditLog.create({
       data: {
-        restaurantId,
+        businessId,
         userId,
         action,
         resource,

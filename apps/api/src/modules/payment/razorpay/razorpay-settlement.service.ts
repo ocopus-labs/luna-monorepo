@@ -118,7 +118,7 @@ export class RazorpaySettlementService {
   }
 
   async settle(
-    restaurantId: string,
+    businessId: string,
     input: RazorpaySettlementInput,
   ): Promise<RazorpaySettlementResult> {
     const idempotencyKey = RazorpaySettlementService.idempotencyKey(
@@ -127,7 +127,7 @@ export class RazorpaySettlementService {
 
     const alreadyRecorded = await this.findRecorded(
       this.prisma,
-      restaurantId,
+      businessId,
       idempotencyKey,
     );
     if (alreadyRecorded) {
@@ -136,7 +136,7 @@ export class RazorpaySettlementService {
 
     // Bind the Razorpay order to one of our orders.
     const rzpOrder = (await this.razorpayService.fetchOrderForBusiness(
-      restaurantId,
+      businessId,
       input.razorpayOrderId,
     )) as RazorpayOrderEntity | null;
     const notedOrderId =
@@ -166,7 +166,7 @@ export class RazorpaySettlementService {
     }
 
     let rzpPayment = (await this.razorpayService.fetchPaymentForBusiness(
-      restaurantId,
+      businessId,
       input.razorpayPaymentId,
     )) as RazorpayPaymentEntity | null;
     if (!rzpPayment || rzpPayment.order_id !== input.razorpayOrderId) {
@@ -174,13 +174,13 @@ export class RazorpaySettlementService {
     }
 
     const order = await this.prisma.order.findFirst({
-      where: { id: notedOrderId, restaurantId, deletedAt: null },
+      where: { id: notedOrderId, businessId, deletedAt: null },
     });
     if (!order) {
       // The order is gone (deleted mid-checkout). If the customer was
       // charged, that money must not vanish silently.
       if (rzpPayment.status === 'captured') {
-        await this.alertUnapplied(restaurantId, notedOrderId, rzpPayment);
+        await this.alertUnapplied(businessId, notedOrderId, rzpPayment);
         throw new ConflictException({
           code: 'PAYMENT_NOT_APPLIED',
           message: CONTACT_RESTAURANT_MESSAGE,
@@ -211,7 +211,7 @@ export class RazorpaySettlementService {
             'The amount held on your account will be released automatically by your bank.',
         );
       }
-      rzpPayment = await this.capture(restaurantId, rzpPayment, currency);
+      rzpPayment = await this.capture(businessId, rzpPayment, currency);
     }
 
     if (rzpPayment.status === 'failed') {
@@ -230,7 +230,7 @@ export class RazorpaySettlementService {
       );
     }
 
-    return this.record(restaurantId, order.id, idempotencyKey, input, {
+    return this.record(businessId, order.id, idempotencyKey, input, {
       rzpOrder,
       rzpPayment,
     });
@@ -241,13 +241,13 @@ export class RazorpaySettlementService {
    * double-tap already captured it — re-fetch and carry on when it is captured.
    */
   private async capture(
-    restaurantId: string,
+    businessId: string,
     rzpPayment: RazorpayPaymentEntity,
     currency: string,
   ): Promise<RazorpayPaymentEntity> {
     try {
       const captured = (await this.razorpayService.capturePaymentForBusiness(
-        restaurantId,
+        businessId,
         rzpPayment.id,
         Number(rzpPayment.amount),
         currency,
@@ -259,7 +259,7 @@ export class RazorpaySettlementService {
       );
     }
     const refetched = (await this.razorpayService.fetchPaymentForBusiness(
-      restaurantId,
+      businessId,
       rzpPayment.id,
     )) as RazorpayPaymentEntity | null;
     if (refetched?.status === 'captured') return refetched;
@@ -269,7 +269,7 @@ export class RazorpaySettlementService {
   }
 
   private async record(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     idempotencyKey: string,
     input: RazorpaySettlementInput,
@@ -292,7 +292,7 @@ export class RazorpaySettlementService {
     let outcome: Awaited<ReturnType<typeof settleGatewayPayment>>;
     try {
       outcome = await settleGatewayPayment(this.prisma, {
-        restaurantId,
+        businessId,
         orderId,
         idempotencyKey,
         gateway: 'razorpay',
@@ -316,7 +316,7 @@ export class RazorpaySettlementService {
     } catch (error) {
       if (error instanceof NotFoundException) {
         // Deleted between the read above and the lock.
-        await this.alertUnapplied(restaurantId, orderId, rzpPayment);
+        await this.alertUnapplied(businessId, orderId, rzpPayment);
         throw new ConflictException({
           code: 'PAYMENT_NOT_APPLIED',
           message: CONTACT_RESTAURANT_MESSAGE,
@@ -331,7 +331,7 @@ export class RazorpaySettlementService {
     // Committed: tell open order screens (BE-ORD-03).
     emitOrderMoneyChanged(
       this.eventEmitter,
-      new OrderMoneyChangedEvent(restaurantId, outcome.orderId, 'settlement'),
+      new OrderMoneyChangedEvent(businessId, outcome.orderId, 'settlement'),
     );
 
     if (outcome.excess > 0) {
@@ -354,7 +354,7 @@ export class RazorpaySettlementService {
   }
 
   private async alertUnapplied(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     rzpPayment: RazorpayPaymentEntity,
   ) {
@@ -363,7 +363,7 @@ export class RazorpaySettlementService {
       `UNAPPLIED CAPTURE: Razorpay payment ${rzpPayment.id} (${amount} ${rzpPayment.currency ?? ''}) was captured for order ${orderId}, which no longer exists. Refund it from the Razorpay dashboard.`,
     );
     await recordUnappliedCaptureAlert(this.prisma, {
-      restaurantId,
+      businessId,
       gateway: 'razorpay',
       gatewayPaymentId: rzpPayment.id,
       orderId,
@@ -375,10 +375,10 @@ export class RazorpaySettlementService {
 
   private findRecorded(
     client: Pick<PrismaService, 'payment'>,
-    restaurantId: string,
+    businessId: string,
     idempotencyKey: string,
   ) {
-    return findRecordedPayment(client, restaurantId, idempotencyKey);
+    return findRecordedPayment(client, businessId, idempotencyKey);
   }
 
   private replayResult(

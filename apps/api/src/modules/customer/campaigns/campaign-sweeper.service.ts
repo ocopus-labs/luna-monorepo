@@ -33,9 +33,9 @@ export class CampaignSweeperService {
   async sweep(): Promise<void> {
     const now = new Date();
     const minute = Math.floor(now.getTime() / 60_000) * 60_000;
-    const kick = (id: string, restaurantId: string) =>
+    const kick = (id: string, businessId: string) =>
       this.dispatch
-        .enqueueRun(id, restaurantId, new Date(minute), 'sweep')
+        .enqueueRun(id, businessId, new Date(minute), 'sweep')
         .catch((e: unknown) =>
           this.logger.warn(
             `Campaign ${id}: sweep enqueue failed (${e instanceof Error ? e.message : 'unknown'})`,
@@ -53,10 +53,10 @@ export class CampaignSweeperService {
           },
         ],
       },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
       take: 100,
     });
-    for (const c of due) await kick(c.id, c.restaurantId);
+    for (const c of due) await kick(c.id, c.businessId);
 
     const stuck = await this.prisma.campaignRecipient.updateMany({
       where: {
@@ -72,17 +72,17 @@ export class CampaignSweeperService {
 
     const sending = await this.prisma.campaign.findMany({
       where: { status: 'sending' },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
       take: 100,
     });
     for (const c of sending) {
       const latest = await this.prisma.campaignRecipient.findFirst({
-        where: { campaignId: c.id, restaurantId: c.restaurantId },
+        where: { campaignId: c.id, businessId: c.businessId },
         orderBy: { updatedAt: 'desc' },
         select: { updatedAt: true },
       });
       if (!latest || now.getTime() - latest.updatedAt.getTime() > STALLED_MS) {
-        await kick(c.id, c.restaurantId);
+        await kick(c.id, c.businessId);
       }
     }
   }

@@ -33,26 +33,26 @@ export class UsageTrackingService {
 
   private countSeats(
     db: Pick<Prisma.TransactionClient, 'businessUser'>,
-    restaurantId: string,
+    businessId: string,
   ) {
     // Removed members keep their row for history (BE-TEAM-11) but hold no seat.
     return db.businessUser.count({
-      where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
+      where: { businessId, status: { not: TEAM_MEMBER_REMOVED } },
     });
   }
 
   private countDevices(
     db: Pick<Prisma.TransactionClient, 'device'>,
-    restaurantId: string,
+    businessId: string,
   ) {
     // Shared devices paired to this business and not revoked. Personal
-    // devices belong to a person (restaurantId null) and don't count. An
+    // devices belong to a person (businessId null) and don't count. An
     // empty id would drop the filter and count every tenant's devices.
-    if (!restaurantId) {
+    if (!businessId) {
       throw new Error('countDevices needs a business id');
     }
     return db.device.count({
-      where: { restaurantId, kind: 'shared', revokedAt: null },
+      where: { businessId, kind: 'shared', revokedAt: null },
     });
   }
 
@@ -63,10 +63,10 @@ export class UsageTrackingService {
    * same rows (`checkDeviceLimitIn`).
    */
   async checkDeviceLimit(
-    restaurantId: string,
+    businessId: string,
     db?: Prisma.TransactionClient,
   ): Promise<LimitCheckResult> {
-    const check = await checkDeviceLimitIn(db ?? this.prisma, restaurantId);
+    const check = await checkDeviceLimitIn(db ?? this.prisma, businessId);
     return {
       allowed: check.allowed,
       current: check.used,
@@ -80,13 +80,13 @@ export class UsageTrackingService {
    * holds the team advisory lock, so the count and the insert agree.
    */
   async checkTeamMemberLimit(
-    restaurantId: string,
+    businessId: string,
     db?: Prisma.TransactionClient,
   ): Promise<LimitCheckResult> {
     const client = db ?? this.prisma;
-    const entitlement = await resolveEntitlement(client, restaurantId);
+    const entitlement = await resolveEntitlement(client, businessId);
     const limit = entitlement.limits.teamMembers;
-    const current = await this.countSeats(client, restaurantId);
+    const current = await this.countSeats(client, businessId);
     if (limit === -1) return { allowed: true, current, limit: -1 };
     const allowed = current < limit;
     return {
@@ -100,32 +100,32 @@ export class UsageTrackingService {
   }
 
   /** Read-only: orders counted this business-local month against the limit. */
-  async checkOrderLimit(restaurantId: string): Promise<LimitCheckResult> {
-    const entitlement = await resolveEntitlement(this.prisma, restaurantId);
+  async checkOrderLimit(businessId: string): Promise<LimitCheckResult> {
+    const entitlement = await resolveEntitlement(this.prisma, businessId);
     const limit = entitlement.limits.ordersPerMonth;
-    const used = await this.ordersThisMonth(restaurantId);
+    const used = await this.ordersThisMonth(businessId);
     if (limit === -1) return { allowed: true, current: used, limit: -1 };
     return { allowed: used < limit, current: used, limit };
   }
 
-  async ordersThisMonth(restaurantId: string, now = new Date()) {
-    const { start, end } = await this.monthRangeOf(restaurantId, now);
+  async ordersThisMonth(businessId: string, now = new Date()) {
+    const { start, end } = await this.monthRangeOf(businessId, now);
     const row = await this.prisma.usageRecord.findUnique({
-      where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
+      where: { businessId_periodStart: { businessId, periodStart: start } },
       select: { ordersCount: true },
     });
     // Before this month's first order the counter carries an overlapping
     // row (the pre-v2 IST key, or the zone before a timezone change).
     return (
       row?.ordersCount ??
-      (await carriedOrderCount(this.prisma, restaurantId, start, end))
+      (await carriedOrderCount(this.prisma, businessId, start, end))
     );
   }
 
   /** The business-local month the bill count runs in (plans v2). */
-  private async monthRangeOf(restaurantId: string, now: Date) {
-    const biz = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async monthRangeOf(businessId: string, now: Date) {
+    const biz = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     return businessMonthRange(now, biz?.timezone);
@@ -133,19 +133,19 @@ export class UsageTrackingService {
 
   /** `GET /business/:id/billing/usage` (§12.1). */
   async getBusinessUsage(
-    restaurantId: string,
+    businessId: string,
     now = new Date(),
   ): Promise<{
     periodStart: Date;
     periodEnd: Date;
     usage: BusinessUsage[];
   }> {
-    const { start, end } = await this.monthRangeOf(restaurantId, now);
+    const { start, end } = await this.monthRangeOf(businessId, now);
     const [entitlement, seats, orders, devices] = await Promise.all([
-      resolveEntitlement(this.prisma, restaurantId, now),
-      this.countSeats(this.prisma, restaurantId),
-      this.ordersThisMonth(restaurantId, now),
-      this.countDevices(this.prisma, restaurantId),
+      resolveEntitlement(this.prisma, businessId, now),
+      this.countSeats(this.prisma, businessId),
+      this.ordersThisMonth(businessId, now),
+      this.countDevices(this.prisma, businessId),
     ]);
     return {
       periodStart: start,

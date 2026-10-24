@@ -24,7 +24,7 @@ const makeAuditMock = () => ({ create: jest.fn() });
 
 const room = (over: Record<string, unknown> = {}) => ({
   id: 'res-1',
-  restaurantId: REST,
+  businessId: REST,
   name: 'Room 1',
   type: 'room',
   status: 'active',
@@ -68,7 +68,7 @@ describe('ResourceService', () => {
       const [{ where }] = prisma.resource.findMany.mock.calls[0] as [
         { where: Record<string, unknown> },
       ];
-      expect(where.restaurantId).toBe(REST);
+      expect(where.businessId).toBe(REST);
     });
 
     it('scopes a lookup by restaurant, never by id alone', async () => {
@@ -77,7 +77,7 @@ describe('ResourceService', () => {
         NotFoundException,
       );
       expect(prisma.resource.findFirst).toHaveBeenCalledWith({
-        where: { id: 'res-9', restaurantId: REST },
+        where: { id: 'res-9', businessId: REST },
       });
     });
 
@@ -122,7 +122,7 @@ describe('ResourceService', () => {
     it('defaults to an active chair at the front of the list', async () => {
       const created = await svc.create(REST, ACTOR, { name: 'Chair 3' });
       expect(created).toMatchObject({
-        restaurantId: REST,
+        businessId: REST,
         name: 'Chair 3',
         type: 'chair',
         sortOrder: 0,
@@ -135,7 +135,7 @@ describe('ResourceService', () => {
     });
 
     it('turns a duplicate name into a sentence', async () => {
-      // `@@unique([restaurantId, name])`. Two chairs called "Chair 1" is a
+      // `@@unique([businessId, name])`. Two chairs called "Chair 1" is a
       // data-entry slip, and P2002 is not something a receptionist can read.
       prisma.resource.create.mockRejectedValue(duplicateName());
       await expect(
@@ -145,12 +145,12 @@ describe('ResourceService', () => {
 
     it('audits the creation', async () => {
       await svc.create(REST, ACTOR, { name: 'Room 2', type: 'room' });
-      const [restaurantId, actorId, action] = audit.create.mock.calls[0] as [
+      const [businessId, actorId, action] = audit.create.mock.calls[0] as [
         string,
         string,
         string,
       ];
-      expect([restaurantId, actorId, action]).toEqual([
+      expect([businessId, actorId, action]).toEqual([
         REST,
         ACTOR,
         'resource.create',
@@ -221,7 +221,7 @@ describe('ResourceService', () => {
     it('counts only this business’s appointments', async () => {
       await svc.remove(REST, ACTOR, 'res-1');
       expect(prisma.appointment.count).toHaveBeenCalledWith({
-        where: { restaurantId: REST, resourceId: 'res-1' },
+        where: { businessId: REST, resourceId: 'res-1' },
       });
     });
   });

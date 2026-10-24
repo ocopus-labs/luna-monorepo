@@ -25,7 +25,7 @@ function world() {
   const members: Row[] = [
     {
       id: 'bu-mgr',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-mgr',
       role: 'manager',
       status: 'active',
@@ -33,7 +33,7 @@ function world() {
     },
     {
       id: 'bu-staff',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-staff',
       role: 'staff',
       status: 'active',
@@ -41,7 +41,7 @@ function world() {
     },
     {
       id: 'bu-other',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
       userId: 'u-x',
       role: 'manager',
       status: 'active',
@@ -58,7 +58,7 @@ function world() {
       return row[k] === v;
     });
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ franchiseId: null }),
     },
     franchise: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -71,7 +71,7 @@ function world() {
     order: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(
-          where.restaurantId === 'r-1' && where.id === 'o-1'
+          where.businessId === 'r-1' && where.id === 'o-1'
             ? { id: 'o-1' }
             : null,
         ),
@@ -92,7 +92,7 @@ function world() {
       findMany: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(
           pins
-            .filter((p) => p.restaurantId === where.restaurantId)
+            .filter((p) => p.businessId === where.businessId)
             .map((p) => ({
               lockedUntil: p.lockedUntil,
               businessUser: memberOf(p.businessUserId),
@@ -116,7 +116,7 @@ function world() {
       }),
       update: jest.fn(({ where, data }: Row) => {
         const p = pins.find(
-          (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+          (x) => x.id === where.id && x.businessId === where.businessId,
         )!;
         if (data.failedAttempts?.increment)
           p.failedAttempts += data.failedAttempts.increment;
@@ -154,7 +154,7 @@ function world() {
         const rows = approvals.filter(
           (a) =>
             a.id === where.id &&
-            a.restaurantId === where.restaurantId &&
+            a.businessId === where.businessId &&
             a.usedAt === null &&
             a.expiresAt > where.expiresAt.gt,
         );
@@ -295,7 +295,7 @@ describe('ManagerApprovalService — PIN rules (BE-TEAM-28)', () => {
 
   it('an owner cannot reset a more senior franchise owner’s PIN', async () => {
     const w = world();
-    w.prisma.restaurant.findUnique.mockResolvedValue({ franchiseId: 'f-1' });
+    w.prisma.business.findUnique.mockResolvedValue({ franchiseId: 'f-1' });
     w.prisma.franchise.findUnique.mockResolvedValue({ status: 'active' });
     w.prisma.franchiseUser.findFirst.mockImplementation(
       ({ where }: { where: Row }) =>
@@ -329,7 +329,7 @@ describe('ManagerApprovalService — approve', () => {
     });
     expect(res.approver).toEqual({ memberId: 'bu-mgr', name: 'Meera' });
     expect(approvals[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       approverUserId: 'u-mgr',
       requestedByUserId: 'u-staff',
       discountType: 'percentage',
@@ -394,7 +394,7 @@ describe('ManagerApprovalService — approve', () => {
 });
 
 describe('ManagerApprovalService — kiosk exit (NAT-06)', () => {
-  const KITCHEN = { id: 'dev-1', restaurantId: 'r-1', kind: 'shared' };
+  const KITCHEN = { id: 'dev-1', businessId: 'r-1', kind: 'shared' };
 
   it('a correct PIN approves, records the device and issues nothing', async () => {
     const { service, approvals, audit } = await withPin();
@@ -424,8 +424,8 @@ describe('ManagerApprovalService — kiosk exit (NAT-06)', () => {
     );
     expect(audit.at(-1)).toMatchObject({ entity: 'device', entityId: 'dev-1' });
     for (const device of [
-      { id: 'dev-2', restaurantId: 'r-2', kind: 'shared' },
-      { id: 'dev-3', restaurantId: null, kind: 'personal' },
+      { id: 'dev-2', businessId: 'r-2', kind: 'shared' },
+      { id: 'dev-3', businessId: null, kind: 'personal' },
       null,
     ]) {
       await service.approveKioskExit(
@@ -441,7 +441,7 @@ describe('ManagerApprovalService — kiosk exit (NAT-06)', () => {
     }
     expect(prisma.managerPin.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { businessUserId: 'bu-mgr', restaurantId: 'r-1' },
+        where: { businessUserId: 'bu-mgr', businessId: 'r-1' },
       }),
     );
   });
@@ -498,7 +498,7 @@ describe('approval tokens', () => {
     return { ...w, token: res.approvalToken };
   }
   const req = (token: string, over: Record<string, unknown> = {}) => ({
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     token,
     requestedByUserId: 'u-staff',
     discount: DISCOUNT,
@@ -519,7 +519,7 @@ describe('approval tokens', () => {
 
   it.each([
     ['another cashier', { requestedByUserId: 'u-other' }],
-    ['another business', { restaurantId: 'r-2' }],
+    ['another business', { businessId: 'r-2' }],
     ['a bigger discount', { discount: { type: 'percentage', value: 50 } }],
     ['a fixed discount', { discount: { type: 'fixed', value: 30 } }],
   ])('is refused for %s', async (_label, over) => {

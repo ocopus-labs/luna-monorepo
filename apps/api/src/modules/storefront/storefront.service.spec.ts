@@ -35,7 +35,7 @@ function setup(opts: Setup = {}) {
   const audit: any[] = [];
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'r-1' }]),
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ settings: stored })),
       update: jest.fn(async (args: any) => {
         if (opts.failWrite) throw new Error('write failed');
@@ -46,7 +46,7 @@ function setup(opts: Setup = {}) {
     auditLog: { create: jest.fn(async (args: any) => audit.push(args.data)) },
   };
   const prisma = {
-    restaurant: { findUnique: jest.fn(async () => identity()) },
+    business: { findUnique: jest.fn(async () => identity()) },
     menuItem: {
       findFirst: jest.fn(async () => ({
         categories: { items: opts.menuItems ?? [{ id: 'i1' }, { id: 'i2' }] },
@@ -111,7 +111,7 @@ describe('StorefrontService.get', () => {
   it('reads the defaults, version 0 and the identity sources for a business that never saved', async () => {
     const { service, prisma } = setup();
     const res = await service.get('r-1', PRO);
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith(
+    expect(prisma.business.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'r-1' } }),
     );
     expect(res.version).toBe(0);
@@ -249,7 +249,7 @@ describe('StorefrontService.update', () => {
         PRO,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('takes the row lock on this business before reading', async () => {
@@ -259,7 +259,7 @@ describe('StorefrontService.update', () => {
       expect.stringContaining('FOR UPDATE'),
       'r-1',
     );
-    expect(tx.restaurant.update).toHaveBeenCalledWith(
+    expect(tx.business.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'r-1' } }),
     );
   });
@@ -274,7 +274,7 @@ describe('StorefrontService.update', () => {
     );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-1',
       action: 'storefront.updated',
       details: { changedKeys: ['about', 'social'] },
@@ -293,7 +293,7 @@ describe('StorefrontService.update', () => {
         PRO,
       );
       expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+        expect.objectContaining({ where: { businessId: 'r-1' } }),
       );
     });
 
@@ -306,7 +306,7 @@ describe('StorefrontService.update', () => {
         PRO,
       );
       expect(await codeOf(p)).toBe('STOREFRONT_FEATURED_UNKNOWN_ITEM');
-      expect(tx.restaurant.update).not.toHaveBeenCalled();
+      expect(tx.business.update).not.toHaveBeenCalled();
     });
 
     it('needs no menu read when no featured ids are sent', async () => {
@@ -678,7 +678,7 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
       expect.stringContaining('FOR UPDATE'),
       'r-1',
     );
-    expect(tx.restaurant.update).toHaveBeenCalledWith(
+    expect(tx.business.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'r-1' } }),
     );
     // The platform audit runs inside the same transaction, with the keys.
@@ -694,7 +694,7 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
     await service.resetBranding('r-1', 'admin-1', jest.fn());
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'admin-1',
       action: 'storefront.reset_by_platform',
     });
@@ -729,7 +729,7 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
         Promise.reject(new Error('audit down')),
       ),
     ).rejects.toThrow('audit down');
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(cloudinary.deleteImage).not.toHaveBeenCalled();
   });
 
@@ -741,14 +741,14 @@ describe('StorefrontService.resetBranding (GC4 takedown)', () => {
     const res = await service.resetBranding('r-1', 'admin-1', audit);
     expect(res).toEqual({ clearedKeys: [], version: 0 });
     expect(audit).toHaveBeenCalledWith(tx, []);
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(emitter.emit).not.toHaveBeenCalled();
     expect(stored().storefront).toBeUndefined();
   });
 
   it('404s an unknown business', async () => {
     const { service, tx } = setup();
-    tx.restaurant.findUnique.mockResolvedValueOnce(null as never);
+    tx.business.findUnique.mockResolvedValueOnce(null as never);
     await expect(
       service.resetBranding('nope', 'admin-1', jest.fn()),
     ).rejects.toThrow('Business not found');
@@ -789,7 +789,7 @@ describe('StorefrontService: guest languages and owner text in hi/mr (i18n PR 4)
         PRO,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('cleans and stores the announcement, about and featured title in hi/mr', async () => {
@@ -993,7 +993,7 @@ describe('pricing v3 §3.5–3.6: guest page themes and "Powered by Luna"', () =
       requiredTier: 'STARTER',
       details: { fields: ['theme', 'announcement', 'links'] },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('Free: identity fields save; unchanged themed values from before a lapse ride along', async () => {
@@ -1008,7 +1008,7 @@ describe('pricing v3 §3.5–3.6: guest page themes and "Powered by Luna"', () =
       actor,
       FREE,
     );
-    expect(tx.restaurant.update).toHaveBeenCalled();
+    expect(tx.business.update).toHaveBeenCalled();
   });
 
   it('Free: clearing a themed value back to its default is always allowed', async () => {
@@ -1021,13 +1021,13 @@ describe('pricing v3 §3.5–3.6: guest page themes and "Powered by Luna"', () =
       actor,
       FREE,
     );
-    expect(tx.restaurant.update).toHaveBeenCalled();
+    expect(tx.business.update).toHaveBeenCalled();
   });
 
   it('Starter: themes save; hiding the mark needs white-label (PRO)', async () => {
     const { service, tx } = setup();
     await service.update('r-1', dto({ theme: DARK } as never), actor, STARTER);
-    expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
+    expect(tx.business.update).toHaveBeenCalledTimes(1);
     const err = await service
       .update('r-1', dto({ poweredBy: false } as never), actor, STARTER)
       .catch((e) => e);

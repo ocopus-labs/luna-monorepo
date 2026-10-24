@@ -221,7 +221,7 @@ describe('syncRzpPlans', () => {
       source: 'razorpay',
       billingInterval: 'month',
       status: 'active',
-      restaurantId: 'b1',
+      businessId: 'b1',
     });
     w.gw.seedPlan(dashboardPlan('plan_GrowthNew000001', 82482));
     const res = await syncRzpPlans(w.db as any, w.gw, {

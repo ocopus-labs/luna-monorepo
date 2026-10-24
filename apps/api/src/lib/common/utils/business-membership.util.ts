@@ -19,7 +19,7 @@ export interface BusinessMembership {
 /** The slice of Prisma the lookup needs — lets callers pass a narrow mock. */
 export type MembershipPrisma = Pick<
   PrismaService,
-  'businessUser' | 'restaurant' | 'franchiseUser' | 'franchise' | 'user'
+  'businessUser' | 'business' | 'franchiseUser' | 'franchise' | 'user'
 >;
 
 // The franchise→business role mapping (PRD 00 R3) lives in @ocopus/domain.
@@ -76,11 +76,11 @@ export async function resolveFranchiseAccess(
 
 /** The franchise-mapped role a user holds over a business, or null. */
 export async function franchiseRoleForBusiness(
-  prisma: Pick<MembershipPrisma, 'restaurant' | 'franchise' | 'franchiseUser'>,
+  prisma: Pick<MembershipPrisma, 'business' | 'franchise' | 'franchiseUser'>,
   userId: string,
   businessId: string,
 ): Promise<string | null> {
-  const business = await prisma.restaurant.findUnique({
+  const business = await prisma.business.findUnique({
     where: { id: businessId },
     select: { franchiseId: true },
   });
@@ -129,11 +129,11 @@ export async function resolveBusinessMembership(
   if (isUserBanned(user)) return null;
 
   const businessUser = await prisma.businessUser.findFirst({
-    where: { userId, restaurantId: businessId, status: 'active' },
+    where: { userId, businessId, status: 'active' },
     select: { id: true, role: true, permissions: true },
   });
 
-  const business = await prisma.restaurant.findUnique({
+  const business = await prisma.business.findUnique({
     where: { id: businessId },
     select: { franchiseId: true },
   });
@@ -190,7 +190,7 @@ export async function resolveBusinessRoles(
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!businessId || ids.length === 0) return roles;
 
-  const business = await prisma.restaurant.findUnique({
+  const business = await prisma.business.findUnique({
     where: { id: businessId },
     select: { franchiseId: true },
   });
@@ -203,7 +203,7 @@ export async function resolveBusinessRoles(
     }),
     prisma.businessUser.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         userId: { in: ids },
         status: 'active',
       },

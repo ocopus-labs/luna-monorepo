@@ -62,7 +62,7 @@ function makeDb(seed: { sessions?: Row[]; currency?: string } = {}) {
       : null;
 
   const client: any = {
-    restaurant: {
+    business: {
       findUnique: async () => ({ currency: seed.currency ?? 'INR' }),
     },
     user: {
@@ -75,11 +75,11 @@ function makeDb(seed: { sessions?: Row[]; currency?: string } = {}) {
         return data;
       },
     },
-    $queryRawUnsafe: async (sql: string, restaurantId: string) => {
+    $queryRawUnsafe: async (sql: string, businessId: string) => {
       expect(sql).toMatch(/FOR UPDATE/);
       state.locks += 1;
       const open = state.sessions.find(
-        (s) => s.restaurantId === restaurantId && s.status === 'open',
+        (s) => s.businessId === businessId && s.status === 'open',
       );
       return open ? [{ id: open.id }] : [];
     },
@@ -96,7 +96,7 @@ function makeDb(seed: { sessions?: Row[]; currency?: string } = {}) {
         // The partial unique index cash_drawer_sessions_one_open.
         if (
           state.sessions.some(
-            (s) => s.restaurantId === data.restaurantId && s.status === 'open',
+            (s) => s.businessId === data.businessId && s.status === 'open',
           )
         ) {
           throw new Prisma.PrismaClientKnownRequestError('unique', {
@@ -176,7 +176,7 @@ const sale = (
 
 const OPEN = {
   id: '00000000-0000-4000-8000-0000000000aa',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'open',
   openedById: 'u-ravi',
   openingAmount: 2000,
@@ -519,7 +519,7 @@ describe('CashDrawerService', () => {
 
       it('a business that has never opened a drawer gets no warning', async () => {
         const { service } = makeDb({
-          sessions: [{ ...CLOSED, restaurantId: 'r-other' }],
+          sessions: [{ ...CLOSED, businessId: 'r-other' }],
         });
         await expect(
           service.unrecordedCashWarning('r-1', 'payment'),
@@ -545,7 +545,7 @@ describe('CashDrawerService', () => {
         const spy = jest.spyOn(client.cashDrawerSession, 'findFirst');
         await service.unrecordedCashWarning('r-1', 'payment');
         expect(spy).toHaveBeenCalledWith({
-          where: { restaurantId: 'r-1' },
+          where: { businessId: 'r-1' },
           select: { id: true },
         });
       });
@@ -644,7 +644,7 @@ describe('CashDrawerService', () => {
 
   it('session detail and history are tenant-scoped and carry totals', async () => {
     const { service } = makeDb({
-      sessions: [OPEN, { ...OPEN, id: 'other', restaurantId: 'r-2' }],
+      sessions: [OPEN, { ...OPEN, id: 'other', businessId: 'r-2' }],
     });
     await expect(service.getSessionById('r-2', OPEN.id)).rejects.toThrow(
       'not found',
@@ -666,7 +666,7 @@ describe('recordNoSale (manager "Open drawer", tauri-offline-brief §3.10)', () 
     expect(new Date(res.recordedAt).toISOString()).toBe(res.recordedAt);
     expect(state.audit).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-ravi',
         action: 'cash_drawer.no_sale',
         resource: 'cash_drawer',
@@ -681,12 +681,12 @@ describe('recordNoSale (manager "Open drawer", tauri-offline-brief §3.10)', () 
 
   it('is recorded without an open session (another business never matches)', async () => {
     const { state, service } = makeDb({
-      sessions: [{ ...OPEN, restaurantId: 'r-2' }],
+      sessions: [{ ...OPEN, businessId: 'r-2' }],
     });
     const res = await service.recordNoSale('r-1', 'u-ravi', {});
     expect(res.sessionId).toBeNull();
     expect(state.audit[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       resourceId: null,
       details: { reason: null, printerName: null },
     });

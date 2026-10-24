@@ -406,7 +406,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     });
     await prisma.businessUser.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: cashier.id,
         role: 'staff',
         status: 'active',
@@ -417,7 +417,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
         data: {
           deviceId: d.deviceId,
           userId: cashier.id,
-          restaurantId: businessId,
+          businessId,
         },
       });
       const g = await d.client.api.POST(
@@ -886,7 +886,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     // ── 0 lost ─────────────────────────────────────────────────────────
     const all = [...A.captured, ...B.captured];
     const rows = await prisma.syncCommand.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: {
         commandId: true,
         outcome: true,
@@ -941,7 +941,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     expect(rows.length).toBe(all.length);
     expect(new Set(rows.map((x) => x.commandId)).size).toBe(rows.length);
     const orders = await prisma.order.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     const createdIds = all
       .filter((c) => c.kind === 'order.create')
@@ -960,7 +960,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       .flatMap((o) => ((o.items as Json[]) ?? []).map((l) => l.id as string));
     expect(new Set(lineIds).size).toBe(lineIds.length);
     const payments = await prisma.payment.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     const capturedPayments = all.filter((c) => c.kind === 'payment.record');
     const appliedPayments = capturedPayments.filter(
@@ -1029,7 +1029,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     // ── OFF-07: the 5 approved discounts carry the approver ────────────
     expect(approvedOrders).toHaveLength(5);
     const approved = await prisma.order.findMany({
-      where: { id: { in: approvedOrders }, restaurantId: businessId },
+      where: { id: { in: approvedOrders }, businessId },
       select: { discountsApplied: true, offlineFlags: true },
     });
     expect(approved).toHaveLength(5);
@@ -1057,7 +1057,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
       expect([o.id, reviewIds.has(o.id)]).toEqual([o.id, true]);
     expect(review.open).toBe(withFlags.length);
     const chains = await prisma.deviceSyncState.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(chains.every((c) => c.chainBrokenAt === null)).toBe(true);
 
@@ -1091,7 +1091,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     // cash and its variance is zero (the count included that cash); the new
     // session holds exactly the cash taken after it opened.
     const sessions = await prisma.cashDrawerSession.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { openedAt: 'asc' },
     });
     expect(sessions).toHaveLength(2);
@@ -1133,7 +1133,7 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     expect(disputed.paymentStatus).toBe('partial');
     expect(disputed.balanceDue).toBeGreaterThan(0);
     const afterDispute = await prisma.order.findFirstOrThrow({
-      where: { id: second!.orderId as string, restaurantId: businessId },
+      where: { id: second!.orderId as string, businessId },
     });
     expect(afterDispute.offlineFlags).toContain('upi_disputed');
     expect(afterDispute.invoiceNumber).toBeTruthy();

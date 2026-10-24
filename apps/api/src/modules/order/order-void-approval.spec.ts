@@ -76,7 +76,7 @@ const line = (id: string, extra: Row = {}) => ({
 /** i-sent went out on a KOT; i-new was never sent; both pending in status. */
 const activeOrder = (overrides: Row = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderSource: 'pos',
   orderType: 'takeaway',
@@ -127,7 +127,7 @@ function setup(orders: Row[] = [activeOrder()]) {
       const hit = approvals.filter(
         (a) =>
           a.id === where.id &&
-          a.restaurantId === where.restaurantId &&
+          a.businessId === where.businessId &&
           a.usedAt === null &&
           a.expiresAt > where.expiresAt.gt,
       );
@@ -143,7 +143,7 @@ function setup(orders: Row[] = [activeOrder()]) {
   ) => {
     approvals.push({
       id: `ap-${approvals.length + 1}`,
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       approverMemberId: 'bu-mgr',
       approverUserId: 'u-mgr',
       requestedByUserId: 'u-staff',
@@ -279,7 +279,7 @@ describe('QA P1-7: void after the KOT (cancelItem)', () => {
     ['for a cancel, not a void', { action: 'cancel_order', itemId: null }],
     ['already used', { usedAt: new Date() }],
     ['expired', { expiresAt: new Date(Date.now() - 1) }],
-    ['from another business', { restaurantId: 'r-2' }],
+    ['from another business', { businessId: 'r-2' }],
   ])(
     'a token %s: 403 MANAGER_APPROVAL_EXPIRED, line intact',
     async (_label, extra) => {

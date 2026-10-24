@@ -14,6 +14,7 @@ import {
   UsePipes,
   ValidationPipe,
   NotFoundException,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -36,6 +37,7 @@ import {
   type RequestBusinessUser,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { presentTable, presentTables } from 'src/lib/tables';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TableStatus } from './interfaces';
@@ -43,6 +45,8 @@ import { TableStatus } from './interfaces';
 @Controller('business/:businessId/tables')
 @UsePipes(new ValidationPipe({ transform: true }))
 @RequireBusinessFeature('tables')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class TableController {
   private readonly logger = new Logger(TableController.name);
 

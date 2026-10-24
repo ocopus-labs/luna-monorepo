@@ -92,7 +92,7 @@ const MAX_LIVE_RUNS = 8;
  */
 export async function markOrderSalesDays(
   db: unknown,
-  restaurantId: string,
+  businessId: string,
   orderIds: readonly string[],
   now: Date = new Date(),
   opts: { savepoint?: boolean } = {},
@@ -102,7 +102,7 @@ export async function markOrderSalesDays(
   const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
   if (opts.savepoint === false) {
-    await exec(markSql(restaurantId, ids, now));
+    await exec(markSql(businessId, ids, now));
     return;
   }
   let savepoint = false;
@@ -114,7 +114,7 @@ export async function markOrderSalesDays(
     // failure there can't poison anything.
   }
   try {
-    await exec(markSql(restaurantId, ids, now));
+    await exec(markSql(businessId, ids, now));
     if (savepoint) await exec(Prisma.sql`RELEASE SAVEPOINT sales_rollup_mark`);
   } catch (err) {
     if (savepoint) {
@@ -123,14 +123,14 @@ export async function markOrderSalesDays(
       );
     }
     logger.warn(
-      `sales rollup mark skipped for ${restaurantId} (${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}); the nightly repair covers it`,
+      `sales rollup mark skipped for ${businessId} (${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}); the nightly repair covers it`,
     );
   }
 }
 
 /** The marker insert: one append per affected business day. */
 export function markSql(
-  restaurantId: string,
+  businessId: string,
   orderIds: readonly string[],
   now: Date,
 ): Prisma.Sql {
@@ -167,7 +167,7 @@ export function markSql(
       SELECT (${now.toISOString()}::timestamptz AT TIME ZONE r.timezone)::date
       ${orderDays}
     ) d
-    WHERE r.id = ${restaurantId} AND d.day IS NOT NULL`;
+    WHERE r.id = ${businessId} AND d.day IS NOT NULL`;
 }
 
 // ── Writes: recompute a day ─────────────────────────────────────────────
@@ -191,32 +191,32 @@ export interface RecomputeResult {
  */
 export async function recomputeSalesDay(
   tx: RollupClient,
-  restaurantId: string,
+  businessId: string,
   day: string,
   timeZone: string,
 ): Promise<RecomputeResult> {
   const w = businessDayWindow(day, timeZone);
   await tx.$queryRaw(
-    Prisma.sql`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${`sales_daily:${restaurantId}:${day}`}))) l`,
+    Prisma.sql`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${`sales_daily:${businessId}:${day}`}))) l`,
   );
   await tx.$executeRaw(
-    Prisma.sql`DELETE FROM sales_daily WHERE restaurant_id = ${restaurantId} AND business_day = ${day}::date`,
+    Prisma.sql`DELETE FROM sales_daily WHERE restaurant_id = ${businessId} AND business_day = ${day}::date`,
   );
   await tx.$executeRaw(
-    Prisma.sql`DELETE FROM sales_daily_items WHERE restaurant_id = ${restaurantId} AND business_day = ${day}::date`,
+    Prisma.sql`DELETE FROM sales_daily_items WHERE restaurant_id = ${businessId} AND business_day = ${day}::date`,
   );
-  const rows = await tx.$executeRaw(dayInsertSql(restaurantId, day, w));
-  const itemRows = await tx.$executeRaw(itemsInsertSql(restaurantId, day, w));
+  const rows = await tx.$executeRaw(dayInsertSql(businessId, day, w));
+  const itemRows = await tx.$executeRaw(itemsInsertSql(businessId, day, w));
   await tx.$executeRaw(Prisma.sql`
     INSERT INTO sales_daily_days (restaurant_id, business_day, time_zone, computed_at)
-    VALUES (${restaurantId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC')
+    VALUES (${businessId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC')
     ON CONFLICT (restaurant_id, business_day)
     DO UPDATE SET time_zone = EXCLUDED.time_zone, computed_at = EXCLUDED.computed_at`);
   return { day, rows: Number(rows), itemRows: Number(itemRows) };
 }
 
 function dayInsertSql(
-  restaurantId: string,
+  businessId: string,
   day: string,
   w: InstantWindow,
 ): Prisma.Sql {
@@ -229,20 +229,20 @@ function dayInsertSql(
       SELECT x.currency, COALESCE(x.order_source, 'pos') AS src,
              COUNT(*)::int AS n, SUM(x.total) AS v, SUM(x.taxable) AS tv,
              SUM(x.tax) AS t, SUM(x.discount) AS d, SUM(x.service_charge) AS sc
-      FROM (${invoiceRowsSql(restaurantId, w)}) x
+      FROM (${invoiceRowsSql(businessId, w)}) x
       GROUP BY 1, 2
     ), cn AS (
       SELECT x.currency, COALESCE(x.order_source, 'pos') AS src,
              COUNT(*)::int AS n, SUM(x.cv) AS v, SUM(x.cn_taxable) AS tv,
              SUM(x.cn_tax) AS t
-      FROM (${creditNoteRowsSql(restaurantId, w)}) x
+      FROM (${creditNoteRowsSql(businessId, w)}) x
       GROUP BY 1, 2
     ), placed AS (
       SELECT o.currency, COALESCE(o.order_source, 'pos') AS src,
              COUNT(*) FILTER (WHERE o.status <> 'cancelled')::int AS p,
              COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS c
       FROM orders o
-      WHERE o.restaurant_id = ${restaurantId}
+      WHERE o.restaurant_id = ${businessId}
         AND o.deleted_at IS NULL
         AND o.created_at >= ${w.start} AND o.created_at < ${w.end}
       GROUP BY 1, 2
@@ -251,7 +251,7 @@ function dayInsertSql(
       UNION SELECT currency, src FROM cn
       UNION SELECT currency, src FROM placed
     )
-    SELECT ${restaurantId}, ${day}::date, k.currency, k.src,
+    SELECT ${businessId}, ${day}::date, k.currency, k.src,
            COALESCE(inv.n, 0), COALESCE(inv.v, 0), COALESCE(inv.tv, 0),
            COALESCE(inv.t, 0), COALESCE(inv.d, 0), COALESCE(inv.sc, 0),
            COALESCE(cn.n, 0), COALESCE(cn.v, 0), COALESCE(cn.tv, 0),
@@ -264,7 +264,7 @@ function dayInsertSql(
 }
 
 function itemsInsertSql(
-  restaurantId: string,
+  businessId: string,
   day: string,
   w: InstantWindow,
 ): Prisma.Sql {
@@ -283,10 +283,10 @@ function itemsInsertSql(
              ${INVOICE_TIME_SQL} AS ts
       FROM orders o
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-      WHERE ${invoiceWindowSql(restaurantId, w)}
+      WHERE ${invoiceWindowSql(businessId, w)}
         AND ${LIVE_LINE_SQL}
     )
-    SELECT ${restaurantId}, ${day}::date, currency, key, category_key,
+    SELECT ${businessId}, ${day}::date, currency, key, category_key,
            (array_agg(menu_item_id ORDER BY ts DESC))[1],
            (array_agg(name ORDER BY ts DESC))[1],
            MAX(ts), SUM(quantity), SUM(value)
@@ -310,7 +310,7 @@ export interface RollupPlan {
 }
 
 export interface RollupRange {
-  restaurantId: string;
+  businessId: string;
   timeZone: string;
   /** Inclusive `YYYY-MM-DD` keys. */
   from: string;
@@ -338,7 +338,7 @@ export async function rollupPlan(
     const rows = await prisma.$queryRaw<Array<{ day: string }>>(Prisma.sql`
       SELECT to_char(d.business_day, 'YYYY-MM-DD') AS day
       FROM sales_daily_days d
-      WHERE d.restaurant_id = ${r.restaurantId}
+      WHERE d.restaurant_id = ${r.businessId}
         AND d.business_day >= ${r.from}::date
         AND d.business_day <= ${r.to}::date
         AND d.business_day < ${r.today}::date
@@ -411,7 +411,7 @@ function rolledKeySql(key: RolledKey): Prisma.Sql {
 /** Raw sums from `sales_daily` for the rolled days, per key, one currency. */
 async function rolledSums(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   currency: string,
   days: string[],
   key: RolledKey,
@@ -433,7 +433,7 @@ async function rolledSums(
            SUM(s.credit_note_tax)::text AS cn_tax,
            SUM(s.credit_note_taxable)::text AS cn_taxable
     FROM sales_daily s
-    WHERE s.restaurant_id = ${restaurantId}
+    WHERE s.restaurant_id = ${businessId}
       AND s.currency = ${currency}
       AND s.business_day IN (${Prisma.join(days.map((d) => Prisma.sql`${d}::date`))})
       AND (s.invoice_count > 0 OR s.credit_note_count > 0)
@@ -443,7 +443,7 @@ async function rolledSums(
 /** Other-currency invoices and credit notes on the rolled days (BE-ANA-04). */
 async function rolledExcluded(
   prisma: ReportingClient,
-  restaurantId: string,
+  businessId: string,
   currency: string,
   days: string[],
 ): Promise<ExcludedRows> {
@@ -455,7 +455,7 @@ async function rolledExcluded(
            COALESCE(array_agg(DISTINCT s.currency)
              FILTER (WHERE s.invoice_count + s.credit_note_count > 0), '{}') AS currencies
     FROM sales_daily s
-    WHERE s.restaurant_id = ${restaurantId}
+    WHERE s.restaurant_id = ${businessId}
       AND s.currency <> ${currency}
       AND s.business_day IN (${Prisma.join(days.map((d) => Prisma.sql`${d}::date`))})`);
   return {
@@ -516,7 +516,7 @@ async function liveExcluded(
   return Promise.all(
     live.map((w) =>
       excludedRows(prisma, {
-        scope: q.restaurantId,
+        scope: q.businessId,
         currency: q.currency,
         window: w,
       }),
@@ -537,11 +537,11 @@ async function hybridRows(
         ? ({ by: 'day', timeZone: q.timeZone } as const)
         : ({ by: 'source' } as const);
   const [rolled, ...live] = await Promise.all([
-    rolledSums(prisma, q.restaurantId, q.currency, plan.rolled, key),
+    rolledSums(prisma, q.businessId, q.currency, plan.rolled, key),
     ...plan.live.map((w) =>
       salesAggRows(
         prisma,
-        { scope: q.restaurantId, currency: q.currency, window: w },
+        { scope: q.businessId, currency: q.currency, window: w },
         liveKey,
       ),
     ),
@@ -561,7 +561,7 @@ export async function rolledSalesFigures(
   const p = plan ?? (await rollupPlan(prisma, q));
   const [rows, rolledEx, liveEx] = await Promise.all([
     hybridRows(prisma, q, p, 'none'),
-    rolledExcluded(prisma, q.restaurantId, q.currency, p.rolled),
+    rolledExcluded(prisma, q.businessId, q.currency, p.rolled),
     liveExcluded(prisma, q, p.live),
   ]);
   return {

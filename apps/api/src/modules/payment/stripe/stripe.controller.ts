@@ -57,7 +57,7 @@ export class StripeController {
     @Session() session?: UserSession,
   ) {
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: dto.orderId, businessId, deletedAt: null },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.status === 'cancelled') {

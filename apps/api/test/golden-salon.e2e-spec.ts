@@ -88,7 +88,7 @@ d('FND-0a golden salon flow on pos_test', () => {
         },
       ],
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Golden Salon ${run}`,
@@ -116,10 +116,10 @@ d('FND-0a golden salon flow on pos_test', () => {
     });
     await prisma.businessUser.createMany({
       data: [
-        { restaurantId: businessId, userId: ownerId, role: 'restaurant_owner' },
+        { businessId, userId: ownerId, role: 'restaurant_owner' },
         {
           id: stylistId,
-          restaurantId: businessId,
+          businessId,
           userId: stylistUserId,
           role: 'staff',
           commissionType: 'percentage',
@@ -128,11 +128,11 @@ d('FND-0a golden salon flow on pos_test', () => {
       ],
     });
     await prisma.resource.create({
-      data: { id: chairId, restaurantId: businessId, name: 'Chair 1' },
+      data: { id: chairId, businessId, name: 'Chair 1' },
     });
     const menu = await prisma.menuItem.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         categories: SALON_MENU,
         revision: 1,
       },
@@ -214,7 +214,7 @@ d('FND-0a golden salon flow on pos_test', () => {
     ]);
 
     const order = await prisma.order.findFirstOrThrow({
-      where: { id: res.order.id, restaurantId: businessId },
+      where: { id: res.order.id, businessId },
     });
     expect(order).toMatchObject({
       orderType: 'dine_in',
@@ -265,13 +265,13 @@ d('FND-0a golden salon flow on pos_test', () => {
 
     // The appointment points at its order (claimed in the order transaction).
     const after = await prisma.appointment.findFirstOrThrow({
-      where: { id: booked.id, restaurantId: businessId },
+      where: { id: booked.id, businessId },
     });
     expect(after.orderId).toBe(order.id);
 
     // Commission follows the line: 10 % of each line, to the stylist.
     const commissions = await prisma.staffCommission.findMany({
-      where: { restaurantId: businessId, orderId: order.id },
+      where: { businessId, orderId: order.id },
       orderBy: { amount: 'desc' },
     });
     expect(
@@ -313,7 +313,7 @@ d('FND-0a golden salon flow on pos_test', () => {
       appointments.checkout(businessId, ownerId, 'Owner', booked.id),
     ).rejects.toThrow(/already been checked out/);
     expect(
-      await prisma.order.count({ where: { restaurantId: businessId } }),
+      await prisma.order.count({ where: { businessId } }),
     ).toBe(1);
   });
 });

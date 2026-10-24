@@ -92,9 +92,9 @@ export class CashDrawerService {
     return new BadRequestException({ code: 'DRAWER_COUNT_MISMATCH', message });
   }
 
-  private async currencyOf(restaurantId: string): Promise<string> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async currencyOf(businessId: string): Promise<string> {
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { currency: true },
     });
     return row?.currency || 'INR';
@@ -149,9 +149,9 @@ export class CashDrawerService {
     };
   }
 
-  private findSession(restaurantId: string, id: string) {
+  private findSession(businessId: string, id: string) {
     return this.prisma.cashDrawerSession.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: { openedBy: USER_SELECT, closedBy: USER_SELECT },
     });
   }
@@ -163,12 +163,12 @@ export class CashDrawerService {
    * `DRAWER_ALREADY_OPEN` naming it.
    */
   async openDrawer(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     dto: OpenDrawerDto,
   ): Promise<DrawerSessionResponseDto> {
     const existing = await this.prisma.cashDrawerSession.findFirst({
-      where: { restaurantId, status: 'open' },
+      where: { businessId, status: 'open' },
       select: { id: true },
     });
     if (existing) throw CashDrawerService.alreadyOpen(existing.id);
@@ -178,7 +178,7 @@ export class CashDrawerService {
       id = await this.prisma.$transaction(async (tx) => {
         const created = await tx.cashDrawerSession.create({
           data: {
-            restaurantId,
+            businessId,
             openedById: userId,
             openingAmount: dto.openingAmount,
             status: 'open',
@@ -187,7 +187,7 @@ export class CashDrawerService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'OPEN',
             resource: 'cash_drawer',
@@ -200,7 +200,7 @@ export class CashDrawerService {
     } catch (error) {
       if (isUniqueViolation(error)) {
         const winner = await this.prisma.cashDrawerSession.findFirst({
-          where: { restaurantId, status: 'open' },
+          where: { businessId, status: 'open' },
           select: { id: true },
         });
         throw CashDrawerService.alreadyOpen(winner?.id);
@@ -209,11 +209,11 @@ export class CashDrawerService {
     }
 
     this.logger.log(
-      `Cash drawer opened for restaurant ${restaurantId} by user ${userId}`,
+      `Cash drawer opened for restaurant ${businessId} by user ${userId}`,
     );
     const [session, currency] = await Promise.all([
-      this.findSession(restaurantId, id),
-      this.currencyOf(restaurantId),
+      this.findSession(businessId, id),
+      this.currencyOf(businessId),
     ]);
     if (!session) throw new NotFoundException('Cash drawer session not found');
     return {
@@ -229,19 +229,19 @@ export class CashDrawerService {
    * No money moves, so the drawer ledger is untouched.
    */
   async recordNoSale(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     dto: NoSaleDto,
   ): Promise<NoSaleResponseDto> {
     const open = await this.prisma.cashDrawerSession.findFirst({
-      where: { restaurantId, status: 'open' },
+      where: { businessId, status: 'open' },
       orderBy: { openedAt: 'desc' },
       select: { id: true },
     });
     const recordedAt = new Date();
     await this.prisma.auditLog.create({
       data: {
-        restaurantId,
+        businessId,
         userId,
         action: 'cash_drawer.no_sale',
         resource: 'cash_drawer',
@@ -265,16 +265,16 @@ export class CashDrawerService {
    * closed.
    */
   async getCurrentSession(
-    restaurantId: string,
+    businessId: string,
   ): Promise<CurrentDrawerResponseDto> {
     const [session, lastClosed, currency] = await Promise.all([
       this.prisma.cashDrawerSession.findFirst({
-        where: { restaurantId, status: 'open' },
+        where: { businessId, status: 'open' },
         orderBy: { openedAt: 'desc' },
         include: { openedBy: USER_SELECT, closedBy: USER_SELECT },
       }),
       this.prisma.cashDrawerSession.findFirst({
-        where: { restaurantId, status: 'closed' },
+        where: { businessId, status: 'closed' },
         orderBy: { closedAt: 'desc' },
         select: {
           id: true,
@@ -283,7 +283,7 @@ export class CashDrawerService {
           closedBy: USER_SELECT,
         },
       }),
-      this.currencyOf(restaurantId),
+      this.currencyOf(businessId),
     ]);
 
     return {
@@ -302,7 +302,7 @@ export class CashDrawerService {
       asOf: new Date().toISOString(),
       // OFF-06: tills that may hold offline sales (the close screen warns).
       devices: session
-        ? await this.devicesHoldingSales(restaurantId, session.openedAt)
+        ? await this.devicesHoldingSales(businessId, session.openedAt)
         : [],
     };
   }
@@ -358,7 +358,7 @@ export class CashDrawerService {
    * in the same transaction.
    */
   async closeDrawer(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     dto: CloseDrawerDto,
     opts: {
@@ -370,20 +370,20 @@ export class CashDrawerService {
       role?: string | null;
     } = {},
   ): Promise<DrawerSessionResponseDto> {
-    const currency = await this.currencyOf(restaurantId);
+    const currency = await this.currencyOf(businessId);
     CashDrawerService.assertCount(dto, currency);
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
         LOCK_OPEN_SESSION_SQL,
-        restaurantId,
+        businessId,
       );
       const id = locked?.[0]?.id;
       if (!id || (dto.sessionId && dto.sessionId !== id)) {
         throw CashDrawerService.notOpen();
       }
       const session = await tx.cashDrawerSession.findFirst({
-        where: { id, restaurantId, status: 'open' },
+        where: { id, businessId, status: 'open' },
       });
       if (!session) throw CashDrawerService.notOpen();
       // QA P2-7: the opener counts their own drawer; closing anyone else's
@@ -418,7 +418,7 @@ export class CashDrawerService {
       }
 
       const updated = await tx.cashDrawerSession.updateMany({
-        where: { id, restaurantId, status: 'open' },
+        where: { id, businessId, status: 'open' },
         data: {
           status: 'closed',
           closedById: userId,
@@ -436,7 +436,7 @@ export class CashDrawerService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId,
           action: 'CLOSE',
           resource: 'cash_drawer',
@@ -455,9 +455,9 @@ export class CashDrawerService {
     });
 
     this.logger.log(
-      `Cash drawer closed for restaurant ${restaurantId}. Difference: ${outcome.difference}`,
+      `Cash drawer closed for restaurant ${businessId}. Difference: ${outcome.difference}`,
     );
-    const session = await this.findSession(restaurantId, outcome.id);
+    const session = await this.findSession(businessId, outcome.id);
     if (!session) throw new NotFoundException('Cash drawer session not found');
     return {
       message: 'Cash drawer closed',
@@ -466,7 +466,7 @@ export class CashDrawerService {
   }
 
   async getHistory(
-    restaurantId: string,
+    businessId: string,
     options?: { limit?: number; offset?: number },
   ): Promise<DrawerHistoryResponseDto> {
     const limit = options?.limit || 20;
@@ -474,14 +474,14 @@ export class CashDrawerService {
 
     const [sessions, total, currency] = await Promise.all([
       this.prisma.cashDrawerSession.findMany({
-        where: { restaurantId },
+        where: { businessId },
         orderBy: { openedAt: 'desc' },
         take: limit,
         skip: offset,
         include: { openedBy: USER_SELECT, closedBy: USER_SELECT },
       }),
-      this.prisma.cashDrawerSession.count({ where: { restaurantId } }),
-      this.currencyOf(restaurantId),
+      this.prisma.cashDrawerSession.count({ where: { businessId } }),
+      this.currencyOf(businessId),
     ]);
 
     return {
@@ -491,12 +491,12 @@ export class CashDrawerService {
   }
 
   async getSessionById(
-    restaurantId: string,
+    businessId: string,
     sessionId: string,
   ): Promise<DrawerSessionResponseDto> {
     const [session, currency] = await Promise.all([
-      this.findSession(restaurantId, sessionId),
-      this.currencyOf(restaurantId),
+      this.findSession(businessId, sessionId),
+      this.currencyOf(businessId),
     ]);
     if (!session) {
       throw new NotFoundException('Cash drawer session not found');
@@ -515,23 +515,23 @@ export class CashDrawerService {
    * Returns false (and logs) when no drawer session is open.
    */
   async recordTransaction(
-    restaurantId: string,
+    businessId: string,
     transaction: CashTransaction,
     tx?: DrawerTx,
   ): Promise<boolean> {
     if (!tx) {
       return this.prisma.$transaction((inner) =>
-        this.recordTransaction(restaurantId, transaction, inner),
+        this.recordTransaction(businessId, transaction, inner),
       );
     }
     const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       LOCK_OPEN_SESSION_SQL,
-      restaurantId,
+      businessId,
     );
     const id = locked?.[0]?.id;
     if (!id) {
       this.logger.warn(
-        `No open cash drawer session for restaurant ${restaurantId}, skipping transaction record`,
+        `No open cash drawer session for restaurant ${businessId}, skipping transaction record`,
       );
       return false;
     }
@@ -542,7 +542,7 @@ export class CashDrawerService {
         : 'cashIn';
 
     await tx.cashDrawerSession.update({
-      where: { id, restaurantId },
+      where: { id, businessId },
       data: {
         [field]: { push: transaction as unknown as Prisma.InputJsonValue },
       },
@@ -564,14 +564,14 @@ export class CashDrawerService {
    *   `CASH_NOT_IN_DRAWER` and flags it for the manager.
    */
   async recordOfflineCash(
-    restaurantId: string,
+    businessId: string,
     transaction: CashTransaction,
     at: Date,
     tx: DrawerTx & Pick<Prisma.TransactionClient, 'auditLog'>,
   ): Promise<{ outcome: 'open' | 'late' | 'none'; sessionId?: string }> {
     const session = await tx.cashDrawerSession.findFirst({
       where: {
-        restaurantId,
+        businessId,
         openedAt: { lte: at },
         OR: [{ status: 'open' }, { closedAt: { gt: at } }],
       },
@@ -584,14 +584,14 @@ export class CashDrawerService {
     const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       LOCK_SESSION_BY_ID_SQL,
       session.id,
-      restaurantId,
+      businessId,
     );
     if (!locked?.[0]?.id) return { outcome: 'none' };
     const row = await tx.cashDrawerSession.findFirst({
-      where: { id: session.id, restaurantId },
+      where: { id: session.id, businessId },
     });
     if (!row) return { outcome: 'none' };
-    return this.appendCashIn(restaurantId, row, transaction, at, tx);
+    return this.appendCashIn(businessId, row, transaction, at, tx);
   }
 
   /**
@@ -600,11 +600,11 @@ export class CashDrawerService {
    * have the drawer open to take cash online.
    */
   async usesDrawers(
-    restaurantId: string,
+    businessId: string,
     tx?: Pick<Prisma.TransactionClient, 'cashDrawerSession'>,
   ): Promise<boolean> {
     const any = await (tx ?? this.prisma).cashDrawerSession.findFirst({
-      where: { restaurantId },
+      where: { businessId },
       select: { id: true },
     });
     return any !== null;
@@ -614,9 +614,9 @@ export class CashDrawerService {
    * QA P0-3: whether a drawer session is open now (a plain read; the payment
    * re-checks under the session lock in its transaction).
    */
-  async hasOpenSession(restaurantId: string): Promise<boolean> {
+  async hasOpenSession(businessId: string): Promise<boolean> {
     const open = await this.prisma.cashDrawerSession.findFirst({
-      where: { restaurantId, status: 'open' },
+      where: { businessId, status: 'open' },
       select: { id: true },
     });
     return open !== null;
@@ -630,12 +630,12 @@ export class CashDrawerService {
    * it as an ordinary sale (`open`). `none` = the business has no session.
    */
   async recordLateCash(
-    restaurantId: string,
+    businessId: string,
     transaction: CashTransaction,
     tx: DrawerTx & Pick<Prisma.TransactionClient, 'auditLog'>,
   ): Promise<{ outcome: 'open' | 'late' | 'none'; sessionId?: string }> {
     const latest = await tx.cashDrawerSession.findFirst({
-      where: { restaurantId },
+      where: { businessId },
       orderBy: { openedAt: 'desc' },
       select: { id: true },
     });
@@ -643,15 +643,15 @@ export class CashDrawerService {
     const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       LOCK_SESSION_BY_ID_SQL,
       latest.id,
-      restaurantId,
+      businessId,
     );
     if (!locked?.[0]?.id) return { outcome: 'none' };
     const row = await tx.cashDrawerSession.findFirst({
-      where: { id: latest.id, restaurantId },
+      where: { id: latest.id, businessId },
     });
     if (!row) return { outcome: 'none' };
     return this.appendCashIn(
-      restaurantId,
+      businessId,
       row,
       transaction,
       new Date(transaction.performedAt),
@@ -665,7 +665,7 @@ export class CashDrawerService {
    * already recorded, and a `LATE_CASH` audit row).
    */
   private async appendCashIn(
-    restaurantId: string,
+    businessId: string,
     row: Prisma.CashDrawerSessionGetPayload<object>,
     transaction: CashTransaction,
     at: Date,
@@ -673,7 +673,7 @@ export class CashDrawerService {
   ): Promise<{ outcome: 'open' | 'late'; sessionId: string }> {
     if (row.status === 'open') {
       await tx.cashDrawerSession.update({
-        where: { id: row.id, restaurantId },
+        where: { id: row.id, businessId },
         data: {
           cashIn: { push: transaction as unknown as Prisma.InputJsonValue },
         },
@@ -692,7 +692,7 @@ export class CashDrawerService {
         ? null
         : fromMinor(actual - toMinor(totals.expectedAmount));
     await tx.cashDrawerSession.update({
-      where: { id: row.id, restaurantId },
+      where: { id: row.id, businessId },
       data: {
         cashIn: { push: entry as unknown as Prisma.InputJsonValue },
         expectedAmount: totals.expectedAmount,
@@ -703,7 +703,7 @@ export class CashDrawerService {
     const byRider = transaction.performedBy === 'rider';
     await tx.auditLog.create({
       data: {
-        restaurantId,
+        businessId,
         userId: byRider ? null : transaction.performedBy,
         action: 'LATE_CASH',
         resource: 'cash_drawer',
@@ -728,7 +728,7 @@ export class CashDrawerService {
    * counts only.
    */
   async devicesHoldingSales(
-    restaurantId: string,
+    businessId: string,
     since: Date,
     now: Date = new Date(),
   ): Promise<DrawerDeviceWarningDto[]> {
@@ -743,7 +743,7 @@ export class CashDrawerService {
     }> = [];
     try {
       devices = await this.prisma.device.findMany({
-        where: { restaurantId, kind: 'shared', revokedAt: null },
+        where: { businessId, kind: 'shared', revokedAt: null },
         select: {
           id: true,
           name: true,
@@ -756,7 +756,7 @@ export class CashDrawerService {
       });
     } catch (error) {
       this.logger.warn(
-        `Could not read devices for the drawer warning (${restaurantId}): ${(error as Error)?.message}`,
+        `Could not read devices for the drawer warning (${businessId}): ${(error as Error)?.message}`,
       );
     }
     const silentAfter = now.getTime() - 10 * 60_000;
@@ -795,19 +795,19 @@ export class CashDrawerService {
    * accurate answer.
    */
   async unrecordedCashWarning(
-    restaurantId: string,
+    businessId: string,
     kind: 'payment' | 'refund',
   ): Promise<DrawerWarning | undefined> {
     let usesDrawers = true;
     try {
       const anySession = await this.prisma.cashDrawerSession.findFirst({
-        where: { restaurantId },
+        where: { businessId },
         select: { id: true },
       });
       usesDrawers = anySession !== null;
     } catch (error) {
       this.logger.warn(
-        `Could not check drawer use for restaurant ${restaurantId}: ${(error as Error).message}`,
+        `Could not check drawer use for restaurant ${businessId}: ${(error as Error).message}`,
       );
     }
     if (!usesDrawers) return undefined;

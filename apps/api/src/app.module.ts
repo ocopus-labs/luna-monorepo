@@ -305,7 +305,7 @@ export class AppModule implements NestModule, OnApplicationShutdown {
   configure(consumer: MiddlewareConsumer) {
     // Opens the AsyncLocalStorage tenant scope at the very start of every
     // request so it wraps guards, handlers, and all Prisma calls. It only
-    // seeds a restaurantId for `business/:businessId` routes; everything else
+    // seeds a businessId for `business/:businessId` routes; everything else
     // runs unscoped (the tenant extension is a no-op without an active tenant).
     //
     // `/{*path}` is path-to-regexp v8's named, optional catch-all. Nest treats

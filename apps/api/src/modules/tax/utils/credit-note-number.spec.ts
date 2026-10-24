@@ -9,7 +9,7 @@ import {
  */
 
 type Counter = {
-  restaurantId: string;
+  businessId: string;
   financialYear: string;
   kind: string;
   lastNumber: number;
@@ -26,11 +26,11 @@ function fakeTx(
   const counters: Counter[] = [];
   const sql: string[] = [];
   const tx = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue(restaurant) },
+    business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     $queryRawUnsafe: jest.fn(
       async (
         text: string,
-        restaurantId: string,
+        businessId: string,
         financialYear: string,
         kind: string,
       ) => {
@@ -39,14 +39,14 @@ function fakeTx(
         await Promise.resolve();
         let row = counters.find(
           (c) =>
-            c.restaurantId === restaurantId &&
+            c.businessId === businessId &&
             c.financialYear === financialYear &&
             c.kind === kind,
         );
         if (row) row.lastNumber += 1;
         else
           counters.push(
-            (row = { restaurantId, financialYear, kind, lastNumber: 1 }),
+            (row = { businessId, financialYear, kind, lastNumber: 1 }),
           );
         return [{ last_number: row.lastNumber }];
       },
@@ -72,7 +72,7 @@ describe('assignCreditNoteNumberInTx', () => {
     expect(b).toEqual({ number: 'INV2627/C000002', financialYear: '2026-27' });
     expect(counters).toEqual([
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         financialYear: '2026-27',
         kind: 'credit_note',
         lastNumber: 2,
@@ -183,7 +183,7 @@ describe('assignCreditNoteNumberInTx', () => {
       ).resolves.toBeNull();
     }
     expect(counters).toHaveLength(0);
-    expect(tx.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(tx.business.findUnique).not.toHaveBeenCalled();
   });
 
   it('issues nothing for a refund with no credit-note value (surplus/overpayment only)', async () => {

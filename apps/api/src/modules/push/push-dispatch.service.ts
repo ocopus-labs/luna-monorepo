@@ -93,7 +93,7 @@ export function deviceAllowedFor(businessId: string) {
       {
         device: {
           revokedAt: null,
-          OR: [{ kind: 'personal' }, { restaurantId: businessId }],
+          OR: [{ kind: 'personal' }, { businessId }],
         },
       },
     ],
@@ -183,7 +183,7 @@ export class PushDispatchService implements OnModuleDestroy {
       return { status: 'skipped', reason: 'push_off', queued: 0 };
     const info = PUSH_EVENTS[job.event];
 
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: job.businessId },
       select: {
         id: true,
@@ -220,7 +220,7 @@ export class PushDispatchService implements OnModuleDestroy {
     if (dedupe) {
       const sent = await this.prisma.notificationLog.findFirst({
         where: {
-          restaurantId: business.id,
+          businessId: business.id,
           type: 'push',
           metadata: { path: ['dedupe'], equals: dedupe },
         },
@@ -238,7 +238,7 @@ export class PushDispatchService implements OnModuleDestroy {
 
     const memberRows = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId: business.id,
+        businessId: business.id,
         status: 'active',
         role: { in: [...info.roles] },
       },
@@ -267,7 +267,7 @@ export class PushDispatchService implements OnModuleDestroy {
             (c) => channels[c],
           ),
         },
-        businesses: { some: { restaurantId: business.id, enabled: true } },
+        businesses: { some: { businessId: business.id, enabled: true } },
         ...deviceAllowedFor(business.id),
       },
       select: {
@@ -275,7 +275,7 @@ export class PushDispatchService implements OnModuleDestroy {
         userId: true,
         channel: true,
         businesses: {
-          where: { restaurantId: business.id },
+          where: { businessId: business.id },
           select: {
             enabled: true,
             events: true,
@@ -313,12 +313,12 @@ export class PushDispatchService implements OnModuleDestroy {
         now.getTime() - PUSH_LIMITS.shiftLookbackDays * DAY_MS,
       );
       const usesClock = await this.prisma.staffShift.count({
-        where: { restaurantId: business.id, clockInAt: { gte: since } },
+        where: { businessId: business.id, clockInAt: { gte: since } },
       });
       if (usesClock > 0) {
         const open = await this.prisma.staffShift.findMany({
           where: {
-            restaurantId: business.id,
+            businessId: business.id,
             status: 'active',
             clockOutAt: null,
             userId: { in: staff },
@@ -445,7 +445,7 @@ export class PushDispatchService implements OnModuleDestroy {
     await this.prisma.notificationLog
       .create({
         data: {
-          restaurantId: business.id,
+          businessId: business.id,
           type: 'push',
           channel: 'push',
           recipient: `${jobs.length} devices`,
@@ -498,7 +498,7 @@ export class PushDispatchService implements OnModuleDestroy {
         const o = await this.prisma.order.findFirst({
           where: {
             id: job.orderId,
-            restaurantId: business.id,
+            businessId: business.id,
             deletedAt: null,
           },
           select: {
@@ -537,7 +537,7 @@ export class PushDispatchService implements OnModuleDestroy {
         if (job.event === 'qr_waiting') {
           ctx.waitingCount = await this.prisma.order.count({
             where: {
-              restaurantId: business.id,
+              businessId: business.id,
               status: 'pending_approval',
               orderSource: 'customer_qr',
               deletedAt: null,
@@ -556,7 +556,7 @@ export class PushDispatchService implements OnModuleDestroy {
       case 'count_variance': {
         if (!job.countId) return null;
         const c = await this.prisma.stockCount.findFirst({
-          where: { id: job.countId, restaurantId: business.id },
+          where: { id: job.countId, businessId: business.id },
           select: { id: true, number: true },
         });
         if (!c) return null;
@@ -568,7 +568,7 @@ export class PushDispatchService implements OnModuleDestroy {
       case 'low_stock': {
         const rows = await this.prisma.catalogStockState.findMany({
           where: {
-            restaurantId: business.id,
+            businessId: business.id,
             state: { in: ['low', 'out'] },
             limitingItemId: { not: null },
             updatedAt: { gte: new Date(now.getTime() - 30 * 60_000) },
@@ -592,7 +592,7 @@ export class PushDispatchService implements OnModuleDestroy {
         }
         if (!fresh.length) return null;
         const items = await this.prisma.inventoryItem.findMany({
-          where: { restaurantId: business.id, id: { in: fresh } },
+          where: { businessId: business.id, id: { in: fresh } },
           select: { name: true },
           orderBy: { name: 'asc' },
         });
@@ -605,12 +605,12 @@ export class PushDispatchService implements OnModuleDestroy {
       case 'waiter_call': {
         if (!job.requestId) return null;
         const r = await this.prisma.serviceRequest.findFirst({
-          where: { id: job.requestId, restaurantId: business.id },
+          where: { id: job.requestId, businessId: business.id },
           select: { id: true, type: true, status: true, tableId: true },
         });
         if (!r || r.status !== 'open') return null;
         const table = await this.prisma.table.findFirst({
-          where: { id: r.tableId, restaurantId: business.id },
+          where: { id: r.tableId, businessId: business.id },
           select: { displayName: true, tableNumber: true },
         });
         return {
@@ -635,7 +635,7 @@ export class PushDispatchService implements OnModuleDestroy {
         let d = await this.prisma.device.findFirst({
           where: {
             id: job.deviceId,
-            restaurantId: business.id,
+            businessId: business.id,
             revokedAt: null,
           },
           select: { name: true },
@@ -646,14 +646,14 @@ export class PushDispatchService implements OnModuleDestroy {
         // public, so the push says "A manager's own device" instead.
         if (!d && job.deviceIssue === 'offline_over_limit') {
           const synced = await this.prisma.syncCommand.findFirst({
-            where: { restaurantId: business.id, deviceId: job.deviceId },
+            where: { businessId: business.id, deviceId: job.deviceId },
             select: { deviceId: true },
           });
           const own = synced
             ? await this.prisma.device.findFirst({
                 where: {
                   id: job.deviceId,
-                  restaurantId: null,
+                  businessId: null,
                   revokedAt: null,
                 },
                 select: { id: true },
@@ -677,7 +677,7 @@ export class PushDispatchService implements OnModuleDestroy {
         const r = await this.prisma.managerApprovalRequest.findFirst({
           where: {
             id: job.requestId,
-            restaurantId: business.id,
+            businessId: business.id,
             status: 'pending',
             expiresAt: { gt: now },
           },
@@ -712,7 +712,7 @@ export class PushDispatchService implements OnModuleDestroy {
           ? {
               ...deviceAllowedFor(job.businessId),
               businesses: {
-                some: { restaurantId: job.businessId, enabled: true },
+                some: { businessId: job.businessId, enabled: true },
               },
             }
           : { OR: [{ deviceId: null }, { device: { revokedAt: null } }] }),
@@ -722,7 +722,7 @@ export class PushDispatchService implements OnModuleDestroy {
     if (job.businessId) {
       const member = await this.prisma.businessUser.findFirst({
         where: {
-          restaurantId: job.businessId,
+          businessId: job.businessId,
           userId: job.userId,
           status: 'active',
         },

@@ -31,7 +31,7 @@ function setup(settings: Record<string, unknown> = {}) {
   const audit: unknown[] = [];
   const tx = {
     $queryRawUnsafe: jest.fn(() => Promise.resolve([])),
-    restaurant: {
+    business: {
       findUnique: jest.fn(() => Promise.resolve({ settings: stored })),
       update: jest.fn(
         ({ data }: { data: { settings: Record<string, unknown> } }) => {
@@ -48,7 +48,7 @@ function setup(settings: Record<string, unknown> = {}) {
     },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(() => Promise.resolve({ settings: stored })),
     },
     $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
@@ -109,7 +109,7 @@ describe('AgentSettingsService', () => {
     });
     expect(t.audit).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'assistant.settings_updated',
       }),
     ]);
@@ -120,7 +120,7 @@ describe('AgentSettingsService', () => {
     await expect(
       t.service.update('r-1', 'o', { roles: [], expectedVersion: 2 }),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(t.tx.restaurant.update).not.toHaveBeenCalled();
+    expect(t.tx.business.update).not.toHaveBeenCalled();
   });
 
   it('keeps fields a save does not name', async () => {
@@ -164,7 +164,7 @@ describe('AgentSettingsService', () => {
     ).resolves.toEqual(['o', 'm']);
     expect(t.prisma.businessUser.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', status: 'active' },
+        where: { businessId: 'r-1', status: 'active' },
       }),
     );
   });

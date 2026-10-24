@@ -40,7 +40,7 @@ export interface PlatformAuditEntry {
     // A hidden guest review a platform admin restored (CX8).
     | 'review';
   targetId?: string | null;
-  restaurantId?: string | null;
+  businessId?: string | null;
   reason?: string | null;
   before?: AuditRecord | null;
   after?: AuditRecord | null;
@@ -71,7 +71,7 @@ export async function writePlatformAudit(
       action: entry.action,
       targetType: entry.targetType,
       targetId: entry.targetId ?? null,
-      restaurantId: entry.restaurantId ?? null,
+      businessId: entry.businessId ?? null,
       reason: entry.reason ? entry.reason.slice(0, 500) : null,
       before: (entry.before ?? undefined) as Prisma.InputJsonValue | undefined,
       after: (entry.after ?? undefined) as Prisma.InputJsonValue | undefined,

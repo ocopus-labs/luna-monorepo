@@ -202,7 +202,7 @@ export class WhatsappWebhookService {
         channel: 'whatsapp',
         status: { in: ['active', 'pending'] },
       },
-      select: { id: true, restaurantId: true, userId: true },
+      select: { id: true, businessId: true, userId: true },
     });
     if (recipients.length === 0) return;
     const ids = recipients.map((r) => r.id);
@@ -224,7 +224,7 @@ export class WhatsappWebhookService {
       ...recipients.map((r) =>
         this.prisma.auditLog.create({
           data: {
-            restaurantId: r.restaurantId,
+            businessId: r.businessId,
             userId: r.userId,
             action: 'notifications.recipient_stopped',
             resource: 'notification_recipient',

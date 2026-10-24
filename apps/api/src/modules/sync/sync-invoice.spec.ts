@@ -234,7 +234,7 @@ describe('OFF-05a — the tax invoice is issued at sync (offline-write-brief §7
     freezeAt(syncAt);
     const env = createSyncEnv({ invoicing: true, now: syncAt });
     env.db.invoiceCounters.push({
-      restaurantId: BIZ,
+      businessId: BIZ,
       financialYear: '2026-27',
       lastNumber: 41,
     });
@@ -262,14 +262,14 @@ describe('OFF-05a — the tax invoice is issued at sync (offline-write-brief §7
     env.side.taxHistory.push(
       {
         id: 1,
-        restaurantId: BIZ,
+        businessId: BIZ,
         version: 1,
         effectiveAt: new Date(issued - 30 * 86_400_000),
         settings: { taxRate: 18, tax: { enabled: false } },
       },
       {
         id: 2,
-        restaurantId: BIZ,
+        businessId: BIZ,
         version: 2,
         // The rate changed after the sale, before the sync.
         effectiveAt: new Date(Date.now() - 10 * 60_000),

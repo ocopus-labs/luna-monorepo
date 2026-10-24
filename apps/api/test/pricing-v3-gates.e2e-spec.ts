@@ -80,7 +80,7 @@ d('pricing v3 P4 gates on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `p4-${run}@example.test`, name: 'Owner' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `P4 Gates ${run}`,
@@ -116,7 +116,7 @@ d('pricing v3 P4 gates on pos_test', () => {
     });
     await prisma.menuItem.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         categories: {
           categories: [{ id: 'c-1', name: 'Drinks' }],
           items: [
@@ -131,13 +131,13 @@ d('pricing v3 P4 gates on pos_test', () => {
   afterAll(async () => {
     if (!prisma) return;
     await prisma.businessFeatureGrant.deleteMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
-    await prisma.order.deleteMany({ where: { restaurantId: businessId } });
-    await prisma.customer.deleteMany({ where: { restaurantId: businessId } });
-    await prisma.menuItem.deleteMany({ where: { restaurantId: businessId } });
+    await prisma.order.deleteMany({ where: { businessId } });
+    await prisma.customer.deleteMany({ where: { businessId } });
+    await prisma.menuItem.deleteMany({ where: { businessId } });
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
@@ -166,14 +166,14 @@ d('pricing v3 P4 gates on pos_test', () => {
       /FEATURE_NOT_IN_PLAN|plan|tier|upgrade/i,
     );
     expect(
-      await prisma.order.count({ where: { restaurantId: businessId } }),
+      await prisma.order.count({ where: { businessId } }),
     ).toBe(0);
   });
 
   it('a grandfather grant for online-ordering: the same Free business checks out', async () => {
     await prisma.businessFeatureGrant.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         slug: 'online-ordering',
         source: 'grandfather',
         expiresAt: new Date(Date.now() + 90 * 86_400_000),
@@ -186,7 +186,7 @@ d('pricing v3 P4 gates on pos_test', () => {
 
     const res = await online().checkout(slug, checkoutBody(`p4-gf-${run}`));
     const row = await prisma.order.findFirst({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: { id: true, pricing: true, orderSource: true },
     });
     expect(row?.id).toBe(res.order.id);
@@ -202,7 +202,7 @@ d('pricing v3 P4 gates on pos_test', () => {
     expect(businessFeatureGranted(before, 'lan-hub')).toBe(false);
     await prisma.businessFeatureGrant.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         slug: 'tier:PRO',
         source: 'comp',
         expiresAt: new Date(Date.now() + 180 * 86_400_000),

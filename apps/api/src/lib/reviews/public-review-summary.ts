@@ -21,34 +21,34 @@ const memo = new Map<string, { at: number; value: PublicReviewSummary }>();
 
 export async function publicReviewSummary(
   prisma: Pick<PrismaService, 'businessReview'>,
-  restaurantId: string,
+  businessId: string,
   now: number = Date.now(),
 ): Promise<PublicReviewSummary> {
-  const hit = memo.get(restaurantId);
+  const hit = memo.get(businessId);
   if (hit && now - hit.at < TTL_MS) return hit.value;
   const g = await prisma.businessReview.aggregate({
-    where: { restaurantId, visibility: 'public', hiddenAt: null },
+    where: { businessId, visibility: 'public', hiddenAt: null },
     _sum: { rating: true },
     _count: { _all: true },
   });
   const count = g._count._all;
   const value = { average: averageStars(g._sum.rating ?? 0, count), count };
   if (memo.size >= MAX_ENTRIES) memo.clear();
-  memo.set(restaurantId, { at: now, value });
+  memo.set(businessId, { at: now, value });
   return value;
 }
 
 /** Prime the memo with a summary just computed elsewhere (the public reviews list). */
 export function rememberPublicReviewSummary(
-  restaurantId: string,
+  businessId: string,
   value: PublicReviewSummary,
   now: number = Date.now(),
 ): void {
   if (memo.size >= MAX_ENTRIES) memo.clear();
-  memo.set(restaurantId, { at: now, value });
+  memo.set(businessId, { at: now, value });
 }
 
 /** Drop a business's memoised summary (a review was written, hidden or restored). */
-export function forgetPublicReviewSummary(restaurantId: string): void {
-  memo.delete(restaurantId);
+export function forgetPublicReviewSummary(businessId: string): void {
+  memo.delete(businessId);
 }

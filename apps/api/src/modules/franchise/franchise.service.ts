@@ -516,23 +516,23 @@ export class FranchiseService {
           where: { id },
           data: { status: 'deleted' },
         });
-        const outlets = await tx.restaurant.findMany({
+        const outlets = await tx.business.findMany({
           where: { franchiseId: id },
           select: { id: true },
         });
         const ids = outlets.map((o) => o.id);
         if (ids.length) {
-          await tx.restaurant.updateMany({
+          await tx.business.updateMany({
             where: { id: { in: ids }, franchiseId: id },
             data: { franchiseId: null, configSource: 'local' },
           });
           await tx.auditLog.createMany({
-            data: ids.map((restaurantId) => ({
-              restaurantId,
+            data: ids.map((businessId) => ({
+              businessId,
               userId,
               action: 'franchise.outlet_unlinked',
               resource: 'business',
-              resourceId: restaurantId,
+              resourceId: businessId,
               details: { franchiseId: id, reason: 'franchise_deleted' },
             })),
           });
@@ -562,7 +562,7 @@ export class FranchiseService {
       'franchise_owner',
     ]);
 
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: dto.businessId },
     });
 
@@ -581,7 +581,7 @@ export class FranchiseService {
       );
     }
 
-    const updated = await this.prisma.restaurant.update({
+    const updated = await this.prisma.business.update({
       where: { id: dto.businessId },
       data: {
         franchiseId,
@@ -649,7 +649,7 @@ export class FranchiseService {
       'franchise_owner',
     ]);
 
-    const business = await this.prisma.restaurant.findFirst({
+    const business = await this.prisma.business.findFirst({
       where: { id: businessId, franchiseId },
     });
 
@@ -657,7 +657,7 @@ export class FranchiseService {
       throw new NotFoundException('Business not found in this franchise');
     }
 
-    await this.prisma.restaurant.update({
+    await this.prisma.business.update({
       where: { id: businessId },
       data: { franchiseId: null, configSource: 'local' },
     });
@@ -680,7 +680,7 @@ export class FranchiseService {
       FRANCHISE_ROLES.MEMBER,
     );
 
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { franchiseId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
     });
@@ -1152,7 +1152,7 @@ export class FranchiseService {
     now: Date,
   ): Promise<OutletRange[]> {
     resolveAnalyticsRange(query, 'UTC', now);
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { franchiseId, status: 'active' },
       select: { id: true, name: true, currency: true, timezone: true },
       orderBy: { name: 'asc' },
@@ -1190,7 +1190,7 @@ export class FranchiseService {
     cutEnd: Date,
   ): Promise<SalesFigures> {
     const base = {
-      restaurantId: o.id,
+      businessId: o.id,
       currency: o.currency,
       timeZone: o.timeZone,
       from,
@@ -1351,7 +1351,7 @@ export class FranchiseService {
       10_000,
     );
 
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { franchiseId },
       select: { id: true, name: true },
     });
@@ -1370,7 +1370,7 @@ export class FranchiseService {
     }
 
     const where: Prisma.AuditLogWhereInput = {
-      restaurantId: { in: scope },
+      businessId: { in: scope },
       resource: { in: resources },
       ...(options.action ? { action: options.action } : {}),
     };
@@ -1386,7 +1386,7 @@ export class FranchiseService {
           select: {
             id: true,
             createdAt: true,
-            restaurantId: true,
+            businessId: true,
             action: true,
             resource: true,
             resourceId: true,
@@ -1401,8 +1401,8 @@ export class FranchiseService {
       logs: logs.map((log) => ({
         id: log.id,
         createdAt: log.createdAt.toISOString(),
-        businessId: log.restaurantId,
-        businessName: businessNameMap.get(log.restaurantId) ?? 'Unknown',
+        businessId: log.businessId,
+        businessName: businessNameMap.get(log.businessId) ?? 'Unknown',
         action: log.action,
         resource: log.resource,
         resourceId: log.resourceId ?? null,

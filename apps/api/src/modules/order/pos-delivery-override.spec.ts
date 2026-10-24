@@ -89,7 +89,7 @@ const OUT_OF_ZONE = { lat: 18.5, lng: 80 };
 
 function setup() {
   const { store } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         currency: 'INR',
         settings: { taxRate: '5' },
@@ -223,7 +223,7 @@ describe('BE-DLV-07: a MANAGER override replaces the zone fee', () => {
     const audits = overrideAudits(store);
     expect(audits).toHaveLength(1);
     expect(audits[0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-manager',
       action: 'delivery.fee_override',
       resource: 'order',

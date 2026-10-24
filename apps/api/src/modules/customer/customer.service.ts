@@ -89,7 +89,7 @@ export class CustomerService {
   }
 
   private async business(businessId: string): Promise<BusinessFacts> {
-    const r = await this.prisma.restaurant.findUnique({
+    const r = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { name: true, timezone: true, enabledFeatures: true },
     });
@@ -129,7 +129,7 @@ export class CustomerService {
     if (!resolved) return null;
     return this.prisma.customer.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         ...customerPhoneWhere(resolved),
         status: { in: LISTED },
         ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -174,7 +174,7 @@ export class CustomerService {
     term?: string,
   ): { where: Prisma.CustomerWhereInput; kind: SearchKind | null } {
     const and: Prisma.CustomerWhereInput[] = [
-      { restaurantId: businessId },
+      { businessId },
       query.status ? { status: query.status } : { status: { in: LISTED } },
     ];
     if (query.tag) and.push({ tags: { has: query.tag } });
@@ -244,13 +244,13 @@ export class CustomerService {
       loadCustomerAggregates(this.prisma, businessId, ids),
       ids.length
         ? this.prisma.customerConsent.findMany({
-            where: { restaurantId: businessId, customerId: { in: ids }, channel: 'email' },
+            where: { businessId, customerId: { in: ids }, channel: 'email' },
             select: { customerId: true, state: true },
           })
         : Promise.resolve([]),
       biz.loyaltyOn && ids.length
         ? this.prisma.loyaltyAccount.findMany({
-            where: { restaurantId: businessId, customerId: { in: ids } },
+            where: { businessId, customerId: { in: ids } },
             select: {
               customerId: true,
               points: true,
@@ -306,7 +306,7 @@ export class CustomerService {
       customer = await this.prisma.$transaction(async (tx) => {
         const created = await tx.customer.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             name: dto.name,
             notes: dto.notes,
             tags: dto.tags || [],
@@ -322,7 +322,7 @@ export class CustomerService {
 
         if (recordConsent && notice) {
           await this.consents.applyChange(tx, {
-            restaurantId: businessId,
+            businessId,
             customerId: created.id,
             channel: 'email',
             to: 'granted',
@@ -336,7 +336,7 @@ export class CustomerService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: viewer.userId,
             action: 'customer.create',
             resource: 'customer',
@@ -390,7 +390,7 @@ export class CustomerService {
     },
   ) {
     const and: Prisma.CustomerWhereInput[] = [
-      { restaurantId: businessId },
+      { businessId },
       options?.status && LISTED.includes(options.status)
         ? { status: options.status }
         : { status: { in: LISTED } },
@@ -417,7 +417,7 @@ export class CustomerService {
   /** A row in this business or 404; a merged row is 410 with the survivor. */
   private async loadLive(businessId: string, customerId: string) {
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+      where: { id: customerId, businessId },
     });
     if (!customer) this.notFound();
     if (customer.status === 'merged') {
@@ -453,11 +453,11 @@ export class CustomerService {
     const [aggregates, consent, account] = await Promise.all([
       loadCustomerAggregates(this.prisma, businessId, [c.id]),
       this.prisma.customerConsent.findFirst({
-        where: { restaurantId: businessId, customerId: c.id, channel: 'email' },
+        where: { businessId, customerId: c.id, channel: 'email' },
       }),
       biz.loyaltyOn
         ? this.prisma.loyaltyAccount.findFirst({
-            where: { restaurantId: businessId, customerId: c.id },
+            where: { businessId, customerId: c.id },
             select: {
               points: true,
               lifetimePoints: true,
@@ -468,7 +468,7 @@ export class CustomerService {
     ]);
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: viewer.userId,
         action: 'customer.view',
         resource: 'customer',
@@ -529,7 +529,7 @@ export class CustomerService {
     const resolved = resolveCustomerPhoneOrThrow(phone);
     const customer = await this.prisma.customer.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         ...customerPhoneWhere(resolved),
         status: { in: LISTED },
       },
@@ -553,7 +553,7 @@ export class CustomerService {
     const resolved = resolveCustomerPhoneOrThrow(phone);
     const customer = await this.prisma.customer.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         ...customerPhoneWhere(resolved),
         status: { in: LISTED },
       },
@@ -562,7 +562,7 @@ export class CustomerService {
     if (!customer) this.notFound();
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: viewer.userId,
         action: 'customer.lookup',
         resource: 'customer',
@@ -594,7 +594,7 @@ export class CustomerService {
     money = false,
   ) {
     await this.loadLive(businessId, customerId);
-    const where = { restaurantId: businessId, customerId, deletedAt: null };
+    const where = { businessId, customerId, deletedAt: null };
     const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
@@ -638,10 +638,10 @@ export class CustomerService {
   async findWithOrders(businessId: string, customerId: string, money = false) {
     await this.loadLive(businessId, customerId);
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+      where: { id: customerId, businessId },
       include: {
         orders: {
-          where: { restaurantId: businessId, deletedAt: null },
+          where: { businessId, deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 50,
         },
@@ -717,7 +717,7 @@ export class CustomerService {
     try {
       customer = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.customer.update({
-          where: { id: customerId, restaurantId: businessId },
+          where: { id: customerId, businessId },
           data: {
             ...(dto.name !== undefined && { name: dto.name }),
             ...(dto.notes !== undefined && { notes: dto.notes }),
@@ -736,7 +736,7 @@ export class CustomerService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: viewer.userId,
             action: 'customer.update',
             resource: 'customer',
@@ -780,34 +780,34 @@ export class CustomerService {
     context?: { ipAddress?: string; userAgent?: string },
   ) {
     const existing = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+      where: { id: customerId, businessId },
       select: { id: true },
     });
     if (!existing) this.notFound();
 
     const [orders, appointments, recipients, referrals, ledger, mergedFrom, consentEvents] =
       await Promise.all([
-        this.prisma.order.count({ where: { restaurantId: businessId, customerId } }),
-        this.prisma.appointment.count({ where: { restaurantId: businessId, customerId } }),
+        this.prisma.order.count({ where: { businessId, customerId } }),
+        this.prisma.appointment.count({ where: { businessId, customerId } }),
         this.prisma.campaignRecipient.count({
-          where: { customerId, campaign: { restaurantId: businessId } },
+          where: { customerId, campaign: { businessId } },
         }),
         this.prisma.loyaltyReferral.count({
           where: {
-            restaurantId: businessId,
+            businessId,
             OR: [{ referrerId: customerId }, { referredCustomerId: customerId }],
           },
         }),
         this.prisma.loyaltyTransaction.count({
-          where: { account: { restaurantId: businessId, customerId } },
+          where: { account: { businessId, customerId } },
         }),
         this.prisma.customer.count({
-          where: { restaurantId: businessId, mergedIntoId: customerId },
+          where: { businessId, mergedIntoId: customerId },
         }),
         // Consent events are the DPDP §6(10) proof and cascade on delete,
         // so a customer with any consent history is erased, never deleted.
         this.prisma.customerConsentEvent.count({
-          where: { restaurantId: businessId, customerId },
+          where: { businessId, customerId },
         }),
       ]);
     if (orders + appointments + recipients + referrals + ledger + mergedFrom + consentEvents > 0) {
@@ -819,10 +819,10 @@ export class CustomerService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.customer.delete({ where: { id: customerId, restaurantId: businessId } });
+      await tx.customer.delete({ where: { id: customerId, businessId } });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId,
           action: 'customer.delete',
           resource: 'customer',
@@ -842,16 +842,16 @@ export class CustomerService {
     const biz = await this.business(businessId);
     const startOfMonth = startOfBusinessMonth(new Date(), biz.timezone);
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const live = { restaurantId: businessId, status: { in: LISTED } };
+    const live = { businessId, status: { in: LISTED } };
 
     const [active, inactive, newThisMonth, emailSubscribers, loyaltyMembers, retention, duplicates] =
       await Promise.all([
-        this.prisma.customer.count({ where: { restaurantId: businessId, status: 'active' } }),
-        this.prisma.customer.count({ where: { restaurantId: businessId, status: 'inactive' } }),
+        this.prisma.customer.count({ where: { businessId, status: 'active' } }),
+        this.prisma.customer.count({ where: { businessId, status: 'inactive' } }),
         this.prisma.customer.count({ where: { ...live, createdAt: { gte: startOfMonth } } }),
         this.prisma.customerConsent.count({
           where: {
-            restaurantId: businessId,
+            businessId,
             channel: 'email',
             state: 'granted',
             customer: { status: { in: LISTED } },
@@ -859,7 +859,7 @@ export class CustomerService {
         }),
         biz.loyaltyOn
           ? this.prisma.loyaltyAccount.count({
-              where: { restaurantId: businessId, customer: { status: { in: LISTED } } },
+              where: { businessId, customer: { status: { in: LISTED } } },
             })
           : Promise.resolve(null),
         this.prisma.$queryRaw<Array<{ with_orders: bigint; repeat: bigint }>>`
@@ -906,7 +906,7 @@ export class CustomerService {
     const ids = [...new Set(rows.flatMap((r) => [r.a_id, r.b_id]))];
     const customers = ids.length
       ? await this.prisma.customer.findMany({
-          where: { restaurantId: businessId, id: { in: ids } },
+          where: { businessId, id: { in: ids } },
           select: { id: true, name: true, phoneLast4: true, createdAt: true },
         })
       : [];
@@ -961,7 +961,7 @@ export class CustomerService {
     const biz = await this.business(businessId);
     const startOfMonth = startOfBusinessMonth(new Date(), biz.timezone);
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const live = { restaurantId: businessId, status: { in: LISTED } };
+    const live = { businessId, status: { in: LISTED } };
 
     const netPerCustomer = Prisma.sql`
       SELECT o.customer_id,
@@ -1069,7 +1069,7 @@ export class CustomerService {
     });
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: viewer.userId,
         action: 'customer.export',
         resource: 'customer',

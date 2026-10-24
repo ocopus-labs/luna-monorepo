@@ -449,12 +449,12 @@ run(
         ).toBe(true);
 
         const row = await prisma.syncCommand.findFirstOrThrow({
-          where: { restaurantId: businessId, commandId: rows[0].id },
+          where: { businessId, commandId: rows[0].id },
         });
         expect(row.deviceId).toBe(till.deviceId);
         expect(row.viaDeviceId).toBe(hub.deviceId);
         const saved = await prisma.order.findFirstOrThrow({
-          where: { id: order.orderId!, restaurantId: businessId },
+          where: { id: order.orderId!, businessId },
           select: { offlineDeviceId: true },
         });
         expect(saved.offlineDeviceId).toBe(till.deviceId);
@@ -469,11 +469,11 @@ run(
           outcome: 'replayed',
         });
         expect(
-          await prisma.order.count({ where: { restaurantId: businessId } }),
+          await prisma.order.count({ where: { businessId } }),
         ).toBe(1);
         expect(
           await prisma.syncCommand.count({
-            where: { restaurantId: businessId },
+            where: { businessId },
           }),
         ).toBe(1);
 
@@ -512,12 +512,12 @@ run(
         expect(outcomes).toEqual(['applied', 'replayed']);
         expect(
           await prisma.payment.count({
-            where: { orderId: order.orderId!, restaurantId: businessId },
+            where: { orderId: order.orderId!, businessId },
           }),
         ).toBe(1);
         expect(
           await prisma.syncCommand.count({
-            where: { restaurantId: businessId, commandId: payRows[0].id },
+            where: { businessId, commandId: payRows[0].id },
           }),
         ).toBe(1);
 
@@ -1291,7 +1291,7 @@ run('LAN-02: hub authority and failover drill (pos_test)', () => {
       expect(zLabel).toMatch(/^A\d+$/);
       await a.drain();
       expect(
-        await prisma.syncCommand.count({ where: { restaurantId: businessId } }),
+        await prisma.syncCommand.count({ where: { businessId } }),
       ).toBe(1); // only the online order
 
       // ── 5. The internet is back: the tills drain directly ───────────────
@@ -1321,14 +1321,14 @@ run('LAN-02: hub authority and failover drill (pos_test)', () => {
       // ── 0 lost, 0 duplicates, the ledger and the kitchen ────────────────
       const captured = 1 + 4 + 4 + 2 + 1; // online, A, B, KDS, autonomy
       const synced = await prisma.syncCommand.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { commandId: true, outcome: true },
       });
       expect(synced.length).toBe(captured);
       expect(new Set(synced.map((s) => s.commandId)).size).toBe(captured);
       expect(synced.filter((s) => s.outcome === 'rejected')).toEqual([]);
       const orders = await prisma.order.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: {
           id: true,
           status: true,
@@ -1367,7 +1367,7 @@ run('LAN-02: hub authority and failover drill (pos_test)', () => {
       ).toBe(true);
       expect(
         await prisma.payment.count({
-          where: { restaurantId: businessId, orderId: x.orderId! },
+          where: { businessId, orderId: x.orderId! },
         }),
       ).toBe(1);
       writeFileSync(join(dir, 'stop'), '');
@@ -2038,7 +2038,7 @@ run('NAT-13: an Android KDS through a hub outage (pos_test)', () => {
       ]);
       // Nothing reached the cloud yet but the online order.
       expect(
-        await prisma.syncCommand.count({ where: { restaurantId: businessId } }),
+        await prisma.syncCommand.count({ where: { businessId } }),
       ).toBe(1);
 
       // ── 5. The hub dies: the KDS shows the link lost ────────────────────
@@ -2105,14 +2105,14 @@ run('NAT-13: an Android KDS through a hub outage (pos_test)', () => {
       // ── 0 lost, 0 duplicates ────────────────────────────────────────────
       const captured = 1 + 1 + 2 + 1; // online, X, two bumps, after
       const synced = await prisma.syncCommand.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { commandId: true, outcome: true, viaDeviceId: true },
       });
       expect(synced.length).toBe(captured);
       expect(new Set(synced.map((s) => s.commandId)).size).toBe(captured);
       expect(synced.filter((s) => s.outcome === 'rejected')).toEqual([]);
       const orders = await prisma.order.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { id: true, items: true, callLabel: true },
       });
       expect(orders.map((o) => o.id).sort()).toEqual(

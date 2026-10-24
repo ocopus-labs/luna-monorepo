@@ -57,7 +57,7 @@ const orderRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
   orderNumber: 'ORD-AB12-9F21',
   dailyNumber: 41,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'preparing',
   paymentStatus: 'paid',
   orderType: 'takeaway',
@@ -102,7 +102,7 @@ function setup(
 ) {
   const prisma = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
-    restaurant: { findUnique: jest.fn().mockResolvedValue(biz) },
+    business: { findUnique: jest.fn().mockResolvedValue(biz) },
     payment: { findFirst: jest.fn().mockResolvedValue(null) },
     delivery: { findFirst: jest.fn().mockResolvedValue(null) },
     refund: { findMany: jest.fn().mockResolvedValue([]) },
@@ -286,7 +286,7 @@ describe('order tracker guest page slice (GC1)', () => {
       { platform: 'whatsapp', url: 'https://wa.me/919876543210' },
     ]);
     // No extra query: one business read, as before.
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('a business with no Guest pages settings gets the plain defaults, and the business block is unchanged', async () => {
@@ -450,12 +450,12 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
     jest.useFakeTimers({ now: NOW });
     try {
       const old = orderRow({
-        restaurantId: 'r-other',
+        businessId: 'r-other',
         status: 'completed',
         actualCompletionTime: daysAgo(40),
       });
       const { service, prisma } = setup(old);
-      prisma.restaurant.findUnique.mockResolvedValue({
+      prisma.business.findUnique.mockResolvedValue({
         id: 'r-1',
         status: 'active',
         name: 'Chai Point',
@@ -826,7 +826,7 @@ describe('the table bill on a table-QR tracker (QA P2-6)', () => {
       (t.prisma as unknown as { order: { findMany: jest.Mock } }).order.findMany
         .mock.calls[0] as [{ where: Record<string, unknown> }]
     )[0].where;
-    expect(where.restaurantId).toBe('r-1');
+    expect(where.businessId).toBe('r-1');
     expect(where.tableId).toBe('t-1');
     expect(where.AND).toBeDefined();
   });

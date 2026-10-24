@@ -34,7 +34,7 @@ function setup(over: { booking?: any; existing?: any } = {}) {
     over.booking === undefined
       ? {
           id: 'res-1',
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'completed',
           source: 'online',
           startsAt: STARTS,
@@ -56,7 +56,7 @@ function setup(over: { booking?: any; existing?: any } = {}) {
   });
   const prisma: any = {
     reservation: { findUnique: jest.fn(async () => booking) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => ({ status: 'active', settings: {} })),
     },
     endCustomer: { findMany: jest.fn(async () => []) },
@@ -81,7 +81,7 @@ describe('booking reviews (CX11)', () => {
     const { service, prisma } = setup({
       booking: {
         id: 'res-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         status: 'confirmed',
         source: 'online',
         startsAt: STARTS,
@@ -118,7 +118,7 @@ describe('booking reviews (CX11)', () => {
       );
       const data = prisma.businessReview.create.mock.calls[0][0].data;
       expect(data).toMatchObject({
-        restaurantId: BIZ,
+        businessId: BIZ,
         reservationId: 'res-1',
         endCustomerId: 'ec-1',
         rating,
@@ -154,7 +154,7 @@ describe('booking reviews (CX11)', () => {
 
   it('a manual (non-online) reservation or a bad token is 404', async () => {
     const { service } = setup({
-      booking: { id: 'x', restaurantId: BIZ, source: 'manual' },
+      booking: { id: 'x', businessId: BIZ, source: 'manual' },
     });
     await expect(
       service.bookingReviewState(TOKEN, LATER),
@@ -172,7 +172,7 @@ describe('booking reviews (CX11)', () => {
     const { service, prisma } = setup();
     await service.deleteBookingReview(TOKEN, LATER);
     expect(prisma.businessReview.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: BIZ, reservationId: 'res-1' },
+      where: { businessId: BIZ, reservationId: 'res-1' },
     });
   });
 
@@ -180,14 +180,14 @@ describe('booking reviews (CX11)', () => {
     const { service, prisma } = setup();
     prisma.businessReview.findFirst.mockResolvedValueOnce({
       id: 'rev-1',
-      restaurantId: BIZ,
+      businessId: BIZ,
       orderId: null,
       order: null,
       reservation: { startsAt: STARTS, createdAt: STARTS },
     });
     await service.deleteMyReview('ec-1', 'rev-1', LATER);
     expect(prisma.businessReview.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'rev-1', restaurantId: BIZ, endCustomerId: 'ec-1' },
+      where: { id: 'rev-1', businessId: BIZ, endCustomerId: 'ec-1' },
     });
     expect(prisma.menuItemReview.deleteMany).not.toHaveBeenCalled();
     expect(prisma.deliveryFeedback.deleteMany).not.toHaveBeenCalled();
@@ -209,7 +209,7 @@ describe('booking reviews (CX11)', () => {
         hiddenAt: null,
         order: null,
         reservation: { startsAt: STARTS, createdAt: STARTS },
-        restaurant: { id: BIZ, name: 'Cafe', slug: 'cafe', logo: null },
+        business: { id: BIZ, name: 'Cafe', slug: 'cafe', logo: null },
       },
     ]);
     const r = await service.myReviews('ec-1', LATER);

@@ -125,7 +125,7 @@ function hubEnv(over: Record<string, unknown> = {}): {
   const hub = hubKey();
   env.side.devices.push({
     id: HUB,
-    restaurantId: BIZ,
+    businessId: BIZ,
     kind: 'shared',
     mode: 'kitchen',
     publicKey: hub.spki,
@@ -144,7 +144,7 @@ const viaHub = {
   via: HUB,
   device: {
     id: HUB,
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared',
     mode: 'kitchen',
@@ -178,7 +178,7 @@ describe('LAN-01 — commands relayed by the outlet hub', () => {
     expect(row).toMatchObject({
       deviceId: DEVICE,
       viaDeviceId: HUB,
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     const audit = env.db.auditLogs.find(
       (a) =>
@@ -273,12 +273,12 @@ describe('LAN-01 — commands relayed by the outlet hub', () => {
   });
 
   it('a hub of another business can’t relay into this one', async () => {
-    const { env } = hubEnv({ restaurantId: OTHER_BIZ });
+    const { env } = hubEnv({ businessId: OTHER_BIZ });
     const { command } = create(env);
     await expect(
       env.send([command], {
         ...viaHub,
-        device: { ...viaHub.device, restaurantId: OTHER_BIZ },
+        device: { ...viaHub.device, businessId: OTHER_BIZ },
       }),
     ).rejects.toMatchObject({
       response: { code: 'OFFLINE_SYNC_DEVICE_INELIGIBLE' },
@@ -296,8 +296,8 @@ describe('LAN-01 — commands relayed by the outlet hub', () => {
 
   it.each([
     ['revoked', { revokedAt: new Date() }],
-    ['of another business', { restaurantId: OTHER_BIZ }],
-    ['personal', { kind: 'personal', restaurantId: null, userId: 'u-mgr' }],
+    ['of another business', { businessId: OTHER_BIZ }],
+    ['personal', { kind: 'personal', businessId: null, userId: 'u-mgr' }],
   ])(
     'rejects (and doesn’t store) a relayed command from a %s till',
     async (_label, over) => {

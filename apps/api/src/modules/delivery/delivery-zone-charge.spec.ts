@@ -89,7 +89,7 @@ describe('resolveDeliveryCharge (BE-24)', () => {
     });
     expect(prisma.deliveryZone.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', isActive: true },
+        where: { businessId: 'r-1', isActive: true },
       }),
     );
   });

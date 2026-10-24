@@ -57,7 +57,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
   let n = 0;
 
   async function order(opts: {
-    restaurantId: string;
+    businessId: string;
     currency: string;
     total: number;
     status: string;
@@ -70,7 +70,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
         orderNumber: `FRA-${run}-${++n}`,
         status: opts.status,
         paymentStatus: opts.paymentStatus,
-        restaurantId: opts.restaurantId,
+        businessId: opts.businessId,
         orderType: 'takeaway',
         orderChannel: 'pos',
         customerInfo: {},
@@ -119,7 +119,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       [mumbai, 'Mumbai', 'INR', 'Asia/Kolkata'],
       [dubai, 'Dubai', 'AED', 'Asia/Dubai'],
     ] as const) {
-      await prisma.restaurant.create({
+      await prisma.business.create({
         data: {
           id,
           name: `${name} ${run}`,
@@ -139,7 +139,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
 
     // Mumbai, 10 Mar IST = [2026-03-09T18:30Z, 2026-03-10T18:30Z).
     const late = await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 1000,
       status: 'completed',
@@ -148,7 +148,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       invoicedAt: '2026-03-10T18:00:00Z', // 23:30 IST on the 10th
     });
     await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 50,
       status: 'completed',
@@ -157,7 +157,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       invoicedAt: '2026-03-09T23:30:00Z', // 05:00 IST on the 10th
     });
     await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 200,
       status: 'completed',
@@ -166,7 +166,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       invoicedAt: '2026-03-10T19:00:00Z', // 00:30 IST on the 11th
     });
     await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 500,
       status: 'cancelled',
@@ -174,7 +174,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       createdAt: '2026-03-10T06:00:00Z',
     });
     await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 700,
       status: 'pending',
@@ -183,7 +183,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     });
     // The previous day (9 Mar IST) for the comparison.
     await order({
-      restaurantId: mumbai,
+      businessId: mumbai,
       currency: 'INR',
       total: 400,
       status: 'completed',
@@ -194,7 +194,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     // A credit note of 100 on the 23:30 invoice, issued on the 10th.
     const payment = await prisma.payment.create({
       data: {
-        restaurantId: mumbai,
+        businessId: mumbai,
         orderId: late,
         orderNumber: `FRA-${run}-1`,
         paymentNumber: `FRAP-${run}-1`,
@@ -208,7 +208,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     await prisma.refund.create({
       data: {
         paymentId: payment.id,
-        restaurantId: mumbai,
+        businessId: mumbai,
         amount: 100,
         reason: 'f1 e2e',
         method: 'cash',
@@ -227,7 +227,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       [777, '2026-03-04T06:00:00Z'],
     ] as const) {
       await order({
-        restaurantId: mumbai,
+        businessId: mumbai,
         currency: 'INR',
         total,
         status: 'completed',
@@ -238,7 +238,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     }
     // Dubai, 10 Mar GST (+04): one invoice of 300 AED.
     await order({
-      restaurantId: dubai,
+      businessId: dubai,
       currency: 'AED',
       total: 300,
       status: 'completed',
@@ -263,15 +263,15 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       );
     }
     await prisma.refund.deleteMany({
-      where: { restaurantId: { in: businesses } },
+      where: { businessId: { in: businesses } },
     });
     await prisma.payment.deleteMany({
-      where: { restaurantId: { in: businesses } },
+      where: { businessId: { in: businesses } },
     });
     await prisma.order.deleteMany({
-      where: { restaurantId: { in: businesses } },
+      where: { businessId: { in: businesses } },
     });
-    await prisma.restaurant.deleteMany({ where: { id: { in: businesses } } });
+    await prisma.business.deleteMany({ where: { id: { in: businesses } } });
     await prisma.franchiseUser.deleteMany({
       where: { franchiseId: { in: [franchiseId, otherFranchiseId] } },
     });
@@ -426,7 +426,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     const res = await service.delete(franchiseId, ownerId);
     expect(res).toEqual({ unlinked: 2 });
 
-    const rows = await prisma.restaurant.findMany({
+    const rows = await prisma.business.findMany({
       where: { id: { in: businesses } },
       select: { franchiseId: true, configSource: true },
     });
@@ -436,7 +436,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     ]);
     const audits = await prisma.auditLog.findMany({
       where: {
-        restaurantId: { in: businesses },
+        businessId: { in: businesses },
         action: 'franchise.outlet_unlinked',
       },
     });
@@ -451,7 +451,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
       { businessId: mumbai },
       ownerId,
     );
-    const moved = await prisma.restaurant.findUnique({
+    const moved = await prisma.business.findUnique({
       where: { id: mumbai },
       select: { franchiseId: true },
     });

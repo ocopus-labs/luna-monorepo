@@ -35,9 +35,9 @@ export class OfflineSettingsService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  async get(restaurantId: string): Promise<OfflineSettingsResponseDto> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async get(businessId: string): Promise<OfflineSettingsResponseDto> {
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true, currency: true },
     });
     if (!row) {
@@ -54,7 +54,7 @@ export class OfflineSettingsService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     input: UpdateOfflineSettingsDto,
     userId: string,
     ctx: OfflineAuditContext = {},
@@ -62,10 +62,10 @@ export class OfflineSettingsService {
     const { expectedVersion, ...rest } = input;
     const { next, saved, currency } = await this.prisma.$transaction(
       async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'offline', expectedVersion);
-        const biz = await tx.restaurant.findUnique({
-          where: { id: restaurantId },
+        const biz = await tx.business.findUnique({
+          where: { id: businessId },
           select: { currency: true },
         });
         const currency = biz?.currency || 'INR';
@@ -99,13 +99,13 @@ export class OfflineSettingsService {
         const saved = bumpSettingsVersions({ ...settings, offline: next }, [
           'offline',
         ]);
-        await tx.restaurant.update({
-          where: { id: restaurantId },
+        await tx.business.update({
+          where: { id: businessId },
           data: { settings: saved as object },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'offline.settings_updated',
             resource: 'offline_settings',
@@ -120,7 +120,7 @@ export class OfflineSettingsService {
     const version = settingsVersionOf(saved, 'offline');
     emitSettingsChanged(
       this.eventEmitter,
-      restaurantId,
+      businessId,
       { versions: { offline: version } },
       ['offline'],
     );

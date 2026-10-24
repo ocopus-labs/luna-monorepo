@@ -233,7 +233,7 @@ export class AnonymizationService {
 
       // 3. Guests of businesses they owned that are now deleted (a live one
       // blocked the erasure above): their records go with the owner.
-      const businesses = await tx.restaurant.findMany({
+      const businesses = await tx.business.findMany({
         where: { ownerId: userId, status: 'deleted' },
         select: { id: true },
       });
@@ -245,11 +245,11 @@ export class AnonymizationService {
         // (now dropped) phone unique and rolled the whole erasure back once a
         // business had two customers (BE-CUS-13). The order/payment/delivery
         // copies of their contact details go too (BE-CUS-15).
-        await redactCustomerCopies(tx, { restaurantIds: businessIds });
+        await redactCustomerCopies(tx, { businessIds });
         // Their reservations and waitlist entries too (compliance PR-2).
-        await redactGuestBookings(tx, { restaurantIds: businessIds });
-        await withdrawAndZeroForErase(tx, { restaurantIds: businessIds });
-        await eraseCustomerPii(tx, { restaurantIds: businessIds }, null);
+        await redactGuestBookings(tx, { businessIds });
+        await withdrawAndZeroForErase(tx, { businessIds });
+        await eraseCustomerPii(tx, { businessIds }, null);
       }
 
       // 3a. Memberships end, and an erased manager's PIN stops approving.
@@ -543,11 +543,11 @@ export class AnonymizationService {
    */
   async findDeletionBlockers(
     userId: string,
-    db: Pick<Prisma.TransactionClient, 'restaurant' | 'franchise'> = this
+    db: Pick<Prisma.TransactionClient, 'business' | 'franchise'> = this
       .prisma,
   ): Promise<DeletionBlockers> {
     const [businesses, franchises] = await Promise.all([
-      db.restaurant.findMany({
+      db.business.findMany({
         where: {
           status: { not: 'deleted' },
           OR: [

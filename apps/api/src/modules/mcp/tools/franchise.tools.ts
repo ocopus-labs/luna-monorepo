@@ -37,7 +37,7 @@ const NOT_FOUND_MESSAGE = 'Franchise not found';
  * could read and mutate sibling location B and franchise-level config, while
  * the audit row `McpContextFactory` wrote still said business A. The trail
  * could not show where the change actually landed. Requiring the franchise to
- * be the one that owns this business makes `restaurantId` a real bound again.
+ * be the one that owns this business makes `businessId` a real bound again.
  *
  * The cost is deliberate: an owner of two franchises can no longer drive
  * franchise B from business A's assistant. `list-my-franchises` still shows
@@ -60,7 +60,7 @@ async function requireFranchiseAccess(
   ctx: McpContext,
   franchiseId: string,
 ): Promise<void> {
-  const business = await ctx.prisma.restaurant.findUnique({
+  const business = await ctx.prisma.business.findUnique({
     where: { id: ctx.businessId },
     select: { franchiseId: true },
   });

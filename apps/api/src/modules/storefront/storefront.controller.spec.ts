@@ -69,7 +69,7 @@ describe('StorefrontSettingsController: delegation', () => {
     // Pricing v3 §3.5: the guard's cached access state rides along.
     const access = { tier: 'STARTER', enabledFeatures: [], grants: [] };
     await expect(
-      c.get('b-1', { businessUser: { restaurant: access } }),
+      c.get('b-1', { businessUser: { business: access } }),
     ).resolves.toBe('view');
     expect(service.get).toHaveBeenCalledWith('b-1', access);
     await c.update(
@@ -79,7 +79,7 @@ describe('StorefrontSettingsController: delegation', () => {
       {
         ip: '1.2.3.4',
         headers: { 'user-agent': 'ua' },
-        businessUser: { restaurant: access },
+        businessUser: { business: access },
       },
     );
     expect(service.update).toHaveBeenCalledWith(

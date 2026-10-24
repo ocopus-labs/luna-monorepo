@@ -115,7 +115,7 @@ Key architectural decisions:
 - **Global API prefix**: `api/v1`, excluding the `webhook/*`, `health*`, `api/auth/*` and `api/customer-auth/*` routes — so a `@Controller('account')` serves `/api/v1/account/…`
 - **CORS**: origins from the comma-separated `FRONTEND_URL` env var (defaults to `http://localhost:5173`); the comma-separated `MARKETING_URL` origins may only `GET` the public `/api/v1/subscription/plans`, without credentials (`corsOptionsFor`, `src/lib/common/utils/cors-options.util.ts`). Don't put the marketing site in `FRONTEND_URL`: that also makes it a Better Auth trusted origin
 - **Auth handlers**: Better Auth mounted directly on Express at `/api/auth` (staff) and `/api/customer-auth` (end customers), outside the NestJS pipeline
-- **Multi-tenancy**: All business data scoped by `restaurantId`. Three global guards enforce isolation:
+- **Multi-tenancy**: All business data scoped by `businessId` (column `restaurant_id` until FND-1b; Prisma model `Business`, table `restaurants`). Three global guards enforce isolation:
   1. `AuthGuard` — valid session required
   2. `RolesGuard` — checks `@BusinessRoles()` decorator
   3. `BusinessAccessGuard` — verifies membership via `BusinessUser` table, sets `req.businessUser`
@@ -170,7 +170,7 @@ Paths below are relative to `apps/api` unless stated.
 - **Module imports**: Always import from barrel `index.ts` — `import { X } from 'src/modules/feature'`, not from `.service.ts` directly
 - **New modules**: Create in `src/modules/{feature}/` with `module.ts`, `service.ts`, `controller.ts`, `index.ts`, and optional `config/`, `interfaces/` subdirectories
 - **Shared utilities**: Go in `src/lib/`, never in `src/modules/` or `src/` root
-- **Prisma queries**: Must always include `restaurantId` filter for tenant isolation (security requirement)
+- **Prisma queries**: Must always include a `businessId` filter for tenant isolation (security requirement). The Prisma field is `businessId` (FND-1); the column stays `restaurant_id` until FND-1b, so raw SQL still says `restaurant_id`. A `restaurantId` key in a Prisma argument is a bug that `tsc` does not always catch. Some responses still carry `restaurantId` on the wire until FND-2: response DTOs keep it, `LegacyBusinessIdInterceptor` adds it beside `businessId` on the controllers that return rows, and queue job payloads keep it. A re-run of the rename codemod (`tools/codemods/rename-business-id.ts`) leaves any key under a `// wire name …` comment alone.
 - **Permissions**: Check against the generic resource names in `roles.constants.ts` (`operations:*`, `catalog:*`, …), never hardcoded business-specific terms. Use `getResourceLabel()` only when rendering those resources to a user
 - **Error handling**: Use NestJS built-in exceptions (`BadRequestException`, `ForbiddenException`, etc.) — let exception filters handle HTTP responses
 - **Webhook idempotency**: Dodo webhooks are deduplicated via `WebhookEvent` table

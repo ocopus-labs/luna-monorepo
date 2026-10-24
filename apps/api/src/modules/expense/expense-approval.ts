@@ -85,7 +85,7 @@ type Db = {
  */
 export async function approvalContext(
   db: Db,
-  restaurantId: string,
+  businessId: string,
   authorId: string,
   knownRole?: string | null,
 ): Promise<{ role: string | null; otherApprovers: number }> {
@@ -93,7 +93,7 @@ export async function approvalContext(
     knownRole ??
     (
       await db.businessUser.findFirst({
-        where: { restaurantId, userId: authorId, status: 'active' },
+        where: { businessId, userId: authorId, status: 'active' },
         select: { role: true },
       })
     )?.role ??
@@ -103,7 +103,7 @@ export async function approvalContext(
     expensePendingApprover(role) === 'owner'
       ? await db.businessUser.count({
           where: {
-            restaurantId,
+            businessId,
             status: 'active',
             role: { in: [...EXPENSE_APPROVER_ROLES] },
             userId: { not: authorId },

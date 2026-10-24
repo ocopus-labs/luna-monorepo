@@ -355,7 +355,7 @@ async function seedMenuItems() {
   console.log('🌱 Starting menu item seeding...');
 
   // Find all restaurants
-  const restaurants = await prisma.restaurant.findMany();
+  const restaurants = await prisma.business.findMany();
 
   if (restaurants.length === 0) {
     console.log('⚠️  No restaurants found. Please create a restaurant first.');
@@ -369,7 +369,7 @@ async function seedMenuItems() {
 
     // Check if menu already exists
     const existingMenu = await prisma.menuItem.findFirst({
-      where: { restaurantId: restaurant.id },
+      where: { businessId: restaurant.id },
     });
 
     if (existingMenu) {
@@ -1098,7 +1098,7 @@ async function seedMenuItems() {
     } else {
       await prisma.menuItem.create({
         data: {
-          restaurantId: restaurant.id,
+          businessId: restaurant.id,
           categories: { categories, items },
           menuVersion: 1.0,
           lastPublished: new Date(),

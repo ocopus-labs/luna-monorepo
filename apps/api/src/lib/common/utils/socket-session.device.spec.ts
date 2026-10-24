@@ -20,7 +20,7 @@ function device() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const rec: DeviceAuthRecord = {
     id: DEVICE,
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     userId: null,
     kind: 'shared',
     mode: 'kitchen',
@@ -77,7 +77,7 @@ describe('socket auth for native apps', () => {
     expect(await getSocketUser(client, api())).toEqual({ id: 'u1' });
     expect(socketDevice(client)).toMatchObject({
       id: DEVICE,
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       kind: 'shared',
     });
   });

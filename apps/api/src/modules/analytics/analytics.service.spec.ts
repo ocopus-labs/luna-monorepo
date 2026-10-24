@@ -28,7 +28,7 @@ describe('AnalyticsService.getOverview comparison windows', () => {
   function build() {
     const calls: Prisma.Sql[] = [];
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({
           timezone: 'Asia/Kolkata',
           currency: 'INR',

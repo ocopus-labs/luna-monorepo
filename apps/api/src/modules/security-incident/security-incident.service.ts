@@ -179,7 +179,7 @@ export class SecurityIncidentService {
     if (!incident) throw new NotFoundException('Incident not found');
     const names = await this.businessNames([
       ...incident.affectedBusinessIds,
-      ...incident.notices.map((n) => n.restaurantId),
+      ...incident.notices.map((n) => n.businessId),
     ]);
     return {
       ...this.fields(incident),
@@ -190,8 +190,9 @@ export class SecurityIncidentService {
       clocks: this.clocks(incident, now),
       notices: incident.notices.map((n) => ({
         id: n.id,
-        restaurantId: n.restaurantId,
-        businessName: names.get(n.restaurantId) ?? null,
+        // wire name until FND-2
+        restaurantId: n.businessId,
+        businessName: names.get(n.businessId) ?? null,
         userId: n.userId,
         status: n.status,
         error: n.error,
@@ -368,7 +369,7 @@ export class SecurityIncidentService {
     return {
       subject: notice.subject,
       text: [notice.heading, '', ...notice.paragraphs].join('\n\n'),
-      businesses: new Set(plan.map((r) => r.restaurantId)).size,
+      businesses: new Set(plan.map((r) => r.businessId)).size,
       recipients: plan.filter((r) => r.userId && !r.alreadySent).length,
       alreadySent: plan.filter((r) => r.alreadySent).length,
     };
@@ -410,7 +411,7 @@ export class SecurityIncidentService {
       }
       const base = {
         incidentId: incident.id,
-        restaurantId: r.restaurantId,
+        businessId: r.businessId,
         userId: r.userId,
         sentBy: actor.adminId,
       };
@@ -448,7 +449,7 @@ export class SecurityIncidentService {
             : 'MAIL_SEND_FAILED';
         rows.push({ ...base, status: 'failed', error: code });
         this.logger.warn(
-          `Incident ${incident.reference}: notice to an owner of ${r.restaurantId} failed (${code})`,
+          `Incident ${incident.reference}: notice to an owner of ${r.businessId} failed (${code})`,
         );
       }
     }
@@ -498,27 +499,27 @@ export class SecurityIncidentService {
    * with no reachable owner still gets a `no_recipient` row so the gap shows.
    */
   private async recipients(incident: IncidentRow) {
-    const businesses = await this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.business.findMany({
       where: { id: { in: incident.affectedBusinessIds } },
       select: { id: true, name: true, ownerId: true },
     });
     const members = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId: { in: incident.affectedBusinessIds },
+        businessId: { in: incident.affectedBusinessIds },
         status: 'active',
         role: { in: [...OWNER_ROLES] },
       },
-      select: { restaurantId: true, userId: true },
+      select: { businessId: true, userId: true },
     });
     const sent = await this.prisma.securityIncidentNotice.findMany({
       where: { incidentId: incident.id, status: 'sent' },
-      select: { restaurantId: true, userId: true },
+      select: { businessId: true, userId: true },
     });
-    const sentKeys = new Set(sent.map((s) => `${s.restaurantId}:${s.userId}`));
+    const sentKeys = new Set(sent.map((s) => `${s.businessId}:${s.userId}`));
 
     const ownerIds = new Map<string, Set<string>>();
     for (const b of businesses) ownerIds.set(b.id, new Set([b.ownerId]));
-    for (const m of members) ownerIds.get(m.restaurantId)?.add(m.userId);
+    for (const m of members) ownerIds.get(m.businessId)?.add(m.userId);
 
     const userIds = [...new Set([...ownerIds.values()].flatMap((s) => [...s]))];
     const users = userIds.length
@@ -539,7 +540,7 @@ export class SecurityIncidentService {
     const emailOf = new Map(users.map((u) => [u.id, u.email] as const));
 
     const plan: Array<{
-      restaurantId: string;
+      businessId: string;
       businessName: string | null;
       userId: string | null;
       email: string | null;
@@ -551,7 +552,7 @@ export class SecurityIncidentService {
       );
       if (reachable.length === 0) {
         plan.push({
-          restaurantId: b.id,
+          businessId: b.id,
           businessName: b.name,
           userId: null,
           email: null,
@@ -561,7 +562,7 @@ export class SecurityIncidentService {
       }
       for (const userId of reachable) {
         plan.push({
-          restaurantId: b.id,
+          businessId: b.id,
           businessName: b.name,
           userId,
           email: emailOf.get(userId) ?? null,
@@ -706,7 +707,7 @@ export class SecurityIncidentService {
   private async knownBusinesses(ids: string[]): Promise<string[]> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return [];
-    const found = await this.prisma.restaurant.findMany({
+    const found = await this.prisma.business.findMany({
       where: { id: { in: unique } },
       select: { id: true },
     });
@@ -723,7 +724,7 @@ export class SecurityIncidentService {
   private async businessNames(ids: string[]) {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map<string, string>();
-    const rows = await this.prisma.restaurant.findMany({
+    const rows = await this.prisma.business.findMany({
       where: { id: { in: unique } },
       select: { id: true, name: true },
     });

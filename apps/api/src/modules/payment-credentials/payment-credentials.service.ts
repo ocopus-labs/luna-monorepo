@@ -95,7 +95,7 @@ export class PaymentCredentialsService {
     businessId: string,
     provider: PaymentProvider,
   ): Promise<DecryptedPaymentCredential | null> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true, franchiseId: true, configSource: true },
     });
@@ -192,7 +192,7 @@ export class PaymentCredentialsService {
   async getMaskedCredentials(
     businessId: string,
   ): Promise<MaskedPaymentCredential[]> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true, franchiseId: true, configSource: true },
     });
@@ -271,7 +271,7 @@ export class PaymentCredentialsService {
   async getReadiness(businessId: string): Promise<PaymentsReadinessDto> {
     const [masked, upiRow] = await Promise.all([
       this.getMaskedCredentials(businessId),
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: { settings: true },
       }),
@@ -378,7 +378,7 @@ export class PaymentCredentialsService {
         },
       };
 
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: { settings: newSettings as object },
       });
@@ -430,7 +430,7 @@ export class PaymentCredentialsService {
       };
       delete existingCreds[provider];
 
-      await tx.restaurant.update({
+      await tx.business.update({
         where: { id: businessId },
         data: {
           settings: {
@@ -513,7 +513,7 @@ export class PaymentCredentialsService {
             ...creds[provider],
             lastVerifiedAt: new Date().toISOString(),
           };
-          await tx.restaurant.update({
+          await tx.business.update({
             where: { id: businessId },
             data: {
               settings: { ...settings, paymentCredentials: creds } as object,

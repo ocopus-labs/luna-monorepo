@@ -99,7 +99,7 @@ const makeService = (members: FU[], franchiseStatus = 'active') => {
         Promise.resolve({ role: data.role ?? 'viewer', user: {} }),
       ),
     },
-    restaurant: {
+    business: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue({ slug: 'loc-1' }),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -312,7 +312,7 @@ describe('B2/B3 — pushes answer 409 FEATURE_UNAVAILABLE until F7', () => {
         response: { code: 'FEATURE_UNAVAILABLE', details: { feature } },
       });
       expect(prisma.franchise.update).not.toHaveBeenCalled();
-      expect(prisma.restaurant.updateMany).not.toHaveBeenCalled();
+      expect(prisma.business.updateMany).not.toHaveBeenCalled();
       expect(prisma.menuItem.updateMany).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
@@ -371,7 +371,7 @@ describe('B2/B3 — pushes answer 409 FEATURE_UNAVAILABLE until F7', () => {
 describe('B9 — deleting a franchise unlinks its outlets', () => {
   it('unlinks every outlet to local config, audits each, and drops access caches', async () => {
     const { service, prisma, store } = makeService([owner(FOUNDER)]);
-    prisma.restaurant.findMany.mockResolvedValue([
+    prisma.business.findMany.mockResolvedValue([
       { id: 'b-1' },
       { id: 'b-2' },
     ]);
@@ -387,14 +387,14 @@ describe('B9 — deleting a franchise unlinks its outlets', () => {
       where: { id: 'f-1' },
       data: { status: 'deleted' },
     });
-    expect(prisma.restaurant.updateMany).toHaveBeenCalledWith({
+    expect(prisma.business.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['b-1', 'b-2'] }, franchiseId: 'f-1' },
       data: { franchiseId: null, configSource: 'local' },
     });
     const [[audit]] = prisma.auditLog.createMany.mock.calls as [
-      [{ data: { restaurantId: string; action: string; details: unknown }[] }],
+      [{ data: { businessId: string; action: string; details: unknown }[] }],
     ];
-    expect(audit.data.map((r) => r.restaurantId)).toEqual(['b-1', 'b-2']);
+    expect(audit.data.map((r) => r.businessId)).toEqual(['b-1', 'b-2']);
     expect(audit.data[0]).toMatchObject({
       action: 'franchise.outlet_unlinked',
       details: { franchiseId: 'f-1', reason: 'franchise_deleted' },
@@ -460,14 +460,14 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
       },
     );
     (rolledSalesFigures as jest.Mock).mockImplementation(
-      (_p, rq: { restaurantId: string }) =>
-        Promise.resolve(figures(net[rq.restaurantId], 1)),
+      (_p, rq: { businessId: string }) =>
+        Promise.resolve(figures(net[rq.businessId], 1)),
     );
   });
 
   const setup = () => {
     const s = makeService([owner(FOUNDER), viewer('u-v')]);
-    s.prisma.restaurant.findMany.mockResolvedValue(outlets);
+    s.prisma.business.findMany.mockResolvedValue(outlets);
     return s;
   };
 
@@ -497,9 +497,9 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     const mumbai = a.outlets.find((o) => o.businessId === 'b-in')!;
     expect(mumbai).toMatchObject({ from: '2026-10-24', to: '2026-10-24' });
     // The open day is read live up to now, never to the end of the day.
-    type Call = [unknown, { restaurantId: string }, { live: { end: Date }[] }];
+    type Call = [unknown, { businessId: string }, { live: { end: Date }[] }];
     const calls = (rolledSalesFigures as jest.Mock).mock.calls as Call[];
-    const call = calls.find((c) => c[1].restaurantId === 'b-in')!;
+    const call = calls.find((c) => c[1].businessId === 'b-in')!;
     expect(call[1]).toMatchObject({
       timeZone: 'Asia/Kolkata',
       currency: 'INR',
@@ -562,11 +562,11 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
   it('compare is real: previous window per outlet, change, share and rank per currency', async () => {
     const { service } = setup();
     (rolledSalesFigures as jest.Mock).mockImplementation(
-      (_p, rq: { restaurantId: string; from: string }) =>
+      (_p, rq: { businessId: string; from: string }) =>
         Promise.resolve(
           rq.from === '2026-10-10'
-            ? figures(net[rq.restaurantId] / 2, 1) // previous period
-            : figures(net[rq.restaurantId], 2),
+            ? figures(net[rq.businessId] / 2, 1) // previous period
+            : figures(net[rq.businessId], 2),
         ),
     );
 
@@ -608,7 +608,7 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     const FRI = new Date('2026-10-23T08:30:00Z');
     const mumbaiOnly = () => {
       const s = makeService([owner(FOUNDER)]);
-      s.prisma.restaurant.findMany.mockResolvedValue([outlets[0]]);
+      s.prisma.business.findMany.mockResolvedValue([outlets[0]]);
       return s;
     };
     /** Every day closed and computed: the rollup would serve all of them. */
@@ -719,7 +719,7 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
 
     it('one mode for every outlet even when the date is today on one clock and tomorrow on another', async () => {
       const { service, prisma } = makeService([owner(FOUNDER)]);
-      prisma.restaurant.findMany.mockResolvedValue([
+      prisma.business.findMany.mockResolvedValue([
         outlets[0],
         {
           id: 'b-uk',
@@ -757,13 +757,13 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
       // whole day against nothing.
       type Call = [
         unknown,
-        { restaurantId: string; from: string },
+        { businessId: string; from: string },
         { live: { start: Date; end: Date }[] },
       ];
       const prevLondon = (
         (rolledSalesFigures as jest.Mock).mock.calls as Call[]
       ).find(
-        (x) => x[1].restaurantId === 'b-uk' && x[1].from === '2026-10-17',
+        (x) => x[1].businessId === 'b-uk' && x[1].from === '2026-10-17',
       )!;
       expect(prevLondon[2].live).toEqual([
         expect.objectContaining({ end: prevLondon[2].live[0].start }),
@@ -788,7 +788,7 @@ describe('B5 — the activity view is PII-free', () => {
   const row = {
     id: 'a-1',
     createdAt: new Date('2026-10-01T10:00:00Z'),
-    restaurantId: 'b-1',
+    businessId: 'b-1',
     action: 'order.cancelled',
     resource: 'order',
     resourceId: 'o-1',
@@ -797,7 +797,7 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('selects and returns only the allowlisted fields: no details, IP, user agent or email', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.restaurant.findMany.mockResolvedValue([
+    prisma.business.findMany.mockResolvedValue([
       { id: 'b-1', name: 'Mumbai' },
     ]);
     prisma.auditLog.findMany.mockResolvedValue([row]);
@@ -810,11 +810,11 @@ describe('B5 — the activity view is PII-free', () => {
     ];
     expect(Object.keys(q.select).sort()).toEqual([
       'action',
+      'businessId',
       'createdAt',
       'id',
       'resource',
       'resourceId',
-      'restaurantId',
       'user',
     ]);
     expect(q.select.user).toEqual({ select: { id: true, name: true } });
@@ -839,7 +839,7 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('filters by outlet, resource and action, and clamps paging', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.restaurant.findMany.mockResolvedValue([
+    prisma.business.findMany.mockResolvedValue([
       { id: 'b-1', name: 'Mumbai' },
       { id: 'b-2', name: 'Pune' },
     ]);
@@ -855,7 +855,7 @@ describe('B5 — the activity view is PII-free', () => {
     expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: { in: ['b-2'] },
+          businessId: { in: ['b-2'] },
           resource: { in: ['order'] },
           action: 'order.cancelled',
         },
@@ -868,7 +868,7 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('guest activity never reaches HQ: only operational resources are read', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.restaurant.findMany.mockResolvedValue([
+    prisma.business.findMany.mockResolvedValue([
       { id: 'b-1', name: 'Mumbai' },
     ]);
 
@@ -901,7 +901,7 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('a businessId outside the franchise reads nothing', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.restaurant.findMany.mockResolvedValue([
+    prisma.business.findMany.mockResolvedValue([
       { id: 'b-1', name: 'Mumbai' },
     ]);
 

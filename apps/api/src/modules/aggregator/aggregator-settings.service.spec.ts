@@ -12,7 +12,7 @@ function setup(settings: Record<string, unknown> = {}) {
   const state = { settings: { ...settings } as Record<string, unknown> };
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn(() => Promise.resolve({ settings: state.settings })),
       update: jest.fn(
         ({ data }: { data: { settings: Record<string, unknown> } }) => {
@@ -83,7 +83,7 @@ describe('AggregatorSettingsService', () => {
     expect(tx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           action: 'aggregators.settings_updated',
           details: {
             changes: {
@@ -103,7 +103,7 @@ describe('AggregatorSettingsService', () => {
       .update('r-1', { expectedVersion: 1, channels: [] }, manager)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('roles that do not read revenue never see the commission %', async () => {

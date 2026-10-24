@@ -123,7 +123,7 @@ const baseRow = (settings: Record<string, unknown> = {}) => ({
 
 function onlineService(findUnique: jest.Mock) {
   return new OnlineOrderService(
-    { restaurant: { findUnique } } as never,
+    { business: { findUnique } } as never,
     none,
     none,
     { isOrderPaymentConfigured: () => false } as never,
@@ -140,7 +140,7 @@ function onlineService(findUnique: jest.Mock) {
 
 function tableService(findUnique: jest.Mock) {
   return new CustomerOrderService(
-    { restaurant: { findUnique } } as never,
+    { business: { findUnique } } as never,
     none,
     { getUpiSettings: jest.fn().mockResolvedValue(null) } as never,
     none,

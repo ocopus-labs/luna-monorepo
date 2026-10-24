@@ -229,14 +229,14 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
       drawers: [
         {
           id: 'd-old',
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'closed',
           openedAt: new Date(now - 10 * 86_400_000),
           closedAt: new Date(now - 9 * 86_400_000),
         },
         {
           id: 'd-now',
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'open',
           openedAt: new Date(now - 3600_000),
         },
@@ -318,14 +318,14 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
       drawers: [
         {
           id: 'd-closed',
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'closed',
           openedAt: new Date(now - 55 * 60_000),
           closedAt: new Date(now - 35 * 60_000),
         },
         {
           id: 'd-open',
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'open',
           openedAt: new Date(now - 30 * 60_000),
         },

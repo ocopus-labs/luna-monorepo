@@ -48,7 +48,7 @@ const RESTAURANT = {
 
 const codOrder = () => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   orderType: 'delivery',
   paymentStatus: 'pending',
@@ -63,7 +63,7 @@ const codOrder = () => ({
   },
 });
 
-const OPEN_DRAWER = { id: 'd-open', restaurantId: 'r-1', status: 'open' };
+const OPEN_DRAWER = { id: 'd-open', businessId: 'r-1', status: 'open' };
 
 function setup(cashDrawerSessions: Array<Record<string, unknown>>) {
   const db: FakeMoneyDb = createFakeMoneyDb({
@@ -152,7 +152,7 @@ describe('rider collection: cash (QA-5)', () => {
   it('with no drawer open (a business that keeps drawers): late cash in the most recent session, never refused', async () => {
     const closed = {
       id: 'd-closed',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'closed',
       openedAt: new Date('2026-10-20T03:00:00Z'),
       openingAmount: 500,

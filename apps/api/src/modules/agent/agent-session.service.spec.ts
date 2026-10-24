@@ -73,7 +73,7 @@ const AT = new Date('2026-07-28T09:00:00.000Z');
 function session(overrides: Record<string, unknown> = {}) {
   return {
     id: 's-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     userId: 'u-1',
     title: 'Yesterday’s sales',
     pinned: false,
@@ -108,7 +108,7 @@ function message(overrides: Record<string, unknown> = {}) {
 describe('AgentSessionService', () => {
   let service: AgentSessionService;
   let prisma: ReturnType<typeof makePrismaMock>;
-  const ctx = { restaurantId: 'r-1', userId: 'u-1' };
+  const ctx = { businessId: 'r-1', userId: 'u-1' };
 
   beforeEach(async () => {
     prisma = makePrismaMock();
@@ -131,7 +131,7 @@ describe('AgentSessionService', () => {
 
       const { where } = callArg<FindManyArgs>(prisma.agentSession.findMany);
       expect(where).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-1',
         deletedAt: null,
       });
@@ -150,7 +150,7 @@ describe('AgentSessionService', () => {
         callArg<FindManyArgs>(prisma.agentSession.findFirst).where,
       ).toEqual({
         id: 's-other',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-1',
         deletedAt: null,
       });
@@ -281,7 +281,7 @@ describe('AgentSessionService', () => {
         },
       ]);
       // The tenant predicate survives alongside it.
-      expect(args.where).toMatchObject({ restaurantId: 'r-1', userId: 'u-1' });
+      expect(args.where).toMatchObject({ businessId: 'r-1', userId: 'u-1' });
     });
 
     it('keeps pinned sessions ahead of unpinned ones across a page boundary', async () => {
@@ -580,7 +580,7 @@ describe('normalizeTitle', () => {
 describe('AgentSessionService — regeneration and branching', () => {
   let service: AgentSessionService;
   let prisma: ReturnType<typeof makePrismaMock>;
-  const ctx = { restaurantId: 'r-1', userId: 'u-1' };
+  const ctx = { businessId: 'r-1', userId: 'u-1' };
 
   beforeEach(async () => {
     prisma = makePrismaMock();
@@ -607,7 +607,7 @@ describe('AgentSessionService — regeneration and branching', () => {
         id: 'm-1',
         supersededAt: null,
         session: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           userId: 'u-1',
           deletedAt: null,
         },
@@ -762,7 +762,7 @@ describe('AgentSessionService — regeneration and branching', () => {
         handle.agentSession.create as jest.Mock,
       ).data;
       expect(created.messageCount).toBe(2);
-      expect(created.restaurantId).toBe('r-1');
+      expect(created.businessId).toBe('r-1');
       expect(created.userId).toBe('u-1');
     });
 

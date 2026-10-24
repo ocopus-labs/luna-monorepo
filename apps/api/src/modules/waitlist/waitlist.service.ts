@@ -116,7 +116,7 @@ export class WaitlistService {
 
     const entry = await this.prisma.waitlistEntry.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         customerName: dto.customerName,
         // Sealed at rest with a blind index beside it, so a guest DSR can
         // find the entry by phone (compliance PR-2).
@@ -173,7 +173,7 @@ export class WaitlistService {
     }
 
     if (opts.tableId) {
-      const business = await this.prisma.restaurant.findUnique({
+      const business = await this.prisma.business.findUnique({
         where: { id: businessId },
         select: { enabledFeatures: true },
       });
@@ -188,7 +188,7 @@ export class WaitlistService {
       const written = await tx.waitlistEntry.updateMany({
         where: {
           id: entryId,
-          restaurantId: businessId,
+          businessId,
           status: entry.status,
         },
         data: {
@@ -201,7 +201,7 @@ export class WaitlistService {
 
       if (opts.tableId) {
         await startTableSession(tx, {
-          restaurantId: businessId,
+          businessId,
           tableId: opts.tableId,
           allowed: SEATABLE_TABLE_STATUSES.waitlist,
           seed: {
@@ -252,7 +252,7 @@ export class WaitlistService {
   async getActiveQueue(businessId: string) {
     const rows = await this.prisma.waitlistEntry.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: { in: [...ACTIVE_WAITLIST_STATUSES] },
       },
       orderBy: { position: 'asc' },
@@ -266,7 +266,7 @@ export class WaitlistService {
   ): Promise<number | null> {
     const recentSeated = await this.prisma.waitlistEntry.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'seated',
         seatedAt: { not: null },
         partySize: {
@@ -296,7 +296,7 @@ export class WaitlistService {
 
     const activeCount = await this.prisma.waitlistEntry.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: { in: [...ACTIVE_WAITLIST_STATUSES] },
       },
     });
@@ -328,7 +328,7 @@ export class WaitlistService {
         notifiedAt: true,
         seatedAt: true,
         updatedAt: true,
-        restaurant: {
+        business: {
           select: {
             name: true,
             slug: true,
@@ -346,7 +346,7 @@ export class WaitlistService {
     // answers like an unknown link, the same as the staff routes it gates.
     if (
       !entry ||
-      !entry.restaurant?.enabledFeatures?.includes(WAITLIST_FEATURE_SLUG)
+      !entry.business?.enabledFeatures?.includes(WAITLIST_FEATURE_SLUG)
     ) {
       throw new NotFoundException({
         code: 'WAITLIST_ENTRY_NOT_FOUND',
@@ -354,7 +354,7 @@ export class WaitlistService {
       });
     }
 
-    const business = entry.restaurant;
+    const business = entry.business;
     assertBusinessPubliclyUsable(business?.status);
 
     const endedAt = waitlistSpotEndedAt(entry);
@@ -407,7 +407,7 @@ export class WaitlistService {
     }
 
     const written = await this.prisma.waitlistEntry.updateMany({
-      where: { id: entryId, restaurantId: businessId, status: entry.status },
+      where: { id: entryId, businessId, status: entry.status },
       data: { status: to, ...extra },
     });
     if (written.count !== 1) throw waitlistRaced();
@@ -427,7 +427,7 @@ export class WaitlistService {
     const entry = await this.prisma.waitlistEntry.findFirst({
       where: {
         id: entryId,
-        restaurantId: businessId,
+        businessId,
       },
     });
 
@@ -441,7 +441,7 @@ export class WaitlistService {
   private async getNextPosition(businessId: string): Promise<number> {
     const lastEntry = await this.prisma.waitlistEntry.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: { in: [...ACTIVE_WAITLIST_STATUSES] },
       },
       orderBy: { position: 'desc' },
@@ -454,7 +454,7 @@ export class WaitlistService {
   private async recalculatePositions(businessId: string): Promise<void> {
     const activeEntries = await this.prisma.waitlistEntry.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: { in: [...ACTIVE_WAITLIST_STATUSES] },
       },
       orderBy: { position: 'asc' },
@@ -463,7 +463,7 @@ export class WaitlistService {
 
     const updates = activeEntries.map((entry, index) =>
       this.prisma.waitlistEntry.updateMany({
-        where: { id: entry.id, restaurantId: businessId },
+        where: { id: entry.id, businessId },
         data: { position: index + 1 },
       }),
     );

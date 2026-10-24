@@ -41,13 +41,13 @@ afterAll(() => {
 const makeMocks = (settings: Record<string, unknown> = {}) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn().mockResolvedValue({}),
     },
   };
   const prisma = {
-    restaurant: {
+    business: {
       // getMaskedCredentials after the write.
       findUnique: jest.fn().mockResolvedValue({
         settings,
@@ -72,8 +72,8 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
 type Mocks = ReturnType<typeof makeMocks>;
 
 const stored = (m: Mocks, provider: string) => {
-  expect(m.tx.restaurant.update).toHaveBeenCalledTimes(1);
-  const call = m.tx.restaurant.update.mock.calls[0][0];
+  expect(m.tx.business.update).toHaveBeenCalledTimes(1);
+  const call = m.tx.business.update.mock.calls[0][0];
   expect(call.where).toEqual({ id: 'r-1' });
   return call.data.settings.paymentCredentials[provider];
 };
@@ -95,7 +95,7 @@ describe('PaymentCredentialsService.updateCredential', () => {
       keyId: 'rzp_test_abc',
       mode: 'test',
     });
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('refuses rzp_test_ with mode "live": 400 CREDENTIAL_MODE_MISMATCH, nothing written or audited', async () => {
@@ -113,8 +113,8 @@ describe('PaymentCredentialsService.updateCredential', () => {
       code: 'CREDENTIAL_MODE_MISMATCH',
       details: { provider: 'razorpay', keyMode: 'test', mode: 'live' },
     });
-    expect(m.tx.restaurant.update).not.toHaveBeenCalled();
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.tx.business.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
     expect(m.auditLog.create).not.toHaveBeenCalled();
   });
 
@@ -130,7 +130,7 @@ describe('PaymentCredentialsService.updateCredential', () => {
     expect(err.getResponse()).toMatchObject({
       code: 'CREDENTIAL_MODE_MISMATCH',
     });
-    expect(m.tx.restaurant.update).not.toHaveBeenCalled();
+    expect(m.tx.business.update).not.toHaveBeenCalled();
   });
 
   it('takes the mode from an rzp_live_ key when no mode is sent', async () => {
@@ -189,6 +189,6 @@ describe('PaymentCredentialsService.updateCredential', () => {
       code: 'CREDENTIAL_KEY_INVALID',
       details: { field: 'secretKey' },
     });
-    expect(bad.tx.restaurant.update).not.toHaveBeenCalled();
+    expect(bad.tx.business.update).not.toHaveBeenCalled();
   });
 });

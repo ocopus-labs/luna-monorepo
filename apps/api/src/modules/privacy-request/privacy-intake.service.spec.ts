@@ -24,7 +24,7 @@ const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
   );
 
 function make(
-  opts: { recent?: number; restaurant?: object | null; owners?: string[] } = {},
+  opts: { recent?: number; business?: object | null; owners?: string[] } = {},
 ) {
   const store: { intake?: any; request?: any } = {};
   const prisma: Record<string, any> = {
@@ -65,8 +65,8 @@ function make(
         return store.request;
       }),
     },
-    restaurant: {
-      findFirst: jest.fn().mockResolvedValue(opts.restaurant ?? null),
+    business: {
+      findFirst: jest.fn().mockResolvedValue(opts.business ?? null),
       findMany: jest.fn().mockResolvedValue([]),
     },
   };
@@ -110,6 +110,7 @@ const FORM = {
   name: 'Meera',
   kind: 'erasure' as const,
   message: 'Please erase what you hold about me.',
+  // wire name: the public form's field (CreatePrivacyRequestDto)
   restaurant: 'chai-point',
 };
 
@@ -225,7 +226,7 @@ describe('PrivacyIntakeService', () => {
 
     it('the right code starts the clock and routes a named restaurant to its owners', async () => {
       const { service, store, mail, sentCode } = make({
-        restaurant: { id: 'b-1', name: 'Chai Point' },
+        business: { id: 'b-1', name: 'Chai Point' },
       });
       await service.submit(FORM, new Date('2027-01-01T10:00:00Z'));
       const code = sentCode();
@@ -241,7 +242,7 @@ describe('PrivacyIntakeService', () => {
       expect(store.request).toMatchObject({
         status: 'open',
         receivedAt: now,
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         subjectKind: 'guest',
       });
       expect(store.intake).toMatchObject({ verifiedAt: now, codeHash: null });
@@ -255,19 +256,19 @@ describe('PrivacyIntakeService', () => {
     });
 
     it('no matching restaurant (or one with no owner to email) goes to the grievance officer', async () => {
-      const { service, store, mail, sentCode } = make({ restaurant: null });
+      const { service, store, mail, sentCode } = make({ business: null });
       await service.submit({ ...FORM, restaurant: 'Unknown Cafe' });
       const code = sentCode();
       mail.sendBillingNotice.mockClear();
       const res = await service.verify(store.request.id, code);
       expect(res.routedTo).toBe('luna');
-      expect(store.request.restaurantId).toBeNull();
+      expect(store.request.businessId).toBeNull();
       expect(mail.sendBillingNotice.mock.calls[0][0]).toBe(
         'grievance@luna.test',
       );
 
       const orphan = make({
-        restaurant: { id: 'b-2', name: 'Lost Cafe' },
+        business: { id: 'b-2', name: 'Lost Cafe' },
         owners: [],
       });
       await orphan.service.submit(FORM);

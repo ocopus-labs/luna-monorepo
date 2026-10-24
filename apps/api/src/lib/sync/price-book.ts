@@ -175,7 +175,7 @@ export function priceBookOf(menuData: unknown): PriceBook {
  */
 export async function recordMenuRevision(
   tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
-  restaurantId: string,
+  businessId: string,
   revision: number,
   menuData: unknown,
 ): Promise<void> {
@@ -184,7 +184,7 @@ export async function recordMenuRevision(
   // as UTC, while its DEFAULT CURRENT_TIMESTAMP is the session's local time.
   await tx.$executeRaw`
     INSERT INTO "menu_revisions" ("restaurant_id", "revision", "published_at", "pricing")
-    VALUES (${restaurantId}, ${revision}, (now() AT TIME ZONE 'UTC'), ${pricing}::jsonb)
+    VALUES (${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'), ${pricing}::jsonb)
     ON CONFLICT ("restaurant_id", "revision") DO NOTHING
   `;
 }

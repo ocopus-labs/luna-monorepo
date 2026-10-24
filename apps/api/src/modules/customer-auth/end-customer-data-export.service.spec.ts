@@ -79,8 +79,8 @@ describe('EndCustomerDataExportService.generateExport', () => {
       { createdAt: new Date(), ipAddress: '1.1.1.1' },
     ]);
     prisma.customer.findMany.mockResolvedValue([
-      { id: 'c-1', restaurantId: 'r-1' },
-      { id: 'c-2', restaurantId: 'r-2' },
+      { id: 'c-1', businessId: 'r-1' },
+      { id: 'c-2', businessId: 'r-2' },
     ]);
     prisma.order.findMany.mockResolvedValue([
       { id: 'o-1', orderNumber: 'ORD-1' },
@@ -145,7 +145,7 @@ describe('EndCustomerDataExportService.generateExport', () => {
       prisma.customer.findMany.mockResolvedValue([
         {
           id: 'c-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           phone: encryptField('+919876543210'),
           email: encryptField('jane@example.com'),
         },

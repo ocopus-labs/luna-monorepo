@@ -270,8 +270,8 @@ export class OnlineOrderService {
    * the guest plan gates (pricing v3 §3.1–3.2). The same `biz-features`
    * entry the staff guard reads, so a downgrade reaches both at once.
    */
-  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
-    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
   /** Open / closed / opens-at, from the outlet's hours in its own zone. */
@@ -379,7 +379,7 @@ export class OnlineOrderService {
   // ==================== Public Endpoints ====================
 
   async getOnlineMenu(slug: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true, enabledFeatures: true },
     });
@@ -400,7 +400,7 @@ export class OnlineOrderService {
   }
 
   async getOnlineConfig(slug: string, now: Date = new Date()) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -460,7 +460,7 @@ export class OnlineOrderService {
     const deliveryBands = onlineConfig.acceptsDelivery
       ? (
           await this.prisma.deliveryBand.findMany({
-            where: { restaurantId: restaurant.id, isActive: true },
+            where: { businessId: restaurant.id, isActive: true },
             orderBy: { maxKm: 'asc' },
             select: {
               id: true,
@@ -597,11 +597,11 @@ export class OnlineOrderService {
    * orders — otherwise a preview could accept what checkout then refuses.
    */
   static priorOrdersWhere(
-    restaurantId: string,
+    businessId: string,
     customerId: string,
   ): Prisma.OrderWhereInput {
     return {
-      restaurantId,
+      businessId,
       customerId,
       deletedAt: null,
       status: { notIn: ['cancelled'] },
@@ -616,11 +616,11 @@ export class OnlineOrderService {
    * into "contact the restaurant" instead of a Pay button.
    */
   private async assertGatewayAvailable(
-    restaurantId: string,
+    businessId: string,
     provider: 'stripe' | 'razorpay',
   ): Promise<void> {
     const cred = await this.paymentCredentialsService
-      .getCredential(restaurantId, provider)
+      .getCredential(businessId, provider)
       .catch(() => null);
     if (!cred?.enabled || !cred.secretKey) {
       throw new ServiceUnavailableException({
@@ -647,7 +647,7 @@ export class OnlineOrderService {
       customerEmail?: string;
     },
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true },
     });
@@ -660,7 +660,7 @@ export class OnlineOrderService {
     const order = await this.prisma.order.findFirst({
       where: {
         id: dto.orderId,
-        restaurantId: restaurant.id,
+        businessId: restaurant.id,
         deletedAt: null,
         paymentStatus: { in: ['pending', 'partial'] },
       },
@@ -705,7 +705,7 @@ export class OnlineOrderService {
     slug: string,
     dto: { orderId: string; amount: number; currency: string },
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true },
     });
@@ -717,7 +717,7 @@ export class OnlineOrderService {
     const order = await this.prisma.order.findFirst({
       where: {
         id: dto.orderId,
-        restaurantId: restaurant.id,
+        businessId: restaurant.id,
         paymentStatus: 'pending',
       },
     });
@@ -783,14 +783,14 @@ export class OnlineOrderService {
       razorpay_signature: string;
     },
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: restaurant.id, deletedAt: null },
+      where: { id: dto.orderId, businessId: restaurant.id, deletedAt: null },
       select: { id: true },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -818,7 +818,7 @@ export class OnlineOrderService {
           `UNAPPLIED CAPTURE?: Razorpay payment ${dto.razorpay_payment_id} for order ${order.id} could not be verified because the business has no Razorpay credentials any more.`,
         );
         await recordUnappliedCaptureAlert(this.prisma, {
-          restaurantId: restaurant.id,
+          businessId: restaurant.id,
           gateway: 'razorpay',
           gatewayPaymentId: dto.razorpay_payment_id,
           orderId: order.id,
@@ -887,7 +887,7 @@ export class OnlineOrderService {
     phoneHold: { release?: () => void },
     opts: { optionalSession?: boolean; signInOptional?: boolean } = {},
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -1063,7 +1063,7 @@ export class OnlineOrderService {
     if (endCustomer) {
       try {
         linked = await this.customerLinker.findOrLinkCustomer({
-          restaurantId: restaurant.id,
+          businessId: restaurant.id,
           endCustomer: endCustomer as unknown as EndCustomerSummary,
           // Google sign-in carries no phone number, so the one typed at checkout
           // is the only identifier available unless OTP verification is on.
@@ -1079,7 +1079,7 @@ export class OnlineOrderService {
         this.logger.log(
           {
             event: 'checkout.optional_session_unlinked',
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             endCustomerId: endCustomer.id,
           },
           'Signed-in checkout placed as a guest order: account not linkable',
@@ -1093,7 +1093,7 @@ export class OnlineOrderService {
     const customer: { id: string } =
       linked ??
       (await findOrCreateCustomerByPhone(this.prisma, {
-        restaurantId: restaurant.id,
+        businessId: restaurant.id,
         phone: dto.customerPhone,
         name: dto.customerName,
         createdBy: 'online_order',
@@ -1204,7 +1204,7 @@ export class OnlineOrderService {
             orderNumber,
             dailyNumber: daily.dailyNumber,
             businessDay: daily.businessDay,
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             currency: restaurant.currency,
             idempotencyKey: idempotencyKey ?? null,
             idempotencyHash: fingerprint,
@@ -1259,7 +1259,7 @@ export class OnlineOrderService {
         // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
         if (dto.orderType === 'delivery') {
           await createPendingDelivery(tx, {
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             orderId: created.id,
             customerName: dto.customerName,
             customerPhone: dto.customerPhone,
@@ -1280,7 +1280,7 @@ export class OnlineOrderService {
         if (couponResult) {
           await this.couponService.recordRedemption(tx, {
             couponId: couponResult.coupon.id,
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             customerId: customer.id,
             channel: 'online',
             endCustomerId: (endCustomer?.id as string | undefined) ?? null,
@@ -1291,7 +1291,7 @@ export class OnlineOrderService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: restaurant.id,
+            businessId: restaurant.id,
             userId: null,
             action: 'order.create',
             resource: 'order',
@@ -1391,13 +1391,13 @@ export class OnlineOrderService {
    * with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
    */
   private async findCheckoutReplay(
-    restaurantId: string,
+    businessId: string,
     idempotencyKey: string,
     fingerprint: string,
     estimatedPrepTime: number,
   ) {
     const order = await this.prisma.order.findUnique({
-      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+      where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
     });
     if (!order || order.orderSource !== 'online') {
       // A key from another channel never replays here; with no order it is
@@ -1465,7 +1465,7 @@ export class OnlineOrderService {
     dto: { lat: number; lng: number; subtotal?: number },
     now: Date = new Date(),
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -1603,7 +1603,7 @@ export class OnlineOrderService {
     dto: OnlineQuoteDto,
     endCustomer?: Record<string, unknown>,
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: {
         status: true,
@@ -1832,11 +1832,11 @@ export class OnlineOrderService {
    * `priorOrdersWhere`.)
    */
   static settledOrdersWhere(
-    restaurantId: string,
+    businessId: string,
     customerId: string,
   ): Prisma.OrderWhereInput {
     return {
-      restaurantId,
+      businessId,
       customerId,
       deletedAt: null,
       OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
@@ -1845,17 +1845,17 @@ export class OnlineOrderService {
 
   /** The quote's view of {@link settledOrdersWhere} for a signed-in guest. */
   private async isFirstSettledOrderFor(
-    restaurantId: string,
+    businessId: string,
     endCustomerId: string | undefined,
   ): Promise<boolean | undefined> {
     if (!endCustomerId) return undefined;
     const linked = await this.prisma.customer.findFirst({
-      where: { restaurantId, endCustomerId },
+      where: { businessId, endCustomerId },
       select: { id: true },
     });
     if (!linked) return true;
     const settled = await this.prisma.order.count({
-      where: OnlineOrderService.settledOrdersWhere(restaurantId, linked.id),
+      where: OnlineOrderService.settledOrdersWhere(businessId, linked.id),
     });
     return settled === 0;
   }
@@ -1866,17 +1866,17 @@ export class OnlineOrderService {
    * (undefined) for guests, whose phone isn't known until checkout.
    */
   private async isFirstOrderFor(
-    restaurantId: string,
+    businessId: string,
     endCustomerId: string | undefined,
   ): Promise<boolean | undefined> {
     if (!endCustomerId) return undefined;
     const linked = await this.prisma.customer.findFirst({
-      where: { restaurantId, endCustomerId },
+      where: { businessId, endCustomerId },
       select: { id: true },
     });
     if (!linked) return true;
     const priorOrders = await this.prisma.order.count({
-      where: OnlineOrderService.priorOrdersWhere(restaurantId, linked.id),
+      where: OnlineOrderService.priorOrdersWhere(businessId, linked.id),
     });
     return priorOrders === 0;
   }
@@ -1895,7 +1895,7 @@ export class OnlineOrderService {
     input: { code: string; subtotal: number; orderType: string },
     endCustomer?: Record<string, unknown>,
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { slug },
       select: { status: true, id: true, settings: true },
     });
@@ -1948,7 +1948,7 @@ export class OnlineOrderService {
   async getOnlineOrderingSettings(
     businessId: string,
   ): Promise<OnlineOrderingConfig & { version: number }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true },
     });
@@ -2033,14 +2033,14 @@ export class OnlineOrderService {
           },
           ['onlineOrdering'],
         );
-        await tx.restaurant.update({
+        await tx.business.update({
           where: { id: businessId },
           data: { settings: nextSettings as object },
         });
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId,
             action: 'online_ordering.settings_updated',
             resource: 'ordering',

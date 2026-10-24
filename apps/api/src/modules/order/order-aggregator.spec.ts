@@ -79,7 +79,7 @@ const MENU = {
 /** A GST business (5% default) with a 10% service charge on its own orders. */
 function setup(settings: Record<string, unknown> = {}) {
   const { store, insertOrder } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         currency: 'INR',
         type: 'restaurant',
@@ -115,7 +115,7 @@ function setup(settings: Record<string, unknown> = {}) {
       Promise.resolve(
         store.orders.find(
           (o) =>
-            o.restaurantId === where.restaurantId &&
+            o.businessId === where.businessId &&
             where.channel !== undefined &&
             o.channel === where.channel &&
             o.externalOrderId === where.externalOrderId,
@@ -294,7 +294,7 @@ describe('app order: paid to the app inside the create transaction', () => {
     const payments = store.sideEffects.filter((e) => e.table === 'payment');
     expect(payments).toHaveLength(1);
     expect(payments[0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: order.id,
       method: 'aggregator',
       status: 'completed',
@@ -385,7 +385,7 @@ describe('app order id: one order per business and app', () => {
       insertOrder({
         id: 'o-winner',
         orderNumber: 'ORD-WIN',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         channel: 'swiggy',
         externalOrderId: '4521',
       });

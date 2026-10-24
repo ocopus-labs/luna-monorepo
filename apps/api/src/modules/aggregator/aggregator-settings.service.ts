@@ -43,11 +43,11 @@ export class AggregatorSettingsService {
   ) {}
 
   async get(
-    restaurantId: string,
+    businessId: string,
     role: string | null | undefined,
   ): Promise<AggregatorSettingsResponseDto> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true },
     });
     return AggregatorSettingsService.view(
@@ -58,7 +58,7 @@ export class AggregatorSettingsService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     dto: UpdateAggregatorSettingsDto,
     actor: {
       userId: string;
@@ -68,7 +68,7 @@ export class AggregatorSettingsService {
     },
   ): Promise<AggregatorSettingsResponseDto> {
     const { next, version } = await this.prisma.$transaction(async (tx) => {
-      const settings = await readSettingsForUpdate(tx, restaurantId);
+      const settings = await readSettingsForUpdate(tx, businessId);
       assertSettingsVersion(settings, 'aggregators', dto.expectedVersion);
       const current = aggregatorSettingsOf(settings);
       const patch = new Map(dto.channels.map((c) => [c.channel, c]));
@@ -110,14 +110,14 @@ export class AggregatorSettingsService {
         { ...settings, aggregators: { channels: next.channels } },
         ['aggregators'],
       );
-      await tx.restaurant.update({
-        where: { id: restaurantId },
+      await tx.business.update({
+        where: { id: businessId },
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
         data: { settings: saved as object },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'aggregators.settings_updated',
           resource: 'aggregator_settings',
@@ -135,7 +135,7 @@ export class AggregatorSettingsService {
     // After commit: other devices reload (BE-READ-03).
     emitSettingsChanged(
       this.eventEmitter,
-      restaurantId,
+      businessId,
       { versions: { aggregators: version } },
       ['aggregators'],
     );

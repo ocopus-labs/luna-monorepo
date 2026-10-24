@@ -49,7 +49,7 @@ function setup(
     items: [
       {
         id: 'paneer',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Paneer',
         stockBase: '0',
         avgCostBase: '0.38',
@@ -59,7 +59,7 @@ function setup(
       },
       {
         id: 'onion',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Onion',
         stockBase: '0',
         avgCostBase: '0.04',
@@ -68,7 +68,7 @@ function setup(
       },
       {
         id: 'coke',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Coke can',
         stockBase: '0',
         avgCostBase: '28',
@@ -77,7 +77,7 @@ function setup(
       },
       {
         id: 'flour',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Flour',
         stockBase: '0',
         avgCostBase: '0.04',
@@ -87,7 +87,7 @@ function setup(
       },
       {
         id: 'saffron',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Saffron',
         stockBase: '0',
         avgCostBase: '0.0425',
@@ -96,7 +96,7 @@ function setup(
       },
       {
         id: 'rice',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Rice',
         stockBase: '0',
         avgCostBase: '0.03',
@@ -106,7 +106,7 @@ function setup(
       },
       {
         id: 'eggs',
-        restaurantId: 'r-A',
+        businessId: 'r-A',
         name: 'Eggs',
         stockBase: '20',
         avgCostBase: '6',
@@ -116,7 +116,7 @@ function setup(
       },
       {
         id: 'foreign',
-        restaurantId: 'r-B',
+        businessId: 'r-B',
         stockBase: '9000',
         avgCostBase: '0.5',
       },
@@ -129,9 +129,9 @@ function setup(
       },
     ],
     suppliers: [
-      { id: 's-1', restaurantId: 'r-A', name: 'Fresh Farms' },
-      { id: 's-old', restaurantId: 'r-A', name: 'Gone', status: 'inactive' },
-      { id: 's-B', restaurantId: 'r-B', name: 'Theirs' },
+      { id: 's-1', businessId: 'r-A', name: 'Fresh Farms' },
+      { id: 's-old', businessId: 'r-A', name: 'Gone', status: 'inactive' },
+      { id: 's-B', businessId: 'r-B', name: 'Theirs' },
     ],
     pos:
       opts.pos === false
@@ -139,7 +139,7 @@ function setup(
         : [
             {
               id: 'po-1',
-              restaurantId: 'r-A',
+              businessId: 'r-A',
               status: opts.status ?? 'sent',
               supplierId: 's-1',
               lines: [
@@ -655,7 +655,7 @@ describe('PurchaseOrderService.create (BE-INV-02, -18, -31, INV-FR-22/23)', () =
       unitPrice: '950.0000',
       lineTotal: '3800.00',
     });
-    expect(t.db.lines[0].restaurantId).toBe('r-A');
+    expect(t.db.lines[0].businessId).toBe('r-A');
   });
 
   it('a unit outside the item’s family is a 422 UNIT_INCOMPATIBLE', async () => {
@@ -848,7 +848,7 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     supplier: { id: string; status: string } | null,
   ) => ({
     id,
-    restaurantId: 'r-A',
+    businessId: 'r-A',
     inventoryItemId: itemId,
     reorderPoint: '2',
     reorderQuantity: '5',
@@ -856,7 +856,7 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     supplierId: supplier?.id ?? null,
     inventoryItem: {
       id: itemId,
-      restaurantId: 'r-A',
+      businessId: 'r-A',
       stockBase,
       displayUnit: 'kg',
       baseUnit: 'g',
@@ -873,7 +873,7 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
         where: {
           enabled: true,
           inventoryItem: { isActive: true, trackStock: true },
-          restaurant: {
+          business: {
             status: 'active',
             enabledFeatures: { has: 'inventory' },
           },
@@ -965,7 +965,7 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
   it('a rule whose item belongs to another tenant is ignored', async () => {
     const t = setup({ pos: false });
     const r = rule('r1', 'foreign', '0', null);
-    r.inventoryItem.restaurantId = 'r-B';
+    r.inventoryItem.businessId = 'r-B';
     t.db.client.autoReorderRule.findMany = jest.fn().mockResolvedValue([r]);
     const out = await t.service.checkAutoReorder();
     expect(out).toEqual({ created: 0, skipped: 0 });
@@ -1191,7 +1191,7 @@ describe('PurchaseOrderService.checkAutoReorder: units and closed lines (review 
     units: { name: string; factorBase: string }[] = [],
   ) => ({
     id: `rule-${itemId}`,
-    restaurantId: 'r-A',
+    businessId: 'r-A',
     inventoryItemId: itemId,
     reorderPoint: '5',
     reorderQuantity: '2',
@@ -1199,7 +1199,7 @@ describe('PurchaseOrderService.checkAutoReorder: units and closed lines (review 
     supplierId: 's-1',
     inventoryItem: {
       id: itemId,
-      restaurantId: 'r-A',
+      businessId: 'r-A',
       stockBase,
       displayUnit,
       baseUnit,

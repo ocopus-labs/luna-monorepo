@@ -25,7 +25,7 @@ import {
 interface ModelRow {
   id: bigint;
   xid: bigint;
-  restaurantId: string;
+  businessId: string;
   entity: string;
   entityId: string;
 }
@@ -49,12 +49,12 @@ function modelDb() {
     return {
       /** Any write: takes the transaction id (like pg_current_xact_id()). */
       touch: () => void ensureXid(),
-      insert: (restaurantId: string, entityId: string) => {
+      insert: (businessId: string, entityId: string) => {
         const x = ensureXid();
         rows.push({
           id: nextId++,
           xid: x,
-          restaurantId,
+          businessId,
           entity: 'order',
           entityId,
         });
@@ -79,7 +79,7 @@ function modelDb() {
       if (!sql.includes('"change_log"')) {
         return Promise.resolve([{ xmin: snapXmin.toString() }]);
       }
-      const [restaurantId, afterXid, afterId, limit] = values as [
+      const [businessId, afterXid, afterId, limit] = values as [
         string,
         string,
         string,
@@ -89,7 +89,7 @@ function modelDb() {
       const ai = BigInt(afterId);
       const hits = rows
         .filter((r) => committed.has(r.xid))
-        .filter((r) => r.restaurantId === restaurantId)
+        .filter((r) => r.businessId === businessId)
         .filter((r) => r.xid > ax || (r.xid === ax && r.id > ai))
         .filter((r) => r.xid < snapXmin)
         .sort((a, b) =>
@@ -125,7 +125,7 @@ function modelDb() {
 /** Read the feed to the end from `cursor`, returning entity ids and the new cursor. */
 async function drain(
   client: ReturnType<typeof modelDb>['client'],
-  restaurantId: string,
+  businessId: string,
   cursor: string,
 ) {
   const seen: string[] = [];
@@ -134,7 +134,7 @@ async function drain(
     const after = decodeChangeCursor(at) as { xid: string; id: string };
     const { rows, xmin } = await readChanges(
       client as never,
-      restaurantId,
+      businessId,
       after,
       2,
     );
@@ -247,7 +247,7 @@ describe('recordChange', () => {
   it('writes one row through the caller’s transaction client', async () => {
     const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
     await recordChange(tx as never, {
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       entity: 'menu',
       entityId: 'm-1',
       op: 'upsert',
@@ -286,8 +286,8 @@ dbDescribe('change log (Postgres)', () => {
     await prisma.$disconnect();
   });
 
-  const change = (restaurantId: string, entityId: string) => ({
-    restaurantId,
+  const change = (businessId: string, entityId: string) => ({
+    businessId,
     entity: 'order' as const,
     entityId,
     op: 'upsert' as const,
@@ -295,7 +295,7 @@ dbDescribe('change log (Postgres)', () => {
   });
 
   /** Read to the end, like the feed does. */
-  async function drainDb(restaurantId: string, cursor: string) {
+  async function drainDb(businessId: string, cursor: string) {
     const seen: string[] = [];
     let at = cursor;
     for (;;) {
@@ -303,7 +303,7 @@ dbDescribe('change log (Postgres)', () => {
       if (!after) throw new Error('bad cursor');
       const { rows, xmin } = await readChanges(
         prisma,
-        restaurantId,
+        businessId,
         after,
         500,
       );
@@ -325,12 +325,12 @@ dbDescribe('change log (Postgres)', () => {
    * same cluster can hold the snapshot xmin back for a moment: the feed then
    * waits (correct), so the test waits too instead of reading once.
    */
-  async function settle(restaurantId: string, cursor: string, n: number) {
+  async function settle(businessId: string, cursor: string, n: number) {
     const seen: string[] = [];
     let at = cursor;
     const until = Date.now() + 5_000;
     for (;;) {
-      const out = await drainDb(restaurantId, at);
+      const out = await drainDb(businessId, at);
       seen.push(...out.seen);
       at = out.cursor;
       if (seen.length >= n || Date.now() > until) return { seen, cursor: at };

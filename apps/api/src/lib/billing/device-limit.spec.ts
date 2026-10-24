@@ -103,7 +103,7 @@ describe('device limit (pricing v3 §3.12)', () => {
     const d = db({ devices: 0 });
     await checkDeviceLimitIn(d as never, 'b-1');
     expect(d.device.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'b-1', kind: 'shared', revokedAt: null },
+      where: { businessId: 'b-1', kind: 'shared', revokedAt: null },
     });
     await expect(checkDeviceLimitIn(d as never, '')).rejects.toThrow();
   });

@@ -84,7 +84,7 @@ function setup(
     orders: [
       {
         id: ORDER_ID,
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderNumber: 'ORD-1',
         paymentStatus: 'pending',
         status: 'active',
@@ -185,7 +185,7 @@ function setup(
 
 const armedSeed = (overrides: Record<string, unknown> = {}) => ({
   id: 'ga-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: ORDER_ID,
   gateway: 'stripe',
   reference: INTENT,
@@ -226,7 +226,7 @@ describe('BE-POS-06: an attempt is created by our own create-intent / create-ord
     );
     expect(db.gatewayAttempts).toEqual([
       expect.objectContaining({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: ORDER_ID,
         gateway: 'stripe',
         reference: INTENT,

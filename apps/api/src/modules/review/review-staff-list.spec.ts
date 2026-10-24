@@ -51,10 +51,10 @@ describe('ReviewService staff lists', () => {
     const { prisma, service } = setup();
     await service.adminList('r-1', { rating: 1 });
     expect(prisma.menuItemReview.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'r-1', rating: 1 } }),
+      expect.objectContaining({ where: { businessId: 'r-1', rating: 1 } }),
     );
     expect(prisma.menuItemReview.count).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', rating: 1 },
+      where: { businessId: 'r-1', rating: 1 },
     });
   });
 });
@@ -71,11 +71,11 @@ describe('dish list hidden filter (CX8)', () => {
     const service = new ReviewService(prisma as never);
     await service.adminList('r-1', { hidden: 'only' });
     expect(prisma.menuItemReview.count).toHaveBeenLastCalledWith({
-      where: { restaurantId: 'r-1', hiddenAt: { not: null } },
+      where: { businessId: 'r-1', hiddenAt: { not: null } },
     });
     await service.adminList('r-1', { hidden: 'exclude' });
     expect(prisma.menuItemReview.count).toHaveBeenLastCalledWith({
-      where: { restaurantId: 'r-1', hiddenAt: null },
+      where: { businessId: 'r-1', hiddenAt: null },
     });
   });
 });

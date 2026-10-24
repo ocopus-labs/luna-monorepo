@@ -45,7 +45,7 @@ export function hashApprovalToken(token: string): string {
 }
 
 export interface ApprovalRequest {
-  restaurantId: string;
+  businessId: string;
   token: string;
   /** The cashier using the token: it was issued to them. */
   requestedByUserId: string;
@@ -119,7 +119,7 @@ export async function findUsableManagerApproval(
   });
   if (
     !row ||
-    row.restaurantId !== req.restaurantId ||
+    row.businessId !== req.businessId ||
     row.requestedByUserId !== req.requestedByUserId ||
     row.action !== 'discount' ||
     row.usedAt !== null ||
@@ -162,7 +162,7 @@ export async function consumeManagerApproval(
   const used = await db.managerApproval.updateMany({
     where: {
       id: grant.id,
-      restaurantId: req.restaurantId,
+      businessId: req.businessId,
       usedAt: null,
       expiresAt: { gt: now },
     },
@@ -179,7 +179,7 @@ export async function consumeManagerApproval(
  * NULL; a discount token can never match an action token or the reverse).
  */
 export interface OrderActionApprovalRequest {
-  restaurantId: string;
+  businessId: string;
   token: string;
   requestedByUserId: string;
   action: 'void_after_kot' | 'cancel_order';
@@ -207,7 +207,7 @@ export async function consumeOrderActionApproval(
   });
   if (
     !row ||
-    row.restaurantId !== req.restaurantId ||
+    row.businessId !== req.businessId ||
     row.requestedByUserId !== req.requestedByUserId ||
     row.action !== req.action ||
     row.orderId !== req.orderId ||
@@ -224,7 +224,7 @@ export async function consumeOrderActionApproval(
   const used = await db.managerApproval.updateMany({
     where: {
       id: row.id,
-      restaurantId: req.restaurantId,
+      businessId: req.businessId,
       usedAt: null,
       expiresAt: { gt: now },
     },

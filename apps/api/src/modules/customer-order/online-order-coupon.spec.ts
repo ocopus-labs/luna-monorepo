@@ -44,14 +44,14 @@ interface CouponResultShim {
 async function applyCouponAtCheckout(
   couponService: {
     validateAndCompute: (
-      restaurantId: string,
+      businessId: string,
       code: string,
       ctx: unknown,
     ) => Promise<CouponResultShim>;
     recordRedemption: (tx: unknown, input: unknown) => Promise<void>;
   },
   tx: unknown,
-  restaurantId: string,
+  businessId: string,
   couponCode: string | undefined,
   ctx: {
     subtotal: number;
@@ -63,7 +63,7 @@ async function applyCouponAtCheckout(
   let couponResult: CouponResultShim | null = null;
   if (couponCode?.trim()) {
     couponResult = await couponService.validateAndCompute(
-      restaurantId,
+      businessId,
       couponCode,
       ctx,
     );
@@ -78,7 +78,7 @@ async function applyCouponAtCheckout(
   if (couponResult) {
     await couponService.recordRedemption(tx, {
       couponId: couponResult.coupon.id,
-      restaurantId,
+      businessId,
       endCustomerId: ctx.endCustomerId ?? null,
       orderId: ctx.orderId,
       discountAmount: couponResult.discountAmount,
@@ -175,7 +175,7 @@ describe('checkout() — coupon apply + redemption wiring', () => {
     // redemption recorded on the SAME tx handle, with the server-computed amount
     expect(couponService.recordRedemption).toHaveBeenCalledWith(tx, {
       couponId: 'coupon-1',
-      restaurantId: RESTAURANT_ID,
+      businessId: RESTAURANT_ID,
       endCustomerId: 'ec-1',
       orderId: 'order-1',
       discountAmount: 100,

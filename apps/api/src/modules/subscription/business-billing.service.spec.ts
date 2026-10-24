@@ -73,7 +73,7 @@ function setup(
         status: 'archived',
       },
     ],
-    restaurant: [
+    business: [
       seedBusiness('biz-1', 'u-owner'),
       seedBusiness('biz-2', 'u-owner'),
     ],
@@ -81,7 +81,7 @@ function setup(
       ? [
           {
             id: 'row-1',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             billingUserId: 'u-owner',
             status: 'active',
             createdAt: NOW,
@@ -342,7 +342,7 @@ describe('cancel and resume (Dodo first)', () => {
     });
     expect(t.db.tables.subscription[0].cancelAtPeriodEnd).toBe(true);
     expect(t.db.tables.auditLog.at(-1)).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       action: 'billing.cancel_scheduled',
     });
   });
@@ -377,10 +377,10 @@ describe('billing details (GSTIN)', () => {
 
   it('prefills from the business tax settings when nothing is saved', async () => {
     const t = setup();
-    t.db.tables.restaurant[0].settings = {
+    t.db.tables.business[0].settings = {
       tax: { registrationNumber: '29aabct1332l1zu' },
     };
-    t.db.tables.restaurant[0].address = {
+    t.db.tables.business[0].address = {
       state: 'Karnataka',
       postalCode: '560001',
     };
@@ -422,7 +422,7 @@ describe('account list (pa21)', () => {
     const t = setup(paidRow({ recurringAmountPaise: 249900 }));
     t.db.tables.subscription.push({
       id: 'row-2',
-      restaurantId: 'biz-2',
+      businessId: 'biz-2',
       billingUserId: 'u-owner',
       planId: 'plan-free',
       status: 'active',
@@ -662,10 +662,10 @@ describe('invoice list (BE-INV-09)', () => {
     const page = await t.service.listInvoices('biz-1');
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'biz-1' },
+        where: { businessId: 'biz-1' },
         include: {
           platformInvoices: expect.objectContaining({
-            where: { restaurantId: 'biz-1' },
+            where: { businessId: 'biz-1' },
           }),
         },
       }),

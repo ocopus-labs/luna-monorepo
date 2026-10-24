@@ -73,7 +73,7 @@ describe('MenuController over HTTP', () => {
       req.session = { user: { id: 'user-1' } };
       req.businessUser = {
         role,
-        restaurant: { enabledFeatures, featureGraceExpiresAt: null },
+        business: { enabledFeatures, featureGraceExpiresAt: null },
       };
       next();
     });

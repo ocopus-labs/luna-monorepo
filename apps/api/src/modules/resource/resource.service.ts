@@ -20,10 +20,10 @@ export class ResourceService {
     private readonly audit: AuditLogService,
   ) {}
 
-  async list(restaurantId: string, query: ListResourcesQueryDto = {}) {
+  async list(businessId: string, query: ListResourcesQueryDto = {}) {
     return this.prisma.resource.findMany({
       where: {
-        restaurantId,
+        businessId,
         ...(query.status ? { status: query.status } : {}),
       },
       // The salon's own preferred order. Availability fills resources in this
@@ -32,23 +32,23 @@ export class ResourceService {
     });
   }
 
-  async get(restaurantId: string, id: string) {
+  async get(businessId: string, id: string) {
     const resource = await this.prisma.resource.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
     });
     if (!resource) throw new NotFoundException('Resource not found');
     return resource;
   }
 
   async create(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     dto: CreateResourceDto,
   ) {
     const created = await this.prisma.resource
       .create({
         data: {
-          restaurantId,
+          businessId,
           name: dto.name.trim(),
           type: dto.type ?? 'chair',
           sortOrder: dto.sortOrder ?? 0,
@@ -60,7 +60,7 @@ export class ResourceService {
       });
 
     await this.audit.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'resource.create',
       'resource',
@@ -72,12 +72,12 @@ export class ResourceService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     actorUserId: string,
     id: string,
     dto: UpdateResourceDto,
   ) {
-    const existing = await this.get(restaurantId, id);
+    const existing = await this.get(businessId, id);
 
     const updated = await this.prisma.resource
       .update({
@@ -95,7 +95,7 @@ export class ResourceService {
       });
 
     await this.audit.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'resource.update',
       'resource',
@@ -116,11 +116,11 @@ export class ResourceService {
    * history at all is the one case where deleting is honest, so that is the
    * only case allowed.
    */
-  async remove(restaurantId: string, actorUserId: string, id: string) {
-    const existing = await this.get(restaurantId, id);
+  async remove(businessId: string, actorUserId: string, id: string) {
+    const existing = await this.get(businessId, id);
 
     const used = await this.prisma.appointment.count({
-      where: { restaurantId, resourceId: id },
+      where: { businessId, resourceId: id },
     });
     if (used > 0) {
       throw new BadRequestException(
@@ -130,7 +130,7 @@ export class ResourceService {
 
     await this.prisma.resource.delete({ where: { id } });
     await this.audit.create(
-      restaurantId,
+      businessId,
       actorUserId,
       'resource.delete',
       'resource',
@@ -141,7 +141,7 @@ export class ResourceService {
     return { message: 'Resource removed' };
   }
 
-  /** `@@unique([restaurantId, name])` surfacing as a sentence. */
+  /** `@@unique([businessId, name])` surfacing as a sentence. */
   private asDuplicateName(error: unknown, name: string): unknown {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

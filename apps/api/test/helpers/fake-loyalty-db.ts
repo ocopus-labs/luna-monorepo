@@ -30,7 +30,7 @@ type Where = Record<string, any>;
 const yieldTick = () => new Promise<void>((r) => setImmediate(r));
 
 const TABLES = [
-  'restaurant',
+  'business',
   'customer',
   'order',
   'payment',
@@ -48,13 +48,13 @@ export type TableName = (typeof TABLES)[number];
 const UNIQUES: Partial<Record<TableName, string[][]>> = {
   loyaltyAccount: [['customerId']],
   loyaltyTransaction: [['idempotencyKey']],
-  loyaltyReferral: [['referralCode'], ['restaurantId', 'referredCustomerId']],
-  coupon: [['restaurantId', 'code']],
+  loyaltyReferral: [['referralCode'], ['businessId', 'referredCustomerId']],
+  coupon: [['businessId', 'code']],
   couponRedemption: [['orderId']],
 };
 
 const DEFAULTS: Partial<Record<TableName, Row>> = {
-  restaurant: { settings: {}, timezone: 'UTC' },
+  business: { settings: {}, timezone: 'UTC' },
   loyaltyAccount: {
     points: 0,
     lifetimePoints: 0,
@@ -446,14 +446,14 @@ export function createFakeLoyaltyDb(): FakeLoyaltyDb {
       if (!table || !/FOR (NO KEY )?UPDATE/i.test(sql)) {
         throw new Error(`fake db: unsupported raw SQL: ${sql}`);
       }
-      const [id, restaurantId] = values as [string, string | undefined];
+      const [id, businessId] = values as [string, string | undefined];
       await lock(`${table}:${id}`, tx);
       await yieldTick();
       return tables[table]
         .filter(
           (r) =>
             r.id === id &&
-            (restaurantId === undefined || r.restaurantId === restaurantId),
+            (businessId === undefined || r.businessId === businessId),
         )
         .map((r) => ({ id: r.id }));
     };

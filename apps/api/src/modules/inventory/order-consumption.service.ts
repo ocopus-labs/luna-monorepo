@@ -62,14 +62,14 @@ export class OrderConsumptionService {
 
   /** The channel gate before an order write (auto-86, D5); see StockAvailabilityService. */
   checkLines(
-    restaurantId: string,
+    businessId: string,
     channel: AvailabilityChannel,
     lines: readonly SellableLine[],
     menuItems: ReadonlyMap<string, SellableMenuItem>,
     knownFlags?: InventoryFlags,
   ): Promise<{ overridden: number[] }> {
     return this.availability.checkLines(
-      restaurantId,
+      businessId,
       channel,
       lines,
       menuItems,
@@ -83,7 +83,7 @@ export class OrderConsumptionService {
    */
   async reconcile(
     tx: Prisma.TransactionClient,
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     actor: { userId: string | null; name: string | null },
     removed: readonly ConsumableLine[] = [],
@@ -93,9 +93,9 @@ export class OrderConsumptionService {
      */
     knownFlags?: InventoryFlags,
   ): Promise<ReconcileResult> {
-    const flags = knownFlags ?? (await loadInventoryFlags(tx, restaurantId));
+    const flags = knownFlags ?? (await loadInventoryFlags(tx, businessId));
     const order = await tx.order.findFirst({
-      where: { id: orderId, restaurantId },
+      where: { id: orderId, businessId },
       select: {
         status: true,
         items: true,
@@ -127,7 +127,7 @@ export class OrderConsumptionService {
       );
       if (toPin.length) {
         const menu = await tx.menuItem.findFirst({
-          where: { restaurantId },
+          where: { businessId },
           orderBy: { createdAt: 'asc' },
           select: { categories: true },
         });
@@ -151,7 +151,7 @@ export class OrderConsumptionService {
           for (const o of optionIdsOf(l.modifiers)) optionIds.add(o);
         }
         const book = recipeBookOf(
-          await loadCatalogRecipes(tx, restaurantId, {
+          await loadCatalogRecipes(tx, businessId, {
             menuItemIds: [...ids],
             optionIds: [...optionIds],
           }),
@@ -194,7 +194,7 @@ export class OrderConsumptionService {
 
     if (snapshotted) {
       await tx.order.updateMany({
-        where: { id: orderId, restaurantId },
+        where: { id: orderId, businessId },
         data: { items: items as unknown as Prisma.InputJsonValue[] },
       });
     }
@@ -202,7 +202,7 @@ export class OrderConsumptionService {
 
     const posted = await tx.stockTransaction.findMany({
       where: {
-        restaurantId,
+        businessId,
         orderLineId: { in: lines.map((l) => l.id) },
         // Refund restocks too: what went back on a refund is never
         // reversed a second time (BE-INV-19).
@@ -258,7 +258,7 @@ export class OrderConsumptionService {
 
     await postMovements(
       tx,
-      restaurantId,
+      businessId,
       plan.map((r) => ({
         inventoryItemId: r.inventoryItemId,
         kind: r.kind,
@@ -295,7 +295,7 @@ export class OrderConsumptionService {
     const stockStates = flags.enabled
       ? await this.availability.recompute(
           tx,
-          restaurantId,
+          businessId,
           {
             inventoryItemIds: [...new Set(plan.map((r) => r.inventoryItemId))],
           },

@@ -315,7 +315,7 @@ export const ORDER_OUTLET_SELECT = {
   timezone: true,
   address: true,
   type: true,
-} as const satisfies Prisma.RestaurantSelect;
+} as const satisfies Prisma.BusinessSelect;
 
 export interface CreateOrderOptions {
   /** Overrides the `pos` column default. `appointment` is the first non-POS caller inside the till. */
@@ -542,15 +542,15 @@ export class OrderService {
       const [row, next] = await Promise.all([
         this.prisma.menuRevision.findUnique({
           where: {
-            restaurantId_revision: {
-              restaurantId: businessId,
+            businessId_revision: {
+              businessId,
               revision: offline.menuRevision,
             },
           },
         }),
         this.prisma.menuRevision.findFirst({
           where: {
-            restaurantId: businessId,
+            businessId,
             revision: { gt: offline.menuRevision },
           },
           orderBy: { revision: 'asc' },
@@ -636,7 +636,7 @@ export class OrderService {
     const [inForce, later] = await Promise.all([
       this.prisma.taxSettingsHistory.findFirst({
         where: {
-          restaurantId: businessId,
+          businessId,
           effectiveAt: { lte: offline.capturedAt },
         },
         orderBy: { effectiveAt: 'desc' },
@@ -644,7 +644,7 @@ export class OrderService {
       }),
       this.prisma.taxSettingsHistory.findFirst({
         where: {
-          restaurantId: businessId,
+          businessId,
           effectiveAt: { gt: offline.capturedAt },
         },
         select: { id: true },
@@ -747,7 +747,7 @@ export class OrderService {
     if (!lineIds.length) return;
     await tx.stockTransaction.updateMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         orderId: fromOrderId,
         orderLineId: { in: [...lineIds] },
       },
@@ -826,7 +826,7 @@ export class OrderService {
     );
     const order = r.snapshotted
       ? await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           include: ORDER_TABLE_INCLUDE,
         })
       : written.order;
@@ -861,7 +861,7 @@ export class OrderService {
     // an id from outside the business simply has no rate and earns nothing.
     const members = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         id: { in: performedBy.filter((id): id is string => Boolean(id)) },
         // A removed member (kept for history, BE-TEAM-11) earns nothing new.
         status: { not: 'removed' },
@@ -1142,13 +1142,13 @@ export class OrderService {
             ? { type: atCapture.type }
             : outlet && typeof outlet.type === 'string'
               ? { type: outlet.type }
-              : this.prisma.restaurant.findUnique({
+              : this.prisma.business.findUnique({
                   where: { id: businessId },
                   select: { type: true },
                 }),
           customerId
             ? this.prisma.customer.findFirst({
-                where: { id: customerId, restaurantId: businessId },
+                where: { id: customerId, businessId },
                 select: { taxId: true },
               })
             : null,
@@ -1201,7 +1201,7 @@ export class OrderService {
     taxVersion: number;
     trackingBase: string | null;
   }> {
-    const outlet = await this.prisma.restaurant.findUnique({
+    const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true },
     });
@@ -1309,7 +1309,7 @@ export class OrderService {
     orderId?: string,
   ): Promise<ApprovalGrant> {
     return findUsableManagerApproval(this.prisma, {
-      restaurantId: businessId,
+      businessId,
       token,
       requestedByUserId: actor?.userId ?? '',
       discount,
@@ -1356,7 +1356,7 @@ export class OrderService {
     if (!needed) return null;
     if (!p.token) throw OrderService.managerApprovalRequired(needed);
     const grant = await consumeOrderActionApproval(tx, {
-      restaurantId: p.businessId,
+      businessId: p.businessId,
       token: p.token,
       requestedByUserId: p.actor.userId ?? p.staffId,
       action: needed,
@@ -1424,7 +1424,7 @@ export class OrderService {
   ): Promise<number> {
     if (!(wanted > 0.005) || offline.online) return 0;
     const existing = await tx.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
     });
     if (!existing) return 0;
     const pricing = existing.pricing as unknown as OrderPricing;
@@ -1700,7 +1700,7 @@ export class OrderService {
       const isFirstOrder = dto.customerId
         ? (await this.prisma.order.count({
             where: {
-              restaurantId: businessId,
+              businessId,
               customerId: dto.customerId,
               deletedAt: null,
               status: { notIn: ['cancelled'] },
@@ -1753,7 +1753,7 @@ export class OrderService {
     }
     const program = await this.loyaltyService.getProgram(businessId);
     const account = await this.prisma.loyaltyAccount.findFirst({
-      where: { restaurantId: businessId, customerId },
+      where: { businessId, customerId },
       select: { points: true },
     });
     this.loyaltyService.assertRedemptionAllowed(
@@ -1868,7 +1868,7 @@ export class OrderService {
         );
         if (dto.points > 0) {
           const priorRedeems = await tx.loyaltyTransaction.count({
-            where: { restaurantId: businessId, orderId, type: 'redeem' },
+            where: { businessId, orderId, type: 'redeem' },
           });
           const lr = await this.loyaltyService.redeemForOrderTx(tx, {
             businessId,
@@ -1987,7 +1987,7 @@ export class OrderService {
           // which a coupon doesn't change.
           await this.coupons().recordRedemption(tx, {
             couponId: res.terms.couponId,
-            restaurantId: businessId,
+            businessId,
             customerId: existing.customerId,
             orderId,
             discountAmount: next.discountAmount,
@@ -2082,7 +2082,7 @@ export class OrderService {
     );
 
     // Tax settings and type ride on the same read (perf PR 2).
-    const outlet = await this.prisma.restaurant.findUnique({
+    const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { currency: true, settings: true, address: true, type: true },
     });
@@ -2370,7 +2370,7 @@ export class OrderService {
     // service charge come from the business, never from the request body,
     // ORD-07), the inventory switches, the tax registration and type, and
     // the timezone for the call number and the plan month.
-    const outlet = await this.prisma.restaurant.findUnique({
+    const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: ORDER_OUTLET_SELECT,
     });
@@ -2417,7 +2417,7 @@ export class OrderService {
     }> | null = null;
     if (dto.tableId) {
       const table = await this.prisma.table.findFirst({
-        where: { id: dto.tableId, restaurantId: businessId },
+        where: { id: dto.tableId, businessId },
         select: ORDER_TABLE_SELECT,
       });
       if (!table) throw new NotFoundException('Table not found');
@@ -2437,7 +2437,7 @@ export class OrderService {
             : 'UTC';
         const at = new Date();
         const due = await bookingDueForTable(this.prisma, {
-          restaurantId: businessId,
+          businessId,
           tableId: dto.tableId,
           today: formatDateOnlyInTz(at, zone),
           nowHHmm: formatTimeInTz(at, zone),
@@ -2474,7 +2474,7 @@ export class OrderService {
     }
     if (dto.customerId) {
       const customer = await this.prisma.customer.findFirst({
-        where: { id: dto.customerId, restaurantId: businessId },
+        where: { id: dto.customerId, businessId },
         select: { id: true },
       });
       if (!customer) throw new NotFoundException('Customer not found');
@@ -2526,7 +2526,7 @@ export class OrderService {
     if (app?.externalOrderId) {
       const existing = await this.prisma.order.findFirst({
         where: {
-          restaurantId: businessId,
+          businessId,
           channel: app.channel,
           externalOrderId: app.externalOrderId,
         },
@@ -2848,7 +2848,7 @@ export class OrderService {
       if (app?.externalOrderId && isUniqueViolation(error)) {
         const winner = await this.prisma.order.findFirst({
           where: {
-            restaurantId: businessId,
+            businessId,
             channel: app.channel,
             externalOrderId: app.externalOrderId,
           },
@@ -2939,8 +2939,8 @@ export class OrderService {
   ) {
     const existing = await this.prisma.order.findUnique({
       where: {
-        restaurantId_idempotencyKey: {
-          restaurantId: businessId,
+        businessId_idempotencyKey: {
+          businessId,
           idempotencyKey,
         },
       },
@@ -3070,7 +3070,7 @@ export class OrderService {
           orderNumber,
           dailyNumber: daily.dailyNumber,
           businessDay: daily.businessDay,
-          restaurantId: businessId,
+          businessId,
           currency,
           idempotencyKey: p.idempotencyKey,
           idempotencyHash: p.idempotencyHash,
@@ -3144,7 +3144,7 @@ export class OrderService {
         await tx.orderItem.createMany({
           data: orderItems.map((item: any) => ({
             orderId: created.id,
-            restaurantId: businessId,
+            businessId,
             menuItemId: item.menuItemId || null,
             name: item.name,
             quantity: item.quantity || 1,
@@ -3164,7 +3164,7 @@ export class OrderService {
       // the order and the table session commit or roll back together.
       if (p.seatTable && dto.orderType === 'dine_in' && dto.tableId) {
         const outcome = await seatOrderAtTable(tx, {
-          restaurantId: businessId,
+          businessId,
           tableId: dto.tableId,
           orderId: created.id,
           orderNumber,
@@ -3175,7 +3175,7 @@ export class OrderService {
         if (outcome !== 'already_occupied') {
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId: staffId || null,
               action: 'START_SESSION',
               resource: 'table',
@@ -3192,7 +3192,7 @@ export class OrderService {
       // it unused, and a second order can't reuse it (BE-POS-03).
       if (p.managerApprovalToken && dto.discount) {
         await consumeManagerApproval(tx, {
-          restaurantId: businessId,
+          businessId,
           token: p.managerApprovalToken,
           requestedByUserId: staffId ?? '',
           discount: { type: dto.discount.type, value: dto.discount.value },
@@ -3207,7 +3207,7 @@ export class OrderService {
       if (p.coupon) {
         await this.coupons().recordRedemption(tx, {
           couponId: p.coupon.terms.couponId,
-          restaurantId: businessId,
+          businessId,
           customerId: dto.customerId ?? null,
           orderId: created.id,
           discountAmount: pricing.discountAmount,
@@ -3243,7 +3243,7 @@ export class OrderService {
       // An app order is delivered by the app's rider: never on our board.
       if (dto.orderType === 'delivery' && !p.app) {
         await createPendingDelivery(tx, {
-          restaurantId: businessId,
+          businessId,
           orderId: created.id,
           customerName: dto.customerInfo?.name,
           customerPhone: dto.customerInfo?.phone,
@@ -3268,7 +3268,7 @@ export class OrderService {
         if (override) {
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId: staffId || null,
               action: 'delivery.fee_override',
               resource: 'order',
@@ -3287,7 +3287,7 @@ export class OrderService {
       // Create audit log
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: staffId || null,
           action: 'order.create',
           resource: 'order',
@@ -3330,7 +3330,7 @@ export class OrderService {
       if (earnings.length > 0) {
         await tx.staffCommission.createMany({
           data: earnings.map((earning) => ({
-            restaurantId: businessId,
+            businessId,
             businessUserId: earning.businessUserId,
             orderId: created.id,
             appointmentId: options?.appointmentId ?? null,
@@ -3367,14 +3367,14 @@ export class OrderService {
       // Claim the appointment, last, inside the same transaction. `orderId:
       // null` in the WHERE is the lock: a second checkout of the same
       // appointment blocks on this row until the first commits, then matches
-      // nothing and unwinds everything above it. `restaurantId` is in there
+      // nothing and unwinds everything above it. `businessId` is in there
       // too because an id from another service is still an id from outside
       // this tenant until a query says otherwise.
       if (options?.appointmentId) {
         const claimed = await tx.appointment.updateMany({
           where: {
             id: options.appointmentId,
-            restaurantId: businessId,
+            businessId,
             orderId: null,
           },
           data: { orderId: created.id },
@@ -3427,7 +3427,7 @@ export class OrderService {
     return tx.payment.create({
       data: {
         paymentNumber: generatePaymentNumber(),
-        restaurantId: p.businessId,
+        businessId: p.businessId,
         orderId: p.order.id,
         orderNumber: p.order.orderNumber,
         currency: p.order.currency,
@@ -3466,7 +3466,7 @@ export class OrderService {
     f?: OrderListFilters,
   ): Prisma.OrderWhereInput {
     const where: Prisma.OrderWhereInput = {
-      restaurantId: businessId,
+      businessId,
       deletedAt: null,
     };
     if (f?.status) where.status = f.status;
@@ -3569,7 +3569,7 @@ export class OrderService {
     const [tables, staff] = await Promise.all([
       tableIds.length
         ? this.prisma.table.findMany({
-            where: { id: { in: tableIds }, restaurantId: businessId },
+            where: { id: { in: tableIds }, businessId },
             select: ORDER_TABLE_SELECT,
           })
         : Promise.resolve(
@@ -3779,7 +3779,7 @@ export class OrderService {
 
   async getOrderById(businessId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       include: {
         table: { select: ORDER_TABLE_SELECT },
         staff: {
@@ -3800,7 +3800,7 @@ export class OrderService {
 
   async getOrderByNumber(businessId: string, orderNumber: string) {
     const order = await this.prisma.order.findFirst({
-      where: { orderNumber, restaurantId: businessId, deletedAt: null },
+      where: { orderNumber, businessId, deletedAt: null },
       include: {
         table: { select: ORDER_TABLE_SELECT },
         staff: {
@@ -3832,7 +3832,7 @@ export class OrderService {
     const kitchenView = !!stationId || opts?.excludePendingApproval === true;
     const found = await this.prisma.order.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: {
           in: kitchenView
             ? ['active', 'preparing', 'ready', 'serving']
@@ -3849,7 +3849,7 @@ export class OrderService {
 
     if (stationId) {
       const station = await this.prisma.kitchenStation.findFirst({
-        where: { id: stationId, restaurantId: businessId, isActive: true },
+        where: { id: stationId, businessId, isActive: true },
       });
 
       if (!station) {
@@ -3939,7 +3939,7 @@ export class OrderService {
       const locked = await lockOrderForPayment(tx, orderId, businessId);
       const order = locked
         ? await tx.order.findFirst({
-            where: { id: orderId, restaurantId: businessId, deletedAt: null },
+            where: { id: orderId, businessId, deletedAt: null },
           })
         : null;
       if (!order) throw new NotFoundException('Order not found');
@@ -4013,7 +4013,7 @@ export class OrderService {
    */
   private async settleRepricedPromotionsTx(
     tx: Prisma.TransactionClient,
-    order: { id: string; restaurantId: string },
+    order: { id: string; businessId: string },
     staffId: string,
     data: {
       pricing: OrderPricing;
@@ -4022,7 +4022,7 @@ export class OrderService {
     },
   ): Promise<void> {
     const before = await tx.order.findFirst({
-      where: { id: order.id, restaurantId: order.restaurantId },
+      where: { id: order.id, businessId: order.businessId },
       select: { pricing: true, discountsApplied: true },
     });
     const prev = (before?.pricing ?? {}) as unknown as OrderPricing;
@@ -4036,7 +4036,7 @@ export class OrderService {
       data.discountsApplied = lines.filter((d) => !d.couponId);
       await releaseCouponsForOrderTx(
         tx,
-        order.restaurantId,
+        order.businessId,
         order.id,
         'removed',
       );
@@ -4057,7 +4057,7 @@ export class OrderService {
     ) {
       await syncCouponRedemptionAmountTx(
         tx,
-        order.restaurantId,
+        order.businessId,
         order.id,
         data.pricing.discountAmount,
       );
@@ -4073,7 +4073,7 @@ export class OrderService {
     }
     if (prev.loyaltyRedemption && !data.pricing.loyaltyRedemption) {
       await this.loyaltyService.releaseRedemptionTx(tx, {
-        businessId: order.restaurantId,
+        businessId: order.businessId,
         orderId: order.id,
         redemption: prev.loyaltyRedemption,
         reason: 'bill changed, points over the cap',
@@ -4106,7 +4106,7 @@ export class OrderService {
     reason: 'order_cancelled',
   ): Promise<void> {
     const row = await tx.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
+      where: { id: orderId, businessId },
       select: { pricing: true, discountsApplied: true },
     });
     const pricing = row?.pricing as unknown as OrderPricing | null;
@@ -4143,7 +4143,7 @@ export class OrderService {
    */
   private async writeRepricedOrder(
     tx: Prisma.TransactionClient,
-    order: { id: string; restaurantId: string; orderNumber: string },
+    order: { id: string; businessId: string; orderNumber: string },
     staffId: string,
     data: {
       pricing: OrderPricing;
@@ -4160,7 +4160,7 @@ export class OrderService {
     if (data.status === 'cancelled') {
       await this.releaseOrderPromotionsTx(
         tx,
-        order.restaurantId,
+        order.businessId,
         order.id,
         staffId,
         'order_cancelled',
@@ -4170,7 +4170,7 @@ export class OrderService {
     }
     const state = await recomputeOrderPaymentState(
       tx,
-      { id: order.id, restaurantId: order.restaurantId, pricing: data.pricing },
+      { id: order.id, businessId: order.businessId, pricing: data.pricing },
       (st) => {
         if (st.excess > 0) {
           data.auditTrail.push({
@@ -4206,7 +4206,7 @@ export class OrderService {
       );
       await tx.auditLog.create({
         data: {
-          restaurantId: order.restaurantId,
+          businessId: order.businessId,
           userId: staffId,
           action: 'order.refund_required',
           resource: 'order',
@@ -4222,7 +4222,7 @@ export class OrderService {
     }
 
     const updated = await tx.order.findFirst({
-      where: { id: order.id, restaurantId: order.restaurantId },
+      where: { id: order.id, businessId: order.businessId },
       include: ORDER_TABLE_INCLUDE,
     });
     return { order: updated, state };
@@ -4239,7 +4239,7 @@ export class OrderService {
     orderId: string,
   ): Promise<boolean> {
     const table = await tx.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
+      where: { id: tableId, businessId },
       select: { currentSession: true },
     });
     const session = table?.currentSession as {
@@ -4447,7 +4447,7 @@ export class OrderService {
             offline.noop = true;
             return {
               order: await tx.order.findFirst({
-                where: { id: orderId, restaurantId: businessId },
+                where: { id: orderId, businessId },
                 include: ORDER_TABLE_INCLUDE,
               }),
               previousStatus: existing.status,
@@ -4511,7 +4511,7 @@ export class OrderService {
         if (publicCancel) {
           const reported = await tx.payment.findFirst({
             where: {
-              restaurantId: businessId,
+              businessId,
               orderId,
               idempotencyKey: selfReportIdempotencyKey(orderId),
               status: 'pending',
@@ -4536,7 +4536,7 @@ export class OrderService {
               (existing.updatedAt.getTime() >=
                 expireUnpaid.notTouchedSince.getTime() ||
                 (await tx.pendingGatewayAttempt.findFirst({
-                  where: { restaurantId: businessId, orderId },
+                  where: { businessId, orderId },
                   select: { id: true },
                 }))))
           ) {
@@ -4771,7 +4771,7 @@ export class OrderService {
                 offline.noop = true;
                 return {
                   order: await tx.order.findFirst({
-                    where: { id: orderId, restaurantId: businessId },
+                    where: { id: orderId, businessId },
                     include: ORDER_TABLE_INCLUDE,
                   }),
                   previousStatus: existing.status,
@@ -4910,7 +4910,7 @@ export class OrderService {
         const written = await tx.order.updateMany({
           where: {
             id: orderId,
-            restaurantId: businessId,
+            businessId,
             status: existing.status,
           },
           data: {
@@ -4956,7 +4956,7 @@ export class OrderService {
         ) {
           try {
             tableSeated = await seatOrderAtTable(tx, {
-              restaurantId: businessId,
+              businessId,
               tableId: existing.tableId,
               orderId,
               orderNumber: existing.orderNumber,
@@ -4971,7 +4971,7 @@ export class OrderService {
           if (tableSeated && tableSeated !== 'already_occupied') {
             await tx.auditLog.create({
               data: {
-                restaurantId: businessId,
+                businessId,
                 userId: auditUserId,
                 action: 'START_SESSION',
                 resource: 'table',
@@ -5015,7 +5015,7 @@ export class OrderService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: auditUserId,
             action: `order.${target}`,
             resource: 'order',
@@ -5078,7 +5078,7 @@ export class OrderService {
           !qrCancel
         ) {
           const released = await releaseTableIfIdle(tx, {
-            restaurantId: businessId,
+            businessId,
             tableId: existing.tableId,
             exceptOrderIds: [orderId],
           });
@@ -5106,7 +5106,7 @@ export class OrderService {
           const qrTableId = existing.tableId;
           qrPaused = (
             await recordQrSpamReject(tx, {
-              restaurantId: businessId,
+              businessId,
               orderId,
               tableId: qrTableId,
               deviceHash: existing.qrDeviceHash ?? null,
@@ -5117,7 +5117,7 @@ export class OrderService {
           if (qrPaused) {
             await tx.auditLog.create({
               data: {
-                restaurantId: businessId,
+                businessId,
                 userId: auditUserId,
                 action: 'table.qr_paused',
                 resource: 'table',
@@ -5142,7 +5142,7 @@ export class OrderService {
         );
 
         const updated = await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           include: ORDER_TABLE_INCLUDE,
         });
         return {
@@ -5253,7 +5253,7 @@ export class OrderService {
     orderId: string,
   ): Promise<boolean> {
     const delivery = await db.delivery.findFirst({
-      where: { orderId, restaurantId: businessId },
+      where: { orderId, businessId },
       select: { status: true, resolution: true },
     });
     return deliveryHoldsOrder(delivery?.status, delivery?.resolution);
@@ -5300,7 +5300,7 @@ export class OrderService {
     }
     if (order.orderType !== 'dine_in' || !order.tableId) return facts;
     const table = await db.table.findFirst({
-      where: { id: order.tableId, restaurantId: businessId },
+      where: { id: order.tableId, businessId },
       select: { currentSession: true },
     });
     const session = (table?.currentSession ?? null) as {
@@ -5335,7 +5335,7 @@ export class OrderService {
     try {
       const rows = await this.prisma.order.findMany({
         where: {
-          restaurantId: event.businessId,
+          businessId: event.businessId,
           tableId: event.tableId,
           status: 'serving',
           balanceDue: { lte: 0 },
@@ -5375,7 +5375,7 @@ export class OrderService {
       let orderId = event.orderId;
       if (!orderId && event.paymentId) {
         const payment = await this.prisma.payment.findFirst({
-          where: { id: event.paymentId, restaurantId: event.businessId },
+          where: { id: event.paymentId, businessId: event.businessId },
           select: { orderId: true },
         });
         orderId = payment?.orderId ?? null;
@@ -5385,7 +5385,7 @@ export class OrderService {
       const order = await this.prisma.order.findFirst({
         where: {
           id: orderId,
-          restaurantId: event.businessId,
+          businessId: event.businessId,
           deletedAt: null,
         },
         select: {
@@ -5521,7 +5521,7 @@ export class OrderService {
                     serviceCharge: atCapture.serviceCharge,
                   }
                 : (
-                    await tx.restaurant.findUnique({
+                    await tx.business.findUnique({
                       where: { id: businessId },
                       select: { settings: true },
                     })
@@ -5771,7 +5771,7 @@ export class OrderService {
         if (oldStatus === status) {
           // Idempotent re-send from a KDS: nothing to change.
           const order = await tx.order.findFirst({
-            where: { id: orderId, restaurantId: businessId },
+            where: { id: orderId, businessId },
             include: ORDER_TABLE_INCLUDE,
           });
           return { order, derived: null, previousStatus: existing.status };
@@ -5800,7 +5800,7 @@ export class OrderService {
         const derived = this.applyDerivedStatus(items, existing, auditTrail);
 
         await tx.order.updateMany({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           data: {
             items: items as unknown as object[],
             auditTrail: auditTrail as unknown as object[],
@@ -5811,7 +5811,7 @@ export class OrderService {
           },
         });
         const order = await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           include: ORDER_TABLE_INCLUDE,
         });
         return { order, derived, previousStatus: existing.status };
@@ -5881,7 +5881,7 @@ export class OrderService {
             offline.noop = true;
             return {
               order: await tx.order.findFirst({
-                where: { id: orderId, restaurantId: businessId },
+                where: { id: orderId, businessId },
                 include: ORDER_TABLE_INCLUDE,
               }),
               derived: null,
@@ -5943,7 +5943,7 @@ export class OrderService {
           offline.noop = true;
           return {
             order: await tx.order.findFirst({
-              where: { id: orderId, restaurantId: businessId },
+              where: { id: orderId, businessId },
               include: ORDER_TABLE_INCLUDE,
             }),
             derived: null,
@@ -5960,7 +5960,7 @@ export class OrderService {
 
         const derived = this.applyDerivedStatus(items, existing, auditTrail);
         await tx.order.updateMany({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           data: {
             items: items as unknown as object[],
             auditTrail: auditTrail as unknown as object[],
@@ -5971,7 +5971,7 @@ export class OrderService {
           },
         });
         const order = await tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           include: ORDER_TABLE_INCLUDE,
         });
         return {
@@ -6144,7 +6144,7 @@ export class OrderService {
             offline.noop = true;
             return {
               order: await tx.order.findFirst({
-                where: { id: orderId, restaurantId: businessId },
+                where: { id: orderId, businessId },
                 include: ORDER_TABLE_INCLUDE,
               }),
               state: { excess: 0 },
@@ -6329,7 +6329,7 @@ export class OrderService {
           ) {
             // The shared release rule (QA P1-1).
             const released = await releaseTableIfIdle(tx, {
-              restaurantId: businessId,
+              businessId,
               tableId: existing.tableId,
               exceptOrderIds: [orderId],
             });
@@ -6499,12 +6499,12 @@ export class OrderService {
         // `reserved` under a booking (P1-1); the target is seated as the
         // order's table without seating anyone's booking (P1-6).
         const sourceRelease = await releaseTableIfIdle(tx, {
-          restaurantId: businessId,
+          businessId,
           tableId: sourceTableId,
           exceptOrderIds: [orderId],
         });
         const targetSeat = await seatOrderAtTable(tx, {
-          restaurantId: businessId,
+          businessId,
           tableId: dto.targetTableId,
           orderId: order.id,
           orderNumber: order.orderNumber,
@@ -6518,7 +6518,7 @@ export class OrderService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'order.transfer',
             resource: 'order',
@@ -6539,7 +6539,7 @@ export class OrderService {
 
     if (!moved) {
       const order = await this.prisma.order.findFirst({
-        where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        where: { id: orderId, businessId, deletedAt: null },
         include: ORDER_TABLE_INCLUDE,
       });
       return { message: 'Order transferred', order };
@@ -6598,14 +6598,14 @@ export class OrderService {
         tx.order.findFirst({
           where: {
             id: targetOrderId,
-            restaurantId: businessId,
+            businessId,
             deletedAt: null,
           },
         }),
         tx.order.findFirst({
           where: {
             id: dto.sourceOrderId,
-            restaurantId: businessId,
+            businessId,
             deletedAt: null,
           },
         }),
@@ -6626,7 +6626,7 @@ export class OrderService {
             status: string;
             mergedIntoOrderId: string | null;
           } | null = await tx.order.findFirst({
-            where: { id: into, restaurantId: businessId },
+            where: { id: into, businessId },
             select: { status: true, mergedIntoOrderId: true },
           });
           into = next?.status === 'cancelled' ? next.mergedIntoOrderId : null;
@@ -6744,7 +6744,7 @@ export class OrderService {
         sourceOrder.timestamps as unknown as OrderTimestamps;
       sourceTimestamps.cancelledAt = now;
       await tx.order.updateMany({
-        where: { id: dto.sourceOrderId, restaurantId: businessId },
+        where: { id: dto.sourceOrderId, businessId },
         data: {
           status: 'cancelled',
           balanceDue: 0,
@@ -6762,7 +6762,7 @@ export class OrderService {
       // target holds it and takes over the session.
       const sourceRelease = sourceOrder.tableId
         ? await releaseTableIfIdle(tx, {
-            restaurantId: businessId,
+            businessId,
             tableId: sourceOrder.tableId,
             exceptOrderIds: [sourceOrder.id],
           })
@@ -6770,7 +6770,7 @@ export class OrderService {
 
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: staffId,
           action: 'order.merge',
           resource: 'order',
@@ -6800,7 +6800,7 @@ export class OrderService {
 
     if (!result) {
       const order = await this.prisma.order.findFirst({
-        where: { id: targetOrderId, restaurantId: businessId, deletedAt: null },
+        where: { id: targetOrderId, businessId, deletedAt: null },
       });
       return { message: 'Orders merged', order };
     }
@@ -6852,7 +6852,7 @@ export class OrderService {
     dto: SplitOrderDto,
   ) {
     const preview = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: { items: true },
     });
     if (!preview) throw new NotFoundException('Order not found');
@@ -6996,7 +6996,7 @@ export class OrderService {
             orderNumber: newOrderNumber,
             dailyNumber: daily.dailyNumber,
             businessDay: daily.businessDay,
-            restaurantId: businessId,
+            businessId,
             // Inherit from the order being split, not the outlet's current
             // setting -- a split must never reinterpret the money it carries.
             currency: sourceOrder.currency,
@@ -7042,7 +7042,7 @@ export class OrderService {
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'order.split',
             resource: 'order',
@@ -7150,7 +7150,7 @@ export class OrderService {
         // the discount priced on the order's current items (BE-NAT-01 cap).
         const approval = needsApproval
           ? await consumeManagerApproval(tx, {
-              restaurantId: businessId,
+              businessId,
               token: dto.managerApprovalToken!,
               requestedByUserId: actor?.userId ?? '',
               discount: { type: dto.type, value: dto.value },
@@ -7234,7 +7234,7 @@ export class OrderService {
   async getOrdersByTable(businessId: string, tableId: string) {
     const orders = await this.prisma.order.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         tableId,
         deletedAt: null,
         OR: [
@@ -7425,7 +7425,7 @@ export class OrderService {
     const { currency, range } = await this.daysWindow(businessId, days);
     const [r, names] = await Promise.all([
       itemSales(this.prisma, {
-        restaurantId: businessId,
+        businessId,
         currency,
         window: range,
         limit: Math.max(1, Math.min(limit, 100)),
@@ -7458,7 +7458,7 @@ export class OrderService {
       days,
     );
     const buckets = await placedOrdersByHour(this.prisma, {
-      restaurantId: businessId,
+      businessId,
       currency,
       timeZone,
       window: range,
@@ -7518,7 +7518,7 @@ export class OrderService {
     context?: { ipAddress?: string; userAgent?: string },
   ) {
     const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
     });
 
     if (!existing) {
@@ -7554,14 +7554,14 @@ export class OrderService {
         }
 
         await tx.order.updateMany({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           data: { deletedAt: new Date() },
         });
         await markOrderSalesDays(tx, businessId, [orderId]);
 
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'order.delete',
             resource: 'order',
@@ -7573,7 +7573,7 @@ export class OrderService {
         });
 
         return tx.order.findFirst({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
         });
       },
     );
@@ -7692,7 +7692,7 @@ export class OrderService {
           },
         });
         await tx.order.updateMany({
-          where: { id: orderId, restaurantId: businessId },
+          where: { id: orderId, businessId },
           data: {
             ...(stamped && { items: items as unknown as object[] }),
             auditTrail: auditTrail as unknown as Prisma.InputJsonValue[],
@@ -7750,7 +7750,7 @@ export class OrderService {
     order: { tableId: string | null; orderType: string },
   ): Promise<string | null> {
     if (!order.tableId || order.orderType !== 'dine_in') return null;
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { settings: true },
     });
@@ -7767,11 +7767,11 @@ export class OrderService {
    */
   async getOrderReceipt(businessId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       include: {
         table: { select: { displayName: true, tableNumber: true } },
         staff: { select: { name: true } },
-        restaurant: {
+        business: {
           select: {
             name: true,
             logo: true,
@@ -7784,7 +7784,7 @@ export class OrderService {
     });
     if (!order) throw new NotFoundException('Order not found');
     const payments = await this.prisma.payment.findMany({
-      where: { orderId, restaurantId: businessId, deletedAt: null },
+      where: { orderId, businessId, deletedAt: null },
       orderBy: { createdAt: 'asc' },
     });
     // The bill's local-language line (i18n PR 3 decision D1) reads each
@@ -7806,7 +7806,7 @@ export class OrderService {
           ) as unknown as typeof order.items,
         },
         payments,
-        order.restaurant,
+        order.business,
       ),
     };
   }
@@ -7836,7 +7836,7 @@ export class OrderService {
         opts.source === 'kds' &&
         getRoleRank(actor?.role ?? '') >= getRoleRank(USER_ROLES.STAFF) &&
         (
-          await this.prisma.restaurant.findUnique({
+          await this.prisma.business.findUnique({
             where: { id: businessId },
             select: { enabledFeatures: true },
           })
@@ -7907,7 +7907,7 @@ export class OrderService {
           timestamps.recallTable = null;
           if (existing.tableId && existing.orderType === 'dine_in') {
             const table = await tx.table.findFirst({
-              where: { id: existing.tableId, restaurantId: businessId },
+              where: { id: existing.tableId, businessId },
               select: { status: true },
             });
             if (
@@ -7915,7 +7915,7 @@ export class OrderService {
               table?.status === TABLE_STATUSES.RESERVED
             ) {
               reseated = await seatOrderAtTable(tx, {
-                restaurantId: businessId,
+                businessId,
                 tableId: existing.tableId,
                 orderId,
                 orderNumber: existing.orderNumber,
@@ -7951,7 +7951,7 @@ export class OrderService {
         const written = await tx.order.updateMany({
           where: {
             id: orderId,
-            restaurantId: businessId,
+            businessId,
             status: existing.status,
             ...(fromServing ? {} : { actualCompletionTime: doneAt }),
           },
@@ -7970,7 +7970,7 @@ export class OrderService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: staffId,
             action: 'order.recalled',
             resource: 'order',
@@ -7984,7 +7984,7 @@ export class OrderService {
         });
         return {
           order: await tx.order.findFirst({
-            where: { id: orderId, restaurantId: businessId },
+            where: { id: orderId, businessId },
             include: ORDER_TABLE_INCLUDE,
           }),
           previousStatus: existing.status,
@@ -8126,15 +8126,15 @@ export class OrderService {
     orderId: string,
   ): Promise<Buffer> {
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       include: {
         table: { select: ORDER_TABLE_SELECT },
         staff: { select: { id: true, name: true } },
         payments: {
-          where: { deletedAt: null, restaurantId: businessId },
+          where: { deletedAt: null, businessId },
           orderBy: { createdAt: 'asc' },
         },
-        restaurant: {
+        business: {
           select: {
             name: true,
             address: true,
@@ -8152,21 +8152,21 @@ export class OrderService {
 
     const items = order.items as unknown as OrderItem[];
     const pricing = order.pricing as unknown as OrderPricing;
-    const address = order.restaurant.address as {
+    const address = order.business.address as {
       street?: string;
       city?: string;
       state?: string;
       zip?: string;
     } | null;
-    const contact = order.restaurant.contact as { phone?: string } | null;
-    const businessInfo = order.restaurant.businessInfo as {
+    const contact = order.business.contact as { phone?: string } | null;
+    const businessInfo = order.business.businessInfo as {
       gstin?: string;
       taxId?: string;
     } | null;
 
     // Every payment on the order (a split prints "cash + card" and the sum),
     // from the same builder as the per-order receipt (BE-POS-07).
-    const summary = buildOrderReceipt(order, order.payments, order.restaurant);
+    const summary = buildOrderReceipt(order, order.payments, order.business);
     const methods = [...new Set(summary.payments.map((p) => p.method))];
     const paymentMethod = methods.length ? methods.join(' + ') : 'cash';
     const amountPaid = summary.payments.length
@@ -8175,7 +8175,7 @@ export class OrderService {
     const change = summary.payments.reduce((s, p) => s + (p.change ?? 0), 0);
 
     const receiptData: ReceiptData = {
-      businessName: order.restaurant.name,
+      businessName: order.business.name,
       businessAddress: address
         ? [address.street, address.city, address.state, address.zip]
             .filter(Boolean)
@@ -8193,7 +8193,7 @@ export class OrderService {
             invoicedAt: order.invoicedAt,
             suppliedAt: order.suppliedAt,
           },
-          order.restaurant.timezone || 'Asia/Kolkata',
+          order.business.timezone || 'Asia/Kolkata',
         );
         return invoiceDates ? { invoiceDates } : {};
       })(),

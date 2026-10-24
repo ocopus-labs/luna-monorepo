@@ -51,7 +51,7 @@ const SELF_KEY = 'self-report:o-1';
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'pending',
   status: 'active',
@@ -62,7 +62,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const seedSelfReport = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-self',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-SELF',
@@ -147,7 +147,7 @@ describe('confirmSelfReportedPayment', () => {
       Object.assign(order(db), { paymentStatus: 'paid', balanceDue: 0 });
       db.payments.push({
         id: 'p-gateway',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         amount: 100,
         status: 'completed',
@@ -286,7 +286,7 @@ describe('rejectSelfReportedPayment', () => {
     expect(db.auditLogs[0]).toMatchObject({
       action: 'payment.self_report_reject',
       userId: 'mgr-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
   });
 
@@ -380,7 +380,7 @@ describe('pending rows are not money held', () => {
         seedSelfReport({ amount: 100 }),
         {
           id: 'p-card',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 60,
           status: 'partially_refunded',
@@ -388,7 +388,7 @@ describe('pending rows are not money held', () => {
         },
         {
           id: 'p-x',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 25,
           status: 'cancelled',
@@ -422,7 +422,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-card',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -433,7 +433,7 @@ describe('pending rows are not money held', () => {
         // A row under another tenant with the same orderId must be ignored.
         {
           id: 'p-foreign',
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -462,7 +462,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-card',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -494,7 +494,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-card',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -506,7 +506,7 @@ describe('pending rows are not money held', () => {
       // The concurrent createPayment commits first.
       db.payments.push({
         id: 'p-cash',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         amount: 50,
         status: 'completed',
@@ -545,7 +545,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-a',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -553,7 +553,7 @@ describe('pending rows are not money held', () => {
         },
         {
           id: 'p-b',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 100,
           status: 'completed',
@@ -592,7 +592,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-rzp',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 130, // 30 over the total, flagged for refund
           status: 'completed',
@@ -623,7 +623,7 @@ describe('pending rows are not money held', () => {
       payments: [
         {
           id: 'p-rzp',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 130,
           status: 'completed',
@@ -654,7 +654,7 @@ describe('getPaymentSummary', () => {
       payments: [
         {
           id: 'a',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 10,
           status: 'completed',
@@ -663,7 +663,7 @@ describe('getPaymentSummary', () => {
         },
         {
           id: 'b',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 20,
           status: 'completed',
@@ -672,7 +672,7 @@ describe('getPaymentSummary', () => {
         },
         {
           id: 'c',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           orderId: 'o-1',
           amount: 5,
           status: 'completed',

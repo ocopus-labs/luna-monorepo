@@ -60,7 +60,7 @@ describe('CustomerLinkerService', () => {
       prisma.customer.findFirst.mockResolvedValue(null);
       const created = {
         id: 'c-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+14155550132',
         endCustomerId: 'ec-1',
       };
@@ -68,18 +68,18 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer();
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer,
       });
 
       // Keys off: plaintext E.164 equality, never the old ciphertext unique.
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phone: '+14155550132', status: LIVE },
+        where: { businessId: 'r-1', phone: '+14155550132', status: LIVE },
       });
       expect(prisma.customer.findUnique).not.toHaveBeenCalled();
       expect(prisma.customer.create).toHaveBeenCalledWith({
         data: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'Alice',
           endCustomerId: 'ec-1',
           createdBy: 'self-signup',
@@ -104,7 +104,7 @@ describe('CustomerLinkerService', () => {
 
       const walkIn = {
         id: 'c-2',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+14155550132',
         endCustomerId: null,
       };
@@ -114,7 +114,7 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer();
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer,
       });
 
@@ -127,7 +127,7 @@ describe('CustomerLinkerService', () => {
           event: 'customer.walkin_autolink',
           customerId: 'c-2',
           endCustomerId: 'ec-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
         }),
         expect.any(String),
       );
@@ -141,7 +141,7 @@ describe('CustomerLinkerService', () => {
 
       const existing = {
         id: 'c-3',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+14155550132',
         endCustomerId: 'ec-1',
       };
@@ -149,7 +149,7 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer();
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer,
       });
 
@@ -165,7 +165,7 @@ describe('CustomerLinkerService', () => {
 
       const existing = {
         id: 'c-4',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+14155550132',
         endCustomerId: 'ec-OTHER',
       };
@@ -173,7 +173,7 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer();
       await expect(
-        service.findOrLinkCustomer({ restaurantId: 'r-1', endCustomer }),
+        service.findOrLinkCustomer({ businessId: 'r-1', endCustomer }),
       ).rejects.toThrow(
         new ConflictException(
           'Customer record already linked to another end-customer',
@@ -188,7 +188,7 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer({ phoneNumber: null });
       await expect(
-        service.findOrLinkCustomer({ restaurantId: 'r-1', endCustomer }),
+        service.findOrLinkCustomer({ businessId: 'r-1', endCustomer }),
       ).rejects.toThrow(
         new ConflictException(
           'No phone number available to identify this customer',
@@ -214,13 +214,13 @@ describe('CustomerLinkerService', () => {
 
       const endCustomer = makeEndCustomer({ phoneNumber: null });
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer,
         contactPhone: '  +14155550199  ',
       });
 
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phone: '+14155550199', status: LIVE },
+        where: { businessId: 'r-1', phone: '+14155550199', status: LIVE },
       });
       expect(prisma.customer.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -246,7 +246,7 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer({ phoneNumber: '+14155550132' }),
         contactPhone: '+14155550188',
       });
@@ -271,7 +271,7 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer({ phoneNumber: null }),
         contactPhone: '+14155550199',
       });
@@ -297,7 +297,7 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer({ phoneNumber: '+14155550132' }),
       });
 
@@ -316,7 +316,7 @@ describe('CustomerLinkerService', () => {
       const prisma = makePrisma();
       const winner = {
         id: 'c-winner',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phone: '+14155550132',
         endCustomerId: 'ec-1',
       };
@@ -332,14 +332,14 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer(),
       });
 
       expect(result).toEqual(winner);
       expect(prisma.customer.findFirst).toHaveBeenCalledTimes(2);
       expect(prisma.customer.findFirst.mock.calls[1][0]).toEqual({
-        where: { restaurantId: 'r-1', phone: '+14155550132', status: LIVE },
+        where: { businessId: 'r-1', phone: '+14155550132', status: LIVE },
       });
     });
 
@@ -355,7 +355,7 @@ describe('CustomerLinkerService', () => {
 
       await expect(
         service.findOrLinkCustomer({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           endCustomer: makeEndCustomer(),
         }),
       ).rejects.toBe(p2002);
@@ -369,7 +369,7 @@ describe('CustomerLinkerService', () => {
 
       await expect(
         service.findOrLinkCustomer({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           endCustomer: makeEndCustomer(),
         }),
       ).rejects.toThrow('db down');
@@ -386,13 +386,13 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer({ phoneNumber: null }),
         contactPhone: '098765 43210',
       });
 
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phone: '+919876543210', status: LIVE },
+        where: { businessId: 'r-1', phone: '+919876543210', status: LIVE },
       });
     });
 
@@ -402,7 +402,7 @@ describe('CustomerLinkerService', () => {
 
       await expect(
         service.findOrLinkCustomer({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           endCustomer: makeEndCustomer({ phoneNumber: null }),
           contactPhone: '12ab',
         }),
@@ -444,14 +444,14 @@ describe('CustomerLinkerService', () => {
       const service = new CustomerLinkerService(prisma as any);
 
       const result = await service.findOrLinkCustomer({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         endCustomer: makeEndCustomer(),
       });
 
       // Dedup keyed on the blind index, never the encrypted phone column.
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
         where: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           phoneIndex: blindIndex('+14155550132'),
           status: LIVE,
         },

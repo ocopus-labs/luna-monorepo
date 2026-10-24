@@ -237,11 +237,11 @@ type RecomputeClient = {
 /** Load the order's live payments (tenant-scoped) inside the transaction. */
 export function loadOrderPayments(
   tx: Pick<RecomputeClient, 'payment'>,
-  order: { id: string; restaurantId: string },
+  order: { id: string; businessId: string },
 ) {
   return tx.payment.findMany({
     where: {
-      restaurantId: order.restaurantId,
+      businessId: order.businessId,
       orderId: order.id,
       deletedAt: null,
     },
@@ -261,7 +261,7 @@ export async function recomputeOrderPaymentState(
   tx: RecomputeClient,
   order: {
     id: string;
-    restaurantId: string;
+    businessId: string;
     pricing: unknown;
     invoicedAt?: Date | null;
   },
@@ -285,7 +285,7 @@ export async function recomputeOrderPaymentState(
     ? supplyTimeFrom(payments, invoiced.invoicedAt)
     : null;
   await tx.order.updateMany({
-    where: { id: order.id, restaurantId: order.restaurantId },
+    where: { id: order.id, businessId: order.businessId },
     data: {
       ...(extraData ? extraData(state) : {}),
       balanceDue: state.balanceDue,
@@ -304,7 +304,7 @@ export async function recomputeOrderPaymentState(
     await tx.order.updateMany({
       where: {
         id: order.id,
-        restaurantId: order.restaurantId,
+        businessId: order.businessId,
         invoicedAt: null,
       },
       data: (() => {
@@ -317,7 +317,7 @@ export async function recomputeOrderPaymentState(
   // The rollup (BE-ANA-10): this order's sales days may have moved (an
   // invoice, a refund, a re-price, a deleted payment). Same transaction,
   // under a savepoint: it never fails the payment.
-  await markOrderSalesDays(tx, order.restaurantId, [order.id]);
+  await markOrderSalesDays(tx, order.businessId, [order.id]);
   return state;
 }
 
@@ -362,7 +362,7 @@ export function supplyTimeFrom(
  */
 export async function supplyTimeStamp(
   tx: Pick<RecomputeClient, 'payment'>,
-  order: { id: string; restaurantId: string },
+  order: { id: string; businessId: string },
   stamp: { invoicedAt?: Date },
 ): Promise<{ suppliedAt?: Date }> {
   if (!stamp.invoicedAt) return {};

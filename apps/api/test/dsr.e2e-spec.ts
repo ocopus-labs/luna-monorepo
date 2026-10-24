@@ -124,7 +124,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
         },
       ],
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: bizId,
         name: `DSR Cafe ${run}`,
@@ -138,14 +138,14 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     });
     await prisma.businessUser.createMany({
       data: [
-        { restaurantId: bizId, userId: ownerId, role: 'owner' },
-        { restaurantId: bizId, userId: managerId, role: 'manager' },
+        { businessId: bizId, userId: ownerId, role: 'owner' },
+        { businessId: bizId, userId: managerId, role: 'manager' },
       ],
     });
 
     const customer = await prisma.customer.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         name: NAME,
         createdBy: managerId,
         ...buildEncryptedCustomerPii({
@@ -162,7 +162,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
       prisma.order.create({
         data: {
           orderNumber: `DSR-${randomUUID().slice(0, 12)}`,
-          restaurantId: bizId,
+          businessId: bizId,
           staffId: managerId,
           staffName: 'Manager',
           orderType: 'delivery',
@@ -209,7 +209,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     walkInOrderId = walkIn.id;
     await prisma.delivery.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         orderId: small.id,
         customerName: NAME,
         customerPhone: sealText(PHONE)!,
@@ -220,7 +220,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     });
     await prisma.receiptDelivery.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         orderId: small.id,
         channel: 'email',
         recipient: sealText(EMAIL)!,
@@ -230,7 +230,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     const phoneIndex = phoneIndexFor(PHONE);
     await prisma.reservation.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         customerName: NAME,
         customerPhone: sealText(PHONE),
         customerEmail: sealText(EMAIL),
@@ -242,7 +242,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     });
     await prisma.waitlistEntry.create({
       data: {
-        restaurantId: bizId,
+        businessId: bizId,
         customerName: NAME,
         customerPhone: sealText(PHONE),
         phoneIndex,
@@ -258,13 +258,13 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     await prisma.dataSubjectRequest.deleteMany({
       where: {
         OR: [
-          { restaurantId: bizId },
+          { businessId: bizId },
           { subjectId: { in: [ownerId, managerId, strangerId, customerId] } },
         ],
       },
     });
     await deleteTestAuditRows(prisma, [bizId]);
-    await prisma.restaurant.deleteMany({ where: { id: bizId } });
+    await prisma.business.deleteMany({ where: { id: bizId } });
     // platform_audit_logs is append-only: the PII-free export rows stay.
     await prisma.user.deleteMany({
       where: { id: { in: [ownerId, managerId, strangerId] } },
@@ -315,7 +315,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
       where: { id },
     });
     expect(row).toMatchObject({
-      restaurantId: bizId,
+      businessId: bizId,
       subjectKind: 'guest',
       status: 'open',
       channel: 'web_form',
@@ -339,7 +339,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     // It is in the business queue with days remaining.
     const list = await requests.list(
       { state: 'active' },
-      { restaurantId: bizId },
+      { businessId: bizId },
     );
     expect(list.data.map((r) => r.id)).toContain(id);
     expect(list.data.find((r) => r.id === id)!.clock.daysRemaining).toBe(90);
@@ -348,7 +348,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
   it('the export answers it: walk-in order, reservation, waitlist, delivery and receipt, opened; ledger closed', async () => {
     const { dsr } = services();
     const open = await prisma.dataSubjectRequest.findFirstOrThrow({
-      where: { restaurantId: bizId, kind: 'access', status: 'open' },
+      where: { businessId: bizId, kind: 'access', status: 'open' },
     });
     const out = await dsr.exportData(bizId, customerId, manager, {
       requestId: open.id,
@@ -473,7 +473,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     });
     expect(walkIn.customerInfo).toEqual({ name: 'Erased customer' });
     const reservation = await prisma.reservation.findFirstOrThrow({
-      where: { restaurantId: bizId },
+      where: { businessId: bizId },
     });
     expect(reservation).toMatchObject({
       customerPhone: null,
@@ -533,7 +533,7 @@ d('compliance PR-4 data-subject requests on pos_test', () => {
     const files = readZip(file.data);
     const doc = JSON.parse(files.get('account-data.json')!.toString('utf8'));
     expect(doc.profile.id).toBe(managerId);
-    expect(doc.businessMemberships[0].restaurant.id).toBe(bizId);
+    expect(doc.businessMemberships[0].business.id).toBe(bizId);
     expect(Array.isArray(doc.sharedWith)).toBe(true);
     expect([...files.keys()]).toEqual(
       expect.arrayContaining(['README.txt', 'csv/businessMemberships.csv']),

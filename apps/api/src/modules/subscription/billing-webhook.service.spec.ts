@@ -55,7 +55,7 @@ function setup(
 ) {
   const db = createFakeBillingDb({
     subscriptionPlan: [PLANS.free, PLANS.pro, PLANS.enterprise],
-    restaurant: [
+    business: [
       seedBusiness('biz-1', 'u-owner', {
         enabledFeatures: ['pos', 'orders', 'kds'],
       }),
@@ -64,7 +64,7 @@ function setup(
       ? [
           {
             id: 'trial-row',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             billingUserId: 'u-owner',
             planId: 'plan-pro',
             status: 'trialing',
@@ -77,7 +77,7 @@ function setup(
         ? [
             {
               id: 'free-row',
-              restaurantId: 'biz-1',
+              businessId: 'biz-1',
               billingUserId: 'u-owner',
               planId: 'plan-free',
               status: 'active',
@@ -91,7 +91,7 @@ function setup(
       ? [
           {
             ownerUserId: 'u-owner',
-            restaurantId: 'biz-1',
+            businessId: 'biz-1',
             planId: 'plan-pro',
             startedAt: T0,
             endsAt: new Date('2026-10-30'),
@@ -143,7 +143,7 @@ describe('activation (checkout completed)', () => {
     expect(t.live()).toHaveLength(1);
     const row = t.paid();
     expect(row).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       status: 'active',
       source: 'dodo',
       planId: 'plan-pro',
@@ -165,12 +165,12 @@ describe('activation (checkout completed)', () => {
         kind: 'new',
         mrrBeforePaise: 0,
         mrrAfterPaise: 249900,
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
       }),
     ]);
     expect(t.db.tables.webhookEvent[0]).toMatchObject({
       status: 'processed',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
     });
   });
 
@@ -339,7 +339,7 @@ describe('§4 transitions', () => {
     await t.deliver(subEvent('subscription.on_hold', 2, { status: 'on_hold' }));
     expect(t.paid().status).toBe('on_hold');
     // KDS (PRO) is over the Free tier: read-only grace opens.
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt).toBeInstanceOf(
+    expect(t.db.tables.business[0].featureGraceExpiresAt).toBeInstanceOf(
       Date,
     );
     expect(t.db.tables.subscriptionMrrEvent.at(-1)).toMatchObject({
@@ -349,7 +349,7 @@ describe('§4 transitions', () => {
 
     await t.deliver(subEvent('subscription.active', 3));
     expect(t.paid()).toMatchObject({ status: 'active', pastDueEndsAt: null });
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt).toBeNull();
+    expect(t.db.tables.business[0].featureGraceExpiresAt).toBeNull();
     expect(t.db.tables.subscriptionMrrEvent.at(-1)).toMatchObject({
       kind: 'reactivation',
       mrrAfterPaise: 249900,
@@ -497,7 +497,7 @@ describe('payments and refunds ledger', () => {
     await t.deliver(payment('payment.succeeded', 1), 'evt_dup_other_id');
     expect(t.db.tables.subscriptionPayment).toHaveLength(1);
     expect(t.db.tables.subscriptionPayment[0]).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       subscriptionId: t.paid().id,
       amountPaise: 294882,
       taxPaise: 44982,

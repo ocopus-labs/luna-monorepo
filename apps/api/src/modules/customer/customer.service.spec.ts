@@ -86,7 +86,7 @@ const makeMocks = () => {
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         name: 'Chai Point',
         timezone: 'Asia/Kolkata',
@@ -256,7 +256,7 @@ describe.each([
         MANAGER,
       );
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', ...phoneKey(), ...LIVE },
+        where: { businessId: 'r-1', ...phoneKey(), ...LIVE },
         select: { id: true },
       });
     });
@@ -269,7 +269,7 @@ describe.each([
         MANAGER,
       );
       const data = tx.customer.create.mock.calls[0][0].data;
-      expect(data.restaurantId).toBe('r-1');
+      expect(data.businessId).toBe('r-1');
       expect(data.createdBy).toBe('u-m');
       expect(data.phoneLast4).toBe('3210');
       if (on) {
@@ -339,7 +339,7 @@ describe.each([
       const [txArg, change] = consents.applyChange.mock.calls[0];
       expect(txArg).toBe(tx);
       expect(change).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
         channel: 'email',
         to: 'granted',
@@ -400,7 +400,7 @@ describe.each([
       );
       const audit = tx.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         action: 'customer.create',
         resourceId: 'c-1',
       });
@@ -464,7 +464,7 @@ describe.each([
       const { service, prisma } = makeMocks();
       const res = await service.list('r-1', {} as any, MANAGER, '98765');
       expect(prisma.customer.findMany.mock.calls[0][0].where).toEqual({
-        AND: [{ restaurantId: 'r-1' }, LIVE, { id: { in: [] } }],
+        AND: [{ businessId: 'r-1' }, LIVE, { id: { in: [] } }],
       });
       expect(prisma.customer.count.mock.calls[0][0].where).toEqual(
         prisma.customer.findMany.mock.calls[0][0].where,
@@ -485,7 +485,7 @@ describe.each([
         });
         const res = await service.findByPhone('r-1', typed);
         expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-          where: { restaurantId: 'r-1', ...phoneKey(), ...LIVE },
+          where: { businessId: 'r-1', ...phoneKey(), ...LIVE },
         });
         expect(res.customer.phone).toBe(E164);
       },
@@ -505,7 +505,7 @@ describe.each([
   describe('update', () => {
     const existing = () => ({
       id: 'c-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'active',
       phone: on ? encryptField('+919812345678') : '+919812345678',
     });
@@ -523,14 +523,14 @@ describe.each([
       );
 
       const { where, data } = tx.customer.update.mock.calls[0][0];
-      expect(where).toEqual({ id: 'c-1', restaurantId: 'r-1' });
+      expect(where).toEqual({ id: 'c-1', businessId: 'r-1' });
       expect(on ? decryptField(data.phone) : data.phone).toBe(E164);
       if (on) expect(data.phone).not.toBe(E164);
       expect(data.phoneIndex).toBe(on ? blindIndex(E164) : null);
       expect(data.phoneLast4).toBe('3210');
       // The duplicate check excludes this row.
       expect(prisma.customer.findFirst.mock.calls[1][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         ...phoneKey(),
         ...LIVE,
         id: { not: 'c-1' },
@@ -587,7 +587,7 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       details: { mergedInto: 'c-9' },
     });
     expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-      where: { id: 'c-1', restaurantId: 'r-1' },
+      where: { id: 'c-1', businessId: 'r-1' },
     });
   });
 
@@ -614,7 +614,7 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
     expect(audit).toMatchObject({
       action: 'customer.view',
       resourceId: 'c-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-s',
     });
     expect(JSON.stringify(audit)).not.toMatch(/9876|asha@/);
@@ -762,22 +762,22 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       prisma.customer.findFirst.mockResolvedValue({ id: 'c-1' });
       await service.delete('r-1', 'c-1', 'u-m');
       expect(prisma.order.count.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       });
       expect(prisma.appointment.count.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: 'c-1',
       });
       expect(prisma.campaignRecipient.count.mock.calls[0][0].where).toEqual({
         customerId: 'c-1',
-        campaign: { restaurantId: 'r-1' },
+        campaign: { businessId: 'r-1' },
       });
       expect(
-        prisma.loyaltyReferral.count.mock.calls[0][0].where.restaurantId,
+        prisma.loyaltyReferral.count.mock.calls[0][0].where.businessId,
       ).toBe('r-1');
       expect(prisma.loyaltyTransaction.count.mock.calls[0][0].where).toEqual({
-        account: { restaurantId: 'r-1', customerId: 'c-1' },
+        account: { businessId: 'r-1', customerId: 'c-1' },
       });
     });
 
@@ -786,7 +786,7 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       prisma.customer.findFirst.mockResolvedValue({ id: 'c-1' });
       await service.delete('r-1', 'c-1', 'u-m');
       expect(tx.customer.delete).toHaveBeenCalledWith({
-        where: { id: 'c-1', restaurantId: 'r-1' },
+        where: { id: 'c-1', businessId: 'r-1' },
       });
       expect(tx.auditLog.create.mock.calls[0][0].data).toMatchObject({
         action: 'customer.delete',
@@ -815,7 +815,7 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
 
     it("getStats follows the business's own timezone", async () => {
       const { service, prisma } = makeMocks();
-      prisma.restaurant.findUnique.mockResolvedValue({
+      prisma.business.findUnique.mockResolvedValue({
         name: 'X',
         timezone: 'America/New_York',
         enabledFeatures: [],
@@ -913,12 +913,12 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       ]);
       expect(rows[0]).not.toHaveProperty('notes');
       expect(prisma.customer.findMany.mock.calls[0][0].where.AND[0]).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
       });
 
       const audit = prisma.auditLog.create.mock.calls[0][0].data;
       expect(audit).toMatchObject({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         userId: 'u-m',
         action: 'customer.export',
         details: {

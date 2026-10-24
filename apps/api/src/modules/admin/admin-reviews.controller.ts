@@ -92,13 +92,13 @@ export class AdminReviewsController {
       kind,
       id,
       { userId: session.user.id, ip: req.ip ?? null, userAgent },
-      (tx, restaurantId, previousReason) =>
+      (tx, businessId, previousReason) =>
         writePlatformAudit(tx, {
           actorUserId: session.user.id,
           action: 'admin.review.restore',
           targetType: 'review',
           targetId: id,
-          restaurantId,
+          businessId,
           reason: note,
           // Ids and codes only: never the review's text.
           after: { kind, previousReason },

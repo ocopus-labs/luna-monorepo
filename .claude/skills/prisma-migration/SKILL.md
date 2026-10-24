@@ -47,7 +47,8 @@ pnpm --filter api exec prisma7 migrate resolve --applied <YYYYMMDDHHMMSS>_<snake
   drop+add and lose the data.
 - **Destructive statements** (`DROP TABLE`, `DROP COLUMN`, narrowing `ALTER TYPE`)
   need explicit confirmation. State exactly what data is lost.
-- **New business-data tables** need a `restaurantId` column, its foreign key, and an
+- **New business-data tables** need a `businessId` field (`@map("business_id")` on a new
+  table; tables from before FND-1b still map to `restaurant_id`), its foreign key to `Business`, and an
   index on it — every query will filter on it. Also index status/date columns that
   dashboards will filter or sort by.
 

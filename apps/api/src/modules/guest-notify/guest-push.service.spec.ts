@@ -66,7 +66,7 @@ function makeMocks(o: Opts = {}) {
     o.order === undefined
       ? {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           status: 'active',
           deletedAt: null,
           customerInfo: { name: 'Asha', endCustomerId: GUEST },
@@ -86,7 +86,7 @@ function makeMocks(o: Opts = {}) {
   };
   const prisma = {
     order: { findUnique: jest.fn(async (..._a: any[]) => order) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async (..._a: any[]) => ({
         status: o.businessStatus ?? 'active',
       })),
@@ -131,14 +131,14 @@ describe('GuestPushService.subscribe: scope', () => {
     const data = tx.guestPushSubscription.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
       orderId: ORDER,
-      restaurantId: BIZ,
+      businessId: BIZ,
       endCustomerId: null,
     });
     // the lookup for an existing row is scoped to that order and business
     expect(tx.guestPushSubscription.findFirst.mock.calls[0][0].where).toEqual({
       addressHash: guestPushAddressHash(ENDPOINT),
       orderId: ORDER,
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     // the write landed inside the transaction, not on the top-level client
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe('GuestPushService.subscribe: scope', () => {
     expect(data).toMatchObject({
       endCustomerId: GUEST,
       orderId: null,
-      restaurantId: null,
+      businessId: null,
     });
   });
 
@@ -204,7 +204,7 @@ describe('GuestPushService.subscribe: refusals', () => {
       const { service, prisma } = makeMocks({
         order: {
           id: ORDER,
-          restaurantId: BIZ,
+          businessId: BIZ,
           status,
           deletedAt: null,
           customerInfo: {},
@@ -244,7 +244,7 @@ describe('GuestPushService.subscribe: refusals', () => {
     const { service } = makeMocks({
       order: {
         id: ORDER,
-        restaurantId: BIZ,
+        businessId: BIZ,
         status: 'active',
         deletedAt: NOW,
         customerInfo: {},
@@ -448,7 +448,7 @@ describe('GuestPushService.subscribe: caps', () => {
     // keep sub-new + 4 most recent others (o-0..o-3); o-4, o-5 go
     expect(del.where).toEqual({
       orderId: ORDER,
-      restaurantId: BIZ,
+      businessId: BIZ,
       id: { in: ['o-4', 'o-5'] },
     });
   });
@@ -473,7 +473,7 @@ describe('GuestPushService.remove', () => {
       NOW,
     );
     expect(prisma.guestPushSubscription.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'sub-1', OR: [{ orderId: ORDER, restaurantId: BIZ }] },
+      where: { id: 'sub-1', OR: [{ orderId: ORDER, businessId: BIZ }] },
     });
   });
 

@@ -15,7 +15,7 @@ const NOW = new Date('2026-10-20T22:00:00Z');
 
 const row = (over: Partial<ReconcileRow> = {}): ReconcileRow => ({
   id: 'sub-row-1',
-  restaurantId: 'biz-1',
+  businessId: 'biz-1',
   status: 'active',
   source: 'dodo',
   billingInterval: 'month',
@@ -188,7 +188,7 @@ const dbRow = (
   over: Record<string, unknown> = {},
 ) => ({
   id,
-  restaurantId: biz,
+  businessId: biz,
   status: 'active',
   source: 'dodo',
   billingInterval: 'month',

@@ -42,7 +42,7 @@ import { openContact, openJson } from 'src/lib/crypto/contact-seal';
 
 const anOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'pending',
   status: 'active',
@@ -125,7 +125,7 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
       }),
     );
     expect(prisma.payment.findFirst).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', idempotencyKey: 'idem-1' },
+      where: { businessId: 'r-1', idempotencyKey: 'idem-1' },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -271,7 +271,7 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
 
 const aPayment = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   deletedAt: null,
   status: 'completed',
   amount: 100,

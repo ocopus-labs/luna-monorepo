@@ -41,7 +41,7 @@ export class UnsubscribeService {
     const p = verifyUnsubscribeToken(token);
     if (!p || p.channel !== 'email') this.invalid();
     let customer = await this.prisma.customer.findFirst({
-      where: { id: p.customerId, restaurantId: p.restaurantId },
+      where: { id: p.customerId, businessId: p.businessId },
       select: {
         id: true,
         status: true,
@@ -58,7 +58,7 @@ export class UnsubscribeService {
       hop++
     ) {
       customer = await this.prisma.customer.findFirst({
-        where: { id: customer.mergedIntoId, restaurantId: p.restaurantId },
+        where: { id: customer.mergedIntoId, businessId: p.businessId },
         select: {
           id: true,
           status: true,
@@ -69,7 +69,7 @@ export class UnsubscribeService {
       });
     }
     if (!customer || customer.status === 'merged') this.invalid();
-    const ctx = await loadCampaignContext(this.prisma, p.restaurantId);
+    const ctx = await loadCampaignContext(this.prisma, p.businessId);
     if (!ctx) this.invalid();
     return { p, customer, ctx };
   }
@@ -87,7 +87,7 @@ export class UnsubscribeService {
     const { p, customer, ctx } = await this.resolve(token);
     const consent = await this.prisma.customerConsent.findFirst({
       where: {
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         customerId: customer.id,
         channel: 'email',
         purpose: 'marketing',
@@ -115,7 +115,7 @@ export class UnsubscribeService {
     const { p, customer, ctx } = await this.resolve(token);
     const campaignExists = p.campaignId
       ? !!(await this.prisma.campaign.findFirst({
-          where: { id: p.campaignId, restaurantId: p.restaurantId },
+          where: { id: p.campaignId, businessId: p.businessId },
           select: { id: true },
         }))
       : false;
@@ -123,7 +123,7 @@ export class UnsubscribeService {
       ? false
       : await this.prisma.$transaction((tx) =>
           this.consents.applyChange(tx, {
-            restaurantId: p.restaurantId,
+            businessId: p.businessId,
             customerId: customer.id,
             channel: 'email',
             to: 'unsubscribed',

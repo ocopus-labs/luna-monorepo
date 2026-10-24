@@ -125,7 +125,7 @@ function setup(
   const membership = {
     role: over.role ?? USER_ROLES.MANAGER,
     permissions: [],
-    restaurant: {
+    business: {
       tier: over.tier ?? 'PRO',
       featureGraceExpiresAt: over.grace ?? null,
       enabledFeatures: ['ai-assistant'],

@@ -15,6 +15,7 @@ import {
   UsePipes,
   ValidationPipe,
   BadRequestException,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -70,6 +71,7 @@ import {
   Sanitize,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
@@ -95,6 +97,8 @@ import {
 @Controller('business/:businessId/menu')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class MenuController {
   private readonly logger = new Logger(MenuController.name);
 

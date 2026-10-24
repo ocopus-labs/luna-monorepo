@@ -95,7 +95,7 @@ export interface PlanRef {
 }
 
 export interface Entitlement {
-  restaurantId: string;
+  businessId: string;
   /** The row the answer came from; null when the business has none. */
   subscriptionId: string | null;
   /** The row's own plan (what it's billed for), even when not entitled. */
@@ -265,14 +265,14 @@ export function entitlementKindOf(
  * Pure resolution from the candidate row (or none) and the Free plan.
  */
 export function entitlementFromRow(
-  restaurantId: string,
+  businessId: string,
   row: SubscriptionWithPlans | null,
   freePlan: PlanRef,
   now: Date,
 ): Entitlement {
   if (!row) {
     return {
-      restaurantId,
+      businessId,
       subscriptionId: null,
       rowPlan: freePlan,
       plan: freePlan,
@@ -302,7 +302,7 @@ export function entitlementFromRow(
   const rowPlan = toPlanRef(row.plan);
   const plan = entitled === 'free' ? freePlan : rowPlan;
   return {
-    restaurantId,
+    businessId,
     subscriptionId: row.id,
     rowPlan,
     plan,
@@ -402,12 +402,12 @@ export async function loadFreePlanRef(
  */
 export async function loadEntitlementRow(
   prisma: EntitlementPrisma,
-  restaurantId: string,
+  businessId: string,
   now: Date,
 ): Promise<SubscriptionWithPlans | null> {
   const rows = (await prisma.subscription.findMany({
     where: {
-      restaurantId,
+      businessId,
       OR: [
         { status: { in: [...LIVE_STATUSES] } },
         {
@@ -435,14 +435,14 @@ export async function loadEntitlementRow(
  */
 export async function resolveEntitlement(
   prisma: EntitlementPrisma,
-  restaurantId: string,
+  businessId: string,
   now: Date = new Date(),
 ): Promise<Entitlement> {
   const [row, freePlan, grants] = await Promise.all([
-    loadEntitlementRow(prisma, restaurantId, now),
+    loadEntitlementRow(prisma, businessId, now),
     loadFreePlanRef(prisma),
     prisma.businessFeatureGrant
-      ? loadLiveGrants(prisma, restaurantId, now)
+      ? loadLiveGrants(prisma, businessId, now)
       : Promise.resolve(NO_GRANTS),
   ]);
   // A cancelled row's plan outlives it only while paid for; a live Free row
@@ -451,8 +451,8 @@ export async function resolveEntitlement(
     row &&
     !(LIVE_STATUSES as readonly string[]).includes(row.status) &&
     entitlementKindOf(row, now) === 'free'
-      ? entitlementFromRow(restaurantId, null, freePlan, now)
-      : entitlementFromRow(restaurantId, row, freePlan, now);
+      ? entitlementFromRow(businessId, null, freePlan, now)
+      : entitlementFromRow(businessId, row, freePlan, now);
   if (grants.slugs.length === 0) return base;
   const granted = highestGrantedTier(grants.slugs);
   const grantPlan =

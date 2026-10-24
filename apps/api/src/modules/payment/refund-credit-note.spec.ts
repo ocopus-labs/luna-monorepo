@@ -38,7 +38,7 @@ const RESTAURANT = {
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'paid',
   status: 'completed',
@@ -50,7 +50,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const cashPayment = (overrides: Record<string, unknown> = {}) => ({
   id: 'p-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   orderNumber: 'ORD-1',
   paymentNumber: 'PAY-1',

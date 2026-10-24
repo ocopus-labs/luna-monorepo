@@ -36,7 +36,7 @@ const makePrismaMock = () => ({
   order: {
     findMany: jest.fn(),
   },
-  restaurant: {
+  business: {
     findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
   },
 });
@@ -44,7 +44,7 @@ const makePrismaMock = () => ({
 function table(overrides: Record<string, unknown> = {}) {
   return {
     id: 't-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableNumber: 'T-01',
     displayName: 'T-01',
     capacity: 4,
@@ -270,7 +270,7 @@ describe('TableService — live session totals', () => {
 
     await service.findAll('r-1');
 
-    expect(prisma.order.findMany.mock.calls[0][0].where.restaurantId).toBe(
+    expect(prisma.order.findMany.mock.calls[0][0].where.businessId).toBe(
       'r-1',
     );
   });
@@ -356,7 +356,7 @@ describe('businessToday (BE-DR-08)', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { businessToday } = require('src/lib/common/utils/business-today.util');
   const prismaWith = (timezone: string | null) => ({
-    restaurant: { findUnique: jest.fn().mockResolvedValue({ timezone }) },
+    business: { findUnique: jest.fn().mockResolvedValue({ timezone }) },
   });
 
   it('is the business calendar day, not the server UTC day', async () => {
@@ -395,10 +395,10 @@ describe('businessToday (BE-DR-08)', () => {
     const where =
       prisma.table.findMany.mock.calls[0][0].include.reservations.where;
     expect(where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       reservationDate: '2026-10-06',
     });
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+    expect(prisma.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'r-1' },
       select: { timezone: true },
     });
@@ -450,14 +450,14 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
         findMany: jest.fn(async ({ where }: any) =>
           db.orders.filter(
             (o) =>
-              o.restaurantId === where.restaurantId &&
+              o.businessId === where.businessId &&
               o.tableId === where.tableId &&
               (where.status.in as string[]).includes(o.status) &&
               Number(o.balanceDue) > where.balanceDue.gt,
           ),
         ),
       },
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
       },
       $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => {
@@ -482,7 +482,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
 
   const t = (overrides: Row = {}): Row => ({
     id: 't-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableNumber: 'T1',
     status: 'available',
     currentSession: null,
@@ -525,7 +525,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
       reservations: [
         {
           id: 'res-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           reservationDate: today,
           reservationTime: '19:00',
@@ -565,7 +565,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
   });
 
   it("another business's table is not found", async () => {
-    const { service } = setup({ tables: [t({ restaurantId: 'r-2' })] });
+    const { service } = setup({ tables: [t({ businessId: 'r-2' })] });
     await expect(
       service.startSession('r-1', 't-1', {}, 'u-1', 'Asha'),
     ).rejects.toThrow('Table not found');
@@ -580,7 +580,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
     expect(db.tables[0].currentSession).not.toEqual({ startedAt: 'x' });
     expect(prisma.table.updateMany.mock.calls[0][0].where).toEqual({
       id: 't-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       status: 'occupied',
     });
   });
@@ -604,7 +604,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
       t({ status: 'occupied', currentSession: { orderId: 'o-1' } });
     const unpaid = (extra: Row = {}) => ({
       id: 'o-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableId: 't-1',
       orderNumber: 'ORD-1',
       dailyNumber: 7,
@@ -716,7 +716,7 @@ describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
         reservations: [
           {
             id: 'res-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             tableId: 't-1',
             reservationDate: today,
             reservationTime: '23:30',

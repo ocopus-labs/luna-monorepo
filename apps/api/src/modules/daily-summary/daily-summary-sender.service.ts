@@ -218,7 +218,7 @@ export class DailySummarySenderService {
 
     const recipients = await this.prisma.notificationRecipient.findMany({
       where: {
-        restaurantId: b.id,
+        businessId: b.id,
         status: 'active',
         NOT: {
           deliveries: {
@@ -285,7 +285,7 @@ export class DailySummarySenderService {
     await this.prisma.dailySummaryDelivery.createMany({
       data: rows.map((row) => ({
         id: row.id,
-        restaurantId: b.id,
+        businessId: b.id,
         recipientId: row.recipientId,
         businessDay: new Date(`${day}T00:00:00Z`),
         kind: 'scheduled',
@@ -298,7 +298,7 @@ export class DailySummarySenderService {
     });
     // Only rows this run actually wrote are queued (a concurrent run's rows aren't).
     const written = await this.prisma.dailySummaryDelivery.findMany({
-      where: { id: { in: rows.map((r) => r.id) }, restaurantId: b.id },
+      where: { id: { in: rows.map((r) => r.id) }, businessId: b.id },
       select: { id: true, recipientId: true, status: true },
     });
     for (const w of written) {
@@ -364,12 +364,12 @@ export class DailySummarySenderService {
     result: EnqueueResult,
   ): Promise<EnqueueResult> {
     const devices = await this.prisma.pushSubscriptionBusiness.count({
-      where: { restaurantId: b.id, enabled: true },
+      where: { businessId: b.id, enabled: true },
     });
     if (devices === 0) return result;
     const sent = await this.prisma.notificationLog.findFirst({
       where: {
-        restaurantId: b.id,
+        businessId: b.id,
         type: 'push',
         metadata: { path: ['dedupe'], equals: dailySummaryPushKey(b.id, day) },
       },
@@ -399,8 +399,8 @@ export class DailySummarySenderService {
       // The recipient must be this business's too: the figures are its.
       where: {
         id: job.deliveryId,
-        restaurantId: job.restaurantId,
-        recipient: { restaurantId: job.restaurantId },
+        businessId: job.restaurantId,
+        recipient: { businessId: job.restaurantId },
       },
       include: { recipient: true },
     });
@@ -419,15 +419,15 @@ export class DailySummarySenderService {
     }
     const r = d.recipient;
     if (r.status !== 'active')
-      return this.skip(d.restaurantId, d.id, 'stopped');
+      return this.skip(d.businessId, d.id, 'stopped');
     // The hard rule: money figures only to MANAGER+ / ACCOUNTANT, checked now.
-    const role = await this.roleOf(r.restaurantId, r.userId);
+    const role = await this.roleOf(r.businessId, r.userId);
     if (!canReceiveDailySummary(role)) {
       // Left the business (or banned): the entry stops for good. Demoted:
       // skipped, so a later promotion picks it up again.
       if (role === null) {
         await this.prisma.notificationRecipient.updateMany({
-          where: { id: r.id, restaurantId: d.restaurantId, status: 'active' },
+          where: { id: r.id, businessId: d.businessId, status: 'active' },
           data: {
             status: 'stopped',
             stoppedAt: new Date(),
@@ -435,7 +435,7 @@ export class DailySummarySenderService {
           },
         });
       }
-      return this.skip(d.restaurantId, d.id, 'role');
+      return this.skip(d.businessId, d.id, 'role');
     }
 
     let fallback: string | null = null;
@@ -460,7 +460,7 @@ export class DailySummarySenderService {
         });
         if (sent.ok) {
           await this.prisma.dailySummaryDelivery.updateMany({
-            where: { id: d.id, restaurantId: d.restaurantId, status: 'queued' },
+            where: { id: d.id, businessId: d.businessId, status: 'queued' },
             data: {
               status: 'sent',
               channel: 'whatsapp',
@@ -537,14 +537,14 @@ export class DailySummarySenderService {
   }
 
   private async mark(
-    restaurantId: string,
+    businessId: string,
     id: string,
     status: 'sent' | 'failed',
     channel: NotificationChannel,
     error: string | null,
   ) {
     await this.prisma.dailySummaryDelivery.updateMany({
-      where: { id, restaurantId, status: 'queued' },
+      where: { id, businessId, status: 'queued' },
       data: {
         status,
         channel,
@@ -555,12 +555,12 @@ export class DailySummarySenderService {
   }
 
   private async skip(
-    restaurantId: string,
+    businessId: string,
     id: string,
     reason: DailySummarySkipReason,
   ): Promise<DeliveryOutcome> {
     await this.prisma.dailySummaryDelivery.updateMany({
-      where: { id, restaurantId, status: 'queued' },
+      where: { id, businessId, status: 'queued' },
       data: { status: 'skipped', error: reason },
     });
     return { status: 'skipped', reason };
@@ -568,13 +568,13 @@ export class DailySummarySenderService {
 
   /** The member's role now (uncached; banned or removed = null). */
   private async roleOf(
-    restaurantId: string,
+    businessId: string,
     userId: string,
   ): Promise<string | null> {
     const m = await resolveBusinessMembership(
       this.prisma,
       userId,
-      restaurantId,
+      businessId,
     );
     return m?.role ?? null;
   }
@@ -589,7 +589,7 @@ export class DailySummarySenderService {
     )?.notifications?.dailySummary;
     if (ds?.pausedNoticeAt || !this.whatsapp.enabled) return;
     const recipients = await this.prisma.notificationRecipient.findMany({
-      where: { restaurantId: b.id, channel: 'whatsapp', status: 'active' },
+      where: { businessId: b.id, channel: 'whatsapp', status: 'active' },
       select: { id: true },
     });
     if (recipients.length === 0) return;
@@ -636,7 +636,7 @@ export class DailySummarySenderService {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: {
         id: job.recipientId,
-        restaurantId: job.restaurantId,
+        businessId: job.restaurantId,
         status: 'active',
         channel: 'whatsapp',
       },
@@ -669,7 +669,7 @@ export class DailySummarySenderService {
     remainingToday: number;
   }> {
     const mine = await this.prisma.notificationRecipient.findMany({
-      where: { restaurantId: b.id, userId: callerId, status: 'active' },
+      where: { businessId: b.id, userId: callerId, status: 'active' },
       orderBy: { createdAt: 'asc' },
     });
     const whatsappAllowed = featureGranted(b.tier, 'daily-summary');
@@ -690,7 +690,7 @@ export class DailySummarySenderService {
     const dayStart = wallClockStringToUtc(today, '00:00', b.timeZone);
     const used = await this.prisma.dailySummaryDelivery.count({
       where: {
-        restaurantId: b.id,
+        businessId: b.id,
         kind: 'test',
         recipient: { userId: callerId },
         createdAt: { gte: dayStart },
@@ -723,7 +723,7 @@ export class DailySummarySenderService {
     await this.prisma.dailySummaryDelivery.create({
       data: {
         id,
-        restaurantId: b.id,
+        businessId: b.id,
         recipientId: target.id,
         businessDay: new Date(`${day}T00:00:00Z`),
         kind: 'test',

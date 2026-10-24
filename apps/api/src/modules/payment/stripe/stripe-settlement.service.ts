@@ -101,7 +101,7 @@ export class StripeSettlementService {
   }
 
   async settle(
-    restaurantId: string,
+    businessId: string,
     input: StripeSettlementInput,
   ): Promise<StripeSettlementResult> {
     const idempotencyKey = StripeSettlementService.idempotencyKey(
@@ -110,7 +110,7 @@ export class StripeSettlementService {
 
     const recorded = await findRecordedPayment(
       this.prisma,
-      restaurantId,
+      businessId,
       idempotencyKey,
     );
     if (recorded) {
@@ -118,18 +118,18 @@ export class StripeSettlementService {
     }
 
     const intent = await this.stripeGateway.retrievePaymentIntentForBusiness(
-      restaurantId,
+      businessId,
       input.paymentIntentId,
     );
     const orderId = intent.metadata?.orderId;
     if (
       !orderId ||
-      intent.metadata?.businessId !== restaurantId ||
+      intent.metadata?.businessId !== businessId ||
       !SETTLEABLE_SOURCES.has(String(intent.metadata?.source ?? '')) ||
       (input.expectedOrderId && orderId !== input.expectedOrderId)
     ) {
       this.logger.warn(
-        `Stripe intent ${input.paymentIntentId} was not created for order ${input.expectedOrderId ?? '(webhook)'} of business ${restaurantId}`,
+        `Stripe intent ${input.paymentIntentId} was not created for order ${input.expectedOrderId ?? '(webhook)'} of business ${businessId}`,
       );
       throw new BadRequestException('Payment does not belong to this order');
     }
@@ -161,11 +161,11 @@ export class StripeSettlementService {
     }
 
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId, deletedAt: null },
+      where: { id: orderId, businessId, deletedAt: null },
       select: { id: true },
     });
     if (!order) {
-      await this.alertUnapplied(restaurantId, orderId, intent, amount);
+      await this.alertUnapplied(businessId, orderId, intent, amount);
       throw new ConflictException({
         code: 'PAYMENT_NOT_APPLIED',
         message: CONTACT_RESTAURANT_MESSAGE,
@@ -180,7 +180,7 @@ export class StripeSettlementService {
     let outcome: Awaited<ReturnType<typeof settleGatewayPayment>>;
     try {
       outcome = await settleGatewayPayment(this.prisma, {
-        restaurantId,
+        businessId,
         orderId,
         idempotencyKey,
         gateway: 'stripe',
@@ -206,7 +206,7 @@ export class StripeSettlementService {
       });
     } catch (error) {
       if (error instanceof NotFoundException) {
-        await this.alertUnapplied(restaurantId, orderId, intent, amount);
+        await this.alertUnapplied(businessId, orderId, intent, amount);
         throw new ConflictException({
           code: 'PAYMENT_NOT_APPLIED',
           message: CONTACT_RESTAURANT_MESSAGE,
@@ -224,7 +224,7 @@ export class StripeSettlementService {
     // Committed: tell open order screens (BE-ORD-03).
     emitOrderMoneyChanged(
       this.eventEmitter,
-      new OrderMoneyChangedEvent(restaurantId, outcome.orderId, 'settlement'),
+      new OrderMoneyChangedEvent(businessId, outcome.orderId, 'settlement'),
     );
 
     if (outcome.excess > 0) {
@@ -247,7 +247,7 @@ export class StripeSettlementService {
   }
 
   private async alertUnapplied(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     intent: PaymentIntentSnapshot,
     amount: number,
@@ -256,7 +256,7 @@ export class StripeSettlementService {
       `UNAPPLIED CAPTURE: Stripe intent ${intent.id} (${amount} ${intent.currency}) succeeded for order ${orderId}, which no longer exists. Refund it from the Stripe dashboard.`,
     );
     await recordUnappliedCaptureAlert(this.prisma, {
-      restaurantId,
+      businessId,
       gateway: 'stripe',
       gatewayPaymentId: intent.id,
       orderId,

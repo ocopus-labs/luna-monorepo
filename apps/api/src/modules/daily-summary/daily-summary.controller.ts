@@ -51,7 +51,7 @@ import {
 } from './dto/daily-summary.dto';
 
 interface SummaryRequest {
-  businessUser?: { role?: string; restaurant?: { tier?: FeatureTier } } | null;
+  businessUser?: { role?: string; business?: { tier?: FeatureTier } } | null;
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
 }
@@ -71,7 +71,7 @@ function actorOf(session: UserSession, req: SummaryRequest) {
   return {
     userId: session.user.id,
     role: req.businessUser?.role,
-    tier: req.businessUser?.restaurant?.tier ?? 'FREE',
+    tier: req.businessUser?.business?.tier ?? 'FREE',
     ipAddress: req.ip,
     userAgent: Array.isArray(agent) ? agent[0] : agent,
   };

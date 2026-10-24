@@ -164,7 +164,7 @@ describe('SegmentService.previewSegment', () => {
         },
       ]);
     const prisma: any = {
-      restaurant: {
+      business: {
         findUnique: jest.fn(async () => ({
           timezone: 'Asia/Kolkata',
           enabledFeatures: [],

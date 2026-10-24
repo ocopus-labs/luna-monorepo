@@ -25,7 +25,7 @@ import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 
 type Db = Pick<
   Prisma.TransactionClient,
-  'recipe' | 'recipeLine' | 'catalogStockState' | 'restaurant' | '$executeRaw'
+  'recipe' | 'recipeLine' | 'catalogStockState' | 'business' | '$executeRaw'
 >;
 
 export interface StockStateEntry {
@@ -69,7 +69,7 @@ export class StockAvailabilityService {
    */
   async recompute(
     tx: Db,
-    restaurantId: string,
+    businessId: string,
     scope: {
       inventoryItemIds?: readonly string[];
       menuItemIds?: readonly string[];
@@ -84,7 +84,7 @@ export class StockAvailabilityService {
     if (!scope.all && scope.inventoryItemIds?.length) {
       const hits = await tx.recipeLine.findMany({
         where: {
-          restaurantId,
+          businessId,
           inventoryItemId: { in: [...scope.inventoryItemIds] },
         },
         select: { recipe: { select: { menuItemId: true, optionId: true } } },
@@ -102,11 +102,11 @@ export class StockAvailabilityService {
     // stock before it commits, and the last write would keep a stale state.
     // Taken last in the caller's transaction, after its row locks; the stock
     // reads below run after it, so they see what committed.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`catalog_stock_state:${restaurantId}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`catalog_stock_state:${businessId}`}))`;
 
     const recipes = await loadCatalogRecipes(
       tx,
-      restaurantId,
+      businessId,
       scope.all
         ? null
         : { menuItemIds: [...menuItemIds], optionIds: [...libraryOptionIds] },
@@ -115,9 +115,9 @@ export class StockAvailabilityService {
 
     const existing = await tx.catalogStockState.findMany({
       where: scope.all
-        ? { restaurantId }
+        ? { businessId }
         : {
-            restaurantId,
+            businessId,
             OR: [
               ...(menuItemIds.size
                 ? [{ menuItemId: { in: [...menuItemIds] } }]
@@ -145,8 +145,8 @@ export class StockAvailabilityService {
         if (prev) {
           await tx.catalogStockState.delete({
             where: {
-              restaurantId_menuItemId_optionId: {
-                restaurantId,
+              businessId_menuItemId_optionId: {
+                businessId,
                 menuItemId: d.menuItemId,
                 optionId: d.optionId,
               },
@@ -176,14 +176,14 @@ export class StockAvailabilityService {
       if (unchanged) continue;
       await tx.catalogStockState.upsert({
         where: {
-          restaurantId_menuItemId_optionId: {
-            restaurantId,
+          businessId_menuItemId_optionId: {
+            businessId,
             menuItemId: d.menuItemId,
             optionId: d.optionId,
           },
         },
         create: {
-          restaurantId,
+          businessId,
           menuItemId: d.menuItemId,
           optionId: d.optionId,
           ...data,
@@ -203,8 +203,8 @@ export class StockAvailabilityService {
     for (const stale of before.values()) {
       await tx.catalogStockState.delete({
         where: {
-          restaurantId_menuItemId_optionId: {
-            restaurantId,
+          businessId_menuItemId_optionId: {
+            businessId,
             menuItemId: stale.menuItemId,
             optionId: stale.optionId,
           },
@@ -224,11 +224,11 @@ export class StockAvailabilityService {
 
   /** Every stored state of a business, keyed by {@link stockStateKey}. */
   async statesFor(
-    restaurantId: string,
+    businessId: string,
     db: Pick<Prisma.TransactionClient, 'catalogStockState'> = this.prisma,
   ): Promise<Map<string, StockStateEntry>> {
     const rows = await db.catalogStockState.findMany({
-      where: { restaurantId },
+      where: { businessId },
     });
     return new Map(
       rows.map((r) => [
@@ -250,7 +250,7 @@ export class StockAvailabilityService {
    * Returns the line indexes sold over an out state (audited by the caller).
    */
   async checkLines(
-    restaurantId: string,
+    businessId: string,
     channel: AvailabilityChannel,
     lines: readonly SellableLine[],
     menuItems: ReadonlyMap<string, SellableMenuItem>,
@@ -258,12 +258,12 @@ export class StockAvailabilityService {
     knownFlags?: InventoryFlags,
   ): Promise<{ overridden: number[] }> {
     const flags =
-      knownFlags ?? (await loadInventoryFlags(this.prisma, restaurantId));
+      knownFlags ?? (await loadInventoryFlags(this.prisma, businessId));
     const mode = flags.settings.availability[channel];
     if (!flags.enabled || mode === 'off' || lines.length === 0)
       return { overridden: [] };
 
-    const states = await this.statesFor(restaurantId);
+    const states = await this.statesFor(businessId);
     if (![...states.values()].some((s) => s.state === 'out'))
       return { overridden: [] };
 

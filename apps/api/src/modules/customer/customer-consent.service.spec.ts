@@ -23,7 +23,7 @@ import {
  */
 
 type ConsentRow = {
-  restaurantId: string;
+  businessId: string;
   customerId: string;
   channel: string;
   purpose: string;
@@ -43,14 +43,14 @@ function makeMocks(
 ) {
   const table: ConsentRow[] = [...(opts.consents ?? [])];
   const keyOf = (w: {
-    restaurantId: string;
+    businessId: string;
     customerId: string;
     channel: string;
     purpose: string;
   }) =>
     table.find(
       (r) =>
-        r.restaurantId === w.restaurantId &&
+        r.businessId === w.businessId &&
         r.customerId === w.customerId &&
         r.channel === w.channel &&
         r.purpose === w.purpose,
@@ -59,21 +59,21 @@ function makeMocks(
     customerConsent: {
       findUnique: jest.fn(({ where }: any) =>
         Promise.resolve(
-          keyOf(where.restaurantId_customerId_channel_purpose) ?? null,
+          keyOf(where.businessId_customerId_channel_purpose) ?? null,
         ),
       ),
       findMany: jest.fn(({ where }: any) =>
         Promise.resolve(
           table.filter(
             (r) =>
-              r.restaurantId === where.restaurantId &&
+              r.businessId === where.businessId &&
               r.customerId === where.customerId &&
               (where.state === undefined || r.state === where.state),
           ),
         ),
       ),
       upsert: jest.fn(({ where, create, update }: any) => {
-        const found = keyOf(where.restaurantId_customerId_channel_purpose);
+        const found = keyOf(where.businessId_customerId_channel_purpose);
         if (found) Object.assign(found, update);
         else table.push({ ...create });
         return Promise.resolve({});
@@ -83,7 +83,7 @@ function makeMocks(
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ name: 'Chai Point' }),
     },
     customer: {
@@ -118,7 +118,7 @@ const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
   );
 
 const consentRow = (over: Partial<ConsentRow>): ConsentRow => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   customerId: 'c-1',
   channel: 'email',
   purpose: 'marketing',
@@ -226,7 +226,7 @@ describe('CustomerConsentService.record', () => {
     expect(err).toBeInstanceOf(NotFoundException);
     expect(prisma.customer.findFirst.mock.calls[0][0].where).toEqual({
       id: 'c-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
 
     const merged = makeMocks({
@@ -256,7 +256,7 @@ describe('CustomerConsentService.record', () => {
     ]);
     expect(tx.customerConsentEvent.create).toHaveBeenCalledTimes(1);
     expect(tx.customerConsentEvent.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerId: 'c-1',
       channel: 'email',
       purpose: 'marketing',
@@ -273,7 +273,7 @@ describe('CustomerConsentService.record', () => {
     expect(audit).toMatchObject({
       action: 'customer.consent_grant',
       resourceId: 'c-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
     });
     expect(audit.details).toEqual({
       channel: 'email',
@@ -332,7 +332,7 @@ describe('CustomerConsentService.record', () => {
 
 describe('CustomerConsentService.applyChange', () => {
   const change = {
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     customerId: 'c-1',
     channel: 'email' as const,
     noticeVersion: CONSENT_NOTICE_VERSION,
@@ -379,7 +379,7 @@ describe('CustomerConsentService.applyChange', () => {
   it('online checkout grant records source online_checkout and the hash of the shown text', async () => {
     const { service, tx } = makeMocks();
     await service.grantFromCheckout(tx as any, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerId: 'c-1',
       noticeText: 'notice',
       ipHash: 'iph',
@@ -412,7 +412,7 @@ describe('CustomerConsentService.withdrawAllForErase', () => {
 
     expect(n).toBe(2);
     expect(tx.customerConsent.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', customerId: 'c-1', state: 'granted' },
+      where: { businessId: 'r-1', customerId: 'c-1', state: 'granted' },
     });
     expect(table.map((r) => [r.channel, r.state, r.source])).toEqual([
       ['email', 'withdrawn', 'erasure'],
@@ -458,7 +458,7 @@ describe('CustomerConsentService.mergeInto', () => {
     });
     expect(tx.customerConsentEvent.create).toHaveBeenCalledTimes(1);
     expect(tx.customerConsentEvent.create.mock.calls[0][0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerId: 's-1',
       fromState: 'granted',
       toState: 'unsubscribed',
@@ -467,7 +467,7 @@ describe('CustomerConsentService.mergeInto', () => {
     });
     // Both sides read within this business only.
     for (const [arg] of tx.customerConsent.findMany.mock.calls) {
-      expect(arg.where.restaurantId).toBe('r-1');
+      expect(arg.where.businessId).toBe('r-1');
     }
   });
 

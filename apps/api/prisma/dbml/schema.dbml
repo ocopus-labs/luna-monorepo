@@ -200,7 +200,7 @@ Table consent_records {
 
 Table business_users {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null]
   role String [not null]
   status String [not null, default: 'active']
@@ -231,7 +231,7 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
   commissionValue Decimal
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
   shifts shifts [not null]
   leaveRequests leave_requests [not null]
@@ -241,20 +241,20 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
   managerPin manager_pins
 
   indexes {
-    (restaurantId, userId) [unique]
+    (businessId, userId) [unique]
   }
 }
 
 Table manager_pins {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   businessUserId String [unique, not null]
   pinHash String [not null]
   failedAttempts Int [not null, default: 0]
   lockedUntil DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   businessUser business_users [not null]
 
   Note: 'A manager\'s till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
@@ -263,7 +263,7 @@ lockout. Separate from BusinessUser so no member read returns the hash.'
 
 Table team_invitations {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   email String [not null]
   role String [not null]
   permissions String[] [not null]
@@ -278,7 +278,7 @@ Table team_invitations {
   cancelledAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   invitedBy users
 
   Note: 'An invitation to join a business (BE-TEAM-06/-07). New and existing
@@ -293,7 +293,7 @@ a partial unique index in SQL.'
 
 Table manager_approvals {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   approverMemberId String [not null]
   approverUserId String [not null]
   requestedByUserId String [not null]
@@ -311,7 +311,7 @@ only. Null for a discount or `cancel_order` token.']
 approver saw it. The order routes refuse a larger discount. Null on the
 PIN path (the manager is at the till and sees the cart).']
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   Note: 'A single-use manager approval issued after a correct PIN (BE-POS-03).
 Only the token\'s SHA-256 is stored; bound to the business, approver,
@@ -320,7 +320,7 @@ requesting cashier and the exact discount.'
 
 Table manager_approval_requests {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   requestedByUserId String [not null]
   action String [not null, default: 'discount', note: '`discount` (the only action manager approval covers today).']
   discountType String [not null]
@@ -340,7 +340,7 @@ to one, else the till\'s quoted cart subtotal for a new sale.']
   approvalId String [unique, note: 'The token row issued at claim.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   Note: 'A till asking for a manager\'s approval from a phone (BE-NAT-01, NAT-08):
 the remote alternative to typing the PIN on the till. `pending` until an
@@ -389,7 +389,7 @@ Table franchise_users {
 
 Table menu_items {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   categories Json [not null]
   menuVersion Decimal [not null, default: 1]
   revision Int [not null, default: 0, note: 'Catalog revision (BE-READ-02): bumped with every catalog write, in the
@@ -397,12 +397,12 @@ same transaction; `catalog:changed` and sync-state carry it.']
   lastPublished DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table change_log {
   id BigInt [pk, increment]
-  restaurantId String [not null]
+  businessId String [not null]
   entity String [not null, note: 'order | table | floor | menu | stock | settings | member']
   entityId String [not null]
   op String [not null, note: 'upsert | delete']
@@ -414,7 +414,7 @@ changed order, table, floor area, dish stock state, settings section,
 membership or menu revision, written in the same transaction as the change
 (row entities by database triggers, the menu by `recordChange`). Read only
 through raw SQL ordered by (xid, id); see `lib/sync/change-log.ts`. No
-relation to Restaurant on purpose (a business delete cascades into rows
+relation to Business on purpose (a business delete cascades into rows
 whose triggers write here). Pruned after 7 days.'
 }
 
@@ -427,14 +427,14 @@ Table change_log_watermark {
 }
 
 Table menu_revisions {
-  restaurantId String [not null]
+  businessId String [not null]
   revision Int [not null]
   publishedAt DateTime [default: `now()`, not null]
   pricing Json [not null, note: '`PriceBook` (lib/sync/price-book.ts).']
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, revision) [pk]
+    (businessId, revision) [pk]
   }
 
   Note: 'OFF-02a / BE-OFF-07: the menu price book. The pricing fields of every
@@ -444,11 +444,11 @@ the current revision is always kept.'
 
 Table tax_settings_history {
   id BigInt [pk, increment]
-  restaurantId String [not null]
+  businessId String [not null]
   version Int [not null]
   effectiveAt DateTime [default: `now()`, not null]
   settings Json [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   Note: 'OFF-02a / BE-OFF-07: the inputs of `resolveTaxSettings` over time
 (`{tax, currency, country}`), written by a trigger on every change.
@@ -458,7 +458,7 @@ newest row is always kept.'
 
 Table inventory_items {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   sku String [not null]
   barcode String
@@ -492,7 +492,7 @@ Table inventory_items {
   lastCountedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   stockTransactions stock_transactions [not null]
   purchaseOrderItems purchase_order_items [not null]
   autoReorderRules auto_reorder_rules [not null]
@@ -503,14 +503,14 @@ Table inventory_items {
   receiptLines purchase_receipt_lines [not null]
 
   indexes {
-    (restaurantId, sku) [unique]
-    (restaurantId, id) [unique]
+    (businessId, sku) [unique]
+    (businessId, id) [unique]
   }
 }
 
 Table inventory_item_units {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   inventoryItemId String [not null]
   name String [not null]
   factorBase Decimal [not null]
@@ -524,7 +524,7 @@ Table inventory_item_units {
 
 Table recipes {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   ownerType String [not null, note: 'catalog_item, catalog_option, prep_item']
   menuItemId String [note: 'Id inside the menu blob; null for a library modifier-group option.']
   optionId String
@@ -538,11 +538,11 @@ Table recipes {
   updatedBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   lines recipe_lines [not null]
 
   indexes {
-    (restaurantId, id) [unique]
+    (businessId, id) [unique]
   }
 
   Note: 'What one portion of a catalog item / option (or one batch of a prep item)
@@ -551,7 +551,7 @@ takes from stock. Replaces `MenuItem.ingredients[]` in the menu JSON.'
 
 Table recipe_lines {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   recipeId String [not null]
   inventoryItemId String [not null]
   qty Decimal [not null, note: 'As entered, in `unit`.']
@@ -568,7 +568,7 @@ Table recipe_lines {
 }
 
 Table catalog_stock_state {
-  restaurantId String [not null]
+  businessId String [not null]
   menuItemId String [not null, default: '']
   optionId String [not null, default: '']
   portions Decimal [not null]
@@ -577,7 +577,7 @@ Table catalog_stock_state {
   updatedAt DateTime [default: `now()`, not null]
 
   indexes {
-    (restaurantId, menuItemId, optionId) [pk]
+    (businessId, menuItemId, optionId) [pk]
   }
 
   Note: 'Stock-derived availability of a dish or option (auto-86, brief 6.6). Kept
@@ -586,7 +586,7 @@ in step inside every movement\'s transaction.'
 
 Table stock_counts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   number Int [not null, note: 'Per-business counter, shown as "Count 12".']
   type String [not null, note: 'full, cycle, spot']
   scope Json [not null, default: '{}', note: '`{categories?, itemIds?, notCountedDays?}` as asked for.']
@@ -611,13 +611,13 @@ Table stock_counts {
   ownerNotified Boolean [not null, default: false]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   lines stock_count_lines [not null]
 
   indexes {
-    (restaurantId, id) [unique]
-    (restaurantId, number) [unique]
-    (restaurantId, idempotencyKey) [unique]
+    (businessId, id) [unique]
+    (businessId, number) [unique]
+    (businessId, idempotencyKey) [unique]
   }
 
   Note: 'A stock count (inventory-brief 6.5): full, cycle or spot.'
@@ -625,7 +625,7 @@ Table stock_counts {
 
 Table stock_count_lines {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   countId String [not null]
   inventoryItemId String [not null]
   countedBase Decimal [note: 'Null = not counted (left out of the post, never zero; D20).']
@@ -659,7 +659,7 @@ figures are frozen at post.'
 Table stock_transactions {
   id String [pk]
   inventoryItemId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   type String [not null, note: 'Legacy (add, remove, waste, adjust); `kind` is the ledger kind.']
   quantity Decimal [not null, note: 'Legacy: |qtyBase|.']
   previousStock Decimal [not null]
@@ -687,12 +687,12 @@ Table stock_transactions {
   approvedById String
   idempotencyKey String
   inventoryItem inventory_items [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table customers {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   phone String [not null]
   email String
@@ -714,7 +714,7 @@ duplicate hint without decrypting every row. Not identifying alone.']
   mergedIntoId String [note: 'Set on the duplicate when it is merged; reads redirect to the survivor.']
   erasedAt DateTime [note: 'Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.']
   erasedBy String
-  restaurant restaurants [not null]
+  business restaurants [not null]
   endCustomer end_customers
   orders orders [not null]
   loyaltyAccount loyalty_accounts
@@ -729,14 +729,14 @@ duplicate hint without decrypting every row. Not identifying alone.']
   consentEvents customer_consent_events [not null]
 
   indexes {
-    (restaurantId, id) [unique]
-    (restaurantId, phoneIndex) [unique]
+    (businessId, id) [unique]
+    (businessId, phoneIndex) [unique]
   }
 }
 
 Table customer_consents {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   customerId String [not null]
   channel String [not null, note: 'email | sms | whatsapp']
   purpose String [not null, default: 'marketing', note: 'marketing']
@@ -750,7 +750,7 @@ unsubscribe_link | import | merge | erasure']
   customer customers [not null]
 
   indexes {
-    (restaurantId, customerId, channel, purpose) [unique]
+    (businessId, customerId, channel, purpose) [unique]
   }
 
   Note: 'Current marketing-consent state, one row per customer x channel x purpose
@@ -760,7 +760,7 @@ by the API at launch; the column stays generic.'
 
 Table customer_consent_events {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   customerId String [not null]
   channel String [not null]
   purpose String [not null]
@@ -784,7 +784,7 @@ anonymised, so they no longer identify anyone).'
 
 Table customer_merges {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   survivorId String [not null]
   mergedId String [not null]
   moved Json [not null]
@@ -792,10 +792,10 @@ Table customer_merges {
   performedBy String [not null]
   idempotencyKey String [not null]
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, idempotencyKey) [unique]
+    (businessId, idempotencyKey) [unique]
   }
 
   Note: 'Audit of a customer merge (customers-brief §6.4). Counts and field names
@@ -859,7 +859,7 @@ matching the Customer-model encryption work.'
 
 Table coupons {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   code String [not null]
   description String
   discountType String [not null]
@@ -879,11 +879,11 @@ deleted, so its history and limits survive.']
   requiresCustomer Boolean [not null, default: false, note: 'D10: per-customer and first-order coupons need a known customer.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   redemptions coupon_redemptions [not null]
 
   indexes {
-    (restaurantId, code) [unique]
+    (businessId, code) [unique]
   }
 
   Note: 'Promo codes for online ordering. Discount is flat / percent (optionally
@@ -895,7 +895,7 @@ tracked in CouponRedemption for the per-customer + total-cap checks.'
 Table coupon_redemptions {
   id String [pk]
   couponId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   endCustomerId String
   customerId String [note: 'The per-business customer the order was for (POS per-customer limits).']
   orderId String [note: 'One LIVE coupon per order: a partial unique index on `order_id WHERE
@@ -914,7 +914,7 @@ the coupon removed from the order). The row is kept as history.']
 
 Table menu_item_reviews {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   menuItemId String [not null]
   endCustomerId String
   orderId String [not null]
@@ -926,11 +926,11 @@ Table menu_item_reviews {
   hiddenBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   endCustomer end_customers
 
   indexes {
-    (restaurantId, menuItemId, endCustomerId) [unique]
+    (businessId, menuItemId, endCustomerId) [unique]
   }
 
   Note: 'A verified-purchase review for a menu item. menuItemId references the item\'s
@@ -949,7 +949,7 @@ every public aggregate.'
 
 Table business_reviews {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [unique, note: 'One of `orderId` (a visit from an order) or `reservationId` (CX11: a
 visit from an online booking), never both (SQL CHECK).']
   reservationId String [unique]
@@ -968,7 +968,7 @@ visit from an online booking), never both (SQL CHECK).']
   editedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   order orders
   reservation reservations
   endCustomer end_customers
@@ -985,7 +985,7 @@ guest chose to show (EndCustomer domain, plaintext like the rest of it).
 
 Table delivery_feedback {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [unique, not null]
   deliveryId String [unique]
   driverId String
@@ -993,7 +993,7 @@ Table delivery_feedback {
   reasons String[] [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   order orders [not null]
   delivery deliveries
   driver delivery_drivers
@@ -1008,7 +1008,7 @@ Table guest_push_subscriptions {
   addressHash String [not null]
   endCustomerId String
   orderId String
-  restaurantId String
+  businessId String
   endpoint String [not null]
   p256dh String [not null]
   auth String [not null]
@@ -1020,7 +1020,7 @@ Table guest_push_subscriptions {
   updatedAt DateTime [not null]
   endCustomer end_customers
   order orders
-  restaurant restaurants
+  business restaurants
 
   indexes {
     (addressHash, endCustomerId) [unique]
@@ -1029,7 +1029,7 @@ Table guest_push_subscriptions {
 
   Note: 'CX10: a guest\'s browser that turned on updates (consumer-pages-plan v2 §10).
 Either an account\'s browser (`endCustomerId`) or one following a single
-order by its tracking link (`orderId` + `restaurantId`), never both (SQL
+order by its tracking link (`orderId` + `businessId`), never both (SQL
 CHECK). `endpoint`, `p256dh` and `auth` are encryptField ciphertext; only
 `addressHash` (SHA-256 of the endpoint) is readable. EndCustomer domain,
 but sealed anyway: a push endpoint is a bearer address. Deleted on
@@ -1093,7 +1093,7 @@ invoice = the earliest device capture time of the payments on the
 order; null when the time of supply is the invoice date (every online
 sale). Tax summaries and sales reports bucket by
 `COALESCE(supplied_at, invoiced_at)`.']
-  restaurantId String [not null]
+  businessId String [not null]
   customerId String
   endCustomerId String [note: 'QA-6 P1-3: the guest account that placed it online (a signed-in
 customer session), whatever per-business `customer_id` it went to. The
@@ -1176,7 +1176,7 @@ a later command adds re-opens it.']
   updatedAt DateTime [not null]
   customer customers
   endCustomer end_customers
-  restaurant restaurants [not null]
+  business restaurants [not null]
   staff users
   table tables
   payments payments [not null]
@@ -1191,16 +1191,16 @@ a later command adds re-opens it.']
   gatewayAttempt pending_gateway_attempts
 
   indexes {
-    (restaurantId, idempotencyKey) [unique]
-    (restaurantId, invoiceNumber) [unique]
-    (restaurantId, businessDay, dailyNumber) [unique]
-    (restaurantId, channel, externalOrderId) [unique]
+    (businessId, idempotencyKey) [unique]
+    (businessId, invoiceNumber) [unique]
+    (businessId, businessDay, dailyNumber) [unique]
+    (businessId, channel, externalOrderId) [unique]
   }
 }
 
 Table qr_blocks {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   kind String [not null, note: '`device` | `phone`']
   valueHash String [not null]
   orderId String [note: 'The order that was rejected as spam (the latest one, on a renewal).']
@@ -1208,10 +1208,10 @@ Table qr_blocks {
   expiresAt DateTime [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, kind, valueHash) [unique]
+    (businessId, kind, valueHash) [unique]
   }
 
   Note: 'BE-OO-29: a device or phone that staff rejected a QR order from as spam.
@@ -1222,7 +1222,7 @@ phone number.'
 
 Table service_requests {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   tableId String [not null]
   type String [not null, note: '`waiter` | `bill` | `water` (`SERVICE_REQUEST_TYPES` in @ocopus/domain).']
   status String [not null, default: 'open', note: '`open` | `acknowledged` | `resolved` | `cancelled` | `expired`.']
@@ -1247,7 +1247,7 @@ stay untouched; listed in schema-drift-allowlist.sql).'
 
 Table pending_gateway_attempts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [unique, not null]
   gateway String [not null]
   reference String [not null, note: 'Stripe PaymentIntent id, or the Razorpay order id.']
@@ -1260,7 +1260,7 @@ Table pending_gateway_attempts {
   startedAt DateTime [default: `now()`, not null]
   armedAt DateTime
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   order orders [not null]
 
   Note: 'BE-POS-06 (Q43): the gateway charge a POS device started on an order, kept
@@ -1275,7 +1275,7 @@ failure, full payment or cancellation; a MANAGER+ clear is audited.'
 Table order_items_rel {
   id String [pk]
   orderId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   menuItemId String
   name String [not null]
   quantity Int [not null, default: 1]
@@ -1292,7 +1292,7 @@ Table order_items_rel {
 
 Table payments {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [not null]
   orderNumber String [not null]
   paymentNumber String [unique, not null]
@@ -1336,18 +1336,18 @@ export, receipt). Rows before it existed carry it in `receipt.tipAmount`.']
   updatedAt DateTime [not null]
   order orders [not null]
   processor users
-  restaurant restaurants [not null]
+  business restaurants [not null]
   refundRecords refunds [not null]
 
   indexes {
-    (restaurantId, idempotencyKey) [unique]
+    (businessId, idempotencyKey) [unique]
   }
 }
 
 Table refunds {
   id String [pk]
   paymentId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   amount Decimal [not null]
   reason String [not null]
   method String [not null]
@@ -1384,18 +1384,18 @@ row completed before this column). Immutable once set.']
   creditNoteFinancialYear String [note: 'FY label of `creditNoteNumber` (`2026-27`), from the refund date in the
 business time zone.']
   payment payments [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, idempotencyKey) [unique]
-    (restaurantId, clientKey) [unique]
-    (restaurantId, creditNoteNumber) [unique]
+    (businessId, idempotencyKey) [unique]
+    (businessId, clientKey) [unique]
+    (businessId, creditNoteNumber) [unique]
   }
 }
 
 Table tables {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   tableNumber String [not null]
   displayName String [not null]
   capacity Int [not null]
@@ -1426,17 +1426,17 @@ this table until then (`POST …/tables/:id/calls/mute`).']
   orders orders [not null]
   reservations reservations [not null]
   waitlistEntries waitlist_entries [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   area floor_areas
 
   indexes {
-    (restaurantId, tableNumber) [unique]
+    (businessId, tableNumber) [unique]
   }
 }
 
 Table floor_areas {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   sortOrder Int [not null, default: 0]
   width Int [not null, default: 1200]
@@ -1452,12 +1452,12 @@ Table floor_areas {
 loaded (409 FLOOR_LAYOUT_CONFLICT otherwise).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   tables tables [not null]
   fixtures floor_fixtures [not null]
 
   indexes {
-    (restaurantId, name) [unique]
+    (businessId, name) [unique]
   }
 
   Note: 'A room or floor on the floor plan ("Ground floor", "Terrace"). Canvas in
@@ -1466,7 +1466,7 @@ layout units; the background is an uploaded photo/blueprint to trace over.'
 
 Table floor_fixtures {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   areaId String [not null]
   kind String [not null]
   x Int [not null]
@@ -1479,7 +1479,7 @@ Table floor_fixtures {
   sortOrder Int [not null, default: 0, note: 'Draw order within the area (array index on the last layout save).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   area floor_areas [not null]
 
   Note: 'A non-seatable room object: wall, door, bar counter, pillar, label, zone…
@@ -1488,7 +1488,7 @@ Table floor_fixtures {
 
 Table cash_drawer_sessions {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   openedById String [not null]
   closedById String
   status String [not null, default: 'open']
@@ -1504,14 +1504,14 @@ Table cash_drawer_sessions {
   closedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   openedBy users [not null]
   closedBy users
 }
 
 Table staff_shifts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null]
   status String [not null, default: 'active']
   clockInAt DateTime [default: `now()`, not null]
@@ -1530,13 +1530,13 @@ replaced (only the first correction\'s originals are kept).']
   originalClockOutAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
 }
 
 Table kitchen_stations {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   displayColor String [not null, default: '#6366f1']
   categoryIds String[] [not null]
@@ -1544,29 +1544,29 @@ Table kitchen_stations {
   isActive Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, name) [unique]
+    (businessId, name) [unique]
   }
 }
 
 Table staff_favorites {
   id String [pk]
   userId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   menuItemId String [not null]
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (userId, restaurantId, menuItemId) [unique]
+    (userId, businessId, menuItemId) [unique]
   }
 }
 
 Table reservations {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   tableId String
   customerName String [not null]
   customerPhone String
@@ -1598,7 +1598,7 @@ reject-as-spam can block it (cleared with the tracker token).']
   spamAt DateTime [note: 'CX11: staff rejected the online request as spam (phone + device blocked).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   table tables
   endCustomer end_customers
   review business_reviews
@@ -1606,7 +1606,7 @@ reject-as-spam can block it (cleared with the tracker token).']
 
 Table appointments {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   appointmentNumber String [unique, not null]
   customerId String
   staffId String [note: 'BusinessUser performing the service. Nullable so an unassigned booking can
@@ -1616,9 +1616,9 @@ The FK points at `business_users(id)` and therefore does NOT constrain the
 staff member to this appointment\'s restaurant -- verified against the live
 database, which accepts tenant A\'s appointment assigned to tenant B\'s
 staff. Enforcing it here would mean a composite FK onto
-`(id, restaurant_id)`, which makes `restaurantId` part of two relations
+`(id, restaurant_id)`, which makes `businessId` part of two relations
 and costs real Prisma ergonomics on every write. **The service must
-validate that staffId belongs to restaurantId**, with a test -- the
+validate that staffId belongs to businessId**, with a test -- the
 schedule module omits exactly this check on `businessUserId` and is a live
 cross-tenant write path as a result.']
   resourceId String [note: 'The chair, room or piece of equipment this booking occupies.
@@ -1630,7 +1630,7 @@ staff one does: a booking with no resource collides with nothing.
 
 Carries the same tenant hole as `staffId`: the FK points at
 `resources(id)` with no tenant component, so **the service must validate
-that resourceId belongs to restaurantId**.']
+that resourceId belongs to businessId**.']
   orderId String [unique, note: 'Set at checkout in Phase 3. One order per appointment.']
   startAt DateTime [not null, note: 'The service window -- what the customer is told and what the calendar
 renders.']
@@ -1661,7 +1661,7 @@ this. Contains no customer PII; a spec asserts it.']
   cancellationReason String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   customer customers
   staff business_users
   resource resources
@@ -1682,7 +1682,7 @@ double-bookings on.'
 
 Table resources {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   type String [not null, default: 'chair', note: 'chair | room | equipment | other -- for grouping in the UI.']
   status String [not null, default: 'active', note: 'active | inactive. Inactive keeps history readable without offering the
@@ -1691,11 +1691,11 @@ resource for new bookings; deleting would orphan every past appointment.']
   notes String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   appointments appointments [not null]
 
   indexes {
-    (restaurantId, name) [unique]
+    (businessId, name) [unique]
   }
 
   Note: 'A chair, room or piece of equipment a booking occupies.
@@ -1712,7 +1712,7 @@ a chair has none of those and never will, which is why this is not a role on
 
 Table staff_commissions {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   businessUserId String [not null]
   orderId String [not null]
   appointmentId String [note: 'Present when the order came from the diary. Null for anything rung up at
@@ -1735,7 +1735,7 @@ without re-deriving the precedence from two tables that have since moved.']
 without joining. Not `created_at`: a backfill must land in the period the
 work happened, not the period it was computed.']
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   businessUser business_users [not null]
   order orders [not null]
 
@@ -1753,7 +1753,7 @@ every period they have ever worked.'
 
 Table analytics_daily {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   date DateTime [not null]
   salesSummary Json [not null]
   paymentMethods Json [not null]
@@ -1764,15 +1764,15 @@ Table analytics_daily {
   customerInsights Json [not null]
   inventoryConsumed Json[] [not null]
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, date) [unique]
+    (businessId, date) [unique]
   }
 }
 
 Table sales_daily {
-  restaurantId String [not null]
+  businessId String [not null]
   businessDay DateTime [not null]
   currency String [not null]
   orderSource String [not null]
@@ -1790,10 +1790,10 @@ Table sales_daily {
 right by the money events and the nightly repair; not read yet.']
   ordersCancelled Int [not null, default: 0]
   computedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, businessDay, currency, orderSource) [pk]
+    (businessId, businessDay, currency, orderSource) [pk]
   }
 
   Note: 'Sales rollup (analytics-brief §7.3, §9, BE-ANA-10): one row per business,
@@ -1805,7 +1805,7 @@ never rounds before the period total does (parity to the paisa).'
 }
 
 Table sales_daily_items {
-  restaurantId String [not null]
+  businessId String [not null]
   businessDay DateTime [not null]
   currency String [not null]
   itemKey String [not null]
@@ -1815,10 +1815,10 @@ Table sales_daily_items {
   lastAt DateTime [not null]
   quantity Decimal [not null, default: 0]
   itemValue Decimal [not null, default: 0]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, businessDay, currency, itemKey, categoryKey) [pk]
+    (businessId, businessDay, currency, itemKey, categoryKey) [pk]
   }
 
   Note: 'Item sales per business day (M16/M17 rollup): non-cancelled lines of the
@@ -1827,14 +1827,14 @@ and stamped category. `lastName`/`lastAt` let a range pick the latest name.'
 }
 
 Table sales_daily_days {
-  restaurantId String [not null]
+  businessId String [not null]
   businessDay DateTime [not null]
   timeZone String [not null, default: 'UTC', note: 'The business clock the day was computed on (a changed zone reads live).']
   computedAt DateTime [default: `now()`, not null, note: 'UTC; a day computed before it closed is never served.']
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, businessDay) [pk]
+    (businessId, businessDay) [pk]
   }
 
   Note: 'Which days the rollup holds (a quiet day has no `sales_daily` rows but
@@ -1845,10 +1845,10 @@ and has no pending `sales_daily_events`.'
 
 Table sales_daily_events {
   id BigInt [pk, increment]
-  restaurantId String [not null]
+  businessId String [not null]
   businessDay DateTime [not null]
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   Note: 'The rollup\'s outbox: a business day whose figures may have moved,
 appended (never upserted, so a busy till never contends on one row)
@@ -1858,7 +1858,7 @@ recomputes each day after a 30 s quiet period and deletes what it saw.'
 
 Table expense_categories {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   description String
   color String [not null]
@@ -1866,13 +1866,13 @@ Table expense_categories {
   isActive Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   expenses expenses [not null]
 }
 
 Table expenses {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   categoryId String [not null]
   title String [not null]
   description String
@@ -1909,7 +1909,7 @@ with `expenseDate`, so a scheduler re-run can\'t add a period twice.']
   category expense_categories [not null]
   creator users [not null]
   payer users
-  restaurant restaurants [not null]
+  business restaurants [not null]
   recurringSource expenses
   occurrences expenses [not null]
 
@@ -1920,7 +1920,7 @@ with `expenseDate`, so a scheduler re-run can\'t add a period twice.']
 
 Table audit_logs {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String
   action String [not null]
   resource String [not null]
@@ -1935,11 +1935,11 @@ an insert\'s values are cleared by the `audit_logs_guard` trigger, which
 also refuses any other UPDATE and any DELETE inside the one-year term.']
   prevHash String
   hash String
-  restaurant restaurants [not null, note: 'RESTRICT (was CASCADE): a business with audit rows can\'t be hard-deleted.']
+  business restaurants [not null, note: 'RESTRICT (was CASCADE): a business with audit rows can\'t be hard-deleted.']
   user users
 
   indexes {
-    (restaurantId, chainSeq) [unique]
+    (businessId, chainSeq) [unique]
   }
 }
 
@@ -1963,7 +1963,7 @@ SQL-only FK to `devices` (ON DELETE CASCADE).']
 
 Table devices {
   id String [pk]
-  restaurantId String [note: 'The business a shared device is paired to; null for a personal device.']
+  businessId String [note: 'The business a shared device is paired to; null for a personal device.']
   userId String [note: 'The owner of a personal device; null for a shared device.']
   kind String [not null, note: '`shared` | `personal` (`DEVICE_KINDS` in @ocopus/domain).']
   mode String [note: '`counter` | `captain` | `kitchen` for shared devices; null for personal.']
@@ -1996,7 +1996,7 @@ lists tills that may hold offline sales.']
   offlineGrants offline_grants [not null]
 
   indexes {
-    (restaurantId, seriesCode) [unique]
+    (businessId, seriesCode) [unique]
   }
 
   Note: 'TAURI-03 (tauri-offline-brief §5.1/§5.2, native-apps-brief §7.1): a
@@ -2010,7 +2010,7 @@ prisma/schema-drift-allowlist.sql) so the shared models stay untouched.'
 Table device_pin_users {
   deviceId String [not null]
   userId String [not null]
-  restaurantId String [not null, note: 'The device\'s business when the PIN was set (tenant scope).']
+  businessId String [not null, note: 'The device\'s business when the PIN was set (tenant scope).']
   setAt DateTime [default: `now()`, not null]
   device devices [not null]
 
@@ -2026,7 +2026,7 @@ to users and restaurants (ON DELETE CASCADE).'
 
 Table offline_grants {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   deviceId String [not null]
   issuedTo String [not null, note: 'The signed-in user whose request fetched it (not necessarily in `claims.staff`).']
   kid String [not null, note: 'Signing key id.']
@@ -2042,7 +2042,7 @@ expiry. SQL-only FK to restaurants (ON DELETE CASCADE).'
 }
 
 Table sync_commands {
-  restaurantId String [not null]
+  businessId String [not null]
   commandId String [not null]
   deviceId String [not null]
   seq Int [not null]
@@ -2062,7 +2062,7 @@ Table sync_commands {
   viaDeviceId String [note: 'LAN-01: the hub that relayed it (`via`); null when sent directly.']
 
   indexes {
-    (restaurantId, commandId) [pk]
+    (businessId, commandId) [pk]
   }
 
   Note: 'OFF-03a (offline-write-brief §3.6, §14): one row per offline command the
@@ -2076,7 +2076,7 @@ FKs to restaurants and devices (ON DELETE CASCADE). Pruned after 30 days.'
 
 Table device_sync_state {
   deviceId String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   lastSeq Int [not null]
   lastHash String [not null]
   chainBrokenAt DateTime
@@ -2088,7 +2088,7 @@ verified, its hash), and when the chain was first seen broken (a gap or a
 }
 
 Table sync_command_failures {
-  restaurantId String [not null]
+  businessId String [not null]
   commandId String [not null]
   deviceId String [not null]
   kind String [not null]
@@ -2096,7 +2096,7 @@ Table sync_command_failures {
   lastAt DateTime [default: `now()`, not null]
 
   indexes {
-    (restaurantId, commandId) [pk]
+    (businessId, commandId) [pk]
   }
 
   Note: 'OFF-03a (offline-write-brief §3.7): server failures (5xx) per command, so a
@@ -2107,7 +2107,7 @@ when the command finally applies. SQL-only FK to restaurants.'
 Table device_pairing_codes {
   id String [pk]
   codeHash String [unique, not null]
-  restaurantId String [not null]
+  businessId String [not null]
   createdBy String [not null]
   mode String [not null, note: 'The mode the device opens as (`DEVICE_MODES`).']
   name String [note: 'The name the manager gave it, if any; otherwise the device\'s own.']
@@ -2170,27 +2170,27 @@ Table platform_settings {
 
 Table invoice_counters {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   financialYear String [not null]
   lastNumber Int [not null, default: 0]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, financialYear) [unique]
+    (businessId, financialYear) [unique]
   }
 }
 
 Table gst_note_counters {
-  restaurantId String [not null]
+  businessId String [not null]
   financialYear String [not null]
   kind String [not null]
   lastNumber Int [not null, default: 0]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, financialYear, kind) [pk]
+    (businessId, financialYear, kind) [pk]
   }
 
   Note: 'The last GST note number used per business, financial year and note kind
@@ -2201,14 +2201,14 @@ from `invoice_counters`: notes are their own series (CGST Rule 53).'
 }
 
 Table order_day_counters {
-  restaurantId String [not null]
+  businessId String [not null]
   day String [not null]
   lastNumber Int [not null, default: 0]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, day) [pk]
+    (businessId, day) [pk]
   }
 
   Note: 'BE-ORD-11: the last daily order number used per business and business day.
@@ -2219,7 +2219,7 @@ RETURNING), so two orders can never get the same number.'
 Table loyalty_accounts {
   id String [pk]
   customerId String [unique, not null]
-  restaurantId String [not null]
+  businessId String [not null]
   points Int [not null, default: 0]
   lifetimePoints Int [not null, default: 0]
   tier String [not null, default: 'bronze', note: 'Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.']
@@ -2229,7 +2229,7 @@ Table loyalty_accounts {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   loyaltyTier loyalty_tiers
   transactions loyalty_transactions [not null]
 }
@@ -2237,7 +2237,7 @@ Table loyalty_accounts {
 Table loyalty_transactions {
   id String [pk]
   loyaltyAccountId String [not null]
-  restaurantId String [not null, note: 'Backfilled from the account (customers-brief §6.5).']
+  businessId String [not null, note: 'Backfilled from the account (customers-brief §6.5).']
   type String [not null, note: 'earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
 merge_out | erase']
   sourceType String [note: 'order | manual | referral | promotion | merge | erase | expiry']
@@ -2258,7 +2258,7 @@ exceed `-points` when the customer had already spent them (shortfall).']
 
 Table loyalty_tiers {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   minPoints Int [not null]
   multiplier Decimal [not null, default: 1]
@@ -2267,13 +2267,13 @@ Table loyalty_tiers {
   sortOrder Int [not null, default: 0]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   loyaltyAccounts loyalty_accounts [not null]
 }
 
 Table loyalty_referrals {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   referrerId String [not null]
   referredCustomerId String
   referralCode String [unique, not null]
@@ -2281,18 +2281,18 @@ Table loyalty_referrals {
   status String [not null, default: 'pending']
   completedAt DateTime
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   referrer customers [not null]
   referredCustomer customers
 
   indexes {
-    (restaurantId, referredCustomerId) [unique]
+    (businessId, referredCustomerId) [unique]
   }
 }
 
 Table loyalty_promotions {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   type String [not null]
   conditions Json
@@ -2303,7 +2303,7 @@ Table loyalty_promotions {
   active Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table subscription_plans {
@@ -2356,7 +2356,7 @@ subscribers is a new version; subscribers stay until moved.']
 
 Table subscriptions {
   id String [pk]
-  restaurantId String [not null, note: 'The business this row bills (per-business billing, platform-admin brief
+  businessId String [not null, note: 'The business this row bills (per-business billing, platform-admin brief
 §3.1). NOT NULL since 20261024100000_business_billing_not_null.']
   billingUserId String [not null, note: 'The payer: the owner at checkout. The Dodo customer is per payer.']
   planId String [not null]
@@ -2404,7 +2404,7 @@ open checkout, or a trial conversion authorised to start at trial end.']
   updatedAt DateTime [not null]
   franchiseId String [unique]
   billingUser users [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   plan subscription_plans [not null]
   pendingPlan subscription_plans
   franchise franchises
@@ -2415,16 +2415,16 @@ open checkout, or a trial conversion authorised to start at trial end.']
 Table usage_records {
   id String [pk]
   subscriptionId String [note: 'Legacy: the subscription the row was first counted under. Not a key.']
-  restaurantId String [not null]
+  businessId String [not null]
   periodStart DateTime [not null]
   periodEnd DateTime [not null]
   ordersCount Int [not null, default: 0]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, periodStart) [unique]
+    (businessId, periodStart) [unique]
   }
 
   Note: 'Orders counted per business and calendar month (Asia/Kolkata), independent
@@ -2433,7 +2433,7 @@ of the subscription, so a mid-month plan change doesn\'t split the count.'
 
 Table trial_grants {
   ownerUserId String [pk]
-  restaurantId String
+  businessId String
   planId String [not null]
   startedAt DateTime [not null]
   endsAt DateTime [not null]
@@ -2442,7 +2442,7 @@ Table trial_grants {
   endReason String
   createdAt DateTime [default: `now()`, not null]
   owner users [not null]
-  restaurant restaurants
+  business restaurants
 
   Note: 'One app-side trial per owner, ever (§3.5). `gstinKey` stops the same GSTIN
 from trialling again on another account.'
@@ -2450,7 +2450,7 @@ from trialling again on another account.'
 
 Table business_feature_grants {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   slug String [not null, note: 'A registry slug, or `tier:STARTER|GROWTH|PRO|ENTERPRISE`.']
   source String [not null, note: '`grandfather` | `comp` | `addon` (`FEATURE_GRANT_SOURCES`).']
   expiresAt DateTime [note: 'Null = no end date.']
@@ -2461,10 +2461,10 @@ Table business_feature_grants {
 by the grant-expiry job (which then opens the read-only grace).']
   endReason String [note: '`revoked` | `expired`.']
   endedBy String
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, slug, source) [unique]
+    (businessId, slug, source) [unique]
   }
 
   Note: 'Per-business feature grants on top of the plan (pricing v3 §2.2):
@@ -2479,7 +2479,7 @@ One row per (business, slug, source): granting again revives the row.'
 Table subscription_payments {
   id String [pk]
   dodoPaymentId String [unique, not null]
-  restaurantId String
+  businessId String
   subscriptionId String
   status String [not null, note: 'succeeded | failed']
   amountPaise Int [not null, note: 'Total charged, including tax.']
@@ -2502,7 +2502,7 @@ is issued for every gateway that is not a merchant of record (BE-INV-06).']
 so a later DODO_MERCHANT_OF_RECORD change never re-invoices a charge.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants
+  business restaurants
   subscription subscriptions
   refunds subscription_refunds [not null]
   platformInvoices platform_invoices [not null]
@@ -2520,7 +2520,7 @@ Table subscription_refunds {
   dodoRefundId String [unique, not null]
   dodoPaymentId String [not null]
   paymentId String
-  restaurantId String
+  businessId String
   amountPaise Int [not null]
   currency String [not null, default: 'INR']
   refundedAt DateTime [not null]
@@ -2540,7 +2540,7 @@ Table platform_invoices {
   series String [not null, note: 'invoice | credit_note: the counter series.']
   financialYear String [not null, note: '`2026-27`, the IST financial year of `issuedAt`.']
   originalInvoiceId String
-  restaurantId String [not null]
+  businessId String [not null]
   subscriptionId String
   paymentId String
   refundId String
@@ -2574,7 +2574,7 @@ Table platform_invoices {
   pdfKey String [note: 'Object-storage key of a cached PDF (unused in phase A: rendered on demand).']
   emailedAt DateTime
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   payment subscription_payments
   refund subscription_refunds
   originalInvoice platform_invoices
@@ -2609,7 +2609,7 @@ transaction, so a rolled-back issue never uses a number.'
 
 Table subscription_mrr_events {
   id String [pk]
-  restaurantId String
+  businessId String
   subscriptionId String
   kind String [not null, note: 'new | expansion | contraction | churn | reactivation']
   mrrBeforePaise Int [not null]
@@ -2619,7 +2619,7 @@ Table subscription_mrr_events {
   cause String [note: 'The webhook event type or action that caused it.']
   backfill Boolean [not null, default: false]
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants
+  business restaurants
   subscription subscriptions
 
   Note: 'MRR movement ledger (§7 P1/P2): one row per change of a business\'s
@@ -2632,7 +2632,7 @@ Table platform_audit_logs {
   action String [not null]
   targetType String [not null]
   targetId String
-  restaurantId String
+  businessId String
   reason String
   before Json
   after Json
@@ -2652,7 +2652,7 @@ Append-only (no update or delete route); before/after are PII-free.'
 Table billing_drifts {
   id String [pk]
   subscriptionId String
-  restaurantId String
+  businessId String
   dodoSubscriptionId String
   field String [not null, note: 'status | plan | amount | cancel_at_period_end | period_end |
 scheduled_change | ledger_mrr | missing_at_dodo']
@@ -2676,7 +2676,7 @@ Table notice_deliveries {
   id String [pk]
   noticeKey String [not null]
   userId String [not null]
-  restaurantId String
+  businessId String
   status String [not null, note: 'sent | suppressed | failed']
   error String
   createdAt DateTime [default: `now()`, not null]
@@ -2705,7 +2705,7 @@ Table webhook_events {
   dodoSubscriptionId String
   gatewaySubscriptionId String [note: 'The gateway\'s subscription id for any provider (Razorpay `sub_…`;
 Dodo rows are backfilled). `dodo_subscription_id` stays one release.']
-  restaurantId String
+  businessId String
   nextAttemptAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -2802,7 +2802,7 @@ Table api_keys {
   keyPrefix String [not null, note: 'Display prefix only (`pos_k_` + 8 public chars, BE-KEY-06); never a lookup key.']
   keyHash String [unique, not null]
   userId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   permissions String[] [not null]
   scopes String[] [not null]
   lastUsedAt DateTime
@@ -2818,7 +2818,7 @@ status are worked out when the list is read (they can change back).']
   updatedAt DateTime [not null]
   user users [not null]
   revokedBy users
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table ai_providers {
@@ -2865,7 +2865,7 @@ listed is not the live model until a platform admin enables it.']
 
 Table agent_sessions {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null]
   title String [note: 'Null until auto-titled from the first exchange.']
   pinned Boolean [not null, default: false]
@@ -2880,7 +2880,7 @@ with a correlated subquery would cost a scan of agent_messages per row.']
   modelId String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
   messages agent_messages [not null]
   toolCalls agent_tool_calls [not null]
@@ -2929,7 +2929,7 @@ Table agent_tool_calls {
   messageId String [note: 'Null once the retention job purged the conversation (BE-AI-16, D11): the
 row stays as the audit record, without its payload.']
   sessionId String
-  restaurantId String [not null]
+  businessId String [not null]
   toolCallId String [not null, note: 'The AI SDK\'s call id, unique within a session\'s run.']
   toolName String [not null]
   state String [not null, note: 'AI SDK part state: input-streaming | input-available | approval-requested
@@ -2946,14 +2946,14 @@ mcp/destructive-tools.ts `requiresApproval`), and who answered.']
   createdAt DateTime [default: `now()`, not null]
   message agent_messages
   session agent_sessions
-  restaurant restaurants [not null, note: 'Tenant FK: the audit row lives and dies with its business, now that it
+  business restaurants [not null, note: 'Tenant FK: the audit row lives and dies with its business, now that it
 outlives its conversation.']
 
   indexes {
     (messageId, toolCallId) [unique]
   }
 
-  Note: 'Audit trail for every tool the assistant invoked. `restaurantId` is
+  Note: 'Audit trail for every tool the assistant invoked. `businessId` is
 denormalised so a tenant-scoped compliance query does not have to join
 through two tables to find out what the assistant did to a business.'
 }
@@ -2980,18 +2980,18 @@ idempotent.'
 
 Table agent_consents {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null]
   version String [not null, note: '`ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`.']
   providers Json [not null, note: 'Sorted provider slugs, e.g. ["cerebras","groq"].']
   acknowledgedAt DateTime [default: `now()`, not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
 
   indexes {
-    (userId, restaurantId, version) [unique]
+    (userId, businessId, version) [unique]
   }
 
   Note: 'Acknowledgement of the assistant\'s data disclosure, per user per business
@@ -3004,10 +3004,10 @@ is about what one business\'s data does.'
 
 Table agent_usage_daily {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null]
   date DateTime [not null, note: 'Business-local calendar day, not UTC — quotas reset on the operator\'s
-midnight, and the business timezone is on Restaurant.']
+midnight, and the business timezone is on Business.']
   messages Int [not null, default: 0]
   promptTokens Int [not null, default: 0]
   completionTokens Int [not null, default: 0]
@@ -3015,11 +3015,11 @@ midnight, and the business timezone is on Restaurant.']
   currency String [not null, default: 'INR']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
 
   indexes {
-    (restaurantId, userId, date) [unique]
+    (businessId, userId, date) [unique]
   }
 
   Note: 'Per-user, per-day rollup driving the quota check (B2) and the usage panel
@@ -3030,7 +3030,7 @@ growing table on the hot path of every send.'
 
 Table ai_allowance_periods {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   periodKey String [not null, note: '`YYYY-MM` (business-local calendar month) or `trial:<subscriptionId>`.']
   periodStart DateTime [not null]
   periodEnd DateTime [not null]
@@ -3041,10 +3041,10 @@ Table ai_allowance_periods {
   warned100At DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, periodKey) [unique]
+    (businessId, periodKey) [unique]
   }
 
   Note: 'One assistant allowance period per business (BE-AI-05, brief §7.3): the
@@ -3057,7 +3057,7 @@ the first provider call). -1 `planLimit` = unlimited.'
 
 Table ai_allowance_ledger {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   periodKey String [not null]
   kind String [not null, note: 'grant | consume | release']
   source String [not null, note: 'plan | pack | comp | turn']
@@ -3067,7 +3067,7 @@ Table ai_allowance_ledger {
   createdById String [note: 'Who granted a pack or comp (platform admin), null for the system.']
   note String
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   Note: 'Every change to a business\'s assistant allowance (BE-AI-05): plan grants
 (and their changes), pack and comp grants (D9: packs are not sold yet, the
@@ -3078,7 +3078,7 @@ row shape is ready), consumption per user turn and its release. Append-only;
 Table device_tokens {
   id String [pk]
   userId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   token String [not null, note: 'Legacy FCM token, field-encrypted (compliance PR-2); `tokenHash`
 (SHA-256) is the lookup key. No client registers here any more
 (PUSH-01′ moved push to `push_subscriptions`).']
@@ -3088,7 +3088,7 @@ Table device_tokens {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   user users [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
     (userId, tokenHash) [unique]
@@ -3131,7 +3131,7 @@ relation (a shared device\'s business decides which alerts it may show).'
 
 Table push_subscription_businesses {
   subscriptionId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   enabled Boolean [not null, default: true]
   events Json [not null, default: '{}']
   quietStart String [note: '"22:00" in the business timezone; null = off (paired with quietEnd).']
@@ -3141,17 +3141,17 @@ Table push_subscription_businesses {
   subscription push_subscriptions [not null]
 
   indexes {
-    (subscriptionId, restaurantId) [pk]
+    (subscriptionId, businessId) [pk]
   }
 
   Note: 'Per-business alert preferences for one push subscription. Tenant-scoped
-by `restaurantId` (SQL-only FK). `events` keys are `PUSH_EVENT_KEYS`; a
+by `businessId` (SQL-only FK). `events` keys are `PUSH_EVENT_KEYS`; a
 missing key means the role default.'
 }
 
 Table notification_logs {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   recipientId String
   type String [not null]
   channel String [not null]
@@ -3163,12 +3163,12 @@ Table notification_logs {
   metadata Json
   sentAt DateTime
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table notification_recipients {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String [not null, note: 'The member it belongs to; their role is checked at send time.']
   channel String [not null, note: 'whatsapp | email']
   addressEnc String [note: 'E.164 or email, `encryptField`. Null while `invited` (the member adds their own number).']
@@ -3189,12 +3189,12 @@ Table notification_recipients {
   createdById String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   user users [not null]
   deliveries daily_summary_deliveries [not null]
 
   indexes {
-    (restaurantId, channel, addressHash) [unique]
+    (businessId, channel, addressHash) [unique]
   }
 
   Note: 'A recipient of the owner\'s daily summary (restroiq-gaps-brief §1.7,
@@ -3207,7 +3207,7 @@ The member\'s role is re-checked every time a summary is sent.'
 
 Table daily_summary_deliveries {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   recipientId String [not null]
   businessDay DateTime [not null]
   kind String [not null, default: 'scheduled', note: 'scheduled | test']
@@ -3219,7 +3219,7 @@ Table daily_summary_deliveries {
   sentAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   recipient notification_recipients [not null]
 
   Note: 'One daily summary per recipient per business day (WA-03/06): the
@@ -3230,7 +3230,7 @@ scheduled slot.'
 
 Table receipt_deliveries {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [not null]
   paymentId String
   channel String [not null]
@@ -3241,12 +3241,12 @@ Table receipt_deliveries {
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   order orders [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table shift_templates {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   startTime String [not null]
   endTime String [not null]
@@ -3254,13 +3254,13 @@ Table shift_templates {
   color String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   shifts shifts [not null]
 }
 
 Table shifts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   businessUserId String [not null]
   templateId String
   date DateTime [not null]
@@ -3272,7 +3272,7 @@ Table shifts {
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   businessUser business_users [not null]
   template shift_templates
   overtimeLog overtime_logs
@@ -3280,7 +3280,7 @@ Table shifts {
 
 Table leave_requests {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   businessUserId String [not null]
   type String [not null]
   startDate DateTime [not null]
@@ -3291,13 +3291,13 @@ Table leave_requests {
   approvedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   businessUser business_users [not null]
 }
 
 Table overtime_logs {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   businessUserId String [not null]
   shiftId String [unique, not null]
   extraMinutes Int [not null]
@@ -3305,14 +3305,14 @@ Table overtime_logs {
   approved Boolean [not null, default: false]
   approvedBy String
   createdAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   businessUser business_users [not null]
   shift shifts [not null]
 }
 
 Table waitlist_entries {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   customerName String [not null]
   customerPhone String [note: 'Field-encrypted (compliance PR-2); `phoneIndex` is its blind index.']
   phoneIndex String
@@ -3328,13 +3328,13 @@ Table waitlist_entries {
   joinedAt DateTime [default: `now()`, not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   table tables
 }
 
 Table delivery_drivers {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   phone String [not null]
   vehicleType String
@@ -3342,14 +3342,14 @@ Table delivery_drivers {
   isActive Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   deliveries deliveries [not null]
   feedback delivery_feedback [not null]
 }
 
 Table delivery_zones {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   polygon Json [not null]
   deliveryFee Decimal [not null]
@@ -3358,13 +3358,13 @@ Table delivery_zones {
   isActive Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   deliveries deliveries [not null]
 }
 
 Table delivery_bands {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   maxKm Decimal [not null]
   fee Decimal [not null, default: 0]
   minOrder Decimal [not null, default: 0]
@@ -3373,7 +3373,7 @@ Table delivery_bands {
   isActive Boolean [not null, default: true]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   deliveries deliveries [not null]
 
   Note: 'Distance bands (consumer-pages-plan v2 §4.7, CX5): "up to `maxKm` km from
@@ -3385,7 +3385,7 @@ Saving the list deactivates bands no longer in it (deliveries keep their
 
 Table deliveries {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   orderId String [unique, not null]
   driverId String
   zoneId String
@@ -3421,7 +3421,7 @@ failed. Sending it again resets the row to `assigned` instead.']
   resolvedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   order orders [not null]
   driver delivery_drivers
   zone delivery_zones
@@ -3431,7 +3431,7 @@ failed. Sending it again resets the row to `assigned` instead.']
 
 Table purchase_orders {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   supplierId String [note: 'Null for an auto-reorder draft with no default supplier (Q22).']
   source String [not null, default: 'manual', note: 'manual, auto_reorder']
   number Int [not null, note: 'Per-business counter (BE-INV-31): `PO-0001`.']
@@ -3450,22 +3450,22 @@ Table purchase_orders {
   cancelledBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   supplier suppliers
   items purchase_order_items [not null]
   receipts purchase_receipts [not null]
 
   indexes {
-    (restaurantId, id) [unique]
-    (restaurantId, number) [unique]
-    (restaurantId, orderNumber) [unique]
-    (restaurantId, idempotencyKey) [unique]
+    (businessId, id) [unique]
+    (businessId, number) [unique]
+    (businessId, orderNumber) [unique]
+    (businessId, idempotencyKey) [unique]
   }
 }
 
 Table purchase_order_items {
   id String [pk]
-  restaurantId String [not null, note: 'Tenant of the line; composite FK to the item (BE-INV-02).']
+  businessId String [not null, note: 'Tenant of the line; composite FK to the item (BE-INV-02).']
   purchaseOrderId String [not null]
   inventoryItemId String [not null]
   quantity Decimal [not null, note: 'In `unit` (the purchase unit: 4 bags).']
@@ -3485,13 +3485,13 @@ Table purchase_order_items {
   receiptLines purchase_receipt_lines [not null]
 
   indexes {
-    (restaurantId, id) [unique]
+    (businessId, id) [unique]
   }
 }
 
 Table purchase_receipts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   purchaseOrderId String [not null]
   idempotencyKey String
   requestHash String
@@ -3503,7 +3503,7 @@ Table purchase_receipts {
   lines purchase_receipt_lines [not null]
 
   indexes {
-    (restaurantId, id) [unique]
+    (businessId, id) [unique]
   }
 
   Note: 'One receive of a PO (BE-INV-01), keyed by the client\'s idempotency key.'
@@ -3511,7 +3511,7 @@ Table purchase_receipts {
 
 Table purchase_receipt_lines {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   receiptId String [not null]
   purchaseOrderItemId String [not null]
   inventoryItemId String [not null]
@@ -3535,7 +3535,7 @@ Table purchase_receipt_lines {
 
 Table suppliers {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   nameKey String [not null, note: 'Trimmed, whitespace collapsed, lower-cased: unique per business.']
   contactPerson String
@@ -3550,13 +3550,13 @@ Table suppliers {
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   purchaseOrders purchase_orders [not null]
   autoReorderRules auto_reorder_rules [not null]
 
   indexes {
-    (restaurantId, id) [unique]
-    (restaurantId, nameKey) [unique]
+    (businessId, id) [unique]
+    (businessId, nameKey) [unique]
   }
 
   Note: 'A supplier (BE-21). Contacts are business data, stored in plaintext.'
@@ -3564,7 +3564,7 @@ Table suppliers {
 
 Table production_batches {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   prepItemId String [not null]
   recipeId String [not null]
   recipeVersion Int [not null]
@@ -3583,7 +3583,7 @@ Table production_batches {
   prepItem inventory_items [not null]
 
   indexes {
-    (restaurantId, idempotencyKey) [unique]
+    (businessId, idempotencyKey) [unique]
   }
 
   Note: 'One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.'
@@ -3591,24 +3591,24 @@ Table production_batches {
 
 Table auto_reorder_rules {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   inventoryItemId String [not null]
   reorderPoint Decimal [not null]
   reorderQuantity Decimal [not null]
   enabled Boolean [not null, default: true]
   supplierId String [note: 'The supplier the auto-created draft goes to (INV-FR-31).']
-  restaurant restaurants [not null]
+  business restaurants [not null]
   inventoryItem inventory_items [not null]
   supplier suppliers
 
   indexes {
-    (restaurantId, inventoryItemId) [unique]
+    (businessId, inventoryItemId) [unique]
   }
 }
 
 Table accounting_exports {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   provider String [not null]
   format String [not null]
   startDate DateTime [not null]
@@ -3621,12 +3621,12 @@ Table accounting_exports {
   createdAt DateTime [default: `now()`, not null]
   downloadedAt DateTime [note: 'BE-FIN-19: a ready export downloads any number of times; these record it.']
   downloadCount Int [not null, default: 0]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table customer_segments {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   rules Json [not null, note: 'Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}']
   autoRefresh Boolean [not null, default: false]
@@ -3635,13 +3635,13 @@ Table customer_segments {
   refreshedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   campaigns campaigns [not null]
 }
 
 Table campaigns {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   segmentId String
   audience String [not null, default: 'all', note: 'all | segment. A `segment` campaign whose segment was deleted can\'t send.']
   name String [not null]
@@ -3665,7 +3665,7 @@ Table campaigns {
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
   segment customer_segments
   recipients campaign_recipients [not null]
 
@@ -3674,7 +3674,7 @@ Table campaigns {
 
 Table campaign_recipients {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   campaignId String [not null]
   customerId String [not null]
   channel String [not null, default: 'email']
@@ -3699,15 +3699,15 @@ and every retry deliver at most once (BE-CUS-07). No contact details here.'
 }
 
 Table marketing_send_counters {
-  restaurantId String [not null]
+  businessId String [not null]
   day DateTime [not null]
   channel String [not null]
   sent Int [not null, default: 0]
   updatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, day, channel) [pk]
+    (businessId, day, channel) [pk]
   }
 
   Note: 'Emails sent per business per business-timezone day, for the daily cap
@@ -3716,28 +3716,28 @@ Table marketing_send_counters {
 
 Table saved_reports {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   name String [not null]
   config Json [not null]
   isShared Boolean [not null, default: false]
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 }
 
 Table sales_forecasts {
   id String [pk]
-  restaurantId String [not null]
+  businessId String [not null]
   date DateTime [not null]
   predictedRevenue Decimal [not null]
   predictedOrders Int [not null]
   confidence Decimal [not null]
   generatedAt DateTime [default: `now()`, not null]
-  restaurant restaurants [not null]
+  business restaurants [not null]
 
   indexes {
-    (restaurantId, date) [unique]
+    (businessId, date) [unique]
   }
 }
 
@@ -3796,7 +3796,7 @@ name people: scope is counts, business ids and data categories.'
 Table security_incident_notices {
   id String [pk]
   incidentId String [not null]
-  restaurantId String [not null]
+  businessId String [not null]
   userId String
   kind String [not null, default: 'tenant_owner']
   status String [not null, note: 'sent | suppressed (MAIL_DELIVERY=off or a drill) | failed | no_recipient']
@@ -3814,7 +3814,7 @@ Table data_subject_requests {
   reference String [unique, not null, note: '`DSR-YYYYMMDD-XXXX`, quoted to the requester.']
   subjectKind String [not null, note: 'staff | end_customer | guest | unknown']
   subjectId String [note: 'users.id, end_customers.id or customers.id (by subject_kind); null for an unidentified requester.']
-  restaurantId String [note: 'The restaurant answering as fiduciary (guest requests); null when Luna answers.']
+  businessId String [note: 'The restaurant answering as fiduciary (guest requests); null when Luna answers.']
   kind String [not null, note: 'access | correction | erasure | grievance | nomination']
   channel String [not null, note: 'self_service | web_form | email | phone | in_person | admin']
   regime String [not null, default: 'dpdp', note: 'dpdp | gdpr']
@@ -3828,7 +3828,7 @@ Table data_subject_requests {
   auditRef String [note: '`audit_logs:<id>`, `platform_audit_logs:<id>` or `data_export_jobs:<id>`: the row that did the work.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  restaurant restaurants
+  business restaurants
   intake privacy_request_intakes
 
   Note: 'The data-subject request ledger (compliance PR-4): every access,
@@ -3958,21 +3958,21 @@ Ref: restaurants.franchiseId > franchises.id
 
 Ref: consent_records.userId > users.id [delete: Cascade]
 
-Ref: business_users.restaurantId > restaurants.id [delete: Cascade]
+Ref: business_users.businessId > restaurants.id [delete: Cascade]
 
 Ref: business_users.userId > users.id [delete: Cascade]
 
-Ref: manager_pins.restaurantId > restaurants.id [delete: Cascade]
+Ref: manager_pins.businessId > restaurants.id [delete: Cascade]
 
 Ref: manager_pins.businessUserId - business_users.id [delete: Cascade]
 
-Ref: team_invitations.restaurantId > restaurants.id [delete: Cascade]
+Ref: team_invitations.businessId > restaurants.id [delete: Cascade]
 
 Ref: team_invitations.invitedByUserId > users.id [delete: Set Null]
 
-Ref: manager_approvals.restaurantId > restaurants.id [delete: Cascade]
+Ref: manager_approvals.businessId > restaurants.id [delete: Cascade]
 
-Ref: manager_approval_requests.restaurantId > restaurants.id [delete: Cascade]
+Ref: manager_approval_requests.businessId > restaurants.id [delete: Cascade]
 
 Ref: franchises.ownerId > users.id
 
@@ -3980,57 +3980,57 @@ Ref: franchise_users.franchiseId > franchises.id [delete: Cascade]
 
 Ref: franchise_users.userId > users.id [delete: Cascade]
 
-Ref: menu_items.restaurantId > restaurants.id [delete: Cascade]
+Ref: menu_items.businessId > restaurants.id [delete: Cascade]
 
-Ref: menu_revisions.restaurantId > restaurants.id [delete: Cascade]
+Ref: menu_revisions.businessId > restaurants.id [delete: Cascade]
 
-Ref: tax_settings_history.restaurantId > restaurants.id [delete: Cascade]
+Ref: tax_settings_history.businessId > restaurants.id [delete: Cascade]
 
-Ref: inventory_items.restaurantId > restaurants.id [delete: Cascade]
+Ref: inventory_items.businessId > restaurants.id [delete: Cascade]
 
-Ref: inventory_item_units.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: Cascade]
+Ref: inventory_item_units.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: Cascade]
 
-Ref: recipes.restaurantId > restaurants.id [delete: Cascade]
+Ref: recipes.businessId > restaurants.id [delete: Cascade]
 
-Ref: recipe_lines.(restaurantId, recipeId) > recipes.(restaurantId, id) [delete: Cascade]
+Ref: recipe_lines.(businessId, recipeId) > recipes.(businessId, id) [delete: Cascade]
 
-Ref: recipe_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+Ref: recipe_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
-Ref: stock_counts.restaurantId > restaurants.id [delete: Cascade]
+Ref: stock_counts.businessId > restaurants.id [delete: Cascade]
 
-Ref: stock_count_lines.(restaurantId, countId) > stock_counts.(restaurantId, id) [delete: Cascade]
+Ref: stock_count_lines.(businessId, countId) > stock_counts.(businessId, id) [delete: Cascade]
 
-Ref: stock_count_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+Ref: stock_count_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
 Ref: stock_transactions.inventoryItemId > inventory_items.id [delete: Cascade]
 
-Ref: stock_transactions.restaurantId > restaurants.id [delete: Cascade]
+Ref: stock_transactions.businessId > restaurants.id [delete: Cascade]
 
-Ref: customers.restaurantId > restaurants.id [delete: Cascade]
+Ref: customers.businessId > restaurants.id [delete: Cascade]
 
 Ref: customers.endCustomerId > end_customers.id [delete: Set Null]
 
 Ref: customers.mergedIntoId - customers.id [delete: Set Null]
 
-Ref: customer_consents.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+Ref: customer_consents.(businessId, customerId) > customers.(businessId, id) [delete: Cascade]
 
-Ref: customer_consent_events.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+Ref: customer_consent_events.(businessId, customerId) > customers.(businessId, id) [delete: Cascade]
 
-Ref: customer_merges.restaurantId > restaurants.id [delete: Cascade]
+Ref: customer_merges.businessId > restaurants.id [delete: Cascade]
 
 Ref: end_customer_addresses.endCustomerId > end_customers.id [delete: Cascade]
 
-Ref: coupons.restaurantId > restaurants.id [delete: Cascade]
+Ref: coupons.businessId > restaurants.id [delete: Cascade]
 
 Ref: coupon_redemptions.couponId > coupons.id [delete: Restrict]
 
 Ref: coupon_redemptions.customerId > customers.id [delete: Set Null]
 
-Ref: menu_item_reviews.restaurantId > restaurants.id [delete: Cascade]
+Ref: menu_item_reviews.businessId > restaurants.id [delete: Cascade]
 
 Ref: menu_item_reviews.endCustomerId > end_customers.id [delete: Cascade]
 
-Ref: business_reviews.restaurantId > restaurants.id [delete: Cascade]
+Ref: business_reviews.businessId > restaurants.id [delete: Cascade]
 
 Ref: business_reviews.orderId - orders.id [delete: Cascade]
 
@@ -4038,7 +4038,7 @@ Ref: business_reviews.reservationId - reservations.id [delete: Cascade]
 
 Ref: business_reviews.endCustomerId > end_customers.id [delete: Set Null]
 
-Ref: delivery_feedback.restaurantId > restaurants.id [delete: Cascade]
+Ref: delivery_feedback.businessId > restaurants.id [delete: Cascade]
 
 Ref: delivery_feedback.orderId - orders.id [delete: Cascade]
 
@@ -4050,7 +4050,7 @@ Ref: guest_push_subscriptions.endCustomerId > end_customers.id [delete: Cascade]
 
 Ref: guest_push_subscriptions.orderId > orders.id [delete: Cascade]
 
-Ref: guest_push_subscriptions.restaurantId > restaurants.id [delete: Cascade]
+Ref: guest_push_subscriptions.businessId > restaurants.id [delete: Cascade]
 
 Ref: end_customer_sessions.endCustomerId > end_customers.id [delete: Cascade]
 
@@ -4060,15 +4060,15 @@ Ref: orders.customerId > customers.id
 
 Ref: orders.endCustomerId > end_customers.id [delete: Set Null]
 
-Ref: orders.restaurantId > restaurants.id [delete: Cascade]
+Ref: orders.businessId > restaurants.id [delete: Cascade]
 
 Ref: orders.staffId > users.id [delete: Restrict]
 
 Ref: orders.tableId > tables.id
 
-Ref: qr_blocks.restaurantId > restaurants.id [delete: Cascade]
+Ref: qr_blocks.businessId > restaurants.id [delete: Cascade]
 
-Ref: pending_gateway_attempts.restaurantId > restaurants.id [delete: Cascade]
+Ref: pending_gateway_attempts.businessId > restaurants.id [delete: Cascade]
 
 Ref: pending_gateway_attempts.orderId - orders.id [delete: Cascade]
 
@@ -4078,43 +4078,43 @@ Ref: payments.orderId > orders.id [delete: Cascade]
 
 Ref: payments.processedBy > users.id
 
-Ref: payments.restaurantId > restaurants.id [delete: Cascade]
+Ref: payments.businessId > restaurants.id [delete: Cascade]
 
 Ref: refunds.paymentId > payments.id [delete: Cascade]
 
-Ref: refunds.restaurantId > restaurants.id [delete: Cascade]
+Ref: refunds.businessId > restaurants.id [delete: Cascade]
 
-Ref: tables.restaurantId > restaurants.id [delete: Cascade]
+Ref: tables.businessId > restaurants.id [delete: Cascade]
 
 Ref: tables.areaId > floor_areas.id [delete: Set Null]
 
-Ref: floor_areas.restaurantId > restaurants.id [delete: Cascade]
+Ref: floor_areas.businessId > restaurants.id [delete: Cascade]
 
-Ref: floor_fixtures.restaurantId > restaurants.id [delete: Cascade]
+Ref: floor_fixtures.businessId > restaurants.id [delete: Cascade]
 
 Ref: floor_fixtures.areaId > floor_areas.id [delete: Cascade]
 
-Ref: cash_drawer_sessions.restaurantId > restaurants.id [delete: Cascade]
+Ref: cash_drawer_sessions.businessId > restaurants.id [delete: Cascade]
 
 Ref: cash_drawer_sessions.openedById > users.id
 
 Ref: cash_drawer_sessions.closedById > users.id
 
-Ref: staff_shifts.restaurantId > restaurants.id [delete: Cascade]
+Ref: staff_shifts.businessId > restaurants.id [delete: Cascade]
 
 Ref: staff_shifts.userId > users.id
 
-Ref: kitchen_stations.restaurantId > restaurants.id [delete: Cascade]
+Ref: kitchen_stations.businessId > restaurants.id [delete: Cascade]
 
-Ref: staff_favorites.restaurantId > restaurants.id [delete: Cascade]
+Ref: staff_favorites.businessId > restaurants.id [delete: Cascade]
 
-Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
+Ref: reservations.businessId > restaurants.id [delete: Cascade]
 
 Ref: reservations.tableId > tables.id [delete: Set Null]
 
 Ref: reservations.endCustomerId > end_customers.id [delete: Set Null]
 
-Ref: appointments.restaurantId > restaurants.id [delete: Cascade]
+Ref: appointments.businessId > restaurants.id [delete: Cascade]
 
 Ref: appointments.customerId > customers.id [delete: Set Null]
 
@@ -4124,25 +4124,25 @@ Ref: appointments.resourceId > resources.id [delete: Set Null]
 
 Ref: appointments.orderId - orders.id [delete: Set Null]
 
-Ref: resources.restaurantId > restaurants.id [delete: Cascade]
+Ref: resources.businessId > restaurants.id [delete: Cascade]
 
-Ref: staff_commissions.restaurantId > restaurants.id [delete: Cascade]
+Ref: staff_commissions.businessId > restaurants.id [delete: Cascade]
 
 Ref: staff_commissions.businessUserId > business_users.id [delete: Cascade]
 
 Ref: staff_commissions.orderId > orders.id [delete: Cascade]
 
-Ref: analytics_daily.restaurantId > restaurants.id [delete: Cascade]
+Ref: analytics_daily.businessId > restaurants.id [delete: Cascade]
 
-Ref: sales_daily.restaurantId > restaurants.id [delete: Cascade]
+Ref: sales_daily.businessId > restaurants.id [delete: Cascade]
 
-Ref: sales_daily_items.restaurantId > restaurants.id [delete: Cascade]
+Ref: sales_daily_items.businessId > restaurants.id [delete: Cascade]
 
-Ref: sales_daily_days.restaurantId > restaurants.id [delete: Cascade]
+Ref: sales_daily_days.businessId > restaurants.id [delete: Cascade]
 
-Ref: sales_daily_events.restaurantId > restaurants.id [delete: Cascade]
+Ref: sales_daily_events.businessId > restaurants.id [delete: Cascade]
 
-Ref: expense_categories.restaurantId > restaurants.id [delete: Cascade]
+Ref: expense_categories.businessId > restaurants.id [delete: Cascade]
 
 Ref: expenses.approvedBy > users.id
 
@@ -4152,11 +4152,11 @@ Ref: expenses.createdBy > users.id
 
 Ref: expenses.paidBy > users.id
 
-Ref: expenses.restaurantId > restaurants.id [delete: Cascade]
+Ref: expenses.businessId > restaurants.id [delete: Cascade]
 
 Ref: expenses.recurringSourceId - expenses.id [delete: Set Null]
 
-Ref: audit_logs.restaurantId > restaurants.id [delete: Restrict]
+Ref: audit_logs.businessId > restaurants.id [delete: Restrict]
 
 Ref: audit_logs.userId > users.id
 
@@ -4170,33 +4170,33 @@ Ref: two_factor.userId > users.id [delete: Cascade]
 
 Ref: account.userId > users.id [delete: Cascade]
 
-Ref: invoice_counters.restaurantId > restaurants.id [delete: Cascade]
+Ref: invoice_counters.businessId > restaurants.id [delete: Cascade]
 
-Ref: gst_note_counters.restaurantId > restaurants.id [delete: Cascade]
+Ref: gst_note_counters.businessId > restaurants.id [delete: Cascade]
 
-Ref: order_day_counters.restaurantId > restaurants.id [delete: Cascade]
+Ref: order_day_counters.businessId > restaurants.id [delete: Cascade]
 
 Ref: loyalty_accounts.customerId - customers.id [delete: Cascade]
 
-Ref: loyalty_accounts.restaurantId > restaurants.id [delete: Cascade]
+Ref: loyalty_accounts.businessId > restaurants.id [delete: Cascade]
 
 Ref: loyalty_accounts.tierId > loyalty_tiers.id
 
 Ref: loyalty_transactions.loyaltyAccountId > loyalty_accounts.id [delete: Cascade]
 
-Ref: loyalty_tiers.restaurantId > restaurants.id [delete: Cascade]
+Ref: loyalty_tiers.businessId > restaurants.id [delete: Cascade]
 
-Ref: loyalty_referrals.restaurantId > restaurants.id [delete: Cascade]
+Ref: loyalty_referrals.businessId > restaurants.id [delete: Cascade]
 
 Ref: loyalty_referrals.referrerId > customers.id
 
 Ref: loyalty_referrals.referredCustomerId > customers.id
 
-Ref: loyalty_promotions.restaurantId > restaurants.id [delete: Cascade]
+Ref: loyalty_promotions.businessId > restaurants.id [delete: Cascade]
 
 Ref: subscriptions.billingUserId > users.id [delete: Cascade]
 
-Ref: subscriptions.restaurantId > restaurants.id [delete: Cascade]
+Ref: subscriptions.businessId > restaurants.id [delete: Cascade]
 
 Ref: subscriptions.planId > subscription_plans.id
 
@@ -4204,21 +4204,21 @@ Ref: subscriptions.pendingPlanId > subscription_plans.id
 
 Ref: subscriptions.franchiseId - franchises.id
 
-Ref: usage_records.restaurantId > restaurants.id [delete: Cascade]
+Ref: usage_records.businessId > restaurants.id [delete: Cascade]
 
 Ref: trial_grants.ownerUserId - users.id [delete: Cascade]
 
-Ref: trial_grants.restaurantId > restaurants.id [delete: Set Null]
+Ref: trial_grants.businessId > restaurants.id [delete: Set Null]
 
-Ref: business_feature_grants.restaurantId > restaurants.id [delete: Cascade]
+Ref: business_feature_grants.businessId > restaurants.id [delete: Cascade]
 
-Ref: subscription_payments.restaurantId > restaurants.id [delete: Set Null]
+Ref: subscription_payments.businessId > restaurants.id [delete: Set Null]
 
 Ref: subscription_payments.subscriptionId > subscriptions.id [delete: Set Null]
 
 Ref: subscription_refunds.paymentId > subscription_payments.id [delete: Set Null]
 
-Ref: platform_invoices.restaurantId > restaurants.id [delete: Restrict]
+Ref: platform_invoices.businessId > restaurants.id [delete: Restrict]
 
 Ref: platform_invoices.paymentId > subscription_payments.id [delete: Restrict]
 
@@ -4226,7 +4226,7 @@ Ref: platform_invoices.refundId > subscription_refunds.id [delete: Restrict]
 
 Ref: platform_invoices.originalInvoiceId - platform_invoices.id [delete: Restrict]
 
-Ref: subscription_mrr_events.restaurantId > restaurants.id [delete: Set Null]
+Ref: subscription_mrr_events.businessId > restaurants.id [delete: Set Null]
 
 Ref: subscription_mrr_events.subscriptionId > subscriptions.id [delete: Set Null]
 
@@ -4242,11 +4242,11 @@ Ref: api_keys.userId > users.id [delete: Cascade]
 
 Ref: api_keys.revokedById > users.id [delete: Cascade]
 
-Ref: api_keys.restaurantId > restaurants.id [delete: Cascade]
+Ref: api_keys.businessId > restaurants.id [delete: Cascade]
 
 Ref: ai_models.providerSlug > ai_providers.slug [delete: Cascade]
 
-Ref: agent_sessions.restaurantId > restaurants.id [delete: Cascade]
+Ref: agent_sessions.businessId > restaurants.id [delete: Cascade]
 
 Ref: agent_sessions.userId > users.id [delete: Cascade]
 
@@ -4256,75 +4256,75 @@ Ref: agent_tool_calls.messageId > agent_messages.id [delete: Set Null]
 
 Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Set Null]
 
-Ref: agent_tool_calls.restaurantId > restaurants.id [delete: Cascade]
+Ref: agent_tool_calls.businessId > restaurants.id [delete: Cascade]
 
 Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
 
 Ref: agent_feedback.userId > users.id [delete: Cascade]
 
-Ref: agent_consents.restaurantId > restaurants.id [delete: Cascade]
+Ref: agent_consents.businessId > restaurants.id [delete: Cascade]
 
 Ref: agent_consents.userId > users.id [delete: Cascade]
 
-Ref: agent_usage_daily.restaurantId > restaurants.id [delete: Cascade]
+Ref: agent_usage_daily.businessId > restaurants.id [delete: Cascade]
 
 Ref: agent_usage_daily.userId > users.id [delete: Cascade]
 
-Ref: ai_allowance_periods.restaurantId > restaurants.id [delete: Cascade]
+Ref: ai_allowance_periods.businessId > restaurants.id [delete: Cascade]
 
-Ref: ai_allowance_ledger.restaurantId > restaurants.id [delete: Cascade]
+Ref: ai_allowance_ledger.businessId > restaurants.id [delete: Cascade]
 
 Ref: device_tokens.userId > users.id [delete: Cascade]
 
-Ref: device_tokens.restaurantId > restaurants.id [delete: Cascade]
+Ref: device_tokens.businessId > restaurants.id [delete: Cascade]
 
 Ref: push_subscriptions.deviceId > devices.id [delete: Cascade]
 
 Ref: push_subscription_businesses.subscriptionId > push_subscriptions.id [delete: Cascade]
 
-Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]
+Ref: notification_logs.businessId > restaurants.id [delete: Cascade]
 
-Ref: notification_recipients.restaurantId > restaurants.id [delete: Cascade]
+Ref: notification_recipients.businessId > restaurants.id [delete: Cascade]
 
 Ref: notification_recipients.userId > users.id [delete: Cascade]
 
-Ref: daily_summary_deliveries.restaurantId > restaurants.id [delete: Cascade]
+Ref: daily_summary_deliveries.businessId > restaurants.id [delete: Cascade]
 
 Ref: daily_summary_deliveries.recipientId > notification_recipients.id [delete: Cascade]
 
 Ref: receipt_deliveries.orderId > orders.id [delete: Cascade]
 
-Ref: receipt_deliveries.restaurantId > restaurants.id [delete: Cascade]
+Ref: receipt_deliveries.businessId > restaurants.id [delete: Cascade]
 
-Ref: shift_templates.restaurantId > restaurants.id [delete: Cascade]
+Ref: shift_templates.businessId > restaurants.id [delete: Cascade]
 
-Ref: shifts.restaurantId > restaurants.id [delete: Cascade]
+Ref: shifts.businessId > restaurants.id [delete: Cascade]
 
 Ref: shifts.businessUserId > business_users.id [delete: Cascade]
 
 Ref: shifts.templateId > shift_templates.id
 
-Ref: leave_requests.restaurantId > restaurants.id [delete: Cascade]
+Ref: leave_requests.businessId > restaurants.id [delete: Cascade]
 
 Ref: leave_requests.businessUserId > business_users.id [delete: Cascade]
 
-Ref: overtime_logs.restaurantId > restaurants.id [delete: Cascade]
+Ref: overtime_logs.businessId > restaurants.id [delete: Cascade]
 
 Ref: overtime_logs.businessUserId > business_users.id [delete: Cascade]
 
 Ref: overtime_logs.shiftId - shifts.id [delete: Cascade]
 
-Ref: waitlist_entries.restaurantId > restaurants.id [delete: Cascade]
+Ref: waitlist_entries.businessId > restaurants.id [delete: Cascade]
 
 Ref: waitlist_entries.tableId > tables.id [delete: Set Null]
 
-Ref: delivery_drivers.restaurantId > restaurants.id [delete: Cascade]
+Ref: delivery_drivers.businessId > restaurants.id [delete: Cascade]
 
-Ref: delivery_zones.restaurantId > restaurants.id [delete: Cascade]
+Ref: delivery_zones.businessId > restaurants.id [delete: Cascade]
 
-Ref: delivery_bands.restaurantId > restaurants.id [delete: Cascade]
+Ref: delivery_bands.businessId > restaurants.id [delete: Cascade]
 
-Ref: deliveries.restaurantId > restaurants.id [delete: Cascade]
+Ref: deliveries.businessId > restaurants.id [delete: Cascade]
 
 Ref: deliveries.orderId - orders.id
 
@@ -4334,37 +4334,37 @@ Ref: deliveries.zoneId > delivery_zones.id
 
 Ref: deliveries.bandId > delivery_bands.id [delete: Set Null]
 
-Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
+Ref: purchase_orders.businessId > restaurants.id [delete: Cascade]
 
-Ref: purchase_orders.(restaurantId, supplierId) > suppliers.(restaurantId, id) [delete: Restrict]
+Ref: purchase_orders.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
 
-Ref: purchase_order_items.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
+Ref: purchase_order_items.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
 
-Ref: purchase_order_items.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id)
+Ref: purchase_order_items.(businessId, inventoryItemId) > inventory_items.(businessId, id)
 
-Ref: purchase_receipts.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
+Ref: purchase_receipts.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
 
-Ref: purchase_receipt_lines.(restaurantId, receiptId) > purchase_receipts.(restaurantId, id) [delete: Cascade]
+Ref: purchase_receipt_lines.(businessId, receiptId) > purchase_receipts.(businessId, id) [delete: Cascade]
 
-Ref: purchase_receipt_lines.(restaurantId, purchaseOrderItemId) > purchase_order_items.(restaurantId, id) [delete: Cascade]
+Ref: purchase_receipt_lines.(businessId, purchaseOrderItemId) > purchase_order_items.(businessId, id) [delete: Cascade]
 
-Ref: purchase_receipt_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+Ref: purchase_receipt_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
-Ref: suppliers.restaurantId > restaurants.id [delete: Cascade]
+Ref: suppliers.businessId > restaurants.id [delete: Cascade]
 
-Ref: production_batches.(restaurantId, prepItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+Ref: production_batches.(businessId, prepItemId) > inventory_items.(businessId, id) [delete: No Action]
 
-Ref: auto_reorder_rules.restaurantId > restaurants.id [delete: Cascade]
+Ref: auto_reorder_rules.businessId > restaurants.id [delete: Cascade]
 
 Ref: auto_reorder_rules.inventoryItemId > inventory_items.id
 
-Ref: auto_reorder_rules.(restaurantId, supplierId) > suppliers.(restaurantId, id) [delete: Restrict]
+Ref: auto_reorder_rules.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
 
-Ref: accounting_exports.restaurantId > restaurants.id [delete: Cascade]
+Ref: accounting_exports.businessId > restaurants.id [delete: Cascade]
 
-Ref: customer_segments.restaurantId > restaurants.id [delete: Cascade]
+Ref: customer_segments.businessId > restaurants.id [delete: Cascade]
 
-Ref: campaigns.restaurantId > restaurants.id [delete: Cascade]
+Ref: campaigns.businessId > restaurants.id [delete: Cascade]
 
 Ref: campaigns.segmentId > customer_segments.id [delete: Set Null]
 
@@ -4372,15 +4372,15 @@ Ref: campaign_recipients.campaignId > campaigns.id [delete: Cascade]
 
 Ref: campaign_recipients.customerId > customers.id [delete: Cascade]
 
-Ref: marketing_send_counters.restaurantId > restaurants.id [delete: Cascade]
+Ref: marketing_send_counters.businessId > restaurants.id [delete: Cascade]
 
-Ref: saved_reports.restaurantId > restaurants.id [delete: Cascade]
+Ref: saved_reports.businessId > restaurants.id [delete: Cascade]
 
-Ref: sales_forecasts.restaurantId > restaurants.id [delete: Cascade]
+Ref: sales_forecasts.businessId > restaurants.id [delete: Cascade]
 
 Ref: security_incident_notices.incidentId > security_incidents.id [delete: Restrict]
 
-Ref: data_subject_requests.restaurantId > restaurants.id [delete: Set Null]
+Ref: data_subject_requests.businessId > restaurants.id [delete: Set Null]
 
 Ref: privacy_request_intakes.requestId - data_subject_requests.id [delete: Cascade]
 

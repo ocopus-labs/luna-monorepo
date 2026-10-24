@@ -50,7 +50,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     await prisma.user.create({
       data: { id: ownerId, email: `chain-${run}@example.test`, name: 'Owner' },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Chain ${run}`,
@@ -68,7 +68,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
         prisma.auditLog
           .create({
             data: {
-              restaurantId: businessId,
+              businessId,
               userId: ownerId,
               action: 'order.create',
               resource: 'order',
@@ -88,21 +88,21 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
   afterAll(async () => {
     if (!prisma) return;
     await deleteTestAuditRows(prisma, [businessId]);
-    await prisma.restaurant.deleteMany({ where: { id: businessId } });
+    await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: ownerId } });
     await prisma.$disconnect();
   });
 
   const ordered = () =>
     prisma.auditLog.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { chainSeq: 'asc' },
       select: { id: true, chainSeq: true },
     });
 
   it('clears chain values on insert and seals rows afterwards', async () => {
     const before = await prisma.auditLog.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: { hash: true, chainSeq: true },
     });
     expect(before.every((r) => r.hash === null && r.chainSeq === null)).toBe(
@@ -145,13 +145,13 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
 
   it('a business with audit rows in term cannot be hard-deleted', async () => {
     await expect(
-      prisma.restaurant.delete({ where: { id: businessId } }),
+      prisma.business.delete({ where: { id: businessId } }),
     ).rejects.toThrow();
-    expect(await prisma.restaurant.count({ where: { id: businessId } })).toBe(
+    expect(await prisma.business.count({ where: { id: businessId } })).toBe(
       1,
     );
     expect(
-      await prisma.auditLog.count({ where: { restaurantId: businessId } }),
+      await prisma.auditLog.count({ where: { businessId } }),
     ).toBe(10);
   });
 
@@ -246,7 +246,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
 
     const aged = await prisma.auditLog.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         createdAt: { lt: new Date(Date.now() - YEAR) },
       },
       select: { id: true },
@@ -306,7 +306,7 @@ d('audit log integrity (compliance PR-6) on pos_test', () => {
     );
     const outcome = await prisma.auditLog.findFirstOrThrow({
       where: {
-        restaurantId: businessId,
+        businessId,
         action: 'assistant.tool_intent.outcome',
       },
     });

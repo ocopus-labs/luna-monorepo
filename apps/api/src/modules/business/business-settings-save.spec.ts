@@ -38,7 +38,7 @@ import { UpdateBusinessSettingsDto } from './dto/business-settings.dto';
 const makeMocks = (settings: Record<string, unknown> = {}) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({ settings }),
       update: jest.fn(({ data }: any) =>
         Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
@@ -46,7 +46,7 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
     },
   };
   const prisma = {
-    restaurant: { findUnique: jest.fn(), update: jest.fn() },
+    business: { findUnique: jest.fn(), update: jest.fn() },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const auditLog = { create: jest.fn().mockResolvedValue(undefined) };
@@ -65,9 +65,9 @@ const makeMocks = (settings: Record<string, unknown> = {}) => {
   return { service, prisma, tx, auditLog };
 };
 
-const written = (tx: { restaurant: { update: jest.Mock } }) => {
-  expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
-  return tx.restaurant.update.mock.calls[0][0].data.settings as Record<
+const written = (tx: { business: { update: jest.Mock } }) => {
+  expect(tx.business.update).toHaveBeenCalledTimes(1);
+  return tx.business.update.mock.calls[0][0].data.settings as Record<
     string,
     any
   >;
@@ -89,7 +89,7 @@ describe('BusinessService.updateSettings', () => {
       details: { day: 'Monday', reason: 'same_open_close' },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(auditLog.create).not.toHaveBeenCalled();
   });
 
@@ -106,7 +106,7 @@ describe('BusinessService.updateSettings', () => {
       code: 'BUSINESS_HOURS_INVALID',
       details: { day: 'Holiday', reason: 'unknown_day' },
     });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
   });
 
   it('stores hours with normalised Monday…Sunday keys', async () => {
@@ -151,7 +151,7 @@ describe('BusinessService.updateSettings', () => {
       { timezone: 'Asia/Kolkata', paymentMethods: ['cash', 'upi'] },
       'u-1',
     );
-    const call = tx.restaurant.update.mock.calls[0][0];
+    const call = tx.business.update.mock.calls[0][0];
     expect(call.where).toEqual({ id: 'biz-1' });
     expect(call.data.settings.versions).toEqual({
       hours: 2,
@@ -183,7 +183,7 @@ describe('BusinessService.updateSettings', () => {
       'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
       'biz-1',
     );
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.business.update).not.toHaveBeenCalled();
     expect(auditLog.create).not.toHaveBeenCalled();
   });
 

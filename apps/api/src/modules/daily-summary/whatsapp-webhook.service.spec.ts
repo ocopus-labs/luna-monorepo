@@ -32,8 +32,8 @@ function setup(seen: Set<string> = new Set()) {
     },
     notificationRecipient: {
       findMany: jest.fn().mockResolvedValue([
-        { id: 'rec-1', restaurantId: 'biz-1', userId: 'u-1' },
-        { id: 'rec-2', restaurantId: 'biz-2', userId: 'u-1' },
+        { id: 'rec-1', businessId: 'biz-1', userId: 'u-1' },
+        { id: 'rec-2', businessId: 'biz-2', userId: 'u-1' },
       ]),
       updateMany: jest.fn().mockResolvedValue({ count: 2 }),
     },

@@ -39,7 +39,7 @@ const ASOF = '2026-10-11T06:00:00.000Z';
 
 function service(root: Record<string, any>) {
   const prisma: Record<string, any> = {
-    restaurant: {
+    business: {
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
     },
@@ -66,12 +66,12 @@ describe('businesses (pa02)', () => {
   it('defaults to newest first with an id tie-breaker and a snapshot ceiling', async () => {
     const { svc, prisma } = service({});
     const result = await svc.listAllBusinesses({});
-    const q = firstCall(prisma.restaurant.findMany);
+    const q = firstCall(prisma.business.findMany);
     expect(q.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
     expect(q.where.AND[1].createdAt.lte).toBeInstanceOf(Date);
     expect(result.asOf).toBeInstanceOf(Date);
     // The count runs over the same filter, so the total matches the pages.
-    expect(firstCall(prisma.restaurant.count).where).toEqual(q.where);
+    expect(firstCall(prisma.business.count).where).toEqual(q.where);
   });
 
   it('pins page 2 to the snapshot it was given', async () => {
@@ -81,7 +81,7 @@ describe('businesses (pa02)', () => {
       limit: 25,
       asOf: ASOF,
     });
-    const q = firstCall(prisma.restaurant.findMany);
+    const q = firstCall(prisma.business.findMany);
     expect(q.skip).toBe(25);
     expect(q.take).toBe(25);
     expect(q.where.AND[1].createdAt.lte.toISOString()).toBe(ASOF);
@@ -91,7 +91,7 @@ describe('businesses (pa02)', () => {
   it('sorts by an allowlisted column and refuses others', async () => {
     const { svc, prisma } = service({});
     await svc.listAllBusinesses({ sortBy: 'name', sortOrder: 'asc' });
-    expect(firstCall(prisma.restaurant.findMany).orderBy).toEqual([
+    expect(firstCall(prisma.business.findMany).orderBy).toEqual([
       { name: 'asc' },
       { id: 'asc' },
     ]);
@@ -111,7 +111,7 @@ describe('businesses (pa02)', () => {
       billingStatus: 'trialing',
       search: 'bandra',
     });
-    const where = firstCall(prisma.restaurant.findMany).where.AND[0];
+    const where = firstCall(prisma.business.findMany).where.AND[0];
     expect(where.createdAt.gte.toISOString()).toBe('2026-09-30T18:30:00.000Z');
     expect(where.createdAt.lt.toISOString()).toBe('2026-10-11T18:30:00.000Z');
     expect(where.status).toBe('active');
@@ -131,7 +131,7 @@ describe('businesses (pa02)', () => {
     await svc.listAllBusinesses({
       search: '0b5c3d1e-1111-4a2b-9c3d-123456789abc',
     });
-    const where = firstCall(prisma.restaurant.findMany).where.AND[0];
+    const where = firstCall(prisma.business.findMany).where.AND[0];
     expect(where.OR).toContainEqual({
       id: '0b5c3d1e-1111-4a2b-9c3d-123456789abc',
     });
@@ -260,7 +260,7 @@ describe('platform audit (pa15)', () => {
       id: `a${i}`,
       createdAt: new Date(),
       actorUserId: null,
-      restaurantId: null,
+      businessId: null,
       action: 'admin.billing.comp',
       targetType: 'subscription',
       targetId: 's1',
@@ -326,7 +326,7 @@ describe('business tabs (pa03)', () => {
     const q = firstCall(t.prisma.order.findMany);
     expect(q.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
     expect(q.where).toMatchObject({
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       deletedAt: null,
       status: 'completed',
     });
@@ -343,7 +343,7 @@ describe('billing drifts (reconcile findings)', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       platformAuditLog: { findFirst: jest.fn().mockResolvedValue(null) },
-      restaurant: { findMany: jest.fn().mockResolvedValue([{ id: 'b-1' }]) },
+      business: { findMany: jest.fn().mockResolvedValue([{ id: 'b-1' }]) },
       ...root,
     };
     return {
@@ -364,7 +364,7 @@ describe('billing drifts (reconcile findings)', () => {
     expect(q.where.AND).toContainEqual({ resolvedAt: null });
     expect(q.where.AND).toContainEqual({ field: 'plan' });
     expect(q.where.AND).toContainEqual({
-      OR: [{ dodoSubscriptionId: 'Bandra' }, { restaurantId: { in: ['b-1'] } }],
+      OR: [{ dodoSubscriptionId: 'Bandra' }, { businessId: { in: ['b-1'] } }],
     });
     expect(res).toMatchObject({ total: 0, page: 1, totalPages: 0 });
   });

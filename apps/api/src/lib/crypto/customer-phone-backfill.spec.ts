@@ -22,7 +22,7 @@ const E164 = '+919876543210';
 
 interface Row {
   id: string;
-  restaurantId: string;
+  businessId: string;
   phone: string;
   phoneIndex: string | null;
   phoneLast4: string | null;
@@ -32,7 +32,7 @@ interface Row {
 /** A paged `findMany` over `rows` (id > cursor, take), and a holder lookup. */
 function makeDb(
   rows: Row[],
-  holders: Array<{ restaurantId: string; phoneIndex: string; id: string }> = [],
+  holders: Array<{ businessId: string; phoneIndex: string; id: string }> = [],
 ) {
   return {
     customer: {
@@ -49,7 +49,7 @@ function makeDb(
           where,
         }: {
           where: {
-            restaurantId: string;
+            businessId: string;
             phoneIndex: string;
             id: { not: string };
           };
@@ -57,7 +57,7 @@ function makeDb(
           Promise.resolve(
             holders.find(
               (h) =>
-                h.restaurantId === where.restaurantId &&
+                h.businessId === where.businessId &&
                 h.phoneIndex === where.phoneIndex &&
                 h.id !== where.id.not,
             ) ?? null,
@@ -70,7 +70,7 @@ function makeDb(
 
 const row = (over: Partial<Row>): Row => ({
   id: 'c-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   phone: '9876543210',
   phoneIndex: null,
   phoneLast4: null,
@@ -155,7 +155,7 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
   it('a collision with another row of the same business → duplicates, flagged with last 4, never indexed', async () => {
     const db = makeDb(
       [row({ id: 'c-2' })],
-      [{ id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) }],
+      [{ id: 'c-1', businessId: 'r-1', phoneIndex: blindIndex(E164) }],
     );
 
     const report = await backfillCustomerPhoneIndex(db as never);
@@ -163,7 +163,7 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
     expect(report).toMatchObject({ duplicates: 1, updated: 0 });
     expect(db.customer.findFirst).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         phoneIndex: blindIndex(E164),
         id: { not: 'c-2' },
       },
@@ -177,8 +177,8 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
 
   it('the same phone in another business is not a collision', async () => {
     const db = makeDb(
-      [row({ id: 'c-2', restaurantId: 'r-2' })],
-      [{ id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) }],
+      [row({ id: 'c-2', businessId: 'r-2' })],
+      [{ id: 'c-1', businessId: 'r-1', phoneIndex: blindIndex(E164) }],
     );
     const report = await backfillCustomerPhoneIndex(db as never);
     expect(report).toMatchObject({ duplicates: 0, updated: 1 });

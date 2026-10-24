@@ -43,14 +43,14 @@ export type DeviceLimitPrisma = EntitlementPrisma & {
  */
 export async function checkDeviceLimitIn(
   db: DeviceLimitPrisma,
-  restaurantId: string,
+  businessId: string,
 ): Promise<DeviceLimitCheck> {
   // An empty id would drop the filter and count every tenant's devices.
-  if (!restaurantId) throw new Error('checkDeviceLimitIn needs a business id');
+  if (!businessId) throw new Error('checkDeviceLimitIn needs a business id');
   const [entitlement, used] = await Promise.all([
-    resolveEntitlement(db, restaurantId),
+    resolveEntitlement(db, businessId),
     db.device.count({
-      where: { restaurantId, kind: 'shared', revokedAt: null },
+      where: { businessId, kind: 'shared', revokedAt: null },
     }),
   ]);
   const limit = entitlement.limits.devices;
@@ -72,8 +72,8 @@ export function deviceLimitRefusal(check: DeviceLimitCheck): ConflictException {
 /** Throws `DEVICE_LIMIT` unless one more device fits (call under the lock). */
 export async function assertDeviceLimit(
   db: DeviceLimitPrisma,
-  restaurantId: string,
+  businessId: string,
 ): Promise<void> {
-  const check = await checkDeviceLimitIn(db, restaurantId);
+  const check = await checkDeviceLimitIn(db, businessId);
   if (!check.allowed) throw deviceLimitRefusal(check);
 }

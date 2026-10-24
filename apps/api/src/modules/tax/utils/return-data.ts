@@ -42,13 +42,13 @@ const nameOf = (info: unknown): string | null => {
  * (none after the backfill) fall back to settled orders created in the window.
  */
 export function invoiceWindowWhere(
-  restaurantId: string,
+  businessId: string,
   range: Pick<FinanceRange, 'start' | 'end'>,
   currency: string,
 ) {
   const window = { gte: range.start, lt: range.end };
   return {
-    restaurantId,
+    businessId,
     deletedAt: null,
     currency,
     OR: [
@@ -76,12 +76,12 @@ export function assertWithinExportLimit(rows: number): void {
 
 export async function loadReturnInvoices(
   prisma: Pick<PrismaService, 'order'>,
-  restaurantId: string,
+  businessId: string,
   range: Pick<FinanceRange, 'start' | 'end'>,
   currency: string,
 ): Promise<ReturnInvoice[]> {
   const orders = await prisma.order.findMany({
-    where: invoiceWindowWhere(restaurantId, range, currency),
+    where: invoiceWindowWhere(businessId, range, currency),
     // One more than the cap, to tell "exactly the cap" from "over it".
     take: FINANCE_EXPORT_MAX_ROWS + 1,
     orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }],
@@ -130,13 +130,13 @@ export async function loadReturnInvoices(
  */
 export async function loadBuyers(
   prisma: Pick<PrismaService, 'customer'>,
-  restaurantId: string,
+  businessId: string,
   customerIds: readonly (string | null)[],
 ): Promise<Map<string, BuyerForReturn>> {
   const ids = [...new Set(customerIds.filter((v): v is string => !!v))];
   if (ids.length === 0) return new Map();
   const customers = await prisma.customer.findMany({
-    where: { id: { in: ids }, restaurantId },
+    where: { id: { in: ids }, businessId },
     select: { id: true, name: true, taxId: true },
   });
   return new Map(

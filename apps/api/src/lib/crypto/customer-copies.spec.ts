@@ -11,11 +11,11 @@ import { customerPhoneIndex } from './customer-pii';
  * details (BE-CUS-15, -18): order `customer_info` / `delivery_address`,
  * payment `customer_info`, delivery contact fields and receipt recipients.
  * Totals and GST fields are never in the write, and every update is bounded
- * by `restaurantId` so one business's erase can't touch another's rows.
+ * by `businessId` so one business's erase can't touch another's rows.
  */
 
 const makeTx = (
-  orders: Array<{ id: string; restaurantId: string }>,
+  orders: Array<{ id: string; businessId: string }>,
   customers: Array<Record<string, unknown>> = [],
 ) => ({
   customer: { findMany: jest.fn().mockResolvedValue(customers) },
@@ -36,9 +36,9 @@ const argsOf = (fn: jest.Mock): UpdateArgs => fn.mock.calls[0][0] as UpdateArgs;
 
 describe('redactCustomerCopies', () => {
   it('QA-6: a business erasing its guest also unlinks the account from those orders', async () => {
-    const tx = makeTx([{ id: 'o-1', restaurantId: 'r-1' }]);
+    const tx = makeTx([{ id: 'o-1', businessId: 'r-1' }]);
     await redactCustomerCopies(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: ['c-1'],
     });
     const unlink = (tx.order.updateMany.mock.calls as Array<[UpdateArgs]>).find(
@@ -47,7 +47,7 @@ describe('redactCustomerCopies', () => {
     expect(unlink?.[0]).toEqual({
       where: {
         id: { in: ['o-1'] },
-        restaurantId: { in: ['r-1'] },
+        businessId: { in: ['r-1'] },
         endCustomerId: { not: null },
       },
       data: { endCustomerId: null },
@@ -56,21 +56,21 @@ describe('redactCustomerCopies', () => {
 
   it('redacts orders, payments, deliveries and receipts of the given customers', async () => {
     const tx = makeTx([
-      { id: 'o-1', restaurantId: 'r-1' },
-      { id: 'o-2', restaurantId: 'r-1' },
+      { id: 'o-1', businessId: 'r-1' },
+      { id: 'o-2', businessId: 'r-1' },
     ]);
 
     const counts = await redactCustomerCopies(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: ['c-1'],
     });
 
     expect(tx.order.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', customerId: { in: ['c-1'] } },
-      select: { id: true, restaurantId: true },
+      where: { businessId: 'r-1', customerId: { in: ['c-1'] } },
+      select: { id: true, businessId: true },
     });
 
-    const scope = { restaurantId: { in: ['r-1'] } };
+    const scope = { businessId: { in: ['r-1'] } };
     expect(argsOf(tx.order.updateMany)).toEqual({
       where: { id: { in: ['o-1', 'o-2'] }, ...scope },
       data: {
@@ -111,9 +111,9 @@ describe('redactCustomerCopies', () => {
   });
 
   it('keeps totals and GST fields: no write touches pricing or tax columns', async () => {
-    const tx = makeTx([{ id: 'o-1', restaurantId: 'r-1' }]);
+    const tx = makeTx([{ id: 'o-1', businessId: 'r-1' }]);
     await redactCustomerCopies(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: ['c-1'],
     });
     for (const fn of [
@@ -132,15 +132,15 @@ describe('redactCustomerCopies', () => {
 
   it("every updateMany carries restaurantId (owner mode spans only the owner's businesses)", async () => {
     const tx = makeTx([
-      { id: 'o-1', restaurantId: 'r-1' },
-      { id: 'o-2', restaurantId: 'r-2' },
-      { id: 'o-3', restaurantId: 'r-2' },
+      { id: 'o-1', businessId: 'r-1' },
+      { id: 'o-2', businessId: 'r-2' },
+      { id: 'o-3', businessId: 'r-2' },
     ]);
-    await redactCustomerCopies(tx as never, { restaurantIds: ['r-1', 'r-2'] });
+    await redactCustomerCopies(tx as never, { businessIds: ['r-1', 'r-2'] });
 
     // Every guest copy of those deleted businesses, walk-ins included.
     expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: { in: ['r-1', 'r-2'] },
+      businessId: { in: ['r-1', 'r-2'] },
     });
     for (const fn of [
       tx.order.updateMany,
@@ -148,12 +148,12 @@ describe('redactCustomerCopies', () => {
       tx.delivery.updateMany,
       tx.receiptDelivery.updateMany,
     ]) {
-      expect(argsOf(fn).where.restaurantId).toEqual({ in: ['r-1', 'r-2'] });
+      expect(argsOf(fn).where.businessId).toEqual({ in: ['r-1', 'r-2'] });
     }
   });
 
   it('endCustomer mode finds orders through the linked profiles and the ones the account placed (QA-6)', async () => {
-    const tx = makeTx([{ id: 'o-9', restaurantId: 'r-5' }]);
+    const tx = makeTx([{ id: 'o-9', businessId: 'r-5' }]);
     await redactCustomerCopies(tx as never, { endCustomerId: 'ec-1' });
     expect(tx.order.findMany.mock.calls[0][0]).toMatchObject({
       where: {
@@ -170,7 +170,7 @@ describe('redactCustomerCopies', () => {
       ),
     ).toBe(false);
     // Still bounded by the businesses the found orders belong to.
-    expect(argsOf(tx.payment.updateMany).where.restaurantId).toEqual({
+    expect(argsOf(tx.payment.updateMany).where.businessId).toEqual({
       in: ['r-5'],
     });
   });
@@ -181,22 +181,22 @@ describe('redactCustomerCopies', () => {
     try {
       const idx = customerPhoneIndex('+919876543210');
       const tx = makeTx(
-        [{ id: 'o-1', restaurantId: 'r-1' }],
-        [{ restaurantId: 'r-1', phone: '+919876543210', phoneIndex: idx }],
+        [{ id: 'o-1', businessId: 'r-1' }],
+        [{ businessId: 'r-1', phone: '+919876543210', phoneIndex: idx }],
       );
       await redactCustomerCopies(tx as never, {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerIds: ['c-1'],
       });
       expect(tx.customer.findMany.mock.calls[0][0].where).toEqual({
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         id: { in: ['c-1'] },
       });
       expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
         OR: [
-          { restaurantId: 'r-1', customerId: { in: ['c-1'] } },
+          { businessId: 'r-1', customerId: { in: ['c-1'] } },
           {
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             OR: [{ customerInfo: { path: ['phoneIndex'], equals: idx } }],
           },
         ],
@@ -208,8 +208,8 @@ describe('redactCustomerCopies', () => {
   });
 
   it.each([
-    ['no customer ids', { restaurantId: 'r-1', customerIds: [] as string[] }],
-    ['no businesses', { restaurantIds: [] as string[] }],
+    ['no customer ids', { businessId: 'r-1', customerIds: [] as string[] }],
+    ['no businesses', { businessIds: [] as string[] }],
   ])('%s → zero counts and no query', async (_label, scope) => {
     const tx = makeTx([]);
     const counts = await redactCustomerCopies(tx as never, scope);
@@ -240,7 +240,7 @@ describe('redactCustomerCopies', () => {
 
 describe('redactGuestBookings (compliance PR-2)', () => {
   const makeTx = (
-    customers: { restaurantId: string; phoneIndex: string | null }[],
+    customers: { businessId: string; phoneIndex: string | null }[],
   ) => ({
     customer: { findMany: jest.fn().mockResolvedValue(customers) },
     reservation: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
@@ -261,19 +261,19 @@ describe('redactGuestBookings (compliance PR-2)', () => {
 
   it('per business: by the customers’ phone indexes, inside that business', async () => {
     const tx = makeTx([
-      { restaurantId: 'r-1', phoneIndex: 'idx-1' },
-      { restaurantId: 'r-1', phoneIndex: null },
+      { businessId: 'r-1', phoneIndex: 'idx-1' },
+      { businessId: 'r-1', phoneIndex: null },
     ]);
     const out = await redactGuestBookings(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: ['c-1', 'c-2'],
     });
     expect(tx.customer.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       id: { in: ['c-1', 'c-2'] },
     });
     expect(tx.reservation.updateMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', phoneIndex: { in: ['idx-1'] } },
+      where: { businessId: 'r-1', phoneIndex: { in: ['idx-1'] } },
       data: RES_DATA,
     });
     expect(out).toEqual({ reservations: 2, waitlist: 1 });
@@ -281,40 +281,40 @@ describe('redactGuestBookings (compliance PR-2)', () => {
 
   it('end customer: grouped per business, never across businesses', async () => {
     const tx = makeTx([
-      { restaurantId: 'r-1', phoneIndex: 'idx-a' },
-      { restaurantId: 'r-2', phoneIndex: 'idx-b' },
+      { businessId: 'r-1', phoneIndex: 'idx-a' },
+      { businessId: 'r-2', phoneIndex: 'idx-b' },
     ]);
     await redactGuestBookings(tx as never, { endCustomerId: 'ec-1' });
     const wheres = tx.waitlistEntry.updateMany.mock.calls.map(
       (c) => c[0].where,
     );
     expect(wheres).toEqual([
-      { restaurantId: 'r-1', phoneIndex: { in: ['idx-a'] } },
-      { restaurantId: 'r-2', phoneIndex: { in: ['idx-b'] } },
+      { businessId: 'r-1', phoneIndex: { in: ['idx-a'] } },
+      { businessId: 'r-2', phoneIndex: { in: ['idx-b'] } },
     ]);
   });
 
   it('owner erasure of deleted businesses: every booking of those businesses', async () => {
     const tx = makeTx([]);
-    await redactGuestBookings(tx as never, { restaurantIds: ['r-1', 'r-2'] });
+    await redactGuestBookings(tx as never, { businessIds: ['r-1', 'r-2'] });
     expect(tx.customer.findMany).not.toHaveBeenCalled();
     expect(tx.reservation.updateMany).toHaveBeenCalledWith({
-      where: { restaurantId: { in: ['r-1', 'r-2'] } },
+      where: { businessId: { in: ['r-1', 'r-2'] } },
       data: RES_DATA,
     });
   });
 
   it('no index, no customers or no businesses: no write', async () => {
-    const tx = makeTx([{ restaurantId: 'r-1', phoneIndex: null }]);
+    const tx = makeTx([{ businessId: 'r-1', phoneIndex: null }]);
     await redactGuestBookings(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: ['c-1'],
     });
     await redactGuestBookings(tx as never, {
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       customerIds: [],
     });
-    await redactGuestBookings(tx as never, { restaurantIds: [] });
+    await redactGuestBookings(tx as never, { businessIds: [] });
     expect(tx.reservation.updateMany).not.toHaveBeenCalled();
     expect(tx.waitlistEntry.updateMany).not.toHaveBeenCalled();
   });

@@ -110,7 +110,7 @@ describe('resolveEntitlement', () => {
   const base = () =>
     createFakeBillingDb({
       subscriptionPlan: [PLANS.free, PLANS.pro, PLANS.enterprise],
-      restaurant: [seedBusiness('biz-1')],
+      business: [seedBusiness('biz-1')],
     });
 
   it('no subscription row → Free limits, never "unlimited" (BE-PA-08)', async () => {
@@ -123,7 +123,7 @@ describe('resolveEntitlement', () => {
   });
 
   it('no Free plan in the database → built-in Free limits (fail closed)', async () => {
-    const db = createFakeBillingDb({ restaurant: [seedBusiness('biz-1')] });
+    const db = createFakeBillingDb({ business: [seedBusiness('biz-1')] });
     const e = await resolveEntitlement(db as any, 'biz-1', NOW);
     // Plans v2: 300 bills a month, 2 users.
     expect(e.limits.ordersPerMonth).toBe(300);
@@ -133,11 +133,11 @@ describe('resolveEntitlement', () => {
   it('two businesses of one owner resolve independently (Pro and Free)', async () => {
     const db = createFakeBillingDb({
       subscriptionPlan: [PLANS.free, PLANS.pro],
-      restaurant: [seedBusiness('biz-1'), seedBusiness('biz-2')],
+      business: [seedBusiness('biz-1'), seedBusiness('biz-2')],
       subscription: [
         {
           id: 's1',
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           billingUserId: 'u-owner',
           planId: 'plan-pro',
           status: 'active',
@@ -148,7 +148,7 @@ describe('resolveEntitlement', () => {
         },
         {
           id: 's2',
-          restaurantId: 'biz-2',
+          businessId: 'biz-2',
           billingUserId: 'u-owner',
           planId: 'plan-free',
           status: 'active',
@@ -170,7 +170,7 @@ describe('resolveEntitlement', () => {
     const db = base();
     db.tables.subscription.push({
       id: 's1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       billingUserId: 'u',
       planId: 'plan-pro',
       status: 'past_due',
@@ -193,7 +193,7 @@ describe('resolveEntitlement', () => {
     const db = base();
     db.tables.subscription.push({
       id: 's1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       billingUserId: 'u',
       planId: 'plan-pro',
       status: 'canceled',
@@ -221,7 +221,7 @@ describe('resolveEntitlement', () => {
     db.tables.subscription.push(
       {
         id: 'old',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         billingUserId: 'u',
         planId: 'plan-ent',
         status: 'canceled',
@@ -232,7 +232,7 @@ describe('resolveEntitlement', () => {
       },
       {
         id: 'new',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         billingUserId: 'u',
         planId: 'plan-pro',
         status: 'active',

@@ -77,7 +77,7 @@ function setup(
         const r = invitations.find((i) => i.tokenHash === where.tokenHash);
         return Promise.resolve(
           r
-            ? { ...r, restaurant, invitedBy: { id: 'u-owner', name: 'Asha' } }
+            ? { ...r, business: restaurant, invitedBy: { id: 'u-owner', name: 'Asha' } }
             : null,
         );
       }),
@@ -89,7 +89,7 @@ function setup(
             (r) =>
               r.status === 'pending' &&
               r.email === data.email &&
-              r.restaurantId === data.restaurantId,
+              r.businessId === data.businessId,
           )
         ) {
           return Promise.reject(
@@ -149,7 +149,7 @@ function setup(
         return Promise.resolve(m);
       }),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn(() =>
         Promise.resolve({
           name: 'Acme <Cafe>',
@@ -325,7 +325,7 @@ describe('TeamInvitationService — create', () => {
     const { service } = setup({
       users: [{ id: 'u-p', email: 'priya@x.test' }],
       members: [
-        { id: 'bu-p', restaurantId: 'b-1', userId: 'u-p', status: 'active' },
+        { id: 'bu-p', businessId: 'b-1', userId: 'u-p', status: 'active' },
       ],
     });
     await expect(
@@ -456,7 +456,7 @@ describe('TeamInvitationService — accept', () => {
     const { service, token, members, prisma } = await invited({
       members: Array.from({ length: 5 }, (_, i) => ({
         id: `bu-${i}`,
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         userId: `u-${i}`,
         status: 'active',
       })),
@@ -474,7 +474,7 @@ describe('TeamInvitationService — accept', () => {
     prisma.teamInvitation.findUnique.mockImplementation(async (args: never) => {
       const row = await original(args);
       return row
-        ? { ...row, restaurant: { ...row.restaurant, status: 'suspended' } }
+        ? { ...row, business: { ...row.business, status: 'suspended' } }
         : row;
     });
     await expect(service.accept(token, 'u-p')).rejects.toMatchObject(
@@ -485,7 +485,7 @@ describe('TeamInvitationService — accept', () => {
   it('a removed member coming back reuses their row', async () => {
     const { service, token, prisma, members } = await invited({
       members: [
-        { id: 'bu-old', restaurantId: 'b-1', userId: 'u-p', status: 'removed' },
+        { id: 'bu-old', businessId: 'b-1', userId: 'u-p', status: 'removed' },
       ],
     });
     await service.accept(token, 'u-p');
@@ -557,7 +557,7 @@ describe('TeamInvitationService — resend, cancel, preview, list', () => {
     await service.list('b-1', MANAGER);
     expect(prisma.teamInvitation.findMany.mock.calls[0][0].where).toMatchObject(
       {
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         role: 'staff',
       },
     );

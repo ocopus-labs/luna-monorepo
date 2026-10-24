@@ -7,16 +7,20 @@ import {
   Logger,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ReceiptDeliveryService } from './receipt-delivery.service';
 import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { SendReceiptDto } from './dto/send-receipt.dto';
 
 @Controller('business/:businessId/orders/:orderId')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class ReceiptDeliveryController {
   private readonly logger = new Logger(ReceiptDeliveryController.name);
 

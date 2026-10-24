@@ -101,7 +101,7 @@ function money(amount: number, currency: string): string {
  * (`end_customers.notify_prefs`), email only to a verified account address,
  * push only to browsers that turned it on, `MAIL_DELIVERY` (MailService) and
  * the VAPID configuration (the sender). A suspended or deleted business sends
- * nothing. Every read names `restaurantId` (the event's business).
+ * nothing. Every read names `businessId` (the event's business).
  */
 @Injectable()
 export class GuestNotifyService {
@@ -158,10 +158,10 @@ export class GuestNotifyService {
     jobId: string,
   ): Promise<GuestNotifyResult> {
     const order = await this.prisma.order.findFirst({
-      where: { id: job.orderId, restaurantId: job.businessId, deletedAt: null },
+      where: { id: job.orderId, businessId: job.businessId, deletedAt: null },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         orderNumber: true,
         dailyNumber: true,
         orderType: true,
@@ -180,8 +180,8 @@ export class GuestNotifyService {
     if (job.event === 'order_cancelled' && stamps.cancelledBy === 'customer') {
       return { ...none, emailReason: 'by-guest', pushReason: 'by-guest' };
     }
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: order.businessId },
       select: { name: true, settings: true, status: true, currency: true },
     });
     if (!business || BLOCKED_BUSINESS.has(business.status)) {
@@ -262,7 +262,7 @@ export class GuestNotifyService {
             copy = t.orderCancelled({ ...base, reason: null });
           } else {
             const amount = await this.refundAmount(
-              order.restaurantId,
+              order.businessId,
               order.id,
               job.refundId,
             );
@@ -289,16 +289,16 @@ export class GuestNotifyService {
 
   /** The refund's amount (pending or completed only), tenant-scoped. */
   private async refundAmount(
-    restaurantId: string,
+    businessId: string,
     orderId: string,
     refundId?: string,
   ): Promise<number | null> {
     const row = await this.prisma.refund.findFirst({
       where: {
-        restaurantId,
+        businessId,
         status: { in: ['pending', 'completed'] },
         ...(refundId && { id: refundId }),
-        payment: { orderId, restaurantId, deletedAt: null },
+        payment: { orderId, businessId, deletedAt: null },
       },
       select: { amount: true },
       orderBy: { refundedAt: 'desc' },
@@ -316,7 +316,7 @@ export class GuestNotifyService {
     const review = await this.prisma.businessReview.findFirst({
       where: {
         id: job.reviewId,
-        restaurantId: job.businessId,
+        businessId: job.businessId,
         reply: { not: null },
         hiddenAt: null,
       },
@@ -324,23 +324,23 @@ export class GuestNotifyService {
         id: true,
         reply: true,
         endCustomerId: true,
-        order: { select: { customerInfo: true, restaurantId: true } },
-        restaurant: { select: { name: true, settings: true, status: true } },
+        order: { select: { customerInfo: true, businessId: true } },
+        business: { select: { name: true, settings: true, status: true } },
       },
     });
     const none: GuestNotifyResult = { email: 'skipped', push: 0 };
     // Only a signed-in author hears back: a review with no account has no address.
     if (!review?.reply || !review.endCustomerId)
       return { ...none, emailReason: 'no-account', pushReason: 'no-account' };
-    if (BLOCKED_BUSINESS.has(review.restaurant.status))
+    if (BLOCKED_BUSINESS.has(review.business.status))
       return { ...none, emailReason: 'business', pushReason: 'business' };
 
     const info = openContact(review.order?.customerInfo) as {
       locale?: unknown;
     };
-    const locale = guestLocale(info.locale, review.restaurant.settings);
+    const locale = guestLocale(info.locale, review.business.settings);
     const prefs = await this.prefsOf(review.endCustomerId);
-    const business = review.restaurant.name;
+    const business = review.business.name;
     const reviewsUrl = guestAccountUrl('reviews');
     const result: GuestNotifyResult = { email: 'skipped', push: 0 };
 
@@ -421,7 +421,7 @@ export class GuestNotifyService {
     const booking = await this.prisma.reservation.findFirst({
       where: {
         id: job.reservationId,
-        restaurantId: job.businessId,
+        businessId: job.businessId,
         source: 'online',
       },
       select: {
@@ -444,7 +444,7 @@ export class GuestNotifyService {
       if (booking.cancelledBy === 'guest')
         return { ...none, emailReason: 'by-guest', pushReason: 'by-guest' };
     }
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id: job.businessId },
       select: { name: true, settings: true, status: true, timezone: true },
     });
@@ -621,7 +621,7 @@ export class GuestNotifyService {
       : null;
     const or = [
       ...(who.orderId
-        ? [{ orderId: who.orderId, restaurantId: businessId }]
+        ? [{ orderId: who.orderId, businessId }]
         : []),
       ...(account && !account.deletionRequestedAt
         ? [{ endCustomerId: who.endCustomerId }]
@@ -677,13 +677,13 @@ export class GuestNotifyService {
         p256dh: true,
         auth: true,
         failureCount: true,
-        restaurantId: true,
+        businessId: true,
         orderId: true,
       },
     });
     if (!sub) return 'skipped';
     // An order-scoped row answers only to the business it was fanned out for.
-    if (sub.orderId && sub.restaurantId !== job.businessId) return 'skipped';
+    if (sub.orderId && sub.businessId !== job.businessId) return 'skipped';
     const sender = this.push.sender('webpush');
     if (!sender.enabled) return 'skipped';
     let content = job.content;
@@ -691,7 +691,7 @@ export class GuestNotifyService {
       const order = await this.prisma.order.findFirst({
         where: {
           id: job.orderId,
-          restaurantId: job.businessId,
+          businessId: job.businessId,
           deletedAt: null,
         },
         select: { trackingToken: true },
@@ -701,7 +701,7 @@ export class GuestNotifyService {
       content = { ...content, url, path: new URL(url).pathname };
     } else if (job.reservationId) {
       const booking = await this.prisma.reservation.findFirst({
-        where: { id: job.reservationId, restaurantId: job.businessId },
+        where: { id: job.reservationId, businessId: job.businessId },
         select: { trackingToken: true },
       });
       if (!booking?.trackingToken) return 'skipped';

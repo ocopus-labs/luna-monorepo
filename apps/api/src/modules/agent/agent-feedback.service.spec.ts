@@ -23,7 +23,7 @@ describe('AgentFeedbackService', () => {
   let service: AgentFeedbackService;
   let prisma: ReturnType<typeof makePrismaMock>;
   let sessions: { requireMessage: jest.Mock };
-  const ctx = { restaurantId: 'r-1', userId: 'u-1' };
+  const ctx = { businessId: 'r-1', userId: 'u-1' };
 
   beforeEach(async () => {
     prisma = makePrismaMock();

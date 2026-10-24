@@ -154,19 +154,19 @@ export class EndCustomerAnonymizationService {
         const linkedIds = (
           await tx.customer.findMany({
             where: { endCustomerId },
-            select: { id: true, restaurantId: true },
+            select: { id: true, businessId: true },
           })
         ).reduce(
           (m, c) =>
-            m.set(c.restaurantId, [...(m.get(c.restaurantId) ?? []), c.id]),
+            m.set(c.businessId, [...(m.get(c.businessId) ?? []), c.id]),
           new Map<string, string[]>(),
         );
         const keepTaxIds = [];
-        for (const [restaurantId, ids] of [...linkedIds, ...walkInIds]) {
+        for (const [businessId, ids] of [...linkedIds, ...walkInIds]) {
           keepTaxIds.push(
             ...(await readStatutoryTaxIds(
               tx,
-              { restaurantId, customerIds: ids },
+              { businessId, customerIds: ids },
               invoiceCutoff,
             )),
           );
@@ -175,15 +175,15 @@ export class EndCustomerAnonymizationService {
         // Reservations and waitlist entries, by phone index, before
         // eraseCustomerPii nulls it (compliance PR-2).
         await redactGuestBookings(tx, { endCustomerId });
-        for (const [restaurantId, ids] of walkInIds) {
+        for (const [businessId, ids] of walkInIds) {
           await redactCustomerCopies(
             tx,
-            { restaurantId, customerIds: ids },
+            { businessId, customerIds: ids },
             { keepStatutory },
           );
-          await redactGuestBookings(tx, { restaurantId, customerIds: ids });
-          await withdrawAndZeroForErase(tx, { restaurantId, customerIds: ids });
-          await eraseCustomerPii(tx, { restaurantId, customerIds: ids }, null);
+          await redactGuestBookings(tx, { businessId, customerIds: ids });
+          await withdrawAndZeroForErase(tx, { businessId, customerIds: ids });
+          await eraseCustomerPii(tx, { businessId, customerIds: ids }, null);
         }
         await withdrawAndZeroForErase(tx, { endCustomerId });
         await eraseCustomerPii(tx, { endCustomerId }, null);
@@ -298,10 +298,10 @@ export class EndCustomerAnonymizationService {
     if (candidates.length === 0) return out;
     const rows = await tx.customer.findMany({
       where: { phoneIndex: blindIndexFilter(candidates), endCustomerId: null },
-      select: { id: true, restaurantId: true },
+      select: { id: true, businessId: true },
     });
     for (const r of rows) {
-      out.set(r.restaurantId, [...(out.get(r.restaurantId) ?? []), r.id]);
+      out.set(r.businessId, [...(out.get(r.businessId) ?? []), r.id]);
     }
     return out;
   }

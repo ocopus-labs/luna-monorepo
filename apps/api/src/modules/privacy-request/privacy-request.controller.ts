@@ -229,7 +229,7 @@ export class BusinessPrivacyRequestController {
     @Param('businessId') businessId: string,
     @Query() q: BusinessPrivacyRequestListQueryDto,
   ): Promise<PrivacyRequestListDto> {
-    return this.requests.list(q, { restaurantId: businessId });
+    return this.requests.list(q, { businessId });
   }
 
   @Get(':id')
@@ -243,7 +243,7 @@ export class BusinessPrivacyRequestController {
     return {
       request: await this.requests.get(
         id,
-        { restaurantId: businessId },
+        { businessId },
         actorOf(session, req),
       ),
     };
@@ -262,7 +262,7 @@ export class BusinessPrivacyRequestController {
       request: await this.requests.update(
         id,
         dto,
-        { restaurantId: businessId },
+        { businessId },
         actorOf(session, req),
       ),
     };

@@ -180,7 +180,7 @@ export function timestampFresh(raw: unknown, now: number): boolean {
 /** What the verifier needs to know about a registered device. */
 export interface DeviceAuthRecord {
   id: string;
-  restaurantId: string | null;
+  businessId: string | null;
   userId: string | null;
   kind: string;
   mode: string | null;
@@ -198,7 +198,7 @@ export interface DeviceAuthResolver {
 /** The verified device on a request (`req.ocopusDevice`, `socket.data.device`). */
 export interface RequestDevice {
   id: string;
-  restaurantId: string | null;
+  businessId: string | null;
   userId: string | null;
   kind: DeviceKind;
   mode: string | null;
@@ -324,7 +324,7 @@ export async function verifyDeviceSignatureInput(
     ok: true,
     device: {
       id: device.id,
-      restaurantId: device.restaurantId,
+      businessId: device.businessId,
       userId: device.userId,
       kind: device.kind === 'personal' ? 'personal' : 'shared',
       mode: device.mode,

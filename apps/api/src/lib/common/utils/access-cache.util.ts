@@ -77,7 +77,7 @@ export type AccessCache = Pick<Cache, 'get' | 'set' | 'del'>;
 
 /** The Prisma slice the fan-out helpers read to find who is affected. */
 export type AccessCachePrisma = {
-  restaurant: Pick<PrismaService['restaurant'], 'findUnique' | 'findMany'>;
+  business: Pick<PrismaService['business'], 'findUnique' | 'findMany'>;
   businessUser: Pick<PrismaService['businessUser'], 'findMany'>;
   franchiseUser: Pick<PrismaService['franchiseUser'], 'findMany'>;
 };
@@ -151,7 +151,7 @@ async function slugsOf(
   businessIds: string[],
 ): Promise<string[]> {
   if (businessIds.length === 0) return [];
-  const rows = await prisma.restaurant.findMany({
+  const rows = await prisma.business.findMany({
     where: { id: { in: businessIds } },
     select: { slug: true },
   });
@@ -173,7 +173,7 @@ export async function invalidateMemberAccess(
   if (!cache) return;
   await invalidateMembershipPairs(cache, [{ userId, businessId }]);
   await safely(`biz-ctx for ${businessId}`, async () => {
-    const business = await prisma.restaurant.findUnique({
+    const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: { slug: true },
     });
@@ -197,7 +197,7 @@ export async function invalidateBusinessAccess(
   if (!cache) return;
   await invalidateBusinessFeatureCache(cache, businessId);
   await safely(`business access for ${businessId}`, async () => {
-    const business = await prisma.restaurant.findUnique({
+    const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: { slug: true, franchiseId: true },
     });
@@ -211,7 +211,7 @@ export async function invalidateBusinessAccess(
 
     const [members, franchiseMembers] = await Promise.all([
       prisma.businessUser.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: { userId: true },
       }),
       franchiseIds.length
@@ -260,7 +260,7 @@ export async function invalidateFranchiseAccess(
 
     const businesses = opts.businessIds
       ? opts.businessIds.map((id) => ({ id }))
-      : await prisma.restaurant.findMany({
+      : await prisma.business.findMany({
           where: { franchiseId },
           select: { id: true },
         });
@@ -300,7 +300,7 @@ export async function invalidateUserAccess(
     const [direct, franchises] = await Promise.all([
       prisma.businessUser.findMany({
         where: { userId },
-        select: { restaurantId: true },
+        select: { businessId: true },
       }),
       prisma.franchiseUser.findMany({
         where: { userId },
@@ -308,13 +308,13 @@ export async function invalidateUserAccess(
       }),
     ]);
     const viaFranchise = franchises.length
-      ? await prisma.restaurant.findMany({
+      ? await prisma.business.findMany({
           where: { franchiseId: { in: franchises.map((f) => f.franchiseId) } },
           select: { id: true },
         })
       : [];
     const businessIds = new Set([
-      ...direct.map((d) => d.restaurantId),
+      ...direct.map((d) => d.businessId),
       ...viaFranchise.map((b) => b.id),
     ]);
     await invalidateMembershipPairs(
@@ -422,10 +422,10 @@ export function assertBusinessPubliclyUsable(
  * missing. For callers without the cache (socket gateways).
  */
 export async function loadBusinessStatus(
-  prisma: Pick<MembershipPrisma, 'restaurant'>,
+  prisma: Pick<MembershipPrisma, 'business'>,
   businessId: string,
 ): Promise<string> {
-  const row = await prisma.restaurant.findUnique({
+  const row = await prisma.business.findUnique({
     where: { id: businessId },
     select: { status: true },
   });
@@ -440,7 +440,7 @@ export async function loadBusinessStatus(
  */
 export async function invalidateBusinessBilling(
   cache: AccessCache | undefined,
-  prisma: { restaurant: Pick<PrismaService['restaurant'], 'findUnique'> },
+  prisma: { business: Pick<PrismaService['business'], 'findUnique'> },
   businessId: string | null | undefined,
 ): Promise<void> {
   if (!cache || !businessId) return;
@@ -449,7 +449,7 @@ export async function invalidateBusinessBilling(
     cache.del(accessCacheKeys.planFeature('api', businessId)),
   );
   await safely(`biz-ctx for ${businessId}`, async () => {
-    const business = await prisma.restaurant.findUnique({
+    const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: { slug: true },
     });
@@ -465,12 +465,12 @@ export async function invalidateBusinessBilling(
  */
 export async function invalidateOwnerBusinesses(
   cache: AccessCache | undefined,
-  prisma: { restaurant: Pick<PrismaService['restaurant'], 'findMany'> },
+  prisma: { business: Pick<PrismaService['business'], 'findMany'> },
   ownerUserId: string,
 ): Promise<void> {
   if (!cache || !ownerUserId) return;
   await safely(`owner businesses for ${ownerUserId}`, async () => {
-    const owned = await prisma.restaurant.findMany({
+    const owned = await prisma.business.findMany({
       where: { ownerId: ownerUserId },
       select: { id: true, slug: true },
     });
@@ -490,7 +490,7 @@ export async function invalidateOwnerBusinesses(
  */
 export async function loadBusinessAccessState(
   cache: Pick<Cache, 'get' | 'set'>,
-  prisma: Pick<MembershipPrisma, 'restaurant'> & EntitlementPrisma,
+  prisma: Pick<MembershipPrisma, 'business'> & EntitlementPrisma,
   businessId: string,
 ): Promise<BusinessAccessState> {
   const key = accessCacheKeys.businessFeatures(businessId);
@@ -499,7 +499,7 @@ export async function loadBusinessAccessState(
     return cached;
   }
 
-  const restaurant = await prisma.restaurant.findUnique({
+  const restaurant = await prisma.business.findUnique({
     where: { id: businessId },
     select: {
       enabledFeatures: true,

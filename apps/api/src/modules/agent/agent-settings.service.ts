@@ -47,9 +47,9 @@ export class AgentSettingsService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  async get(restaurantId: string): Promise<AgentSettingsView> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async get(businessId: string): Promise<AgentSettingsView> {
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { settings: true },
     });
     const settings = (row?.settings ?? {}) as Record<string, unknown>;
@@ -63,8 +63,8 @@ export class AgentSettingsService {
    * Refuse a role the owner has switched off (BE-AI-06): `ROLE_REQUIRED`,
    * the same code the roles guard uses, so the web shows one role state.
    */
-  async assertRoleAllowed(restaurantId: string, role: string): Promise<void> {
-    const settings = await this.get(restaurantId);
+  async assertRoleAllowed(businessId: string, role: string): Promise<void> {
+    const settings = await this.get(businessId);
     if (assistantAllowsRole(settings, role)) return;
     throw new ForbiddenException({
       code: 'ROLE_REQUIRED',
@@ -77,16 +77,16 @@ export class AgentSettingsService {
    * The providers this business may send data to: the platform's usable
    * ones minus the business's opt-outs (D19), in fallback order.
    */
-  async usableProviders(restaurantId: string): Promise<AiProviderDefinition[]> {
+  async usableProviders(businessId: string): Promise<AiProviderDefinition[]> {
     // Compliance PR-1 kill switch: nothing for a business the server hasn't
     // enabled, and never a provider the privacy notice doesn't name.
-    if (!aiTenantEnabled(restaurantId)) return [];
+    if (!aiTenantEnabled(businessId)) return [];
     const [usable, settings] = await Promise.all([
       this.providers.getUsableProviders(),
-      this.get(restaurantId),
+      this.get(businessId),
     ]);
     return filterProviders(
-      gateProviders(restaurantId, usable),
+      gateProviders(businessId, usable),
       settings.disabledProviders,
     );
   }
@@ -96,11 +96,11 @@ export class AgentSettingsService {
    * role the settings allow. Ids only, for counting acknowledgements.
    */
   async memberIds(
-    restaurantId: string,
+    businessId: string,
     settings: AssistantSettings,
   ): Promise<string[]> {
     const members = await this.prisma.businessUser.findMany({
-      where: { restaurantId, status: 'active' },
+      where: { businessId, status: 'active' },
       select: { userId: true, role: true },
     });
     return members
@@ -112,13 +112,13 @@ export class AgentSettingsService {
 
   /** Every platform-usable provider with whether this business allows it. */
   async providerChoices(
-    restaurantId: string,
+    businessId: string,
   ): Promise<{ slug: string; label: string; enabled: boolean }[]> {
     const [platformUsable, settings] = await Promise.all([
       this.providers.getUsableProviders(),
-      this.get(restaurantId),
+      this.get(businessId),
     ]);
-    const usable = gateProviders(restaurantId, platformUsable);
+    const usable = gateProviders(businessId, platformUsable);
     const off = new Set(settings.disabledProviders);
     return usable.map((p) => ({
       slug: p.slug,
@@ -128,13 +128,13 @@ export class AgentSettingsService {
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     input: UpdateAgentSettingsInput,
   ): Promise<AgentSettingsView> {
     return this.prisma
       .$transaction(async (tx) => {
-        const settings = await readSettingsForUpdate(tx, restaurantId);
+        const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'assistant', input.expectedVersion);
         const current = readAssistantSettings(settings.assistant);
         // Normalised through the reader, so what is stored is exactly what the
@@ -152,13 +152,13 @@ export class AgentSettingsService {
           { ...settings, assistant: next },
           ['assistant'],
         );
-        await tx.restaurant.update({
-          where: { id: restaurantId },
+        await tx.business.update({
+          where: { id: businessId },
           data: { settings: nextSettings as object },
         });
         await tx.auditLog.create({
           data: {
-            restaurantId,
+            businessId,
             userId,
             action: 'assistant.settings_updated',
             resource: 'assistant',
@@ -174,7 +174,7 @@ export class AgentSettingsService {
         // After commit: other devices reload (BE-READ-03).
         emitSettingsChanged(
           this.eventEmitter,
-          restaurantId,
+          businessId,
           { versions: { assistant: saved.version } },
           ['assistant'],
         );

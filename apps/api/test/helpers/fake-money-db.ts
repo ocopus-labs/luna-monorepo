@@ -6,7 +6,7 @@
  * Semantics that matter for the money-path tests:
  *  - `$transaction(cb)` runs `cb` against this same db and rolls every table
  *    back if `cb` throws (snapshot/restore), like a real transaction.
- *  - The `(restaurantId, idempotencyKey)` unique constraint on payments is
+ *  - The `(businessId, idempotencyKey)` unique constraint on payments is
  *    enforced on create/update/updateMany (throws `{ code: 'P2002' }`).
  *  - `updatedAt` is bumped on every payment write, so pinned-version writes
  *    (`where: { updatedAt }`) behave like the real thing.
@@ -233,7 +233,7 @@ export function createFakeMoneyDb(seed: {
     const clash = db.payments.find(
       (p) =>
         p.id !== selfId &&
-        p.restaurantId === candidate.restaurantId &&
+        p.businessId === candidate.businessId &&
         p.idempotencyKey === candidate.idempotencyKey,
     );
     if (clash) {
@@ -301,35 +301,35 @@ export function createFakeMoneyDb(seed: {
     $queryRawUnsafe: (
       sql: string,
       id: string,
-      restaurantId: string,
+      businessId: string,
       ...more: string[]
     ) => {
       // GST credit/debit-note counter (INSERT … ON CONFLICT … RETURNING).
       if (sql.includes('"gst_note_counters"')) {
-        const [rid, financialYear, kind] = [id, restaurantId, more[0]];
+        const [rid, financialYear, kind] = [id, businessId, more[0]];
         let row = db.noteCounters.find(
           (c) =>
-            c.restaurantId === rid &&
+            c.businessId === rid &&
             c.financialYear === financialYear &&
             c.kind === kind,
         );
         if (row) row.lastNumber += 1;
         else {
-          row = { restaurantId: rid, financialYear, kind, lastNumber: 1 };
+          row = { businessId: rid, financialYear, kind, lastNumber: 1 };
           db.noteCounters.push(row);
         }
         return Promise.resolve([{ last_number: row.lastNumber }]);
       }
       // BE-ORD-11: the daily order number counter (INSERT … ON CONFLICT).
       if (sql.includes('"order_day_counters"')) {
-        const [rid, day] = [id, restaurantId];
+        const [rid, day] = [id, businessId];
         const row = db.dayCounters.find(
-          (c) => c.restaurantId === rid && c.day === day,
+          (c) => c.businessId === rid && c.day === day,
         );
         if (row) row.lastNumber += 1;
-        else db.dayCounters.push({ restaurantId: rid, day, lastNumber: 1 });
+        else db.dayCounters.push({ businessId: rid, day, lastNumber: 1 });
         const n = db.dayCounters.find(
-          (c) => c.restaurantId === rid && c.day === day,
+          (c) => c.businessId === rid && c.day === day,
         )!.lastNumber;
         return Promise.resolve([{ last_number: n }]);
       }
@@ -341,7 +341,7 @@ export function createFakeMoneyDb(seed: {
         db.locks += 1;
         db.lockLog.push('tables');
         const row = db.tables.find(
-          (t) => t.id === id && t.restaurantId === restaurantId,
+          (t) => t.id === id && t.businessId === businessId,
         );
         return Promise.resolve(row ? [{ id: row.id }] : []);
       }
@@ -352,12 +352,12 @@ export function createFakeMoneyDb(seed: {
         // OFF-06 / QA P0-3: one session by id (`"id" = $1 AND restaurant_id = $2`).
         if (/WHERE "id" = \$1/.test(sql)) {
           const row = db.cashDrawerSessions.find(
-            (c) => c.id === id && c.restaurantId === restaurantId,
+            (c) => c.id === id && c.businessId === businessId,
           );
           return Promise.resolve(row ? [{ id: row.id }] : []);
         }
         const open = db.cashDrawerSessions.find(
-          (c) => c.restaurantId === id && c.status === 'open',
+          (c) => c.businessId === id && c.status === 'open',
         );
         return Promise.resolve(open ? [{ id: open.id }] : []);
       }
@@ -381,7 +381,7 @@ export function createFakeMoneyDb(seed: {
       const table = lockTable === 'orders' ? db.orders : db.payments;
       const row = table.find(
         (r) =>
-          r.id === id && r.restaurantId === restaurantId && r.deletedAt == null,
+          r.id === id && r.businessId === businessId && r.deletedAt == null,
       );
       return Promise.resolve(row ? [{ id: row.id }] : []);
     },
@@ -558,7 +558,7 @@ export function createFakeMoneyDb(seed: {
           row.idempotencyKey &&
           db.refunds.some(
             (r) =>
-              r.restaurantId === row.restaurantId &&
+              r.businessId === row.businessId &&
               r.idempotencyKey === row.idempotencyKey,
           )
         ) {
@@ -571,7 +571,7 @@ export function createFakeMoneyDb(seed: {
           row.clientKey &&
           db.refunds.some(
             (r) =>
-              r.restaurantId === row.restaurantId &&
+              r.businessId === row.businessId &&
               r.clientKey === row.clientKey,
           )
         ) {
@@ -584,7 +584,7 @@ export function createFakeMoneyDb(seed: {
           row.creditNoteNumber &&
           db.refunds.some(
             (r) =>
-              r.restaurantId === row.restaurantId &&
+              r.businessId === row.businessId &&
               r.creditNoteNumber === row.creditNoteNumber,
           )
         ) {
@@ -604,15 +604,15 @@ export function createFakeMoneyDb(seed: {
         where,
       }: {
         where: {
-          restaurantId_clientKey: { restaurantId: string; clientKey: string };
+          businessId_clientKey: { businessId: string; clientKey: string };
         };
       }) => {
-        const k = where.restaurantId_clientKey;
+        const k = where.businessId_clientKey;
         return Promise.resolve(
           clone(
             db.refunds.find(
               (r) =>
-                r.restaurantId === k.restaurantId &&
+                r.businessId === k.businessId &&
                 r.clientKey === k.clientKey,
             ) ?? null,
           ),
@@ -684,7 +684,7 @@ export function createFakeMoneyDb(seed: {
         return Promise.resolve(clone(row));
       },
     },
-    restaurant: {
+    business: {
       findUnique: ({
         where,
         select,
@@ -703,16 +703,16 @@ export function createFakeMoneyDb(seed: {
         where,
       }: {
         where: {
-          restaurantId_financialYear: {
-            restaurantId: string;
+          businessId_financialYear: {
+            businessId: string;
             financialYear: string;
           };
         };
       }) => {
-        const key = where.restaurantId_financialYear;
+        const key = where.businessId_financialYear;
         let row = db.invoiceCounters.find(
           (c) =>
-            c.restaurantId === key.restaurantId &&
+            c.businessId === key.businessId &&
             c.financialYear === key.financialYear,
         );
         if (row) row.lastNumber += 1;

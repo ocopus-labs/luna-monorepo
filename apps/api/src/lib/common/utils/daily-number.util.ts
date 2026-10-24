@@ -20,12 +20,12 @@ export interface DailyNumber {
 
 type DailyNumberTx = Pick<
   Prisma.TransactionClient,
-  '$queryRawUnsafe' | 'restaurant'
+  '$queryRawUnsafe' | 'business'
 >;
 
 export async function assignDailyNumber(
   tx: DailyNumberTx,
-  restaurantId: string,
+  businessId: string,
   now: Date = new Date(),
   /**
    * The business's timezone when the caller already read it (before opening
@@ -37,8 +37,8 @@ export async function assignDailyNumber(
     knownTimezone !== undefined
       ? knownTimezone
       : (
-          await tx.restaurant.findUnique({
-            where: { id: restaurantId },
+          await tx.business.findUnique({
+            where: { id: businessId },
             select: { timezone: true },
           })
         )?.timezone;
@@ -50,7 +50,7 @@ export async function assignDailyNumber(
      ON CONFLICT ("restaurant_id", "day")
      DO UPDATE SET "last_number" = "order_day_counters"."last_number" + 1, "updated_at" = CURRENT_TIMESTAMP
      RETURNING "last_number"`,
-    restaurantId,
+    businessId,
     businessDay,
   );
   const dailyNumber = Number(rows?.[0]?.last_number);

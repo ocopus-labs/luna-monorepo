@@ -52,7 +52,7 @@ const orderRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
   orderNumber: 'ORD-AB12-9F21',
   dailyNumber: 41,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'completed',
   paymentStatus: 'paid',
   orderType: 'takeaway',
@@ -180,7 +180,7 @@ function setup(
 ) {
   const prisma = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
-    restaurant: {
+    business: {
       findUnique: jest
         .fn()
         .mockResolvedValue(opts.biz === undefined ? business() : opts.biz),
@@ -249,13 +249,13 @@ describe('tracker: refund started (CX4, plan §4.14)', () => {
     expect(prisma.refund.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           // A failed gateway refund is not money going back.
           status: { in: ['pending', 'completed'] },
           // Nor one on a deleted or disputed payment (not on the bill).
           payment: {
             orderId: 'o-1',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             deletedAt: null,
             OR: [{ verification: null }, { verification: { not: 'disputed' } }],
           },
@@ -444,7 +444,7 @@ describe('GET public/order/track/:token/receipt (CX4)', () => {
     await service.getReceiptByToken('tok', NOW);
     expect(prisma.payment.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { orderId: 'o-1', restaurantId: 'r-1', deletedAt: null },
+        where: { orderId: 'o-1', businessId: 'r-1', deletedAt: null },
       }),
     );
   });

@@ -244,7 +244,7 @@ export class InventoryController {
     const csv = generateCsv(headers, rows);
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: session.user.id,
         action: 'inventory.export',
         resource: 'inventory_export',

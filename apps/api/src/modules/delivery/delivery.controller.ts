@@ -9,6 +9,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { DeliveryService } from './delivery.service';
@@ -32,6 +33,7 @@ import {
   Session,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 // From their files: specs that load this module stub 'src/lib/common'.
 import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
@@ -54,6 +56,8 @@ const STAFF_UP = [...MANAGER_UP, USER_ROLES.STAFF] as const;
 @Controller('business/:businessId/delivery')
 @UsePipes(new ValidationPipe({ transform: true }))
 @RequireBusinessFeature('delivery')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class DeliveryController {
   constructor(
     private readonly deliveryService: DeliveryService,

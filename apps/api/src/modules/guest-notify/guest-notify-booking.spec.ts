@@ -68,7 +68,7 @@ function world(
       : over.booking;
   const prisma = {
     reservation: { findFirst: jest.fn(async () => booking) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () =>
         over.business === undefined
           ? {
@@ -177,7 +177,7 @@ describe('booking moments (CX11)', () => {
       (prisma.reservation.findFirst.mock.calls as any[])[0][0].where,
     ).toEqual({
       id: RES,
-      restaurantId: BIZ,
+      businessId: BIZ,
       source: 'online',
     });
   });
@@ -316,7 +316,7 @@ describe('booking moments (CX11)', () => {
           p256dh: encryptField('k'),
           auth: encryptField('a'),
           failureCount: 0,
-          restaurantId: null,
+          businessId: null,
           orderId: null,
         })),
         updateMany: jest.fn(async () => ({ count: 1 })),
@@ -351,7 +351,7 @@ describe('booking moments (CX11)', () => {
       (prisma.reservation.findFirst.mock.calls as any[])[0][0].where,
     ).toEqual({
       id: RES,
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
     expect((send.mock.calls[0] as any[])[1].url).toBe(guestBookingUrl(TOKEN));
   });

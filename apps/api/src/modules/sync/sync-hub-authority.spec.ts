@@ -111,7 +111,7 @@ function addDevice(env: SyncEnv, id: string, mode = 'counter') {
   const key = edKey();
   env.side.devices.push({
     id,
-    restaurantId: BIZ,
+    businessId: BIZ,
     kind: 'shared',
     mode,
     platform: 'windows',
@@ -169,16 +169,16 @@ function addDevice(env: SyncEnv, id: string, mode = 'counter') {
 function outlet(tables: Row[] = []) {
   const env = createSyncEnv({
     tables: [
-      { id: 't-1', restaurantId: BIZ, tableNumber: 'T1', status: 'available' },
-      { id: 't-2', restaurantId: BIZ, tableNumber: 'T2', status: 'available' },
-      { id: 't-3', restaurantId: BIZ, tableNumber: 'T3', status: 'available' },
+      { id: 't-1', businessId: BIZ, tableNumber: 'T1', status: 'available' },
+      { id: 't-2', businessId: BIZ, tableNumber: 'T2', status: 'available' },
+      { id: 't-3', businessId: BIZ, tableNumber: 'T3', status: 'available' },
       ...tables,
     ],
   });
   const hubKey = edKey();
   env.side.devices.push({
     id: HUB,
-    restaurantId: BIZ,
+    businessId: BIZ,
     kind: 'shared',
     mode: 'counter',
     platform: 'windows',
@@ -189,7 +189,7 @@ function outlet(tables: Row[] = []) {
   });
   // The manager made it the hub yesterday (the audit trail the sync path reads).
   env.db.auditLogs.push({
-    restaurantId: BIZ,
+    businessId: BIZ,
     action: 'device.hub_designated',
     resource: 'device',
     resourceId: HUB,
@@ -212,7 +212,7 @@ function outlet(tables: Row[] = []) {
   (env.orders as any).tableService = {
     findByIdOrFail: jest.fn(async (businessId: string, id: string) => {
       const t = env.db.tables.find(
-        (r: Row) => r.id === id && r.restaurantId === businessId,
+        (r: Row) => r.id === id && r.businessId === businessId,
       );
       if (!t) throw new NotFoundException('Table not found');
       return t;
@@ -237,7 +237,7 @@ const viaHub = {
   via: HUB,
   device: {
     id: HUB,
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -248,7 +248,7 @@ const asTill = (device: string, userId = 'u-staff') => ({
   deviceSession: device,
   device: {
     id: device,
-    restaurantId: BIZ,
+    businessId: BIZ,
     userId: null,
     kind: 'shared',
     mode: 'counter',
@@ -433,7 +433,7 @@ describe('LAN-02 — replaying what the hub took while it was authority', () => 
     const old = 'hub-old-0001';
     env.side.devices.push({
       id: old,
-      restaurantId: BIZ,
+      businessId: BIZ,
       kind: 'shared',
       platform: 'windows',
       isHub: false,
@@ -446,7 +446,7 @@ describe('LAN-02 — replaying what the hub took while it was authority', () => 
       Date.now() + 3_600_000,
     );
     env.db.auditLogs.push({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'device.hub_designated',
       resource: 'device',
       resourceId: old,
@@ -472,7 +472,7 @@ describe('LAN-02 — replaying what the hub took while it was authority', () => 
     const old = 'hub-old-0002';
     env.side.devices.push({
       id: old,
-      restaurantId: BIZ,
+      businessId: BIZ,
       kind: 'shared',
       platform: 'windows',
       isHub: false,
@@ -482,7 +482,7 @@ describe('LAN-02 — replaying what the hub took while it was authority', () => 
     });
     // Old was the hub two days ago; the current hub since yesterday.
     env.db.auditLogs.push({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'device.hub_designated',
       resource: 'device',
       resourceId: old,
@@ -506,7 +506,7 @@ describe('LAN-02 — replaying what the hub took while it was authority', () => 
     });
     // The current hub cleared an hour ago: a capture citing it now is refused.
     env.db.auditLogs.push({
-      restaurantId: BIZ,
+      businessId: BIZ,
       action: 'device.hub_cleared',
       resource: 'device',
       resourceId: HUB,

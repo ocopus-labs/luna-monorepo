@@ -99,9 +99,9 @@ export class AnalyticsService {
    * The business's zone, currency and features: one read (perf PR 2; it was
    * two). Zone and currency normalised as `businessFinanceContext` does.
    */
-  async context(restaurantId: string): Promise<AnalyticsContext> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  async context(businessId: string): Promise<AnalyticsContext> {
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true, currency: true, enabledFeatures: true },
     });
     return {
@@ -113,11 +113,11 @@ export class AnalyticsService {
   }
 
   async range(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     now: Date = new Date(),
   ): Promise<{ ctx: AnalyticsContext; range: FinanceRange }> {
-    const ctx = await this.context(restaurantId);
+    const ctx = await this.context(businessId);
     return { ctx, range: resolveAnalyticsRange(query, ctx.timeZone, now) };
   }
 
@@ -129,14 +129,14 @@ export class AnalyticsService {
    * Uncached (BE-ANA-11): a refund moves it on the next request.
    */
   async getOverview(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     role: string,
     now: Date = new Date(),
   ): Promise<AnalyticsOverviewResponseDto> {
-    const { ctx, range } = await this.range(restaurantId, query, now);
+    const { ctx, range } = await this.range(businessId, query, now);
     const cmp = compareRange(range, now);
-    const base = { scope: restaurantId, currency: ctx.currency };
+    const base = { scope: businessId, currency: ctx.currency };
     const sparkFrom = shiftKey(range.to, -(SPARK_DAYS - 1));
     const sparkRange = resolveAnalyticsRange(
       { from: sparkFrom, to: range.to },
@@ -174,7 +174,7 @@ export class AnalyticsService {
       ),
       run(() =>
         placedOrdersByHour(this.prisma, {
-          restaurantId,
+          businessId,
           currency: ctx.currency,
           timeZone: ctx.timeZone,
           window: range,
@@ -182,7 +182,7 @@ export class AnalyticsService {
       ),
       run(() =>
         placedOrdersByHour(this.prisma, {
-          restaurantId,
+          businessId,
           currency: ctx.currency,
           timeZone: ctx.timeZone,
           window: cmp.ghost,
@@ -190,7 +190,7 @@ export class AnalyticsService {
       ),
       run(() =>
         itemSales(this.prisma, {
-          restaurantId,
+          businessId,
           currency: ctx.currency,
           window: range,
           limit: 5,
@@ -198,22 +198,22 @@ export class AnalyticsService {
       ),
       run(() =>
         categorySales(this.prisma, {
-          restaurantId,
+          businessId,
           currency: ctx.currency,
           window: range,
           limit: 5,
         }),
       ),
       run(() =>
-        this.payments.getPaymentSummary(restaurantId, {
+        this.payments.getPaymentSummary(businessId, {
           from: range.from,
           to: range.to,
         }),
       ),
-      run(() => recentOrdersInRange(this.prisma, restaurantId, range)),
-      run(() => this.drawers.getCurrentSession(restaurantId)),
+      run(() => recentOrdersInRange(this.prisma, businessId, range)),
+      run(() => this.drawers.getCurrentSession(businessId)),
       showProfit
-        ? run(() => this.expenseTotals(restaurantId, range))
+        ? run(() => this.expenseTotals(businessId, range))
         : Promise.resolve(null),
     ]);
 
@@ -315,11 +315,11 @@ export class AnalyticsService {
 
   /** M21: the expenses summary's approved and paid totals (Finance's figure). */
   private async expenseTotals(
-    restaurantId: string,
+    businessId: string,
     range: FinanceRange,
   ): Promise<{ approvedAmount: number; paidAmount: number }> {
     const s = await this.expenses.getSummary(
-      restaurantId,
+      businessId,
       range.from,
       range.to,
     );
@@ -328,13 +328,13 @@ export class AnalyticsService {
 
   /** M1–M9 for a range (analytics/sales, the MCP sales summary). */
   async getSalesSummary(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     now: Date = new Date(),
   ): Promise<SalesSummaryResponseDto> {
-    const { ctx, range } = await this.range(restaurantId, query, now);
+    const { ctx, range } = await this.range(businessId, query, now);
     const f = await salesFigures(this.prisma, {
-      scope: restaurantId,
+      scope: businessId,
       currency: ctx.currency,
       window: range,
     });
@@ -349,14 +349,14 @@ export class AnalyticsService {
 
   /** M16 for a range. */
   async getTopSellingItems(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     limit = 10,
     now: Date = new Date(),
   ): Promise<TopItemsResponseDto> {
-    const { ctx, range } = await this.range(restaurantId, query, now);
+    const { ctx, range } = await this.range(businessId, query, now);
     const r = await itemSales(this.prisma, {
-      restaurantId,
+      businessId,
       currency: ctx.currency,
       window: range,
       limit: Math.max(1, Math.min(limit, 100)),
@@ -384,27 +384,27 @@ export class AnalyticsService {
    * the rows sum to net sales.
    */
   async getStaffPerformance(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     now: Date = new Date(),
   ): Promise<StaffSalesResponseDto> {
-    const { ctx, range } = await this.range(restaurantId, query, now);
+    const { ctx, range } = await this.range(businessId, query, now);
     return {
       asOf: now.toISOString(),
       currency: ctx.currency,
       range: rangeDto(range),
-      staff: await this.staffRows(restaurantId, ctx.currency, range),
+      staff: await this.staffRows(businessId, ctx.currency, range),
     };
   }
 
   async staffRows(
-    restaurantId: string,
+    businessId: string,
     currency: string,
     range: FinanceRange,
   ): Promise<StaffSalesRowDto[]> {
     const byStaff = await salesFiguresBy(
       this.prisma,
-      { scope: restaurantId, currency, window: range },
+      { scope: businessId, currency, window: range },
       { by: 'staff' },
     );
     const ids = [...byStaff.keys()].filter((k) => k !== '');
@@ -412,7 +412,7 @@ export class AnalyticsService {
       ? await this.prisma.user.findMany({
           where: {
             id: { in: ids },
-            businessUsers: { some: { restaurantId } },
+            businessUsers: { some: { businessId } },
           },
           select: { id: true, name: true },
         })
@@ -432,12 +432,12 @@ export class AnalyticsService {
 
   /** The range report: summary, daily, top items and staff in one call. */
   async getDateRangeReport(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     now: Date = new Date(),
   ): Promise<SalesReportResponseDto> {
-    const { ctx, range } = await this.range(restaurantId, query, now);
-    const base = { scope: restaurantId, currency: ctx.currency, window: range };
+    const { ctx, range } = await this.range(businessId, query, now);
+    const base = { scope: businessId, currency: ctx.currency, window: range };
     const [f, daily, items, staff] = await Promise.all([
       salesFigures(this.prisma, base),
       salesByDay(this.prisma, {
@@ -447,12 +447,12 @@ export class AnalyticsService {
         to: range.to,
       }),
       itemSales(this.prisma, {
-        restaurantId,
+        businessId,
         currency: ctx.currency,
         window: range,
         limit: 10,
       }),
-      this.staffRows(restaurantId, ctx.currency, range),
+      this.staffRows(businessId, ctx.currency, range),
     ]);
     return {
       asOf: now.toISOString(),

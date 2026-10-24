@@ -10,7 +10,7 @@ import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 
 /** What a campaign send needs to know about the business. */
 export interface CampaignBusinessContext {
-  restaurantId: string;
+  businessId: string;
   businessName: string;
   timezone: string;
   settings: CampaignSendSettings;
@@ -25,14 +25,14 @@ export interface CampaignBusinessContext {
   palette: string;
 }
 
-type Db = Pick<Prisma.TransactionClient, 'restaurant'>;
+type Db = Pick<Prisma.TransactionClient, 'business'>;
 
 export async function loadCampaignContext(
   db: Db,
-  restaurantId: string,
+  businessId: string,
 ): Promise<CampaignBusinessContext | null> {
-  const biz = await db.restaurant.findUnique({
-    where: { id: restaurantId },
+  const biz = await db.business.findUnique({
+    where: { id: businessId },
     select: {
       name: true,
       timezone: true,
@@ -50,7 +50,7 @@ export async function loadCampaignContext(
   const hasAccent =
     typeof branding.color === 'string' || typeof branding.accent === 'string';
   return {
-    restaurantId,
+    businessId,
     businessName: biz.name,
     timezone: biz.timezone || 'Asia/Kolkata',
     settings,
@@ -91,7 +91,7 @@ export function unsubscribeOneClickUrl(token: string): string {
  * `members` selects `customer_id`; only active customers ever qualify.
  */
 export function audienceReasonsSql(
-  restaurantId: string,
+  businessId: string,
   members: Prisma.Sql,
   settings: CampaignSendSettings,
   now: Date,
@@ -111,13 +111,13 @@ export function audienceReasonsSql(
         ELSE NULL
       END AS reason
     FROM (${members}) m
-    JOIN customers c ON c.id = m.customer_id AND c.restaurant_id = ${restaurantId}
+    JOIN customers c ON c.id = m.customer_id AND c.restaurant_id = ${businessId}
     LEFT JOIN customer_consents cc
-      ON cc.restaurant_id = ${restaurantId} AND cc.customer_id = m.customer_id
+      ON cc.restaurant_id = ${businessId} AND cc.customer_id = m.customer_id
      AND cc.channel = 'email' AND cc.purpose = 'marketing'
     LEFT JOIN LATERAL (
       SELECT COUNT(*) AS n FROM campaign_recipients r
-      WHERE r.restaurant_id = ${restaurantId} AND r.customer_id = m.customer_id
+      WHERE r.restaurant_id = ${businessId} AND r.customer_id = m.customer_id
         AND r.channel = 'email' ${notThis}
         AND ((r.status = 'sent' AND r.sent_at >= ${since}) OR r.status = 'sending')
     ) f ON TRUE`;

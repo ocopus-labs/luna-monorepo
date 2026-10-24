@@ -134,7 +134,7 @@ describe('isQrBlocked', () => {
     ).toBe(true);
     expect(findFirst).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         expiresAt: { gt: now },
         OR: [
           { kind: 'device', valueHash: 'd' },

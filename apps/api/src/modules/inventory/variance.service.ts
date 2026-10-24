@@ -86,7 +86,7 @@ export class VarianceService {
    * last 7 days when there's at most one.
    */
   private async rangeFor(
-    restaurantId: string,
+    businessId: string,
     from: string | undefined,
     to: string | undefined,
     timeZone: string,
@@ -98,7 +98,7 @@ export class VarianceService {
       return { range: parseFinanceRange(from, to, timeZone), preset: 'custom' };
     }
     const last = await this.prisma.stockCount.findMany({
-      where: { restaurantId, status: 'posted', postedAt: { not: null } },
+      where: { businessId, status: 'posted', postedAt: { not: null } },
       orderBy: { postedAt: 'desc' },
       take: 2,
       select: { postedAt: true },
@@ -120,7 +120,7 @@ export class VarianceService {
   }
 
   async report(
-    restaurantId: string,
+    businessId: string,
     q: { from?: string; to?: string; category?: string },
     role: string | null | undefined,
   ): Promise<VarianceReportDto> {
@@ -134,11 +134,11 @@ export class VarianceService {
     }
     const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
-      restaurantId,
+      businessId,
     );
-    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const flags = await loadInventoryFlags(this.prisma, businessId);
     const { range, preset } = await this.rangeFor(
-      restaurantId,
+      businessId,
       q.from,
       q.to,
       timeZone,
@@ -147,7 +147,7 @@ export class VarianceService {
 
     const counts = await this.prisma.stockCount.findMany({
       where: {
-        restaurantId,
+        businessId,
         status: 'posted',
         postedAt: { gte: new Date(start.getTime() - DAY_MS), lt: end },
       },
@@ -178,14 +178,14 @@ export class VarianceService {
         SUM(t."qty_base") AS since_start,
         SUM(t."qty_base") FILTER (WHERE t."performed_at" >= ${end}) AS since_end
       FROM "stock_transactions" t
-      WHERE t."restaurant_id" = ${restaurantId} AND t."performed_at" >= ${start}
+      WHERE t."restaurant_id" = ${businessId} AND t."performed_at" >= ${start}
       GROUP BY t."inventory_item_id"`;
     const aggById = new Map(aggs.map((a) => [a.id, a]));
 
     const items = aggs.length
       ? await this.prisma.inventoryItem.findMany({
           where: {
-            restaurantId,
+            businessId,
             id: { in: aggs.map((a) => a.id) },
             ...(q.category && { category: q.category }),
           },
@@ -204,7 +204,7 @@ export class VarianceService {
     const countedLines = counts.length
       ? await this.prisma.stockCountLine.findMany({
           where: {
-            restaurantId,
+            businessId,
             countId: { in: counts.map((c) => c.id) },
             countedBase: { not: null },
           },
@@ -289,7 +289,7 @@ export class VarianceService {
         SUM(t."value") FILTER (WHERE t."kind" = 'count_variance') AS variance
       FROM "stock_transactions" t
       ${q.category ? Prisma.sql`JOIN "inventory_items" i ON i."id" = t."inventory_item_id" AND i."restaurant_id" = t."restaurant_id" AND i."category" = ${q.category}` : Prisma.empty}
-      WHERE t."restaurant_id" = ${restaurantId}
+      WHERE t."restaurant_id" = ${businessId}
         AND t."performed_at" >= ${start} AND t."performed_at" < ${end}
         AND t."kind" IN ('sale', 'sale_reversal', 'count_variance')
       GROUP BY 1 ORDER BY 1`;
@@ -319,7 +319,7 @@ export class VarianceService {
         FROM "orders" o
         CROSS JOIN LATERAL jsonb_array_elements(
           CASE WHEN jsonb_typeof(o."items") = 'array' THEN o."items" ELSE '[]'::jsonb END) li
-        WHERE o."restaurant_id" = ${restaurantId} AND o."deleted_at" IS NULL
+        WHERE o."restaurant_id" = ${businessId} AND o."deleted_at" IS NULL
           AND o."status" IN (${Prisma.join([...CONSUMING_ORDER_STATUSES])})
           AND o."created_at" >= ${start} AND o."created_at" < ${end}
           AND COALESCE(li->>'status', '') <> 'cancelled'
@@ -336,7 +336,7 @@ export class VarianceService {
       FROM "orders" o
       CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(o."items") = 'array' THEN o."items" ELSE '[]'::jsonb END) li
-      WHERE o."restaurant_id" = ${restaurantId} AND o."deleted_at" IS NULL
+      WHERE o."restaurant_id" = ${businessId} AND o."deleted_at" IS NULL
         AND o."status" IN (${Prisma.join([...CONSUMING_ORDER_STATUSES])})
         AND o."created_at" >= ${start} AND o."created_at" < ${end}
         AND COALESCE(li->>'status', '') <> 'cancelled'
@@ -349,7 +349,7 @@ export class VarianceService {
     // BE-ANA-01): the period's invoices minus its credit notes, before tax,
     // in the business currency — the figure food cost % will use too.
     const net = await salesFigures(this.prisma, {
-      scope: restaurantId,
+      scope: businessId,
       currency,
       window: { start, end },
     });
@@ -410,13 +410,13 @@ export class VarianceService {
 
   /** The waste log (STAFF+), costs for cost roles only (D19). */
   async wastage(
-    restaurantId: string,
+    businessId: string,
     q: { from?: string; to?: string; limit: number; offset: number },
     canSeeCost: boolean,
   ): Promise<WastageReportDto> {
     const { timeZone } = await businessFinanceContext(
       this.prisma,
-      restaurantId,
+      businessId,
     );
     let range: FinanceRange;
     let preset: VarianceRangeDto['preset'] = 'custom';
@@ -428,7 +428,7 @@ export class VarianceService {
       preset = 'this_week';
     }
     const where: Prisma.StockTransactionWhereInput = {
-      restaurantId,
+      businessId,
       kind: 'waste',
       performedAt: { gte: range.start, lt: range.end },
     };
@@ -457,7 +457,7 @@ export class VarianceService {
     ];
     const orders = orderIds.length
       ? await this.prisma.order.findMany({
-          where: { restaurantId, id: { in: orderIds } },
+          where: { businessId, id: { in: orderIds } },
           select: { id: true, orderNumber: true, dailyNumber: true },
         })
       : [];

@@ -120,7 +120,7 @@ function makeService(seed: MenuData = blob()) {
       })),
       update: jest.fn(({ data }: { data: { categories: MenuData } }) => {
         db.categories = structuredClone(data.categories);
-        return { restaurantId: BIZ, revision: 1 };
+        return { businessId: BIZ, revision: 1 };
       }),
     },
   };
@@ -128,7 +128,7 @@ function makeService(seed: MenuData = blob()) {
     menuItem: {
       findFirst: jest.fn(() => ({
         id: 'menu-1',
-        restaurantId: BIZ,
+        businessId: BIZ,
         menuVersion: 1,
         lastPublished: null,
         categories: structuredClone(db.categories),
@@ -139,7 +139,7 @@ function makeService(seed: MenuData = blob()) {
       findMany: jest.fn().mockResolvedValue([
         {
           id: 'inv-flour',
-          restaurantId: BIZ,
+          businessId: BIZ,
           name: 'Flour',
           isActive: true,
           costPerUnit: 40,
@@ -416,7 +416,7 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     expect(prisma.businessUser.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: BIZ,
+          businessId: BIZ,
           id: { in: ['bu-1', 'someone-elses'] },
           status: { not: 'removed' },
         },
@@ -432,7 +432,7 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.resource.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: BIZ, id: { in: ['other-room'] } },
+        where: { businessId: BIZ, id: { in: ['other-room'] } },
       }),
     );
   });
@@ -722,7 +722,7 @@ describe('MenuService categories, groups, layout, favorites', () => {
     await service.deleteItem(BIZ, 'item-2', 'u-1');
     expect(stored().groups[0].itemIds).toEqual(['item-1']);
     expect(prisma.staffFavorite.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: BIZ, menuItemId: 'item-2' },
+      where: { businessId: BIZ, menuItemId: 'item-2' },
     });
   });
 

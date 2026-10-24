@@ -152,10 +152,10 @@ export class GuestNotifyListener {
     try {
       const refund = await this.prisma.refund.findFirst({
         where: {
-          restaurantId: e.businessId,
+          businessId: e.businessId,
           status: { in: ['pending', 'completed'] },
           payment: {
-            restaurantId: e.businessId,
+            businessId: e.businessId,
             deletedAt: null,
             ...(e.orderId
               ? { orderId: e.orderId }

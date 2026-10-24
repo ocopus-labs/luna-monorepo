@@ -102,7 +102,7 @@ const item = (id: string, totalPrice = 50, status = 'pending') => ({
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'active',
   paymentStatus: 'pending',
@@ -128,7 +128,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const paidCash = (amount = 100, extra: Record<string, unknown> = {}) => ({
   id: `p-${amount}-${Math.random().toString(36).slice(2, 5)}`,
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderId: 'o-1',
   amount,
   method: 'cash',
@@ -174,7 +174,7 @@ function setup(
   db.client.table.findFirst = ({ where }: any) =>
     Promise.resolve(
       db.tables.find(
-        (t) => t.id === where.id && t.restaurantId === where.restaurantId,
+        (t) => t.id === where.id && t.businessId === where.businessId,
       ) ?? null,
     );
   db.client.customer = { findFirst: jest.fn().mockResolvedValue(null) };
@@ -620,7 +620,7 @@ describe('#4 createOrder: tax and service charge from settings, ids within the t
   it("another tenant's tableId is refused", async () => {
     const { service, db } = setup({
       orders: [],
-      tables: [{ id: 't-foreign', restaurantId: 'r-2', status: 'occupied' }],
+      tables: [{ id: 't-foreign', businessId: 'r-2', status: 'occupied' }],
     });
     await expect(
       service.createOrder(
@@ -734,7 +734,7 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
       tables: [
         {
           id: 't-1',
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           status: 'occupied',
           currentSession: { orderId: 'x' },
         },
@@ -870,7 +870,7 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
     expect(stockRepoint).toHaveBeenCalledTimes(1);
     expect(stockRepoint).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-1',
         orderLineId: { in: ['i-2'] },
       },
@@ -952,7 +952,7 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
     expect(stockRepoint).toHaveBeenCalledTimes(1);
     expect(stockRepoint).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         orderId: 'o-2',
         orderLineId: { in: ['i-8', 'i-9'] },
       },
@@ -1770,7 +1770,7 @@ function approvalTable(
   const rows: Record<string, any>[] = [
     {
       id: 'ap-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       approverMemberId: 'bu-mgr',
       approverUserId: 'u-mgr',
       requestedByUserId: 'u-1',
@@ -1795,7 +1795,7 @@ function approvalTable(
       const hit = rows.filter(
         (r) =>
           r.id === where.id &&
-          r.restaurantId === where.restaurantId &&
+          r.businessId === where.businessId &&
           r.usedAt === null &&
           r.expiresAt > where.expiresAt.gt,
       );
@@ -1884,7 +1884,7 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
     }) as never;
   const table = (status: string, extra: Record<string, unknown> = {}) => ({
     id: 't-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     status,
     currentSession: null,
     ...extra,
@@ -1976,7 +1976,7 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
     afterEach(() => jest.useRealTimers());
     const booking = (time: string, extra: Record<string, unknown> = {}) => ({
       id: 'res-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       tableId: 't-1',
       customerName: 'Priya',
       partySize: 4,
@@ -2309,7 +2309,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     });
   const seated = (orderId = 'o-1', extra: Record<string, unknown> = {}) => ({
     id: 't-1',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableNumber: 'T1',
     status: 'occupied',
     currentSession: { orderId, orderNumber: 'ORD-1', startedAt: 'x' },
@@ -2317,7 +2317,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
   });
   const freeTable = (id: string, status = 'available') => ({
     id,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     tableNumber: id.toUpperCase(),
     status,
     currentSession: null,
@@ -2609,7 +2609,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       reservations: [
         {
           id: 'res-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           reservationDate: TODAY(),
           reservationTime: '23:59',
@@ -2683,7 +2683,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       reservations: [
         {
           id: 'res-1',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           tableId: 't-1',
           reservationDate: TODAY(),
           reservationTime: '23:59',
@@ -3205,7 +3205,7 @@ describe('QA-5: the order follows its delivery', () => {
     s.db.client.delivery = {
       findFirst: jest.fn(({ where }: any) =>
         Promise.resolve(
-          where.orderId === 'o-1' && where.restaurantId === 'r-1'
+          where.orderId === 'o-1' && where.businessId === 'r-1'
             ? { resolution: null, ...row }
             : null,
         ),

@@ -34,13 +34,13 @@ function list(raw: string | undefined): string[] {
 
 /** Whether this business may use the assistant at all. */
 export function aiTenantEnabled(
-  restaurantId: string,
+  businessId: string,
   env: Env = process.env,
 ): boolean {
   if (isFakeAiActive(env)) return true;
   const allowed = list(env[AI_TENANT_ENABLE_ENV]);
   if (allowed.some((v) => v.toLowerCase() === 'all')) return true;
-  return allowed.includes(restaurantId);
+  return allowed.includes(businessId);
 }
 
 /** The providers the published notice names (lower-cased slugs). */
@@ -55,12 +55,12 @@ export function disclosedProviders(env: Env = process.env): Set<string> {
  * none when the business isn't enabled, otherwise only disclosed ones.
  */
 export function gateProviders<T extends { slug: string }>(
-  restaurantId: string,
+  businessId: string,
   providers: readonly T[],
   env: Env = process.env,
 ): T[] {
   if (isFakeAiActive(env)) return [...providers];
-  if (!aiTenantEnabled(restaurantId, env)) return [];
+  if (!aiTenantEnabled(businessId, env)) return [];
   const disclosed = disclosedProviders(env);
   return providers.filter((p) => disclosed.has(p.slug.toLowerCase()));
 }

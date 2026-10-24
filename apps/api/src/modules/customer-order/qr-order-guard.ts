@@ -80,13 +80,13 @@ const pinLocked = () =>
  */
 export async function isTableSeated(
   db: GuardDb,
-  restaurantId: string,
+  businessId: string,
   table: Pick<Table, 'id' | 'status'>,
 ): Promise<boolean> {
   if (table.status === TABLE_STATUSES.OCCUPIED) return true;
   const open = await db.order.findFirst({
     where: {
-      restaurantId,
+      businessId,
       tableId: table.id,
       deletedAt: null,
       status: { notIn: [...CLOSED_ORDER_STATUSES, 'pending_approval'] },
@@ -116,23 +116,23 @@ export async function assertTablePin(
   db: GuardDb,
   store: QrCounterStore,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     deviceHash: string;
     tablePin?: string;
   },
 ): Promise<void> {
-  const pin = await ensureTableQrPin(db, p.restaurantId, p.tableId);
+  const pin = await ensureTableQrPin(db, p.businessId, p.tableId);
   if (!pin) return;
   const table = await db.table.findFirst({
-    where: { id: p.tableId, restaurantId: p.restaurantId },
+    where: { id: p.tableId, businessId: p.businessId },
     select: { currentSession: true, updatedAt: true },
   });
   if (pinVerifiedDevices(table?.currentSession).includes(p.deviceHash)) return;
 
-  const attemptsKey = `pin:${p.restaurantId}:${p.tableId}:${p.deviceHash}`;
+  const attemptsKey = `pin:${p.businessId}:${p.tableId}:${p.deviceHash}`;
   // Every device at this table, this session: survives a rotated device id.
-  const tableKey = `pin-table:${p.restaurantId}:${p.tableId}:${tableSessionKey(
+  const tableKey = `pin-table:${p.businessId}:${p.tableId}:${tableSessionKey(
     table?.currentSession,
   )}`;
   const used = await store.get(attemptsKey);
@@ -172,7 +172,7 @@ export async function assertTablePin(
     await db.table.updateMany({
       where: {
         id: p.tableId,
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         status: TABLE_STATUSES.OCCUPIED,
         updatedAt: table.updatedAt,
       },
@@ -189,14 +189,14 @@ export async function assertTablePin(
 /** Whether this device still has to enter the PIN (for the info route). */
 export async function pinStillRequired(
   db: GuardDb,
-  restaurantId: string,
+  businessId: string,
   tableId: string,
   deviceHash: string,
 ): Promise<boolean> {
-  const pin = await ensureTableQrPin(db, restaurantId, tableId);
+  const pin = await ensureTableQrPin(db, businessId, tableId);
   if (!pin) return false;
   const table = await db.table.findFirst({
-    where: { id: tableId, restaurantId },
+    where: { id: tableId, businessId },
     select: { currentSession: true },
   });
   return !pinVerifiedDevices(table?.currentSession).includes(deviceHash);
@@ -206,10 +206,10 @@ export async function pinStillRequired(
 // order and table locks before an auto-accept (QA-3 follow-up).
 export { tableHasAcceptedParty } from 'src/lib/tables/table-release.util';
 
-const deviceKey = (restaurantId: string, hash: string) =>
-  `dev:${restaurantId}:${hash}`;
-const phoneKey = (restaurantId: string, hash: string) =>
-  `ph:${restaurantId}:${hash}`;
+const deviceKey = (businessId: string, hash: string) =>
+  `dev:${businessId}:${hash}`;
+const phoneKey = (businessId: string, hash: string) =>
+  `ph:${businessId}:${hash}`;
 
 /**
  * BE-OO-27: at most 2 QR orders waiting for approval per table, and the
@@ -219,7 +219,7 @@ export async function assertQrLimits(
   db: GuardDb,
   store: QrCounterStore,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     deviceHash: string;
     phoneHash: string;
@@ -227,7 +227,7 @@ export async function assertQrLimits(
 ): Promise<void> {
   const pending = await db.order.count({
     where: {
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       tableId: p.tableId,
       orderSource: 'customer_qr',
       status: 'pending_approval',
@@ -243,14 +243,14 @@ export async function assertQrLimits(
     });
   }
   const caps = qrHourlyCaps();
-  const byDevice = await store.get(deviceKey(p.restaurantId, p.deviceHash));
+  const byDevice = await store.get(deviceKey(p.businessId, p.deviceHash));
   if (byDevice !== null && byDevice >= caps.device) {
     throw tooMany({
       code: 'QR_DEVICE_LIMIT',
       message: 'Too many orders from this device. Please ask a staff member.',
     });
   }
-  const byPhone = await store.get(phoneKey(p.restaurantId, p.phoneHash));
+  const byPhone = await store.get(phoneKey(p.businessId, p.phoneHash));
   if (byPhone !== null && byPhone >= caps.phone) {
     throw tooMany({
       code: 'QR_PHONE_LIMIT',
@@ -263,24 +263,24 @@ export async function assertQrLimits(
 /** Count a placed QR order against its device and phone caps. */
 export async function countQrOrder(
   store: QrCounterStore,
-  p: { restaurantId: string; deviceHash: string; phoneHash: string },
+  p: { businessId: string; deviceHash: string; phoneHash: string },
 ): Promise<void> {
-  await store.incr(deviceKey(p.restaurantId, p.deviceHash), QR_HOUR_MS);
-  await store.incr(phoneKey(p.restaurantId, p.phoneHash), QR_HOUR_MS);
+  await store.incr(deviceKey(p.businessId, p.deviceHash), QR_HOUR_MS);
+  await store.incr(phoneKey(p.businessId, p.phoneHash), QR_HOUR_MS);
 }
 
 /** BE-OO-29 gates, before anything else about the order is looked at. */
 export async function assertNotBlockedOrPaused(
   db: GuardDb,
   p: {
-    restaurantId: string;
+    businessId: string;
     table: Pick<Table, 'qrPausedAt'>;
     deviceHash: string;
     phoneHash: string;
   },
 ): Promise<void> {
   if (
-    await isQrBlocked(db, p.restaurantId, {
+    await isQrBlocked(db, p.businessId, {
       deviceHash: p.deviceHash,
       phoneHash: p.phoneHash,
     })
@@ -307,7 +307,7 @@ export async function assertNotBlockedOrPaused(
 export async function computeQrRiskFlags(
   db: GuardDb,
   p: {
-    restaurantId: string;
+    businessId: string;
     table: Pick<Table, 'id' | 'currentSession'>;
     deviceHash: string;
     deviceMinted: boolean;
@@ -329,7 +329,7 @@ export async function computeQrRiskFlags(
       : null;
   const others = await db.order.count({
     where: {
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       tableId: p.table.id,
       deletedAt: null,
       ...(since
@@ -342,7 +342,7 @@ export async function computeQrRiskFlags(
   const seenBefore = p.deviceMinted
     ? null
     : await db.order.findFirst({
-        where: { restaurantId: p.restaurantId, qrDeviceHash: p.deviceHash },
+        where: { businessId: p.businessId, qrDeviceHash: p.deviceHash },
         select: { id: true },
       });
   if (!seenBefore) flags.push('newDevice');
@@ -359,7 +359,7 @@ export async function computeQrRiskFlags(
   if (!p.deviceMinted) {
     const rejected = await db.order.findMany({
       where: {
-        restaurantId: p.restaurantId,
+        businessId: p.businessId,
         qrDeviceHash: p.deviceHash,
         status: 'cancelled',
         updatedAt: { gte: new Date(now.getTime() - QR_REJECTED_LOOKBACK_MS) },

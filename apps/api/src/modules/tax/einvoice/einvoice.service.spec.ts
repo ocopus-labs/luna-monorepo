@@ -150,7 +150,7 @@ describe('EinvoiceService — simulation gate', () => {
         irn: null,
         einvoiceStatus: null,
         paymentStatus: 'paid',
-        restaurant: { timezone: 'Asia/Kolkata' },
+        business: { timezone: 'Asia/Kolkata' },
       });
       prisma.order.update.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'order-1', ...data }),

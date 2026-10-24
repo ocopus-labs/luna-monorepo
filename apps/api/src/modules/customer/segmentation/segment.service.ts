@@ -40,7 +40,7 @@ export class SegmentService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async business(businessId: string): Promise<BusinessFacts> {
-    const r = await this.prisma.restaurant.findUnique({
+    const r = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { timezone: true, enabledFeatures: true },
     });
@@ -62,7 +62,7 @@ export class SegmentService {
     if (normalized.tierId) {
       // A tier from another business would match nobody; say so instead.
       const tier = await this.prisma.loyaltyTier.findFirst({
-        where: { id: normalized.tierId, restaurantId: businessId },
+        where: { id: normalized.tierId, businessId },
         select: { id: true },
       });
       if (!tier) {
@@ -129,7 +129,7 @@ export class SegmentService {
     const { count, emailReachable } = await this.counts(businessId, rules, biz);
     const segment = await this.prisma.customerSegment.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         name: dto.name.trim(),
         rules: rules as object,
         autoRefresh: dto.autoRefresh ?? false,
@@ -175,7 +175,7 @@ export class SegmentService {
     const rows = await this.prisma.campaign.groupBy({
       by: ['segmentId'],
       where: {
-        restaurantId: businessId,
+        businessId,
         segmentId: { in: segmentIds },
         status: 'draft',
       },
@@ -186,7 +186,7 @@ export class SegmentService {
 
   async getSegments(businessId: string) {
     const segments = await this.prisma.customerSegment.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: { createdAt: 'desc' },
     });
     const drafts = await this.draftCounts(
@@ -200,7 +200,7 @@ export class SegmentService {
 
   private async load(businessId: string, segmentId: string) {
     const segment = await this.prisma.customerSegment.findFirst({
-      where: { id: segmentId, restaurantId: businessId },
+      where: { id: segmentId, businessId },
     });
     if (!segment) {
       throw new NotFoundException({
@@ -266,7 +266,7 @@ export class SegmentService {
     const { rules, biz } = await this.rulesFor(businessId, segment.rules);
     const { count, emailReachable } = await this.counts(businessId, rules, biz);
     await this.prisma.customerSegment.updateMany({
-      where: { id: segmentId, restaurantId: businessId },
+      where: { id: segmentId, businessId },
       data: {
         customerCount: count,
         emailReachableCount: emailReachable,
@@ -288,7 +288,7 @@ export class SegmentService {
     await this.load(businessId, segmentId);
     const live = await this.prisma.campaign.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         segmentId,
         status: { in: ['scheduled', 'sending', 'paused'] },
       },
@@ -302,7 +302,7 @@ export class SegmentService {
       });
     }
     await this.prisma.customerSegment.deleteMany({
-      where: { id: segmentId, restaurantId: businessId },
+      where: { id: segmentId, businessId },
     });
     return { message: 'Segment deleted' };
   }

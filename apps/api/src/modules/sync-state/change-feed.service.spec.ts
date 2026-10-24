@@ -186,16 +186,16 @@ describe('ChangeFeedService — tenant isolation', () => {
     expect(feedCalls[0][0]).toBe('biz-1');
     expect(prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'biz-1', id: { in: ['o-1'] } },
+        where: { businessId: 'biz-1', id: { in: ['o-1'] } },
       }),
     );
     expect(prisma.table.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'biz-1', id: { in: ['t-1'] } },
+      where: { businessId: 'biz-1', id: { in: ['t-1'] } },
     });
     expect(prisma.catalogStockState.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: 'biz-1',
+          businessId: 'biz-1',
           OR: [{ menuItemId: 'dish-1', optionId: '' }],
         },
       }),
@@ -219,7 +219,7 @@ describe('ChangeFeedService — tenant isolation', () => {
 describe('ChangeFeedService — inlined data', () => {
   const order = {
     id: 'o-1',
-    restaurantId: 'biz-1',
+    businessId: 'biz-1',
     status: 'active',
     deletedAt: null,
     pricing: { total: 420 },
@@ -300,7 +300,7 @@ describe('ChangeFeedService — inlined data', () => {
   it('tables drop the QR secret, the session PIN and guest bookings, even for a manager', async () => {
     const table = {
       id: 't-1',
-      restaurantId: 'biz-1',
+      businessId: 'biz-1',
       tableNumber: '4',
       status: 'occupied',
       qrToken: 'qr-secret',

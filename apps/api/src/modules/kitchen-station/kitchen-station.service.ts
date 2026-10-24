@@ -20,18 +20,18 @@ export class KitchenStationService {
     private readonly menuService: MenuService,
   ) {}
 
-  async findAll(restaurantId: string, includeInactive = false) {
+  async findAll(businessId: string, includeInactive = false) {
     const stations = await this.prisma.kitchenStation.findMany({
-      where: includeInactive ? { restaurantId } : { restaurantId, isActive: true },
+      where: includeInactive ? { businessId } : { businessId, isActive: true },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
 
     return { stations };
   }
 
-  async findById(restaurantId: string, stationId: string) {
+  async findById(businessId: string, stationId: string) {
     const station = await this.prisma.kitchenStation.findFirst({
-      where: { id: stationId, restaurantId },
+      where: { id: stationId, businessId },
     });
 
     if (!station) {
@@ -41,12 +41,12 @@ export class KitchenStationService {
     return { station };
   }
 
-  async create(restaurantId: string, userId: string, dto: CreateStationDto) {
-    await this.validateExclusiveCategories(restaurantId, dto.categoryIds);
+  async create(businessId: string, userId: string, dto: CreateStationDto) {
+    await this.validateExclusiveCategories(businessId, dto.categoryIds);
 
     const station = await this.prisma.kitchenStation.create({
       data: {
-        restaurantId,
+        businessId,
         name: dto.name,
         displayColor: dto.displayColor ?? '#6366f1',
         categoryIds: dto.categoryIds,
@@ -55,7 +55,7 @@ export class KitchenStationService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'CREATE',
       'kitchen_station',
@@ -64,20 +64,20 @@ export class KitchenStationService {
     );
 
     this.logger.log(
-      `Kitchen station "${station.name}" created for restaurant ${restaurantId} by user ${userId}`,
+      `Kitchen station "${station.name}" created for restaurant ${businessId} by user ${userId}`,
     );
 
     return { message: 'Kitchen station created', station };
   }
 
   async update(
-    restaurantId: string,
+    businessId: string,
     stationId: string,
     userId: string,
     dto: UpdateStationDto,
   ) {
     const existing = await this.prisma.kitchenStation.findFirst({
-      where: { id: stationId, restaurantId },
+      where: { id: stationId, businessId },
     });
 
     if (!existing) {
@@ -86,7 +86,7 @@ export class KitchenStationService {
 
     if (dto.categoryIds !== undefined) {
       await this.validateExclusiveCategories(
-        restaurantId,
+        businessId,
         dto.categoryIds,
         stationId,
       );
@@ -106,7 +106,7 @@ export class KitchenStationService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE',
       'kitchen_station',
@@ -115,15 +115,15 @@ export class KitchenStationService {
     );
 
     this.logger.log(
-      `Kitchen station "${station.name}" updated for restaurant ${restaurantId} by user ${userId}`,
+      `Kitchen station "${station.name}" updated for restaurant ${businessId} by user ${userId}`,
     );
 
     return { message: 'Kitchen station updated', station };
   }
 
-  async delete(restaurantId: string, stationId: string, userId: string) {
+  async delete(businessId: string, stationId: string, userId: string) {
     const station = await this.prisma.kitchenStation.findFirst({
-      where: { id: stationId, restaurantId },
+      where: { id: stationId, businessId },
     });
 
     if (!station) {
@@ -134,7 +134,7 @@ export class KitchenStationService {
     if (station.categoryIds.length > 0) {
       const activeOrders = await this.prisma.order.findMany({
         where: {
-          restaurantId,
+          businessId,
           status: 'active',
           deletedAt: null,
         },
@@ -163,7 +163,7 @@ export class KitchenStationService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'DELETE',
       'kitchen_station',
@@ -172,7 +172,7 @@ export class KitchenStationService {
     );
 
     this.logger.log(
-      `Kitchen station "${station.name}" deactivated for restaurant ${restaurantId} by user ${userId}`,
+      `Kitchen station "${station.name}" deactivated for restaurant ${businessId} by user ${userId}`,
     );
 
     return { message: 'Kitchen station deactivated' };
@@ -186,18 +186,18 @@ export class KitchenStationService {
    * that isn't this business's (or is inactive).
    */
   async routeCategory(
-    restaurantId: string,
+    businessId: string,
     categoryId: string,
     stationId: string | null,
     userId: string,
   ): Promise<CategoryRouteResponseDto> {
-    const menu = await this.menuService.getMenu(restaurantId);
+    const menu = await this.menuService.getMenu(businessId);
     if (!menu.categories.some((c) => c.id === categoryId)) {
       throw new NotFoundException('Category not found');
     }
     if (stationId) {
       const station = await this.prisma.kitchenStation.findFirst({
-        where: { id: stationId, restaurantId, isActive: true },
+        where: { id: stationId, businessId, isActive: true },
         select: { id: true },
       });
       if (!station) throw new NotFoundException('Kitchen station not found');
@@ -206,15 +206,15 @@ export class KitchenStationService {
     const previous = await this.prisma.$transaction(async (tx) => {
       // `categoryIds` is read, changed and written back: lock this
       // business's station rows first so two routing edits can't interleave.
-      await tx.$queryRaw`SELECT id FROM kitchen_stations WHERE restaurant_id = ${restaurantId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM kitchen_stations WHERE restaurant_id = ${businessId} FOR UPDATE`;
       const holding = await tx.kitchenStation.findMany({
-        where: { restaurantId, categoryIds: { has: categoryId } },
+        where: { businessId, categoryIds: { has: categoryId } },
         select: { id: true, categoryIds: true },
       });
       for (const s of holding) {
         if (s.id === stationId) continue;
         await tx.kitchenStation.updateMany({
-          where: { id: s.id, restaurantId },
+          where: { id: s.id, businessId },
           data: {
             categoryIds: s.categoryIds.filter((id) => id !== categoryId),
           },
@@ -222,12 +222,12 @@ export class KitchenStationService {
       }
       if (stationId && !holding.some((s) => s.id === stationId)) {
         const target = await tx.kitchenStation.findFirst({
-          where: { id: stationId, restaurantId, isActive: true },
+          where: { id: stationId, businessId, isActive: true },
           select: { categoryIds: true },
         });
         if (!target) throw new NotFoundException('Kitchen station not found');
         await tx.kitchenStation.updateMany({
-          where: { id: stationId, restaurantId },
+          where: { id: stationId, businessId },
           data: { categoryIds: [...target.categoryIds, categoryId] },
         });
       }
@@ -235,7 +235,7 @@ export class KitchenStationService {
     });
 
     await this.auditLogService.create(
-      restaurantId,
+      businessId,
       userId,
       'UPDATE',
       'kitchen_station',
@@ -252,10 +252,10 @@ export class KitchenStationService {
     };
   }
 
-  async getUnassignedCategories(restaurantId: string) {
-    const menu = await this.menuService.getMenu(restaurantId);
+  async getUnassignedCategories(businessId: string) {
+    const menu = await this.menuService.getMenu(businessId);
     const stations = await this.prisma.kitchenStation.findMany({
-      where: { restaurantId, isActive: true },
+      where: { businessId, isActive: true },
       select: { categoryIds: true },
     });
 
@@ -271,13 +271,13 @@ export class KitchenStationService {
   }
 
   private async validateExclusiveCategories(
-    restaurantId: string,
+    businessId: string,
     categoryIds: string[],
     excludeStationId?: string,
   ) {
     if (categoryIds.length === 0) return;
 
-    const where: any = { restaurantId, isActive: true };
+    const where: any = { businessId, isActive: true };
     if (excludeStationId) where.id = { not: excludeStationId };
 
     const existingStations = await this.prisma.kitchenStation.findMany({

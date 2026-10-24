@@ -17,7 +17,7 @@ import { sealText } from 'src/lib/crypto';
  */
 
 export interface PendingDeliveryInput {
-  restaurantId: string;
+  businessId: string;
   orderId: string;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -72,7 +72,7 @@ export function createPendingDelivery(
   );
   return tx.delivery.create({
     data: {
-      restaurantId: input.restaurantId,
+      businessId: input.businessId,
       orderId: input.orderId,
       status: 'pending',
       customerName: input.customerName?.trim() || null,

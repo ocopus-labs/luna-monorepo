@@ -347,7 +347,7 @@ export class ExpenseController {
     const csv = generateCsv(headers, csvRows);
     // BE-FIN-30: who exported which range, never the rows themselves.
     await this.expenseService.recordExport({
-      restaurantId: businessId,
+      businessId,
       userId: session.user.id,
       kind: 'expenses',
       from: range?.from ?? null,

@@ -11,7 +11,7 @@ import { DistributedLock, setCronLockForTests } from 'src/lib/locks';
 
 interface Row {
   id: string;
-  restaurantId: string;
+  businessId: string;
   title: string;
   categoryId: string;
   expenseDate: Date;
@@ -21,13 +21,13 @@ interface Row {
   recurringEndDate: Date | null;
   recurringSourceId?: string | null;
   status?: string;
-  restaurant?: { timezone: string; currency?: string };
+  business?: { timezone: string; currency?: string };
   [k: string]: unknown;
 }
 
 interface FindFirstArgs {
   where: {
-    restaurantId: string;
+    businessId: string;
     recurringSourceId: string;
     expenseDate: { gt: Date; lte: Date };
   };
@@ -67,7 +67,7 @@ function makePrisma(rows: Row[], creatorRole = 'staff', otherApprovers = 2) {
         Promise.resolve(
           rows.find(
             (r) =>
-              r.restaurantId === where.restaurantId &&
+              r.businessId === where.businessId &&
               r.recurringSourceId === where.recurringSourceId &&
               r.expenseDate > where.expenseDate.gt &&
               r.expenseDate <= where.expenseDate.lte,
@@ -112,7 +112,7 @@ function template(
 ): Row {
   return {
     id: `tpl-${frequency}`,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     title: `Rent (${frequency})`,
     categoryId: 'cat-1',
     amount: 1000,
@@ -121,7 +121,7 @@ function template(
     isRecurring: true,
     recurringFrequency: frequency,
     recurringEndDate: null,
-    restaurant: { timezone: 'UTC', currency: 'INR' },
+    business: { timezone: 'UTC', currency: 'INR' },
     ...extra,
   };
 }
@@ -258,7 +258,7 @@ describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
   });
   it('BE-FIN-15: uses Restaurant.timezone (00:30 IST on the due date generates)', async () => {
     const tpl = template('monthly', utc(2026, 9, 10), {
-      restaurant: { timezone: 'Asia/Kolkata', currency: 'INR' },
+      business: { timezone: 'Asia/Kolkata', currency: 'INR' },
     });
     const rows = [tpl];
     const service = new ExpenseSchedulerService(makePrisma(rows) as any);
@@ -436,7 +436,7 @@ describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
   it('a copy takes the business currency, not the template’s legacy one', async () => {
     const tpl = template('monthly', utc(2026, 1, 10), {
       currency: 'INR',
-      restaurant: { timezone: 'UTC', currency: 'USD' },
+      business: { timezone: 'UTC', currency: 'USD' },
     });
     const rows = [tpl];
     const prisma = makePrisma(rows);

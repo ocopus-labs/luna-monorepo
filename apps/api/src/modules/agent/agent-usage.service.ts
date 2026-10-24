@@ -10,7 +10,7 @@ import { allowanceTimezone } from './allowance-period';
 import type { AgentQuota } from './agent-allowance.service';
 
 export interface RecordUsageInput {
-  restaurantId: string;
+  businessId: string;
   userId: string;
   promptTokens: number;
   completionTokens: number;
@@ -65,17 +65,17 @@ export class AgentUsageService {
   async recordTokens(input: RecordUsageInput): Promise<void> {
     if (input.promptTokens <= 0 && input.completionTokens <= 0) return;
     try {
-      const date = await this.businessDate(input.restaurantId);
+      const date = await this.businessDate(input.businessId);
       await this.prisma.agentUsageDaily.upsert({
         where: {
-          restaurantId_userId_date: {
-            restaurantId: input.restaurantId,
+          businessId_userId_date: {
+            businessId: input.businessId,
             userId: input.userId,
             date,
           },
         },
         create: {
-          restaurantId: input.restaurantId,
+          businessId: input.businessId,
           userId: input.userId,
           date,
           messages: 0,
@@ -89,7 +89,7 @@ export class AgentUsageService {
       });
     } catch (err) {
       this.logger.error(
-        `Failed to record agent usage for business ${input.restaurantId}: ` +
+        `Failed to record agent usage for business ${input.businessId}: ` +
           (err instanceof Error ? err.name : 'error'),
       );
     }
@@ -110,7 +110,7 @@ export class AgentUsageService {
    * a UI should lead with those.
    */
   async range(
-    restaurantId: string,
+    businessId: string,
     userId: string,
     dto: UsageQueryDto,
     timezone: string,
@@ -141,7 +141,7 @@ export class AgentUsageService {
 
     const rows = await this.prisma.agentUsageDaily.findMany({
       where: {
-        restaurantId,
+        businessId,
         // `scope: 'business'` drops the user predicate — the controller has
         // already refused the roles that may not see it. Dropping it here
         // rather than in the controller keeps the authorisation decision and
@@ -222,9 +222,9 @@ export class AgentUsageService {
    * for a late-night kitchen and hours after the shift they were working when
    * they hit the cap.
    */
-  private async businessDate(restaurantId: string): Promise<Date> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async businessDate(businessId: string): Promise<Date> {
+    const restaurant = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     // The allowance's zone (IST fallback), so tokens land on the same day

@@ -12,11 +12,11 @@ type ReservationTx = Pick<Prisma.TransactionClient, 'reservation'>;
  */
 export async function seatTodaysReservation(
   tx: ReservationTx,
-  p: { restaurantId: string; tableId: string; today: string },
+  p: { businessId: string; tableId: string; today: string },
 ): Promise<string | null> {
   const reservation = await tx.reservation.findFirst({
     where: {
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       tableId: p.tableId,
       reservationDate: p.today,
       status: { in: [...HOLDING_RESERVATION_STATUSES] },
@@ -29,7 +29,7 @@ export async function seatTodaysReservation(
   const seated = await tx.reservation.updateMany({
     where: {
       id: reservation.id,
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       status: reservation.status,
     },
     data: { status: 'seated', seatedAt: new Date() },
@@ -64,7 +64,7 @@ const minutesOf = (hhmm: string): number | null => {
 export async function bookingDueForTable(
   tx: ReservationTx,
   p: {
-    restaurantId: string;
+    businessId: string;
     tableId: string;
     today: string;
     nowHHmm: string;
@@ -73,7 +73,7 @@ export async function bookingDueForTable(
 ): Promise<DueBooking | null> {
   const booking = await tx.reservation.findFirst({
     where: {
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       tableId: p.tableId,
       reservationDate: p.today,
       status: { in: [...HOLDING_RESERVATION_STATUSES] },
@@ -105,12 +105,12 @@ export async function bookingDueForTable(
  */
 export async function seatBooking(
   tx: ReservationTx,
-  p: { restaurantId: string; reservationId: string },
+  p: { businessId: string; reservationId: string },
 ): Promise<boolean> {
   const seated = await tx.reservation.updateMany({
     where: {
       id: p.reservationId,
-      restaurantId: p.restaurantId,
+      businessId: p.businessId,
       status: { in: [...HOLDING_RESERVATION_STATUSES] },
     },
     data: { status: 'seated', seatedAt: new Date() },

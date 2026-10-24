@@ -72,11 +72,11 @@ export class DodoOrderSettlement {
     const order = await this.prisma.order.findFirst({
       where: {
         id: order_id,
-        ...(business_id ? { restaurantId: business_id } : {}),
+        ...(business_id ? { businessId: business_id } : {}),
       },
       select: {
         id: true,
-        restaurantId: true,
+        businessId: true,
         orderNumber: true,
         currency: true,
         balanceDue: true,
@@ -139,9 +139,9 @@ export class DodoOrderSettlement {
       this.logger.error(
         `UNAPPLIED CAPTURE: Dodo payment ${paymentId} (${amount ?? '?'} ${currency}) succeeded for order ${order_id}, which no longer exists. Refund it from the Dodo dashboard.`,
       );
-      if (order?.restaurantId || business_id) {
+      if (order?.businessId || business_id) {
         await recordUnappliedCaptureAlert(this.prisma, {
-          restaurantId: (order?.restaurantId ?? business_id) as string,
+          businessId: (order?.businessId ?? business_id) as string,
           gateway: 'dodo',
           gatewayPaymentId: paymentId,
           orderId: order_id,
@@ -171,7 +171,7 @@ export class DodoOrderSettlement {
       typeof data?.payment_method === 'string' ? data.payment_method : null;
 
     const outcome = await settleGatewayPayment(this.prisma, {
-      restaurantId: order.restaurantId,
+      businessId: order.businessId,
       orderId: order.id,
       idempotencyKey: `dodo:${paymentId}`,
       gateway: 'dodo',
@@ -200,7 +200,7 @@ export class DodoOrderSettlement {
     // Committed: tell open order screens (BE-ORD-03).
     emitOrderMoneyChanged(
       this.eventEmitter,
-      new OrderMoneyChangedEvent(order.restaurantId, order.id, 'settlement'),
+      new OrderMoneyChangedEvent(order.businessId, order.id, 'settlement'),
     );
     if (outcome.excess > 0) {
       this.logger.error(

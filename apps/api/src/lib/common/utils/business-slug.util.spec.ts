@@ -10,7 +10,7 @@ function lookup(taken: string[] = []) {
   const findUnique = jest.fn(({ where }: { where: { slug: string } }) =>
     Promise.resolve(taken.includes(where.slug) ? { id: 'x' } : null),
   );
-  return { restaurant: { findUnique }, findUnique };
+  return { business: { findUnique }, findUnique };
 }
 
 describe('generateBusinessSlug', () => {

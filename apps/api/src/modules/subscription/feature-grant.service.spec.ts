@@ -19,7 +19,7 @@ function setup() {
   const db = createFakeBillingDb({
     subscriptionPlan: [PLANS.free, PLANS.pro],
     user: [{ id: 'u-owner', emailVerified: true, createdAt: new Date('2026-01-01') }],
-    restaurant: [
+    business: [
       seedBusiness('biz-1', 'u-owner', { enabledFeatures: ['pos', 'orders', 'kds'] }),
       seedBusiness('biz-2', 'u-owner'),
     ],
@@ -81,17 +81,17 @@ describe('FeatureGrantService.grant / revoke', () => {
     );
     expect(g).toMatchObject({ slug: 'tier:PRO', source: 'comp', live: true });
     expect(t.db.tables.businessFeatureGrant).toEqual([
-      expect.objectContaining({ restaurantId: 'biz-1', slug: 'tier:PRO', createdBy: 'u-admin' }),
+      expect.objectContaining({ businessId: 'biz-1', slug: 'tier:PRO', createdBy: 'u-admin' }),
     ]);
     expect(t.db.tables.platformAuditLog).toEqual([
       expect.objectContaining({
         action: 'admin.billing.feature_grant',
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         reason: 'Launch comp',
       }),
     ]);
     expect(t.db.tables.auditLog).toEqual([
-      expect.objectContaining({ restaurantId: 'biz-1', action: 'billing.feature_grant' }),
+      expect.objectContaining({ businessId: 'biz-1', action: 'billing.feature_grant' }),
     ]);
     expect(t.invalidate).toHaveBeenCalledWith('biz-1');
     // The grant now decides the entitlement.
@@ -145,7 +145,7 @@ describe('FeatureGrantService.grant / revoke', () => {
       endReason: 'revoked',
       endedBy: 'u-admin',
     });
-    expect(t.db.tables.restaurant[0].featureGraceExpiresAt.getTime()).toBe(NOW.getTime() + 7 * DAY);
+    expect(t.db.tables.business[0].featureGraceExpiresAt.getTime()).toBe(NOW.getTime() + 7 * DAY);
     await expect(t.svc.revoke('biz-1', id, 'again', ADMIN, NOW)).rejects.toMatchObject({
       response: { code: 'FEATURE_GRANT_ENDED' },
     });
@@ -165,9 +165,9 @@ describe('FeatureGrantService.grant / revoke', () => {
   it('lists only this business\'s grants, live first', async () => {
     const t = setup();
     t.db.tables.businessFeatureGrant.push(
-      { id: 'a', restaurantId: 'biz-1', slug: 'kds', source: 'comp', expiresAt: new Date(NOW.getTime() - DAY), endedAt: null, createdAt: new Date(NOW.getTime() - 1) },
-      { id: 'b', restaurantId: 'biz-1', slug: 'lan-hub', source: 'comp', expiresAt: null, endedAt: null, createdAt: new Date(NOW.getTime() - 2) },
-      { id: 'c', restaurantId: 'biz-2', slug: 'kds', source: 'comp', expiresAt: null, endedAt: null, createdAt: NOW },
+      { id: 'a', businessId: 'biz-1', slug: 'kds', source: 'comp', expiresAt: new Date(NOW.getTime() - DAY), endedAt: null, createdAt: new Date(NOW.getTime() - 1) },
+      { id: 'b', businessId: 'biz-1', slug: 'lan-hub', source: 'comp', expiresAt: null, endedAt: null, createdAt: new Date(NOW.getTime() - 2) },
+      { id: 'c', businessId: 'biz-2', slug: 'kds', source: 'comp', expiresAt: null, endedAt: null, createdAt: NOW },
     );
     const list = await t.svc.list('biz-1', NOW);
     expect(list.map((g) => [g.id, g.live])).toEqual([

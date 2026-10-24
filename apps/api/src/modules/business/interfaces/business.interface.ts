@@ -1,4 +1,4 @@
-import { Restaurant, BusinessUser } from '@prisma/client';
+import { Business, BusinessUser } from '@prisma/client';
 import type { FeatureTier } from '@ocopus/domain';
 
 export interface BusinessAddress {
@@ -51,7 +51,7 @@ export interface BusinessSubscription {
   features?: string[];
 }
 
-export type Business = Restaurant;
+export type { Business };
 
 export interface BusinessWithUsers extends Business {
   businessUsers: BusinessUser[];

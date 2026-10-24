@@ -47,7 +47,7 @@ const makeMocks = (
 ) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         enabledFeatures,
         type: opts.type ?? 'restaurant',
@@ -59,7 +59,7 @@ const makeMocks = (
     campaign: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   };
   const prisma = {
-    restaurant: {
+    business: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
@@ -110,13 +110,13 @@ const makeMocks = (
 const expectLockedRead = (tx: ReturnType<typeof makeMocks>['tx']) => {
   expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(LOCK_SQL, 'biz-1');
   expect(tx.$queryRawUnsafe.mock.invocationCallOrder[0]).toBeLessThan(
-    tx.restaurant.findUnique.mock.invocationCallOrder[0],
+    tx.business.findUnique.mock.invocationCallOrder[0],
   );
 };
 
 const writtenFeatures = (tx: ReturnType<typeof makeMocks>['tx']) => {
-  expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
-  const call = tx.restaurant.update.mock.calls[0][0];
+  expect(tx.business.update).toHaveBeenCalledTimes(1);
+  const call = tx.business.update.mock.calls[0][0];
   expect(call.where).toEqual({ id: 'biz-1' });
   return call.data.enabledFeatures as string[];
 };
@@ -137,9 +137,9 @@ const codeOf = async (p: Promise<unknown>) => {
 const expectNothingWritten = (
   m: Pick<ReturnType<typeof makeMocks>, 'tx' | 'prisma'>,
 ) => {
-  expect(m.tx.restaurant.update).not.toHaveBeenCalled();
+  expect(m.tx.business.update).not.toHaveBeenCalled();
   expect(m.tx.auditLog.create).not.toHaveBeenCalled();
-  expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+  expect(m.prisma.business.update).not.toHaveBeenCalled();
 };
 
 // Pick features from the real registry so the test tracks it.
@@ -175,13 +175,13 @@ describe('BusinessService.enableFeature', () => {
     expect(writtenFeatures(m.tx)).toEqual([...CORE, EXTRAS[0]]);
     expect(m.tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         userId: 'u-1',
         action: 'business.feature_enabled',
         details: { feature: EXTRAS[0], enabled: [EXTRAS[0]] },
       }),
     });
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
     expect(res.enabled).toEqual([EXTRAS[0]]);
     expect(res.disabled).toEqual([]);
     expect(res.enabledFeatures).toEqual([...CORE, EXTRAS[0]]);
@@ -255,12 +255,12 @@ describe('BusinessService.disableFeature', () => {
     expect(writtenFeatures(m.tx)).toEqual([...CORE, EXTRAS[0]]);
     expect(m.tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         action: 'business.feature_disabled',
         details: { feature: PARENT, disabled: [PARENT, ...DEPENDENTS] },
       }),
     });
-    expect(m.prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('only cascades to dependents that are actually on', async () => {
@@ -274,7 +274,7 @@ describe('BusinessService.disableFeature', () => {
     await m.service.disableFeature('biz-1', 'u-1', 'campaigns');
     expect(m.tx.campaign.updateMany).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         status: { in: ['scheduled', 'sending', 'paused'] },
       },
       data: {
@@ -343,7 +343,7 @@ describe('BusinessService.swapFeatures', () => {
     ]);
     expect(m.tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'biz-1',
+        businessId: 'biz-1',
         action: 'business.feature_swapped',
         details: { disabled: [full[0]], enabled: [incoming] },
       }),
@@ -465,7 +465,7 @@ describe('plans v2: the Free plan’s two module picks', () => {
 
   it('getFeatures reports picks used and remaining on Free', async () => {
     const m = makeMocks([]);
-    m.prisma.restaurant.findFirst.mockResolvedValue({
+    m.prisma.business.findFirst.mockResolvedValue({
       enabledFeatures: [...CORE, 'tables', 'menu', 'coupons'],
       type: 'restaurant',
       featureGraceExpiresAt: null,

@@ -11,23 +11,23 @@ import type { CouponReleaseReason } from '@ocopus/domain';
  */
 export async function releaseCouponsForOrderTx(
   tx: Prisma.TransactionClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
   reason: CouponReleaseReason,
 ): Promise<number> {
   const rows = await tx.couponRedemption.findMany({
-    where: { restaurantId, orderId, releasedAt: null },
+    where: { businessId, orderId, releasedAt: null },
     select: { id: true, couponId: true },
   });
   let released = 0;
   for (const row of rows) {
     const done = await tx.couponRedemption.updateMany({
-      where: { id: row.id, restaurantId, releasedAt: null },
+      where: { id: row.id, businessId, releasedAt: null },
       data: { releasedAt: new Date(), releaseReason: reason },
     });
     if (done.count === 0) continue;
     await tx.coupon.updateMany({
-      where: { id: row.couponId, restaurantId, redemptionCount: { gt: 0 } },
+      where: { id: row.couponId, businessId, redemptionCount: { gt: 0 } },
       data: { redemptionCount: { decrement: 1 } },
     });
     released++;
@@ -38,12 +38,12 @@ export async function releaseCouponsForOrderTx(
 /** Keep the live redemption's amount in step with a re-priced order. */
 export async function syncCouponRedemptionAmountTx(
   tx: Prisma.TransactionClient,
-  restaurantId: string,
+  businessId: string,
   orderId: string,
   discountAmount: number,
 ): Promise<void> {
   await tx.couponRedemption.updateMany({
-    where: { restaurantId, orderId, releasedAt: null },
+    where: { businessId, orderId, releasedAt: null },
     data: { discountAmount },
   });
 }

@@ -37,7 +37,7 @@ const OUTLET = {
 };
 
 function world(
-  seed: { zones?: Row[]; bands?: Row[]; restaurant?: Row | null } = {},
+  seed: { zones?: Row[]; bands?: Row[]; business?: Row | null } = {},
 ) {
   const db = {
     zones: seed.zones ?? [],
@@ -75,9 +75,9 @@ function world(
     },
   };
   const restaurant =
-    seed.restaurant === undefined
+    seed.business === undefined
       ? { id: 'r-1', enabledFeatures: ['delivery'], address: OUTLET }
-      : seed.restaurant;
+      : seed.business;
   const prisma: any = {
     deliveryZone: {
       findMany: jest.fn(({ where }: { where: Row }) =>
@@ -100,7 +100,7 @@ function world(
     // Reads outside the transaction (the fee lookup) use the same table;
     // band *writes* must go through tx (asserted below).
     deliveryBand: { findMany: bandTable.findMany },
-    restaurant: {
+    business: {
       findUnique: jest.fn(() => Promise.resolve(restaurant)),
     },
     auditLog: { create: jest.fn() },
@@ -159,7 +159,7 @@ describe('createZone / updateZone: outline (BE-DLV-04)', () => {
     );
     expect(db.zones).toHaveLength(1);
     expect(db.zones[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       name: 'Central',
       estimatedMinutes: 30,
     });
@@ -255,7 +255,7 @@ describe('createZone / updateZone: outline (BE-DLV-04)', () => {
       zones: [
         {
           id: 'z-a',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'A',
           isActive: true,
           polygon: square(18.5, 73.8),
@@ -284,7 +284,7 @@ describe('createZone / updateZone: outline (BE-DLV-04)', () => {
 describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
   const north = {
     id: 'z-n',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     name: 'North',
     isActive: true,
     polygon: square(18.5, 73.8),
@@ -336,7 +336,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
         { ...north, isActive: false },
         {
           id: 'z-x',
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           name: 'Theirs',
           isActive: true,
           polygon: square(18.5, 73.8),
@@ -346,7 +346,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
     await service.createZone('r-1', zoneInput());
     expect(db.zones).toHaveLength(3);
     expect(prisma.deliveryZone.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       isActive: true,
     });
   });
@@ -355,7 +355,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
     const { db, prisma, service } = world({ zones: [{ ...north }] });
     await service.updateZone('r-1', 'z-n', { polygon: square(18.501, 73.801) });
     expect(prisma.deliveryZone.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       isActive: true,
       id: { not: 'z-n' },
     });
@@ -368,7 +368,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
         { ...north },
         {
           id: 'z-e',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'East',
           isActive: true,
           polygon: square(18.5, 73.82),
@@ -389,7 +389,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
         { ...north },
         {
           id: 'z-old',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'Old',
           isActive: false,
           polygon: square(18.51, 73.81),
@@ -410,7 +410,7 @@ describe('createZone / updateZone: overlap (BE-DLV-05)', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.deliveryZone.findFirst.mock.calls[0][0].where).toEqual({
       id: 'z-n',
-      restaurantId: 'r-2',
+      businessId: 'r-2',
     });
     expect(prisma.deliveryZone.update).not.toHaveBeenCalled();
   });
@@ -459,7 +459,7 @@ describe('zone money (BE-DLV-06)', () => {
       zones: [
         {
           id: 'z-a',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           name: 'A',
           isActive: true,
           polygon: square(18.5, 73.8),
@@ -487,11 +487,11 @@ describe('replaceBands (plan §6.3)', () => {
   const stored = (
     id: string,
     maxKm: string,
-    restaurantId = 'r-1',
+    businessId = 'r-1',
     isActive = true,
   ) => ({
     id,
-    restaurantId,
+    businessId,
     maxKm,
     fee: '30.00',
     minOrder: '0.00',
@@ -540,13 +540,13 @@ describe('replaceBands (plan §6.3)', () => {
     'refuses bands with %s: 400 DELIVERY_OUTLET_PIN_REQUIRED',
     async (_l, address) => {
       const { db, prisma, service } = world({
-        restaurant: { id: 'r-1', enabledFeatures: ['delivery'], address },
+        business: { id: 'r-1', enabledFeatures: ['delivery'], address },
       });
       await expectBad(
         service.replaceBands('r-1', [band(3)], 'u-1'),
         'DELIVERY_OUTLET_PIN_REQUIRED',
       );
-      expect(prisma.restaurant.findUnique.mock.calls[0][0].where).toEqual({
+      expect(prisma.business.findUnique.mock.calls[0][0].where).toEqual({
         id: 'r-1',
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -556,12 +556,12 @@ describe('replaceBands (plan §6.3)', () => {
 
   it('an empty list needs no pin and retires every band', async () => {
     const { db, prisma, service } = world({
-      restaurant: { id: 'r-1', enabledFeatures: ['delivery'], address: null },
+      business: { id: 'r-1', enabledFeatures: ['delivery'], address: null },
       bands: [stored('b-1', '3.00'), stored('b-2', '6.00')],
     });
     const res = await service.replaceBands('r-1', [], 'u-1');
     expect(res).toEqual([]);
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
     expect(db.bands.map((b) => [b.id, b.isActive])).toEqual([
       ['b-1', false],
       ['b-2', false],
@@ -588,7 +588,7 @@ describe('replaceBands (plan §6.3)', () => {
 
     // b-1 kept and edited in place, scoped by restaurant.
     expect(tx.deliveryBand.updateMany).toHaveBeenCalledWith({
-      where: { id: 'b-1', restaurantId: 'r-1' },
+      where: { id: 'b-1', businessId: 'r-1' },
       data: {
         maxKm: '4.00',
         fee: '20',
@@ -601,7 +601,7 @@ describe('replaceBands (plan §6.3)', () => {
     // The new band is created with the restaurant.
     expect(tx.deliveryBand.create).toHaveBeenCalledWith({
       data: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         maxKm: '8.00',
         fee: '45.50',
         minOrder: '0',
@@ -620,13 +620,13 @@ describe('replaceBands (plan §6.3)', () => {
     const retire = tx.deliveryBand.updateMany.mock.calls.find(
       (c: any[]) => c[0].data.isActive === false,
     )[0];
-    expect(retire.where).toEqual({ restaurantId: 'r-1', id: { in: ['b-2'] } });
+    expect(retire.where).toEqual({ businessId: 'r-1', id: { in: ['b-2'] } });
 
     // Audit row through tx, ids/amounts only.
     expect(prisma.auditLog.create).not.toHaveBeenCalled();
     expect(db.audits).toHaveLength(1);
     expect(db.audits[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       userId: 'u-1',
       action: 'delivery.bands_updated',
       resource: 'delivery_band',
@@ -663,7 +663,7 @@ describe('replaceBands (plan §6.3)', () => {
     expect(db.bands.find((b) => b.id === 'b-x')).toEqual(
       stored('b-x', '4.00', 'r-2'),
     );
-    expect(db.bands.filter((b) => b.restaurantId === 'r-1')).toHaveLength(1);
+    expect(db.bands.filter((b) => b.businessId === 'r-1')).toHaveLength(1);
   });
 
   it('an inactive band id is revived as a new row, not reactivated in place', async () => {
@@ -703,7 +703,7 @@ describe('replaceBands (plan §6.3)', () => {
 describe('calculateDeliveryFee (BE-DLV-13)', () => {
   const zone = {
     id: 'z-c',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     name: 'Central',
     isActive: true,
     polygon: square(18.5, 73.8),
@@ -715,7 +715,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
   it('is null when the business lacks the delivery feature', async () => {
     const { prisma, service } = world({
       zones: [zone],
-      restaurant: {
+      business: {
         id: 'r-1',
         enabledFeatures: ['qr-ordering'],
         address: OUTLET,
@@ -726,7 +726,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
   });
 
   it('is null for an unknown business', async () => {
-    const { service } = world({ zones: [zone], restaurant: null });
+    const { service } = world({ zones: [zone], business: null });
     expect(await service.calculateDeliveryFee('r-1', 18.51, 73.81)).toBeNull();
   });
 
@@ -739,7 +739,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
     async (lat, lng) => {
       const { prisma, service } = world({ zones: [zone] });
       expect(await service.calculateDeliveryFee('r-1', lat, lng)).toBeNull();
-      expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+      expect(prisma.business.findUnique).not.toHaveBeenCalled();
     },
   );
 
@@ -765,7 +765,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
       estimatedMinutes: 25,
     });
     expect(prisma.deliveryZone.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       isActive: true,
     });
   });
@@ -775,7 +775,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
       bands: [
         {
           id: 'b-3',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           maxKm: '3.00',
           fee: '25.5',
           minOrder: '0',
@@ -803,7 +803,7 @@ describe('calculateDeliveryFee (BE-DLV-13)', () => {
   });
 
   it("another business's zone never prices this business's pin", async () => {
-    const { service } = world({ zones: [{ ...zone, restaurantId: 'r-2' }] });
+    const { service } = world({ zones: [{ ...zone, businessId: 'r-2' }] });
     expect(await service.calculateDeliveryFee('r-1', 18.51, 73.81)).toBeNull();
   });
 });

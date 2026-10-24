@@ -10,7 +10,7 @@ import { AgentSessionService } from './agent-session.service';
  */
 
 interface ToolRow {
-  restaurantId: string;
+  businessId: string;
   sessionId: string;
   messageId: string;
   toolCallId: string;
@@ -64,14 +64,14 @@ function fakePrisma(
                   where: {
                     id: string;
                     sessionId: string;
-                    session: { restaurantId: string };
+                    session: { businessId: string };
                   };
                   data: { parts: unknown };
                 }) => {
                   const ok =
                     where.id in messages &&
                     !superseded.has(where.id) &&
-                    where.session.restaurantId === 'r-1';
+                    where.session.businessId === 'r-1';
                   if (ok) messages[where.id] = data.parts;
                   return Promise.resolve({ count: ok ? 1 : 0 });
                 },
@@ -100,7 +100,7 @@ function fakePrisma(
 }
 
 const row = (toolCallId: string, extra: Partial<ToolRow> = {}): ToolRow => ({
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   sessionId: 's-1',
   messageId: 'm-1',
   toolCallId,
@@ -113,10 +113,10 @@ const row = (toolCallId: string, extra: Partial<ToolRow> = {}): ToolRow => ({
 const claim = (
   service: AgentSessionService,
   answers: { toolCallId: string; approved: boolean }[],
-  overrides: Partial<{ restaurantId: string; messageId: string }> = {},
+  overrides: Partial<{ businessId: string; messageId: string }> = {},
 ) =>
   service.claimApprovals({
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     sessionId: 's-1',
     messageId: 'm-1',
     userId: 'u-1',
@@ -208,7 +208,7 @@ describe('AgentSessionService.claimApprovals (BE-AI-01)', () => {
     );
     await expect(
       claim(service, [{ toolCallId: 'c-1', approved: true }], {
-        restaurantId: 'r-2',
+        businessId: 'r-2',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(rows[0].state).toBe('approval-requested');

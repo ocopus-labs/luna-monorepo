@@ -42,7 +42,7 @@ export class AuditIntegrityController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<AuditChainReportDto> {
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { id },
       select: { id: true },
     });
@@ -78,7 +78,7 @@ export class AuditIntegrityController {
       action: 'admin.audit_chain.verify',
       targetType,
       targetId,
-      restaurantId: targetType === 'business' ? targetId : null,
+      businessId: targetType === 'business' ? targetId : null,
       after: {
         ok: report.ok,
         checked: report.checked,

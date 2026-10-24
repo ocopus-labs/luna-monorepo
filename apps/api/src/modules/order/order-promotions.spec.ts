@@ -107,7 +107,7 @@ const CATALOG: Record<string, typeof TERMS | typeof TERMS2> = {
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   status: 'active',
   paymentStatus: 'pending',
@@ -165,7 +165,7 @@ const couponOrder = (terms: Record<string, unknown> = TERMS, discount = 20) =>
 
 const liveUse = (discountAmount = 20) => ({
   id: 'cr-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   couponId: 'cp-1',
   orderId: 'o-1',
   discountAmount,
@@ -235,7 +235,7 @@ function setup(
     Promise.resolve(
       db.orders.filter(
         (o) =>
-          o.restaurantId === where.restaurantId &&
+          o.businessId === where.businessId &&
           o.customerId === where.customerId,
       ).length,
     );
@@ -282,14 +282,14 @@ function setup(
     points: number;
     seq: number;
     tx: number | null;
-    restaurantId: string;
+    businessId: string;
   }> = [];
   db.client.loyaltyTransaction = {
     count: ({ where }: any) =>
       Promise.resolve(
         ledger.filter(
           (l) =>
-            l.restaurantId === where.restaurantId &&
+            l.businessId === where.businessId &&
             l.orderId === where.orderId &&
             l.type === where.type,
         ).length,
@@ -311,7 +311,7 @@ function setup(
         points: 0,
         seq: 0,
         tx: txNow(),
-        restaurantId: 'r-1',
+        businessId: 'r-1',
       });
       return Promise.resolve();
     }),
@@ -323,7 +323,7 @@ function setup(
         points: -p.points,
         seq: p.seq,
         tx: txNow(),
-        restaurantId: p.businessId,
+        businessId: p.businessId,
       });
       return Promise.resolve({
         customerId: p.customerId,
@@ -342,7 +342,7 @@ function setup(
         points: p.redemption.points,
         seq: p.redemption.seq,
         tx: txNow(),
-        restaurantId: p.businessId,
+        businessId: p.businessId,
       });
       return Promise.resolve(p.redemption.points);
     }),
@@ -372,7 +372,7 @@ function setup(
       });
       redemptions.push({
         id: `cr-${redemptions.length + 1}`,
-        restaurantId: input.restaurantId,
+        businessId: input.businessId,
         couponId: input.couponId,
         orderId: input.orderId,
         discountAmount: input.discountAmount,
@@ -400,7 +400,7 @@ function setup(
   db.client.customer = {
     findFirst: jest.fn(({ where }: any) =>
       Promise.resolve(
-        where.id === 'cust-1' && where.restaurantId === 'r-1'
+        where.id === 'cust-1' && where.businessId === 'r-1'
           ? { id: 'cust-1' }
           : null,
       ),
@@ -535,7 +535,7 @@ describe('POS create with a coupon (BE-CUS-27)', () => {
       expect.anything(),
       {
         couponId: 'cp-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         customerId: null,
         orderId: res.order.id,
         discountAmount: 20,
@@ -714,7 +714,7 @@ describe('cancel gives every promotion back, in the cancelling transaction (BE-C
     } = setup({
       orders: [{ ...o, customerId: 'cust-1' }],
       redemptions: [liveUse()],
-      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+      coupons: [{ id: 'cp-1', businessId: 'r-1', redemptionCount: 1 }],
     });
 
     await service.updateOrderStatus(
@@ -755,7 +755,7 @@ describe('cancel gives every promotion back, in the cancelling transaction (BE-C
     const { service, couponRows, loyalty } = setup({
       orders: [couponOrder()],
       redemptions: [liveUse()],
-      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+      coupons: [{ id: 'cp-1', businessId: 'r-1', redemptionCount: 1 }],
     });
     await service.updateOrderStatus(
       'r-1',
@@ -790,7 +790,7 @@ describe('re-pricing settles promotions in the same transaction (BE-CUS-28, D6)'
     } = setup({
       orders: [couponOrder()],
       redemptions: [liveUse()],
-      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+      coupons: [{ id: 'cp-1', businessId: 'r-1', redemptionCount: 1 }],
     });
 
     await service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-2');
@@ -829,7 +829,7 @@ describe('re-pricing settles promotions in the same transaction (BE-CUS-28, D6)'
     const { service, order, redemptions, couponRows } = setup({
       orders: [couponOrder(pct, 10)],
       redemptions: [liveUse(10)],
-      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+      coupons: [{ id: 'cp-1', businessId: 'r-1', redemptionCount: 1 }],
     });
 
     await service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-2');
@@ -1095,7 +1095,7 @@ describe('after a coupon drops, the order is a plain order again (review fix)', 
     const { service, order } = setup({
       orders: [couponOrder()],
       redemptions: [liveUse()],
-      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+      coupons: [{ id: 'cp-1', businessId: 'r-1', redemptionCount: 1 }],
     });
     await service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-2');
 
@@ -1151,7 +1151,7 @@ describe('POS create with a free-delivery code (real CouponService)', () => {
         coupons: [
           {
             id: 'cp-fd',
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             code: 'FREEDEL',
             discountType: 'free_delivery',
             discountValue: 0,
@@ -1197,8 +1197,8 @@ describe('POS create with a free-delivery code (real CouponService)', () => {
 
 describe('setOrderCoupon (BE-CUS-27)', () => {
   const COUNTERS = () => [
-    { id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 },
-    { id: 'cp-2', restaurantId: 'r-1', redemptionCount: 0 },
+    { id: 'cp-1', businessId: 'r-1', redemptionCount: 1 },
+    { id: 'cp-2', businessId: 'r-1', redemptionCount: 0 },
   ];
   const liveCount = (rows: any[]) => rows.filter((r) => !r.releasedAt).length;
 

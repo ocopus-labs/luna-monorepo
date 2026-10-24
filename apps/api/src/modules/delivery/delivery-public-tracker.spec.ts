@@ -34,7 +34,7 @@ function row(over: Record<string, unknown> = {}) {
     createdAt: new Date('2026-10-21T11:00:00Z'),
     updatedAt: new Date('2026-10-21T11:40:00Z'),
     driver: { name: 'Ravi', phone: '+919811111111', vehicleType: 'bike' },
-    restaurant: {
+    business: {
       name: 'Apla Adda',
       slug: 'apla-adda',
       status: 'active',
@@ -169,7 +169,7 @@ describe('DeliveryService.trackDeliveryPublic', () => {
 
   it('answers like an unknown link when the business has delivery off', async () => {
     const off = row({
-      restaurant: { ...row().restaurant, enabledFeatures: ['online-ordering'] },
+      business: { ...row().business, enabledFeatures: ['online-ordering'] },
     });
     await expect(
       setup(off).service.trackDeliveryPublic('tok', NOW),
@@ -180,7 +180,7 @@ describe('DeliveryService.trackDeliveryPublic', () => {
   });
 
   it('is closed for a suspended business', async () => {
-    const s = row({ restaurant: { ...row().restaurant, status: 'suspended' } });
+    const s = row({ business: { ...row().business, status: 'suspended' } });
     await expect(
       setup(s).service.trackDeliveryPublic('tok', NOW),
     ).rejects.toBeInstanceOf(ForbiddenException);

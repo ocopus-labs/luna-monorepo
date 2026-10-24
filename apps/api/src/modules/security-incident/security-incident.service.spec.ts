@@ -48,7 +48,7 @@ function incident(over: Record<string, unknown> = {}) {
 function setup(
   opts: {
     incident?: Record<string, unknown>;
-    sent?: Array<{ restaurantId: string; userId: string }>;
+    sent?: Array<{ businessId: string; userId: string }>;
     mailSuppressed?: boolean;
     mailFails?: string[];
   } = {},
@@ -85,7 +85,7 @@ function setup(
         (opts.sent ?? []).map((s) => ({ ...s, status: 'sent' })),
       ),
     },
-    restaurant: {
+    business: {
       findMany: jest.fn(async ({ where, select }: any) => {
         const all = [
           { id: 'b1', name: 'Cafe One', ownerId: 'u1' },
@@ -96,7 +96,7 @@ function setup(
       }),
     },
     businessUser: {
-      findMany: jest.fn(async () => [{ restaurantId: 'b1', userId: 'u3' }]),
+      findMany: jest.fn(async () => [{ businessId: 'b1', userId: 'u3' }]),
     },
     user: {
       findMany: jest.fn<Promise<any[]>, [any]>(async () => [
@@ -240,14 +240,14 @@ describe('SecurityIncidentService', () => {
 
   it('a retry skips owners already told and records failures by code', async () => {
     const { service, mail, notices } = setup({
-      sent: [{ restaurantId: 'b1', userId: 'u1' }],
+      sent: [{ businessId: 'b1', userId: 'u1' }],
       mailFails: ['two@example.test'],
     });
     const res = await service.sendTenantNotice('inc-1', notice, actor);
     expect(res).toMatchObject({ sent: 1, failed: 1, skipped: 1 });
     expect(mail.sendSecurityNotice).toHaveBeenCalledTimes(2);
     expect(notices.find((n) => n.status === 'failed')).toMatchObject({
-      restaurantId: 'b2',
+      businessId: 'b2',
       error: 'MAIL_SEND_FAILED',
     });
   });
@@ -271,7 +271,7 @@ describe('SecurityIncidentService', () => {
     const res = await service.sendTenantNotice('inc-1', notice, actor);
     expect(res.noRecipient).toBe(1);
     expect(notices[0]).toMatchObject({
-      restaurantId: 'b3',
+      businessId: 'b3',
       status: 'no_recipient',
       userId: null,
     });
@@ -316,7 +316,7 @@ describe('SecurityIncidentService', () => {
 
   it('previews the notice and counts recipients', async () => {
     const { service, mail } = setup({
-      sent: [{ restaurantId: 'b2', userId: 'u2' }],
+      sent: [{ businessId: 'b2', userId: 'u2' }],
     });
     const p = await service.previewTenantNotice('inc-1', notice);
     expect(p).toMatchObject({ businesses: 2, recipients: 2, alreadySent: 1 });

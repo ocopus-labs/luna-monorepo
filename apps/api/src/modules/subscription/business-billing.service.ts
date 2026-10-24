@@ -183,7 +183,7 @@ export class BusinessBillingService {
   ) {
     await tx.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId,
         action,
         resource: 'subscription',
@@ -202,7 +202,7 @@ export class BusinessBillingService {
   private async liveRow(tx: Tx, businessId: string): Promise<Subscription> {
     const current = await loadEntitlementRow(tx, businessId, new Date());
     if (current) return current;
-    const business = await tx.restaurant.findUnique({
+    const business = await tx.business.findUnique({
       where: { id: businessId },
       select: { ownerId: true },
     });
@@ -224,7 +224,7 @@ export class BusinessBillingService {
     const [entitlement, row, business] = await Promise.all([
       resolveEntitlement(this.prisma, businessId, now),
       loadEntitlementRow(this.prisma, businessId, now),
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: {
           featureGraceExpiresAt: true,
@@ -249,7 +249,7 @@ export class BusinessBillingService {
     const meta = metaOf(row);
     const reason = meta.trialIneligibleReason;
     return {
-      businessId: e.restaurantId,
+      businessId: e.businessId,
       subscriptionId: e.subscriptionId,
       plan: planRefDto(e.plan),
       billedPlan: planRefDto(e.rowPlan),
@@ -305,13 +305,13 @@ export class BusinessBillingService {
     cursor?: string,
   ): Promise<BillingInvoicesResponseDto> {
     const rows = await this.prisma.subscriptionPayment.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: INVOICE_PAGE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
         platformInvoices: {
-          where: { restaurantId: businessId },
+          where: { businessId },
           orderBy: [{ issuedAt: 'asc' }, { number: 'asc' }],
         },
       },
@@ -346,10 +346,10 @@ export class BusinessBillingService {
   async getBillingDetails(businessId: string): Promise<BillingDetailsDto> {
     const [row, business] = await Promise.all([
       this.prisma.subscription.findFirst({
-        where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+        where: { businessId, status: { in: [...LIVE_STATUSES] } },
         select: carryBillingSelect,
       }),
-      this.prisma.restaurant.findUnique({
+      this.prisma.business.findUnique({
         where: { id: businessId },
         select: { name: true, settings: true, address: true },
       }),
@@ -493,7 +493,7 @@ export class BusinessBillingService {
     });
     // Farming defence: a GSTIN that already had a trial ends this one.
     if (gstin) {
-      const owner = await this.prisma.restaurant.findUnique({
+      const owner = await this.prisma.business.findUnique({
         where: { id: businessId },
         select: { ownerId: true },
       });
@@ -699,7 +699,7 @@ export class BusinessBillingService {
     businessId: string,
   ): Promise<Subscription & { plan: SubscriptionPlan }> {
     const row = await this.prisma.subscription.findFirst({
-      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
       include: { plan: true },
     });
     if (!row || !hasGatewaySubscription(row)) {
@@ -777,7 +777,7 @@ export class BusinessBillingService {
       ) => Promise<void>;
     },
   ): Promise<ChangePlanResultDto> {
-    const businessId = row.restaurantId;
+    const businessId = row.businessId;
     if (row.status === 'past_due' || row.status === 'on_hold') {
       throw new ConflictException({
         code: 'PAYMENT_PAST_DUE',
@@ -959,7 +959,7 @@ export class BusinessBillingService {
     actor: BillingActor,
   ): Promise<{ url: string }> {
     const live = await this.prisma.subscription.findFirst({
-      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      where: { businessId, status: { in: [...LIVE_STATUSES] } },
       select: {
         billingUserId: true,
         dodoCustomerId: true,
@@ -1033,9 +1033,9 @@ export class BusinessBillingService {
    */
   private async relock(
     tx: Tx,
-    row: Pick<Subscription, 'id' | 'restaurantId'>,
+    row: Pick<Subscription, 'id' | 'businessId'>,
   ): Promise<Subscription> {
-    await this.lockBusiness(tx, row.restaurantId);
+    await this.lockBusiness(tx, row.businessId);
     const fresh = await tx.subscription.findUnique({ where: { id: row.id } });
     if (
       !fresh ||
@@ -1052,7 +1052,7 @@ export class BusinessBillingService {
   }
 
   private adminRecorder(
-    row: Pick<Subscription, 'id' | 'restaurantId'>,
+    row: Pick<Subscription, 'id' | 'businessId'>,
     admin: AdminBillingActor,
     reason: string,
   ) {
@@ -1061,7 +1061,7 @@ export class BusinessBillingService {
       action: string,
       details: Record<string, string | number | boolean | null>,
     ) => {
-      await this.audit(db, row.restaurantId, admin.adminId, action, {
+      await this.audit(db, row.businessId, admin.adminId, action, {
         ...details,
         byPlatformAdmin: true,
       });
@@ -1070,7 +1070,7 @@ export class BusinessBillingService {
         action: `admin.${action}`,
         targetType: 'subscription',
         targetId: row.id,
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         reason,
         after: details,
         ip: admin.ipAddress ?? null,
@@ -1127,13 +1127,13 @@ export class BusinessBillingService {
         await this.relock(tx, row);
         await this.lifecycle.lapseToFree(
           tx,
-          row.restaurantId,
+          row.businessId,
           row.source === 'trial' ? 'expired' : 'canceled',
           now,
         );
         if (row.source === 'trial') {
           await tx.trialGrant.updateMany({
-            where: { restaurantId: row.restaurantId, endedAt: null },
+            where: { businessId: row.businessId, endedAt: null },
             data: { endedAt: now, endReason: 'admin_cancel' },
           });
         }
@@ -1142,7 +1142,7 @@ export class BusinessBillingService {
           source: row.source,
         });
       });
-      await this.lifecycle.invalidateBusiness(row.restaurantId);
+      await this.lifecycle.invalidateBusiness(row.businessId);
       return { status: 'canceled', cancelAtPeriodEnd: false };
     }
 
@@ -1162,17 +1162,17 @@ export class BusinessBillingService {
         });
         await record(tx, 'billing.cancel_scheduled', { plan: row.plan.slug });
       });
-      await this.lifecycle.invalidateBusiness(row.restaurantId);
+      await this.lifecycle.invalidateBusiness(row.businessId);
       return { status: row.status, cancelAtPeriodEnd: true };
     }
 
     await this.gatewayCall('cancel now', () => this.gateway.cancelNow(subId));
     await this.prisma.$transaction(async (tx) => {
-      await this.lockBusiness(tx, row.restaurantId);
+      await this.lockBusiness(tx, row.businessId);
       // Dodo confirmed: the paid row closes now and Free opens (§4 step 9,
       // "immediate (admin) cancel: Free row now"). The `cancelled` event
       // that follows finds the row already terminal.
-      await this.lifecycle.lapseToFree(tx, row.restaurantId, 'canceled', now);
+      await this.lifecycle.lapseToFree(tx, row.businessId, 'canceled', now);
       await tx.subscription.update({
         where: { id: row.id },
         data: {
@@ -1182,7 +1182,7 @@ export class BusinessBillingService {
         },
       });
       await recordMrr(tx, {
-        restaurantId: row.restaurantId,
+        businessId: row.businessId,
         subscriptionId: row.id,
         after: 0,
         currency: row.currency,
@@ -1194,7 +1194,7 @@ export class BusinessBillingService {
         source: row.source,
       });
     });
-    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    await this.lifecycle.invalidateBusiness(row.businessId);
     return { status: 'canceled', cancelAtPeriodEnd: false };
   }
 
@@ -1244,7 +1244,7 @@ export class BusinessBillingService {
             plan: row.plan.slug,
           });
         });
-        await this.lifecycle.invalidateBusiness(row.restaurantId);
+        await this.lifecycle.invalidateBusiness(row.businessId);
       },
       record,
     });
@@ -1313,7 +1313,7 @@ export class BusinessBillingService {
         },
       });
       await tx.trialGrant.updateMany({
-        where: { restaurantId: row.restaurantId, endedAt: null },
+        where: { businessId: row.businessId, endedAt: null },
         data: { endsAt: trialEnd },
       });
       await this.adminRecorder(row, admin, reason)(
@@ -1322,7 +1322,7 @@ export class BusinessBillingService {
         { days, trialEndsAt: trialEnd.toISOString() },
       );
     });
-    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    await this.lifecycle.invalidateBusiness(row.businessId);
     return { trialEndsAt: trialEnd };
   }
 
@@ -1385,13 +1385,13 @@ export class BusinessBillingService {
       });
       if (row.source === 'trial') {
         await tx.trialGrant.updateMany({
-          where: { restaurantId: row.restaurantId, endedAt: null },
+          where: { businessId: row.businessId, endedAt: null },
           data: { endedAt: now, endReason: 'admin_comp' },
         });
       }
       const comp = await tx.subscription.create({
         data: {
-          restaurantId: row.restaurantId,
+          businessId: row.businessId,
           billingUserId: row.billingUserId,
           planId: plan.id,
           status: 'active',
@@ -1401,8 +1401,8 @@ export class BusinessBillingService {
         },
       });
       // The plan grants again: no read-only grace on extras.
-      await tx.restaurant.update({
-        where: { id: row.restaurantId },
+      await tx.business.update({
+        where: { id: row.businessId },
         data: { featureGraceExpiresAt: null },
       });
       await this.adminRecorder(comp, admin, reason)(tx, 'billing.comp', {
@@ -1413,7 +1413,7 @@ export class BusinessBillingService {
       });
       return comp;
     });
-    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    await this.lifecycle.invalidateBusiness(row.businessId);
     return { subscriptionId: created.id, compUntil: until };
   }
 
@@ -1423,7 +1423,7 @@ export class BusinessBillingService {
     userId: string,
     now = new Date(),
   ): Promise<AccountBillingResponseDto> {
-    const owned = await this.prisma.restaurant.findMany({
+    const owned = await this.prisma.business.findMany({
       where: { ownerId: userId, status: { not: 'deleted' } },
       select: { id: true, name: true, type: true, slug: true },
       orderBy: { createdAt: 'asc' },
@@ -1465,7 +1465,7 @@ export class BusinessBillingService {
     const cfg = billingConfig();
     const grant = await this.prisma.trialGrant.findUnique({
       where: { ownerUserId: userId },
-      include: { restaurant: { select: { id: true, name: true } } },
+      include: { business: { select: { id: true, name: true } } },
     });
     const trialPlan = await this.prisma.subscriptionPlan.findUnique({
       where: { slug: cfg.trialPlanSlug },
@@ -1482,7 +1482,7 @@ export class BusinessBillingService {
     const primaryRow = primary
       ? await this.prisma.subscription.findFirst({
           where: {
-            restaurantId: primary.businessId,
+            businessId: primary.businessId,
             status: { in: [...LIVE_STATUSES] },
           },
           select: { metadata: true },
@@ -1493,8 +1493,8 @@ export class BusinessBillingService {
       businesses: rows,
       trial: {
         used: !!grant,
-        businessId: grant?.restaurant?.id ?? null,
-        businessName: grant?.restaurant?.name ?? null,
+        businessId: grant?.business?.id ?? null,
+        businessName: grant?.business?.name ?? null,
         endsAt: grant ? (grant.endedAt ?? grant.endsAt) : null,
         ended: !!grant && (!!grant.endedAt || grant.endsAt <= now),
         available: eligibility.eligible && !!trialPlan,
@@ -1532,11 +1532,11 @@ export class BusinessBillingService {
         billingUserId: userId,
         source: 'dodo', // dodo-only: the account-era Dodo plan (§3.2)
         status: { in: ['active', 'past_due'] },
-        restaurant: { ownerId: userId },
+        business: { ownerId: userId },
         metadata: { path: ['migratedPrimary'], equals: true },
       },
     });
-    if (!primary?.restaurantId || !primary.dodoSubscriptionId) {
+    if (!primary?.businessId || !primary.dodoSubscriptionId) {
       // dodo-only
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
@@ -1551,12 +1551,12 @@ export class BusinessBillingService {
     }
     const comp = await this.prisma.subscription.findFirst({
       where: {
-        restaurantId: toBusinessId,
+        businessId: toBusinessId,
         billingUserId: userId,
         source: 'comp',
         status: 'active',
         compUntil: { gt: now },
-        restaurant: { ownerId: userId, status: 'active' },
+        business: { ownerId: userId, status: 'active' },
       },
     });
     if (!comp) {
@@ -1566,7 +1566,7 @@ export class BusinessBillingService {
           'The plan can only move to another of your businesses on the free period.',
       });
     }
-    const from = primary.restaurantId;
+    const from = primary.businessId;
     await this.gatewayCall('metadata update', () =>
       this.gateway.updateMetadata(primary.dodoSubscriptionId!, {
         restaurant_id: toBusinessId,
@@ -1595,7 +1595,7 @@ export class BusinessBillingService {
       await tx.subscription.update({
         where: { id: primary.id },
         data: {
-          restaurantId: toBusinessId,
+          businessId: toBusinessId,
           metadata: {
             ...metaOf(primary),
             planMoved: true,
@@ -1606,7 +1606,7 @@ export class BusinessBillingService {
       });
       await tx.subscription.create({
         data: {
-          restaurantId: from,
+          businessId: from,
           billingUserId: comp.billingUserId,
           planId: comp.planId,
           status: 'active',
@@ -1638,7 +1638,7 @@ export class BusinessBillingService {
         },
       });
       const lastFrom = await tx.subscriptionMrrEvent.findFirst({
-        where: { restaurantId: from },
+        where: { businessId: from },
         orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
         select: { mrrAfterPaise: true },
       });
@@ -1648,7 +1648,7 @@ export class BusinessBillingService {
           ? mrrOfRow(fresh)
           : 0;
       await recordMrr(tx, {
-        restaurantId: from,
+        businessId: from,
         subscriptionId: primary.id,
         after: 0,
         currency: primary.currency,
@@ -1656,7 +1656,7 @@ export class BusinessBillingService {
         cause: PLAN_MOVED_CAUSE,
       });
       await recordMrr(tx, {
-        restaurantId: toBusinessId,
+        businessId: toBusinessId,
         subscriptionId: primary.id,
         after: moved,
         currency: primary.currency,

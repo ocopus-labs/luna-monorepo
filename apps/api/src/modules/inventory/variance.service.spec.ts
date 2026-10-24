@@ -154,7 +154,7 @@ function makeMocks(opts: { posted?: typeof COUNTS } = {}) {
   const posted = opts.posted ?? COUNTS;
   const queries: Array<{ sql: string; values: unknown[] }> = [];
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         timezone: TZ,
         currency: 'INR',
@@ -241,7 +241,7 @@ describe('VarianceService.report', () => {
       response: { code: 'ROLE_REQUIRED' },
     });
     expect(m.prisma.$queryRaw).not.toHaveBeenCalled();
-    expect(m.prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(m.prisma.business.findUnique).not.toHaveBeenCalled();
   });
 
   it('the accountant may read it', async () => {
@@ -264,7 +264,7 @@ describe('VarianceService.report', () => {
     expect(m.prisma.stockCount.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           status: 'posted',
           postedAt: { not: null },
         },
@@ -406,7 +406,7 @@ describe('VarianceService.report', () => {
     for (const q of m.queries) expect(q.values).toContain('r-1');
     expect(m.prisma.inventoryItem.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: 'r-1' }),
+        where: expect.objectContaining({ businessId: 'r-1' }),
       }),
     );
   });
@@ -434,7 +434,7 @@ describe('VarianceService.wastage', () => {
       performedAt: ist('2026-10-06T12:00:00'),
     });
     const prisma = {
-      restaurant: {
+      business: {
         findUnique: jest.fn().mockResolvedValue({ timezone: TZ }),
       },
       stockTransaction: {
@@ -514,12 +514,12 @@ describe('VarianceService.wastage', () => {
     });
     expect(m.prisma.stockTransaction.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ restaurantId: 'r-1', kind: 'waste' }),
+        where: expect.objectContaining({ businessId: 'r-1', kind: 'waste' }),
       }),
     );
     expect(m.prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'r-1', id: { in: ['o-1'] } },
+        where: { businessId: 'r-1', id: { in: ['o-1'] } },
       }),
     );
   });

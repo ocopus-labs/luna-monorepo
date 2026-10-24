@@ -24,7 +24,7 @@ const OLD = new Date('2026-10-07T11:00:00Z');
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderSource: 'online',
   status: 'pending_approval',
   paymentStatus: 'pending',

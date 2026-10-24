@@ -267,7 +267,7 @@ export class BusinessController {
     businessId: string,
   ): Promise<Pick<BusinessContextResponseDto, 'capabilities'> | undefined> {
     const device = requestDevice(req);
-    if (device?.kind === 'shared' && device.restaurantId !== businessId)
+    if (device?.kind === 'shared' && device.businessId !== businessId)
       return undefined;
     const set = await this.capabilities.forUser(session.user.id, businessId);
     if (!set) return undefined;

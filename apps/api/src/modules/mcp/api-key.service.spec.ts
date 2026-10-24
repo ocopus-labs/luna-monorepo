@@ -108,7 +108,7 @@ const makeService = (opts: {
     // resolveEntitlement: no subscription row → Free.
     subscription: { findMany: jest.fn().mockResolvedValue([]) },
     subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
-    restaurant: {
+    business: {
       findUnique: jest.fn(() =>
         Promise.resolve({
           franchiseId: null,
@@ -165,7 +165,7 @@ function keyRow(over: Record<string, unknown> = {}) {
     keyPrefix: 'pos_k_abcdefgh',
     keyHash: HASH,
     userId: 'u-mgr',
-    restaurantId: 'b-1',
+    businessId: 'b-1',
     scopes: ['orders', 'loyalty'],
     permissions: ['operations:read', 'operations:update'],
     rateLimit: 60,
@@ -326,7 +326,7 @@ describe('ApiKeyService.generate — the cap (BE-KEY-03/04, D16)', () => {
     await service.generate(OWNER, 'b-1', dto());
 
     const { where } = prisma.apiKey.count.mock.calls[0][0];
-    expect(where).toMatchObject({ restaurantId: 'b-1', isActive: true });
+    expect(where).toMatchObject({ businessId: 'b-1', isActive: true });
     expect(where.OR).toEqual([
       { expiresAt: null },
       { expiresAt: { gt: expect.any(Date) } },
@@ -400,7 +400,7 @@ describe('ApiKeyService — audit (BE-KEY-01)', () => {
     expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
     const row = prisma.auditLog.create.mock.calls[0][0].data;
     expect(row).toMatchObject({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       userId: 'u-owner',
       action: 'api_key.created',
       resource: 'api_key',
@@ -429,7 +429,7 @@ describe('ApiKeyService — audit (BE-KEY-01)', () => {
     await service.revoke('k-1', OWNER, 'b-1');
 
     expect(prisma.apiKey.updateMany).toHaveBeenCalledWith({
-      where: { id: 'k-1', restaurantId: 'b-1', isActive: true },
+      where: { id: 'k-1', businessId: 'b-1', isActive: true },
       data: expect.objectContaining({
         isActive: false,
         revokedById: 'u-owner',
@@ -620,7 +620,7 @@ describe('ApiKeyService.list — reasons, window and limit (BE-KEY-02/03, D15)',
     const { service, prisma } = makeService({});
     await service.list(OWNER, 'b-1');
     expect(prisma.apiKey.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'b-1' } }),
+      expect.objectContaining({ where: { businessId: 'b-1' } }),
     );
   });
 
@@ -629,7 +629,7 @@ describe('ApiKeyService.list — reasons, window and limit (BE-KEY-02/03, D15)',
     await service.list(MANAGER, 'b-1');
     expect(prisma.apiKey.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'b-1', userId: 'u-mgr' },
+        where: { businessId: 'b-1', userId: 'u-mgr' },
       }),
     );
   });
@@ -745,7 +745,7 @@ describe('ApiKeyService — owners control every key (AI-02)', () => {
     await service.revoke('k-1', OWNER, 'b-1');
 
     expect(prisma.apiKey.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'k-1', restaurantId: 'b-1' } }),
+      expect.objectContaining({ where: { id: 'k-1', businessId: 'b-1' } }),
     );
   });
 
@@ -757,7 +757,7 @@ describe('ApiKeyService — owners control every key (AI-02)', () => {
     });
     expect(prisma.apiKey.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'k-1', restaurantId: 'b-1', userId: 'u-mgr' },
+        where: { id: 'k-1', businessId: 'b-1', userId: 'u-mgr' },
       }),
     );
   });
@@ -788,7 +788,7 @@ describe('ApiKeyService.rotate — atomic, same lifetime (BE-KEY-05)', () => {
     expect(prisma.apiKey.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'k-1',
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         userId: 'u-mgr',
         isActive: true,
       },
@@ -861,7 +861,7 @@ describe('ApiKeyService.rotate — atomic, same lifetime (BE-KEY-05)', () => {
     expect(prisma.apiKey.findFirst.mock.calls[0][0].where).toMatchObject({
       id: 'k-1',
       userId: 'u-owner',
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       isActive: true,
     });
   });
@@ -877,7 +877,7 @@ describe('ApiKeyService.setExpiry (BE-KEY-14)', () => {
     ).resolves.toEqual(at);
 
     expect(prisma.apiKey.updateMany.mock.calls[0][0]).toMatchObject({
-      where: { id: 'k-1', restaurantId: 'b-1', isActive: true },
+      where: { id: 'k-1', businessId: 'b-1', isActive: true },
       data: { expiresAt: at },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({
@@ -970,7 +970,7 @@ describe('ApiKeyService.activity (BE-KEY-12)', () => {
 
     expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'b-1', resource: 'api_key' },
+        where: { businessId: 'b-1', resource: 'api_key' },
         take: 20,
       }),
     );
@@ -986,7 +986,7 @@ describe('ApiKeyService.activity (BE-KEY-12)', () => {
     const { service, prisma } = makeService({ rows: [{ id: 'k-9' }] });
     await service.activity(MANAGER, 'b-1');
     expect(prisma.auditLog.findMany.mock.calls[0][0].where).toEqual({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       resource: 'api_key',
       resourceId: { in: ['k-9'] },
     });

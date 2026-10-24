@@ -46,7 +46,7 @@ const RESTAURANT = { id: 'r-1', settings: {} };
 
 const pendingOrder = () => ({
   id: 'o-1',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-1',
   paymentStatus: 'pending',
   status: 'active',
@@ -57,17 +57,17 @@ const pendingOrder = () => ({
 
 const OPEN_DRAWER = {
   id: 'd-open',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'open',
 };
 const CLOSED_DRAWER = {
   id: 'd-closed',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   status: 'closed',
 };
 const OTHER_BUSINESS_DRAWER = {
   id: 'd-other',
-  restaurantId: 'r-other',
+  businessId: 'r-other',
   status: 'closed',
 };
 
@@ -453,7 +453,7 @@ describe('idempotency is unchanged', () => {
 describe('cash refund with no drawer open', () => {
   const paidCash = {
     id: 'p-cash',
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     orderId: 'o-1',
     orderNumber: 'ORD-1',
     paymentNumber: 'PAY-CASH',
@@ -515,7 +515,7 @@ describe('cash refund with no drawer open', () => {
 describe('refunding a card / UPI payment in cash (QA P2-13)', () => {
   const paid = (method: string) => ({
     id: `p-${method}`,
-    restaurantId: 'r-1',
+    businessId: 'r-1',
     orderId: 'o-1',
     orderNumber: 'ORD-1',
     paymentNumber: `PAY-${method}`,

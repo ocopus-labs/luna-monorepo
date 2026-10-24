@@ -32,7 +32,7 @@ export const PLAN_MOVED_CAUSE = 'billing.plan_moved';
 
 export interface LedgerEvent {
   id: string;
-  restaurantId: string | null;
+  businessId: string | null;
   subscriptionId: string | null;
   mrrAfterPaise: number;
   occurredAt: Date;
@@ -65,10 +65,10 @@ export interface Movement {
 /** The ledger key of a business (an event outliving its business keeps its subscription). */
 export function businessKey(e: {
   id: string;
-  restaurantId: string | null;
+  businessId: string | null;
   subscriptionId: string | null;
 }): string {
-  if (e.restaurantId) return e.restaurantId;
+  if (e.businessId) return e.businessId;
   if (e.subscriptionId) return `sub:${e.subscriptionId}`;
   return `event:${e.id}`;
 }
@@ -337,7 +337,7 @@ export function arpbPaise(mrrPaise: number, paying: number): number | null {
 export const TRIAL_CONVERSION_DAYS = 7;
 
 export interface TrialRow {
-  restaurantId: string;
+  businessId: string;
   trialStart: Date | null;
   trialEnd: Date;
 }
@@ -385,11 +385,11 @@ export function trialConversion(
       pending++;
       continue;
     }
-    const paidInWindow = (positive.get(t.restaurantId) ?? []).some(
+    const paidInWindow = (positive.get(t.businessId) ?? []).some(
       (x) => x >= from && x < deadline,
     );
     const payingAtStart =
-      (mrrByBusinessAt(replayed, new Date(from)).get(t.restaurantId) ?? 0) > 0;
+      (mrrByBusinessAt(replayed, new Date(from)).get(t.businessId) ?? 0) > 0;
     decided++;
     if (paidInWindow || payingAtStart) converted++;
   }

@@ -26,11 +26,11 @@ export function inventoryFlagsOf(
 }
 
 export async function loadInventoryFlags(
-  db: Pick<Prisma.TransactionClient, 'restaurant'>,
-  restaurantId: string,
+  db: Pick<Prisma.TransactionClient, 'business'>,
+  businessId: string,
 ): Promise<InventoryFlags> {
-  const row = await db.restaurant.findUnique({
-    where: { id: restaurantId },
+  const row = await db.business.findUnique({
+    where: { id: businessId },
     select: { enabledFeatures: true, settings: true },
   });
   return inventoryFlagsOf(row);

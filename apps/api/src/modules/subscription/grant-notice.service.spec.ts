@@ -162,7 +162,7 @@ describe('grant notice words', () => {
 // ── the service ─────────────────────────────────────────────────────
 
 function setup(
-  grants: Array<Partial<NoticeGrant> & { restaurantId?: string }>,
+  grants: Array<Partial<NoticeGrant> & { businessId?: string }>,
   over: {
     tier?: 'FREE' | 'STARTER' | 'PRO';
     preferences?: unknown;
@@ -187,10 +187,10 @@ function setup(
       findMany: jest
         .fn()
         .mockResolvedValue(
-          grants.map((g) => ({ restaurantId: 'biz-1', ...grant(g), ...g })),
+          grants.map((g) => ({ businessId: 'biz-1', ...grant(g), ...g })),
         ),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'biz-1',
         name: 'Apla Adda',

@@ -253,7 +253,7 @@ function harness(
   };
   const transaction = jest.fn((cb: (t: typeof tx) => unknown) => cb(tx));
   const prisma = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue(restaurant) },
+    business: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: menu }) },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
     deliveryBand: { findMany: jest.fn().mockResolvedValue([]) },

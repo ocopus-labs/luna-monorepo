@@ -129,11 +129,11 @@ const seesCost = (actor: Pick<PurchaseActor, 'role' | 'canSeeCost'>): boolean =>
   actor.canSeeCost ?? (actor.role == null ? true : canSeeStockCost(actor.role));
 
 /** A resolved line for a nested `items.create` (the tenant comes from the PO). */
-const nested = <T extends { restaurantId: string }>(
+const nested = <T extends { businessId: string }>(
   l: T,
-): Omit<T, 'restaurantId'> => {
-  const { restaurantId, ...rest } = l;
-  void restaurantId;
+): Omit<T, 'businessId'> => {
+  const { businessId, ...rest } = l;
+  void businessId;
   return rest;
 };
 
@@ -150,7 +150,7 @@ const dateKey = (d: Date | null): string | null =>
 
 /**
  * Purchase orders and receiving (inventory-brief §5.7, PRD 09 §5.3,
- * BE-INV-01, -02, -14..18, -31). Every query is scoped by `restaurantId`;
+ * BE-INV-01, -02, -14..18, -31). Every query is scoped by `businessId`;
  * every quantity and ₹ is `Prisma.Decimal`; totals are the server's. A
  * receive is one transaction under the PO row lock: lines judged against
  * the receiving tolerance on their cumulative total, stock through the
@@ -282,9 +282,9 @@ export class PurchaseOrderService {
 
   // ── Helpers ──────────────────────────────────────────────────────────
 
-  private async timeZoneOf(restaurantId: string): Promise<string> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+  private async timeZoneOf(businessId: string): Promise<string> {
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { timezone: true },
     });
     return row?.timezone && isValidTimeZone(row.timezone)
@@ -332,12 +332,12 @@ export class PurchaseOrderService {
    */
   private async resolveLines(
     db: Pick<Prisma.TransactionClient, 'inventoryItem'>,
-    restaurantId: string,
+    businessId: string,
     items: readonly PoLineInput[],
   ) {
     const ids = [...new Set(items.map((i) => i.inventoryItemId))];
     const found = await db.inventoryItem.findMany({
-      where: { id: { in: ids }, restaurantId, isActive: true },
+      where: { id: { in: ids }, businessId, isActive: true },
       select: {
         id: true,
         baseUnit: true,
@@ -401,7 +401,7 @@ export class PurchaseOrderService {
           : roundPrice(dec(item.avgCostBase).mul(factor));
       total = total.add(roundMoney(qty.mul(price)));
       return {
-        restaurantId,
+        businessId,
         inventoryItemId: item.id,
         quantity: qty.toFixed(3),
         unitPrice: price.toFixed(4),
@@ -428,11 +428,11 @@ export class PurchaseOrderService {
 
   private async load(
     db: Pick<Prisma.TransactionClient, 'purchaseOrder'>,
-    restaurantId: string,
+    businessId: string,
     id: string,
   ): Promise<LoadedPo> {
     const po = await db.purchaseOrder.findFirst({
-      where: { id, restaurantId },
+      where: { id, businessId },
       include: PO_INCLUDE,
     });
     if (!po) throw new NotFoundException('Purchase order not found');
@@ -456,7 +456,7 @@ export class PurchaseOrderService {
   ): Promise<{ orders: PurchaseOrderDto[]; total: number }> {
     const q = options.q?.trim();
     const where: Prisma.PurchaseOrderWhereInput = {
-      restaurantId: businessId,
+      businessId,
       ...(options.status === 'open'
         ? {
             status: {
@@ -475,7 +475,7 @@ export class PurchaseOrderService {
       ...(options.inventoryItemId && {
         items: {
           some: {
-            restaurantId: businessId,
+            businessId,
             inventoryItemId: options.inventoryItemId,
           },
         },
@@ -485,7 +485,7 @@ export class PurchaseOrderService {
           { orderNumber: { contains: q, mode: 'insensitive' } },
           {
             supplier: {
-              restaurantId: businessId,
+              businessId,
               name: { contains: q, mode: 'insensitive' },
             },
           },
@@ -523,7 +523,7 @@ export class PurchaseOrderService {
 
   /** Σ receipt-line values per PO (SQL sum of the rounded rows). */
   private async receivedValues(
-    restaurantId: string,
+    businessId: string,
     poIds: readonly string[],
   ): Promise<Map<string, Decimal>> {
     if (!poIds.length) return new Map();
@@ -533,7 +533,7 @@ export class PurchaseOrderService {
       SELECT r."purchase_order_id" AS po_id, sum(l."value") AS value
       FROM "purchase_receipt_lines" l
       JOIN "purchase_receipts" r ON r."id" = l."receipt_id" AND r."restaurant_id" = l."restaurant_id"
-      WHERE l."restaurant_id" = ${restaurantId}
+      WHERE l."restaurant_id" = ${businessId}
         AND r."purchase_order_id" IN (${Prisma.join(poIds)})
       GROUP BY r."purchase_order_id"`);
     return new Map(rows.map((r) => [r.po_id, dec(r.value ?? 0)]));
@@ -545,7 +545,7 @@ export class PurchaseOrderService {
     canSeeCost = true,
   ): Promise<PurchaseOrderDto> {
     const po = await this.prisma.purchaseOrder.findFirst({
-      where: { id: poId, restaurantId: businessId },
+      where: { id: poId, businessId },
       include: { ...PO_INCLUDE, ...RECEIPTS_INCLUDE },
     });
     if (!po) throw new NotFoundException('Purchase order not found');
@@ -615,7 +615,7 @@ export class PurchaseOrderService {
         const now = new Date();
         const po = await tx.purchaseOrder.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             supplierId: dto.supplierId ?? null,
             source: 'manual',
             number: next,
@@ -635,7 +635,7 @@ export class PurchaseOrderService {
         });
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: actor.userId,
             action: 'CREATE',
             resource: 'purchase_order',
@@ -692,7 +692,7 @@ export class PurchaseOrderService {
     idempotentReplay: true;
   } | null> {
     const prior = await this.prisma.purchaseOrder.findFirst({
-      where: { restaurantId: businessId, idempotencyKey: key },
+      where: { businessId, idempotencyKey: key },
       select: { id: true, requestHash: true },
     });
     if (!prior) return null;
@@ -720,7 +720,7 @@ export class PurchaseOrderService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
-        where: { id: poId, restaurantId: businessId },
+        where: { id: poId, businessId },
       });
       if (!po) throw new NotFoundException('Purchase order not found');
       if (po.status !== PO_STATUSES.DRAFT) {
@@ -754,7 +754,7 @@ export class PurchaseOrderService {
         const resolved = await this.resolveLines(tx, businessId, dto.items);
         totalAmount = resolved.totalAmount;
         await tx.purchaseOrderItem.deleteMany({
-          where: { purchaseOrderId: poId, restaurantId: businessId },
+          where: { purchaseOrderId: poId, businessId },
         });
         await tx.purchaseOrderItem.createMany({
           data: resolved.lines.map((l) => ({ ...l, purchaseOrderId: poId })),
@@ -763,7 +763,7 @@ export class PurchaseOrderService {
       const moved = await tx.purchaseOrder.updateMany({
         where: {
           id: poId,
-          restaurantId: businessId,
+          businessId,
           status: PO_STATUSES.DRAFT,
         },
         data: {
@@ -783,7 +783,7 @@ export class PurchaseOrderService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actor.userId,
           action: 'UPDATE',
           resource: 'purchase_order',
@@ -817,7 +817,7 @@ export class PurchaseOrderService {
   ): Promise<PurchaseOrderDto> {
     await this.prisma.$transaction(async (tx) => {
       const po = await tx.purchaseOrder.findFirst({
-        where: { id: poId, restaurantId: businessId },
+        where: { id: poId, businessId },
         select: { status: true, supplierId: true, orderNumber: true },
       });
       if (!po) throw new NotFoundException('Purchase order not found');
@@ -840,7 +840,7 @@ export class PurchaseOrderService {
       const sent = await tx.purchaseOrder.updateMany({
         where: {
           id: poId,
-          restaurantId: businessId,
+          businessId,
           status: PO_STATUSES.DRAFT,
         },
         data: {
@@ -859,7 +859,7 @@ export class PurchaseOrderService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actor.userId,
           action: 'UPDATE',
           resource: 'purchase_order',
@@ -946,7 +946,7 @@ export class PurchaseOrderService {
       .$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
         const po = await tx.purchaseOrder.findFirst({
-          where: { id: poId, restaurantId: businessId },
+          where: { id: poId, businessId },
           include: {
             items: {
               include: {
@@ -967,7 +967,7 @@ export class PurchaseOrderService {
         if (dto.idempotencyKey) {
           const prior = await tx.purchaseReceipt.findFirst({
             where: {
-              restaurantId: businessId,
+              businessId,
               idempotencyKey: dto.idempotencyKey,
             },
             select: { id: true, purchaseOrderId: true, requestHash: true },
@@ -1004,7 +1004,7 @@ export class PurchaseOrderService {
 
         const receipt = await tx.purchaseReceipt.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             purchaseOrderId: poId,
             idempotencyKey: dto.idempotencyKey ?? null,
             requestHash,
@@ -1110,7 +1110,7 @@ export class PurchaseOrderService {
             where: {
               id: line.id,
               purchaseOrderId: poId,
-              restaurantId: businessId,
+              businessId,
               closedAt: null,
             },
             data: {
@@ -1131,7 +1131,7 @@ export class PurchaseOrderService {
           const receiptLine = await tx.purchaseReceiptLine.create({
             select: { id: true },
             data: {
-              restaurantId: businessId,
+              businessId,
               receiptId: receipt.id,
               purchaseOrderItemId: line.id,
               inventoryItemId: line.inventoryItemId,
@@ -1166,7 +1166,7 @@ export class PurchaseOrderService {
         await postMovements(tx, businessId, movements);
 
         const after = await tx.purchaseOrderItem.findMany({
-          where: { purchaseOrderId: poId, restaurantId: businessId },
+          where: { purchaseOrderId: poId, businessId },
           select: { closedAt: true },
         });
         const done = after.every((i) => i.closedAt !== null);
@@ -1176,7 +1176,7 @@ export class PurchaseOrderService {
         const moved = await tx.purchaseOrder.updateMany({
           where: {
             id: poId,
-            restaurantId: businessId,
+            businessId,
             status: { in: OPEN_FOR_RECEIVE },
           },
           data: { status },
@@ -1190,7 +1190,7 @@ export class PurchaseOrderService {
         }
         await tx.auditLog.create({
           data: {
-            restaurantId: businessId,
+            businessId,
             userId: actor.userId,
             action: 'UPDATE',
             resource: 'purchase_order',
@@ -1258,14 +1258,14 @@ export class PurchaseOrderService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
-        where: { id: poId, restaurantId: businessId },
+        where: { id: poId, businessId },
         select: { status: true, orderNumber: true },
       });
       if (!po) throw new NotFoundException('Purchase order not found');
       const cancelled = await tx.purchaseOrder.updateMany({
         where: {
           id: poId,
-          restaurantId: businessId,
+          businessId,
           status: {
             in: [
               PO_STATUSES.DRAFT,
@@ -1292,7 +1292,7 @@ export class PurchaseOrderService {
       }
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: actor.userId,
           action: 'UPDATE',
           resource: 'purchase_order',
@@ -1357,7 +1357,7 @@ export class PurchaseOrderService {
     businessId: string,
   ): Promise<AutoReorderRuleDto[]> {
     const rules = await this.prisma.autoReorderRule.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       include: PurchaseOrderService.RULE_INCLUDE,
       orderBy: { inventoryItem: { name: 'asc' } },
     });
@@ -1376,7 +1376,7 @@ export class PurchaseOrderService {
       'inventory-automation',
     );
     const item = await this.prisma.inventoryItem.findFirst({
-      where: { id: dto.inventoryItemId, restaurantId: businessId },
+      where: { id: dto.inventoryItemId, businessId },
       select: { id: true },
     });
     if (!item) {
@@ -1399,13 +1399,13 @@ export class PurchaseOrderService {
     };
     const rule = await this.prisma.autoReorderRule.upsert({
       where: {
-        restaurantId_inventoryItemId: {
-          restaurantId: businessId,
+        businessId_inventoryItemId: {
+          businessId,
           inventoryItemId: dto.inventoryItemId,
         },
       },
       create: {
-        restaurantId: businessId,
+        businessId,
         inventoryItemId: dto.inventoryItemId,
         ...data,
       },
@@ -1414,7 +1414,7 @@ export class PurchaseOrderService {
     });
     await this.prisma.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: actor.userId,
         action: 'UPDATE',
         resource: 'auto_reorder_rule',
@@ -1452,13 +1452,13 @@ export class PurchaseOrderService {
       where: {
         enabled: true,
         inventoryItem: { isActive: true, trackStock: true },
-        restaurant: { status: 'active', enabledFeatures: { has: 'inventory' } },
+        business: { status: 'active', enabledFeatures: { has: 'inventory' } },
       },
       include: {
         inventoryItem: {
           select: {
             id: true,
-            restaurantId: true,
+            businessId: true,
             stockBase: true,
             displayUnit: true,
             baseUnit: true,
@@ -1475,10 +1475,10 @@ export class PurchaseOrderService {
     const byBusiness = new Map<string, typeof rules>();
     for (const rule of rules) {
       // The rule and its item must be the same tenant's.
-      if (rule.inventoryItem.restaurantId !== rule.restaurantId) continue;
-      const list = byBusiness.get(rule.restaurantId) ?? [];
+      if (rule.inventoryItem.businessId !== rule.businessId) continue;
+      const list = byBusiness.get(rule.businessId) ?? [];
       list.push(rule);
-      byBusiness.set(rule.restaurantId, list);
+      byBusiness.set(rule.businessId, list);
     }
 
     for (const [businessId, businessRules] of byBusiness) {
@@ -1495,11 +1495,11 @@ export class PurchaseOrderService {
       }
       const open = await this.prisma.purchaseOrderItem.findMany({
         where: {
-          restaurantId: businessId,
+          businessId,
           inventoryItemId: { in: businessRules.map((r) => r.inventoryItemId) },
           closedAt: null,
           purchaseOrder: {
-            restaurantId: businessId,
+            businessId,
             status: {
               in: [
                 PO_STATUSES.DRAFT,
@@ -1583,7 +1583,7 @@ export class PurchaseOrderService {
       const orderNumber = formatPurchaseOrderNumber(next);
       const po = await tx.purchaseOrder.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           supplierId,
           source: 'auto_reorder',
           number: next,
@@ -1601,7 +1601,7 @@ export class PurchaseOrderService {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId: businessId,
+          businessId,
           userId: 'system',
           action: 'CREATE',
           resource: 'purchase_order',
@@ -1629,11 +1629,11 @@ export class PurchaseOrderService {
   ) {
     return db.purchaseOrderItem.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         inventoryItemId: { in: [...inventoryItemIds] },
         closedAt: null,
         purchaseOrder: {
-          restaurantId: businessId,
+          businessId,
           status: { in: OPEN_FOR_RECEIVE },
         },
       },

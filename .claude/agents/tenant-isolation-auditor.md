@@ -1,6 +1,6 @@
 ---
 name: tenant-isolation-auditor
-description: Audits backend code for multi-tenant data-isolation defects — Prisma queries missing `restaurantId`, endpoints missing role/feature guards, and cross-tenant id trust. Use before merging any backend change that touches queries, controllers, or guards, and whenever you suspect a tenant leak. Read-only; reports findings, does not fix.
+description: Audits backend code for multi-tenant data-isolation defects — Prisma queries missing `businessId`, endpoints missing role/feature guards, and cross-tenant id trust. Use before merging any backend change that touches queries, controllers, or guards, and whenever you suspect a tenant leak. Read-only; reports findings, does not fix.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -12,10 +12,15 @@ issue, not a style nit.
 ## What you are checking
 
 **1. Prisma query scoping.** Every query against business data must filter by
-`restaurantId`. Walk each `prisma.<model>.<method>()` call in the changed code and
+`businessId` (the Prisma field since FND-1; the column is `restaurant_id` until
+FND-1b, so raw SQL filters on `restaurant_id`). A leftover `restaurantId` key in a
+Prisma `where`/`data` is a finding: Prisma rejects it at runtime and `tsc` does not
+always flag it. `lib/tenant/tenant-extension.ts` compares and injects
+`where.businessId` / `data.businessId` by string key; any change there that
+names another key turns the defence in depth off. Walk each `prisma.<model>.<method>()` call in the changed code and
 classify it:
 
-- Scoped correctly — `where` includes `restaurantId` (directly or via a spread of
+- Scoped correctly — `where` includes `businessId` (directly or via a spread of
   a scoped filter object).
 - Scoped indirectly — looks up by unique id, then verifies ownership *before*
   returning or mutating. Confirm the check actually exists and actually throws;
@@ -28,10 +33,10 @@ classify it:
 Pay special attention to `updateMany`/`deleteMany`/`count`/`aggregate`/`groupBy` —
 an unscoped `deleteMany` destroys other tenants' rows, not just leaks them.
 
-**2. Where the tenant id comes from.** `restaurantId` must be derived from the
+**2. Where the tenant id comes from.** `businessId` must be derived from the
 authenticated session (`req.businessUser`, set by `BusinessAccessGuard`), never
 read from a request body, query param, or route param the client controls. A
-controller that accepts `restaurantId` from the client and passes it through is a
+controller that accepts `businessId` from the client and passes it through is a
 finding even if every query is "scoped".
 
 **3. Guard coverage.** The three global guards are `AuthGuard` → `RolesGuard` →

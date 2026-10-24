@@ -75,7 +75,7 @@ export class CustomerMergeService {
       this.invalid('Pick two different customers.');
     const rows = await this.prisma.customer.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         id: { in: [survivorId, duplicateId] },
       },
       include: {
@@ -107,7 +107,7 @@ export class CustomerMergeService {
       this.prisma.order.groupBy({
         by: ['customerId'],
         where: {
-          restaurantId: businessId,
+          businessId,
           customerId: { in: [s.id, d.id] },
           deletedAt: null,
         },
@@ -115,7 +115,7 @@ export class CustomerMergeService {
       }),
       this.prisma.order.count({
         where: {
-          restaurantId: businessId,
+          businessId,
           customerId: d.id,
           deletedAt: null,
           status: { notIn: SETTLED_ORDER_STATUSES },
@@ -180,7 +180,7 @@ export class CustomerMergeService {
   ) {
     return db.loyaltyReferral.findFirst({
       where: {
-        restaurantId: businessId,
+        businessId,
         OR: [
           { referrerId: a, referredCustomerId: b },
           { referrerId: b, referredCustomerId: a },
@@ -226,8 +226,8 @@ export class CustomerMergeService {
   ) {
     const prior = await db.customerMerge.findUnique({
       where: {
-        restaurantId_idempotencyKey: {
-          restaurantId: businessId,
+        businessId_idempotencyKey: {
+          businessId,
           idempotencyKey: dto.idempotencyKey,
         },
       },
@@ -270,7 +270,7 @@ export class CustomerMergeService {
 
     const rows = await tx.customer.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         id: { in: [dto.survivorId, dto.duplicateId] },
       },
     });
@@ -296,7 +296,7 @@ export class CustomerMergeService {
     }
     const open = await tx.order.count({
       where: {
-        restaurantId: businessId,
+        businessId,
         customerId: dRow.id,
         deletedAt: null,
         status: { notIn: SETTLED_ORDER_STATUSES },
@@ -334,7 +334,7 @@ export class CustomerMergeService {
     // 1. The duplicate first: mark merged and crypto-erase its PII, which
     //    frees its phone/email index for the survivor to take.
     await tx.customer.update({
-      where: { id: dRow.id, restaurantId: businessId },
+      where: { id: dRow.id, businessId },
       data: {
         status: 'merged',
         mergedIntoId: sRow.id,
@@ -344,7 +344,7 @@ export class CustomerMergeService {
     });
     await eraseCustomerPii(
       tx,
-      { restaurantId: businessId, customerIds: [dRow.id] },
+      { businessId, customerIds: [dRow.id] },
       viewer.userId,
     );
 
@@ -355,7 +355,7 @@ export class CustomerMergeService {
       (n): n is string => !!n && !!n.trim(),
     );
     await tx.customer.update({
-      where: { id: sRow.id, restaurantId: businessId },
+      where: { id: sRow.id, businessId },
       data: {
         name: pick('name') as string,
         tags: [...new Set([...sRow.tags, ...dRow.tags])],
@@ -374,35 +374,35 @@ export class CustomerMergeService {
 
     // 3. History moves to the survivor.
     const orders = await tx.order.updateMany({
-      where: { restaurantId: businessId, customerId: dRow.id },
+      where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
     const appointments = await tx.appointment.updateMany({
-      where: { restaurantId: businessId, customerId: dRow.id },
+      where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
     const recipients = await tx.campaignRecipient.updateMany({
-      where: { customerId: dRow.id, campaign: { restaurantId: businessId } },
+      where: { customerId: dRow.id, campaign: { businessId } },
       data: { customerId: sRow.id },
     });
     // Coupon uses follow the customer, so per-customer limits still count them.
     await tx.couponRedemption.updateMany({
-      where: { restaurantId: businessId, customerId: dRow.id },
+      where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
     const referralsMade = await tx.loyaltyReferral.updateMany({
-      where: { restaurantId: businessId, referrerId: dRow.id },
+      where: { businessId, referrerId: dRow.id },
       data: { referrerId: sRow.id },
     });
     // A customer can be referred once per business: the survivor's own
     // referral wins, the duplicate's stays with the anonymised row.
     const survivorReferred = await tx.loyaltyReferral.count({
-      where: { restaurantId: businessId, referredCustomerId: sRow.id },
+      where: { businessId, referredCustomerId: sRow.id },
     });
     const referralsReceived = survivorReferred
       ? { count: 0 }
       : await tx.loyaltyReferral.updateMany({
-          where: { restaurantId: businessId, referredCustomerId: dRow.id },
+          where: { businessId, referredCustomerId: dRow.id },
           data: { referredCustomerId: sRow.id },
         });
 
@@ -436,7 +436,7 @@ export class CustomerMergeService {
     const record = await tx.customerMerge.create({
       data: {
         id: mergeId,
-        restaurantId: businessId,
+        businessId,
         survivorId: sRow.id,
         mergedId: dRow.id,
         moved: moved as object,
@@ -448,7 +448,7 @@ export class CustomerMergeService {
     });
     await tx.auditLog.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: viewer.userId,
         action: 'customer.merge',
         resource: 'customer',
@@ -489,7 +489,7 @@ export class CustomerMergeService {
   ): Promise<{ points: number }> {
     const accounts = await tx.loyaltyAccount.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         customerId: { in: [survivorId, duplicateId] },
       },
       include: { loyaltyTier: { select: { minPoints: true } } },
@@ -522,7 +522,7 @@ export class CustomerMergeService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: dNow.id,
-        restaurantId: businessId,
+        businessId,
         sourceType: 'merge',
         type: 'merge_out',
         points: 0,
@@ -535,7 +535,7 @@ export class CustomerMergeService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: sNow.id,
-        restaurantId: businessId,
+        businessId,
         sourceType: 'merge',
         type: 'merge_in',
         points: 0,

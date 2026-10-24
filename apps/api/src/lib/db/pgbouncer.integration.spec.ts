@@ -105,10 +105,10 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
   });
 
   it('named prepared statements: one hot statement, 400 runs, 24 at a time, on many server connections', async () => {
-    const restaurantId = `pgb-${randomUUID()}`;
+    const businessId = `pgb-${randomUUID()}`;
     const run = () =>
       prisma.order.findMany({
-        where: { restaurantId, status: 'pending' },
+        where: { businessId, status: 'pending' },
         select: { id: true },
         take: 5,
       });
@@ -136,7 +136,7 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
     // PgBouncer prepared them on the server side under its own names.
     const prepared = await prisma.$transaction(async (tx) => {
       await tx.order.findMany({
-        where: { restaurantId, status: 'pending' },
+        where: { businessId, status: 'pending' },
         select: { id: true },
         take: 5,
       });
@@ -346,7 +346,7 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
       const t1 = prisma.$transaction(
         async (tx) => {
           await recordChange(tx, {
-            restaurantId: biz,
+            businessId: biz,
             entity: 'order',
             entityId: 'first',
             op: 'upsert',
@@ -362,7 +362,7 @@ dbDescribe('PgBouncer transaction pooling (pos_test)', () => {
       // T2 writes and commits while T1 is open.
       await prisma.$transaction(async (tx) => {
         await recordChange(tx, {
-          restaurantId: biz,
+          businessId: biz,
           entity: 'order',
           entityId: 'second',
           op: 'upsert',

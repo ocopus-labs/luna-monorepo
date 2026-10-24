@@ -18,7 +18,7 @@ export type FinanceExportKind =
   | 'report_builder';
 
 export interface FinanceExportAudit {
-  restaurantId: string;
+  businessId: string;
   userId: string;
   kind: FinanceExportKind;
   /** `export` builds a file; `download` serves one already built. */
@@ -39,7 +39,7 @@ export async function recordExportAudit(
 ): Promise<void> {
   await db.auditLog.create({
     data: {
-      restaurantId: e.restaurantId,
+      businessId: e.businessId,
       userId: e.userId,
       action: `finance.${e.kind}.${e.action ?? 'export'}`,
       resource: 'finance_export',

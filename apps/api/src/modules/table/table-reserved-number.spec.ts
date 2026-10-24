@@ -34,7 +34,7 @@ function setup() {
       findUnique: jest.fn().mockResolvedValue(null),
       findFirst: jest.fn().mockResolvedValue({
         id: 't-1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         tableNumber: 'T1',
         displayName: 'T1',
         status: 'available',

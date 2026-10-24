@@ -124,7 +124,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
         name: 'Owner',
       },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Golden Cafe ${run}`,
@@ -162,7 +162,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     });
     await prisma.businessUser.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         userId: ownerId,
         role: 'restaurant_owner',
       },
@@ -170,7 +170,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     // The plan: QR ordering granted (a Free business is view-only).
     await prisma.businessFeatureGrant.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         slug: 'qr-ordering',
         source: 'grandfather',
         expiresAt: new Date(Date.now() + 90 * 86_400_000),
@@ -180,7 +180,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     // Menu revision 1 and its price book, as a catalog write commits them.
     const menu = await prisma.menuItem.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         categories: GOLDEN_MENU,
         revision: 1,
       },
@@ -190,7 +190,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     await prisma.inventoryItem.create({
       data: {
         id: beansId,
-        restaurantId: businessId,
+        businessId,
         name: 'Coffee beans',
         sku: `BEANS-${run}`,
         category: 'beverages',
@@ -207,14 +207,14 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     });
     const recipe = await prisma.recipe.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         ownerType: 'catalog_item',
         menuItemId: 'm-coffee',
       },
     });
     await prisma.recipeLine.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         recipeId: recipe.id,
         inventoryItemId: beansId,
         qty: 18,
@@ -225,7 +225,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     await prisma.table.create({
       data: {
         id: tableId,
-        restaurantId: businessId,
+        businessId,
         tableNumber: 'T1',
         displayName: 'Table 1',
         capacity: 4,
@@ -238,7 +238,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     await prisma.device.create({
       data: {
         id: deviceId,
-        restaurantId: businessId,
+        businessId,
         kind: 'shared',
         name: 'Till A',
         platform: 'android',
@@ -251,7 +251,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     await prisma.cashDrawerSession.create({
       data: {
         id: drawerId,
-        restaurantId: businessId,
+        businessId,
         openedById: ownerId,
         status: 'open',
         openingAmount: 1000,
@@ -268,7 +268,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
   });
 
   const loadOrder = (id: string) =>
-    prisma.order.findFirstOrThrow({ where: { id, restaurantId: businessId } });
+    prisma.order.findFirstOrThrow({ where: { id, businessId } });
   type Line = {
     id: string;
     menuItemId: string;
@@ -291,7 +291,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
   const ledger = async () =>
     (
       await prisma.stockTransaction.findMany({
-        where: { restaurantId: businessId },
+        where: { businessId },
         select: {
           kind: true,
           qtyBase: true,
@@ -474,7 +474,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     expect(again).toMatchObject({ idempotentReplay: true });
     expect(again.order.id).toBe(posOrderId);
     expect(
-      await prisma.order.count({ where: { restaurantId: businessId } }),
+      await prisma.order.count({ where: { businessId } }),
     ).toBe(1);
   });
 
@@ -526,7 +526,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     expect(row.invoicedAt).toBeInstanceOf(Date);
     expect(row.status).toBe('active');
     const pays = await prisma.payment.findMany({
-      where: { orderId: posOrderId, restaurantId: businessId },
+      where: { orderId: posOrderId, businessId },
       orderBy: { amount: 'asc' },
     });
     expect(
@@ -599,7 +599,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     expect(String(beans.stockBase)).toBe('982');
     expect(String(beans.currentStock)).toBe('982');
     const refunds = await prisma.refund.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
     });
     expect(refunds).toHaveLength(1);
     expect(refunds[0]).toMatchObject({
@@ -676,7 +676,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     const capturedAt = new Date(Date.now() - 1000);
     await s.menu.updateItem(businessId, 'm-dosa', { price: 159 }, ownerId);
     const revisions = await prisma.menuRevision.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: { revision: true },
       orderBy: { revision: 'asc' },
     });
@@ -685,7 +685,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
     const replay = async (seq: number, captured: number) => {
       const commandId = randomUUID();
       const offline = createOfflineContext({
-        restaurantId: businessId,
+        businessId,
         commandId,
         kind: 'order.create',
         deviceId,
@@ -725,7 +725,7 @@ d('FND-0a golden restaurant flow on pos_test', () => {
       const row = await loadOrder(res.order.id);
       const sync = await prisma.syncCommand.findUniqueOrThrow({
         where: {
-          restaurantId_commandId: { restaurantId: businessId, commandId },
+          businessId_commandId: { businessId, commandId },
         },
         select: { outcome: true, orderId: true, kind: true },
       });
@@ -862,7 +862,7 @@ d('FND-0a query budgets on pos_test', () => {
         name: 'Owner',
       },
     });
-    await prisma.restaurant.create({
+    await prisma.business.create({
       data: {
         id: businessId,
         name: `Golden Bench ${run}`,
@@ -884,7 +884,7 @@ d('FND-0a query budgets on pos_test', () => {
     });
     await prisma.businessFeatureGrant.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         slug: 'qr-ordering',
         source: 'grandfather',
         expiresAt: new Date(Date.now() + 90 * 86_400_000),
@@ -893,7 +893,7 @@ d('FND-0a query budgets on pos_test', () => {
     });
     const menu = await prisma.menuItem.create({
       data: {
-        restaurantId: businessId,
+        businessId,
         categories: BENCH_MENU,
         revision: 1,
       },

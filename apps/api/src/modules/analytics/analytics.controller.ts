@@ -262,7 +262,7 @@ export class AnalyticsController {
     const report = await this.reports.getReport(businessId, query, roleOf(req));
     const csv = this.reports.toCsv(report);
     await recordExportAudit(this.prisma, {
-      restaurantId: businessId,
+      businessId,
       userId: session.user.id,
       kind: 'sales_report',
       from: report.range.from,

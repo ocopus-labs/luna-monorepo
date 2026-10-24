@@ -81,7 +81,7 @@ export class SearchService {
   ): Promise<SearchResult[]> {
     const orders = await this.prisma.order.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         deletedAt: null,
         OR: [{ orderNumber: { contains: query, mode: 'insensitive' } }],
       },
@@ -112,7 +112,7 @@ export class SearchService {
   ): Promise<SearchResult[]> {
     const members = await this.prisma.businessUser.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         status: 'active',
         user: {
           OR: [
@@ -142,7 +142,7 @@ export class SearchService {
   ): Promise<SearchResult[]> {
     const tables = await this.prisma.table.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         OR: [
           { tableNumber: { contains: query, mode: 'insensitive' } },
           { displayName: { contains: query, mode: 'insensitive' } },
@@ -173,7 +173,7 @@ export class SearchService {
   ): Promise<SearchResult[]> {
     const expenses = await this.prisma.expense.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         ...(createdBy !== undefined && { createdBy }),
         OR: [
           { title: { contains: query, mode: 'insensitive' } },
@@ -206,7 +206,7 @@ export class SearchService {
   ): Promise<SearchResult[]> {
     const items = await this.prisma.inventoryItem.findMany({
       where: {
-        restaurantId: businessId,
+        businessId,
         isActive: true,
         OR: [
           { name: { contains: query, mode: 'insensitive' } },
@@ -238,7 +238,7 @@ export class SearchService {
     limit: number,
   ): Promise<SearchResult[]> {
     const menuItems = await this.prisma.menuItem.findMany({
-      where: { restaurantId: businessId },
+      where: { businessId },
       select: { id: true, categories: true },
     });
 

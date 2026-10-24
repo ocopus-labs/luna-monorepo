@@ -122,7 +122,7 @@ function world(
   coupons: Record<string, jest.Mock> | undefined = undefined,
 ) {
   const { store } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         name: 'Shop',
@@ -225,7 +225,7 @@ describe('online checkout — signed-in order joins the account (CX4)', () => {
 
         expect(linker.findOrLinkCustomer).toHaveBeenCalledWith(
           expect.objectContaining({
-            restaurantId: 'r-1',
+            businessId: 'r-1',
             endCustomer: session,
           }),
         );

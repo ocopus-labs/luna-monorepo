@@ -76,7 +76,7 @@ const items: OrderItem[] = [
 
 const appOrder = (over: Record<string, unknown> = {}) => ({
   id: 'o-app',
-  restaurantId: 'r-1',
+  businessId: 'r-1',
   orderNumber: 'ORD-APP',
   orderSource: 'aggregator',
   channel: 'swiggy',
@@ -129,7 +129,7 @@ function setup(order = appOrder(), other?: Record<string, unknown>) {
         {
           id: 'p-app',
           orderId: order.id,
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           method: 'aggregator',
           status: 'completed',
           amount: 500,

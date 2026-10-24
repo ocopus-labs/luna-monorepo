@@ -111,13 +111,13 @@ const BUSINESS_SELECT = {
   enabledFeatures: true,
 } as const;
 
-type PublicBusiness = Prisma.RestaurantGetPayload<{
+type PublicBusiness = Prisma.BusinessGetPayload<{
   select: typeof BUSINESS_SELECT;
 }>;
 
 const TRACKER_SELECT = {
   id: true,
-  restaurantId: true,
+  businessId: true,
   status: true,
   reservationDate: true,
   reservationTime: true,
@@ -164,8 +164,8 @@ function slotUnavailable(
 }
 
 /** The advisory lock key of one business date: every create on it queues here. */
-export function bookingLockKey(restaurantId: string, date: string): string {
-  return `online-booking:${restaurantId}:${date}`;
+export function bookingLockKey(businessId: string, date: string): string {
+  return `online-booking:${businessId}:${date}`;
 }
 
 /**
@@ -176,7 +176,7 @@ export function bookingLockKey(restaurantId: string, date: string): string {
  *
  * Tenant safety: public reads resolve the business from the slug and key
  * every query on its id; tracker routes look the booking up by its unique
- * token and key everything after on its id + `restaurantId`; the account
+ * token and key everything after on its id + `businessId`; the account
  * list keys on the caller's `endCustomerId`; settings on the route's
  * `businessId`.
  */
@@ -192,8 +192,8 @@ export class OnlineBookingService {
   ) {}
 
   /** The business's cached access state for the guest plan gate (pricing v3 §3.3). */
-  protected featureAccess(restaurantId: string): Promise<GuestFeatureState> {
-    return loadGuestFeatureState(this.cache, this.prisma, restaurantId);
+  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+    return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
   // ==================== Public: booking page ====================
@@ -215,7 +215,7 @@ export class OnlineBookingService {
   }> {
     if (typeof slug !== 'string' || !slug || slug.length > 120)
       throw notAvailable();
-    const business = await this.prisma.restaurant.findUnique({
+    const business = await this.prisma.business.findUnique({
       where: { slug },
       select: BUSINESS_SELECT,
     });
@@ -233,7 +233,7 @@ export class OnlineBookingService {
     // QA-8 P2-1: party and cover caps never pass what the floor can seat.
     const tables = await this.prisma.table.findMany({
       where: {
-        restaurantId: business.id,
+        businessId: business.id,
         status: { not: 'out_of_service' },
       },
       select: { capacity: true },
@@ -292,13 +292,13 @@ export class OnlineBookingService {
   /** Live bookings (any source) starting on the date, for the slot grid. */
   private async load(
     db: Pick<Prisma.TransactionClient, 'reservation'>,
-    restaurantId: string,
+    businessId: string,
     date: string,
     time?: string,
   ) {
     return db.reservation.findMany({
       where: {
-        restaurantId,
+        businessId,
         reservationDate: date,
         ...(time && { reservationTime: time }),
         status: { in: [...ACTIVE_RESERVATION_STATUSES] },
@@ -477,12 +477,12 @@ export class OnlineBookingService {
     const token = randomBytes(16).toString('hex');
     const instant = settings.mode === 'instant';
     const moment: GuestBookingMoment = instant ? 'confirmed' : 'requested';
-    const restaurantId = business.id;
+    const businessId = business.id;
 
     const created = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${bookingLockKey(restaurantId, dto.date)}, 0))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${bookingLockKey(businessId, dto.date)}, 0))`;
 
-      if (await isQrBlocked(tx, restaurantId, { deviceHash, phoneHash }, now)) {
+      if (await isQrBlocked(tx, businessId, { deviceHash, phoneHash }, now)) {
         throw new ForbiddenException({
           code: 'BOOKING_BLOCKED',
           message:
@@ -492,7 +492,7 @@ export class OnlineBookingService {
 
       const mine = await tx.reservation.count({
         where: {
-          restaurantId,
+          businessId,
           reservationDate: dto.date,
           source: 'online',
           status: { in: [...HOLDING_RESERVATION_STATUSES] },
@@ -516,7 +516,7 @@ export class OnlineBookingService {
         );
       }
 
-      const taken = await this.load(tx, restaurantId, dto.date, dto.time);
+      const taken = await this.load(tx, businessId, dto.date, dto.time);
       const covers = taken.reduce((n, r) => n + Math.max(0, r.partySize), 0);
       if (
         taken.length >= settings.maxBookingsPerSlot ||
@@ -528,7 +528,7 @@ export class OnlineBookingService {
 
       const row = await tx.reservation.create({
         data: {
-          restaurantId,
+          businessId,
           customerName: name,
           customerPhone: sealText(phone, { untrusted: true }),
           phoneIndex,
@@ -549,10 +549,10 @@ export class OnlineBookingService {
         select: { id: true },
       });
       // One moment: a request, or (instant mode) a confirmed booking.
-      await recordBookingOutbox(tx, restaurantId, row.id, moment);
+      await recordBookingOutbox(tx, businessId, row.id, moment);
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: null,
           action: 'reservation.online_created',
           resource: 'reservation',
@@ -572,9 +572,9 @@ export class OnlineBookingService {
 
     // After commit: the fast path for the guest's message (the outbox row is
     // the net), and today's booking holds nothing yet (no table assigned).
-    emitGuestBooking(this.events, restaurantId, created.id, moment);
+    emitGuestBooking(this.events, businessId, created.id, moment);
     this.logger.log(
-      `Online booking ${created.id} (${settings.mode}) at ${restaurantId}`,
+      `Online booking ${created.id} (${settings.mode}) at ${businessId}`,
     );
     const tracker = await this.tracker(token, now);
     return { ...tracker, token };
@@ -585,7 +585,7 @@ export class OnlineBookingService {
   /**
    * The booking behind a tracker token. Only an online booking, only while
    * its business is publicly usable. Everything after is keyed on the row's
-   * id + `restaurantId`.
+   * id + `businessId`.
    */
   private async byToken(token: string): Promise<{
     booking: TrackerRow;
@@ -600,8 +600,8 @@ export class OnlineBookingService {
       select: TRACKER_SELECT,
     });
     if (!booking) throw notFound();
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: booking.restaurantId },
+    const business = await this.prisma.business.findUnique({
+      where: { id: booking.businessId },
       select: BUSINESS_SELECT,
     });
     if (!business || business.status === 'deleted') throw notFound();
@@ -737,10 +737,10 @@ export class OnlineBookingService {
         },
       });
     }
-    const restaurantId = booking.restaurantId;
+    const businessId = booking.businessId;
     await this.prisma.$transaction(async (tx) => {
       const written = await tx.reservation.updateMany({
-        where: { id: booking.id, restaurantId, status: booking.status },
+        where: { id: booking.id, businessId, status: booking.status },
         data: {
           status: 'cancelled',
           cancelledAt: now,
@@ -753,10 +753,10 @@ export class OnlineBookingService {
           message: 'This booking was just changed. Refresh.',
         });
       }
-      await recordBookingOutbox(tx, restaurantId, booking.id, 'cancelled');
+      await recordBookingOutbox(tx, businessId, booking.id, 'cancelled');
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: null,
           action: 'reservation.online_cancelled',
           resource: 'reservation',
@@ -766,10 +766,10 @@ export class OnlineBookingService {
         },
       });
     });
-    emitGuestBooking(this.events, restaurantId, booking.id, 'cancelled');
+    emitGuestBooking(this.events, businessId, booking.id, 'cancelled');
     if (booking.tableId && this.reservations) {
       await this.reservations
-        .syncTableStatus(booking.tableId, restaurantId)
+        .syncTableStatus(booking.tableId, businessId)
         .catch(() => undefined);
     }
     return this.tracker(token, now);
@@ -838,7 +838,7 @@ export class OnlineBookingService {
         startsAt: true,
         partySize: true,
         trackingToken: true,
-        restaurant: {
+        business: {
           select: {
             id: true,
             name: true,
@@ -850,7 +850,7 @@ export class OnlineBookingService {
       },
     });
     const list = rows
-      .filter((r) => r.restaurant.status !== 'deleted')
+      .filter((r) => r.business.status !== 'deleted')
       .map((r) => {
         const live = r.status === 'pending' || r.status === 'confirmed';
         const upcoming =
@@ -865,10 +865,10 @@ export class OnlineBookingService {
           upcoming,
           token: r.trackingToken ?? null,
           business: {
-            id: r.restaurant.id,
-            name: r.restaurant.name,
-            slug: r.restaurant.slug,
-            logo: r.restaurant.logo ?? null,
+            id: r.business.id,
+            name: r.business.name,
+            slug: r.business.slug,
+            logo: r.business.logo ?? null,
           },
         };
       });
@@ -882,10 +882,10 @@ export class OnlineBookingService {
   // ==================== Settings › Online bookings ====================
 
   private async view(
-    restaurantId: string,
+    businessId: string,
   ): Promise<OnlineBookingSettingsResponseDto> {
-    const row = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
+    const row = await this.prisma.business.findUnique({
+      where: { id: businessId },
       select: { slug: true, settings: true },
     });
     if (!row) throw new NotFoundException('Business not found');
@@ -900,8 +900,8 @@ export class OnlineBookingService {
     };
   }
 
-  getSettings(restaurantId: string): Promise<OnlineBookingSettingsResponseDto> {
-    return this.view(restaurantId);
+  getSettings(businessId: string): Promise<OnlineBookingSettingsResponseDto> {
+    return this.view(businessId);
   }
 
   /**
@@ -910,13 +910,13 @@ export class OnlineBookingService {
    * the business row lock, audit with the changed keys only.
    */
   async updateSettings(
-    restaurantId: string,
+    businessId: string,
     dto: UpdateOnlineBookingSettingsDto,
     actor: OnlineBookingActor,
   ): Promise<OnlineBookingSettingsResponseDto> {
     const { expectedVersion, ...patch } = dto;
     await this.prisma.$transaction(async (tx) => {
-      const settings = await readSettingsForUpdate(tx, restaurantId);
+      const settings = await readSettingsForUpdate(tx, businessId);
       assertSettingsVersion(settings, 'onlineBooking', expectedVersion);
       const current = resolveOnlineBookingSettings(settings.onlineBooking);
       const merged = { ...current } as Record<string, unknown>;
@@ -931,15 +931,15 @@ export class OnlineBookingService {
       const saved = bumpSettingsVersions({ ...settings, onlineBooking: next }, [
         'onlineBooking',
       ]);
-      await tx.restaurant.update({
-        where: { id: restaurantId },
+      await tx.business.update({
+        where: { id: businessId },
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
         data: { settings: saved as object },
         select: { id: true },
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: actor.userId,
           action: 'online_booking.settings_updated',
           resource: 'online_booking_settings',
@@ -950,6 +950,6 @@ export class OnlineBookingService {
         },
       });
     });
-    return this.view(restaurantId);
+    return this.view(businessId);
   }
 }

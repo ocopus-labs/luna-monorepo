@@ -61,10 +61,10 @@ pnpm --filter api exec prisma7 migrate resolve --applied <timestamp>_<snake_case
   data is lost.
 - **Renames.** Prisma's generated SQL for a rename is usually drop+add, which loses
   data. Hand-write `ALTER TABLE … RENAME COLUMN …` instead when the intent is a rename.
-- **Tenant columns.** New business-data tables need a `restaurantId` column, a foreign
+- **Tenant columns.** New business-data tables need a `businessId` field (`@map("business_id")` on a new table), a foreign
   key, and an index on it — every query against them will filter on it.
 - **Indexes.** Add an index for any new column that will be filtered or joined on,
-  especially `restaurantId` and status/date columns used by dashboards.
+  especially `businessId` and status/date columns used by dashboards.
 
 ## Reporting
 

@@ -176,7 +176,7 @@ function makeMocks(
   } = {},
 ) {
   const prisma = {
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
         timezone: TZ,
@@ -505,7 +505,7 @@ describe('HomeService.getHome — features off', () => {
     expect(m.prisma.reservation.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: containing({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           reservationDate: '2026-10-10',
           reservationTime: { gte: '14:05' },
         }),
@@ -655,7 +655,7 @@ describe('HomeService.getHome — tenant scope and window', () => {
     expect(m.prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: containing({
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           deletedAt: null,
           createdAt: {
             gte: new Date('2026-10-09T18:30:00.000Z'),
@@ -789,11 +789,11 @@ describe('HomeService.getHome - response cache (perf PR 2)', () => {
     const m = makeMocks({ fold: FOLD_ROW, cache });
     const a = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     const raw = m.prisma.$queryRaw.mock.calls.length;
-    const rest = m.prisma.restaurant.findUnique.mock.calls.length;
+    const rest = m.prisma.business.findUnique.mock.calls.length;
     const b = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(b).toEqual(a);
     expect(m.prisma.$queryRaw.mock.calls.length).toBe(raw);
-    expect(m.prisma.restaurant.findUnique.mock.calls.length).toBe(rest);
+    expect(m.prisma.business.findUnique.mock.calls.length).toBe(rest);
   });
 
   it('a write (a version bump, or an event on this instance) shows on the next read', async () => {

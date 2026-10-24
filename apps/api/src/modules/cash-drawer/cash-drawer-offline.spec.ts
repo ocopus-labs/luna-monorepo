@@ -33,7 +33,7 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
         if (where.id) {
           return (
             sessions.find(
-              (s) => s.id === where.id && s.restaurantId === where.restaurantId,
+              (s) => s.id === where.id && s.businessId === where.businessId,
             ) ?? null
           );
         }
@@ -41,7 +41,7 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
           return (
             sessions.find(
               (s) =>
-                s.status === 'open' && s.restaurantId === where.restaurantId,
+                s.status === 'open' && s.businessId === where.businessId,
             ) ?? null
           );
         }
@@ -49,7 +49,7 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
         return (
           sessions
             .filter(
-              (s) => s.restaurantId === where.restaurantId && inWindow(s, at),
+              (s) => s.businessId === where.businessId && inWindow(s, at),
             )
             .sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime())[0] ??
           null
@@ -57,7 +57,7 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
       },
       update: async ({ where, data }: { where: Row; data: Row }) => {
         const s = sessions.find(
-          (x) => x.id === where.id && x.restaurantId === where.restaurantId,
+          (x) => x.id === where.id && x.businessId === where.businessId,
         )!;
         for (const [k, v] of Object.entries(data)) {
           if (v && typeof v === 'object' && 'push' in (v as Row))
@@ -71,12 +71,12 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
       locks.push(sql.includes('"id" = $1') ? `id:${args[0]}` : 'open');
       if (sql.includes('"id" = $1')) {
         const s = sessions.find(
-          (x) => x.id === args[0] && x.restaurantId === args[1],
+          (x) => x.id === args[0] && x.businessId === args[1],
         );
         return s ? [{ id: s.id }] : [];
       }
       const open = sessions.find(
-        (x) => x.status === 'open' && x.restaurantId === args[0],
+        (x) => x.status === 'open' && x.businessId === args[0],
       );
       return open ? [{ id: open.id }] : [];
     },
@@ -87,7 +87,7 @@ function sessionsDb(sessions: Row[], devices: Row[] = []) {
       findMany: async ({ where }: { where: Row }) =>
         devices.filter(
           (d) =>
-            d.restaurantId === where.restaurantId &&
+            d.businessId === where.businessId &&
             d.kind === 'shared' &&
             !d.revokedAt,
         ),
@@ -110,7 +110,7 @@ describe('CashDrawerService.recordOfflineCash (OFF-06)', () => {
     const sessions = [
       {
         id: 's1',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'open',
         openedAt: new Date(T0.getTime() - 3600_000),
         openingAmount: 1000,
@@ -135,7 +135,7 @@ describe('CashDrawerService.recordOfflineCash (OFF-06)', () => {
     const sessions = [
       {
         id: 's-closed',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'closed',
         openedAt: new Date(T0.getTime() - 5 * 3600_000),
         closedAt: new Date(T0.getTime() - 3600_000),
@@ -149,7 +149,7 @@ describe('CashDrawerService.recordOfflineCash (OFF-06)', () => {
       },
       {
         id: 's-open',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'open',
         openedAt: new Date(T0.getTime() - 1800_000),
         openingAmount: 0,
@@ -188,7 +188,7 @@ describe('CashDrawerService.recordOfflineCash (OFF-06)', () => {
     const sessions = [
       {
         id: 's-open',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: 'open',
         openedAt: T0,
         openingAmount: 0,
@@ -209,7 +209,7 @@ describe('CashDrawerService.recordOfflineCash (OFF-06)', () => {
     const sessions = [
       {
         id: 's-other',
-        restaurantId: 'r-2',
+        businessId: 'r-2',
         status: 'open',
         openedAt: new Date(T0.getTime() - 3600_000),
         openingAmount: 0,
@@ -233,7 +233,7 @@ describe('CashDrawerService.devicesHoldingSales (OFF-06, close-time warning)', (
       [
         {
           id: 'a',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'shared',
           revokedAt: null,
           name: 'Counter A',
@@ -244,7 +244,7 @@ describe('CashDrawerService.devicesHoldingSales (OFF-06, close-time warning)', (
         },
         {
           id: 'b',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'shared',
           revokedAt: null,
           name: 'Counter B',
@@ -255,7 +255,7 @@ describe('CashDrawerService.devicesHoldingSales (OFF-06, close-time warning)', (
         },
         {
           id: 'c',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'shared',
           revokedAt: null,
           name: 'Fine',
@@ -266,7 +266,7 @@ describe('CashDrawerService.devicesHoldingSales (OFF-06, close-time warning)', (
         },
         {
           id: 'd',
-          restaurantId: 'r-1',
+          businessId: 'r-1',
           kind: 'shared',
           revokedAt: null,
           name: 'Yesterday',
@@ -277,7 +277,7 @@ describe('CashDrawerService.devicesHoldingSales (OFF-06, close-time warning)', (
         },
         {
           id: 'e',
-          restaurantId: 'r-2',
+          businessId: 'r-2',
           kind: 'shared',
           revokedAt: null,
           name: 'Other biz',

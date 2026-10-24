@@ -281,11 +281,11 @@ describe('assistant consent withdrawal (compliance PR-5)', () => {
     });
     expect(res).toEqual({ withdrawn: 1 });
     expect(tx.agentConsent.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'u-1', restaurantId: 'b-1' },
+      where: { userId: 'u-1', businessId: 'b-1' },
     });
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         userId: 'u-1',
         action: 'assistant.consent_withdrawn',
       }),
@@ -305,10 +305,10 @@ describe('assistant consent withdrawal (compliance PR-5)', () => {
     const { service, prisma } = makeService();
     prisma.agentConsent.findMany.mockResolvedValue([
       {
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         version: '1',
         acknowledgedAt: new Date('2026-10-01T00:00:00Z'),
-        restaurant: { name: 'Spice Route' },
+        business: { name: 'Spice Route' },
       },
     ]);
     expect(await service.assistantConsents('u-1')).toEqual([

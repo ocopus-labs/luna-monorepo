@@ -6,7 +6,7 @@ jest.mock('src/lib/billing/order-quota', () => ({
 }));
 import { consumeOrderQuota } from 'src/lib/billing/order-quota';
 // OrderService.createOrder with an idempotency key (BE-01), on an in-memory
-// orders table that enforces the (restaurantId, idempotencyKey) constraint and
+// orders table that enforces the (businessId, idempotencyKey) constraint and
 // rolls back side-effect rows with the transaction.
 // The daily call number has its own spec (daily-number.util.spec).
 jest.mock('src/lib/common/utils/daily-number.util', () => ({
@@ -71,7 +71,7 @@ const MENU = {
 
 function setup() {
   const { store, insertOrder } = createFakeOrderStore({
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         currency: 'INR',
         settings: { taxRate: '5' },
@@ -141,7 +141,7 @@ describe('POS createOrder — idempotency key (BE-01)', () => {
     const { service, store } = setup();
     await create(service, cart());
     expect(store.orders[0]).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       idempotencyKey: 'key-0001',
       idempotencyHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
@@ -204,7 +204,7 @@ describe('POS createOrder — idempotency key (BE-01)', () => {
     await service.createOrder('r-2', 'u-1', 'Staff', cart(), {
       actorRole: 'staff',
     });
-    expect(store.orders.map((o) => o.restaurantId)).toEqual(['r-1', 'r-2']);
+    expect(store.orders.map((o) => o.businessId)).toEqual(['r-1', 'r-2']);
   });
 
   it('without a key every call creates an order (old clients unchanged)', async () => {
@@ -253,7 +253,7 @@ describe('POS createOrder: a delivery order gets its pending delivery (BE-DLV-01
     const deliveries = store.sideEffects.filter((e) => e.table === 'delivery');
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0].data).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       orderId: order.id,
       status: 'pending',
       customerName: 'Asha',
@@ -414,7 +414,7 @@ function approvalTable(
   const rows: Record<string, any>[] = [
     {
       id: 'ap-1',
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       approverMemberId: 'bu-mgr',
       approverUserId: 'u-mgr',
       requestedByUserId: 'u-1',
@@ -439,7 +439,7 @@ function approvalTable(
       const hit = rows.filter(
         (r) =>
           r.id === where.id &&
-          r.restaurantId === where.restaurantId &&
+          r.businessId === where.businessId &&
           r.usedAt === null &&
           r.expiresAt > where.expiresAt.gt,
       );

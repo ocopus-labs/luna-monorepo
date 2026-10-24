@@ -54,7 +54,7 @@ export class ReportsService {
   ) {}
 
   async getReport(
-    restaurantId: string,
+    businessId: string,
     query: AnalyticsRangeQuery,
     role: string,
     now: Date = new Date(),
@@ -66,10 +66,10 @@ export class ReportsService {
       });
     }
     const full = FULL_ROLES.includes(role);
-    const { ctx, range } = await this.analytics.range(restaurantId, query, now);
+    const { ctx, range } = await this.analytics.range(businessId, query, now);
     const today = formatDateOnlyInTz(now, ctx.timeZone);
     const rq = {
-      restaurantId,
+      businessId,
       currency: ctx.currency,
       timeZone: ctx.timeZone,
       from: range.from,
@@ -79,12 +79,12 @@ export class ReportsService {
     const plan = await rollupPlan(this.prisma, rq);
     const items: ItemQuery = plan.rolled.length
       ? {
-          restaurantId,
+          businessId,
           currency: ctx.currency,
           liveWindows: plan.live,
           rolled: plan.rolled,
         }
-      : { restaurantId, currency: ctx.currency, window: range };
+      : { businessId, currency: ctx.currency, window: range };
 
     const [figures, itemTotals, daily, cats, bySource, pay, staff] =
       await Promise.all([
@@ -97,13 +97,13 @@ export class ReportsService {
           : null,
         full ? rolledSalesBySource(this.prisma, rq, plan) : null,
         full
-          ? this.payments.getPaymentSummary(restaurantId, {
+          ? this.payments.getPaymentSummary(businessId, {
               from: range.from,
               to: range.to,
             })
           : null,
         full
-          ? this.analytics.staffRows(restaurantId, ctx.currency, range)
+          ? this.analytics.staffRows(businessId, ctx.currency, range)
           : null,
       ]);
 

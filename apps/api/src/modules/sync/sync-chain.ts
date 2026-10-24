@@ -69,7 +69,7 @@ export async function recordChainVerdict(
   db: Pick<Prisma.TransactionClient, '$executeRaw'>,
   p: {
     deviceId: string;
-    restaurantId: string;
+    businessId: string;
     seq: number;
     hash: string;
     broken: boolean;
@@ -86,7 +86,7 @@ export async function recordChainVerdict(
       INSERT INTO "device_sync_state"
         ("device_id", "restaurant_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
       VALUES (
-        ${p.deviceId}, ${p.restaurantId}, ${p.seq}, ${p.hash},
+        ${p.deviceId}, ${p.businessId}, ${p.seq}, ${p.hash},
         CASE WHEN ${p.broken} THEN CURRENT_TIMESTAMP ELSE NULL END,
         CURRENT_TIMESTAMP
       )
@@ -105,7 +105,7 @@ export async function recordChainVerdict(
     INSERT INTO "device_sync_state"
       ("device_id", "restaurant_id", "last_seq", "last_hash", "chain_broken_at", "updated_at")
     VALUES (
-      ${p.deviceId}, ${p.restaurantId}, ${p.seq}, ${p.hash},
+      ${p.deviceId}, ${p.businessId}, ${p.seq}, ${p.hash},
       CASE WHEN ${p.broken} THEN CURRENT_TIMESTAMP ELSE NULL END,
       CURRENT_TIMESTAMP
     )
@@ -115,6 +115,6 @@ export async function recordChainVerdict(
       "last_seq" = GREATEST("device_sync_state"."last_seq", EXCLUDED."last_seq"),
       "chain_broken_at" = COALESCE("device_sync_state"."chain_broken_at", EXCLUDED."chain_broken_at"),
       "updated_at" = CURRENT_TIMESTAMP
-    WHERE "device_sync_state"."restaurant_id" = ${p.restaurantId}
+    WHERE "device_sync_state"."restaurant_id" = ${p.businessId}
   `;
 }

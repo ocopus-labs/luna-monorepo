@@ -91,7 +91,7 @@ const ACCOUNT = {
 function booking(over: Record<string, unknown> = {}) {
   return {
     id: 'res-1',
-    restaurantId: BIZ,
+    businessId: BIZ,
     status: 'pending',
     reservationDate: '2026-10-24',
     reservationTime: '20:00',
@@ -122,7 +122,7 @@ function makePrisma(
 ) {
   const calls: string[] = [];
   const prisma: any = {
-    restaurant: {
+    business: {
       findUnique: jest.fn(async () => {
         calls.push('restaurant.findUnique');
         return opts.business === undefined ? business() : opts.business;
@@ -261,7 +261,7 @@ describe('OnlineBookingService.config / slots', () => {
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          restaurantId: BIZ,
+          businessId: BIZ,
           reservationDate: '2026-10-22',
         }),
       }),
@@ -373,7 +373,7 @@ describe('OnlineBookingService.create', () => {
     );
     expect(prisma.qrBlock.findFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         OR: [
           {
             kind: 'device',
@@ -406,7 +406,7 @@ describe('OnlineBookingService.create', () => {
     });
     expect(prisma.reservation.count).toHaveBeenCalledWith({
       where: expect.objectContaining({
-        restaurantId: BIZ,
+        businessId: BIZ,
         reservationDate: '2026-10-24',
         source: 'online',
         status: { in: ['pending', 'confirmed'] },
@@ -474,7 +474,7 @@ describe('OnlineBookingService.create', () => {
     expect(lockArgs.slice(1)).toEqual([bookingLockKey(BIZ, '2026-10-24')]);
     const data = prisma.reservation.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
       source: 'online',
       status: 'pending',
       reservationDate: '2026-10-24',
@@ -558,7 +558,7 @@ describe('OnlineBookingService.create', () => {
     });
     expect(prisma.reservation.create).not.toHaveBeenCalled();
     expect(prisma.table.findMany.mock.calls[0][0].where).toMatchObject({
-      restaurantId: BIZ,
+      businessId: BIZ,
     });
   });
 
@@ -649,7 +649,7 @@ describe('OnlineBookingService tracker / cancel / ics', () => {
     const { prisma } = makePrisma();
     await service(prisma, events).cancel(TOKEN, NOW);
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith({
-      where: { id: 'res-1', restaurantId: BIZ, status: 'pending' },
+      where: { id: 'res-1', businessId: BIZ, status: 'pending' },
       data: { status: 'cancelled', cancelledAt: NOW, cancelledBy: 'guest' },
     });
     expect(prisma.outboxEvent.create.mock.calls[0][0].data.type).toBe(
@@ -743,7 +743,7 @@ describe('OnlineBookingService.myBookings', () => {
       startsAt: new Date(startsAt),
       partySize: 2,
       trackingToken: TOKEN,
-      restaurant: {
+      business: {
         id: BIZ,
         name: 'Cafe Luna',
         slug: 'cafe-luna',
@@ -785,7 +785,7 @@ describe('OnlineBookingService settings', () => {
         { userId: 'u1' },
       ),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.restaurant.update).not.toHaveBeenCalled();
+    expect(prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('merges, stores only valid values, bumps the version and audits keys only', async () => {
@@ -803,7 +803,7 @@ describe('OnlineBookingService settings', () => {
       },
       { userId: 'u1' },
     );
-    const saved = prisma.restaurant.update.mock.calls[0][0];
+    const saved = prisma.business.update.mock.calls[0][0];
     expect(saved.where).toEqual({ id: BIZ });
     expect(saved.data.settings.onlineBooking).toMatchObject({
       enabled: true,
@@ -824,7 +824,7 @@ describe('OnlineBookingService settings', () => {
     await expect(
       service(prisma).config('x'.repeat(200), NOW),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.restaurant.findUnique).not.toHaveBeenCalled();
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 });
 

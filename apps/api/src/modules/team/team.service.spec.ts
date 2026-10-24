@@ -52,7 +52,7 @@ import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
 type Row = {
   id: string;
   userId: string;
-  restaurantId: string;
+  businessId: string;
   role: string;
   status: string;
   permissions: string[];
@@ -68,7 +68,7 @@ const row = (
 ): Row => ({
   id,
   userId,
-  restaurantId: 'b-1',
+  businessId: 'b-1',
   role,
   status,
   permissions: getRolePermissions(role as never),
@@ -134,7 +134,7 @@ const makeService = (
         name: 'New',
       }),
     },
-    restaurant: {
+    business: {
       findUnique: jest.fn().mockResolvedValue({
         slug: 'acme',
         name: 'Acme',
@@ -649,7 +649,7 @@ describe('BE-TEAM-11: removal keeps history', () => {
     );
     expect(prisma.staffShift.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'cs-1', restaurantId: 'b-1', status: 'active' },
+        where: { id: 'cs-1', businessId: 'b-1', status: 'active' },
         data: expect.objectContaining({
           status: 'completed',
           closedReason: 'removed',
@@ -659,23 +659,23 @@ describe('BE-TEAM-11: removal keeps history', () => {
     // Only scheduled shifts from today (business timezone) on; past rows stay.
     const shiftArgs = prisma.shift.updateMany.mock.calls[0][0];
     expect(shiftArgs.where).toMatchObject({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       businessUserId: 'bu-s',
       status: 'scheduled',
       date: { gte: expect.any(Date) },
     });
     expect(shiftArgs.data).toEqual({ status: 'cancelled' });
     expect(prisma.leaveRequest.updateMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'b-1', businessUserId: 'bu-s', status: 'pending' },
+      where: { businessId: 'b-1', businessUserId: 'bu-s', status: 'pending' },
       data: { status: 'cancelled' },
     });
     expect(prisma.managerPin.deleteMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'b-1', businessUserId: 'bu-s' },
+      where: { businessId: 'b-1', businessUserId: 'bu-s' },
     });
     // Their alerts from this business stop on every device (pwa-brief §6.4).
     expect(prisma.pushSubscriptionBusiness.deleteMany).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         subscription: { userId: expect.any(String) },
       },
     });
@@ -701,7 +701,7 @@ describe('BE-TEAM-11: removal keeps history', () => {
     await service.suspend('b-1', 'bu-m2', OWNER);
     expect(prisma.teamInvitation.updateMany).toHaveBeenCalledWith({
       where: {
-        restaurantId: 'b-1',
+        businessId: 'b-1',
         invitedByUserId: 'u-m2',
         status: 'pending',
       },
@@ -838,7 +838,7 @@ describe('Team stats come from the database (TEAM-FR-03)', () => {
       onDuty: 3,
     });
     expect(prisma.businessUser.groupBy.mock.calls[0][0].where).toEqual({
-      restaurantId: 'b-1',
+      businessId: 'b-1',
       status: { not: 'removed' },
     });
   });

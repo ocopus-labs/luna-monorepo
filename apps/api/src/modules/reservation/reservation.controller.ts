@@ -12,6 +12,7 @@ import {
   HttpStatus,
   UsePipes,
   ValidationPipe,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ReservationService } from './reservation.service';
@@ -29,6 +30,7 @@ import {
   clampPagination,
   UserSession,
 } from 'src/lib/common';
+import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-business-id.interceptor';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 // From their files: specs that load this module stub 'src/lib/common'.
 import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
@@ -51,6 +53,8 @@ import {
 @Controller('business/:businessId/reservations')
 @UsePipes(new ValidationPipe({ transform: true }))
 @RequireBusinessFeature('reservations')
+// FND-1: rows keep `restaurantId` beside `businessId` on the wire until FND-2.
+@UseInterceptors(LegacyBusinessIdInterceptor)
 export class ReservationController {
   constructor(private reservationService: ReservationService) {}
 

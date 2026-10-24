@@ -116,7 +116,7 @@ export interface OfflineCommandResult {
 }
 
 export interface OfflineContextInit {
-  restaurantId: string;
+  businessId: string;
   commandId: string;
   kind: OfflineCommandKind;
   deviceId: string;
@@ -148,13 +148,13 @@ export async function offlineCapUsed(
   db: {
     syncCommand: Pick<Prisma.TransactionClient['syncCommand'], 'aggregate'>;
   },
-  restaurantId: string,
+  businessId: string,
   ctx: Pick<OfflineContext, 'deviceId' | 'grantId'>,
   bucket: OfflineCapBucket,
 ): Promise<number> {
   const agg = await db.syncCommand.aggregate({
     where: {
-      restaurantId,
+      businessId,
       deviceId: ctx.deviceId,
       grantId: ctx.grantId,
       capBucket: bucket,
@@ -174,7 +174,7 @@ const num = (v: unknown): number => {
  * order's offline flags (merged, never removed), the `sync_commands` row
  * (its primary key is the exactly-once guard: a concurrent duplicate fails
  * the insert and rolls the whole effect back) and one audit row with the
- * capture facts (§13.5). Every write is scoped by `restaurantId`.
+ * capture facts (§13.5). Every write is scoped by `businessId`.
  */
 export function createOfflineContext(init: OfflineContextInit): OfflineContext {
   const ctx: OfflineContext = {
@@ -203,7 +203,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
       if (ctx.result) {
         throw new Error('Offline command committed twice');
       }
-      const restaurantId = init.restaurantId;
+      const businessId = init.businessId;
       const orderId = refs.orderId ?? null;
       const flags = [...ctx.flags].sort();
       if (orderId && flags.length > 0) {
@@ -213,12 +213,12 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
             SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), ARRAY[]::text[])
             FROM unnest("offline_flags" || ${flags}::text[]) AS f
           )
-          WHERE "id" = ${orderId} AND "restaurant_id" = ${restaurantId}
+          WHERE "id" = ${orderId} AND "restaurant_id" = ${businessId}
         `;
       }
       const order = orderId
         ? await tx.order.findFirst({
-            where: { id: orderId, restaurantId },
+            where: { id: orderId, businessId },
             select: {
               id: true,
               orderNumber: true,
@@ -261,7 +261,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
       };
       await tx.syncCommand.create({
         data: {
-          restaurantId,
+          businessId,
           commandId: ctx.commandId,
           deviceId: ctx.deviceId,
           seq: ctx.seq,
@@ -283,7 +283,7 @@ export function createOfflineContext(init: OfflineContextInit): OfflineContext {
       });
       await tx.auditLog.create({
         data: {
-          restaurantId,
+          businessId,
           userId: ctx.actor.userId,
           action: 'sync.command_applied',
           resource: orderId ? 'order' : 'device',

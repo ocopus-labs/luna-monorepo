@@ -25,7 +25,7 @@ function setup(openPoLines: Array<Record<string, any>> = []) {
     items: [
       {
         id: 'water',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         kind: 'retail',
         baseUnit: 'pc',
         displayUnit: 'piece',
@@ -34,7 +34,7 @@ function setup(openPoLines: Array<Record<string, any>> = []) {
       },
       {
         id: 'chips',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         kind: 'retail',
         baseUnit: 'pc',
         displayUnit: 'dozen',
@@ -42,7 +42,7 @@ function setup(openPoLines: Array<Record<string, any>> = []) {
       },
       {
         id: 'napkin',
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         kind: 'supply',
         baseUnit: 'pc',
         displayUnit: 'piece',
@@ -73,7 +73,7 @@ function setup(openPoLines: Array<Record<string, any>> = []) {
     async ({ where }: any) =>
       db.ledger.filter(
         (r) =>
-          r.restaurantId === where.restaurantId &&
+          r.businessId === where.businessId &&
           where.idempotencyKey.in.includes(r.idempotencyKey),
       ).length,
   );
@@ -81,7 +81,7 @@ function setup(openPoLines: Array<Record<string, any>> = []) {
     findFirst: jest.fn(async ({ where }: any) => {
       const hit = openPoLines.find(
         (l) =>
-          l.restaurantId === where.restaurantId &&
+          l.businessId === where.businessId &&
           where.inventoryItemId.in.includes(l.inventoryItemId) &&
           l.closedAt == null &&
           where.purchaseOrder.status.in.includes(l.status),
@@ -203,7 +203,7 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
   it('STAFF scanning an item on an open PO line → 409 RECEIVE_USE_PO', async () => {
     const t = setup([
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         purchaseOrderId: 'po-7',
         orderNumber: 'PO-0007',
@@ -227,10 +227,10 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
     expect(t.db.ledger).toHaveLength(0);
     const where = t.c.purchaseOrderItem.findFirst.mock.calls[0][0].where;
     expect(where).toMatchObject({
-      restaurantId: 'r-1',
+      businessId: 'r-1',
       closedAt: null,
       purchaseOrder: {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         status: { in: ['sent', 'partially_received'] },
       },
     });
@@ -239,7 +239,7 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
   it('a closed or draft PO line doesn’t redirect STAFF', async () => {
     const t = setup([
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         purchaseOrderId: 'po-1',
         orderNumber: 'PO-0001',
@@ -247,7 +247,7 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
         closedAt: new Date(),
       },
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         purchaseOrderId: 'po-2',
         orderNumber: 'PO-0002',
@@ -266,7 +266,7 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
   it('a manager is never redirected to the PO and needs no note', async () => {
     const t = setup([
       {
-        restaurantId: 'r-1',
+        businessId: 'r-1',
         inventoryItemId: 'water',
         purchaseOrderId: 'po-7',
         orderNumber: 'PO-0007',
