@@ -955,9 +955,9 @@
       // CX5: a taxed delivery fee stays taxed, as the server's re-price does.
       ...prior?.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
       // TAX-1: an order the device made reads the rate rules in force at its
-      // capture; a server order reads its own stamp (`taxContext.taxRules`),
-      // and one priced before TAX-1 (no stamp) stays without rules, as on the
-      // server.
+      // capture; a server order reads its own stamp (`taxContext.taxRules`,
+      // kept by `localOrderFromServer`), and one priced before TAX-1 (no stamp)
+      // stays without rules, as on the server.
       ...order.source !== "server" && { supplyAt: order.createdAt },
       tax: prior?.taxContext ?? ctx.tax
     });
@@ -1295,6 +1295,14 @@
     }
     return Object.keys(out).length ? out : null;
   }
+  function pickTaxRulesStamp(v) {
+    if (!v || typeof v !== "object") return null;
+    const s = v;
+    if (typeof s.set !== "string" || !s.set || s.set.length > 40) return null;
+    if (typeof s.version !== "number" || !Number.isInteger(s.version)) return null;
+    if (typeof s.supplyAt !== "string" || !Number.isFinite(Date.parse(s.supplyAt))) return null;
+    return { set: s.set, version: s.version, supplyAt: s.supplyAt };
+  }
   function pickPricing(v) {
     if (!v || typeof v !== "object") return null;
     const p = v;
@@ -1305,7 +1313,10 @@
       ...typeof tc.regime === "string" && { regime: tc.regime },
       ...typeof tc.regionCode === "string" && { regionCode: tc.regionCode },
       ...typeof tc.placeOfSupply === "string" && { placeOfSupply: tc.placeOfSupply },
-      ...tc.orderTaxRegime === "ecom_9_5" && { orderTaxRegime: "ecom_9_5" }
+      ...tc.orderTaxRegime === "ecom_9_5" && { orderTaxRegime: "ecom_9_5" },
+      // TAX-1: the order's rate-rule stamp, so an offline re-price of a server
+      // order applies the same rules (and date) the server priced it with.
+      ...pickTaxRulesStamp(tc.taxRules) && { taxRules: pickTaxRulesStamp(tc.taxRules) }
     };
     return {
       subtotal: num(p.subtotal),

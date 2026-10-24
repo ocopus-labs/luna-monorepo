@@ -198,7 +198,7 @@ describe('TAX-1: the apparel slab on a till order', () => {
     expect(new Date(stamp.supplyAt).getTime()).toBeGreaterThanOrEqual(before);
     expect(new Date(stamp.supplyAt).getTime()).toBeLessThanOrEqual(Date.now());
     // The line keeps the item's configured rate; the rule lives in the breakdown.
-    expect((order.items as OrderItem[])[0].taxRate).toBe(5);
+    expect((order.items as unknown as OrderItem[])[0].taxRate).toBe(5);
   });
 
   it('a manual 15% discount takes a ₹2,800 blazer under the slab (5%)', async () => {
@@ -247,7 +247,7 @@ describe('TAX-1: the apparel slab on a till order', () => {
     const { service } = setup();
     const { order } = await create(service, { items: [line('m-jacket', 1)] });
     const stored = order.pricing as unknown as OrderPricing;
-    const items = order.items as OrderItem[];
+    const items = order.items as unknown as OrderItem[];
 
     // Same order, re-priced (e.g. a line added): the stamp is kept, money too.
     const again = repriceFrom(service)(stored, items);
@@ -278,7 +278,7 @@ describe('TAX-1: the apparel slab on a till order', () => {
     const { service } = setup();
     const { order } = await create(service, { items: [line('m-blazer', 1)] });
     const stored = order.pricing as unknown as OrderPricing;
-    const items = order.items as OrderItem[];
+    const items = order.items as unknown as OrderItem[];
     expect(stored.taxAmount).toBe(504); // 18% of 2,800
     const discounted = repriceFrom(service)(
       { ...stored, discountType: 'fixed', discountValue: 301 },

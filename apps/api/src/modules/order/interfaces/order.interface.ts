@@ -47,6 +47,12 @@ export interface OrderItem {
   };
   taxCode?: string;
   taxCategory?: string;
+  /**
+   * The item's configured rate (its own, else the regime default): the input
+   * a re-price starts from. TAX-1: a rate rule (the apparel slab) may charge
+   * another rate; the rate charged is `pricing.taxBreakdown.items[].taxRate`,
+   * which every GST report, receipt and invoice must read.
+   */
   taxRate?: number;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
