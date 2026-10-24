@@ -1,5 +1,6 @@
 import {
   Module,
+  type Type,
   NestModule,
   MiddlewareConsumer,
   OnApplicationShutdown,
@@ -28,25 +29,25 @@ import {
 import { closeCronLock } from './lib/locks';
 import { closeQrCounterStore } from './lib/qr-abuse/qr-counter-store';
 import { createCacheOptions } from './lib/cache';
-import { PrismaModule } from './modules/prisma/prisma.module';
-import { MailModule } from './modules/mail/mail.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { BusinessModule } from './modules/business/business.module';
-import { MenuModule } from './modules/menu/menu.module';
+import { PrismaModule } from './modules/prisma';
+import { MailModule } from './modules/mail';
+import { AuthModule } from './modules/auth';
+import { BusinessModule } from './modules/business';
+import { MenuModule } from './modules/menu';
 import { CatalogModule } from './modules/catalog';
-import { OrderModule } from './modules/order/order.module';
-import { PaymentModule } from './modules/payment/payment.module';
-import { TableModule } from './modules/table/table.module';
-import { FloorPlanModule } from './modules/floor-plan/floor-plan.module';
-import { InventoryModule } from './modules/inventory/inventory.module';
-import { ExpenseModule } from './modules/expense/expense.module';
-import { AnalyticsModule } from './modules/analytics/analytics.module';
-import { TeamModule } from './modules/team/team.module';
-import { SubscriptionModule } from './modules/subscription/subscription.module';
-import { AdminModule } from './modules/admin/admin.module';
-import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { OrderModule } from './modules/order';
+import { PaymentModule } from './modules/payment';
+import { TableModule } from './modules/table';
+import { FloorPlanModule } from './modules/floor-plan';
+import { InventoryModule } from './modules/inventory';
+import { ExpenseModule } from './modules/expense';
+import { AnalyticsModule } from './modules/analytics';
+import { TeamModule } from './modules/team';
+import { SubscriptionModule } from './modules/subscription';
+import { AdminModule } from './modules/admin';
+import { MaintenanceModule } from './modules/maintenance';
 import { DesktopModule } from './modules/desktop';
-import { AnnouncementModule } from './modules/announcement/announcement.module';
+import { AnnouncementModule } from './modules/announcement';
 import { CustomerModule } from './modules/customer';
 import { LoyaltyModule } from './modules/loyalty';
 import { SearchModule } from './modules/search';
@@ -98,6 +99,7 @@ import { SecurityIncidentModule } from './modules/security-incident';
 import { PrivacyRequestModule } from './modules/privacy-request';
 import { RetentionModule } from './modules/retention';
 import { ProductAnalyticsModule } from './modules/product-analytics';
+import { importsForPacks, type PackName } from './app-packs';
 
 @Module({
   imports: [
@@ -297,6 +299,33 @@ import { ProductAnalyticsModule } from './modules/product-analytics';
   ],
 })
 export class AppModule implements NestModule, OnApplicationShutdown {
+  /**
+   * BND-3: this module with only core (platform + commerce) and the given
+   * vertical packs (`app-packs.ts`). `AppModule` itself stays the production
+   * boot with every pack; `forPacks(ALL_PACKS)` imports exactly the same list
+   * in the same order (app-packs.spec.ts). Used by the pack boot test
+   * (test/pack-boot.e2e-spec.ts) to prove each pack boots on its own.
+   *
+   * A subclass with its own `@Module` metadata, because a dynamic module's
+   * `imports` are added to the decorator's, never replace them. It inherits
+   * the middleware and shutdown hooks; controllers and providers are copied.
+   */
+  static forPacks(packs: readonly PackName[]): Type<AppModule> {
+    const meta = (key: string): unknown[] =>
+      (Reflect.getMetadata(key, AppModule) as unknown[] | undefined) ?? [];
+    class PackedAppModule extends AppModule {}
+    Module({
+      imports: importsForPacks(meta('imports'), packs) as never[],
+      controllers: meta('controllers') as never[],
+      providers: meta('providers') as never[],
+      exports: meta('exports') as never[],
+    })(PackedAppModule);
+    Object.defineProperty(PackedAppModule, 'name', {
+      value: `AppModule[${packs.join(',') || 'core'}]`,
+    });
+    return PackedAppModule;
+  }
+
   async onApplicationShutdown(): Promise<void> {
     // The cron lock's Redis connection lives outside DI (src/lib), so close it
     // here once Nest has stopped the scheduler and workers.

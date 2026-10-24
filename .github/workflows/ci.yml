@@ -172,6 +172,77 @@ jobs:
       - name: Migrated database matches schema.prisma
         run: pnpm --filter api db:check-drift
 
+  # BND-3 (foundations plan §6): each vertical pack boots on its own.
+  # apps/api/test/pack-boot.e2e-spec.ts boots AppModule.forPacks([]),
+  # (['restaurant']), (['salon']), (['retail']) with Nest's testing module on a
+  # real Postgres + Redis and hits /health plus core routes. Zero boundary-lint
+  # violations don't prove a pack boots alone; this does. Pack modules the
+  # graph still drags in with their pack off are a ratchet in the spec
+  # (KNOWN_LEAKS): the first step is required, the strict step (no allowance)
+  # is an allowed failure that lists what still blocks a clean `[]` boot.
+  pack-boot:
+    name: API packs boot on their own
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # The spec refuses any database not named pos_test.
+          POSTGRES_DB: pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_test
+      REDIS_URL: redis://localhost:6379
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma client and the API's workspace packages
+        run: pnpm turbo run db:generate --filter=api && pnpm turbo run build --filter=api^... --concurrency=2
+
+      - name: Migrate the empty database
+        working-directory: apps/api
+        run: pnpm exec prisma7 migrate deploy
+
+      - name: Boot each pack (KNOWN_LEAKS allowed)
+        working-directory: apps/api
+        run: pnpm exec jest --config ./test/jest-e2e.json test/pack-boot.e2e-spec.ts
+
+      - name: Boot each pack, strict (allowed failure until the leaks are gone)
+        continue-on-error: true
+        working-directory: apps/api
+        env:
+          PACK_BOOT_STRICT: '1'
+        run: pnpm exec jest --config ./test/jest-e2e.json test/pack-boot.e2e-spec.ts
+
   # Marketing site: Lighthouse mobile budgets on the built dist/ (brief §3.6)
   # plus the Playwright suite (axe on every route, no-JS, pricing states).
   marketing:
