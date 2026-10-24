@@ -668,7 +668,10 @@ class OfflineOutbox {
       }
       // ORD-3: an instant sale's payments ride its create.
       if (input.kind === 'order.create') {
-        for (const t of input.payload.settle?.payments ?? []) {
+        const sale = (
+          input.payload as { settle?: { payments: { method: string; amount: number }[] } }
+        ).settle;
+        for (const t of sale?.payments ?? []) {
           this.#addTaking(who.grantId, t.method, t.amount);
         }
       }
