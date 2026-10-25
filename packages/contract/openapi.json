@@ -13894,8 +13894,19 @@
       "CreateSupplierDto": {
         "properties": {
           "address": {
+            "description": "Street address (building, street, area).",
             "nullable": true,
             "type": "string"
+          },
+          "bank": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBankInputDto"
+              }
+            ],
+            "description": "Replace the bank details; `null` removes them.",
+            "nullable": true,
+            "type": "object"
           },
           "categories": {
             "items": {
@@ -13903,9 +13914,24 @@
             },
             "type": "array"
           },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The business's own supplier code (`SUP-001`); uppercased.",
+            "nullable": true,
+            "type": "string"
+          },
           "contactPerson": {
             "nullable": true,
             "type": "string"
+          },
+          "creditDays": {
+            "description": "Days of credit (0–365); bills fall due this long after the bill date.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "email": {
             "format": "email",
@@ -13920,12 +13946,38 @@
             "nullable": true,
             "type": "string"
           },
+          "openingBalance": {
+            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid).",
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "openingBalanceOn": {
+            "description": "The business date the opening balance is as of (`YYYY-MM-DD`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "description": "PAN; taken from the GSTIN when there is one.",
+            "nullable": true,
+            "type": "string"
+          },
           "paymentTerms": {
             "nullable": true,
             "type": "string"
           },
           "phone": {
             "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "description": "GST state code (`27`). Taken from the GSTIN when there is one; needed\nfor an unregistered supplier so purchases get the right tax split.",
+            "nullable": true,
+            "pattern": "^[0-9]{2}$",
             "type": "string"
           },
           "status": {
@@ -40277,9 +40329,71 @@
         ],
         "type": "object"
       },
+      "SupplierBankDetailsDto": {
+        "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
+          "holder": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ifsc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "holder",
+          "accountNumber",
+          "ifsc"
+        ],
+        "type": "object"
+      },
+      "SupplierBankInputDto": {
+        "properties": {
+          "accountNumber": {
+            "description": "9–18 digits; spaces and dashes are dropped.",
+            "type": "string"
+          },
+          "holder": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ifsc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountNumber",
+          "ifsc"
+        ],
+        "type": "object"
+      },
+      "SupplierBankResponseDto": {
+        "properties": {
+          "bank": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBankDetailsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "bank"
+        ],
+        "type": "object"
+      },
       "SupplierDto": {
         "properties": {
           "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bankAccountLast4": {
+            "description": "Last 4 digits of the bank account, or null when none is saved.",
             "nullable": true,
             "type": "string"
           },
@@ -40289,12 +40403,24 @@
             },
             "type": "array"
           },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
           "contactPerson": {
             "nullable": true,
             "type": "string"
           },
           "createdAt": {
             "type": "string"
+          },
+          "creditDays": {
+            "nullable": true,
+            "type": "number"
           },
           "email": {
             "nullable": true,
@@ -40310,6 +40436,23 @@
             "nullable": true,
             "type": "string"
           },
+          "openingBalance": {
+            "description": "Opening payable (`\"12500.00\"`; negative = advance). Null for roles that\ndon't see money (STAFF).",
+            "nullable": true,
+            "type": "string"
+          },
+          "openingBalanceCurrency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openingBalanceOn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "nullable": true,
+            "type": "string"
+          },
           "paymentTerms": {
             "nullable": true,
             "type": "string"
@@ -40318,9 +40461,18 @@
             "nullable": true,
             "type": "string"
           },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
           "purchaseOrderCount": {
             "description": "Purchase orders that name it.",
             "type": "number"
+          },
+          "stateCode": {
+            "description": "GST state code (`27`).",
+            "nullable": true,
+            "type": "string"
           },
           "status": {
             "enum": [
@@ -40340,13 +40492,23 @@
         "required": [
           "id",
           "name",
+          "code",
           "contactPerson",
           "phone",
           "email",
           "address",
+          "city",
+          "pincode",
+          "stateCode",
           "categories",
           "paymentTerms",
+          "creditDays",
           "taxId",
+          "pan",
+          "bankAccountLast4",
+          "openingBalance",
+          "openingBalanceOn",
+          "openingBalanceCurrency",
           "notes",
           "status",
           "purchaseOrderCount",
@@ -45822,8 +45984,19 @@
       "UpdateSupplierDto": {
         "properties": {
           "address": {
+            "description": "Street address (building, street, area).",
             "nullable": true,
             "type": "string"
+          },
+          "bank": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBankInputDto"
+              }
+            ],
+            "description": "Replace the bank details; `null` removes them.",
+            "nullable": true,
+            "type": "object"
           },
           "categories": {
             "items": {
@@ -45831,9 +46004,24 @@
             },
             "type": "array"
           },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The business's own supplier code (`SUP-001`); uppercased.",
+            "nullable": true,
+            "type": "string"
+          },
           "contactPerson": {
             "nullable": true,
             "type": "string"
+          },
+          "creditDays": {
+            "description": "Days of credit (0–365); bills fall due this long after the bill date.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "email": {
             "format": "email",
@@ -45848,12 +46036,38 @@
             "nullable": true,
             "type": "string"
           },
+          "openingBalance": {
+            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid).",
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "openingBalanceOn": {
+            "description": "The business date the opening balance is as of (`YYYY-MM-DD`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "description": "PAN; taken from the GSTIN when there is one.",
+            "nullable": true,
+            "type": "string"
+          },
           "paymentTerms": {
             "nullable": true,
             "type": "string"
           },
           "phone": {
             "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "description": "GST state code (`27`). Taken from the GSTIN when there is one; needed\nfor an unregistered supplier so purchases get the right tax split.",
+            "nullable": true,
+            "pattern": "^[0-9]{2}$",
             "type": "string"
           },
           "status": {
@@ -45864,6 +46078,7 @@
             "type": "string"
           },
           "taxId": {
+            "description": "GSTIN (15 characters) at launch; uppercased before the check.",
             "maxLength": 20,
             "nullable": true,
             "type": "string"
@@ -74232,6 +74447,45 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/suppliers/export": {
+      "get": {
+        "operationId": "SupplierController_exportCsv",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          }
+        },
+        "summary": "The supplier list as CSV (RX-02): MGR+ and ACCOUNTANT. No bank details.\nMore than the cap is a 413 `EXPORT_TOO_LARGE`. Audited.",
+        "tags": [
+          "Supplier"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/suppliers/{id}": {
       "delete": {
         "operationId": "SupplierController_remove",
@@ -74340,6 +74594,45 @@
             "description": ""
           }
         },
+        "tags": [
+          "Supplier"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/suppliers/{id}/bank": {
+      "get": {
+        "operationId": "SupplierController_bank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierBankResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The supplier's full bank details, to pay them (RX-02): MGR+ and\nACCOUNTANT. Each read writes a `supplier.bank_viewed` audit row (no\nvalues). `no-store`: never cached.",
         "tags": [
           "Supplier"
         ]

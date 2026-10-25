@@ -183,9 +183,11 @@ export const PII_COVERAGE_ALLOWLIST: Readonly<Record<string, string>> = {
   // The business's own address and contact data, not a person's; erased by
   // tenant offboarding (compliance PR-3).
   Business: "the business's own address; offboarding handles it",
-  // A supplier's business contact, the restaurant's own records.
+  // A supplier's business contact, the restaurant's own records. RX-02: bank
+  // details are sealed (encryptField, ENCRYPTED_COLUMNS); tenant offboarding
+  // clears the contact and bank details (business-offboarding.service.ts).
   Supplier:
-    "a supplier's business contact, entered and deleted by the restaurant",
+    "a supplier's business contact and sealed bank details, entered and deleted by the business; cleared at offboarding",
   // A rider record the restaurant keeps as employer (name, phone); not a
   // Luna account. The restaurant edits or deletes it in Delivery.
   DeliveryDriver: "the restaurant's own rider record; edited or deleted there",

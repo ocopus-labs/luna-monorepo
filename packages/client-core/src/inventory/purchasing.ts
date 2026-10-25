@@ -15,6 +15,8 @@ export type Supplier = Schema<'SupplierDto'>;
 export type SupplierList = Schema<'SupplierListResponseDto'>;
 export type CreateSupplierInput = Schema<'CreateSupplierDto'>;
 export type UpdateSupplierInput = Schema<'UpdateSupplierDto'>;
+export type SupplierBankDetails = Schema<'SupplierBankDetailsDto'>;
+export type SupplierBankInput = Schema<'SupplierBankInputDto'>;
 export type PurchaseOrder = Schema<'PurchaseOrderDto'>;
 export type PurchaseOrderLine = Schema<'PurchaseOrderLineDto'>;
 export type PurchaseReceipt = Schema<'PurchaseReceiptDto'>;
@@ -144,6 +146,42 @@ export async function deleteSupplier(
       params: { path: { businessId, id } },
     }),
   );
+}
+
+/**
+ * A supplier's full bank details (RX-02; MANAGER+ and ACCOUNTANT, audited on
+ * the server). Never cached or persisted: read on demand, shown, dropped.
+ */
+export async function fetchSupplierBank(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<SupplierBankDetails | null> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/suppliers/{id}/bank', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.bank ?? null;
+}
+
+/**
+ * The supplier list as CSV (RX-02; MANAGER+ and ACCOUNTANT), as a blob so a
+ * 413 `EXPORT_TOO_LARGE` comes back as an `ApiError` with its message.
+ */
+export async function exportSuppliersCsv(
+  client: PolicyClient,
+  businessId: string,
+  query: { status?: 'active' | 'inactive' } = {},
+): Promise<Blob> {
+  const result = await client.api.GET('/api/v1/business/{businessId}/suppliers/export', {
+    params: {
+      path: biz(businessId),
+      query: (query.status ? { status: query.status } : {}) as never,
+    },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
 }
 
 // ── Purchase orders ───────────────────────────────────────────────────

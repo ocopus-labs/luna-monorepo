@@ -10,6 +10,7 @@
  */
 
 import { canSeeRevenue, getRoleRank, USER_ROLES } from './roles';
+import { findIndianState, GSTIN_PATTERN } from './onboarding';
 
 // ── Units ──────────────────────────────────────────────────────────────
 
@@ -609,7 +610,50 @@ export const SUPPLIER_LIMITS = {
   paymentTerms: 100,
   notes: 1000,
   categories: 20,
+  // Supplier v2 (RX-02, retail-ERP plan §6 lane A).
+  code: 20,
+  city: 60,
+  bankAccountHolder: 100,
+  /** Days of credit the supplier gives (bills fall due this many days after the bill date, RX-05). */
+  creditDaysMax: 365,
+  /** Largest opening payable, either way (rupees). */
+  openingBalanceMax: 1_000_000_000,
 } as const;
+
+/** PAN: 5 letters, 4 digits, 1 letter (the 3rd–12th characters of a GSTIN). */
+export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+/** IFSC: 4 letters (bank), a 0, 6 letters or digits (branch). */
+export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+/** Indian PIN code: 6 digits, never starting with 0. */
+export const PINCODE_PATTERN = /^[1-9][0-9]{5}$/;
+/** An Indian bank account number: 9 to 18 digits. */
+export const BANK_ACCOUNT_NUMBER_PATTERN = /^[0-9]{9,18}$/;
+/** Supplier code: letters, digits, `-`, `_`, `/`, `.` (stored uppercased). */
+export const SUPPLIER_CODE_PATTERN = /^[A-Z0-9][A-Z0-9\-_/.]*$/;
+
+/**
+ * The state code and PAN a GSTIN carries (RX-02): characters 1–2 are the GST
+ * state code, 3–12 the holder's PAN. Null for anything not shaped like a
+ * GSTIN; the checksum is the API's regime validator's job.
+ */
+export function gstinParts(
+  gstin: string | null | undefined,
+): { stateCode: string; pan: string } | null {
+  const v = gstin?.trim().toUpperCase() ?? '';
+  if (!GSTIN_PATTERN.test(v)) return null;
+  return { stateCode: v.slice(0, 2), pan: v.slice(2, 12) };
+}
+
+/** A GST state code we know (`27` → Maharashtra), else false. */
+export function isGstStateCode(code: string | null | undefined): boolean {
+  return !!code && /^[0-9]{2}$/.test(code) && !!findIndianState(code);
+}
+
+/** Normalised supplier code: trimmed, uppercased; empty → null. */
+export function supplierCodeKey(code: string | null | undefined): string | null {
+  const v = code?.trim().toUpperCase() ?? '';
+  return v === '' ? null : v;
+}
 
 /** `PurchaseOrder.source`: an auto-reorder draft is a source, not a supplier (Q22). */
 export const PURCHASE_ORDER_SOURCES = ['manual', 'auto_reorder'] as const;

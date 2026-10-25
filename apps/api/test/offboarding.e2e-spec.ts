@@ -42,6 +42,7 @@ import {
   OFFBOARDED_STAFF_NAME,
 } from 'src/modules/retention';
 import { buildInvoicePdfData } from 'src/modules/receipt';
+import { sealSupplierBank } from 'src/modules/purchase-order';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
 
 const url = process.env.DATABASE_URL ?? '';
@@ -76,6 +77,11 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
   let b2bCustomerId = '';
   const B2B_GSTIN = '29AAACA1234A1Z5';
   const B2B_NAME = `Acme Traders ${run}`;
+  const SUPPLIER_NAME = `Dairy Direct ${run}`;
+  const SUPPLIER_PHONE = '+919811122233';
+  const SUPPLIER_EMAIL = `supplier-${run}@example.test`;
+  const SUPPLIER_GSTIN = '27AAPFU0939F1ZV';
+  const SUPPLIER_ACCOUNT = '009988776655';
 
   async function seedBusiness(id: string) {
     const customer = await prisma.customer.create({
@@ -278,6 +284,27 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     smallOrderId = seeded.small.id;
     largeOrderId = seeded.large.id;
     liveCustomerId = (await seedBusiness(liveBizId)).customer.id;
+
+    // RX-02: a supplier with a contact and sealed bank details.
+    await prisma.supplier.create({
+      data: {
+        businessId: bizId,
+        name: SUPPLIER_NAME,
+        nameKey: SUPPLIER_NAME.toLowerCase(),
+        contactPerson: `Ravi ${run}`,
+        phone: SUPPLIER_PHONE,
+        email: SUPPLIER_EMAIL,
+        taxId: SUPPLIER_GSTIN,
+        stateCode: '27',
+        pan: SUPPLIER_GSTIN.slice(2, 12),
+        createdBy: ownerId,
+        ...sealSupplierBank({
+          holder: SUPPLIER_NAME,
+          accountNumber: SUPPLIER_ACCOUNT,
+          ifsc: 'HDFC0001234',
+        }),
+      },
+    });
 
     const member = await prisma.businessUser.create({
       data: { businessId: bizId, userId: staffId, role: 'manager' },
@@ -528,6 +555,25 @@ d('compliance PR-3 tenant offboarding on pos_test', () => {
     });
     expect(audit).not.toBeNull();
     expect(hasGuestPii(JSON.stringify(audit?.details))).toBe(false);
+  });
+
+  it('RX-02: clears the supplier contact and bank details, keeps its name and GSTIN', async () => {
+    const sup = await prisma.supplier.findFirstOrThrow({
+      where: { businessId: bizId, name: SUPPLIER_NAME },
+    });
+    expect(sup).toMatchObject({
+      contactPerson: null,
+      phone: null,
+      email: null,
+      bankDetails: null,
+      bankAccountLast4: null,
+      taxId: SUPPLIER_GSTIN,
+      stateCode: '27',
+    });
+    const text = (await businessRows(bizId)).map((r) => r.json).join('\n');
+    expect(text).not.toContain(SUPPLIER_PHONE.slice(3));
+    expect(text).not.toContain(SUPPLIER_EMAIL);
+    expect(text).not.toContain(SUPPLIER_ACCOUNT);
   });
 
   it('scanner: no plaintext phone or email, no decryptable guest PII but the Rule 46 invoice', async () => {

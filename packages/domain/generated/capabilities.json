@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 879,
+  "routeCount": 881,
   "routes": [
     {
       "method": "GET",
@@ -16422,6 +16422,64 @@
         "restaurant_owner",
         "franchise_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": "inventory",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/suppliers/:id/bank",
+      "routePath": "/business/:businessId/suppliers/:id/bank",
+      "controller": "SupplierController",
+      "handler": "bank",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": "inventory",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/suppliers/export",
+      "routePath": "/business/:businessId/suppliers/export",
+      "controller": "SupplierController",
+      "handler": "exportCsv",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

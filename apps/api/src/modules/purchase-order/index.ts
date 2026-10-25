@@ -3,5 +3,12 @@ export { PurchaseOrderService } from './purchase-order.service';
 export { PurchaseOrderController } from './purchase-order.controller';
 export * from './dto';
 export type { PurchaseActor } from './purchase-order.service';
-export { SupplierService, supplierNameKey } from './supplier.service';
+export {
+  SupplierService,
+  supplierNameKey,
+  sealSupplierBank,
+  openSupplierBank,
+  SUPPLIER_EXPORT_MAX_ROWS,
+} from './supplier.service';
+export type { SupplierActor } from './supplier.service';
 export { SupplierController } from './supplier.controller';

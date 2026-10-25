@@ -4133,6 +4133,20 @@ Table suppliers {
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
+  code String [note: 'The business\'s own supplier code, uppercased; unique per business when set.']
+  stateCode String [note: 'GST state code (`27`). Taken from the GSTIN when there is one; else typed
+(an unregistered supplier). Place of supply for purchases (RX-03).']
+  pan String [note: 'PAN; taken from the GSTIN when there is one.']
+  city String
+  pincode String
+  creditDays Int [note: 'Days of credit; a bill falls due this long after its date (RX-05/07).']
+  bankDetails String [note: '`{ holder, accountNumber, ifsc }` as JSON, sealed with `encryptField`
+(retail-ERP plan §5 PII). Never looked up by value.']
+  bankAccountLast4 String [note: 'Last 4 digits of the account number, for display without unsealing.']
+  openingBalance Decimal [not null, default: 0, note: 'What the business owed this supplier at go-live (negative = an advance
+paid). Opens the supplier\'s payable ledger (RX-07).']
+  openingBalanceOn DateTime [note: 'The business date the opening balance is as of.']
+  openingBalanceCurrency String [note: 'The business currency when the opening balance was written.']
   business businesses [not null]
   purchaseOrders purchase_orders [not null]
   autoReorderRules auto_reorder_rules [not null]
@@ -4140,6 +4154,7 @@ Table suppliers {
   indexes {
     (businessId, id) [unique]
     (businessId, nameKey) [unique]
+    (businessId, code) [unique]
   }
 
   Note: 'A supplier (BE-21). Contacts are business data, stored in plaintext.'

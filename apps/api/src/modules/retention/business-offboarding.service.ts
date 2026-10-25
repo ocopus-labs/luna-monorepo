@@ -11,7 +11,7 @@ import {
   utcTimestamp,
   type RetentionEraseSummary,
 } from 'src/lib/retention';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   DAY_MS,
   daysBefore,
@@ -45,6 +45,7 @@ export interface OffboardSummary extends RetentionEraseSummary {
  * on orders, receipts and tables replaced; devices, offline grants, PIN
  * registrations, sync state, push links, legacy tokens, recipients,
  * notification logs, invitations, manager PINs and assistant data deleted;
+ * supplier contacts and bank details cleared;
  * memberships ended; API keys revoked; the business's contact, logo and
  * settings (payment credentials included) cleared. The business row, its
  * invoices (`orders`, `payments`, now without guest PII), its seller identity
@@ -218,6 +219,12 @@ export class BusinessOffboardingService {
         AND "staff_name" <> ${OFFBOARDED_STAFF_NAME}`;
     await tx.$executeRaw`UPDATE "purchase_receipts" SET "received_by_name" = ${OFFBOARDED_STAFF_NAME}
       WHERE "business_id" = ${id} AND "received_by_name" IS NOT NULL`;
+    // Suppliers (RX-02): the contact person, their phone and email, and the
+    // sealed bank details go. Name, GSTIN, PAN, state and address stay: they
+    // are the seller on the business's purchase records (CGST s.36).
+    await tx.$executeRaw`UPDATE "suppliers" SET "contact_person" = NULL, "phone" = NULL,
+      "email" = NULL, "bank_details" = NULL, "bank_account_last4" = NULL
+      WHERE "business_id" = ${id}`;
     await tx.$executeRaw`UPDATE "tables" SET "current_session" = NULL
       WHERE "business_id" = ${id} AND "current_session" IS NOT NULL`;
 

@@ -4,7 +4,13 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
-import { SupplierService, supplierNameKey } from './supplier.service';
+import { isCiphertextEnvelope } from 'src/lib/crypto';
+import {
+  openSupplierBank,
+  sealSupplierBank,
+  SupplierService,
+  supplierNameKey,
+} from './supplier.service';
 
 function setup(seed: { pos?: number; rules?: number } = {}) {
   const rows: Array<Record<string, any>> = [
@@ -30,7 +36,9 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
   const audits: Array<Record<string, any>> = [];
   const own = (w: any) => (r: any) =>
     r.businessId === w.businessId &&
-    (w.id === undefined || r.id === w.id) &&
+    (w.id === undefined ||
+      (typeof w.id === 'object' ? r.id !== w.id.not : r.id === w.id)) &&
+    (w.code === undefined || r.code === w.code) &&
     (w.status === undefined || r.status === w.status);
   const prisma: any = {
     $transaction: jest.fn(async (arg: any) =>
@@ -48,7 +56,8 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
           rows.some(
             (r) =>
               r.businessId === data.businessId &&
-              r.nameKey === data.nameKey,
+              (r.nameKey === data.nameKey ||
+                (data.code && r.code === data.code)),
           )
         ) {
           throw Object.assign(new Error('unique'), { code: 'P2002' });
@@ -72,6 +81,11 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
         if (i >= 0) rows.splice(i, 1);
         return { count: i >= 0 ? 1 : 0 };
       }),
+    },
+    business: {
+      findFirst: jest.fn(async ({ where }: any) =>
+        where.id === 'r-A' ? { currency: 'INR' } : null,
+      ),
     },
     purchaseOrder: { count: jest.fn(async () => seed.pos ?? 0) },
     autoReorderRule: { count: jest.fn(async () => seed.rules ?? 0) },
@@ -238,5 +252,410 @@ describe('SupplierService', () => {
     await expect(
       t.service.assertUsable(t.prisma, 'r-A', 's-1'),
     ).resolves.toEqual(expect.objectContaining({ id: 's-1' }));
+  });
+});
+
+// ── RX-02 supplier v2 ────────────────────────────────────────────────────
+
+const ENC_KEY = '0123456789abcdef'.repeat(4);
+const mgr = { userId: 'u-mgr', role: 'manager' };
+const staff = { userId: 'u-staff', role: 'staff' };
+const BANK = {
+  holder: 'Dairy Direct LLP',
+  accountNumber: '001234567890',
+  ifsc: 'HDFC0001234',
+};
+
+describe('SupplierService v2 (RX-02)', () => {
+  const savedKey = process.env.FIELD_ENCRYPTION_KEY;
+  const savedKeys = process.env.FIELD_ENCRYPTION_KEYS;
+  beforeEach(() => {
+    process.env.FIELD_ENCRYPTION_KEY = ENC_KEY;
+    delete process.env.FIELD_ENCRYPTION_KEYS;
+  });
+  afterAll(() => {
+    if (savedKey === undefined) delete process.env.FIELD_ENCRYPTION_KEY;
+    else process.env.FIELD_ENCRYPTION_KEY = savedKey;
+    if (savedKeys !== undefined) process.env.FIELD_ENCRYPTION_KEYS = savedKeys;
+  });
+
+  describe('GSTIN → state code and PAN', () => {
+    it('takes the state code and PAN from the GSTIN on create', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        { name: 'Dairy Direct', taxId: '27AAPFU0939F1ZV' },
+        mgr,
+      );
+      expect(s).toMatchObject({ stateCode: '27', pan: 'AAPFU0939F' });
+    });
+
+    it('accepts the same state and PAN typed alongside the GSTIN', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        {
+          name: 'Dairy Direct',
+          taxId: '27AAPFU0939F1ZV',
+          stateCode: '27',
+          pan: 'AAPFU0939F',
+        },
+        mgr,
+      );
+      expect(s).toMatchObject({ stateCode: '27', pan: 'AAPFU0939F' });
+    });
+
+    it('refuses a state or PAN that contradicts the GSTIN (400)', async () => {
+      const t = setup();
+      await expect(
+        t.service.create(
+          'r-A',
+          { name: 'X', taxId: '27AAPFU0939F1ZV', stateCode: '29' },
+          mgr,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'SUPPLIER_STATE_MISMATCH',
+          details: { expected: '27' },
+        },
+      });
+      await expect(
+        t.service.create(
+          'r-A',
+          { name: 'X', taxId: '27AAPFU0939F1ZV', pan: 'ABCDE1234F' },
+          mgr,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_PAN_MISMATCH' } });
+      expect(t.rows).toHaveLength(1);
+    });
+
+    it('an unregistered supplier keeps a typed GST state; an unknown code is a 400', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        { name: 'Local Mill', stateCode: '27', pan: 'ABCDE1234F' },
+        mgr,
+      );
+      expect(s).toMatchObject({
+        stateCode: '27',
+        pan: 'ABCDE1234F',
+        taxId: null,
+      });
+      await expect(
+        t.service.create('r-A', { name: 'Y', stateCode: '99' }, mgr),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_STATE_INVALID' } });
+    });
+
+    it('adding a GSTIN on edit re-derives state and PAN; other edits leave them', async () => {
+      const t = setup();
+      await t.service.update('r-A', 's-1', { taxId: '29AAGCB7383J1Z4' }, mgr);
+      expect(t.rows[0]).toMatchObject({ stateCode: '29', pan: 'AAGCB7383J' });
+      await t.service.update('r-A', 's-1', { notes: 'Calls on Monday' }, mgr);
+      expect(t.rows[0]).toMatchObject({ stateCode: '29', pan: 'AAGCB7383J' });
+      // A state that contradicts the stored GSTIN is refused on its own too.
+      await expect(
+        t.service.update('r-A', 's-1', { stateCode: '27' }, mgr),
+      ).rejects.toMatchObject({
+        response: { code: 'SUPPLIER_STATE_MISMATCH' },
+      });
+    });
+  });
+
+  describe('supplier code', () => {
+    it('stores the code uppercased and refuses a duplicate in the same business (409)', async () => {
+      const t = setup();
+      const a = await t.service.create(
+        'r-A',
+        { name: 'Alpha', code: ' sup-001 ' },
+        mgr,
+      );
+      expect(a.code).toBe('SUP-001');
+      await expect(
+        t.service.create('r-A', { name: 'Beta', code: 'SUP-001' }, mgr),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SUPPLIER_CODE_TAKEN', details: { field: 'code' } },
+      });
+    });
+
+    it('the same code is free in another business (uniqueness is per business)', async () => {
+      const t = setup();
+      t.rows[0].code = 'SUP-001';
+      const b = await t.service.create(
+        'r-B',
+        { name: 'Other Biz Supplier', code: 'sup-001' },
+        mgr,
+      );
+      expect(b.code).toBe('SUP-001');
+      expect(t.prisma.supplier.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            businessId: 'r-B',
+            code: 'SUP-001',
+          }),
+        }),
+      );
+    });
+
+    it('editing a supplier to its own code is fine; to another one’s is a 409', async () => {
+      const t = setup();
+      t.rows[0].code = 'SUP-001';
+      await t.service.create('r-A', { name: 'Beta', code: 'SUP-002' }, mgr);
+      await expect(
+        t.service.update('r-A', 's-1', { code: 'sup-001' }, mgr),
+      ).resolves.toMatchObject({ code: 'SUP-001' });
+      await expect(
+        t.service.update('r-A', 's-1', { code: 'SUP-002' }, mgr),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_CODE_TAKEN' } });
+    });
+
+    it('a racing duplicate (P2002 on the code key) is still SUPPLIER_CODE_TAKEN', async () => {
+      const t = setup();
+      t.prisma.supplier.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique'), {
+          code: 'P2002',
+          meta: { target: ['business_id', 'code'] },
+        }),
+      );
+      await expect(
+        t.service.create('r-A', { name: 'Gamma', code: 'SUP-009' }, mgr),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_CODE_TAKEN' } });
+    });
+  });
+
+  describe('bank details', () => {
+    it('round-trips through the seal: ciphertext at rest, last 4 shown', () => {
+      const sealed = sealSupplierBank(BANK);
+      expect(isCiphertextEnvelope(sealed.bankDetails!)).toBe(true);
+      expect(sealed.bankDetails).not.toContain('001234567890');
+      expect(sealed.bankDetails).not.toContain('HDFC0001234');
+      expect(sealed.bankAccountLast4).toBe('7890');
+      expect(openSupplierBank(sealed.bankDetails)).toEqual(BANK);
+      expect(sealSupplierBank(null)).toEqual({
+        bankDetails: null,
+        bankAccountLast4: null,
+      });
+      expect(openSupplierBank(null)).toBeNull();
+    });
+
+    it('create stores only the envelope; the view never carries the number', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        { name: 'Dairy Direct', bank: BANK },
+        mgr,
+      );
+      const row = t.rows.at(-1)!;
+      expect(isCiphertextEnvelope(row.bankDetails)).toBe(true);
+      expect(s.bankAccountLast4).toBe('7890');
+      expect(JSON.stringify(s)).not.toContain('001234567890');
+      expect(JSON.stringify(s)).not.toContain('HDFC0001234');
+    });
+
+    it('bankDetails opens them for the payer and audits the read without values', async () => {
+      const t = setup();
+      Object.assign(t.rows[0], sealSupplierBank(BANK));
+      await expect(t.service.bankDetails('r-A', 's-1', mgr)).resolves.toEqual(
+        BANK,
+      );
+      const audit = t.audits.at(-1)!;
+      expect(audit).toMatchObject({
+        businessId: 'r-A',
+        action: 'supplier.bank_viewed',
+        resourceId: 's-1',
+      });
+      expect(JSON.stringify(audit)).not.toMatch(
+        /001234567890|HDFC0001234|7890/,
+      );
+    });
+
+    it('bankDetails is scoped to the business: another tenant gets a 404', async () => {
+      const t = setup();
+      Object.assign(t.rows[0], sealSupplierBank(BANK));
+      await expect(
+        t.service.bankDetails('r-B', 's-1', mgr),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(t.audits).toHaveLength(0);
+    });
+
+    it('bank: null removes them; leaving bank out keeps them', async () => {
+      const t = setup();
+      Object.assign(t.rows[0], sealSupplierBank(BANK));
+      await t.service.update('r-A', 's-1', { notes: 'x' }, mgr);
+      expect(t.rows[0].bankAccountLast4).toBe('7890');
+      await t.service.update('r-A', 's-1', { bank: null }, mgr);
+      expect(t.rows[0]).toMatchObject({
+        bankDetails: null,
+        bankAccountLast4: null,
+      });
+    });
+
+    it('audit rows carry field names, never bank values, phone or email', async () => {
+      const t = setup();
+      await t.service.create(
+        'r-A',
+        {
+          name: 'Dairy Direct',
+          phone: '+919876543210',
+          email: 'orders@dairy.example',
+          bank: BANK,
+        },
+        mgr,
+      );
+      await t.service.update(
+        'r-A',
+        's-1',
+        { bank: BANK, phone: '+919800000000', email: 'a@b.example' },
+        mgr,
+      );
+      const text = JSON.stringify(t.audits);
+      expect(text).not.toMatch(
+        /001234567890|HDFC0001234|9876543210|9800000000|orders@dairy|a@b\.example/,
+      );
+      const fields = t.audits.at(-1)!.details.fields as string[];
+      expect(fields).toEqual(
+        expect.arrayContaining(['bank', 'phone', 'email']),
+      );
+      expect(fields).not.toContain('bankDetails');
+    });
+  });
+
+  describe('opening balance and money visibility', () => {
+    it('stores the opening payable to the paisa with the business currency', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        {
+          name: 'Dairy Direct',
+          creditDays: 30,
+          openingBalance: 12500.5,
+          openingBalanceOn: '2026-04-01',
+        },
+        mgr,
+      );
+      expect(s).toMatchObject({
+        creditDays: 30,
+        openingBalance: '12500.50',
+        openingBalanceOn: '2026-04-01',
+        openingBalanceCurrency: 'INR',
+      });
+      expect(t.audits.at(-1)!.details).toMatchObject({
+        openingBalance: '12500.50',
+      });
+    });
+
+    it('a negative opening balance is an advance paid', async () => {
+      const t = setup();
+      const s = await t.service.create(
+        'r-A',
+        { name: 'Advance Co', openingBalance: -2000 },
+        mgr,
+      );
+      expect(s.openingBalance).toBe('-2000.00');
+    });
+
+    it('an impossible calendar date is a 400', async () => {
+      const t = setup();
+      await expect(
+        t.service.create(
+          'r-A',
+          { name: 'Bad Date', openingBalanceOn: '2026-13-45' },
+          mgr,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_DATE' } });
+    });
+
+    it('changing it audits from → to', async () => {
+      const t = setup();
+      await t.service.update('r-A', 's-1', { openingBalance: 999.99 }, mgr);
+      expect(t.audits.at(-1)!.details.openingBalance).toEqual({
+        from: '0.00',
+        to: '999.99',
+      });
+    });
+
+    it('STAFF sees no opening balance and no bank last 4', async () => {
+      const t = setup();
+      Object.assign(t.rows[0], sealSupplierBank(BANK), {
+        openingBalance: '5000',
+        openingBalanceCurrency: 'INR',
+      });
+      const asStaff = await t.service.get('r-A', 's-1', staff.role);
+      expect(asStaff).toMatchObject({
+        openingBalance: null,
+        openingBalanceCurrency: null,
+        bankAccountLast4: null,
+      });
+      const asMgr = await t.service.get('r-A', 's-1', mgr.role);
+      expect(asMgr).toMatchObject({
+        openingBalance: '5000.00',
+        bankAccountLast4: '7890',
+      });
+      const list = await t.service.list(
+        'r-A',
+        { limit: 50, offset: 0 },
+        staff.role,
+      );
+      expect(list.suppliers[0].openingBalance).toBeNull();
+    });
+  });
+
+  describe('CSV export', () => {
+    it('exports this business’s suppliers without bank details; audited with counts only', async () => {
+      const t = setup();
+      Object.assign(t.rows[0], sealSupplierBank(BANK), {
+        code: 'SUP-001',
+        taxId: '27AAPFU0939F1ZV',
+        stateCode: '27',
+        pan: 'AAPFU0939F',
+        phone: '+919876543210',
+        openingBalance: '100',
+      });
+      t.rows.push({
+        ...t.rows[0],
+        id: 's-x',
+        businessId: 'r-B',
+        name: 'Other',
+      });
+      const { csv, rows } = await t.service.exportCsv('r-A', {}, mgr);
+      expect(rows).toBe(1);
+      expect(csv).toContain('SUP-001,Fresh Farms,active');
+      expect(csv).toContain('Maharashtra,27,27AAPFU0939F1ZV,AAPFU0939F');
+      expect(csv).toContain('Opening balance');
+      expect(csv).not.toContain('Other');
+      expect(csv).not.toMatch(/001234567890|HDFC0001234/);
+      expect(t.prisma.supplier.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { businessId: 'r-A' } }),
+      );
+      expect(t.audits.at(-1)).toEqual(
+        expect.objectContaining({
+          action: 'supplier.export',
+          details: { rows: 1, status: null },
+        }),
+      );
+    });
+
+    it('an ACCOUNTANT export keeps money; a role without it drops the columns', async () => {
+      const t = setup();
+      const acct = await t.service.exportCsv(
+        'r-A',
+        {},
+        { userId: 'u-a', role: 'accountant' },
+      );
+      expect(acct.csv).toContain('Opening balance');
+      const none = await t.service.exportCsv(
+        'r-A',
+        {},
+        { userId: 'u-s', role: 'staff' },
+      );
+      expect(none.csv).not.toContain('Opening balance');
+    });
+
+    it('neutralises formula cells (CSV injection)', async () => {
+      const t = setup();
+      t.rows[0].notes = '=HYPERLINK("http://evil")';
+      const { csv } = await t.service.exportCsv('r-A', {}, mgr);
+      expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
+    });
   });
 });

@@ -54,6 +54,10 @@ export interface InventoryAccess {
   readonly suppliers: boolean;
   /** Create, edit, archive, delete suppliers (MANAGER+). */
   readonly manageSuppliers: boolean;
+  /** The supplier CSV (MANAGER+ and ACCOUNTANT; RX-02). */
+  readonly exportSuppliers: boolean;
+  /** Open a supplier's full bank details (MANAGER+ and ACCOUNTANT; audited). */
+  readonly supplierBank: boolean;
   /** Prep items and batches (every member). */
   readonly prep: boolean;
   /** Produce a prep batch (STAFF+). */

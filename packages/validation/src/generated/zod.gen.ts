@@ -3002,19 +3002,6 @@ export const zCreateStripeIntentDto = z.object({
     orderId: z.string()
 });
 
-export const zCreateSupplierDto = z.object({
-    address: z.string().nullish(),
-    categories: z.array(z.string()).optional(),
-    contactPerson: z.string().nullish(),
-    email: z.email().nullish(),
-    name: z.string().min(1),
-    notes: z.string().nullish(),
-    paymentTerms: z.string().nullish(),
-    phone: z.string().nullish(),
-    status: z.enum(['active', 'inactive']).optional(),
-    taxId: z.string().max(20).nullish()
-});
-
 export const zCreateZoneDto = z.object({
     deliveryFee: z.string(),
     estimatedMinutes: z.number().gte(1),
@@ -10947,18 +10934,66 @@ export const zNotificationRecipientsResponseDto = z.object({
     used: z.number()
 });
 
+export const zSupplierBankDetailsDto = z.object({
+    accountNumber: z.string(),
+    holder: z.string().nullable(),
+    ifsc: z.string()
+});
+
+export const zSupplierBankInputDto = z.object({
+    accountNumber: z.string(),
+    holder: z.string().nullish(),
+    ifsc: z.string()
+});
+
+export const zCreateSupplierDto = z.object({
+    address: z.string().nullish(),
+    bank: zSupplierBankInputDto.nullish(),
+    categories: z.array(z.string()).optional(),
+    city: z.string().nullish(),
+    code: z.string().nullish(),
+    contactPerson: z.string().nullish(),
+    creditDays: z.number().gte(0).nullish(),
+    email: z.email().nullish(),
+    name: z.string().min(1),
+    notes: z.string().nullish(),
+    openingBalance: z.number().gte(-1000000000).lte(1000000000).optional(),
+    openingBalanceOn: z.string().nullish(),
+    pan: z.string().nullish(),
+    paymentTerms: z.string().nullish(),
+    phone: z.string().nullish(),
+    pincode: z.string().nullish(),
+    stateCode: z.string().regex(/^[0-9]{2}$/).nullish(),
+    status: z.enum(['active', 'inactive']).optional(),
+    taxId: z.string().max(20).nullish()
+});
+
+export const zSupplierBankResponseDto = z.object({
+    bank: zSupplierBankDetailsDto.nullable()
+});
+
 export const zSupplierDto = z.object({
     address: z.string().nullable(),
+    bankAccountLast4: z.string().nullable(),
     categories: z.array(z.string()),
+    city: z.string().nullable(),
+    code: z.string().nullable(),
     contactPerson: z.string().nullable(),
     createdAt: z.string(),
+    creditDays: z.number().nullable(),
     email: z.string().nullable(),
     id: z.string(),
     name: z.string(),
     notes: z.string().nullable(),
+    openingBalance: z.string().nullable(),
+    openingBalanceCurrency: z.string().nullable(),
+    openingBalanceOn: z.string().nullable(),
+    pan: z.string().nullable(),
     paymentTerms: z.string().nullable(),
     phone: z.string().nullable(),
+    pincode: z.string().nullable(),
     purchaseOrderCount: z.number(),
+    stateCode: z.string().nullable(),
     status: z.enum(['active', 'inactive']),
     taxId: z.string().nullable(),
     updatedAt: z.string()
@@ -12731,13 +12766,22 @@ export const zUpdateStorefrontSettingsDto = z.object({
 
 export const zUpdateSupplierDto = z.object({
     address: z.string().nullish(),
+    bank: zSupplierBankInputDto.nullish(),
     categories: z.array(z.string()).optional(),
+    city: z.string().nullish(),
+    code: z.string().nullish(),
     contactPerson: z.string().nullish(),
+    creditDays: z.number().gte(0).nullish(),
     email: z.email().nullish(),
     name: z.string().min(1).optional(),
     notes: z.string().nullish(),
+    openingBalance: z.number().gte(-1000000000).lte(1000000000).optional(),
+    openingBalanceOn: z.string().nullish(),
+    pan: z.string().nullish(),
     paymentTerms: z.string().nullish(),
     phone: z.string().nullish(),
+    pincode: z.string().nullish(),
+    stateCode: z.string().regex(/^[0-9]{2}$/).nullish(),
     status: z.enum(['active', 'inactive']).optional(),
     taxId: z.string().max(20).nullish()
 });
@@ -18557,6 +18601,19 @@ export const zSupplierControllerCreatePath = z.object({
 
 export const zSupplierControllerCreateResponse = zSupplierResponseDto;
 
+export const zSupplierControllerExportCsvPath = z.object({
+    businessId: z.string()
+});
+
+export const zSupplierControllerExportCsvQuery = z.object({
+    status: z.string().optional()
+});
+
+/**
+ * CSV
+ */
+export const zSupplierControllerExportCsvResponse = z.string();
+
 export const zSupplierControllerRemovePath = z.object({
     businessId: z.string(),
     id: z.string()
@@ -18579,6 +18636,13 @@ export const zSupplierControllerUpdatePath = z.object({
 });
 
 export const zSupplierControllerUpdateResponse = zSupplierResponseDto;
+
+export const zSupplierControllerBankPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zSupplierControllerBankResponse = zSupplierBankResponseDto;
 
 export const zSyncStateControllerGetPath = z.object({
     businessId: z.string()

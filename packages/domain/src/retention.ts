@@ -346,7 +346,7 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'A closed business’s data',
     rule:
       `Exportable for ${retentionTerm(R.businessClosingDays)} after the business is closed (the owner can cancel until then); ` +
-      `then guests’ personal data and staff names are erased, and the remaining records are deleted after ${years(R.invoiceFieldYears)}`,
+      `then guests’ personal data, staff names and supplier contacts and bank details are erased, and the remaining records are deleted after ${years(R.invoiceFieldYears)}`,
     pendingLegal: true,
     enforcedBy: sweep('business-offboarding'),
   },

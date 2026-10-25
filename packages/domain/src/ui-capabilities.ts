@@ -296,6 +296,8 @@ export const UI_CAPABILITIES = {
   'inventory.purchaseOrders.receive': op('purchase-orders/:id/receive', 'POST'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
+  'inventory.suppliers.export': op('suppliers/export'),
+  'inventory.suppliers.bank': op('suppliers/:id/bank'),
   'inventory.prep.list': op('inventory/prep/items'),
   'inventory.prep.produce': op('inventory/:id/produce', 'POST'),
   'inventory.prep.recipe': op('inventory/:id/recipe', 'PUT'),

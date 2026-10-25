@@ -1,9 +1,12 @@
 <script lang="ts">
   import {
     ApiError,
+    dateKey,
     deleteSupplier,
+    exportSuppliersCsv,
     fetchPurchaseOrders,
     fetchSupplier,
+    fetchSupplierBank,
     fetchSuppliers,
     formatDateKey,
     formatMoney,
@@ -13,7 +16,9 @@
     toSectionState,
     updateSupplier,
     type Supplier,
+    type SupplierBankDetails,
   } from '@ocopus/client-core';
+  import { findIndianState } from '@ocopus/domain/browser';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
@@ -32,6 +37,7 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { saveFile } from '$lib/files/save';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
@@ -190,6 +196,55 @@
       current: status === 'inactive',
     },
   ]);
+  let exporting = $state(false);
+  async function exportCsv() {
+    if (!p || exporting) return;
+    exporting = true;
+    try {
+      const blob = await exportSuppliersCsv(client, p.businessId, { status });
+      const name = `suppliers-${dateKey(Date.now(), { timeZone: p.timezone })}.csv`;
+      await saveFile(blob, name);
+      toast.success(m.inv_export_ready(), { description: name });
+    } catch (e) {
+      toast.error(m.inv_export_suppliers_error(), { description: toPresentedError(e).message });
+    } finally {
+      exporting = false;
+    }
+  }
+
+  // Bank details: fetched only on "Show", held in memory, dropped on close.
+  let bank = $state<SupplierBankDetails | null | undefined>(undefined);
+  let bankBusy = $state(false);
+  let bankError = $state<string | null>(null);
+  async function showBank(id: string) {
+    bankBusy = true;
+    bankError = null;
+    try {
+      bank = await fetchSupplierBank(client, p!.businessId, id);
+    } catch (e) {
+      bankError = toPresentedError(e).message;
+    } finally {
+      bankBusy = false;
+    }
+  }
+  $effect(() => {
+    void openId;
+    void formOpen;
+    bank = undefined;
+    bankError = null;
+  });
+
+  const stateName = (code: string | null | undefined) =>
+    code ? `${findIndianState(code)?.name ?? code} (${code})` : null;
+  const addressLine = (s: Supplier) =>
+    [
+      s.address,
+      [s.city, s.pincode].filter(Boolean).join(' '),
+      s.stateCode ? findIndianState(s.stateCode)?.name : null,
+    ]
+      .filter(Boolean)
+      .join(', ') || null;
+
   const cats = (s: Supplier) =>
     s.categories.length ? s.categories.map(categoryLabel).join(', ') : '—';
   const total = $derived(list.data?.total ?? 0);
@@ -238,6 +293,11 @@
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <InventoryHeader page={p} {access} current="suppliers" lead={m.inv_supplier_form_lead()}>
       {#snippet actions()}
+        {#if access.exportSuppliers}
+          <Button variant="outline" loading={exporting} onclick={exportCsv}
+            ><Icon name="download" size={16} />{m.inv_export()}</Button
+          >
+        {/if}
         {#if access.manageSuppliers}
           <Button
             class="max-sm:hidden"
@@ -333,7 +393,13 @@
                       <Button
                         variant="ghost"
                         class="h-auto min-h-11 justify-start px-2 py-1.5 text-left font-medium text-foreground"
-                        onclick={() => setParams({ supplier: s.id })}>{s.name}</Button
+                        onclick={() => setParams({ supplier: s.id })}
+                        ><span class="flex flex-col items-start"
+                          ><span>{s.name}</span>{#if s.code}<span
+                              class="font-mono text-xs font-normal text-muted-foreground"
+                              >{s.code}</span
+                            >{/if}</span
+                        ></Button
                       >
                     </td>
                     <td class="py-3 pr-3 text-muted-foreground">{s.contactPerson ?? '—'}</td>
@@ -418,6 +484,7 @@
       bind:open={formOpen}
       businessId={p.businessId}
       {client}
+      currency={p.currency}
       supplier={editing}
       onSaved={(s) => {
         if (!editing) setParams({ supplier: s.id, status: null });
@@ -457,7 +524,9 @@
               {#if s.status === 'inactive'}<Badge tone="neutral">{m.inv_archived()}</Badge>{/if}
             </div>
             <Sheet.Description class="text-sm text-muted-foreground"
-              >{m.inv_purchase_order_count({ count: s.purchaseOrderCount })}</Sheet.Description
+              >{s.code ? `${s.code} · ` : ''}{m.inv_purchase_order_count({
+                count: s.purchaseOrderCount,
+              })}</Sheet.Description
             >
             {#if access.manageSuppliers || access.managePurchasing}
               <div class="mt-3 flex flex-wrap gap-2">
@@ -547,7 +616,7 @@
                     {:else}<span class="text-muted-foreground">—</span>{/if}
                   </dd>
                 </div>
-                {@render row(m.inv_address(), s.address)}
+                {@render row(m.inv_address(), addressLine(s))}
               </dl>
             </section>
             <section aria-labelledby="sup-terms" class="py-4">
@@ -556,11 +625,92 @@
               </h3>
               <dl class="divide-y">
                 {@render row(m.inv_supplies(), s.categories.length ? cats(s) : null)}
+                {@render row(
+                  m.inv_credit_days(),
+                  s.creditDays != null ? m.inv_credit_days_n({ count: s.creditDays }) : null,
+                )}
                 {@render row(m.inv_payment_terms(), s.paymentTerms)}
-                {@render row(m.inv_gstin(), s.taxId, true)}
                 {@render row(m.inv_notes(), s.notes)}
               </dl>
             </section>
+            <section aria-labelledby="sup-identity" class="py-4">
+              <h3 id="sup-identity" class="mb-1 text-sm font-semibold text-foreground">
+                {m.inv_identity()}
+              </h3>
+              <dl class="divide-y">
+                {@render row(m.inv_gstin(), s.taxId, true)}
+                {@render row(m.inv_pan(), s.pan, true)}
+                {@render row(m.inv_state(), stateName(s.stateCode))}
+              </dl>
+            </section>
+            {#if s.openingBalance !== null}
+              <section aria-labelledby="sup-money" class="py-4">
+                <h3 id="sup-money" class="mb-1 text-sm font-semibold text-foreground">
+                  {m.inv_money()}
+                </h3>
+                <dl class="divide-y">
+                  {@render row(
+                    m.inv_opening_balance(),
+                    s.openingBalanceOn
+                      ? m.inv_opening_balance_as_of({
+                          amount: formatMoney(
+                            s.openingBalance,
+                            s.openingBalanceCurrency ?? p.currency,
+                          ),
+                          date: formatDateKey(s.openingBalanceOn),
+                        })
+                      : formatMoney(s.openingBalance, s.openingBalanceCurrency ?? p.currency),
+                  )}
+                  <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
+                    <dt class="text-muted-foreground">{m.inv_bank_details()}</dt>
+                    <dd class="flex min-w-0 flex-col items-start gap-2">
+                      {#if !s.bankAccountLast4}
+                        <span class="text-muted-foreground">{m.inv_bank_none()}</span>
+                      {:else if bank}
+                        <dl
+                          class="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1"
+                          data-private
+                        >
+                          {#if bank.holder}
+                            <dt class="text-muted-foreground">{m.inv_bank_holder()}</dt>
+                            <dd class="text-foreground">{bank.holder}</dd>
+                          {/if}
+                          <dt class="text-muted-foreground">{m.inv_bank_account()}</dt>
+                          <dd class="font-mono text-foreground tabular-nums">
+                            {bank.accountNumber}
+                          </dd>
+                          <dt class="text-muted-foreground">{m.inv_bank_ifsc()}</dt>
+                          <dd class="font-mono text-foreground">{bank.ifsc}</dd>
+                        </dl>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          class="px-0"
+                          onclick={() => (bank = undefined)}>{m.inv_bank_hide()}</Button
+                        >
+                      {:else}
+                        <span class="text-foreground tabular-nums"
+                          >{m.inv_bank_ending({ last4: s.bankAccountLast4 })}</span
+                        >
+                        {#if access.supplierBank}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            loading={bankBusy}
+                            onclick={() => showBank(s.id)}>{m.inv_bank_show()}</Button
+                          >
+                        {/if}
+                        {#if bankError}
+                          <p class="text-sm text-destructive" role="alert">
+                            {m.inv_bank_error()}: {bankError}
+                          </p>
+                        {/if}
+                      {/if}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            {/if}
             {#if access.purchaseOrders}
               <section aria-labelledby="sup-pos" class="py-4">
                 <div class="mb-2 flex items-baseline justify-between gap-3">

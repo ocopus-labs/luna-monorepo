@@ -7,23 +7,50 @@
     updateSupplier,
     type PolicyClient,
     type Supplier,
+    type UpdateSupplierInput,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { GSTIN_PATTERN, SUPPLIER_LIMITS } from '@ocopus/domain/browser';
-  import { Alert, Button, Checkbox, Dialog, Field, Input, Textarea, toast } from '@ocopus/ui';
+  import {
+    BANK_ACCOUNT_NUMBER_PATTERN,
+    GSTIN_PATTERN,
+    IFSC_PATTERN,
+    INDIAN_STATES,
+    PAN_PATTERN,
+    PINCODE_PATTERN,
+    SUPPLIER_CODE_PATTERN,
+    SUPPLIER_LIMITS,
+    gstinParts,
+  } from '@ocopus/domain/browser';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    Dialog,
+    Field,
+    Input,
+    MoneyInput,
+    Select,
+    Textarea,
+    toast,
+  } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { categoryOptions } from './format';
 
   /**
-   * Create or edit a supplier (PRD 09 INV-FR-18): one schema for both, name
-   * unique per business (409 on the name field), GSTIN uppercased and
-   * shape-checked here, checksum-checked by the server. On edit, a cleared
-   * field is sent as null.
+   * Create or edit a supplier (PRD 09 INV-FR-18; RX-02 supplier v2): one
+   * schema for both, name and code unique per business (409 on the field),
+   * GSTIN uppercased and shape-checked here, checksum-checked by the server.
+   * With a GSTIN the state and PAN are taken from it (shown, not typed). Bank
+   * details are write-only here: an edit shows the last 4 digits and offers
+   * Replace or Remove; the server seals them. On edit, a cleared field is sent
+   * as null.
    */
   interface Props {
     open: boolean;
     businessId: string;
     client: PolicyClient;
+    /** Business currency, for the opening balance. */
+    currency?: string;
     /** Edit this one; omit to create. */
     supplier?: Supplier | null;
     /** Prefill the name (the PO picker's typed text). */
@@ -34,6 +61,7 @@
     open = $bindable(false),
     businessId,
     client,
+    currency = 'INR',
     supplier = null,
     initialName = '',
     onSaved,
@@ -41,43 +69,94 @@
   const queryClient = useQueryClient();
 
   let name = $state('');
+  let code = $state('');
   let contactPerson = $state('');
   let phone = $state('');
   let email = $state('');
   let address = $state('');
+  let city = $state('');
+  let pincode = $state('');
+  let stateCode = $state('');
   let categories = $state<string[]>([]);
   let paymentTerms = $state('');
+  let creditDays = $state('');
   let taxId = $state('');
+  let pan = $state('');
+  /** keep: leave the saved bank details; edit: type new ones; remove: clear. */
+  let bankMode = $state<'keep' | 'edit' | 'remove'>('edit');
+  let bankHolder = $state('');
+  let bankAccount = $state('');
+  let bankIfsc = $state('');
+  let openingBalance = $state('');
+  let openingBalanceOn = $state('');
   let notes = $state('');
   let touched = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let nameTaken = $state<string | null>(null);
+  let codeTaken = $state<string | null>(null);
   let taxServerError = $state<string | null>(null);
+  let stateServerError = $state<string | null>(null);
+  let panServerError = $state<string | null>(null);
 
   $effect(() => {
     if (!open) return;
     name = supplier?.name ?? initialName;
+    code = supplier?.code ?? '';
     contactPerson = supplier?.contactPerson ?? '';
     phone = supplier?.phone ?? '';
     email = supplier?.email ?? '';
     address = supplier?.address ?? '';
+    city = supplier?.city ?? '';
+    pincode = supplier?.pincode ?? '';
+    stateCode = supplier?.stateCode ?? '';
     categories = [...(supplier?.categories ?? [])];
     paymentTerms = supplier?.paymentTerms ?? '';
+    creditDays = supplier?.creditDays != null ? String(supplier.creditDays) : '';
     taxId = supplier?.taxId ?? '';
+    pan = supplier?.pan ?? '';
+    bankMode = supplier?.bankAccountLast4 ? 'keep' : 'edit';
+    bankHolder = '';
+    bankAccount = '';
+    bankIfsc = '';
+    openingBalance =
+      supplier?.openingBalance && Number(supplier.openingBalance) !== 0
+        ? supplier.openingBalance
+        : '';
+    openingBalanceOn = supplier?.openingBalanceOn ?? '';
     notes = supplier?.notes ?? '';
     touched = false;
     error = null;
     nameTaken = null;
+    codeTaken = null;
     taxServerError = null;
+    stateServerError = null;
+    panServerError = null;
   });
+
+  /** State and PAN come from a well-formed GSTIN. */
+  const fromGstin = $derived(gstinParts(taxId));
+  const stateOptions = $derived(
+    INDIAN_STATES.map((s) => ({ value: s.gstCode, label: `${s.name} (${s.gstCode})` })),
+  );
 
   const nameError = $derived(
     nameTaken ?? (touched && !name.trim() ? m.inv_supplier_err_name() : null),
   );
+  const codeError = $derived(
+    codeTaken ??
+      (touched && code.trim() && !SUPPLIER_CODE_PATTERN.test(code.trim().toUpperCase())
+        ? m.inv_supplier_err_code()
+        : null),
+  );
   const emailError = $derived(
     touched && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
       ? m.inv_supplier_err_email()
+      : null,
+  );
+  const pincodeError = $derived(
+    touched && pincode.trim() && !PINCODE_PATTERN.test(pincode.trim())
+      ? m.inv_supplier_err_pincode()
       : null,
   );
   const taxError = $derived(
@@ -86,6 +165,33 @@
         ? m.inv_supplier_err_gstin()
         : null),
   );
+  const panError = $derived(
+    panServerError ??
+      (touched && !fromGstin && pan.trim() && !PAN_PATTERN.test(pan.trim().toUpperCase())
+        ? m.inv_supplier_err_pan()
+        : null),
+  );
+  const creditDaysError = $derived.by(() => {
+    if (!touched || creditDays.trim() === '') return null;
+    const n = Number(creditDays);
+    return Number.isInteger(n) && n >= 0 && n <= SUPPLIER_LIMITS.creditDaysMax
+      ? null
+      : m.inv_supplier_err_credit_days();
+  });
+  const bankTyped = $derived(
+    bankMode === 'edit' && !!(bankHolder.trim() || bankAccount.trim() || bankIfsc.trim()),
+  );
+  const accountDigits = $derived(bankAccount.replace(/[\s-]/g, ''));
+  const bankAccountError = $derived(
+    touched && bankTyped && !BANK_ACCOUNT_NUMBER_PATTERN.test(accountDigits)
+      ? m.inv_supplier_err_bank_account()
+      : null,
+  );
+  const bankIfscError = $derived(
+    touched && bankTyped && !IFSC_PATTERN.test(bankIfsc.trim().toUpperCase())
+      ? m.inv_supplier_err_ifsc()
+      : null,
+  );
 
   const clean = (v: string) => (v.trim() === '' ? null : v.trim());
 
@@ -93,21 +199,55 @@
     categories = on ? [...new Set([...categories, c])] : categories.filter((x) => x !== c);
   }
 
+  function bankBody(): UpdateSupplierInput['bank'] | undefined {
+    if (bankMode === 'keep') return undefined;
+    if (bankMode === 'remove') return null;
+    if (!bankTyped) return supplier?.bankAccountLast4 ? undefined : null;
+    return {
+      holder: clean(bankHolder),
+      accountNumber: accountDigits,
+      ifsc: bankIfsc.trim().toUpperCase(),
+    };
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     touched = true;
-    if (nameError || emailError || taxError || busy) return;
+    if (
+      nameError ||
+      codeError ||
+      emailError ||
+      pincodeError ||
+      taxError ||
+      panError ||
+      creditDaysError ||
+      bankAccountError ||
+      bankIfscError ||
+      busy
+    )
+      return;
     busy = true;
     error = null;
+    const bank = bankBody();
     const body = {
       name: name.trim(),
+      code: clean(code)?.toUpperCase() ?? null,
       contactPerson: clean(contactPerson),
       phone: clean(phone),
       email: clean(email),
       address: clean(address),
+      city: clean(city),
+      pincode: clean(pincode),
+      // With a GSTIN the server takes state and PAN from it.
+      stateCode: fromGstin ? null : clean(stateCode),
+      pan: fromGstin ? null : (clean(pan)?.toUpperCase() ?? null),
       categories,
       paymentTerms: clean(paymentTerms),
+      creditDays: creditDays.trim() === '' ? null : Number(creditDays),
       taxId: clean(taxId)?.toUpperCase() ?? null,
+      ...(bank !== undefined && { bank }),
+      openingBalance: openingBalance.trim() === '' ? 0 : Number(openingBalance),
+      openingBalanceOn: clean(openingBalanceOn),
       notes: clean(notes),
     };
     try {
@@ -123,10 +263,20 @@
       );
       onSaved?.(saved);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'SUPPLIER_NAME_TAKEN') {
+      const c = e instanceof ApiError ? e.code : null;
+      if (c === 'SUPPLIER_NAME_TAKEN') {
         nameTaken = m.inv_supplier_name_taken({ name: name.trim() });
-      } else if (e instanceof ApiError && e.code === 'TAX_REGISTRATION_INVALID') {
+      } else if (c === 'SUPPLIER_CODE_TAKEN') {
+        codeTaken = m.inv_supplier_code_taken({ code: code.trim().toUpperCase() });
+      } else if (c === 'TAX_REGISTRATION_INVALID') {
         taxServerError = m.inv_supplier_err_gstin();
+      } else if (c === 'SUPPLIER_STATE_MISMATCH' || c === 'SUPPLIER_STATE_INVALID') {
+        stateServerError =
+          c === 'SUPPLIER_STATE_MISMATCH'
+            ? m.inv_supplier_err_state_mismatch()
+            : m.inv_state_pick();
+      } else if (c === 'SUPPLIER_PAN_MISMATCH') {
+        panServerError = m.inv_supplier_err_pan_mismatch();
       } else {
         error = toPresentedError(e).message;
       }
@@ -137,7 +287,7 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
+  <Dialog.Content class="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto">
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
         <Dialog.Title
@@ -148,15 +298,27 @@
         <Dialog.Description>{m.inv_supplier_form_lead()}</Dialog.Description>
       </Dialog.Header>
 
-      <Field.Root invalid={!!nameError} required>
-        <Field.Label>{m.common_name()}</Field.Label>
-        <Input
-          bind:value={() => name, (v) => ((name = v), (nameTaken = null))}
-          maxlength={SUPPLIER_LIMITS.name}
-          autocomplete="organization"
-        />
-        <Field.Error message={nameError ?? undefined} />
-      </Field.Root>
+      <div class="grid gap-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Field.Root invalid={!!nameError} required>
+          <Field.Label>{m.common_name()}</Field.Label>
+          <Input
+            bind:value={() => name, (v) => ((name = v), (nameTaken = null))}
+            maxlength={SUPPLIER_LIMITS.name}
+            autocomplete="organization"
+          />
+          <Field.Error message={nameError ?? undefined} />
+        </Field.Root>
+        <Field.Root invalid={!!codeError}>
+          <Field.Label>{m.inv_supplier_code()}</Field.Label>
+          <Input
+            bind:value={() => code, (v) => ((code = v.toUpperCase()), (codeTaken = null))}
+            maxlength={SUPPLIER_LIMITS.code}
+            autocomplete="off"
+            class="font-mono uppercase"
+          />
+          <Field.Error message={codeError ?? undefined} />
+        </Field.Root>
+      </div>
 
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root>
@@ -184,8 +346,30 @@
       </Field.Root>
       <Field.Root>
         <Field.Label>{m.inv_address()}</Field.Label>
-        <Textarea bind:value={address} rows={2} maxlength={SUPPLIER_LIMITS.address} />
+        <Textarea
+          bind:value={address}
+          rows={2}
+          maxlength={SUPPLIER_LIMITS.address}
+          autocomplete="street-address"
+        />
       </Field.Root>
+      <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_9rem]">
+        <Field.Root>
+          <Field.Label>{m.inv_city()}</Field.Label>
+          <Input bind:value={city} maxlength={SUPPLIER_LIMITS.city} autocomplete="address-level2" />
+        </Field.Root>
+        <Field.Root invalid={!!pincodeError}>
+          <Field.Label>{m.inv_pincode()}</Field.Label>
+          <Input
+            bind:value={pincode}
+            inputmode="numeric"
+            maxlength={6}
+            autocomplete="postal-code"
+            class="tabular-nums"
+          />
+          <Field.Error message={pincodeError ?? undefined} />
+        </Field.Root>
+      </div>
 
       <fieldset class="flex flex-col gap-3">
         <legend class="mb-2 text-sm font-medium text-foreground">{m.inv_supplier_what()}</legend>
@@ -202,7 +386,69 @@
         </div>
       </fieldset>
 
-      <div class="grid gap-5 sm:grid-cols-2">
+      <fieldset class="flex flex-col gap-5 border-t pt-5">
+        <legend class="sr-only">{m.inv_identity()}</legend>
+        <div class="grid gap-5 sm:grid-cols-2">
+          <Field.Root invalid={!!taxError}>
+            <Field.Label>{m.inv_gstin()}</Field.Label>
+            <Input
+              bind:value={
+                () => taxId,
+                (v) => (
+                  (taxId = v.toUpperCase()),
+                  (taxServerError = null),
+                  (stateServerError = null),
+                  (panServerError = null)
+                )
+              }
+              maxlength={15}
+              autocomplete="off"
+              class="font-mono uppercase"
+            />
+            <Field.Error message={taxError ?? undefined} />
+          </Field.Root>
+          <Field.Root invalid={!!panError}>
+            <Field.Label>{m.inv_pan()}</Field.Label>
+            <Input
+              value={fromGstin ? fromGstin.pan : pan}
+              oninput={(e) => {
+                pan = e.currentTarget.value.toUpperCase();
+                panServerError = null;
+              }}
+              disabled={!!fromGstin}
+              maxlength={10}
+              autocomplete="off"
+              class="font-mono uppercase"
+            />
+            {#if fromGstin}<Field.Description>{m.inv_state_from_gstin()}</Field.Description>{/if}
+            <Field.Error message={panError ?? undefined} />
+          </Field.Root>
+        </div>
+        <div class="grid gap-5 sm:grid-cols-2">
+          <Field.Root invalid={!!stateServerError}>
+            <Field.Label>{m.inv_state()}</Field.Label>
+            <Select
+              value={fromGstin ? fromGstin.stateCode : stateCode}
+              options={stateOptions}
+              placeholder={m.inv_state_pick()}
+              disabled={!!fromGstin}
+              onValueChange={(v) => {
+                stateCode = v;
+                stateServerError = null;
+              }}
+            />
+            <Field.Description
+              >{fromGstin ? m.inv_state_from_gstin() : m.inv_state_needed_desc()}</Field.Description
+            >
+            <Field.Error message={stateServerError ?? undefined} />
+          </Field.Root>
+          <Field.Root invalid={!!creditDaysError}>
+            <Field.Label>{m.inv_credit_days()}</Field.Label>
+            <Input bind:value={creditDays} inputmode="numeric" maxlength={3} class="tabular-nums" />
+            <Field.Description>{m.inv_credit_days_desc()}</Field.Description>
+            <Field.Error message={creditDaysError ?? undefined} />
+          </Field.Root>
+        </div>
         <Field.Root>
           <Field.Label>{m.inv_payment_terms()}</Field.Label>
           <Input
@@ -211,17 +457,95 @@
             placeholder={m.inv_payment_terms_placeholder()}
           />
         </Field.Root>
-        <Field.Root invalid={!!taxError}>
-          <Field.Label>{m.inv_gstin()}</Field.Label>
-          <Input
-            bind:value={() => taxId, (v) => ((taxId = v.toUpperCase()), (taxServerError = null))}
-            maxlength={15}
-            autocomplete="off"
-            class="font-mono uppercase"
-          />
-          <Field.Error message={taxError ?? undefined} />
-        </Field.Root>
-      </div>
+      </fieldset>
+
+      <fieldset class="flex flex-col gap-4 border-t pt-5">
+        <legend class="contents">
+          <span class="text-sm font-semibold text-foreground">{m.inv_bank_details()}</span>
+        </legend>
+        <p class="-mt-2 text-sm text-muted-foreground">{m.inv_bank_details_desc()}</p>
+        {#if supplier?.bankAccountLast4 && bankMode !== 'edit'}
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span class="text-sm text-foreground tabular-nums">
+              {bankMode === 'remove'
+                ? m.inv_bank_will_remove()
+                : m.inv_bank_ending({ last4: supplier.bankAccountLast4 })}
+            </span>
+            <span class="flex gap-2">
+              {#if bankMode === 'remove'}
+                <Button size="sm" variant="outline" onclick={() => (bankMode = 'keep')}
+                  >{m.inv_bank_keep()}</Button
+                >
+              {:else}
+                <Button size="sm" variant="outline" onclick={() => (bankMode = 'edit')}
+                  >{m.inv_bank_replace()}</Button
+                >
+                <Button size="sm" variant="destructive-ghost" onclick={() => (bankMode = 'remove')}
+                  >{m.common_remove()}</Button
+                >
+              {/if}
+            </span>
+          </div>
+        {:else}
+          <Field.Root>
+            <Field.Label>{m.inv_bank_holder()}</Field.Label>
+            <Input
+              bind:value={bankHolder}
+              maxlength={SUPPLIER_LIMITS.bankAccountHolder}
+              autocomplete="off"
+              data-private
+            />
+          </Field.Root>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <Field.Root invalid={!!bankAccountError}>
+              <Field.Label>{m.inv_bank_account()}</Field.Label>
+              <Input
+                bind:value={bankAccount}
+                inputmode="numeric"
+                maxlength={24}
+                autocomplete="off"
+                class="font-mono tabular-nums"
+                data-private
+              />
+              <Field.Error message={bankAccountError ?? undefined} />
+            </Field.Root>
+            <Field.Root invalid={!!bankIfscError}>
+              <Field.Label>{m.inv_bank_ifsc()}</Field.Label>
+              <Input
+                bind:value={() => bankIfsc, (v) => (bankIfsc = v.toUpperCase())}
+                maxlength={11}
+                autocomplete="off"
+                class="font-mono uppercase"
+                data-private
+              />
+              <Field.Error message={bankIfscError ?? undefined} />
+            </Field.Root>
+          </div>
+          {#if supplier?.bankAccountLast4}
+            <div>
+              <Button size="sm" variant="ghost" onclick={() => (bankMode = 'keep')}
+                >{m.inv_bank_keep()}</Button
+              >
+            </div>
+          {/if}
+        {/if}
+      </fieldset>
+
+      <fieldset class="flex flex-col gap-4 border-t pt-5">
+        <legend class="sr-only">{m.inv_money()}</legend>
+        <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]">
+          <Field.Root>
+            <Field.Label>{m.inv_opening_balance()}</Field.Label>
+            <MoneyInput bind:value={openingBalance} {currency} allowNegative />
+            <Field.Description>{m.inv_opening_balance_desc()}</Field.Description>
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.inv_opening_balance_on()}</Field.Label>
+            <Input type="date" bind:value={openingBalanceOn} />
+          </Field.Root>
+        </div>
+      </fieldset>
+
       <Field.Root>
         <Field.Label>{m.inv_notes()}</Field.Label>
         <Textarea bind:value={notes} rows={2} maxlength={SUPPLIER_LIMITS.notes} />

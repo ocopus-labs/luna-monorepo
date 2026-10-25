@@ -2576,6 +2576,30 @@ export const ERROR_CODES = {
     description:
       "A purchase order or reorder rule names a supplier that is unknown, archived or another business’s.",
   },
+  // Supplier v2 (RX-02, lane A).
+  SUPPLIER_CODE_TAKEN: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "Another supplier of this business already has that supplier code (case ignored; details: field, code).",
+  },
+  SUPPLIER_PAN_MISMATCH: {
+    httpStatus: 400,
+    area: "inventory",
+    description:
+      "The PAN given is not the one inside the supplier's GSTIN (characters 3–12). Leave PAN empty to take it from the GSTIN.",
+  },
+  SUPPLIER_STATE_MISMATCH: {
+    httpStatus: 400,
+    area: "inventory",
+    description:
+      "The state given is not the one the supplier's GSTIN starts with. Leave it empty to take it from the GSTIN.",
+  },
+  SUPPLIER_STATE_INVALID: {
+    httpStatus: 400,
+    area: "inventory",
+    description: "The state is not a GST state code (`27` for Maharashtra).",
+  },
   PO_SUPPLIER_REQUIRED: {
     httpStatus: 422,
     area: "inventory",
