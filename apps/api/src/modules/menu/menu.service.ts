@@ -24,7 +24,7 @@ import {
   applyTranslations,
   withOptionTranslations,
 } from './menu-translations.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { CloudinaryService } from 'src/lib/common/upload/cloudinary.service';
 import {
   CreateMenuItemDto,
@@ -49,7 +49,7 @@ import {
   ComboComponent,
   POSLayout,
 } from './interfaces';
-import { RecipeService } from '../inventory/recipe.service';
+import { RecipeService } from 'src/modules/inventory';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -795,6 +795,36 @@ export class MenuService {
       if (clash) {
         throw new ConflictException(
           `Barcode "${item.barcode}" is already used by "${clash.name}"`,
+        );
+      }
+    }
+
+    // RX-13: codes are trimmed and a blank one is cleared (the DTO does it
+    // too; callers inside the API, the seed and imports may not).
+    for (const key of ['sku', 'styleCode'] as const) {
+      const v = item[key];
+      if (typeof v !== 'string') continue;
+      const t = v.trim();
+      if (t) item[key] = t;
+      else delete item[key];
+    }
+
+    // RX-13: an item SKU shares one namespace with every barcode/SKU of the
+    // catalog's items and variants (`catalog_codes`). Named here; the rows
+    // refuse it anyway.
+    if (dto.sku && item.sku) {
+      const code = item.sku;
+      const clash = menu.items.find(
+        (other) =>
+          (other.id !== item.id &&
+            (other.sku === code || other.barcode === code)) ||
+          (other.variants ?? []).some(
+            (v) => v.sku === code || v.barcode === code,
+          ),
+      );
+      if (clash) {
+        throw new ConflictException(
+          `SKU "${code}" is already used by "${clash.name}"`,
         );
       }
     }

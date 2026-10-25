@@ -58,6 +58,9 @@ export const catalogKeys = {
     ['biz', businessId, 'catalog', 'items', params] as const,
   item: (businessId: string, itemId: string) =>
     ['biz', businessId, 'catalog', 'item', itemId] as const,
+  /** RX-13: each stock-linked variant's on-hand (under the item, so catalog writes refresh it). */
+  variantStock: (businessId: string, itemId: string) =>
+    ['biz', businessId, 'catalog', 'item', itemId, 'variant-stock'] as const,
   categories: (businessId: string) => ['biz', businessId, 'catalog', 'categories'] as const,
   modifierGroups: (businessId: string) =>
     ['biz', businessId, 'catalog', 'modifier-groups'] as const,
@@ -462,6 +465,65 @@ export async function deleteVariant(
       }),
     ),
   );
+}
+
+// ── Variant generator (RX-13) ───────────────────────────────────────────
+
+/** The body of `POST …/menu/items/:itemId/variants/generate`. */
+export type GenerateVariantsRequest = Schema<'GenerateVariantsDto'>;
+
+export interface GenerateVariantsResult {
+  readonly item: CatalogItem;
+  /** Ids of the variants this call added. */
+  readonly addedIds: readonly string[];
+  /** Variants given their own stock item by this call. */
+  readonly stockLinked: number;
+}
+
+/**
+ * Add every missing combination of the axes' values (existing variants are
+ * kept): SKUs from a pattern, in-store EAN-13s, optional stock per variant.
+ * 409 `VARIANT_GEN_CODE_CLASH` when a SKU is taken.
+ */
+export async function generateVariants(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  body: GenerateVariantsRequest,
+): Promise<GenerateVariantsResult> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/menu/items/{itemId}/variants/generate', {
+      params: { path: { businessId, itemId } },
+      body,
+    }),
+  );
+  return {
+    item: parseCatalogItem(raw),
+    addedIds: Array.isArray(raw.addedIds) ? raw.addedIds.filter((x) => typeof x === 'string') : [],
+    stockLinked: typeof raw.stockLinked === 'number' ? raw.stockLinked : 0,
+  };
+}
+
+/** One stock-linked variant's on-hand (pieces, decimal string). */
+export interface VariantStock {
+  readonly variantId: string;
+  readonly inventoryItemId: string;
+  readonly onHand: string;
+  readonly unit: string;
+}
+
+/** Each stock-linked variant's on-hand (`GET …/variants/stock`), by variant id. */
+export async function fetchVariantStock(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+): Promise<ReadonlyMap<string, VariantStock>> {
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/menu/items/{itemId}/variants/stock', {
+      params: { path: { businessId, itemId } },
+    }),
+  );
+  return new Map((raw.variants ?? []).map((v) => [v.variantId, v]));
 }
 
 /**

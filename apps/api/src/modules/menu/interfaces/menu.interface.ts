@@ -99,6 +99,11 @@ export interface MenuItem {
   barcodeFormat?: string;
   /** Stock-keeping unit (retail); unique among live items of a catalog. */
   sku?: string;
+  /**
+   * RX-19/RX-13: the style code a style's variants share (`DJ-24`); the till
+   * searches by prefix. Not a scan code (not unique).
+   */
+  styleCode?: string;
   /** TAX-2: per-unit MRP (tax-inclusive ceiling). */
   mrp?: number;
   /**

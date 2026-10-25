@@ -1,5 +1,7 @@
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  IsIn,
   IsArray,
   IsBoolean,
   IsInt,
@@ -62,7 +64,7 @@ export class VariantFieldsDto {
   @Max(CATALOG_MAX_PRICE)
   price?: number | null;
 
-  /** Per-unit MRP; `null` = the item's MRP. */
+  /** Per-unit MRP; `null` or 0 = the item's MRP (0 never lifts its ceiling). */
   @ApiProperty({ type: Number, required: false, nullable: true })
   @ValidateIf(notNull)
   @IsNumber(CATALOG_PRICE_RULES)
@@ -161,4 +163,86 @@ export class CatalogLookupQueryDto {
   @IsNotEmpty()
   @MaxLength(VARIANT_LIMITS.codeLength)
   code: string;
+}
+
+/** RX-13: one axis of the generator, with its values (`['S','M','L']`). */
+export class GenerateAxisDto extends VariantAxisDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  @MaxLength(VARIANT_LIMITS.valueLength, { each: true })
+  values: string[];
+}
+
+export const GENERATE_BARCODE_MODES = ['internal', 'none'] as const;
+export type GenerateBarcodeMode = (typeof GENERATE_BARCODE_MODES)[number];
+
+/**
+ * RX-13 `POST …/menu/items/:itemId/variants/generate`: add every missing
+ * combination of the axes' values (existing ones are kept as they are).
+ */
+export class GenerateVariantsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(VARIANT_LIMITS.axes)
+  @ValidateNested({ each: true })
+  @Type(() => GenerateAxisDto)
+  axes: GenerateAxisDto[];
+
+  /**
+   * SKU pattern: `{style}` and `{<axis key>}` tokens plus literal text
+   * (`{style}-{colour}-{size}`). Absent = the style, then each axis, joined
+   * by `-`; `null` = no SKUs.
+   */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @ValidateIf(notNull)
+  @IsString()
+  @MaxLength(80)
+  skuPattern?: string | null;
+
+  /** `internal` = in-store EAN-13 (`20…` + check digit); `none` = no barcodes. */
+  @ApiProperty({ enum: GENERATE_BARCODE_MODES })
+  @IsIn(GENERATE_BARCODE_MODES)
+  barcode: GenerateBarcodeMode;
+
+  /** The style code; also saved on the item. Absent/`null` = the item's; '' clears it. */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @ValidateIf(notNull)
+  @IsString()
+  @MaxLength(40)
+  styleCode?: string | null;
+
+  /** Each new variant's price; absent/`null` = the item's. */
+  @ApiProperty({ type: Number, required: false, nullable: true })
+  @ValidateIf(notNull)
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
+  @Min(0)
+  @Max(CATALOG_MAX_PRICE)
+  price?: number | null;
+
+  /** Each new variant's MRP; absent, `null` or 0 = the item's. */
+  @ApiProperty({ type: Number, required: false, nullable: true })
+  @ValidateIf(notNull)
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
+  @Min(0)
+  @Max(CATALOG_MAX_PRICE)
+  mrp?: number | null;
+
+  /**
+   * Give each new variant (and any variant without one) its own stock item
+   * (`kind: retail`, counted in pieces, SKU = the variant's) and a stock
+   * link (1 pc), in the same transaction. Needs the `inventory` feature.
+   */
+  @IsOptional()
+  @IsBoolean()
+  stockLink?: boolean;
+
+  /** The item `version` the editor loaded (409 when it moved). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedVersion?: number;
 }

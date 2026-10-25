@@ -86,6 +86,10 @@ function viaApi(menu: MenuResponse, lines: SubmittedLine[]) {
         totalPrice: p.totalPrice,
         ...(p.modifiers && { modifiers: p.modifiers }),
         ...(p.variant && { variant: p.variant }),
+        // RX-20: the corpus golden carries the line discount and salesperson
+        // (as packages/domain/test/pricing-parity.test.ts compactLines).
+        ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
+        ...(p.soldBy && { soldBy: p.soldBy }),
       })),
     };
   } catch (e) {

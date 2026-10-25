@@ -9,6 +9,11 @@ jest.mock('src/lib/common/upload/cloudinary.service', () => ({
 jest.mock('../inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},
 }));
+// MenuService takes RecipeService from the inventory barrel, which would load
+// the inventory controller (and the real lib/common decorators).
+jest.mock('src/modules/inventory', () => ({
+  RecipeService: class RecipeService {},
+}));
 let uuidCounter = 0;
 jest.mock('uuid', () => ({ v4: () => `uuid-${++uuidCounter}` }));
 
@@ -221,6 +226,8 @@ const FULL_OPTIONALS = {
   ],
   barcode: '890099',
   barcodeFormat: 'EAN13',
+  sku: 'BURGER-DBL',
+  styleCode: 'BRG-1',
   durationMinutes: 30,
   bufferBeforeMinutes: 5,
   bufferAfterMinutes: 10,

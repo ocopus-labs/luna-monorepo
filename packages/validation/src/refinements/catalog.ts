@@ -23,6 +23,9 @@ export const CATALOG_LIMITS = {
   taxCode: 20,
   taxCategory: 50,
   barcode: 100,
+  /** RX-13: item SKU and style code (the API's limits). */
+  sku: 64,
+  styleCode: 40,
   /** Minutes; the kitchen never needs a whole day for one dish. */
   preparationTime: 1440,
   /** Options per modifier list or group (the API allows 100). */
@@ -223,6 +226,21 @@ export function menuItemDraftSchema(options: { minorDigits?: number; itemId?: st
         .refine((v) => v === '' || /^[\x21-\x7E]+$/.test(v), {
           message: 'Barcodes use letters, digits and symbols, without spaces.',
         }),
+      /** RX-13: the item's own SKU (retail); absent = not edited here. */
+      sku: z
+        .string()
+        .trim()
+        .max(CATALOG_LIMITS.sku, 'Keep the SKU to 64 characters.')
+        .refine((v) => v === '' || /^[!-~]+$/.test(v), {
+          message: 'SKUs use letters, digits and symbols, without spaces.',
+        })
+        .optional(),
+      /** RX-13: the style code a style's variants share (`DJ-24`). */
+      styleCode: z
+        .string()
+        .trim()
+        .max(CATALOG_LIMITS.styleCode, 'Keep the style code to 40 characters.')
+        .optional(),
       isCombo: z.boolean(),
       comboComponents: z.array(comboComponentDraftSchema),
       modifiers: itemModifiersDraftSchema,

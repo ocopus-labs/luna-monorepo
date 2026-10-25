@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 928,
+  "routeCount": 930,
   "routes": [
     {
       "method": "GET",
@@ -11383,6 +11383,64 @@
       "routePath": "/business/:businessId/menu/items/:itemId/variants/:variantId",
       "controller": "MenuVariantController",
       "handler": "updateVariant",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/generate",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants/generate",
+      "controller": "MenuVariantController",
+      "handler": "generateVariants",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/stock",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants/stock",
+      "controller": "MenuVariantController",
+      "handler": "variantStock",
       "file": "src/modules/menu/menu-variant.controller.ts",
       "mounted": true,
       "public": false,

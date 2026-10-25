@@ -80,7 +80,9 @@ function applyFields(v: MenuItemVariant, fields: VariantFieldsDto): void {
     else v[key] = value;
   };
   if (fields.price !== undefined) set('price', fields.price ?? undefined);
-  if (fields.mrp !== undefined) set('mrp', fields.mrp ?? undefined);
+  // RX-13: an MRP of 0 is "the item's" (it may never lift the item's
+  // ceiling: the till would then cap nothing, TAX-2).
+  if (fields.mrp !== undefined) set('mrp', fields.mrp || undefined);
   if (fields.sku !== undefined) set('sku', trimOrUndefined(fields.sku));
   if (fields.barcode !== undefined)
     set('barcode', trimOrUndefined(fields.barcode));

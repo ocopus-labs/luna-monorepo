@@ -9,6 +9,11 @@ jest.mock('src/lib/common/upload/cloudinary.service', () => ({
 jest.mock('../inventory/inventory.service', () => ({
   InventoryService: class InventoryService {},
 }));
+// MenuService takes RecipeService from the inventory barrel, which would load
+// the inventory controller (and the real lib/common decorators).
+jest.mock('src/modules/inventory', () => ({
+  RecipeService: class RecipeService {},
+}));
 // uuid ships as ESM; stub it so ts-jest doesn't choke on the import.
 let uuidCounter = 0;
 jest.mock('uuid', () => ({ v4: () => `uuid-${++uuidCounter}` }));

@@ -370,6 +370,32 @@ export class MenuItemMutationResponseDto {
   item: CatalogItem;
 }
 
+/** RX-13 `POST …/variants/generate`. */
+export class GenerateVariantsResponseDto {
+  message: string;
+  item: CatalogItem;
+  /** Ids of the variants this call added (combinations the item lacked). */
+  addedIds: string[];
+  /** Variants given a stock item + link by this call. */
+  stockLinked: number;
+}
+
+/** RX-13: one variant's stock, as the matrix grid shows it (read-only). */
+export class VariantStockDto {
+  variantId: string;
+  inventoryItemId: string;
+  /** On hand in the stock item's base unit (pieces), as a decimal string. */
+  onHand: string;
+  /** The stock item's display unit (`piece`). */
+  unit: string;
+}
+
+/** RX-13 `GET …/menu/items/:itemId/variants/stock`. */
+export class VariantStockResponseDto {
+  /** Linked variants only; a variant without a stock link is absent. */
+  variants: VariantStockDto[];
+}
+
 /** Bulk availability and bulk price: the items that changed. */
 export class MenuItemBulkResponseDto {
   message: string;

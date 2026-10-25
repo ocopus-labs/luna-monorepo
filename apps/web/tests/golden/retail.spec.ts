@@ -286,3 +286,79 @@ test('retail: camera scan + style scan → variant, Pay now in cash, paid at the
 
   expect(problems).toEqual([]);
 });
+
+// RX-13: the item editor's matrix generator and colour × size grid. A new
+// style gets its sizes × colours generated (SKUs from the style code,
+// in-store EAN-13s), then one colour row is bulk-priced and saved. At
+// tablet and phone widths the grid scrolls inside its section, never the
+// page.
+test('retail: generate a colour × size matrix, bulk-price a row, save the grid', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const problems = watchConsole(page);
+  const ids = await seedCatalog(host, { name: 'Shirts' }, [
+    { name: 'Oxford shirt', price: 1499, taxCode: '6205', customTaxRate: 5 },
+  ]);
+  const itemId = ids['Oxford shirt'];
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAs(page, host.email);
+  await openPage(page, host, `/menu/items/${itemId}`);
+
+  const gen = page.locator('[data-variant-generator]');
+  await expect(gen).toBeVisible();
+  await gen.getByLabel('Style code').fill('OX-1');
+  await gen.getByLabel('Values of Colour').fill('White, Blue');
+  await gen.getByLabel('Values of Size').fill('S, M, L');
+  await expect(gen.getByText('First SKU: OX1-WHITE-S')).toBeVisible();
+  await gen.getByRole('button', { name: 'Make variants (6)' }).click();
+
+  const grid = page.locator('[data-variant-grid]');
+  await expect(grid).toBeVisible();
+  await expect(grid.locator('[data-variant-cell]')).toHaveCount(6);
+  await expect(grid.getByText('OX1-BLUE-L')).toBeVisible();
+
+  // Bulk price for the Blue row, then save.
+  const blue = grid.locator('[data-matrix-row="Blue"]');
+  await blue.getByLabel(/^Price for Blue/).fill('1299');
+  await blue.getByLabel(/^MRP for Blue/).fill('1599');
+  await blue.getByRole('button', { name: 'Apply to Blue' }).click();
+  await expect(blue.getByLabel(/^Price of Blue \/ M/)).toHaveValue(/1,?299/);
+  const saved = page.waitForResponse(
+    (r) => r.url().includes(`/menu/items/${itemId}/variants`) && r.request().method() === 'PUT',
+  );
+  await page.getByRole('button', { name: 'Save variants' }).click();
+  const res = await saved;
+  expect(res.ok()).toBe(true);
+  // The saved item as the server stored it (the PUT answers with it).
+  const { item } = (await res.json()) as {
+    item: {
+      styleCode?: string;
+      variants: {
+        values: Record<string, string>;
+        price?: number;
+        mrp?: number;
+        sku?: string;
+        barcode?: string;
+      }[];
+    };
+  };
+  expect(item.styleCode).toBe('OX-1');
+  expect(item.variants).toHaveLength(6);
+  for (const v of item.variants) {
+    expect(v.barcode).toMatch(/^20\d{11}$/);
+    if (v.values.colour === 'Blue') expect([v.price, v.mrp]).toEqual([1299, 1599]);
+    else expect(v.price).toBeUndefined();
+  }
+  expect(item.variants.map((v) => v.sku).sort()).toContain('OX1-WHITE-M');
+
+  // The grid never pushes the page sideways (tablet, phone).
+  for (const width of [800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `page overflow at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  expect(problems).toEqual([]);
+});

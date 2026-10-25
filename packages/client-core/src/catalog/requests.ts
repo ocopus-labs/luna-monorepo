@@ -113,6 +113,8 @@ export function emptyItemDraft(categoryId = ''): MenuItemDraft {
     taxCategory: '',
     customTaxRate: '',
     barcode: '',
+    sku: '',
+    styleCode: '',
     isCombo: false,
     comboComponents: [],
     modifiers: { sizes: [], spiceLevels: [], addOns: [], removals: [] },
@@ -145,6 +147,8 @@ export function itemDraft(
     taxCategory: item.taxCategory ?? '',
     customTaxRate: item.customTaxRate === null ? '' : String(item.customTaxRate),
     barcode: item.barcode ?? '',
+    sku: item.sku ?? '',
+    styleCode: item.styleCode ?? '',
     isCombo: item.isCombo,
     comboComponents: item.comboComponents.map((c) => ({
       menuItemId: c.menuItemId,
@@ -176,6 +180,7 @@ export function duplicateDraft(item: CatalogItem): MenuItemDraft {
     ...draft,
     name: `${item.name} (Copy)`.slice(0, 100),
     barcode: '',
+    sku: '',
     modifiers: {
       sizes: draft.modifiers.sizes.map(fresh),
       spiceLevels: draft.modifiers.spiceLevels.map(fresh),
@@ -272,6 +277,10 @@ function fields(draft: MenuItemDraft, options: { modifierGroups: boolean }) {
     taxCategory: draft.taxCategory.trim() || undefined,
     customTaxRate: draft.customTaxRate.trim() === '' ? undefined : Number(draft.customTaxRate),
     barcode: draft.barcode.trim() || undefined,
+    // RX-13: a draft without the field (older callers) leaves it alone.
+    sku: draft.sku === undefined ? undefined : draft.sku.trim() || undefined,
+    styleCode:
+      draft.styleCode === undefined ? undefined : draft.styleCode.trim() || undefined,
     isCombo: draft.isCombo,
     comboComponents: draft.isCombo
       ? draft.comboComponents.map((c) => ({
@@ -351,6 +360,8 @@ export function droppedFields(sent: UpdateMenuItemRequest, saved: CatalogItem): 
   check('taxCategory', 'tax category', saved.taxCategory === sent.taxCategory);
   check('customTaxRate', 'tax rate', saved.customTaxRate === sent.customTaxRate);
   check('barcode', 'barcode', saved.barcode === sent.barcode);
+  check('sku', 'SKU', saved.sku === sent.sku);
+  check('styleCode', 'style code', (saved.styleCode ?? null) === sent.styleCode);
   check('isVegan', 'vegan', saved.isVegan === sent.isVegan);
   check('isGlutenFree', 'gluten-free', saved.isGlutenFree === sent.isGlutenFree);
   check('preparationTime', 'preparation time', saved.preparationTime === sent.preparationTime);

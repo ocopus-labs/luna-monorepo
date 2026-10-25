@@ -2747,37 +2747,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/menu/menu.service.ts",
-    "to": "src/modules/inventory/recipe.service.ts",
-    "unresolvedTo": "../inventory/recipe.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/menu/menu.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/notification/notification.module.ts",
     "to": "src/modules/prisma/prisma.module.ts",
     "unresolvedTo": "src/modules/prisma/prisma.module",
