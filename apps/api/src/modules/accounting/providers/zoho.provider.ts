@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
-import type {
-  AccountingProvider,
-  AccountingExportData,
+import {
+  ledgerForMethod,
+  type AccountingProvider,
+  type AccountingExportData,
 } from './accounting-provider.interface';
 
 /**
@@ -46,7 +47,7 @@ export class ZohoProvider implements AccountingProvider {
           jnl,
           payment.paymentNumber,
           `Payment for order ${payment.orderNumber}`,
-          'Petty Cash',
+          ledgerForMethod(payment.method, 'Petty Cash'),
           payment.amount.toFixed(2),
           '',
           '',
@@ -140,7 +141,7 @@ export class ZohoProvider implements AccountingProvider {
           jnl,
           refund.paymentNumber,
           'Refund issued',
-          'Petty Cash',
+          ledgerForMethod(refund.method, 'Petty Cash'),
           '',
           refund.amount.toFixed(2),
           '',

@@ -1166,6 +1166,17 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     offline?: OfflineContext,
   ): Promise<void> {
     const offlineCapture = !!offline && !offline.online;
+    // ORD-5: one return credit per sale (two credit locks taken in tender
+    // order could deadlock against a sale naming them the other way round).
+    if (
+      settle.payments.filter((t) => t.method === RETURN_CREDIT_TENDER).length >
+      1
+    ) {
+      throw new BadRequestException({
+        code: 'RETURN_CREDIT_TENDER_INVALID',
+        message: 'Take one return credit per sale.',
+      });
+    }
     for (const t of settle.payments) {
       PaymentService.assertManualMethod(t.method);
       PaymentService.assertCreditTender(t, offline);
@@ -1953,6 +1964,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       returnCreditId?: string | null;
       tipAmount?: number | null;
       cashReceived?: number | null;
+      amount?: number;
     },
     offline?: unknown,
   ): void {
@@ -1963,6 +1975,18 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
         message:
           'Return credit is checked by the server. Take it once this device is online.',
+      });
+    }
+    // Whole paise only: the redemption and the payment row must agree to
+    // the paisa (a Decimal(12,2) column would round 10.005 up, JS down).
+    const amount = t.amount;
+    if (
+      typeof amount === 'number' &&
+      Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6
+    ) {
+      throw new BadRequestException({
+        code: 'RETURN_CREDIT_TENDER_INVALID',
+        message: 'A return-credit payment is in whole paise.',
       });
     }
     if ((t.tipAmount ?? 0) > 0 || (t.cashReceived ?? 0) > 0) {

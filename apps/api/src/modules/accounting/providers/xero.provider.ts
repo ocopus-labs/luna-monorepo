@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
+  ledgerForMethod,
   type AccountingProvider,
   type AccountingExportData,
 } from './accounting-provider.interface';
@@ -46,7 +47,7 @@ export class XeroProvider implements AccountingProvider {
           narration,
           date,
           '090',
-          'Bank Account',
+          ledgerForMethod(payment.method, 'Bank Account'),
           `Payment ${payment.method} - ${payment.paymentNumber}`,
           payment.amount.toFixed(2),
           '',
@@ -146,7 +147,7 @@ export class XeroProvider implements AccountingProvider {
           narration,
           date,
           '090',
-          'Bank Account',
+          ledgerForMethod(refund.method, 'Bank Account'),
           'Refund issued',
           '',
           refund.amount.toFixed(2),

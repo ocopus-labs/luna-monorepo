@@ -1,3 +1,20 @@
+import { isNonMoneyMethod } from '@ocopus/domain';
+
+/**
+ * ORD-5: the ledger return credit lives in. An `exchange_credit` refund
+ * (goods back as credit) credits it and a `return_credit` payment (credit
+ * spent on a new sale) debits it: neither touches Cash or Bank.
+ */
+export const RETURN_CREDIT_LEDGER = 'Return Credit';
+
+/**
+ * The money ledger a payment or refund posts to: the return-credit liability
+ * for the non-money methods (ORD-5), otherwise `moneyLedger`.
+ */
+export function ledgerForMethod(method: string, moneyLedger: string): string {
+  return isNonMoneyMethod(method) ? RETURN_CREDIT_LEDGER : moneyLedger;
+}
+
 /**
  * What an accounting export carries (finance-brief §5.5, BE-FIN-05/-07).
  * Every row has a `dateKey` (`YYYY-MM-DD`) already in the business timezone:

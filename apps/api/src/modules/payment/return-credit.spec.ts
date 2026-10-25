@@ -262,6 +262,86 @@ describe('a return_credit payment spends the credit under its lock', () => {
     );
   });
 
+  it('idempotent replay: the same key twice spends the credit once; the same key on another credit is a 409', async () => {
+    const { db, service } = setup({
+      orders: [paidOrder(), newOrder('o-1', 60)],
+      salesReturns: [credit(), credit({ id: 'cr-2' })],
+    });
+    const body = { ...creditPay('o-1', 60), idempotencyKey: 'k-replay' };
+    const first = await service.createPayment('r-1', 's', body);
+    const again: any = await service.createPayment('r-1', 's', body);
+    expect(again.idempotentReplay).toBe(true);
+    expect(again.payment.id).toBe(first.payment.id);
+    expect(db.payments).toHaveLength(1);
+    expect(db.creditRedemptions).toHaveLength(1);
+    expect(db.salesReturns[0].creditBalance).toBe(40);
+    expect(
+      await codeOf(
+        service.createPayment('r-1', 's', { ...body, returnCreditId: 'cr-2' }),
+      ),
+    ).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(db.salesReturns[1].creditBalance).toBe(100);
+  });
+
+  it('idempotent replay that lands while waiting for the order lock: no second spend', async () => {
+    const { db, service } = setup({
+      orders: [paidOrder(), newOrder('o-1', 60)],
+    });
+    const body = { ...creditPay('o-1', 60), idempotencyKey: 'k-race' };
+    await service.createPayment('r-1', 's', body);
+    // A resend whose fast-path check missed the committed row: the re-check
+    // under the order lock replays it.
+    const real = db.client.payment.findFirst;
+    let calls = 0;
+    db.client.payment.findFirst = (args: any) =>
+      args?.where?.idempotencyKey === 'k-race' && calls++ === 0
+        ? Promise.resolve(null)
+        : real(args);
+    const again: any = await service.createPayment('r-1', 's', body);
+    db.client.payment.findFirst = real;
+    expect(again.idempotentReplay).toBe(true);
+    expect(db.creditRedemptions).toHaveLength(1);
+    expect(db.salesReturns[0].creditBalance).toBe(40);
+  });
+
+  it('refunds onto the credit are bounded by what the payment spent', async () => {
+    const { db, service } = setup({
+      orders: [paidOrder(), newOrder('o-1', 150)],
+    });
+    const paid = await service.createPayment('r-1', 's', creditPay('o-1', 100));
+    const refund = (amount: number, key: string) =>
+      service.processRefund('r-1', paid.payment.id, 'mgr-1', {
+        amount,
+        refundMethod: 'return_credit',
+        idempotencyKey: key,
+      } as never);
+    await refund(40, 'k-r40');
+    expect(db.salesReturns[0].creditBalance).toBe(40);
+    await refund(60, 'k-r60');
+    expect(db.salesReturns[0].creditBalance).toBe(100);
+    expect(await codeOf(refund(1, 'k-r1'))).toBe('Payment is already fully refunded');
+    expect(db.salesReturns[0].creditBalance).toBe(100);
+  });
+
+  it('one return credit per instant sale, in whole paise', async () => {
+    const { service } = setup();
+    await expect(
+      service.prepareInstantSale('r-1', {
+        payments: [
+          { method: 'return_credit', amount: 30, returnCreditId: 'cr-1' },
+          { method: 'return_credit', amount: 30, returnCreditId: 'cr-2' },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'RETURN_CREDIT_TENDER_INVALID' },
+    });
+    expect(
+      await codeOf(
+        service.createPayment('r-1', 's', creditPay('o-1', 10.005)),
+      ),
+    ).toBe('RETURN_CREDIT_TENDER_INVALID');
+  });
+
   it('is tied to the business: another business’s credit is not found', async () => {
     const { db, service } = setup({
       orders: [paidOrder(), newOrder('o-1', 60)],

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
+  ledgerForMethod,
   type AccountingProvider,
   type AccountingExportData,
 } from './accounting-provider.interface';
@@ -48,7 +49,7 @@ export class TallyProvider implements AccountingProvider {
       // app until its payout, so it goes to a receivable ledger, not Cash.
       lines.push('            <ALLLEDGERENTRIES.LIST>');
       lines.push(
-        `              <LEDGERNAME>${payment.method === 'aggregator' ? 'Online Apps Receivable' : 'Cash'}</LEDGERNAME>`,
+        `              <LEDGERNAME>${payment.method === 'aggregator' ? 'Online Apps Receivable' : ledgerForMethod(payment.method, 'Cash')}</LEDGERNAME>`,
       );
       lines.push('              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>');
       lines.push(
@@ -130,7 +131,7 @@ export class TallyProvider implements AccountingProvider {
       // app owes (the receivable the payment debited), not the cash.
       lines.push('            <ALLLEDGERENTRIES.LIST>');
       lines.push(
-        `              <LEDGERNAME>${refund.method === 'aggregator' ? 'Online Apps Receivable' : 'Cash'}</LEDGERNAME>`,
+        `              <LEDGERNAME>${refund.method === 'aggregator' ? 'Online Apps Receivable' : ledgerForMethod(refund.method, 'Cash')}</LEDGERNAME>`,
       );
       lines.push('              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>');
       lines.push(`              <AMOUNT>${refund.amount.toFixed(2)}</AMOUNT>`);

@@ -570,5 +570,15 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     } as never);
     expect(await balanceOf(creditD)).toBe(525);
     expect((await drawer()).expectedAmount).toBe(before.expectedAmount);
+    // The bill holds nothing now: it can be cancelled, the credit stays whole.
+    const cancelled: any = await s.orders.updateOrderStatus(
+      businessId,
+      order.id,
+      ownerId,
+      { status: 'cancelled', reason: 'walked away' } as never,
+      { role: 'restaurant_owner', name: 'Owner' },
+    );
+    expect(cancelled.order).toMatchObject({ status: 'cancelled' });
+    expect(await balanceOf(creditD)).toBe(525);
   });
 });

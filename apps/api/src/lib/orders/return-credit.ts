@@ -295,12 +295,15 @@ export async function restoreReturnCreditTx(
       details: { balance: round2(Number(spend.amount)), requested: amount },
     });
   }
-  const balanceAfter = round2(
-    Math.min(
-      Number(row.credit_amount ?? 0),
-      Number(row.credit_balance ?? 0) + amount,
-    ),
-  );
+  const balanceAfter = round2(Number(row.credit_balance ?? 0) + amount);
+  if (balanceAfter > round2(Number(row.credit_amount ?? 0)) + 0.001) {
+    // Never silently drop or invent credit: an inconsistent ledger stops here.
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message: 'This credit can’t take back more than it was issued with.',
+      details: { balance: round2(Number(row.credit_balance ?? 0)), requested: amount },
+    });
+  }
   await tx.salesReturn.updateMany({
     where: { id: row.id, businessId: p.businessId },
     data: { creditBalance: balanceAfter },

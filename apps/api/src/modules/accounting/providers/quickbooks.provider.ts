@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
+  ledgerForMethod,
+  RETURN_CREDIT_LEDGER,
   type AccountingProvider,
   type AccountingExportData,
 } from './accounting-provider.interface';
@@ -22,6 +24,9 @@ export class QuickBooksProvider implements AccountingProvider {
     lines.push('ACCNT\tSales Tax Payable\tOCLIAB\tSales tax collected');
     lines.push('ACCNT\tAccounts Receivable\tAR\tAmounts owed by customers');
     lines.push('ACCNT\tCash\tBANK\tCash on hand');
+    lines.push(
+      `ACCNT\t${RETURN_CREDIT_LEDGER}\tOCLIAB\tReturn credit owed to customers`,
+    );
     lines.push('ACCNT\tOperating Expenses\tEXP\tBusiness operating expenses');
     lines.push('ACCNT\tRefunds Given\tEXP\tRefunds issued to customers');
     lines.push('');
@@ -40,7 +45,7 @@ export class QuickBooksProvider implements AccountingProvider {
 
       // Debit Cash, Credit Revenue + Tax
       lines.push(
-        `TRNS\tGENERAL JOURNAL\t${date}\tCash\t${payment.orderNumber}\t${payment.amount.toFixed(2)}\t${payment.paymentNumber}\tPayment ${payment.method}`,
+        `TRNS\tGENERAL JOURNAL\t${date}\t${ledgerForMethod(payment.method, 'Cash')}\t${payment.orderNumber}\t${payment.amount.toFixed(2)}\t${payment.paymentNumber}\tPayment ${payment.method}`,
       );
       lines.push(
         `SPL\tGENERAL JOURNAL\t${date}\tSales Revenue\t${payment.orderNumber}\t${(-netAmount).toFixed(2)}\t${payment.paymentNumber}\tRevenue`,
@@ -76,7 +81,7 @@ export class QuickBooksProvider implements AccountingProvider {
         `TRNS\tGENERAL JOURNAL\t${date}\tRefunds Given\t\t${refund.amount.toFixed(2)}\t${refund.paymentNumber}\t${this.escapeIif(refund.reason)}`,
       );
       lines.push(
-        `SPL\tGENERAL JOURNAL\t${date}\tCash\t\t${(-refund.amount).toFixed(2)}\t${refund.paymentNumber}\tRefund issued`,
+        `SPL\tGENERAL JOURNAL\t${date}\t${ledgerForMethod(refund.method, 'Cash')}\t\t${(-refund.amount).toFixed(2)}\t${refund.paymentNumber}\tRefund issued`,
       );
       lines.push('ENDTRNS');
     }
