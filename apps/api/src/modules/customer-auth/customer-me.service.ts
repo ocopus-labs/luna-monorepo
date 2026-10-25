@@ -10,13 +10,13 @@ import {
   wireItemHasVariants,
 } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { LoyaltyService } from '../loyalty';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import {
   resolveLineModifiers,
   type ModifierMenuGroup,
-} from '../order/order-modifier-validation';
+} from 'src/modules/order';
 import { roundMoney } from 'src/lib/payments';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { readPricingMenu } from 'src/modules/catalog';

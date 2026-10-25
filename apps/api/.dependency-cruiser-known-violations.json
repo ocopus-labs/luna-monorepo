@@ -1869,34 +1869,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/customer-auth/customer-me.service.ts",
-    "to": "src/modules/order/order-modifier-validation.ts",
-    "unresolvedTo": "../order/order-modifier-validation",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/customer-auth/customer-me.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/customer-auth/end-customer-anonymization.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "../prisma/prisma.service",
