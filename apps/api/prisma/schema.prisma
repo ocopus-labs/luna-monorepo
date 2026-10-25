@@ -5098,6 +5098,28 @@ model PurchaseOrder {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
+  // ── PO v2 (RX-03, retail-ERP plan §6 lane A) ──
+  /// Σ line taxable values. `totalAmount` = this + the GST heads (SQL CHECK).
+  taxableAmount       Decimal   @default(0) @map("taxable_amount") @db.Decimal(14, 2)
+  cgstAmount          Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount          Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount          Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// intra (CGST + SGST), inter (IGST); null = no GST (not on GST, or before RX-03).
+  supplyType          String?   @map("supply_type")
+  /// The outlet's GST state code: goods are supplied where they are delivered.
+  placeOfSupply       String?   @map("place_of_supply")
+  /// The supplier's state code the split was decided on (snapshot).
+  supplierStateCode   String?   @map("supplier_state_code")
+  /// Sent above the approval threshold by a non-owner: waits in `pending_approval`.
+  approvalRequestedAt DateTime? @map("approval_requested_at") @db.Timestamptz(3)
+  approvalRequestedBy String?   @map("approval_requested_by")
+  approvedAt          DateTime? @map("approved_at") @db.Timestamptz(3)
+  approvedBy          String?   @map("approved_by")
+  /// An owner sent it back to draft, with why.
+  rejectedAt          DateTime? @map("rejected_at") @db.Timestamptz(3)
+  rejectedBy          String?   @map("rejected_by")
+  rejectionNote       String?   @map("rejection_note")
+
   business Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier Supplier?           @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
   items    PurchaseOrderItem[]
@@ -5137,6 +5159,23 @@ model PurchaseOrderItem {
   closeReason      String?   @map("close_reason")
   closeNote        String?   @map("close_note")
   sortOrder        Int       @default(0) @map("sort_order")
+
+  // ── PO v2 (RX-03) ──
+  /// The catalog item (style) and variant ordered; the stock item is the
+  /// variant's stock link at the time. Null for a plain stock-item line.
+  catalogItemId    String?   @map("catalog_item_id")
+  variantId        String?   @map("variant_id")
+  /// As ordered: "Linen kurta · Navy / M" (snapshot for the PDF and history).
+  description      String?
+  /// HSN (from the catalog item, editable), 4–8 digits.
+  hsnCode          String?   @map("hsn_code")
+  /// Percent; 0 = no GST on the line.
+  gstRate          Decimal   @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  /// quantity × unitPrice, half-up to the paisa.
+  taxableValue     Decimal   @default(0) @map("taxable_value") @db.Decimal(14, 2)
+  cgstAmount       Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount       Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount       Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
 
   purchaseOrder PurchaseOrder         @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
   inventoryItem InventoryItem         @relation(fields: [businessId, inventoryItemId], references: [businessId, id])

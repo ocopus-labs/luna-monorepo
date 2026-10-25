@@ -7,10 +7,15 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { canSeeStockCost } from '@ocopus/domain';
 import {
@@ -25,16 +30,23 @@ import {
   PurchaseOrderService,
   type PurchaseActor,
 } from './purchase-order.service';
+import { PurchaseOrderShareService } from './purchase-order-share.service';
 import {
   AutoReorderRuleListResponseDto,
   AutoReorderRuleResponseDto,
   CreateAutoReorderRuleDto,
   CreatePurchaseOrderDto,
+  EmailPurchaseOrderDto,
+  PoCatalogGridResponseDto,
+  PoCatalogItemListResponseDto,
+  PoCatalogSearchQueryDto,
+  PoEmailResponseDto,
   PurchaseOrderListQueryDto,
   PurchaseOrderListResponseDto,
   PurchaseOrderResponseDto,
   ReceiveItemsDto,
   ReceivePurchaseOrderResponseDto,
+  RejectPurchaseOrderDto,
   SendPurchaseOrderDto,
   UpdatePurchaseOrderDto,
 } from './dto';
@@ -45,6 +57,21 @@ const MANAGERS = [
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.MANAGER,
 ] as const;
+
+/** RX-03: approve or reject a PO above the threshold (`OWNER_ROLES`). */
+const OWNERS = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+] as const;
+
+/** The PO PDF prints prices: the roles that see stock cost (D19). */
+const COST_ROLES = [...MANAGERS, USER_ROLES.ACCOUNTANT] as const;
+
+interface PdfResponse {
+  set(headers: Record<string, string>): unknown;
+  send(body: Buffer): unknown;
+}
 
 interface PoRequest {
   ip?: string;
@@ -75,7 +102,10 @@ const seesCost = (req: PoRequest) => canSeeStockCost(req?.businessUser?.role);
 @Sanitize()
 @RequireBusinessFeature('inventory')
 export class PurchaseOrderController {
-  constructor(private purchaseOrderService: PurchaseOrderService) {}
+  constructor(
+    private purchaseOrderService: PurchaseOrderService,
+    private readonly share: PurchaseOrderShareService,
+  ) {}
 
   @Post()
   @BusinessRoles(...MANAGERS)
@@ -95,7 +125,9 @@ export class PurchaseOrderController {
       message:
         result.purchaseOrder.status === 'sent'
           ? 'Purchase order saved and sent'
-          : 'Purchase order saved as a draft',
+          : result.purchaseOrder.status === 'pending_approval'
+            ? 'Purchase order saved and sent for an owner’s approval'
+            : 'Purchase order saved as a draft',
       ...result,
     };
   }
@@ -154,6 +186,35 @@ export class PurchaseOrderController {
     return { message: 'Auto-reorder rule saved', rule };
   }
 
+  /** RX-03: products to order by variant (MGR+). */
+  @Get('catalog/items')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: PoCatalogItemListResponseDto })
+  async catalogItems(
+    @Param('businessId') businessId: string,
+    @Query() query: PoCatalogSearchQueryDto,
+  ): Promise<PoCatalogItemListResponseDto> {
+    return {
+      items: await this.purchaseOrderService.catalogItems(businessId, query.q),
+    };
+  }
+
+  /** RX-03: one product's size × colour grid with each variant's stock link. */
+  @Get('catalog/items/:itemId/grid')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: PoCatalogGridResponseDto })
+  async catalogGrid(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+    @Req() req: PoRequest,
+  ): Promise<PoCatalogGridResponseDto> {
+    return this.purchaseOrderService.catalogGrid(
+      businessId,
+      itemId,
+      seesCost(req),
+    );
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: PurchaseOrderResponseDto })
   async findById(
@@ -201,15 +262,105 @@ export class PurchaseOrderController {
     @Session() session: UserSession,
     @Req() req: PoRequest,
   ): Promise<PurchaseOrderResponseDto> {
+    const purchaseOrder = await this.purchaseOrderService.markSent(
+      businessId,
+      id,
+      actorOf(session, req),
+      dto?.supplierId,
+    );
     return {
-      message: 'Purchase order marked as sent',
-      purchaseOrder: await this.purchaseOrderService.markSent(
+      message:
+        purchaseOrder.status === 'pending_approval'
+          ? 'Sent for an owner’s approval'
+          : 'Purchase order marked as sent',
+      purchaseOrder,
+    };
+  }
+
+  /** RX-03: an owner approves a PO waiting for approval (→ sent). */
+  @Patch(':id/approve')
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
+  async approve(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
+    return {
+      message: 'Approved and sent',
+      purchaseOrder: await this.purchaseOrderService.approve(
         businessId,
         id,
         actorOf(session, req),
-        dto?.supplierId,
       ),
     };
+  }
+
+  /** RX-03: an owner sends it back to draft with a reason. */
+  @Patch(':id/reject')
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
+  async reject(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: RejectPurchaseOrderDto,
+    @Session() session: UserSession,
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
+    return {
+      message: 'Sent back to draft',
+      purchaseOrder: await this.purchaseOrderService.reject(
+        businessId,
+        id,
+        dto.reason,
+        actorOf(session, req),
+      ),
+    };
+  }
+
+  /** RX-03: the PO as a PDF (prices: cost roles only; never bank details). */
+  @Get(':id/pdf')
+  @BusinessRoles(...COST_ROLES)
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async pdf(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Res() res: PdfResponse,
+  ) {
+    const { buffer, filename } = await this.share.pdfFor(businessId, id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length.toString(),
+      'Cache-Control': 'private, no-store',
+    });
+    return res.send(buffer);
+  }
+
+  /** RX-03: email the PO PDF to the supplier (sent POs only). */
+  @Post(':id/email')
+  @BusinessRoles(...MANAGERS)
+  @ApiCreatedResponse({ type: PoEmailResponseDto })
+  async email(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: EmailPurchaseOrderDto,
+    @Session() session: UserSession,
+    @Req() req: PoRequest,
+  ): Promise<PoEmailResponseDto> {
+    const { sentTo } = await this.share.email(
+      businessId,
+      id,
+      { to: dto.to, message: dto.message },
+      actorOf(session, req),
+    );
+    return { message: `Emailed to ${sentTo}`, sentTo };
   }
 
   @Post(':id/receive')

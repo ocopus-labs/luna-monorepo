@@ -216,6 +216,16 @@ export class UpdateInventorySettingsDto {
   @Max(10_000_000)
   ownerNotifyValue?: number;
 
+  /**
+   * RX-03: a purchase order above this total (with GST) waits for an
+   * owner's approval when a non-owner sends it. 0 = off.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  poApprovalThreshold?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => ToleranceSettingsDto)

@@ -21,6 +21,9 @@ export interface FakeSupplier {
   businessId: string;
   name: string;
   status?: 'active' | 'inactive';
+  /** RX-02 GST state code (RX-03 splits CGST + SGST vs IGST on it). */
+  stateCode?: string | null;
+  email?: string | null;
 }
 
 export interface FakePoLine {
@@ -100,13 +103,23 @@ export function createFakePoDb(seed: {
       receivedQuantity: D(l.receivedQuantity ?? 0),
       qtyBase: D(l.qtyBase ?? D(l.quantity).mul(factor)),
       receivedBase: D(l.receivedBase ?? D(l.receivedQuantity ?? 0).mul(factor)),
+      // RX-03 tax columns (the migration's backfill for older lines).
+      taxableValue: D(
+        l.taxableValue ??
+          D(l.quantity)
+            .mul(D(l.unitPrice))
+            .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
+      ),
+      gstRate: D(l.gstRate ?? 0),
+      cgstAmount: D(l.cgstAmount ?? 0),
+      sgstAmount: D(l.sgstAmount ?? 0),
+      igstAmount: D(l.igstAmount ?? 0),
     });
   };
 
   for (const p of seed.pos ?? []) {
     const n =
-      p.number ??
-      pos.filter((x) => x.businessId === p.businessId).length + 1;
+      p.number ?? pos.filter((x) => x.businessId === p.businessId).length + 1;
     pos.push({
       supplierId: null,
       source: 'manual',
@@ -135,9 +148,8 @@ export function createFakePoDb(seed: {
 
   const supplierOf = (businessId: string, id: string | null) =>
     id
-      ? (suppliers.find(
-          (s) => s.id === id && s.businessId === businessId,
-        ) ?? null)
+      ? (suppliers.find((s) => s.id === id && s.businessId === businessId) ??
+        null)
       : null;
 
   const shapePo = async (po: Record<string, any>, include: any) => {
@@ -150,8 +162,7 @@ export function createFakePoDb(seed: {
     if (include.items) {
       const own = lines
         .filter(
-          (l) =>
-            l.purchaseOrderId === po.id && l.businessId === po.businessId,
+          (l) => l.purchaseOrderId === po.id && l.businessId === po.businessId,
         )
         .sort((a, b) => a.sortOrder - b.sortOrder);
       out.items = await Promise.all(
@@ -166,8 +177,7 @@ export function createFakePoDb(seed: {
     if (include.receipts) {
       const own = receipts
         .filter(
-          (r) =>
-            r.purchaseOrderId === po.id && r.businessId === po.businessId,
+          (r) => r.purchaseOrderId === po.id && r.businessId === po.businessId,
         )
         .slice()
         .reverse();
@@ -179,10 +189,7 @@ export function createFakePoDb(seed: {
               .filter((l) => l.receiptId === r.id)
               .map(async (l) => {
                 const line = lines.find((x) => x.id === l.purchaseOrderItemId)!;
-                const item = await itemOf(
-                  po.businessId,
-                  line.inventoryItemId,
-                );
+                const item = await itemOf(po.businessId, line.inventoryItemId);
                 return {
                   ...l,
                   purchaseOrderItem: {

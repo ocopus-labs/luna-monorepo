@@ -27,6 +27,9 @@ export type UpdatePurchaseOrderInput = Schema<'UpdatePurchaseOrderDto'>;
 export type ReceiveInput = Schema<'ReceiveItemsDto'>;
 export type ReceiveLineInput = Schema<'ReceiveItemDto'>;
 export type ReceiveResult = Schema<'ReceivePurchaseOrderResponseDto'>;
+export type PoCatalogItem = Schema<'PoCatalogItemDto'>;
+export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;
+export type PoGridVariant = Schema<'PoGridVariantDto'>;
 export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
 export type PrepRecipe = Schema<'PrepRecipeDto'>;
 export type PrepRecipeLine = Schema<'PrepRecipeLineDto'>;
@@ -68,6 +71,11 @@ export const purchasingKeys = {
     ['biz', businessId, 'inventory', 'prep', 'recipe', id] as const,
   batches: (businessId: string, prepItemId?: string) =>
     ['biz', businessId, 'inventory', 'prep', 'batches', prepItemId ?? ''] as const,
+  /** RX-03 (class C: costs): products to order by variant, and one product's grid. */
+  poCatalog: (businessId: string, q: string) =>
+    ['biz', businessId, 'inventory', 'purchasing', 'catalog', q] as const,
+  poGrid: (businessId: string, itemId: string) =>
+    ['biz', businessId, 'inventory', 'purchasing', 'grid', itemId] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -288,6 +296,92 @@ export async function receivePurchaseOrder(
     client.api.POST('/api/v1/business/{businessId}/purchase-orders/{id}/receive', {
       params: { path: { businessId, id } },
       body,
+    }),
+  );
+}
+
+/** RX-03: an owner approves a PO waiting for approval (it goes out as sent). */
+export async function approvePurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/purchase-orders/{id}/approve', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+/** RX-03: an owner sends it back to draft, saying why. */
+export async function rejectPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  reason: string,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/purchase-orders/{id}/reject', {
+      params: { path: { businessId, id } },
+      body: { reason },
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+/** RX-03: the PO PDF (cost roles), as a blob to save or share. */
+export async function fetchPurchaseOrderPdf(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<Blob> {
+  const result = await client.api.GET('/api/v1/business/{businessId}/purchase-orders/{id}/pdf', {
+    params: { path: { businessId, id } },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
+}
+
+/** RX-03: email the PO PDF to the supplier; returns the masked address. */
+export async function emailPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: { to?: string; message?: string } = {},
+): Promise<string> {
+  const r = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-orders/{id}/email', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+  return r.sentTo;
+}
+
+/** RX-03: products to order by variant (MGR+). */
+export async function fetchPoCatalogItems(
+  client: PolicyClient,
+  businessId: string,
+  q?: string,
+): Promise<PoCatalogItem[]> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-orders/catalog/items', {
+      params: { path: biz(businessId), query: q ? { q } : {} },
+    }),
+  );
+  return r.items;
+}
+
+/** RX-03: one product's size × colour grid with each variant's stock link. */
+export async function fetchPoCatalogGrid(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+): Promise<PoCatalogGrid> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-orders/catalog/items/{itemId}/grid', {
+      params: { path: { businessId, itemId } },
     }),
   );
 }

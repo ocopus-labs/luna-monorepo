@@ -1,7 +1,11 @@
 <script lang="ts">
   import {
+    approvePurchaseOrder,
     cancelPurchaseOrder,
+    emailPurchaseOrder,
     fetchPurchaseOrder,
+    fetchPurchaseOrderPdf,
+    rejectPurchaseOrder,
     formatDateKey,
     formatDateTime,
     formatMoney,
@@ -22,7 +26,9 @@
     Dialog,
     Field,
     Icon,
+    Input,
     Skeleton,
+    Textarea,
     toast,
   } from '@ocopus/ui';
   import { page } from '$app/state';
@@ -80,7 +86,71 @@
 
   const receivable = (d: PurchaseOrder) => d.status === 'sent' || d.status === 'partially_received';
   const cancellable = (d: PurchaseOrder) =>
-    d.status === 'draft' || d.status === 'sent' || d.status === 'partially_received';
+    d.status === 'draft' ||
+    d.status === 'pending_approval' ||
+    d.status === 'sent' ||
+    d.status === 'partially_received';
+  /** RX-03: it has gone to the supplier, so it can be shared with them. */
+  const shareable = (d: PurchaseOrder) =>
+    d.status === 'sent' || d.status === 'partially_received' || d.status === 'received';
+  const gstTotal = (d: PurchaseOrder) =>
+    [d.cgstAmount, d.sgstAmount, d.igstAmount].some((v) => v && Number(v) > 0);
+
+  let rejecting = $state(false);
+  let rejectReason = $state('');
+  let emailing = $state(false);
+  let emailTo = $state('');
+  let emailNote = $state('');
+  let pdfBusy = $state(false);
+
+  async function pdfFile(d: PurchaseOrder): Promise<File> {
+    const blob = await fetchPurchaseOrderPdf(client, p!.businessId, d.id);
+    return new File([blob], `${d.orderNumber}.pdf`, { type: 'application/pdf' });
+  }
+  async function downloadPdf(d: PurchaseOrder) {
+    pdfBusy = true;
+    actionError = null;
+    try {
+      const file = await pdfFile(d);
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      actionError = toPresentedError(e).message;
+    } finally {
+      pdfBusy = false;
+    }
+  }
+  /**
+   * WhatsApp: the device's share sheet with the PDF when it can share files
+   * (phones and tablets), else WhatsApp with a message to the supplier's
+   * number (attach the downloaded PDF there).
+   */
+  async function shareWhatsApp(d: PurchaseOrder) {
+    pdfBusy = true;
+    actionError = null;
+    const text = m.inv_po_share_text({ number: d.orderNumber, business: p!.businessName });
+    try {
+      const file = await pdfFile(d);
+      if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: d.orderNumber, text });
+        return;
+      }
+      const phone = (d.supplier?.phone ?? '').replace(/\D/g, '');
+      const to = phone.length === 10 ? `91${phone}` : phone;
+      window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      await downloadPdf(d);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        actionError = toPresentedError(e).message;
+      }
+    } finally {
+      pdfBusy = false;
+    }
+  }
   const day = (key: string | null) => (key ? formatDateKey(key) : '—');
   const when = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
   const money = (v: string | null | undefined) => (v ? formatMoney(v, p!.currency) : '—');
@@ -223,6 +293,25 @@
                   ><Icon name="check" size={16} />{m.inv_mark_sent()}</Button
                 >
               {/if}
+              {#if d.status === 'pending_approval' && access.approvePurchaseOrders}
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onclick={() => {
+                    actionError = null;
+                    rejecting = true;
+                  }}>{m.inv_po_send_back()}</Button
+                >
+                <Button
+                  loading={busy}
+                  disabled={busy}
+                  onclick={() =>
+                    run(
+                      () => approvePurchaseOrder(client, p.businessId, d.id),
+                      m.inv_po_toast_approved({ number: d.orderNumber }),
+                    )}><Icon name="check" size={16} />{m.inv_po_approve_send()}</Button
+                >
+              {/if}
               {#if receivable(d) && access.receive}
                 <Button size="lg" onclick={() => (receiving = true)} class="max-sm:hidden"
                   ><Icon name="delivery" size={20} />{m.inv_receive_delivery()}</Button
@@ -232,6 +321,49 @@
           </header>
 
           {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+          {#if d.status === 'pending_approval'}
+            <Alert tone="warning">
+              {access.approvePurchaseOrders ? m.inv_po_pending_owner() : m.inv_po_pending_wait()}
+            </Alert>
+          {:else if d.status === 'draft' && d.approval.rejectionNote}
+            <Alert tone="warning">
+              {m.inv_po_sent_back_note({ note: d.approval.rejectionNote })}
+            </Alert>
+          {/if}
+          {#if shareable(d) && (access.poPdf || access.poEmail)}
+            <div class="-mt-4 flex flex-wrap items-center gap-2">
+              {#if access.poPdf}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={pdfBusy}
+                  disabled={pdfBusy}
+                  onclick={() => downloadPdf(d)}
+                  ><Icon name="download" size={16} />{m.inv_po_download_pdf()}</Button
+                >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={pdfBusy}
+                  disabled={pdfBusy}
+                  onclick={() => shareWhatsApp(d)}
+                  ><Icon name="share" size={16} />{m.inv_po_share_whatsapp()}</Button
+                >
+              {/if}
+              {#if access.poEmail}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onclick={() => {
+                    actionError = null;
+                    emailTo = d.supplier?.email ?? '';
+                    emailNote = '';
+                    emailing = true;
+                  }}><Icon name="mail" size={16} />{m.inv_po_email_supplier()}</Button
+                >
+              {/if}
+            </div>
+          {/if}
 
           <dl class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <div class="flex flex-col gap-1">
@@ -264,6 +396,46 @@
               </div>
             {/if}
           </dl>
+          {#if access.seeCost && d.supplyType}
+            <dl class="-mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+              <div class="flex flex-col gap-1">
+                <dt class="text-xs text-muted-foreground">{m.inv_po_taxable_value()}</dt>
+                <dd class="text-sm font-medium text-foreground tabular-nums">
+                  {money(d.taxableAmount)}
+                </dd>
+              </div>
+              {#if d.supplyType === 'inter'}
+                <div class="flex flex-col gap-1">
+                  <dt class="text-xs text-muted-foreground">{m.inv_po_igst()}</dt>
+                  <dd class="text-sm font-medium text-foreground tabular-nums">
+                    {money(d.igstAmount)}
+                  </dd>
+                </div>
+              {:else}
+                <div class="flex flex-col gap-1">
+                  <dt class="text-xs text-muted-foreground">{m.inv_po_cgst()}</dt>
+                  <dd class="text-sm font-medium text-foreground tabular-nums">
+                    {money(d.cgstAmount)}
+                  </dd>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <dt class="text-xs text-muted-foreground">{m.inv_po_sgst()}</dt>
+                  <dd class="text-sm font-medium text-foreground tabular-nums">
+                    {money(d.sgstAmount)}
+                  </dd>
+                </div>
+              {/if}
+              <div class="flex flex-col gap-1">
+                <dt class="text-xs text-muted-foreground">{m.inv_po_tax_kind()}</dt>
+                <dd class="text-sm font-medium text-foreground">
+                  {d.supplyType === 'inter' ? m.inv_po_inter_state() : m.inv_po_intra_state()}
+                </dd>
+              </div>
+            </dl>
+            {#if !gstTotal(d)}
+              <p class="-mt-6 text-xs text-muted-foreground">{m.inv_po_no_gst_lines()}</p>
+            {/if}
+          {/if}
           {#if d.notes}
             <p class="-mt-4 max-w-2xl text-sm whitespace-pre-line text-muted-foreground">
               {d.notes}
@@ -301,10 +473,18 @@
                     {@const st = lineState(l)}
                     <tr>
                       <td class="py-3 pr-3">
-                        <span class="font-medium text-foreground">{l.name}</span>
+                        <span class="font-medium text-foreground">{l.description ?? l.name}</span>
                         {#if !l.itemActive}<span class="text-xs text-muted-foreground">
                             · {m.inv_archived_lower()}</span
                           >{/if}
+                        {#if l.hsnCode || Number(l.gstRate) > 0}
+                          <span class="block text-xs text-muted-foreground tabular-nums"
+                            >{m.inv_po_line_tax({
+                              hsn: l.hsnCode ?? '—',
+                              rate: trimQty(l.gstRate),
+                            })}</span
+                          >
+                        {/if}
                       </td>
                       <td class="py-3 pr-3 text-right whitespace-nowrap tabular-nums">
                         <span class="text-foreground">{trimQty(l.quantity)} {poUnit(l)}</span>
@@ -365,7 +545,7 @@
                 <li class="flex items-start justify-between gap-3 py-3">
                   <span class="flex min-w-0 flex-col gap-1">
                     <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{l.name}</span
+                      >{l.description ?? l.name}</span
                     >
                     <span class="text-xs text-muted-foreground tabular-nums">
                       {m.inv_po_line_received_of({
@@ -484,6 +664,78 @@
             confirmSend = false;
           }}
         />
+
+        <Dialog.Root bind:open={rejecting}>
+          <Dialog.Content class="max-w-lg">
+            <Dialog.Header>
+              <Dialog.Title>{m.inv_po_send_back_title({ number: d.orderNumber })}</Dialog.Title>
+              <Dialog.Description>{m.inv_po_send_back_desc()}</Dialog.Description>
+            </Dialog.Header>
+            <Field.Root required>
+              <Field.Label>{m.inv_po_send_back_reason()}</Field.Label>
+              <Textarea bind:value={rejectReason} rows={3} maxlength={500} />
+            </Field.Root>
+            {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+            <Dialog.Footer>
+              <Button variant="outline" onclick={() => (rejecting = false)}
+                >{m.common_cancel()}</Button
+              >
+              <Button
+                disabled={!rejectReason.trim() || busy}
+                onclick={async () => {
+                  if (
+                    await run(
+                      () => rejectPurchaseOrder(client, p.businessId, d.id, rejectReason.trim()),
+                      m.inv_po_toast_sent_back({ number: d.orderNumber }),
+                    )
+                  ) {
+                    rejecting = false;
+                    rejectReason = '';
+                  }
+                }}>{m.inv_po_send_back()}</Button
+              >
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Root>
+
+        <Dialog.Root bind:open={emailing}>
+          <Dialog.Content class="max-w-lg">
+            <Dialog.Header>
+              <Dialog.Title>{m.inv_po_email_title({ number: d.orderNumber })}</Dialog.Title>
+              <Dialog.Description>{m.inv_po_email_desc()}</Dialog.Description>
+            </Dialog.Header>
+            <Field.Root required>
+              <Field.Label>{m.inv_po_email_to()}</Field.Label>
+              <Input type="email" bind:value={emailTo} autocomplete="email" maxlength={254} />
+            </Field.Root>
+            <Field.Root>
+              <Field.Label>{m.inv_po_email_note()}</Field.Label>
+              <Textarea bind:value={emailNote} rows={3} maxlength={500} />
+            </Field.Root>
+            {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+            <Dialog.Footer>
+              <Button variant="outline" onclick={() => (emailing = false)}
+                >{m.common_cancel()}</Button
+              >
+              <Button
+                disabled={!emailTo.trim() || busy}
+                onclick={async () => {
+                  if (
+                    await run(
+                      () =>
+                        emailPurchaseOrder(client, p.businessId, d.id, {
+                          to: emailTo.trim(),
+                          ...(emailNote.trim() ? { message: emailNote.trim() } : {}),
+                        }),
+                      m.inv_po_toast_emailed({ number: d.orderNumber }),
+                    )
+                  )
+                    emailing = false;
+                }}><Icon name="mail" size={16} />{m.inv_po_email_send()}</Button
+              >
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Root>
 
         <Dialog.Root bind:open={sending}>
           <Dialog.Content class="max-w-lg">

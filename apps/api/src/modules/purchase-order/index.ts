@@ -1,5 +1,14 @@
 export { PurchaseOrderModule } from './purchase-order.module';
 export { PurchaseOrderService } from './purchase-order.service';
+export { PurchaseOrderShareService } from './purchase-order-share.service';
+export {
+  lineGstHeads,
+  purchaseSupplyType,
+  purchaseTaxContextOf,
+  purchaseTotals,
+  type PurchaseSupplyType,
+  type PurchaseTaxContext,
+} from './purchase-tax';
 export { PurchaseOrderController } from './purchase-order.controller';
 export * from './dto';
 export type { PurchaseActor } from './purchase-order.service';

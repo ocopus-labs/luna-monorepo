@@ -4,6 +4,8 @@
     createPurchaseOrder,
     dateKey,
     entryUnitsFor,
+    fetchPoCatalogGrid,
+    fetchPoCatalogItems,
     fetchInventoryItem,
     fetchInventoryList,
     formatQuantity,
@@ -11,22 +13,25 @@
     inventoryKeys,
     isPrice,
     priceForWire,
+    purchasingKeys,
     qtyForWire,
     sendPurchaseOrder,
     toMilli,
     toPresentedError,
     updatePurchaseOrder,
     type InventoryItem,
+    type PoCatalogGrid,
     type PolicyClient,
     type PurchaseOrder,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { PURCHASE_ORDER_NOTES_MAX } from '@ocopus/domain/browser';
+  import { PURCHASE_GST_RATES, PURCHASE_ORDER_NOTES_MAX } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,
     Combobox,
     ConfirmDialog,
+    Dialog,
     Field,
     Icon,
     IconButton,
@@ -34,6 +39,7 @@
     MoneyInput,
     Select,
     Skeleton,
+    Table,
     Textarea,
     toast,
   } from '@ocopus/ui';
@@ -79,7 +85,19 @@
     qty: string;
     unit: string;
     price: string;
+    /** RX-03: ordered by catalog variant (the server resolves the stock item). */
+    variant?: { catalogItemId: string; variantId: string | null; label: string };
+    /** RX-03: HSN and GST rate ('' = the server's default). */
+    hsn: string;
+    gst: string;
+    showTax: boolean;
   }
+
+  /** RX-03: GST rate choices; '' = worked out by the server. */
+  const gstOptions = $derived([
+    { value: '', label: m.inv_po_gst_auto() },
+    ...PURCHASE_GST_RATES.map((r) => ({ value: String(r), label: `${r} %` })),
+  ]);
 
   // The form starts from the draft (or the prefill) once; edits are local.
   const init = untrack(() => ({
@@ -104,7 +122,7 @@
   let error = $state<string | null>(null);
   let supplierError = $state<string | null>(null);
   let dateError = $state<{ field: string; message: string } | null>(null);
-  let lineErrors = $state<Record<number, { unit?: string; item?: string }>>({});
+  let lineErrors = $state<Record<number, { unit?: string; item?: string; tax?: string }>>({});
   let confirmSend = $state(false);
   let attemptKey = crypto.randomUUID();
 
@@ -122,15 +140,46 @@
   // Load the items behind prefilled or draft lines (their units).
   $effect(() => {
     if (!browser) return;
-    const seeds = draft
-      ? draft.lines.map((l) => ({
+    // Catalog-variant lines of a draft keep their product and variant; only
+    // stock-item lines need the item (its units).
+    const variantLines: Line[] = (draft?.lines ?? [])
+      .filter((l) => l.catalogItemId)
+      .map((l) => ({
+        key: crypto.randomUUID(),
+        item: {
           id: l.inventoryItemId,
-          qty: trimQty(l.quantity),
-          unit: l.unit,
-          price: priceInput(l.unitPrice),
-        }))
-      : prefillItemIds.map((id) => ({ id, qty: '', unit: '', price: '' }));
+          name: l.name,
+          baseUnit: l.baseUnit,
+          displayUnit: l.displayUnit,
+          units: [],
+          stockBase: '0',
+        },
+        qty: trimQty(l.quantity),
+        unit: l.unit,
+        price: priceInput(l.unitPrice),
+        variant: {
+          catalogItemId: l.catalogItemId!,
+          variantId: l.variantId ?? null,
+          label: l.description ?? l.name,
+        },
+        hsn: l.hsnCode ?? '',
+        gst: String(Number(l.gstRate)),
+        showTax: true,
+      }));
+    const seeds = draft
+      ? draft.lines
+          .filter((l) => !l.catalogItemId)
+          .map((l) => ({
+            id: l.inventoryItemId,
+            qty: trimQty(l.quantity),
+            unit: l.unit,
+            price: priceInput(l.unitPrice),
+            hsn: l.hsnCode ?? '',
+            gst: Number(l.gstRate) > 0 ? String(Number(l.gstRate)) : '',
+          }))
+      : prefillItemIds.map((id) => ({ id, qty: '', unit: '', price: '', hsn: '', gst: '' }));
     if (!seeds.length) {
+      lines = variantLines;
       loadingLines = false;
       return;
     }
@@ -163,6 +212,9 @@
           qty: s.qty,
           unit: s.unit ? matchUnit(r.value, s.unit) : defaultUnit(r.value),
           price: s.price,
+          hsn: s.hsn,
+          gst: s.gst,
+          showTax: !!(s.hsn || s.gst),
         });
       });
       linesBlocked = failed;
@@ -171,7 +223,7 @@
         : next.length < seeds.length
           ? m.inv_po_lines_archived()
           : null;
-      lines = next;
+      lines = [...next, ...variantLines];
       loadingLines = false;
     })();
     return () => {
@@ -203,10 +255,140 @@
     if (!item) return;
     lines = [
       ...lines,
-      { key: crypto.randomUUID(), item, qty: '', unit: defaultUnit(item), price: '' },
+      {
+        key: crypto.randomUUID(),
+        item,
+        qty: '',
+        unit: defaultUnit(item),
+        price: '',
+        hsn: '',
+        gst: '',
+        showTax: false,
+      },
     ];
     dirty = true;
     queueMicrotask(() => (pick = ''));
+  }
+
+  // ── RX-03: size × colour grid entry ───────────────────────────────────
+  let productQuery = $state('');
+  let productPick = $state('');
+  const products = createQuery(() => ({
+    queryKey: purchasingKeys.poCatalog(p.businessId, productQuery),
+    queryFn: () => fetchPoCatalogItems(client, p.businessId, productQuery || undefined),
+    enabled: browser,
+    staleTime: 15_000,
+  }));
+  const productOptions = $derived(
+    (products.data ?? []).map((i) => ({
+      value: i.id,
+      label: i.name,
+      hint: [i.styleCode, i.variantCount ? m.inv_po_variant_count({ count: i.variantCount }) : null]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  );
+  let gridOpen = $state(false);
+  let gridLoading = $state(false);
+  let gridError = $state<string | null>(null);
+  let grid = $state<PoCatalogGrid | null>(null);
+  /** Variant id (or '' for an item without variants) → quantity typed. */
+  let gridQty = $state<Record<string, string>>({});
+  let gridPrice = $state('');
+  let gridGst = $state('');
+  let gridHsn = $state('');
+
+  async function openGrid(itemId: string) {
+    gridOpen = true;
+    gridLoading = true;
+    gridError = null;
+    grid = null;
+    gridQty = {};
+    try {
+      const g = await fetchPoCatalogGrid(client, p.businessId, itemId);
+      grid = g;
+      gridHsn = g.item.hsnCode ?? '';
+      gridGst = '';
+      gridPrice = priceInput(g.variants.find((v) => v.stock?.avgCost)?.stock?.avgCost ?? null);
+    } catch (e) {
+      gridError = toPresentedError(e).message;
+    } finally {
+      gridLoading = false;
+      queueMicrotask(() => (productPick = ''));
+    }
+  }
+
+  /** Rows × columns of the grid: the second axis down, the first across. */
+  const gridShape = $derived.by(() => {
+    if (!grid) return null;
+    const [across, down] = grid.axes;
+    const valuesOf = (key: string | undefined) =>
+      key
+        ? [...new Set(grid!.variants.map((v) => v.values[key]).filter((x): x is string => !!x))]
+        : [''];
+    const cols = valuesOf(across?.key);
+    const rows = valuesOf(down?.key);
+    const cell = (row: string, col: string) =>
+      grid!.variants.find(
+        (v) => (!across || v.values[across.key] === col) && (!down || v.values[down.key] === row),
+      ) ?? null;
+    return { across, down, cols, rows, cell };
+  });
+  const gridKey = (id: string | null) => id ?? '';
+  const gridCount = $derived(
+    Object.values(gridQty).filter((q) => {
+      const milli = toMilli(q.trim());
+      return milli !== null && milli > 0n;
+    }).length,
+  );
+  const gridHsnError = $derived(
+    gridHsn.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(gridHsn.replace(/\s/g, ''))
+      ? m.inv_po_err_hsn()
+      : null,
+  );
+  const gridQtyError = $derived(
+    Object.values(gridQty).some((q) => q.trim() && (toMilli(q.trim()) ?? -1n) <= 0n)
+      ? m.inv_err_quantity_above_zero()
+      : null,
+  );
+
+  function addGrid() {
+    if (!grid || !gridCount || gridQtyError || gridHsnError) return;
+    const g = grid;
+    const added: Line[] = [];
+    for (const v of g.variants) {
+      const q = (gridQty[gridKey(v.id)] ?? '').trim();
+      const milli = toMilli(q);
+      if (!v.stock || milli === null || milli <= 0n) continue;
+      const existing = lines.find(
+        (l) => l.variant?.catalogItemId === g.item.id && l.variant.variantId === v.id,
+      );
+      if (existing) {
+        existing.qty = q;
+        continue;
+      }
+      added.push({
+        key: crypto.randomUUID(),
+        item: {
+          id: v.stock.inventoryItemId,
+          name: v.stock.name,
+          baseUnit: 'pc',
+          displayUnit: v.stock.unit,
+          units: [],
+          stockBase: '0',
+        },
+        qty: q,
+        unit: v.stock.unit,
+        price: gridPrice,
+        variant: { catalogItemId: g.item.id, variantId: v.id, label: v.label },
+        hsn: gridHsn,
+        gst: gridGst,
+        showTax: true,
+      });
+    }
+    lines = [...lines, ...added];
+    dirty = true;
+    gridOpen = false;
   }
   function remove(key: string) {
     lines = lines.filter((l) => l.key !== key);
@@ -238,19 +420,29 @@
   const sendSupplierError = $derived(supplierError);
   const priceProblem = (l: Line) =>
     l.price.trim() && !isPrice(l.price) ? m.inv_po_err_price() : null;
+  const hsnProblem = (l: Line) =>
+    l.hsn.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(l.hsn.replace(/\s/g, ''))
+      ? m.inv_po_err_hsn()
+      : null;
   const valid = $derived(
     lines.length > 0 &&
-      lines.every((l) => !qtyProblem(l) && !priceProblem(l)) &&
+      lines.every((l) => !qtyProblem(l) && !priceProblem(l) && !hsnProblem(l)) &&
       !!orderDate &&
       !expectedError,
   );
 
   function payloadLines() {
     return lines.map((l) => ({
-      inventoryItemId: l.item.id,
+      ...(l.variant
+        ? {
+            catalogItemId: l.variant.catalogItemId,
+            ...(l.variant.variantId ? { variantId: l.variant.variantId } : {}),
+          }
+        : { inventoryItemId: l.item.id, unit: l.unit }),
       quantity: qtyForWire(l.qty),
-      unit: l.unit,
       ...(access.seeCost && l.price.trim() ? { unitPrice: priceForWire(l.price) } : {}),
+      ...(l.hsn.trim() ? { hsnCode: l.hsn.replace(/\s/g, '') } : {}),
+      ...(l.gst !== '' ? { gstRate: Number(l.gst) } : {}),
     }));
   }
 
@@ -263,6 +455,18 @@
       }
       if (e.code === 'UNIT_INCOMPATIBLE' && typeof d.index === 'number') {
         lineErrors = { [d.index]: { unit: e.message } };
+        return;
+      }
+      if (
+        (e.code === 'PO_VARIANT_NO_STOCK_LINK' || e.code === 'PO_CATALOG_ITEM_INVALID') &&
+        typeof d.index === 'number'
+      ) {
+        lineErrors = { [d.index]: { item: e.message } };
+        return;
+      }
+      if (e.code === 'PO_TAX_INVALID' && typeof d.index === 'number') {
+        lineErrors = { [d.index]: { tax: e.message } };
+        if (lines[d.index]) lines[d.index]!.showTax = true;
         return;
       }
       if (e.code === 'SUPPLIER_INVALID' || e.code === 'PO_SUPPLIER_REQUIRED') {
@@ -415,18 +619,27 @@
               >
                 <div class="flex min-w-0 flex-col gap-0.5 pt-2.5 @max-md:col-start-1">
                   <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                    >{line.item.name}</span
+                    >{line.variant?.label ?? line.item.name}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{m.inv_on_hand_qty({
-                      qty: formatQuantity(
-                        line.item.stockBase,
-                        line.item.baseUnit,
-                        line.item.displayUnit,
-                      ),
-                    })}</span
+                    >{line.variant
+                      ? m.inv_po_stock_item({ name: line.item.name })
+                      : m.inv_on_hand_qty({
+                          qty: formatQuantity(
+                            line.item.stockBase,
+                            line.item.baseUnit,
+                            line.item.displayUnit,
+                          ),
+                        })}</span
                   >
                   {#if errs?.item}<span class="text-xs text-destructive">{errs.item}</span>{/if}
+                  {#if !line.showTax}
+                    <Button
+                      variant="link"
+                      class="h-auto min-h-11 self-start px-0 text-xs"
+                      onclick={() => (line.showTax = true)}>{m.inv_po_add_tax()}</Button
+                    >
+                  {/if}
                 </div>
                 <Field.Root invalid={!!qErr} class="@max-md:col-span-2 @max-md:row-start-2">
                   <Field.Label class="sr-only"
@@ -445,10 +658,16 @@
                   <Field.Label class="sr-only"
                     >{m.inv_count_unit_for({ name: line.item.name })}</Field.Label
                   >
-                  <Select
-                    bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
-                    options={unitsOf(line.item)}
-                  />
+                  {#if line.variant}
+                    <span class="flex h-11 items-center text-sm text-muted-foreground"
+                      >{line.unit}</span
+                    >
+                  {:else}
+                    <Select
+                      bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
+                      options={unitsOf(line.item)}
+                    />
+                  {/if}
                   <Field.Error message={errs?.unit} />
                 </Field.Root>
                 {#if access.seeCost}
@@ -472,11 +691,34 @@
                 {/if}
                 <IconButton
                   icon="trash"
-                  label={m.inv_remove_name({ name: line.item.name })}
+                  label={m.inv_remove_name({ name: line.variant?.label ?? line.item.name })}
                   variant="ghost"
                   class="col-start-2 row-start-1 @md:col-start-auto @md:row-start-auto"
                   onclick={() => remove(line.key)}
                 />
+                {#if line.showTax}
+                  {@const hErr = hsnProblem(line) ?? errs?.tax}
+                  <div class="col-span-full grid max-w-md grid-cols-2 gap-3">
+                    <Field.Root invalid={!!hErr}>
+                      <Field.Label>{m.inv_po_hsn()}</Field.Label>
+                      <Input
+                        bind:value={line.hsn}
+                        inputmode="numeric"
+                        maxlength={8}
+                        autocomplete="off"
+                        placeholder={m.inv_po_hsn_placeholder()}
+                      />
+                      <Field.Error message={hErr ?? undefined} />
+                    </Field.Root>
+                    <Field.Root>
+                      <Field.Label>{m.inv_po_gst_rate()}</Field.Label>
+                      <Select
+                        bind:value={() => line.gst, (v) => ((line.gst = v), touch())}
+                        options={gstOptions}
+                      />
+                    </Field.Root>
+                  </div>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -499,6 +741,23 @@
             class="max-w-xl"
           />
           <Field.Error message={linesError ?? undefined} />
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>{m.inv_po_add_by_variant()}</Field.Label>
+          <Combobox
+            options={productOptions}
+            bind:value={productPick}
+            placeholder={m.inv_po_search_products()}
+            emptyText={products.isError
+              ? m.inv_search_error()
+              : products.isPending
+                ? m.inv_searching()
+                : m.inv_nothing_called({ q: productQuery })}
+            onSearch={(q) => (productQuery = q.trim())}
+            onValueChange={(v) => v && openGrid(v)}
+            class="max-w-xl"
+          />
+          <Field.Description>{m.inv_po_add_by_variant_help()}</Field.Description>
         </Field.Root>
         {#if lines.length}
           <p class="text-sm text-muted-foreground">
@@ -573,3 +832,117 @@
   {busy}
   onConfirm={() => save(true)}
 />
+
+<Dialog.Root bind:open={gridOpen}>
+  <Dialog.Content class="max-w-3xl">
+    <Dialog.Header>
+      <Dialog.Title>{grid?.item.name ?? m.inv_po_add_by_variant()}</Dialog.Title>
+      <Dialog.Description>{m.inv_po_grid_desc()}</Dialog.Description>
+    </Dialog.Header>
+    {#if gridLoading}
+      <div class="flex flex-col gap-3">
+        <div class="flex gap-2">
+          <Skeleton class="h-4 w-20" />{#each [0, 1, 2, 3, 4] as i (i)}<Skeleton
+              class="h-4 w-12"
+            />{/each}
+        </div>
+        {#each [0, 1, 2] as r (r)}
+          <div class="flex items-center gap-2">
+            <Skeleton class="h-4 w-20" />{#each [0, 1, 2, 3, 4] as i (i)}<Skeleton
+                class="h-11 w-16"
+              />{/each}
+          </div>
+        {/each}
+      </div>
+    {:else if gridError}
+      <Alert tone="destructive">{gridError}</Alert>
+    {:else if grid && gridShape}
+      {@const shape = gridShape}
+      <Table.Root caption={m.inv_po_grid_caption({ name: grid.item.name })}>
+        {#if shape.across}
+          <Table.Header>
+            <tr>
+              <Table.Head>{shape.down?.label ?? ''}</Table.Head>
+              {#each shape.cols as col (col)}
+                <Table.Head class="text-center">{col}</Table.Head>
+              {/each}
+            </tr>
+          </Table.Header>
+        {/if}
+        <Table.Body>
+          {#each shape.rows as row (row)}
+            <Table.Row>
+              <Table.Head scope="row" class="text-foreground">{row || grid.item.name}</Table.Head>
+              {#each shape.cols as col (col)}
+                {@const v = shape.cell(row, col)}
+                <Table.Cell class="px-1">
+                  {#if v && v.stock}
+                    <Field.Root>
+                      <Field.Label class="sr-only">{m.inv_po_qty_of({ name: v.label })}</Field.Label
+                      >
+                      <Input
+                        bind:value={
+                          () => gridQty[gridKey(v.id)] ?? '',
+                          (x) => (gridQty = { ...gridQty, [gridKey(v.id)]: x })
+                        }
+                        inputmode="decimal"
+                        autocomplete="off"
+                        placeholder="0"
+                        class="w-16 text-right tabular-nums"
+                      />
+                    </Field.Root>
+                  {:else if v}
+                    <span class="block text-center text-xs text-muted-foreground"
+                      >{m.inv_po_grid_not_linked()}</span
+                    >
+                  {:else}
+                    <span class="block text-center text-muted-foreground">—</span>
+                  {/if}
+                </Table.Cell>
+              {/each}
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+      {#if gridQtyError}<Alert tone="destructive">{gridQtyError}</Alert>{/if}
+      {#if grid.variants.some((v) => !v.stock)}
+        <p class="text-xs text-muted-foreground">{m.inv_po_grid_unlinked_help()}</p>
+      {/if}
+      <div class="grid gap-4 sm:grid-cols-3">
+        {#if access.seeCost}
+          <Field.Root>
+            <Field.Label>{m.inv_po_grid_price()}</Field.Label>
+            <MoneyInput
+              bind:value={gridPrice}
+              currency={p.currency}
+              placeholder={m.inv_avg_cost_placeholder()}
+              decimals={4}
+              class="text-right"
+            />
+          </Field.Root>
+        {/if}
+        <Field.Root invalid={!!gridHsnError}>
+          <Field.Label>{m.inv_po_hsn()}</Field.Label>
+          <Input
+            bind:value={gridHsn}
+            inputmode="numeric"
+            maxlength={8}
+            autocomplete="off"
+            placeholder={m.inv_po_hsn_placeholder()}
+          />
+          <Field.Error message={gridHsnError ?? undefined} />
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>{m.inv_po_gst_rate()}</Field.Label>
+          <Select bind:value={gridGst} options={gstOptions} />
+        </Field.Root>
+      </div>
+    {/if}
+    <Dialog.Footer>
+      <Button variant="outline" onclick={() => (gridOpen = false)}>{m.common_cancel()}</Button>
+      <Button disabled={!gridCount || !!gridQtyError || !!gridHsnError} onclick={addGrid}
+        >{m.inv_po_grid_add({ count: gridCount })}</Button
+      >
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>

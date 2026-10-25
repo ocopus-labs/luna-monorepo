@@ -63,6 +63,7 @@
     receivingTolerancePct: string;
     receivingOverMaxPct: string;
     prepYieldTolerancePct: string;
+    poApprovalThreshold: string;
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -80,6 +81,7 @@
     receivingTolerancePct: String(s.receivingTolerancePct),
     receivingOverMaxPct: String(s.receivingOverMaxPct),
     prepYieldTolerancePct: String(s.prepYieldTolerancePct),
+    poApprovalThreshold: String(s.poApprovalThreshold ?? 0),
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -123,6 +125,9 @@
         if (!pct(d.receivingTolerancePct, 20)) e.receivingTolerancePct = m.inv_settings_err_0_20();
         if (!pct(d.receivingOverMaxPct, 100)) e.receivingOverMaxPct = m.inv_err_0_to_100();
         if (!pct(d.prepYieldTolerancePct, 50)) e.prepYieldTolerancePct = m.inv_settings_err_0_50();
+        const pa = d.poApprovalThreshold.trim();
+        if (!/^\d+$/.test(pa) || Number(pa) > 1_000_000_000)
+          e.poApprovalThreshold = m.inv_settings_err_po_approval();
         for (const g of TOLERANCE_GROUPS) {
           const t = d.tolerances[g];
           if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50)
@@ -151,6 +156,8 @@
           receivingTolerancePct: Number(d.receivingTolerancePct),
           receivingOverMaxPct: Number(d.receivingOverMaxPct),
           prepYieldTolerancePct: Number(d.prepYieldTolerancePct),
+          // Whole rupees; 0 = off.
+          poApprovalThreshold: Number(d.poApprovalThreshold),
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -443,6 +450,12 @@
           label={m.inv_settings_prep_yield()}
           value={m.inv_settings_prep_yield_value({ pct: form.draft.prepYieldTolerancePct })}
         />
+        <ReadOnlyRow
+          label={m.inv_settings_po_approval()}
+          value={Number(form.draft.poApprovalThreshold) > 0
+            ? formatMoney(form.draft.poApprovalThreshold, ws.currency)
+            : m.settings_off()}
+        />
       </div>
     {:else}
       {@const d = form.draft}
@@ -503,6 +516,16 @@
             />
             <Field.Description>{m.inv_settings_prep_help()}</Field.Description>
             <Field.Error message={errors.prepYieldTolerancePct} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.poApprovalThreshold}>
+            <Field.Label>{m.inv_settings_po_approval()}</Field.Label>
+            <MoneyInput
+              bind:value={form.draft.poApprovalThreshold}
+              currency={ws.currency}
+              decimals={0}
+            />
+            <Field.Description>{m.inv_settings_po_approval_help()}</Field.Description>
+            <Field.Error message={errors.poApprovalThreshold} />
           </Field.Root>
         </div>
       </div>

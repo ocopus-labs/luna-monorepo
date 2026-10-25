@@ -8,6 +8,7 @@ import type { PurchaseOrder, PurchaseOrderLine } from '@ocopus/client-core';
 
 export const PO_STATUS_TONE: Record<string, BadgeTone> = {
   draft: 'neutral',
+  pending_approval: 'warning',
   sent: 'info',
   partially_received: 'warning',
   received: 'success',
@@ -21,6 +22,7 @@ export const receiveReasonLabel = (c: string) => receiveReasonWord(c);
 export const PO_TABS = [
   { id: 'open', label: m.inv_po_tab_open },
   { id: 'draft', label: m.inv_po_tab_drafts },
+  { id: 'pending_approval', label: m.inv_po_status_pending_approval },
   { id: 'sent', label: m.inv_po_status_sent },
   { id: 'partially_received', label: m.inv_po_status_partially_received },
   { id: 'received', label: m.inv_po_status_received },

@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEmail,
   IsIn,
   IsNotEmpty,
   IsNumber,
@@ -22,9 +23,51 @@ import {
 export const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class CreatePurchaseOrderItemDto {
+  /**
+   * A stock item of this business. Give this, or `catalogItemId` (+
+   * `variantId`) for a catalog line (RX-03): exactly one of the two.
+   */
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  inventoryItemId: string;
+  @MaxLength(64)
+  inventoryItemId?: string;
+
+  /**
+   * RX-03: a catalog item (style). The line goes to the stock item its
+   * variant (or, without variants, the item) is linked to; not linked to
+   * exactly one = 422 `PO_VARIANT_NO_STOCK_LINK`.
+   */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  catalogItemId?: string;
+
+  /** RX-03: the variant of `catalogItemId` (required when the item has variants). */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  variantId?: string;
+
+  /** RX-03: HSN, 4, 6 or 8 digits. Default: the catalog item's. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  hsnCode?: string;
+
+  /**
+   * RX-03: GST rate in percent (one of `PURCHASE_GST_RATES`). Default: the
+   * catalog item's rate under the rate rules on the order date (TAX-1), 0
+   * for a stock-item line. Only on a business on GST.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  @Type(() => Number)
+  gstRate?: number;
 
   /** In `unit` (the purchase unit): 4 (bags), 10 (kg). 3 dp. */
   @IsNumber({ maxDecimalPlaces: 3 })
@@ -131,6 +174,37 @@ export class UpdatePurchaseOrderDto {
   items?: CreatePurchaseOrderItemDto[];
 }
 
+/** `PATCH …/purchase-orders/:id/reject` (RX-03, owners): why it goes back to draft. */
+export class RejectPurchaseOrderDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason: string;
+}
+
+/** `POST …/purchase-orders/:id/email` (RX-03): the PO PDF to the supplier. */
+export class EmailPurchaseOrderDto {
+  /** Default: the supplier's email on file. */
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(254)
+  to?: string;
+
+  /** A short note above the order in the email. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  message?: string;
+}
+
+/** `GET …/purchase-orders/catalog/items` (RX-03): products to order by variant. */
+export class PoCatalogSearchQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+}
+
 /** `PATCH …/purchase-orders/:id/send`: optionally names the supplier first. */
 export class SendPurchaseOrderDto {
   @IsOptional()
@@ -144,6 +218,7 @@ export class PurchaseOrderListQueryDto {
   @IsOptional()
   @IsIn([
     'draft',
+    'pending_approval',
     'sent',
     'partially_received',
     'received',

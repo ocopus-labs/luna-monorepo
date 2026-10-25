@@ -13349,7 +13349,25 @@
       },
       "CreatePurchaseOrderItemDto": {
         "properties": {
+          "catalogItemId": {
+            "description": "RX-03: a catalog item (style). The line goes to the stock item its\nvariant (or, without variants, the item) is linked to; not linked to\nexactly one = 422 `PO_VARIANT_NO_STOCK_LINK`.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "gstRate": {
+            "description": "RX-03: GST rate in percent (one of `PURCHASE_GST_RATES`). Default: the\ncatalog item's rate under the rate rules on the order date (TAX-1), 0\nfor a stock-item line. Only on a business on GST.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "hsnCode": {
+            "description": "RX-03: HSN, 4, 6 or 8 digits. Default: the catalog item's.",
+            "maxLength": 8,
+            "type": "string"
+          },
           "inventoryItemId": {
+            "description": "A stock item of this business. Give this, or `catalogItemId` (+\n`variantId`) for a catalog line (RX-03): exactly one of the two.",
+            "maxLength": 64,
             "type": "string"
           },
           "quantity": {
@@ -13368,10 +13386,14 @@
             "maximum": 10000000,
             "minimum": 0,
             "type": "number"
+          },
+          "variantId": {
+            "description": "RX-03: the variant of `catalogItemId` (required when the item has variants).",
+            "maxLength": 64,
+            "type": "string"
           }
         },
         "required": [
-          "inventoryItemId",
           "quantity"
         ],
         "type": "object"
@@ -18462,6 +18484,22 @@
         ],
         "type": "object"
       },
+      "EmailPurchaseOrderDto": {
+        "properties": {
+          "message": {
+            "description": "A short note above the order in the email.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "to": {
+            "description": "Default: the supplier's email on file.",
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EndCustomerNoticeDto": {
         "properties": {
           "adult": {
@@ -23377,6 +23415,10 @@
           "ownerNotifyValue": {
             "type": "number"
           },
+          "poApprovalThreshold": {
+            "description": "RX-03: owner approval above this PO total; 0 = off.",
+            "type": "number"
+          },
           "prepYieldTolerancePct": {
             "type": "number"
           },
@@ -23420,6 +23462,7 @@
           "prepYieldTolerancePct",
           "varianceTargetPct",
           "ownerNotifyValue",
+          "poApprovalThreshold",
           "tolerances",
           "version"
         ],
@@ -31623,6 +31666,176 @@
         ],
         "type": "object"
       },
+      "PoCatalogGridResponseDto": {
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/PoGridAxisDto"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/PoCatalogItemDto"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/PoGridVariantDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "axes",
+          "variants"
+        ],
+        "type": "object"
+      },
+      "PoCatalogItemDto": {
+        "properties": {
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "styleCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "variantCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "styleCode",
+          "sku",
+          "hsnCode",
+          "variantCount"
+        ],
+        "type": "object"
+      },
+      "PoCatalogItemListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PoCatalogItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PoEmailResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "sentTo": {
+            "description": "The address, masked (`r***@example.com`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "sentTo"
+        ],
+        "type": "object"
+      },
+      "PoGridAxisDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "PoGridStockDto": {
+        "properties": {
+          "avgCost": {
+            "description": "Average cost per `unit`, null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "description": "The unit a PO line orders it in by default.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "name",
+          "unit",
+          "avgCost"
+        ],
+        "type": "object"
+      },
+      "PoGridVariantDto": {
+        "properties": {
+          "id": {
+            "description": "Null for an item without variants (the item itself).",
+            "nullable": true,
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoGridStockDto"
+              }
+            ],
+            "description": "Null = not linked to exactly one stock item: can't be ordered.",
+            "nullable": true,
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "values",
+          "label",
+          "sku",
+          "stock"
+        ],
+        "type": "object"
+      },
       "PosLayoutResponseDto": {
         "properties": {
           "posLayout": {
@@ -32905,9 +33118,63 @@
         ],
         "type": "object"
       },
+      "PurchaseOrderApprovalDto": {
+        "properties": {
+          "approvedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectionNote": {
+            "nullable": true,
+            "type": "string"
+          },
+          "requestedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "requestedBy": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestedAt",
+          "requestedBy",
+          "approvedAt",
+          "approvedBy",
+          "rejectedAt",
+          "rejectedBy",
+          "rejectionNote"
+        ],
+        "type": "object"
+      },
       "PurchaseOrderDto": {
         "properties": {
+          "approval": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderApprovalDto"
+              }
+            ],
+            "description": "RX-03 owner approval (sent above the threshold)."
+          },
           "cancelledAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cgstAmount": {
             "nullable": true,
             "type": "string"
           },
@@ -32925,6 +33192,10 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "nullable": true,
             "type": "string"
           },
           "lineCount": {
@@ -32950,6 +33221,11 @@
             "description": "As printed: `PO-0001` (older POs keep their original number).",
             "type": "string"
           },
+          "placeOfSupply": {
+            "description": "The outlet's GST state code (goods are supplied where delivered).",
+            "nullable": true,
+            "type": "string"
+          },
           "receipts": {
             "description": "Detail only (newest first); empty on the list.",
             "items": {
@@ -32966,6 +33242,10 @@
             "nullable": true,
             "type": "string"
           },
+          "sgstAmount": {
+            "nullable": true,
+            "type": "string"
+          },
           "source": {
             "enum": [
               "manual",
@@ -32976,6 +33256,7 @@
           "status": {
             "enum": [
               "cancelled",
+              "pending_approval",
               "sent",
               "received",
               "partially_received",
@@ -32992,8 +33273,26 @@
             "nullable": true,
             "type": "object"
           },
+          "supplierStateCode": {
+            "description": "The supplier's state code the split was decided on.",
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyType": {
+            "description": "intra = CGST + SGST, inter = IGST; null = no GST. Decided by the server.",
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableAmount": {
+            "description": "RX-03: Σ line taxable values and the GST heads, null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
           "totalAmount": {
-            "description": "Σ ordered line totals, null for STAFF.",
+            "description": "Σ taxable values + GST, null for STAFF.",
             "nullable": true,
             "type": "string"
           },
@@ -33012,6 +33311,14 @@
           "expectedDate",
           "notes",
           "totalAmount",
+          "taxableAmount",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "supplyType",
+          "placeOfSupply",
+          "supplierStateCode",
+          "approval",
           "receivedValue",
           "lineCount",
           "closedLineCount",
@@ -33035,6 +33342,15 @@
             ],
             "type": "string"
           },
+          "catalogItemId": {
+            "description": "RX-03: the catalog item and variant ordered; null on a stock-item line.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cgstAmount": {
+            "nullable": true,
+            "type": "string"
+          },
           "closeNote": {
             "nullable": true,
             "type": "string"
@@ -33049,6 +33365,11 @@
           "closedShort": {
             "type": "boolean"
           },
+          "description": {
+            "description": "\"Linen kurta · Navy / M\" as ordered; null on a stock-item line.",
+            "nullable": true,
+            "type": "string"
+          },
           "displayUnit": {
             "type": "string"
           },
@@ -33056,7 +33377,19 @@
             "description": "Base units in one `unit`.",
             "type": "string"
           },
+          "gstRate": {
+            "description": "Percent, 2 dp.",
+            "type": "string"
+          },
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "nullable": true,
             "type": "string"
           },
           "inventoryItemId": {
@@ -33066,6 +33399,7 @@
             "type": "boolean"
           },
           "lineTotal": {
+            "description": "quantity × unitPrice (the taxable value), null for STAFF.",
             "nullable": true,
             "type": "string"
           },
@@ -33088,7 +33422,16 @@
             "description": "max(ordered − received, 0), base units.",
             "type": "string"
           },
+          "sgstAmount": {
+            "nullable": true,
+            "type": "string"
+          },
           "sku": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "description": "Null for STAFF.",
+            "nullable": true,
             "type": "string"
           },
           "trackStock": {
@@ -33105,6 +33448,10 @@
           },
           "variancePct": {
             "description": "(received − ordered) ÷ ordered × 100, 2 dp; null before anything arrives.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variantId": {
             "nullable": true,
             "type": "string"
           }
@@ -33131,7 +33478,16 @@
           "closeReason",
           "closeNote",
           "unitPrice",
-          "lineTotal"
+          "lineTotal",
+          "catalogItemId",
+          "variantId",
+          "description",
+          "hsnCode",
+          "gstRate",
+          "taxableValue",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount"
         ],
         "type": "object"
       },
@@ -33173,10 +33529,24 @@
       },
       "PurchaseOrderSupplierDto": {
         "properties": {
+          "email": {
+            "description": "RX-03: for sharing the PO (email, WhatsApp). Business data (BE-21).",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "description": "RX-02 GST state code; decides CGST + SGST vs IGST.",
+            "nullable": true,
             "type": "string"
           },
           "status": {
@@ -33184,6 +33554,10 @@
               "active",
               "inactive"
             ],
+            "type": "string"
+          },
+          "taxId": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -34688,6 +35062,18 @@
         "required": [
           "message",
           "order"
+        ],
+        "type": "object"
+      },
+      "RejectPurchaseOrderDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -40546,10 +40932,10 @@
           "type": {
             "enum": [
               "remove",
+              "transfer",
               "add",
               "waste",
-              "adjust",
-              "transfer"
+              "adjust"
             ],
             "type": "string"
           }
@@ -45926,6 +46312,12 @@
           "ownerNotifyValue": {
             "description": "Owners are told when a posted count's |total variance| reaches this.",
             "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "poApprovalThreshold": {
+            "description": "RX-03: a purchase order above this total (with GST) waits for an\nowner's approval when a non-owner sends it. 0 = off.",
+            "maximum": 1000000000,
             "minimum": 0,
             "type": "number"
           },
@@ -54732,8 +55124,8 @@
             "schema": {
               "enum": [
                 "createdAt",
-                "processedAt",
-                "attempts"
+                "attempts",
+                "processedAt"
               ],
               "type": "string"
             }
@@ -72565,6 +72957,85 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/purchase-orders/catalog/items": {
+      "get": {
+        "operationId": "PurchaseOrderController_catalogItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoCatalogItemListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: products to order by variant (MGR+).",
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-orders/catalog/items/{itemId}/grid": {
+      "get": {
+        "operationId": "PurchaseOrderController_catalogGrid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoCatalogGridResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: one product's size × colour grid with each variant's stock link.",
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/purchase-orders/{id}": {
       "get": {
         "operationId": "PurchaseOrderController_findById",
@@ -72649,6 +73120,45 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/approve": {
+      "patch": {
+        "operationId": "PurchaseOrderController_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: an owner approves a PO waiting for approval (→ sent).",
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/purchase-orders/{id}/cancel": {
       "patch": {
         "operationId": "PurchaseOrderController_cancel",
@@ -72682,6 +73192,95 @@
             "description": ""
           }
         },
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/email": {
+      "post": {
+        "operationId": "PurchaseOrderController_email",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailPurchaseOrderDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoEmailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: email the PO PDF to the supplier (sent POs only).",
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/pdf": {
+      "get": {
+        "operationId": "PurchaseOrderController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: the PO as a PDF (prices: cost roles only; never bank details).",
         "tags": [
           "PurchaseOrder"
         ]
@@ -72730,6 +73329,55 @@
             "description": ""
           }
         },
+        "tags": [
+          "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/reject": {
+      "patch": {
+        "operationId": "PurchaseOrderController_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPurchaseOrderDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-03: an owner sends it back to draft with a reason.",
         "tags": [
           "PurchaseOrder"
         ]

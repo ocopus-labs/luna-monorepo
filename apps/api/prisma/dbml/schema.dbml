@@ -4035,6 +4035,20 @@ Table purchase_orders {
   cancelledBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
+  taxableAmount Decimal [not null, default: 0, note: 'Σ line taxable values. `totalAmount` = this + the GST heads (SQL CHECK).']
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  supplyType String [note: 'intra (CGST + SGST), inter (IGST); null = no GST (not on GST, or before RX-03).']
+  placeOfSupply String [note: 'The outlet\'s GST state code: goods are supplied where they are delivered.']
+  supplierStateCode String [note: 'The supplier\'s state code the split was decided on (snapshot).']
+  approvalRequestedAt DateTime [note: 'Sent above the approval threshold by a non-owner: waits in `pending_approval`.']
+  approvalRequestedBy String
+  approvedAt DateTime
+  approvedBy String
+  rejectedAt DateTime [note: 'An owner sent it back to draft, with why.']
+  rejectedBy String
+  rejectionNote String
   business businesses [not null]
   supplier suppliers
   items purchase_order_items [not null]
@@ -4065,6 +4079,16 @@ Table purchase_order_items {
   closeReason String
   closeNote String
   sortOrder Int [not null, default: 0]
+  catalogItemId String [note: 'The catalog item (style) and variant ordered; the stock item is the
+variant\'s stock link at the time. Null for a plain stock-item line.']
+  variantId String
+  description String [note: 'As ordered: "Linen kurta · Navy / M" (snapshot for the PDF and history).']
+  hsnCode String [note: 'HSN (from the catalog item, editable), 4–8 digits.']
+  gstRate Decimal [not null, default: 0, note: 'Percent; 0 = no GST on the line.']
+  taxableValue Decimal [not null, default: 0, note: 'quantity × unitPrice, half-up to the paisa.']
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
   purchaseOrder purchase_orders [not null]
   inventoryItem inventory_items [not null]
   receiptLines purchase_receipt_lines [not null]

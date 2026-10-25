@@ -962,6 +962,18 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     expect(t.db.pos.some((p) => p.supplierId === 'auto-reorder')).toBe(false);
   });
 
+  it('RX-03: an item on a PO waiting for approval is on an open PO (no second draft)', async () => {
+    const t = setup({ status: 'pending_approval' });
+    t.db.client.autoReorderRule.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        rule('r1', 'paneer', '1000', { id: 's-1', status: 'active' }),
+      ]);
+    const out = await t.service.checkAutoReorder();
+    expect(out).toEqual({ created: 0, skipped: 1 });
+    expect(t.db.pos.filter((p) => p.source === 'auto_reorder')).toHaveLength(0);
+  });
+
   it('a rule whose item belongs to another tenant is ignored', async () => {
     const t = setup({ pos: false });
     const r = rule('r1', 'foreign', '0', null);

@@ -179,6 +179,8 @@ export class InventorySettingsResponseDto {
   prepYieldTolerancePct: number;
   varianceTargetPct: number;
   ownerNotifyValue: number;
+  /** RX-03: owner approval above this PO total; 0 = off. */
+  poApprovalThreshold: number;
   /** Business overrides only; a group left out uses the §9.2 default. */
   tolerances: ToleranceSettingsResponseDto;
   version: number;
