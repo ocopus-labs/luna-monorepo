@@ -679,6 +679,22 @@ export class AddItemsToOrderDto {
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
+
+  /**
+   * Client-minted key (a UUID) for this one round, resent unchanged on every
+   * retry. A retry returns the order as it is, with the round added once
+   * (`idempotentReplay: true`); the same key with different lines or on
+   * another order is a 409 `IDEMPOTENCY_KEY_REUSED`. Optional so clients
+   * built before it keep working (a round without a key is not protected
+   * against a lost response); every current client sends one.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey?: string;
 }
 
 export class RemoveItemFromOrderDto {

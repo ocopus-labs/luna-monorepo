@@ -33,11 +33,7 @@ const keyOf = (w: WebhookKey) =>
 type Row = Record<string, any>;
 type Where = Record<string, any>;
 export type LockTable =
-  | 'orders'
-  | 'payments'
-  | 'cash_drawer'
-  | 'tables'
-  | 'sales_returns';
+  'orders' | 'payments' | 'cash_drawer' | 'tables' | 'sales_returns';
 
 let clock = Date.parse('2026-10-01T00:00:00.000Z');
 const tick = () => new Date((clock += 1000));
@@ -150,6 +146,8 @@ export interface FakeMoneyDb {
   dayCounters: Row[];
   /** GST note counters (credit notes), per business, FY and kind. */
   noteCounters: Row[];
+  /** `order_rounds`: round idempotency keys, unique per business. */
+  orderRounds: Row[];
   /**
    * Register a one-shot hook fired when a lock on `table` is requested. It
    * models a concurrent transaction that commits before we get the lock, so
@@ -226,6 +224,7 @@ export function createFakeMoneyDb(seed: {
     reservations: seed.reservations ?? [],
     dayCounters: [],
     noteCounters: [],
+    orderRounds: [],
     gatewayAttempts: (seed.gatewayAttempts ?? []).map((a) => ({
       state: 'armed',
       armedAt: null,
@@ -281,6 +280,7 @@ export function createFakeMoneyDb(seed: {
     'noteCounters',
     'salesReturns',
     'creditRedemptions',
+    'orderRounds',
   ] as const;
   const liveTables = () =>
     Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
@@ -639,6 +639,49 @@ export function createFakeMoneyDb(seed: {
         const rows = db.salesReturns.filter((r) => matches(r, where));
         for (const r of rows) Object.assign(r, data);
         return Promise.resolve({ count: rows.length });
+      },
+    },
+    orderRound: {
+      findUnique: ({
+        where,
+        select,
+      }: {
+        where: {
+          businessId_idempotencyKey: {
+            businessId: string;
+            idempotencyKey: string;
+          };
+        };
+        select?: Record<string, boolean>;
+      }) => {
+        const k = where.businessId_idempotencyKey;
+        const row = db.orderRounds.find(
+          (r) =>
+            r.businessId === k.businessId &&
+            r.idempotencyKey === k.idempotencyKey,
+        );
+        return Promise.resolve(clone(pick(row ?? null, select)));
+      },
+      create: ({ data }: { data: Row }) => {
+        if (
+          db.orderRounds.some(
+            (r) =>
+              r.businessId === data.businessId &&
+              r.idempotencyKey === data.idempotencyKey,
+          )
+        ) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (business_id, idempotency_key)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
+        const row = {
+          id: `round-${db.orderRounds.length + 1}`,
+          createdAt: tick(),
+          ...data,
+        };
+        db.orderRounds.push(row);
+        return Promise.resolve(clone(row));
       },
     },
     returnCreditRedemption: {

@@ -12496,6 +12496,15 @@ export interface components {
             menuItemId: string;
         };
         AddItemsToOrderDto: {
+            /**
+             * @description Client-minted key (a UUID) for this one round, resent unchanged on every
+             *     retry. A retry returns the order as it is, with the round added once
+             *     (`idempotentReplay: true`); the same key with different lines or on
+             *     another order is a 409 `IDEMPOTENCY_KEY_REUSED`. Optional so clients
+             *     built before it keep working (a round without a key is not protected
+             *     against a lost response); every current client sends one.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
         };
         AddMaintenanceLogDto: {
@@ -38269,7 +38278,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };

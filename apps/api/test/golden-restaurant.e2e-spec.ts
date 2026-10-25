@@ -15,8 +15,10 @@
 // 6. Offline replay of an `order.create` citing the older menu revision:
 //    an honest captured price is charged from that revision's price book; a
 //    captured price the book never held is re-priced to today's menu.
-// 7. Query budgets (helpers/query-count.ts) for POST orders, GET menu,
-//    GET home and GET public/order/:slug/menu.
+// 7. Query budgets (helpers/query-count.ts) for POST orders, POST
+//    orders/:id/items (a round, with and without its idempotency key),
+//    GET menu, GET home and GET public/order/:slug/menu; and the round key
+//    on the real database (replay, reuse 409, concurrent copies).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -939,6 +941,82 @@ d('FND-0a query budgets on pos_test', () => {
   it('POST orders ≤ 12 queries (takeaway, two lines, idempotency key)', async () => {
     const res = await withinBudget('POST orders', 12, () => order(1));
     expect(res.order.id).toBeTruthy();
+  });
+
+  // Rounds (#310 follow-up). Without a key: what POST …/items cost before
+  // round keys existed. With one: + the key lookup and its `order_rounds`
+  // row, inside the order's transaction.
+  const addRound = (orderId: string, idempotencyKey?: string, quantity = 1) =>
+    s.orders.addItemsToOrder(
+      businessId,
+      orderId,
+      ownerId,
+      {
+        items: [
+          {
+            menuItemId: 'm-dm',
+            name: 'Dal Makhani',
+            quantity,
+            basePrice: 279,
+          },
+        ],
+        ...(idempotencyKey && { idempotencyKey }),
+      } as never,
+      { role: 'restaurant_owner', userId: ownerId },
+    );
+  const linesOn = async (orderId: string) =>
+    (
+      (await prisma.order.findUniqueOrThrow({ where: { id: orderId } }))
+        .items as unknown[]
+    ).length;
+
+  it('POST orders/:id/items ≤ 18 queries without a key, ≤ 20 with one', async () => {
+    const { order: o } = await order(2);
+    await addRound(o.id); // warm the menu read for this order's path
+    await withinBudget('POST orders/:id/items (no key)', 18, () =>
+      addRound(o.id),
+    );
+    const res = await withinBudget('POST orders/:id/items (key)', 20, () =>
+      addRound(o.id, `golden-q-${run}-round-1`),
+    );
+    expect(res.order.id).toBe(o.id);
+    expect(await linesOn(o.id)).toBe(5);
+  });
+
+  it('round key on the real database: replay, reuse 409, concurrent copies add one round', async () => {
+    const { order: o } = await order(3);
+    const key = `golden-q-${run}-round-2`;
+    await addRound(o.id, key);
+    expect(await linesOn(o.id)).toBe(3);
+
+    // A retry after a lost response: the same order, the round once.
+    const replay = await addRound(o.id, key);
+    expect(replay).toMatchObject({ idempotentReplay: true });
+    expect(await linesOn(o.id)).toBe(3);
+
+    // The key reused for other lines: refused, nothing added.
+    await expect(addRound(o.id, key, 2)).rejects.toMatchObject({
+      response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+    });
+    expect(await linesOn(o.id)).toBe(3);
+
+    // Three copies of one new round at once (a double tap and a retry):
+    // the order lock serialises them, the unique key lets one in.
+    const racing = `golden-q-${run}-round-3`;
+    const results = await Promise.all([
+      addRound(o.id, racing),
+      addRound(o.id, racing),
+      addRound(o.id, racing),
+    ]);
+    expect(
+      results.filter(
+        (r) => !(r as { idempotentReplay?: boolean }).idempotentReplay,
+      ),
+    ).toHaveLength(1);
+    expect(await linesOn(o.id)).toBe(4);
+    expect(
+      await prisma.orderRound.count({ where: { businessId, orderId: o.id } }),
+    ).toBe(2);
   });
 
   it('GET menu ≤ 2 queries', async () => {

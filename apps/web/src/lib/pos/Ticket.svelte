@@ -66,8 +66,10 @@
     serverLines: readonly { totalMinor: bigint; unitMinor: bigint }[] | null;
     selected: string | null;
     justAdded: string | null;
-    /** Waiting for a keyed create to resolve (POS-FR-32). */
+    /** Waiting for a keyed create to resolve (POS-FR-32), or the cart's order already exists. */
     locked: boolean;
+    /** The cart's order already exists (unpaid): Charge takes its payment, not a retry. */
+    placed?: boolean;
     /** The order is being paid; the ticket is read-only ("Paying order C2D4"). */
     payingLabel: string | null;
     /** The order is settled: the ticket shows a Paid stamp. */
@@ -137,6 +139,7 @@
     selected,
     justAdded,
     locked,
+    placed = false,
     payingLabel,
     paid = false,
     orderNumber = null,
@@ -1100,7 +1103,7 @@
               <span class="truncate"
                 >{busy
                   ? m.pos_ticket_placing()
-                  : locked
+                  : locked && !placed
                     ? m.pos_ticket_retry_order()
                     : app
                       ? m.pos_ticket_mark_paid_to({ app: payee(app.channel) })
@@ -1128,7 +1131,7 @@
               <Icon name="kitchen" size={20} />
               {busy
                 ? m.pos_success_sending()
-                : locked
+                : locked && !placed
                   ? m.common_retry()
                   : mode === 'round'
                     ? m.pos_ticket_send_round()

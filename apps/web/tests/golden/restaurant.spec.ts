@@ -20,13 +20,14 @@ import {
 test.describe.configure({ mode: 'serial' });
 
 let host: Owner;
+let dishes: Record<string, string> = {};
 const FLOAT = 1000;
 const paise = (n: number) => Math.round(n * 100);
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   host = await goldenOwner('golden-rest', 'restaurant', 'QA Golden Restaurant');
-  await seedCatalog(host, { name: 'Mains', requiresKitchen: true }, [
+  dishes = await seedCatalog(host, { name: 'Mains', requiresKitchen: true }, [
     { name: 'Masala dosa', price: 120 },
     { name: 'Paneer tikka', price: 260 },
   ]);
@@ -125,6 +126,72 @@ test('restaurant: open the till, sell, take cash, the order is paid and listed',
   expect(paise(drawer.session.expectedAmount)).toBe(paise(FLOAT + order.pricing.total));
 
   expect(problems).toEqual([]);
+});
+
+test('restaurant: a round whose response is lost is retried after a reload and added once', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAs(page, host.email);
+
+  // An open order (a table's first round), placed through the API.
+  const { order: open } = await host.call<{ order: { id: string } }>(
+    'POST',
+    `/api/v1/business/${host.business.id}/orders`,
+    {
+      orderType: 'takeaway',
+      items: [
+        { menuItemId: dishes['Masala dosa'], name: 'Masala dosa', quantity: 1, basePrice: 120 },
+      ],
+    },
+  );
+
+  // The first round reaches the server, but its answer never comes back.
+  const keys: string[] = [];
+  const roundPath = new RegExp(`/orders/${open.id}/items$`);
+  let dropNext = true;
+  await page.route(
+    (url) => roundPath.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      keys.push((route.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey);
+      if (!dropNext) return route.continue();
+      dropNext = false;
+      await route.fetch(); // the server adds the round…
+      await route.abort('failed'); // …and the till never hears about it
+    },
+  );
+
+  await openPage(page, host, `/pos?addTo=${open.id}`);
+  const ticket = page.getByRole('complementary', { name: 'Order' });
+  const tile = (name: string) =>
+    page.locator('[data-tile-button]').filter({ hasText: name }).filter({ visible: true }).first();
+  await expect(ticket.getByRole('button', { name: /Send round/ })).toBeVisible({ timeout: 20_000 });
+  await tile('Paneer tikka').click();
+  await expect(ticket.getByRole('button', { name: /Paneer tikka/ })).toBeVisible();
+  await ticket.getByRole('button', { name: /Send round/ }).click();
+  await expect(page.getByText("Couldn't confirm the round was added")).toBeVisible();
+  expect(keys).toHaveLength(1);
+
+  // The cashier reloads: the round and its key are still there, locked.
+  await page.reload();
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  const again = page.getByRole('complementary', { name: 'Order' });
+  await expect(again.getByRole('button', { name: /Paneer tikka/ })).toBeVisible({
+    timeout: 20_000,
+  });
+  await again.getByRole('button', { name: /^Retry/ }).click();
+  await expect(again.getByText('Tap an item or scan to start')).toBeVisible({ timeout: 20_000 });
+
+  // The same key both times; the server added the round exactly once.
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  const order = await serverOrder(host, open.id);
+  expect(order.items.map((i) => i.name).sort()).toEqual(['Masala dosa', 'Paneer tikka']);
+
+  expect(problems.filter((p) => !/ERR_FAILED|WebSocket connection/.test(p))).toEqual([]);
 });
 
 test('restaurant: a counter sale is paid now in one go (ORD-3b)', async ({ page }) => {
