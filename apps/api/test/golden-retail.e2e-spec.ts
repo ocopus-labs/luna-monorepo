@@ -393,11 +393,13 @@ ${describeStatements(m.statements)}`,
       cash += 4000;
       money += 6165;
       // The business's first order of the billing period: ~11 of these are the
-      // period's usage row and plan lookup, paid once (measured 67 on 2c19ac9b;
-      // two tenders, two variant stock links, four stock states refreshed).
+      // period's usage row and plan lookup, paid once. Two tenders, two
+      // variant stock links, the two sold variants' states written (67 before
+      // the variant-stock perf fix: recipes loaded twice in the transaction,
+      // and all four variants' states refreshed).
       withinBudget(
         'POST orders (instant sale, 2 variant lines, cash + UPI, stock, first of period)',
-        72,
+        61,
         last,
       );
       expect(bill).toMatchObject({
@@ -455,8 +457,9 @@ ${describeStatements(m.statements)}`,
         } as never),
       );
       const res = m.result as any;
-      // Measured 42 on 2c19ac9b.
-      withinBudget('POST returns (1 variant line, cash, restock)', 46, m);
+      // 42 before the variant-stock perf fix (one statement fewer to find
+      // the recipes a restock touches, one fewer to load them).
+      withinBudget('POST returns (1 variant line, cash, restock)', 40, m);
       cash -= 2625;
       money -= 2625;
       expect(res.salesReturn).toMatchObject({
@@ -539,9 +542,11 @@ ${describeStatements(m.statements)}`,
           { method: 'cash', amount: 354 },
         ],
       );
+      // 55 before the variant-stock perf fix: the restate now reuses the
+      // recipes the consumption pinned and reads only their stock.
       withinBudget(
         'POST orders (exchange sale, 1 variant line, return_credit + cash, stock)',
-        60,
+        51,
         last,
       );
       cash += 354;

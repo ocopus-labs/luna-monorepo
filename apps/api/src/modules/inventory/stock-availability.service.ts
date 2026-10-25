@@ -5,7 +5,7 @@ import {
   type AvailabilityChannel,
   type CatalogStockState,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   dec,
   portionsFor,
@@ -17,16 +17,30 @@ import {
 } from 'src/lib/inventory';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import {
+  catalogRecipeWhere,
   effectiveYield,
-  loadCatalogRecipes,
-  type LoadedRecipe,
+  inCatalogRecipeScope,
+  loadStockRecipes,
+  type CatalogRecipeScope,
+  type StockRecipe,
 } from './recipe-book';
 import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 
 type Db = Pick<
   Prisma.TransactionClient,
-  'recipe' | 'recipeLine' | 'catalogStockState' | 'business' | '$executeRaw'
+  'recipe' | 'inventoryItem' | 'catalogStockState' | 'business' | '$executeRaw'
 >;
+
+/**
+ * Catalog recipes a caller already loaded in the same transaction and the
+ * scope it loaded them for (`loadStockRecipes(…, { menuItemIds,
+ * optionIds })`); see {@link StockAvailabilityService.recompute}.
+ */
+export interface KnownRecipes {
+  recipes: readonly StockRecipe[];
+  menuItemIds: readonly string[];
+  optionIds: readonly string[];
+}
 
 export interface StockStateEntry {
   state: CatalogStockState;
@@ -63,9 +77,24 @@ export class StockAvailabilityService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Recompute the states of every recipe that touches these inventory items
-   * (or belongs to these menu items, or all of them). Returns the rows whose
-   * state changed, for the `catalog:stock_state` event after commit.
+   * Recompute the states of the recipes that touch these inventory items (or
+   * belong to these menu items, or all of them). Returns the rows whose state
+   * changed, for the `catalog:stock_state` event after commit.
+   *
+   * Scope of a stock movement: a moved ingredient on an item's **base**
+   * recipe restates the whole item (its scale options are the base × their
+   * factor, and every option reads the base's "Stop selling when out"); on
+   * an item's own **option** recipe (a CAT-9 variant's stock link, an
+   * add-on) only that option's row; on a library option, that option.
+   * Selling one variant never rewrites its sibling variants' rows.
+   *
+   * `known`: catalog recipes the caller already loaded in this transaction
+   * (the order consumption pin) and the scope it loaded them for. When they
+   * cover the restate they are reused: after the lock one statement checks
+   * the scope's recipes are still exactly those (ids + `updated_at`, which
+   * moves on every save; a line edit always saves its recipe) and one reads
+   * the ingredients' current stock. On any difference the recipes are
+   * loaded afresh, as without `known`.
    */
   async recompute(
     tx: Db,
@@ -78,23 +107,42 @@ export class StockAvailabilityService {
       all?: boolean;
     },
     lowThreshold: number,
+    known?: KnownRecipes,
   ): Promise<CatalogStockStateChange[]> {
     const menuItemIds = new Set(scope.menuItemIds ?? []);
     const libraryOptionIds = new Set<string>(scope.libraryOptionIds ?? []);
+    /** Item → its own option ids touched (the item itself is not). */
+    const itemOptions = new Map<string, Set<string>>();
     if (!scope.all && scope.inventoryItemIds?.length) {
-      const hits = await tx.recipeLine.findMany({
+      const hits = await tx.recipe.findMany({
         where: {
           businessId,
-          inventoryItemId: { in: [...scope.inventoryItemIds] },
+          lines: {
+            some: {
+              businessId,
+              inventoryItemId: { in: [...scope.inventoryItemIds] },
+            },
+          },
         },
-        select: { recipe: { select: { menuItemId: true, optionId: true } } },
+        select: { menuItemId: true, optionId: true },
       });
       for (const h of hits) {
-        if (h.recipe.menuItemId) menuItemIds.add(h.recipe.menuItemId);
-        else if (h.recipe.optionId) libraryOptionIds.add(h.recipe.optionId);
+        if (h.menuItemId && h.optionId) {
+          const set = itemOptions.get(h.menuItemId) ?? new Set<string>();
+          set.add(h.optionId);
+          itemOptions.set(h.menuItemId, set);
+        } else if (h.menuItemId) menuItemIds.add(h.menuItemId);
+        else if (h.optionId) libraryOptionIds.add(h.optionId);
       }
     }
-    if (!scope.all && menuItemIds.size === 0 && libraryOptionIds.size === 0)
+    // A whole item already covers its options.
+    for (const id of menuItemIds) itemOptions.delete(id);
+    if (
+      !scope.all &&
+      menuItemIds.size === 0 &&
+      libraryOptionIds.size === 0 &&
+      itemOptions.size === 0
+    )
       return [];
 
     // One restate at a time per business: two sales on different
@@ -104,14 +152,37 @@ export class StockAvailabilityService {
     // reads below run after it, so they see what committed.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`catalog_stock_state:${businessId}`}))`;
 
-    const recipes = await loadCatalogRecipes(
-      tx,
-      businessId,
-      scope.all
-        ? null
-        : { menuItemIds: [...menuItemIds], optionIds: [...libraryOptionIds] },
+    const recipeScope: CatalogRecipeScope | null = scope.all
+      ? null
+      : {
+          menuItemIds: [...menuItemIds],
+          optionIds: [...libraryOptionIds],
+          itemOptions: new Map(
+            [...itemOptions].map(([id, opts]) => [id, [...opts]]),
+          ),
+        };
+    const recipes =
+      (recipeScope && known
+        ? await StockAvailabilityService.reuse(
+            tx,
+            businessId,
+            recipeScope,
+            known,
+          )
+        : null) ?? (await loadStockRecipes(tx, businessId, recipeScope));
+    // An item loaded only for its options' sake (its base recipe) keeps its
+    // own row as it is: only the touched rows are restated.
+    const inScope = (menuItemId: string, optionId: string) =>
+      !recipeScope ||
+      (menuItemId === ''
+        ? libraryOptionIds.has(optionId)
+        : menuItemIds.has(menuItemId) ||
+          (optionId !== '' && !!itemOptions.get(menuItemId)?.has(optionId)));
+    const desired = new Map(
+      [...computeStates(recipes, lowThreshold)].filter(([, d]) =>
+        inScope(d.menuItemId, d.optionId),
+      ),
     );
-    const desired = computeStates(recipes, lowThreshold);
 
     const existing = await tx.catalogStockState.findMany({
       where: scope.all
@@ -125,6 +196,10 @@ export class StockAvailabilityService {
               ...(libraryOptionIds.size
                 ? [{ menuItemId: '', optionId: { in: [...libraryOptionIds] } }]
                 : []),
+              ...[...itemOptions].map(([menuItemId, opts]) => ({
+                menuItemId,
+                optionId: { in: [...opts] },
+              })),
             ],
           },
     });
@@ -220,6 +295,70 @@ export class StockAvailabilityService {
       }
     }
     return changes;
+  }
+
+  /**
+   * The `known` recipes of this scope with their ingredients' current stock,
+   * or null when they don't cover the scope or its recipes changed since
+   * they were read (one added, removed or saved).
+   */
+  private static async reuse(
+    tx: Db,
+    businessId: string,
+    scope: CatalogRecipeScope,
+    known: KnownRecipes,
+  ): Promise<StockRecipe[] | null> {
+    const covered =
+      scope.menuItemIds.every((id) => known.menuItemIds.includes(id)) &&
+      [...(scope.itemOptions?.keys() ?? [])].every((id) =>
+        known.menuItemIds.includes(id),
+      ) &&
+      scope.optionIds.every((id) => known.optionIds.includes(id));
+    if (!covered) return null;
+    const mine = known.recipes.filter((r) => inCatalogRecipeScope(r, scope));
+    const now = await tx.recipe.findMany({
+      where: catalogRecipeWhere(businessId, scope),
+      select: { id: true, updatedAt: true, version: true },
+    });
+    // `version` moves on every line change, `updated_at` on every save.
+    const saved = new Map(
+      mine.map((r) => [r.id, `${r.version}@${r.updatedAt.getTime()}`]),
+    );
+    if (
+      now.length !== mine.length ||
+      now.some(
+        (r) => saved.get(r.id) !== `${r.version}@${r.updatedAt.getTime()}`,
+      )
+    )
+      return null;
+    const ids = [
+      ...new Set(mine.flatMap((r) => r.lines.map((l) => l.inventoryItemId))),
+    ];
+    if (ids.length === 0) return [...mine];
+    const rows = await tx.inventoryItem.findMany({
+      where: { businessId, id: { in: ids } },
+      select: {
+        id: true,
+        stockBase: true,
+        trackStock: true,
+        isActive: true,
+        gatesAvailability: true,
+        yieldPct: true,
+      },
+    });
+    const fresh = new Map(rows.map((i) => [i.id, i]));
+    if (ids.some((id) => !fresh.has(id))) return null;
+    // Copies: the caller's recipes stay as it read them.
+    return mine.map((r) => ({
+      ...r,
+      lines: r.lines.map((l) => ({
+        ...l,
+        inventoryItem: {
+          ...l.inventoryItem,
+          ...fresh.get(l.inventoryItemId),
+        },
+      })),
+    }));
   }
 
   /** Every stored state of a business, keyed by {@link stockStateKey}. */
@@ -343,7 +482,7 @@ function outHit(
   return null;
 }
 
-const gatingOf = (r: LoadedRecipe): GatingLine[] =>
+const gatingOf = (r: StockRecipe): GatingLine[] =>
   r.lines.map((l) => ({
     inventoryItemId: l.inventoryItemId,
     qtyBase: l.qtyBase,
@@ -355,7 +494,7 @@ const gatingOf = (r: LoadedRecipe): GatingLine[] =>
 
 /** Pure: the state row each loaded recipe implies. */
 export function computeStates(
-  recipes: readonly LoadedRecipe[],
+  recipes: readonly StockRecipe[],
   lowThreshold: number,
 ): Map<
   string,
@@ -366,7 +505,7 @@ export function computeStates(
     state: CatalogStockState;
   }
 > {
-  const base = new Map<string, LoadedRecipe>();
+  const base = new Map<string, StockRecipe>();
   for (const r of recipes) {
     if (r.ownerType === 'catalog_item' && r.menuItemId && !r.optionId)
       base.set(r.menuItemId, r);

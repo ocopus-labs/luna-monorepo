@@ -45,12 +45,49 @@ export type LoadedRecipe = Prisma.RecipeGetPayload<{
 
 export type LoadedLine = LoadedRecipe['lines'][number];
 
+/**
+ * What the consumption walk and the availability restate read: the recipe
+ * and its lines' ingredients, without the ingredient units (costing and the
+ * recipe screens need those; stock moves in base units). One statement
+ * fewer than {@link RECIPE_LINE_INCLUDE}.
+ */
+export const RECIPE_STOCK_INCLUDE = {
+  lines: {
+    orderBy: { sortOrder: 'asc' as const },
+    include: {
+      inventoryItem: {
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          baseUnit: true,
+          displayUnit: true,
+          yieldPct: true,
+          trackStock: true,
+          gatesAvailability: true,
+          stockBase: true,
+          avgCostBase: true,
+          isActive: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.RecipeInclude;
+
+/** A recipe as {@link RECIPE_STOCK_INCLUDE} loads it ({@link LoadedRecipe} is one too). */
+export type StockRecipe = Prisma.RecipeGetPayload<{
+  include: typeof RECIPE_STOCK_INCLUDE;
+}>;
+
 /** Effective yield of a line: its override, else the ingredient's. */
-export function effectiveYield(line: LoadedLine): Prisma.Decimal {
+export function effectiveYield(line: {
+  yieldPctOverride: Prisma.Decimal | null;
+  inventoryItem: { yieldPct: Prisma.Decimal };
+}): Prisma.Decimal {
   return dec(line.yieldPctOverride ?? line.inventoryItem.yieldPct);
 }
 
-export function toRecipeInput(r: LoadedRecipe): RecipeInput {
+export function toRecipeInput(r: StockRecipe): RecipeInput {
   return {
     id: r.id,
     version: r.version,
@@ -66,24 +103,39 @@ export function toRecipeInput(r: LoadedRecipe): RecipeInput {
 }
 
 /**
- * Catalog recipes for these menu items (base + their own options) and these
- * library option ids. `null` loads every catalog recipe of the business.
+ * Which catalog recipes to load: every recipe of `menuItemIds` (base and own
+ * options), the library recipes of `optionIds`, and for `itemOptions` only
+ * the listed own-option recipes of each item plus that item's base recipe
+ * (an option's state reads the base's "Stop selling when out", and a scale
+ * option is the base × its factor).
  */
-export async function loadCatalogRecipes(
-  db: Db,
+export interface CatalogRecipeScope {
+  menuItemIds: readonly string[];
+  optionIds: readonly string[];
+  itemOptions?: ReadonlyMap<string, readonly string[]>;
+}
+
+const CATALOG_OWNER_TYPES = ['catalog_item', 'catalog_option'];
+
+function scopeIsEmpty(scope: CatalogRecipeScope): boolean {
+  return (
+    scope.menuItemIds.length === 0 &&
+    scope.optionIds.length === 0 &&
+    !scope.itemOptions?.size
+  );
+}
+
+/** The `where` of {@link loadCatalogRecipes}; `null` = the whole business. */
+export function catalogRecipeWhere(
   businessId: string,
-  scope: {
-    menuItemIds: readonly string[];
-    optionIds: readonly string[];
-  } | null,
-): Promise<LoadedRecipe[]> {
+  scope: CatalogRecipeScope | null,
+): Prisma.RecipeWhereInput {
   const where: Prisma.RecipeWhereInput = {
     businessId,
-    ownerType: { in: ['catalog_item', 'catalog_option'] },
+    ownerType: { in: CATALOG_OWNER_TYPES },
   };
   if (scope) {
-    if (scope.menuItemIds.length === 0 && scope.optionIds.length === 0)
-      return [];
+    const itemOptions = [...(scope.itemOptions?.entries() ?? [])];
     where.OR = [
       ...(scope.menuItemIds.length
         ? [{ menuItemId: { in: [...scope.menuItemIds] } }]
@@ -91,19 +143,82 @@ export async function loadCatalogRecipes(
       ...(scope.optionIds.length
         ? [{ menuItemId: null, optionId: { in: [...scope.optionIds] } }]
         : []),
+      ...(itemOptions.length
+        ? [
+            {
+              menuItemId: { in: itemOptions.map(([id]) => id) },
+              optionId: null,
+            },
+          ]
+        : []),
+      ...itemOptions.map(([menuItemId, optionIds]) => ({
+        menuItemId,
+        optionId: { in: [...optionIds] },
+      })),
     ];
   }
-  return db.recipe.findMany({ where, include: RECIPE_LINE_INCLUDE });
+  return where;
+}
+
+/** Pure twin of {@link catalogRecipeWhere} for an already loaded recipe. */
+export function inCatalogRecipeScope(
+  r: Pick<StockRecipe, 'ownerType' | 'menuItemId' | 'optionId'>,
+  scope: CatalogRecipeScope,
+): boolean {
+  if (!CATALOG_OWNER_TYPES.includes(r.ownerType)) return false;
+  if (r.menuItemId == null) {
+    return r.optionId != null && scope.optionIds.includes(r.optionId);
+  }
+  if (scope.menuItemIds.includes(r.menuItemId)) return true;
+  const own = scope.itemOptions?.get(r.menuItemId);
+  if (!own) return false;
+  return r.optionId == null || own.includes(r.optionId);
+}
+
+/**
+ * Catalog recipes for these menu items (base + their own options) and these
+ * library option ids (see {@link CatalogRecipeScope}). `null` loads every
+ * catalog recipe of the business.
+ */
+export async function loadCatalogRecipes(
+  db: Db,
+  businessId: string,
+  scope: CatalogRecipeScope | null,
+): Promise<LoadedRecipe[]> {
+  if (scope && scopeIsEmpty(scope)) return [];
+  return db.recipe.findMany({
+    where: catalogRecipeWhere(businessId, scope),
+    include: RECIPE_LINE_INCLUDE,
+  });
+}
+
+/**
+ * {@link loadCatalogRecipes} without the ingredient units
+ * ({@link RECIPE_STOCK_INCLUDE}): for the consumption walk and the
+ * availability restate.
+ */
+export async function loadStockRecipes(
+  db: Db,
+  businessId: string,
+  scope: CatalogRecipeScope | null,
+): Promise<StockRecipe[]> {
+  if (scope && scopeIsEmpty(scope)) return [];
+  return db.recipe.findMany({
+    where: catalogRecipeWhere(businessId, scope),
+    include: RECIPE_STOCK_INCLUDE,
+  });
 }
 
 /** Index loaded recipes into the lookups the pure walk reads. */
-export function recipeBookOf(recipes: readonly LoadedRecipe[]): RecipeBook & {
-  baseRecipe(menuItemId: string): LoadedRecipe | undefined;
-  optionRecipe(menuItemId: string, optionId: string): LoadedRecipe | undefined;
+export function recipeBookOf<R extends StockRecipe>(
+  recipes: readonly R[],
+): RecipeBook & {
+  baseRecipe(menuItemId: string): R | undefined;
+  optionRecipe(menuItemId: string, optionId: string): R | undefined;
 } {
-  const base = new Map<string, LoadedRecipe>();
-  const own = new Map<string, LoadedRecipe>();
-  const library = new Map<string, LoadedRecipe>();
+  const base = new Map<string, R>();
+  const own = new Map<string, R>();
+  const library = new Map<string, R>();
   for (const r of recipes) {
     if (r.ownerType === 'catalog_item' && r.menuItemId && !r.optionId) {
       base.set(r.menuItemId, r);
@@ -113,7 +228,7 @@ export function recipeBookOf(recipes: readonly LoadedRecipe[]): RecipeBook & {
     }
   }
   const cache = new Map<string, RecipeInput>();
-  const input = (r: LoadedRecipe | undefined) => {
+  const input = (r: R | undefined) => {
     if (!r) return undefined;
     let v = cache.get(r.id);
     if (!v) {
