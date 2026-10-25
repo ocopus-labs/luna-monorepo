@@ -40,7 +40,7 @@ import {
   loadLiveGrants,
 } from 'src/lib/billing';
 import { blindIndex } from 'src/lib/crypto/field-encryption';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { PlanService } from './plan.service';
 import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 
@@ -775,6 +775,10 @@ export class SubscriptionService implements OnModuleInit {
       take: 50,
     });
     for (const b of owned) {
+      // An Enterprise plan or a `tier:ENTERPRISE` grant (the tier already
+      // folds it in). RX-36: a bare `franchise` grant (the grandfather and
+      // design-partner coverage grants) keeps an outlet covered in its
+      // brand but never lets its owner found new brands.
       const { tier } = await this.getEntitlement(b.id);
       if (TIER_ORDER[tier] >= TIER_ORDER.ENTERPRISE) return { allowed: true };
     }

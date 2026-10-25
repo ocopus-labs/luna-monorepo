@@ -47,6 +47,7 @@ import {
   type BuilderSpec,
 } from 'src/modules/analytics/reports/report-builder.sql';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { coverFranchises } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -269,7 +270,10 @@ d(
       franchises = new FranchiseService(
         prisma,
         businessService as never,
-        {} as never,
+        {
+          // RX-36: a brand with no outlet yet follows the create rule.
+          checkMultiLocationAccess: () => Promise.resolve({ allowed: true }),
+        } as never,
         {} as never,
         undefined,
         emitter as never,
@@ -321,6 +325,8 @@ d(
       await business(aed, { franchiseId: brandF, currency: 'AED' });
       await business(loner);
       await business(gOutlet, { franchiseId: brandG });
+      // RX-36: HQ writes need an outlet on Enterprise.
+      await coverFranchises(prisma, [brandF, brandG]);
 
       // Brand catalogs: F has Y (sizes Large/Regular), G has its own item.
       await brand.create(brandF, 'INR', hq);

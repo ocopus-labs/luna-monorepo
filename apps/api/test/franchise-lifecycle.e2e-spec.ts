@@ -36,6 +36,7 @@ import { resolveBusinessMembership } from 'src/lib/common/utils/business-members
 import { hqScope } from 'src/lib/franchise';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { deleteTestFranchiseAuditRows } from './helpers/audit-maintenance';
+import { coverOutlets } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -179,6 +180,8 @@ d('RX-35 outlet lifecycle on pos_test', () => {
       data: { businessId: sibling, financialYear: '2026-27', lastNumber: 41 },
     });
 
+    // RX-36: HQ writes need an outlet on Enterprise.
+    await coverOutlets(prisma, [sibling]);
     const f = await franchises.create({ name: `Zeta ${run}`, draft: true }, hq);
     franchiseId = f.id;
     await franchises.addBusiness(franchiseId, { businessId: sibling }, hq);

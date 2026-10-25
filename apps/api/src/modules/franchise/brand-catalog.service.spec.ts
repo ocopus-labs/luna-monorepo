@@ -3,6 +3,24 @@ import { BrandCatalogService } from './brand-catalog.service';
 import { BrandCatalogController } from './brand-catalog.controller';
 import { FRANCHISE_ROLES } from './franchise.service';
 
+// RX-36: every outlet is on Enterprise here (coverage has its own specs).
+jest.mock('src/lib/billing', () => {
+  const actual: Record<string, unknown> = jest.requireActual('src/lib/billing');
+  return {
+    ...actual,
+    outletCoverage: jest.fn((_p: unknown, ids: readonly string[]) =>
+      Promise.resolve(
+        new Map(
+          ids.map((id) => [
+            id,
+            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+          ]),
+        ),
+      ),
+    ),
+  };
+});
+
 /**
  * CAT-8a: HQ access is checked before anything touches the brand catalog
  * (foundations plan §3.4): writes need `franchise_owner`, reads any member;
@@ -11,6 +29,8 @@ import { FRANCHISE_ROLES } from './franchise.service';
 
 function setup(deny = false) {
   const franchises = {
+    // RX-36: coverage is tested in franchise-coverage specs.
+    assertHqWritable: jest.fn(() => Promise.resolve()),
     validateFranchiseAccess: jest.fn(() =>
       deny
         ? Promise.reject(

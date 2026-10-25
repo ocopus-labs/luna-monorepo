@@ -2,6 +2,12 @@ import { ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from 'src/modules/prisma';
 import { TenantContext } from 'src/lib/tenant';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
+import {
+  outletCoverage,
+  summarizeCoverage,
+  type CoverageState,
+  type CoverageSummary,
+} from 'src/lib/billing';
 import { FRANCHISE_ROLES, franchiseRoleSeesMoney } from './franchise-roles';
 
 /** One outlet an HQ caller may read, with the lower bound of what they see. */
@@ -22,6 +28,14 @@ export interface HqOutlet {
   joinedAt: Date;
   /** Whether money fields may be shown for this outlet to this caller. */
   money: boolean;
+  /**
+   * RX-36 Enterprise coverage (`outletCoverage`): `covered` and `grace`
+   * outlets are reported, `uncovered` ones are listed as "Not on Enterprise"
+   * with no figures. Only `covered` ones make HQ writable.
+   */
+  coverage: CoverageState;
+  /** While in grace: when HQ stops reading it. */
+  graceUntil: Date | null;
 }
 
 export interface HqScope {
@@ -33,6 +47,12 @@ export interface HqScope {
   /** `outlets`' ids, in the same order. */
   ids: string[];
   byId: ReadonlyMap<string, HqOutlet>;
+  /** Coverage counts over `outlets`; `writable` = at least one covered. */
+  coverage: CoverageSummary;
+  /** Outlets HQ reads report on (covered or in grace), in order. */
+  reportable: HqOutlet[];
+  /** Outlets shown as "Not on Enterprise" (no figures), in order. */
+  uncovered: HqOutlet[];
   /**
    * `from` raised to the outlet's join instant, or null when the outlet is
    * not in scope. Every HQ read of outlet rows clips with this.
@@ -52,7 +72,13 @@ export interface HqScopeOptions {
 
 export type HqScopePrisma = Pick<
   PrismaService,
-  'franchise' | 'franchiseUser' | 'franchiseUserOutlet' | 'business'
+  | 'franchise'
+  | 'franchiseUser'
+  | 'franchiseUserOutlet'
+  | 'business'
+  | 'subscription'
+  | 'subscriptionPlan'
+  | 'businessFeatureGrant'
 >;
 
 function asRelation(v: string | null): HqOutlet['relation'] {
@@ -87,7 +113,9 @@ function asHqAccess(
  * (sales, menu, audit from the join on) is exactly what its owner agreed HQ
  * sees; the console never grants outlet access (`franchiseRoleAtOutlet`).
  *
- * Coverage (RX-36, `franchiseCoverage`) narrows this further when it lands.
+ * Coverage (RX-36): each outlet carries its own Enterprise coverage
+ * (`outletCoverage`, batched). Reads report `scope.reportable` and list
+ * `scope.uncovered`; writes check `scope.coverage.writable`.
  */
 export async function hqScope(
   prisma: HqScopePrisma,
@@ -167,8 +195,14 @@ export async function hqScope(
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
     const money = franchiseRoleSeesMoney(member.role);
+    const coverage = await outletCoverage(
+      prisma,
+      businesses.map((b) => b.id),
+      now,
+    );
     const outlets = businesses.map((b): HqOutlet => {
       const relation = asRelation(b.franchiseRelation);
+      const c = coverage.get(b.id);
       return {
         businessId: b.id,
         name: b.name,
@@ -180,6 +214,8 @@ export async function hqScope(
         hqAccess: asHqAccess(relation, b.hqAccess),
         joinedAt: b.franchiseJoinedAt ?? now,
         money,
+        coverage: c?.state ?? 'uncovered',
+        graceUntil: c?.graceUntil ?? null,
       };
     });
     return build(franchiseId, userId, member.role, outlets);
@@ -200,6 +236,9 @@ function build(
     outlets,
     ids: outlets.map((o) => o.businessId),
     byId,
+    coverage: summarizeCoverage(outlets.map((o) => ({ state: o.coverage }))),
+    reportable: outlets.filter((o) => o.coverage !== 'uncovered'),
+    uncovered: outlets.filter((o) => o.coverage === 'uncovered'),
     clip(businessId: string, from: Date): Date | null {
       const o = byId.get(businessId);
       if (!o) return null;

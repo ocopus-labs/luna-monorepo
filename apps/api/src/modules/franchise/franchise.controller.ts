@@ -76,7 +76,13 @@ export class FranchiseController {
       session.user.id,
       franchise,
     );
-    return { franchise, userRole: role };
+    // RX-36: Enterprise coverage counts (`writable` = HQ changes allowed).
+    const coverage = await this.franchiseService.getCoverageSummary(
+      franchise.id,
+      session.user.id,
+      role,
+    );
+    return { franchise, userRole: role, coverage };
   }
 
   @Get('slug/:slug')
@@ -93,7 +99,13 @@ export class FranchiseController {
       session.user.id,
       franchise,
     );
-    return { franchise, userRole: role };
+    // RX-36: Enterprise coverage counts (`writable` = HQ changes allowed).
+    const coverage = await this.franchiseService.getCoverageSummary(
+      franchise.id,
+      session.user.id,
+      role,
+    );
+    return { franchise, userRole: role, coverage };
   }
 
   @Patch(':id')

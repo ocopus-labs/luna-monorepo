@@ -73,7 +73,15 @@ import {
   recordFranchiseAudits,
   assertOutletEligible,
   type HqOutlet,
+  type HqScope,
 } from 'src/lib/franchise';
+import {
+  franchiseCoverageRefusal,
+  outletCoverage,
+  summarizeCoverage,
+  type CoverageSummary,
+  type OutletCoverage,
+} from 'src/lib/billing';
 
 /** LOC-1: what a leaving outlet's franchise columns are cleared to. */
 const NOT_IN_FRANCHISE = {
@@ -224,6 +232,15 @@ interface OutletRange {
   current: InstantWindow;
   /** RX-34: when the outlet joined; nothing before it is read. */
   joinedAt: Date;
+  /** RX-36: reported outlets are covered or in their read-only grace. */
+  coverage: 'covered' | 'grace';
+  graceUntil: Date | null;
+}
+
+/** RX-36: what an HQ read says about coverage (reported vs left out). */
+interface ScopeCoverage {
+  coverage: HqScope['coverage'];
+  notCovered: Array<{ businessId: string; name: string }>;
 }
 
 /** RX-08: a warehouse belongs to the brand it supplies. */
@@ -388,6 +405,103 @@ export class FranchiseService {
     return logo;
   }
 
+  /**
+   * RX-36 (franchise-plan §3.2): HQ writes need at least one outlet of the
+   * brand covered by Enterprise (`outletCoverage`). Outlets in their
+   * read-only grace don't count, so HQ is read-only during grace.
+   *
+   * - `adding`: an outlet about to join counts too (adding a covered
+   *   business is how a brand gets its first coverage).
+   * - A brand with no outlet yet (a fresh draft) passes when the caller may
+   *   create a franchise at all (`checkMultiLocationAccess`, as `create`).
+   *
+   * Refused with 403 `FEATURE_NOT_IN_PLAN`, `details.outlets` naming each
+   * outlet's coverage. Never applied to the exits (§3.7): removing an outlet
+   * or a member, revoking a code, an outlet leaving, deleting the brand.
+   */
+  async assertHqWritable(
+    franchiseId: string,
+    userId: string,
+    opts: { adding?: string; now?: Date } = {},
+  ): Promise<void> {
+    const now = opts.now ?? new Date();
+    const { outlets, coverage } = await this.brandCoverage(
+      franchiseId,
+      now,
+      opts.adding,
+    );
+    const covered = (c: OutletCoverage | undefined) => c?.state === 'covered';
+    if ([...coverage.values()].some(covered)) return;
+    if (outlets.length === 0) {
+      const access =
+        await this.subscriptionService.checkMultiLocationAccess(userId);
+      if (access.allowed) return;
+    }
+    throw franchiseCoverageRefusal(
+      outlets.map((o) => {
+        const c = coverage.get(o.id);
+        return {
+          businessId: o.id,
+          name: o.name,
+          state: c?.state ?? 'uncovered',
+          graceUntil: c?.graceUntil ?? null,
+        };
+      }),
+    );
+  }
+
+  /**
+   * The brand's active outlets and each one's coverage; `adding` is
+   * an outlet about to join, whose coverage is read too. Cross-tenant: the
+   * caller has already checked HQ membership.
+   */
+  private brandCoverage(franchiseId: string, now: Date, adding?: string) {
+    return TenantContext.runCrossTenant(async () => {
+      const outlets = await this.prisma.business.findMany({
+        // Active outlets only, as HQ reports: a suspended or closing outlet
+        // keeps its plan but never makes HQ writable (RX-36 review M2).
+        where: { franchiseId, status: 'active' },
+        select: { id: true, name: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+      const ids = outlets.map((r) => r.id);
+      if (adding && !ids.includes(adding)) ids.push(adding);
+      return { outlets, coverage: await outletCoverage(this.prisma, ids, now) };
+    });
+  }
+
+  /**
+   * RX-36: the brand's coverage counts for its header and gates (`writable`
+   * = HQ changes allowed). Counts only; per-outlet coverage comes with the
+   * outlet list and the reports, inside the caller's HQ scope.
+   */
+  async getCoverageSummary(
+    franchiseId: string,
+    userId: string,
+    role: string | null,
+    now = new Date(),
+  ): Promise<CoverageSummary> {
+    // Owners see the whole brand; anyone else only the outlets in their HQ
+    // scope (an area manager never learns about outlets outside it). The
+    // write gate (`writable`) is brand-wide either way.
+    if (role !== 'franchise_owner') {
+      const [scope, brand] = await Promise.all([
+        hqScope(this.prisma, franchiseId, userId, { now, activeOnly: true }),
+        this.brandCoverage(franchiseId, now),
+      ]);
+      return {
+        ...scope.coverage,
+        writable: [...brand.coverage.values()].some(
+          (c) => c.state === 'covered',
+        ),
+      };
+    }
+    const { outlets, coverage } = await this.brandCoverage(franchiseId, now);
+    return summarizeCoverage(
+      outlets.map((o) => ({ state: coverage.get(o.id)?.state ?? 'uncovered' })),
+    );
+  }
+
   async create(dto: CreateFranchiseDto, ownerId: string) {
     // Plan gate. This endpoint previously had no authorization of any kind --
     // any authenticated session could create unlimited franchises, on any plan
@@ -467,6 +581,7 @@ export class FranchiseService {
    */
   async complete(id: string, userId: string) {
     await this.validateFranchiseAccess(userId, id, FRANCHISE_ROLES.OWNER);
+    await this.assertHqWritable(id, userId);
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.franchise.findUniqueOrThrow({
         where: { id },
@@ -555,6 +670,12 @@ export class FranchiseService {
     // not a co-owner's (R2-M2).
     if (dto.status !== undefined) {
       await this.assertFoundingOwner(id, userId, 'change the franchise status');
+    }
+    // RX-36: brand details are an HQ write; suspending or reactivating the
+    // brand alone is not (it stops or restores HQ, it adds nothing).
+    const content = Object.entries(dto).filter(([k]) => k !== 'status');
+    if (content.some(([, v]) => v !== undefined)) {
+      await this.assertHqWritable(id, userId);
     }
 
     const updateData: Prisma.FranchiseUpdateInput = {};
@@ -716,7 +837,6 @@ export class FranchiseService {
     await this.validateFranchiseAccess(userId, franchiseId, [
       'franchise_owner',
     ]);
-
     const business = await this.prisma.business.findUnique({
       where: { id: dto.businessId },
     });
@@ -740,6 +860,11 @@ export class FranchiseService {
     }
     // RX-35: a deleted, closing or suspended business can't join.
     assertOutletEligible(business);
+    // RX-36: after the ownership check, so the answer never says anything
+    // about a business the caller doesn't own.
+    await this.assertHqWritable(franchiseId, userId, {
+      adding: dto.businessId,
+    });
 
     // LOC-1: the join and the outlet's catalog revision bump commit
     // together (the brand catalog joins its effective catalog), brand
@@ -800,6 +925,7 @@ export class FranchiseService {
     await this.validateFranchiseAccess(userId, franchiseId, [
       USER_ROLES.FRANCHISE_OWNER,
     ]);
+    await this.assertHqWritable(franchiseId, userId);
 
     // RX-35 (franchise-plan §2.2 step 4, CAT-8): the outlet is created
     // linked to the brand, never copied from another outlet, so nothing on
@@ -1101,8 +1227,16 @@ export class FranchiseService {
       where: { id: { in: scope.ids }, franchiseId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
     });
-    // Every franchise member reads this: never the gateway secrets.
-    return businesses.map(withoutSecrets);
+    // Every franchise member reads this: never the gateway secrets. RX-36:
+    // each outlet says whether it is on Enterprise (HQ reports it) or not.
+    return businesses.map((b) => {
+      const o = scope.byId.get(b.id);
+      return {
+        ...withoutSecrets(b),
+        coverage: o?.coverage ?? 'uncovered',
+        coverageGraceUntil: o?.graceUntil ?? null,
+      };
+    });
   }
 
   // ==================== Staff Management ====================
@@ -1135,6 +1269,7 @@ export class FranchiseService {
       'franchise_owner',
     ]);
     this.assertGrantableRole(dto.role);
+    await this.assertHqWritable(franchiseId, userId);
     // B1 (PRD 17 FRN-FR-29): a franchise owner is FRANCHISE_OWNER at every
     // outlet, so only the founder may make one, never a co-owner.
     if (dto.role === USER_ROLES.FRANCHISE_OWNER) {
@@ -1239,6 +1374,15 @@ export class FranchiseService {
 
     if (!franchiseUser) {
       throw new NotFoundException('Staff member not found in this franchise');
+    }
+    // RX-36: a role change or a (re)activation is an HQ write; deactivating
+    // a member is an exit and always allowed.
+    if (
+      dto.role !== undefined ||
+      dto.permissions !== undefined ||
+      dto.status === 'active'
+    ) {
+      await this.assertHqWritable(franchiseId, userId);
     }
 
     // Co-owners are manageable — the old rule ("cannot modify another
@@ -1406,6 +1550,10 @@ export class FranchiseService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
+    // RX-36: narrowing a scope to nothing is an exit; anything else writes.
+    if (businessIds.length > 0) {
+      await this.assertHqWritable(franchiseId, userId);
+    }
     const member = await this.prisma.franchiseUser.findUnique({
       where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
       select: { id: true, role: true },
@@ -1531,7 +1679,7 @@ export class FranchiseService {
     query: AnalyticsRangeQuery = {},
     now: Date = new Date(),
   ): Promise<FranchiseAnalyticsDto> {
-    const { money, outlets } = await this.scopedRanges(
+    const { money, outlets, coverage, notCovered } = await this.scopedRanges(
       franchiseId,
       userId,
       query,
@@ -1574,6 +1722,8 @@ export class FranchiseService {
         orders: orders.get(o.id) ?? 0,
         sales: f ? figuresDto(f) : null,
         excluded: f ? { ...f.excluded } : null,
+        coverage: o.coverage,
+        graceUntil: o.graceUntil?.toISOString() ?? null,
       };
     });
 
@@ -1593,6 +1743,8 @@ export class FranchiseService {
       totalOrders: rows.reduce((n, r) => n + r.orders, 0),
       byCurrency,
       outlets: rows,
+      coverage,
+      notCovered,
     };
   }
 
@@ -1610,7 +1762,7 @@ export class FranchiseService {
     query: AnalyticsRangeQuery & { compare?: CompareMode } = {},
     now: Date = new Date(),
   ): Promise<FranchiseCompareDto> {
-    const { money, outlets } = await this.scopedRanges(
+    const { money, outlets, coverage, notCovered } = await this.scopedRanges(
       franchiseId,
       userId,
       query,
@@ -1713,6 +1865,8 @@ export class FranchiseService {
         // began (RX-34): that side is clipped, so its change is not like
         // for like.
         partial: cmps[i].cutoff !== null || o.joinedAt > cmps[i].previous.start,
+        coverage: o.coverage,
+        graceUntil: o.graceUntil?.toISOString() ?? null,
       };
       return { currency: o.currency, row, prev };
     });
@@ -1767,6 +1921,8 @@ export class FranchiseService {
         (c, i) => c.cutoff !== null || outlets[i].joinedAt > c.previous.start,
       ),
       currencies,
+      coverage,
+      notCovered,
     };
   }
 
@@ -1780,7 +1936,7 @@ export class FranchiseService {
     userId: string,
     query: AnalyticsRangeQuery,
     now: Date,
-  ): Promise<{ money: boolean; outlets: OutletRange[] }> {
+  ): Promise<{ money: boolean; outlets: OutletRange[] } & ScopeCoverage> {
     // RX-34: the caller's HQ scope (membership, area, joined_at), active
     // outlets only. The range is validated even with no outlet.
     const scope = await hqScope(this.prisma, franchiseId, userId, {
@@ -1788,9 +1944,16 @@ export class FranchiseService {
       now,
     });
     resolveAnalyticsRange(query, 'UTC', now);
+    // RX-36: only covered outlets (and those in their read-only grace) are
+    // read; the rest are named as "Not on Enterprise", with no figures.
     return {
       money: franchiseRoleSeesMoney(scope.role),
-      outlets: this.outletRanges(scope.outlets, query, now),
+      outlets: this.outletRanges(scope.reportable, query, now),
+      coverage: scope.coverage,
+      notCovered: scope.uncovered.map((o) => ({
+        businessId: o.businessId,
+        name: o.name,
+      })),
     };
   }
 
@@ -1816,6 +1979,8 @@ export class FranchiseService {
         today: formatDateOnlyInTz(now, timeZone),
         current: { start, end },
         joinedAt: b.joinedAt,
+        coverage: b.coverage === 'grace' ? 'grace' : 'covered',
+        graceUntil: b.graceUntil,
       };
     });
   }
@@ -2136,6 +2301,7 @@ export class FranchiseService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
+    await this.assertHqWritable(franchiseId, userId);
     const catalog = this.catalog;
     if (!catalog) throw featureUnavailable('franchise_menu');
     const only = locationIds?.length ? [...new Set(locationIds)] : null;

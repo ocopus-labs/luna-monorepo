@@ -5,6 +5,25 @@
  * fields are null (and `money` false) for a role without revenue visibility.
  */
 
+/**
+ * RX-36 Enterprise coverage of the brand's outlets in the caller's scope
+ * (franchise-plan §3.2): HQ reports covered outlets and those in their
+ * read-only grace; HQ writes need at least one covered outlet.
+ */
+export class FranchiseCoverageSummaryDto {
+  covered: number;
+  grace: number;
+  uncovered: number;
+  /** HQ changes are allowed (at least one covered outlet). */
+  writable: boolean;
+}
+
+/** An outlet HQ doesn't report on: "Not on Enterprise". No figures. */
+export class FranchiseUncoveredOutletDto {
+  businessId: string;
+  name: string;
+}
+
 /** Sales on the one definition (`lib/reporting`), rounded to the paisa. */
 export class FranchiseSalesFiguresDto {
   /** Gross − refunds. */
@@ -42,6 +61,9 @@ export class FranchiseOutletAnalyticsDto {
   /** Null without revenue visibility. */
   sales: FranchiseSalesFiguresDto | null;
   excluded: FranchiseExcludedDto | null;
+  /** RX-36: `grace` = coverage ended recently; shown read-only until `graceUntil`. */
+  coverage: 'covered' | 'grace';
+  graceUntil: string | null;
 }
 
 export class FranchiseCurrencyTotalDto {
@@ -61,7 +83,11 @@ export class FranchiseAnalyticsDto {
   totalOrders: number;
   /** One row per currency; empty without revenue visibility. */
   byCurrency: FranchiseCurrencyTotalDto[];
+  /** Covered outlets and those in grace only (RX-36). */
   outlets: FranchiseOutletAnalyticsDto[];
+  coverage: FranchiseCoverageSummaryDto;
+  /** Outlets left out because they aren't on Enterprise (no figures). */
+  notCovered: FranchiseUncoveredOutletDto[];
 }
 
 export class FranchiseAnalyticsResponseDto {
@@ -107,6 +133,9 @@ export class FranchiseCompareOutletDto {
    * HQ sees only part of it (RX-34): the change is not like for like.
    */
   partial: boolean;
+  /** RX-36: `grace` = coverage ended recently; read-only until `graceUntil`. */
+  coverage: 'covered' | 'grace';
+  graceUntil: string | null;
 }
 
 export class FranchiseCompareCurrencyDto {
@@ -125,6 +154,9 @@ export class FranchiseCompareDto {
   /** True when any outlet's row is `partial` (open range, or joined inside the comparison window). */
   partial: boolean;
   currencies: FranchiseCompareCurrencyDto[];
+  coverage: FranchiseCoverageSummaryDto;
+  /** Outlets left out because they aren't on Enterprise (no figures). */
+  notCovered: FranchiseUncoveredOutletDto[];
 }
 
 export class FranchiseCompareResponseDto {

@@ -167,6 +167,18 @@ export class OutletBrandDto {
   pendingTransfer: PendingTransferDto | null;
   hqSees: string[];
   hqNeverSees: string[];
+  /**
+   * RX-36: this outlet's own Enterprise coverage while in a brand (null
+   * otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
+   * no figures for it; the outlet itself keeps working.
+   */
+  coverage: OutletCoverageDto | null;
+}
+
+export class OutletCoverageDto {
+  state: 'covered' | 'grace' | 'uncovered';
+  /** While in grace: when HQ stops reading this outlet. */
+  graceUntil: Date | null;
 }
 
 export class OutletBrandResponseDto {

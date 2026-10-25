@@ -1,13 +1,21 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
-import { PrismaService } from '../prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
-import type { BillingNoticeData } from '../mail/templates/billing-notice.template';
-import type { EmailAttachment } from '../mail/interfaces/mail.interface';
+import { PrismaService } from 'src/modules/prisma';
+import {
+  MailService,
+  type BillingNoticeData,
+  type EmailAttachment,
+} from 'src/modules/mail';
 import { PlatformInvoiceService, documentFilename } from '../platform-invoice';
 import { formatPaiseInr } from 'src/lib/billing';
-import { billingConfig, DAY_MS, PLATFORM_TIME_ZONE } from 'src/lib/billing';
+import {
+  billingConfig,
+  DAY_MS,
+  isGatewayBilled,
+  LIVE_STATUSES,
+  PLATFORM_TIME_ZONE,
+} from 'src/lib/billing';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { startOfDayInTz } from 'src/lib/common/utils/date.util';
 
@@ -52,6 +60,62 @@ export class BillingNoticeService {
 
   private billingUrl(biz: { type: string; slug: string }) {
     return `${primaryFrontendUrl()}/${biz.type}/${biz.slug}/settings/billing`;
+  }
+
+  /**
+   * §3.6: after a business moves to a new owner (admin transfer, or RX-36 the
+   * self-serve franchise outlet transfer), the new owner is asked to choose
+   * a plan before a paid plan the previous owner pays for ends. Sent once
+   * per (business, new owner); nothing when the new owner already pays or
+   * no gateway plan is set to end.
+   */
+  async notifyNewOwner(businessId: string, newOwnerId: string): Promise<void> {
+    const [business, live] = await Promise.all([
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { name: true, slug: true, type: true },
+      }),
+      this.prisma.subscription.findFirst({
+        where: { businessId, status: { in: [...LIVE_STATUSES] } },
+        select: {
+          source: true,
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: true,
+          billingUserId: true,
+          plan: { select: { displayName: true } },
+        },
+      }),
+    ]);
+    if (!business || !live || live.billingUserId === newOwnerId) return;
+    if (!isGatewayBilled(live) || !live.cancelAtPeriodEnd) return;
+    const owner = await this.prisma.user.findUnique({
+      where: { id: newOwnerId },
+      select: { email: true },
+    });
+    if (!owner) return;
+    const ends = live.currentPeriodEnd
+      ? fmtDate(live.currentPeriodEnd)
+      : 'the end of the billing period';
+    const url = this.billingUrl(business);
+    await this.deliver(
+      `ownership_transfer:${businessId}:${newOwnerId}`,
+      newOwnerId,
+      businessId,
+      () =>
+        Promise.resolve({
+          email: owner.email,
+          data: {
+            subject: `You now own ${business.name}: choose its plan`,
+            preheader: `The current plan ends on ${ends}`,
+            heading: `You now own ${business.name}`,
+            paragraphs: [
+              `${business.name} was moved to your account. Its ${live.plan.displayName} plan is paid by the previous owner and ends on ${ends}.`,
+              'Choose a plan before then to keep its features; otherwise it moves to Free.',
+            ],
+            actions: [{ label: 'Choose a plan', url }],
+          },
+        }),
+    );
   }
 
   /**

@@ -3771,64 +3771,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/subscription/billing-notice.service.ts",
-    "to": "src/modules/mail/interfaces/mail.interface.ts",
-    "unresolvedTo": "../mail/interfaces/mail.interface",
-    "dependencyTypes": [
-      "local",
-      "type-only",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/subscription/billing-notice.service.ts",
-    "to": "src/modules/mail/mail.service.ts",
-    "unresolvedTo": "../mail/mail.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/subscription/billing-notice.service.ts",
-    "to": "src/modules/mail/templates/billing-notice.template.ts",
-    "unresolvedTo": "../mail/templates/billing-notice.template",
-    "dependencyTypes": [
-      "local",
-      "type-only",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/subscription/billing-notice.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/subscription/billing-reconcile.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
@@ -4040,20 +3982,6 @@
     "from": "src/modules/subscription/subscription.module.ts",
     "to": "src/modules/prisma/prisma.module.ts",
     "unresolvedTo": "../prisma/prisma.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/subscription/subscription.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
     "dependencyTypes": [
       "local",
       "import"

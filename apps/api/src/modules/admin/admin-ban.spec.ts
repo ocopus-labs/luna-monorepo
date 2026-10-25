@@ -85,7 +85,7 @@ const makeService = (
     {} as never,
     subscriptions as never,
     {} as never,
-    {} as never,
+    { notifyNewOwner: jest.fn().mockResolvedValue(undefined) } as never,
     {} as never,
     {} as never,
   );

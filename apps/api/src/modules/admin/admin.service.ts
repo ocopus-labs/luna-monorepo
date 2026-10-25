@@ -2784,65 +2784,14 @@ export class AdminService {
     );
     // §3.6: the new owner is asked to choose a plan before a paid plan the
     // previous owner pays for ends (templated notice, MAIL_DELIVERY aware).
-    await this.notifyNewOwner(businessId, newOwnerId).catch((err) =>
-      this.logger.warn(
-        `Ownership transfer of ${businessId}: new-owner notice failed: ${err instanceof Error ? err.message : err}`,
-      ),
-    );
+    await this.notices
+      .notifyNewOwner(businessId, newOwnerId)
+      .catch((err) =>
+        this.logger.warn(
+          `Ownership transfer of ${businessId}: new-owner notice failed: ${err instanceof Error ? err.message : err}`,
+        ),
+      );
     return { message: 'Ownership transferred successfully' };
-  }
-
-  private async notifyNewOwner(businessId: string, newOwnerId: string) {
-    const [business, live] = await Promise.all([
-      this.prisma.business.findUnique({
-        where: { id: businessId },
-        select: { name: true, slug: true, type: true },
-      }),
-      this.prisma.subscription.findFirst({
-        where: { businessId, status: { in: [...LIVE_STATUSES] } },
-        select: {
-          source: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodEnd: true,
-          billingUserId: true,
-          plan: { select: { displayName: true } },
-        },
-      }),
-    ]);
-    if (!business || !live || live.billingUserId === newOwnerId) return;
-    if (!isGatewayBilled(live) || !live.cancelAtPeriodEnd) return;
-    const owner = await this.prisma.user.findUnique({
-      where: { id: newOwnerId },
-      select: { email: true },
-    });
-    if (!owner) return;
-    const ends = live.currentPeriodEnd
-      ? new Intl.DateTimeFormat('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        }).format(live.currentPeriodEnd)
-      : 'the end of the billing period';
-    const url = `${primaryFrontendUrl()}/${business.type}/${business.slug}/settings/billing`;
-    await this.notices.deliver(
-      `ownership_transfer:${businessId}:${newOwnerId}`,
-      newOwnerId,
-      businessId,
-      async () => ({
-        email: owner.email,
-        data: {
-          subject: `You now own ${business.name}: choose its plan`,
-          preheader: `The current plan ends on ${ends}`,
-          heading: `You now own ${business.name}`,
-          paragraphs: [
-            `${business.name} was moved to your account. Its ${live.plan.displayName} plan is paid by the previous owner and ends on ${ends}.`,
-            'Choose a plan before then to keep its features; otherwise it moves to Free.',
-          ],
-          actions: [{ label: 'Choose a plan', url }],
-        },
-      }),
-    );
   }
 
   async adminGetBusinessOrders(

@@ -19861,11 +19861,22 @@
             },
             "type": "array"
           },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
           "money": {
             "description": "Whether the caller's franchise role sees revenue.",
             "type": "boolean"
           },
+          "notCovered": {
+            "description": "Outlets left out because they aren't on Enterprise (no figures).",
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
           "outlets": {
+            "description": "Covered outlets and those in grace only (RX-36).",
             "items": {
               "$ref": "#/components/schemas/FranchiseOutletAnalyticsDto"
             },
@@ -19889,7 +19900,9 @@
           "totalStaff",
           "totalOrders",
           "byCurrency",
-          "outlets"
+          "outlets",
+          "coverage",
+          "notCovered"
         ],
         "type": "object"
       },
@@ -20057,6 +20070,9 @@
           "asOf": {
             "type": "string"
           },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
           "currencies": {
             "items": {
               "$ref": "#/components/schemas/FranchiseCompareCurrencyDto"
@@ -20075,6 +20091,13 @@
           "money": {
             "type": "boolean"
           },
+          "notCovered": {
+            "description": "Outlets left out because they aren't on Enterprise (no figures).",
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
           "partial": {
             "description": "True when any outlet's row is `partial` (open range, or joined inside the comparison window).",
             "type": "boolean"
@@ -20085,7 +20108,9 @@
           "money",
           "mode",
           "partial",
-          "currencies"
+          "currencies",
+          "coverage",
+          "notCovered"
         ],
         "type": "object"
       },
@@ -20103,7 +20128,19 @@
             "nullable": true,
             "type": "object"
           },
+          "coverage": {
+            "description": "RX-36: `grace` = coverage ended recently; read-only until `graceUntil`.",
+            "enum": [
+              "grace",
+              "covered"
+            ],
+            "type": "string"
+          },
           "from": {
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -20165,7 +20202,9 @@
           "change",
           "sharePct",
           "rank",
-          "partial"
+          "partial",
+          "coverage",
+          "graceUntil"
         ],
         "type": "object"
       },
@@ -20177,6 +20216,30 @@
         },
         "required": [
           "comparison"
+        ],
+        "type": "object"
+      },
+      "FranchiseCoverageSummaryDto": {
+        "properties": {
+          "covered": {
+            "type": "number"
+          },
+          "grace": {
+            "type": "number"
+          },
+          "uncovered": {
+            "type": "number"
+          },
+          "writable": {
+            "description": "HQ changes are allowed (at least one covered outlet).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "covered",
+          "grace",
+          "uncovered",
+          "writable"
         ],
         "type": "object"
       },
@@ -20224,6 +20287,14 @@
           "businessId": {
             "type": "string"
           },
+          "coverage": {
+            "description": "RX-36: `grace` = coverage ended recently; shown read-only until `graceUntil`.",
+            "enum": [
+              "grace",
+              "covered"
+            ],
+            "type": "string"
+          },
           "currency": {
             "type": "string"
           },
@@ -20238,6 +20309,10 @@
           },
           "from": {
             "description": "The range on this outlet's own clock, `YYYY-MM-DD` inclusive.",
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -20273,7 +20348,9 @@
           "to",
           "orders",
           "sales",
-          "excluded"
+          "excluded",
+          "coverage",
+          "graceUntil"
         ],
         "type": "object"
       },
@@ -20393,6 +20470,21 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "FranchiseUncoveredOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name"
+        ],
         "type": "object"
       },
       "GatewayAttemptCheckResponseDto": {
@@ -29730,6 +29822,16 @@
       },
       "OutletBrandDto": {
         "properties": {
+          "coverage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutletCoverageDto"
+              }
+            ],
+            "description": "RX-36: this outlet's own Enterprise coverage while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
+            "nullable": true,
+            "type": "object"
+          },
           "franchise": {
             "allOf": [
               {
@@ -29788,7 +29890,8 @@
           "isOwner",
           "pendingTransfer",
           "hqSees",
-          "hqNeverSees"
+          "hqNeverSees",
+          "coverage"
         ],
         "type": "object"
       },
@@ -29824,6 +29927,29 @@
         },
         "required": [
           "brand"
+        ],
+        "type": "object"
+      },
+      "OutletCoverageDto": {
+        "properties": {
+          "graceUntil": {
+            "description": "While in grace: when HQ stops reading this outlet.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "grace",
+              "covered",
+              "uncovered"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "graceUntil"
         ],
         "type": "object"
       },

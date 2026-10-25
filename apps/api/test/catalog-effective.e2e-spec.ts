@@ -49,6 +49,7 @@ import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { BusinessService } from 'src/modules/business/business.service';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { coverFranchises } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -139,7 +140,10 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     franchises = new FranchiseService(
       prisma,
       {} as never,
-      {} as never,
+      {
+        // RX-36: a brand with no outlet yet follows the create rule.
+        checkMultiLocationAccess: () => Promise.resolve({ allowed: true }),
+      } as never,
       {} as never,
       undefined,
       { emit: (...a: unknown[]) => events.push(a) } as never,
@@ -166,6 +170,8 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
     await business(loner);
     await business(otherBrandOutlet, brandG, 'company');
     await business(comboBiz);
+    // RX-36: HQ writes need an outlet on Enterprise.
+    await coverFranchises(prisma, [brandF, brandG]);
 
     // Own catalogs (through the normal writer).
     localCat = (await menu.createCategory(company, { name: 'House' }, 'u-1'))

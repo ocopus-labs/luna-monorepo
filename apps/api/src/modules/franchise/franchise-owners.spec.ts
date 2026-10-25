@@ -23,6 +23,24 @@ jest.mock('better-auth/node', () => ({
 import { FranchiseService } from './franchise.service';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
 
+// RX-36: every outlet is on Enterprise here (coverage has its own specs).
+jest.mock('src/lib/billing', () => {
+  const actual: Record<string, unknown> = jest.requireActual('src/lib/billing');
+  return {
+    ...actual,
+    outletCoverage: jest.fn((_p: unknown, ids: readonly string[]) =>
+      Promise.resolve(
+        new Map(
+          ids.map((id) => [
+            id,
+            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+          ]),
+        ),
+      ),
+    ),
+  };
+});
+
 /**
  * Franchise co-owners (IDT-14) and franchise-side cache invalidation (IDT-10).
  *

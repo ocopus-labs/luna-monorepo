@@ -22,6 +22,27 @@ import { OutletLifecycleService } from './outlet-lifecycle.service';
 import { hashJoinCode } from 'src/lib/franchise';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
 
+// RX-36: every outlet is on Enterprise here (coverage has its own specs).
+jest.mock('src/lib/billing', () => {
+  const actual = jest.requireActual('src/lib/billing');
+  return {
+    ...actual,
+    outletCoverage: jest.fn(
+      async (_p: unknown, ids: readonly string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+          ]),
+        ),
+    ),
+  };
+});
+// The HQ write gate reads the brand's outlets; these specs stub other rows.
+jest
+  .spyOn(FranchiseService.prototype, 'assertHqWritable')
+  .mockResolvedValue(undefined);
+
 /**
  * RX-35 (franchise-plan F3): join codes, a franchisee's consent and join,
  * HQ access, leave, and the self-serve ownership transfer. The real
@@ -267,6 +288,7 @@ function world(opts: {
     verifyBackupCode: jest.fn(async () => ({})),
   };
   const gateway = { setCancelAtPeriodEnd: jest.fn(async () => ({})) };
+  const notices = { notifyNewOwner: jest.fn(async () => undefined) };
   const svc = new OutletLifecycleService(
     prisma,
     franchises,
@@ -275,6 +297,7 @@ function world(opts: {
     cache as any,
     events as any,
     gateway as any,
+    notices as any,
   );
   return {
     svc,
@@ -288,6 +311,7 @@ function world(opts: {
     gateway,
     subscriptions,
     events,
+    notices,
     get invite() {
       return invite;
     },
@@ -654,6 +678,8 @@ describe('RX-35 outlet Settings › Brand', () => {
     expect(asManager.pendingTransfer).toBeNull();
     const asOwner = await w.svc.getOutletBrand('b-1', OWNER, NOW);
     expect(asOwner.pendingTransfer?.email).not.toBe('new@example.in');
+    // RX-36: the outlet's own coverage rides along.
+    expect(asOwner.coverage).toEqual({ state: 'covered', graceUntil: null });
   });
 });
 
@@ -775,6 +801,22 @@ describe('RX-35 ownership transfer', () => {
       'b-1',
       NEWBIE,
     );
+    // RX-36: the §3.6 "choose a plan" notice goes to the new owner.
+    expect(w.notices.notifyNewOwner).toHaveBeenCalledWith('b-1', NEWBIE);
+  });
+
+  it('RX-36: a failing new-owner notice never undoes the transfer', async () => {
+    const w = world({ businesses: [member()], invite: transferInvite() });
+    w.notices.notifyNewOwner.mockRejectedValueOnce(new Error('smtp down'));
+    await expect(
+      w.svc.acceptTransfer(
+        NEWBIE,
+        { code: CODE, hqAccess: 'console' },
+        {},
+        NOW,
+      ),
+    ).resolves.toMatchObject({ businessId: 'b-1' });
+    expect(w.businesses.get('b-1')).toMatchObject({ ownerId: NEWBIE });
   });
 
   it('franchisee → a brand owner: becomes a company outlet with manager access; the previous owner may be kept', async () => {

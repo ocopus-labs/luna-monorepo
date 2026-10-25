@@ -60,9 +60,9 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
  * exactly like an outlet edit (versions, option-id reconciliation, archive on
  * delete) and fans out to every member outlet in its transaction.
  *
- * Plan gate: franchise-plan F4 (`franchiseCoverage`, Enterprise per outlet)
- * isn't built yet; creating a franchise is the only plan-gated step today
- * (`checkMultiLocationAccess`). When F4 lands, its check goes in `owner()`.
+ * Plan gate (RX-36, franchise-plan F4): every brand write and adopt needs an
+ * outlet covered by Enterprise (`FranchiseService.assertHqWritable`, in
+ * `owner()` and `adopt`). Reads and the adopt preview stay open.
  */
 @Injectable()
 export class BrandCatalogService {
@@ -90,6 +90,7 @@ export class BrandCatalogService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
+    await this.franchises.assertHqWritable(franchiseId, userId);
     return brandOwner(franchiseId);
   }
 
@@ -483,6 +484,7 @@ export class BrandCatalogService {
     ctx?: AuditContext,
   ): Promise<{ plan: AdoptPlan; revision: number }> {
     const input = await this.adoptInput(franchiseId, dto, userId);
+    await this.franchises.assertHqWritable(franchiseId, userId);
     const { prisma, catalog, adopter, availability } = this.wired();
     const flags = await loadInventoryFlags(prisma, input.businessId);
     const out = await prisma

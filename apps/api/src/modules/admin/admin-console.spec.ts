@@ -765,7 +765,9 @@ describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
       role: 'user',
     });
     (t.svc as any).subscriptionService = { handleOwnershipTransfer: jest.fn() };
-    (t.svc as any).notices = { deliver: jest.fn() };
+    (t.svc as any).notices = {
+      notifyNewOwner: jest.fn().mockResolvedValue(undefined),
+    };
     return t;
   }
 

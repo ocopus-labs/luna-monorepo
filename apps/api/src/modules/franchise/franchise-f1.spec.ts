@@ -59,6 +59,28 @@ import {
   UpdateFranchiseUserDto,
 } from './dto';
 
+// RX-36: every outlet is on Enterprise here (coverage has its own specs).
+jest.mock('src/lib/billing', () => {
+  const actual: Record<string, unknown> = jest.requireActual('src/lib/billing');
+  return {
+    ...actual,
+    outletCoverage: jest.fn((_p: unknown, ids: readonly string[]) =>
+      Promise.resolve(
+        new Map(
+          ids.map((id) => [
+            id,
+            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+          ]),
+        ),
+      ),
+    ),
+  };
+});
+// The HQ write gate reads the brand's outlets; these specs stub other rows.
+jest
+  .spyOn(FranchiseService.prototype, 'assertHqWritable')
+  .mockResolvedValue(undefined);
+
 /**
  * Franchise F1 (franchise-plan §6): one block per bug.
  * B1 founder-only owners · B10 retired `manager` · B2/B3 pushes 409 + the

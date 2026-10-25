@@ -495,6 +495,21 @@ export interface ApplyResult {
   enabled: string[];
 }
 
+export interface ApplyMeta {
+  /** `created_by` / `byJob` marker. */
+  actor: string;
+  /** The platform audit reason for one grant. */
+  reasonOf: (g: PlannedGrant) => string;
+}
+
+const PRICING_V3_META: ApplyMeta = {
+  actor: GRANDFATHER_ACTOR,
+  reasonOf: (g) =>
+    g.source === 'comp'
+      ? `Pricing v3: ${COMP_MONTHS}-month design-partner comp`
+      : `Pricing v3: ${GRANDFATHER_DAYS}-day grandfather grant`,
+};
+
 /**
  * Apply one business's plan in one transaction under its billing lock (the
  * lock the admin grants API takes). Re-checks every row inside the lock, so
@@ -504,7 +519,8 @@ export interface ApplyResult {
  */
 export async function applyBusinessPlan(
   prisma: GrandfatherPrisma,
-  plan: BusinessPlan,
+  plan: Pick<BusinessPlan, 'businessId' | 'grants' | 'enable'>,
+  meta: ApplyMeta = PRICING_V3_META,
 ): Promise<ApplyResult> {
   const businessId = plan.businessId;
   return prisma.$transaction(async (tx) => {
@@ -528,7 +544,7 @@ export async function applyBusinessPlan(
           slug: g.slug,
           source: g.source,
           expiresAt: g.expiresAt,
-          createdBy: GRANDFATHER_ACTOR,
+          createdBy: meta.actor,
         },
       });
       const details = {
@@ -546,7 +562,7 @@ export async function applyBusinessPlan(
           action: 'billing.feature_grant',
           resource: 'subscription',
           resourceId: saved.id,
-          details: { ...details, byJob: GRANDFATHER_ACTOR },
+          details: { ...details, byJob: meta.actor },
         },
       });
       await writePlatformAudit(tx, {
@@ -555,10 +571,7 @@ export async function applyBusinessPlan(
         targetType: 'business',
         targetId: businessId,
         businessId,
-        reason:
-          g.source === 'comp'
-            ? `Pricing v3: ${COMP_MONTHS}-month design-partner comp`
-            : `Pricing v3: ${GRANDFATHER_DAYS}-day grandfather grant`,
+        reason: meta.reasonOf(g),
         before: null,
         after: details,
       });
@@ -585,7 +598,7 @@ export async function applyBusinessPlan(
             action: 'business.feature_enabled',
             resource: 'business',
             resourceId: businessId,
-            details: { enabled: toEnable, byJob: GRANDFATHER_ACTOR },
+            details: { enabled: toEnable, byJob: meta.actor },
           },
         });
         result.enabled = toEnable;
