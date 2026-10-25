@@ -2826,6 +2826,12 @@ export const zCreateLoggedPrivacyRequestDto = z.object({
     ])
 });
 
+export const zCreateMemberInviteDto = z.object({
+    businessIds: z.array(z.uuid()).max(500).optional(),
+    email: z.email().max(254),
+    role: z.string()
+});
+
 export const zCreateNotificationRecipientDto = z.object({
     address: z.string().max(32).optional(),
     channel: z.enum(['whatsapp', 'email']),
@@ -5903,8 +5909,78 @@ export const zHomeResponseDto = z.object({
     topItemsTotalQuantity: z.number()
 });
 
+export const zHqActivityActorDto = z.object({
+    name: z.string(),
+    userId: z.string()
+});
+
+export const zHqActivityFactsDto = z.object({
+    hqAccess: z.string().optional(),
+    kind: z.string().optional(),
+    previousRole: z.string().optional(),
+    reason: z.string().optional(),
+    relation: z.string().optional(),
+    role: z.string().optional(),
+    status: z.string().optional()
+});
+
+export const zHqActivityTargetDto = z.object({
+    name: z.string().nullable(),
+    type: z.string()
+});
+
+export const zHqActivityEntryDto = z.object({
+    action: z.string(),
+    actor: zHqActivityActorDto.nullable(),
+    createdAt: z.iso.datetime(),
+    facts: zHqActivityFactsDto,
+    id: z.string(),
+    outletName: z.string().nullable(),
+    target: zHqActivityTargetDto
+});
+
+export const zHqActivityResponseDto = z.object({
+    limit: z.number(),
+    logs: z.array(zHqActivityEntryDto),
+    offset: z.number(),
+    total: z.number()
+});
+
+export const zHqActivityVerifyDto = z.object({
+    checked: z.number(),
+    ok: z.boolean(),
+    unsealed: z.number(),
+    verifiedAt: z.string()
+});
+
+export const zHqActivityVerifyResponseDto = z.object({
+    chain: zHqActivityVerifyDto
+});
+
 export const zHqCompareResponseDto = z.object({
     comparison: zFranchiseCompareDto
+});
+
+export const zHqMemberOutletDto = z.object({
+    businessId: z.string(),
+    name: z.string()
+});
+
+export const zHqMemberDto = z.object({
+    email: z.string().nullable(),
+    founder: z.boolean(),
+    image: z.string().nullable(),
+    joinedAt: z.iso.datetime(),
+    name: z.string(),
+    outlets: z.array(zHqMemberOutletDto),
+    role: z.string(),
+    status: z.string(),
+    userId: z.string(),
+    you: z.boolean()
+});
+
+export const zHqMemberListResponseDto = z.object({
+    staff: z.array(zHqMemberDto)
 });
 
 export const zHqSalesResponseDto = z.object({
@@ -6691,6 +6767,63 @@ export const zManagerPinStatusDto = z.object({
 export const zMarkAsPaidDto = z.object({
     expectedUpdatedAt: z.iso.datetime().optional(),
     notes: z.string().max(500).optional()
+});
+
+export const zMemberInviteAcceptedDto = z.object({
+    franchiseId: z.string(),
+    role: z.string(),
+    slug: z.string()
+});
+
+export const zMemberInviteAcceptedResponseDto = z.object({
+    member: zMemberInviteAcceptedDto
+});
+
+export const zMemberInviteBrandDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string()
+});
+
+export const zMemberInviteCodeDto = z.object({
+    code: z.string()
+});
+
+export const zMemberInviteConsentDto = z.object({
+    brand: zMemberInviteBrandDto,
+    expiresAt: z.iso.datetime(),
+    outlets: z.array(z.string()),
+    role: z.string()
+});
+
+export const zMemberInviteConsentResponseDto = z.object({
+    consent: zMemberInviteConsentDto
+});
+
+export const zMemberInviteCreatedDto = z.object({
+    code: z.string(),
+    email: z.string(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    role: z.string()
+});
+
+export const zMemberInviteCreatedResponseDto = z.object({
+    invite: zMemberInviteCreatedDto
+});
+
+export const zMemberInviteRowDto = z.object({
+    acceptedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    email: z.string(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    outlets: z.array(zHqMemberOutletDto),
+    role: z.string(),
+    status: z.string()
+});
+
+export const zMemberInviteListResponseDto = z.object({
+    invites: z.array(zMemberInviteRowDto)
 });
 
 export const zMenuItemIngredientDto = z.object({
@@ -21036,6 +21169,14 @@ export const zDisplayControllerGetDisplayQueueResponse = zDisplayQueueDto;
 
 export const zFranchiseControllerCreateBody = zCreateFranchiseDto;
 
+export const zHqTeamControllerAcceptInviteBody = zMemberInviteCodeDto;
+
+export const zHqTeamControllerAcceptInviteResponse = zMemberInviteAcceptedResponseDto;
+
+export const zHqTeamControllerPreviewInviteBody = zMemberInviteCodeDto;
+
+export const zHqTeamControllerPreviewInviteResponse = zMemberInviteConsentResponseDto;
+
 export const zOutletLifecycleControllerAcceptJoinBody = zAcceptJoinCodeDto;
 
 export const zOutletLifecycleControllerAcceptJoinResponse = zOutletJoinedResponseDto;
@@ -21220,6 +21361,23 @@ export const zFranchiseControllerUpdatePath = z.object({
     id: z.string()
 });
 
+export const zHqTeamControllerActivityPath = z.object({
+    id: z.string()
+});
+
+export const zHqTeamControllerActivityQuery = z.object({
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).lte(10000).optional()
+});
+
+export const zHqTeamControllerActivityResponse = zHqActivityResponseDto;
+
+export const zHqTeamControllerVerifyPath = z.object({
+    id: z.string()
+});
+
+export const zHqTeamControllerVerifyResponse = zHqActivityVerifyResponseDto;
+
 export const zFranchiseControllerGetAnalyticsPath = z.object({
     id: z.string()
 });
@@ -21372,6 +21530,25 @@ export const zHqControllerTrendQuery = z.object({
 
 export const zHqControllerTrendResponse = zHqTrendResponseDto;
 
+export const zHqTeamControllerListInvitesPath = z.object({
+    id: z.string()
+});
+
+export const zHqTeamControllerListInvitesResponse = zMemberInviteListResponseDto;
+
+export const zHqTeamControllerCreateInviteBody = zCreateMemberInviteDto;
+
+export const zHqTeamControllerCreateInvitePath = z.object({
+    id: z.string()
+});
+
+export const zHqTeamControllerCreateInviteResponse = zMemberInviteCreatedResponseDto;
+
+export const zHqTeamControllerRevokeInvitePath = z.object({
+    id: z.string(),
+    inviteId: z.string()
+});
+
 export const zOutletLifecycleControllerListJoinCodesPath = z.object({
     id: z.string()
 });
@@ -21406,6 +21583,8 @@ export const zFranchiseControllerUpdateSettingsPath = z.object({
 export const zFranchiseControllerGetStaffPath = z.object({
     id: z.string()
 });
+
+export const zFranchiseControllerGetStaffResponse = zHqMemberListResponseDto;
 
 export const zFranchiseControllerInviteStaffBody = zInviteFranchiseUserDto;
 

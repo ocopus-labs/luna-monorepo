@@ -52,14 +52,14 @@ import { OutletLifecycleService } from './outlet-lifecycle.service';
  * kinds and both steps (preview + accept), on top of a per-IP limit: about
  * 2^39 codes, 10 looks a minute and 40 an hour per person.
  */
-const CODE_THROTTLE = {
+export const CODE_THROTTLE = {
   scope: 'franchise-code',
   limits: {
     minute: { ttl: 60_000, limit: 10 },
     hour: { ttl: 3_600_000, limit: 40 },
   },
 };
-const CODE_IP_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
+export const CODE_IP_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
 
 /**
  * RX-35 account-level routes: HQ join codes, and the two "redeem a code"

@@ -70,7 +70,7 @@ export function normalizeJoinCode(raw: unknown): string | null {
 /** The stored form of a (normalised) code. `kind` keeps the two uses apart. */
 export function hashJoinCode(
   code: string,
-  kind: 'outlet' | 'transfer',
+  kind: 'outlet' | 'transfer' | 'member',
 ): string {
   return createHmac('sha256', keyMaterial())
     .update(`${kind}:${code}`)

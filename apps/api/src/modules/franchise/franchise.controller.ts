@@ -34,6 +34,7 @@ import {
   FranchiseCompareResponseDto,
   FranchiseAuditTrailResponseDto,
   BrandLinkResponseDto,
+  HqMemberListResponseDto,
 } from './dto';
 import {
   ApiCreatedResponse,
@@ -204,8 +205,13 @@ export class FranchiseController {
 
   // ==================== Staff Management ====================
 
+  /** RX-42: the roster as the caller may see it (`visibleRoster`). */
   @Get(':id/staff')
-  async getStaff(@Param('id') id: string, @Session() session: UserSession) {
+  @ApiOkResponse({ type: HqMemberListResponseDto })
+  async getStaff(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ): Promise<HqMemberListResponseDto> {
     const staff = await this.franchiseService.getStaff(id, session.user.id);
     return { staff };
   }

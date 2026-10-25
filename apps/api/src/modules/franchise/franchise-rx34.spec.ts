@@ -117,7 +117,18 @@ function makeService(opts: {
         async ({ where }: any) =>
           byUser.get(where.franchiseId_userId.userId) ?? null,
       ),
-      findMany: jest.fn(async () => members),
+      // RX-42 roster reads select the person and an area manager's outlets.
+      findMany: jest.fn(async () =>
+        members.map((m) => ({
+          ...m,
+          joinedAt: new Date(0),
+          user: { name: m.userId, email: `${m.userId}@x.test`, image: null },
+          outlets:
+            m.role === 'area_manager'
+              ? area.map((businessId) => ({ businessId }))
+              : [],
+        })),
+      ),
       create: jest.fn(async ({ data }: any) => ({
         id: 'fu-new',
         ...data,
@@ -641,6 +652,8 @@ describe('RX-34 HQ reads go through hqScope', () => {
       expect(r.outlets.map((o) => o.businessId)).toEqual(['b-2']);
       expect(r.byCurrency).toHaveLength(1);
       expect(r.byCurrency[0].outlets).toBe(1);
+      // RX-42: the staff count is the members it may see (itself, the owner).
+      expect(r.totalStaff).toBe(2);
     });
   });
 });

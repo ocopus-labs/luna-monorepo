@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 940,
+  "routeCount": 947,
   "routes": [
     {
       "method": "GET",
@@ -20919,6 +20919,53 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/franchise/:id/activity",
+      "routePath": "/franchise/:id/activity",
+      "controller": "HqTeamController",
+      "handler": "activity",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/:id/activity/verify",
+      "routePath": "/franchise/:id/activity/verify",
+      "controller": "HqTeamController",
+      "handler": "verify",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 3,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/franchise/:id/analytics",
       "routePath": "/franchise/:id/analytics",
       "controller": "FranchiseController",
@@ -21213,6 +21260,69 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/franchise/:id/invites",
+      "routePath": "/franchise/:id/invites",
+      "controller": "HqTeamController",
+      "handler": "listInvites",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/:id/invites",
+      "routePath": "/franchise/:id/invites",
+      "controller": "HqTeamController",
+      "handler": "createInvite",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/franchise/:id/invites/:inviteId",
+      "routePath": "/franchise/:id/invites/:inviteId",
+      "controller": "HqTeamController",
+      "handler": "revokeInvite",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/franchise/:id/join-codes",
       "routePath": "/franchise/:id/join-codes",
       "controller": "OutletLifecycleController",
@@ -21461,6 +21571,84 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/invites/accept",
+      "routePath": "/franchise/invites/accept",
+      "controller": "HqTeamController",
+      "handler": "acceptInvite",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/invites/preview",
+      "routePath": "/franchise/invites/preview",
+      "controller": "HqTeamController",
+      "handler": "previewInvite",
+      "file": "src/modules/franchise/hq-team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
       "cacheTtlSeconds": null
     },
     {

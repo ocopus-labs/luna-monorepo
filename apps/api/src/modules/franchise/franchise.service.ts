@@ -34,6 +34,7 @@ import {
 } from 'src/lib/common/utils';
 import { type AnalyticsRangeQuery, type CompareMode } from 'src/lib/reporting';
 import { HqSalesReader } from './hq-sales';
+import { loadRoster, visibleRoster, type HqMember } from './hq-members';
 import { BusinessService } from 'src/modules/business';
 import type { CreateBusinessDto } from 'src/modules/business';
 import { SubscriptionService } from 'src/modules/subscription';
@@ -186,7 +187,7 @@ export class FranchiseService {
   }
 
   /** Throws unless `userId` is the franchise's founding owner (`ownerId`). */
-  private async assertFoundingOwner(
+  async assertFoundingOwner(
     franchiseId: string,
     userId: string,
     action: string,
@@ -1142,23 +1143,26 @@ export class FranchiseService {
 
   // ==================== Staff Management ====================
 
-  async getStaff(franchiseId: string, userId: string) {
+  /**
+   * RX-42: the HQ roster as the caller may see it (`visibleRoster`): owners
+   * get everyone with emails; viewers every active member, no one else's
+   * email; an area manager only itself, the owners and the area managers
+   * that share one of its outlets, with outlets cut to its own scope.
+   */
+  async getStaff(franchiseId: string, userId: string): Promise<HqMember[]> {
     await this.validateFranchiseAccess(
       userId,
       franchiseId,
       FRANCHISE_ROLES.MEMBER,
     );
-
-    const staff = await this.prisma.franchiseUser.findMany({
-      where: { franchiseId },
-      include: {
-        user: {
-          select: { id: true, name: true, email: true, image: true },
-        },
-      },
-      orderBy: { joinedAt: 'desc' },
-    });
-    return staff.map((m) => ({ ...m, role: readFranchiseRole(m.role) }));
+    const [{ rows, outletNames }, franchise] = await Promise.all([
+      loadRoster(this.prisma, franchiseId),
+      this.prisma.franchise.findUnique({
+        where: { id: franchiseId },
+        select: { ownerId: true },
+      }),
+    ]);
+    return visibleRoster(rows, userId, franchise?.ownerId ?? null, outletNames);
   }
 
   async inviteStaff(
@@ -1537,7 +1541,7 @@ export class FranchiseService {
    * `delete`, which update them) waits for this transaction and then deletes
    * the scope rows it wrote (400 FRANCHISE_OUTLET_SCOPE_INVALID otherwise).
    */
-  private async lockOutletsInFranchise(
+  async lockOutletsInFranchise(
     tx: Prisma.TransactionClient,
     franchiseId: string,
     businessIds: readonly string[] | undefined,

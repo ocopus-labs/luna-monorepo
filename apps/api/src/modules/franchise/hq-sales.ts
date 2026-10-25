@@ -1,3 +1,4 @@
+import { countVisibleMembers } from './hq-members';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from 'src/modules/prisma';
 import {
@@ -157,12 +158,8 @@ export class HqSalesReader {
     query: AnalyticsRangeQuery = {},
     now: Date = new Date(),
   ): Promise<FranchiseAnalyticsDto> {
-    const { money, outlets, coverage, notCovered } = await this.scopedRanges(
-      franchiseId,
-      userId,
-      query,
-      now,
-    );
+    const { money, role, outlets, coverage, notCovered } =
+      await this.scopedRanges(franchiseId, userId, query, now);
 
     const run = limitConcurrency(outletFanout());
     const [sales, orders, totalStaff] = await Promise.all([
@@ -183,9 +180,9 @@ export class HqSalesReader {
         ),
       ),
       this.ordersPlaced(outlets.map((o) => ({ id: o.id, ...o.current }))),
-      this.prisma.franchiseUser.count({
-        where: { franchiseId, status: 'active' },
-      }),
+      // RX-42: the members the caller may see (an area manager's count
+      // never reveals the brand's whole roster).
+      countVisibleMembers(this.prisma, franchiseId, userId, role),
     ]);
 
     const rows = outlets.map((o, i) => {
@@ -415,7 +412,9 @@ export class HqSalesReader {
     query: AnalyticsRangeQuery,
     now: Date,
     businessIds?: readonly string[],
-  ): Promise<{ money: boolean; outlets: OutletRange[] } & ScopeCoverage> {
+  ): Promise<
+    { money: boolean; role: string; outlets: OutletRange[] } & ScopeCoverage
+  > {
     // RX-34: the caller's HQ scope (membership, area, joined_at), active
     // outlets only. The range is validated even with no outlet. RX-37:
     // caller-supplied outlet ids are intersected with it (never trusted).
@@ -429,6 +428,7 @@ export class HqSalesReader {
     // read; the rest are named as "Not on Enterprise", with no figures.
     return {
       money: franchiseRoleSeesMoney(scope.role),
+      role: scope.role,
       outlets: this.outletRanges(scope.reportable, query, now),
       coverage: scope.coverage,
       notCovered: scope.uncovered.map((o) => ({

@@ -10899,6 +10899,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an HQ member invite */
+        post: operations["HqTeamController_acceptInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/invites/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview an HQ member invite */
+        post: operations["HqTeamController_previewInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/join": {
         parameters: {
             query?: never;
@@ -11230,6 +11264,40 @@ export interface paths {
         patch: operations["FranchiseController_update"];
         trace?: never;
     };
+    "/api/v1/franchise/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The brand's HQ changes (paged) */
+        get: operations["HqTeamController_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/activity/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the brand's HQ audit chain (owners) */
+        post: operations["HqTeamController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/analytics": {
         parameters: {
             query?: never;
@@ -11449,6 +11517,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The brand's HQ member invites */
+        get: operations["HqTeamController_listInvites"];
+        put?: never;
+        /** Invite a person to the brand HQ */
+        post: operations["HqTeamController_createInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/invites/{inviteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an HQ member invite */
+        delete: operations["HqTeamController_revokeInvite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -17076,6 +17179,14 @@ export interface components {
             /** @enum {string} */
             subjectKind: "unknown" | "staff" | "end_customer" | "guest";
         };
+        CreateMemberInviteDto: {
+            /** @description An `area_manager`'s outlets (each in this brand); ignored otherwise. */
+            businessIds?: string[];
+            /** Format: email */
+            email: string;
+            /** @description `franchise_owner` (founder only), `area_manager` or `viewer`. */
+            role: string;
+        };
         CreateMenuItemDto: {
             /** @description Unique within the business (409 on a duplicate). */
             barcode?: string | null;
@@ -20693,8 +20804,79 @@ export interface components {
             first: number;
             last: number;
         };
+        HqActivityActorDto: {
+            name: string;
+            userId: string;
+        };
+        HqActivityEntryDto: {
+            action: string;
+            actor: components["schemas"]["HqActivityActorDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            facts: components["schemas"]["HqActivityFactsDto"];
+            id: string;
+            /** @description The outlet touched, when it is in the caller's scope. */
+            outletName: string | null;
+            target: components["schemas"]["HqActivityTargetDto"];
+        };
+        HqActivityFactsDto: {
+            hqAccess?: string;
+            kind?: string;
+            previousRole?: string;
+            reason?: string;
+            relation?: string;
+            role?: string;
+            status?: string;
+        };
+        HqActivityResponseDto: {
+            limit: number;
+            logs: components["schemas"]["HqActivityEntryDto"][];
+            offset: number;
+            total: number;
+        };
+        HqActivityTargetDto: {
+            /** @description A name the caller may see (an outlet in scope, a visible member). */
+            name: string | null;
+            /** @description `franchise` | `outlet` | `member` | `invite` | `catalog` | … */
+            type: string;
+        };
+        HqActivityVerifyDto: {
+            /** @description Sealed rows walked. */
+            checked: number;
+            ok: boolean;
+            /** @description Written in the last minute or so, not sealed yet. */
+            unsealed: number;
+            verifiedAt: string;
+        };
+        HqActivityVerifyResponseDto: {
+            chain: components["schemas"]["HqActivityVerifyDto"];
+        };
         HqCompareResponseDto: {
             comparison: components["schemas"]["FranchiseCompareDto"];
+        };
+        HqMemberDto: {
+            /** @description Owners see every address; anyone else only their own (null). */
+            email: string | null;
+            founder: boolean;
+            image: string | null;
+            /** Format: date-time */
+            joinedAt: string;
+            name: string;
+            /** @description An area manager's outlets, cut to what the caller may see. */
+            outlets: components["schemas"]["HqMemberOutletDto"][];
+            /** @description `franchise_owner` | `area_manager` | `viewer`. */
+            role: string;
+            /** @description `active` | `inactive`. Non-owners see active members only. */
+            status: string;
+            userId: string;
+            you: boolean;
+        };
+        HqMemberListResponseDto: {
+            staff: components["schemas"]["HqMemberDto"][];
+        };
+        HqMemberOutletDto: {
+            businessId: string;
+            name: string;
         };
         HqSalesResponseDto: {
             sales: components["schemas"]["FranchiseAnalyticsDto"];
@@ -21704,6 +21886,63 @@ export interface components {
              */
             expectedUpdatedAt?: string;
             notes?: string;
+        };
+        MemberInviteAcceptedDto: {
+            franchiseId: string;
+            role: string;
+            slug: string;
+        };
+        MemberInviteAcceptedResponseDto: {
+            member: components["schemas"]["MemberInviteAcceptedDto"];
+        };
+        MemberInviteBrandDto: {
+            logo: string | null;
+            name: string;
+        };
+        MemberInviteCodeDto: {
+            code: string;
+        };
+        MemberInviteConsentDto: {
+            brand: components["schemas"]["MemberInviteBrandDto"];
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Names of the outlets an area manager will run (still in the brand). */
+            outlets: string[];
+            role: string;
+        };
+        MemberInviteConsentResponseDto: {
+            consent: components["schemas"]["MemberInviteConsentDto"];
+        };
+        MemberInviteCreatedDto: {
+            /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
+            code: string;
+            /** @description The address, masked (`r***@e***.com`). */
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            role: string;
+        };
+        MemberInviteCreatedResponseDto: {
+            invite: components["schemas"]["MemberInviteCreatedDto"];
+        };
+        MemberInviteListResponseDto: {
+            invites: components["schemas"]["MemberInviteRowDto"][];
+        };
+        MemberInviteRowDto: {
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Masked (`r***@e***.com`): the full address stays on the invite row. */
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            outlets: components["schemas"]["HqMemberOutletDto"][];
+            role: string;
+            /** @description `pending` | `accepted` | `revoked` | `expired`. */
+            status: string;
         };
         MenuImportDto: {
             items: components["schemas"]["MenuImportItemDto"][];
@@ -47491,6 +47730,52 @@ export interface operations {
             };
         };
     };
+    HqTeamController_acceptInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInviteCodeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteAcceptedResponseDto"];
+                };
+            };
+        };
+    };
+    HqTeamController_previewInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInviteCodeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteConsentResponseDto"];
+                };
+            };
+        };
+    };
     OutletLifecycleController_acceptJoin: {
         parameters: {
             query?: never;
@@ -48126,6 +48411,51 @@ export interface operations {
             };
         };
     };
+    HqTeamController_activity: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqActivityResponseDto"];
+                };
+            };
+        };
+    };
+    HqTeamController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqActivityVerifyResponseDto"];
+                };
+            };
+        };
+    };
     FranchiseController_getAnalytics: {
         parameters: {
             query?: {
@@ -48525,6 +48855,72 @@ export interface operations {
             };
         };
     };
+    HqTeamController_listInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteListResponseDto"];
+                };
+            };
+        };
+    };
+    HqTeamController_createInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMemberInviteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteCreatedResponseDto"];
+                };
+            };
+        };
+    };
+    HqTeamController_revokeInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     OutletLifecycleController_listJoinCodes: {
         parameters: {
             query?: never;
@@ -48650,7 +49046,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HqMemberListResponseDto"];
+                };
             };
         };
     };
