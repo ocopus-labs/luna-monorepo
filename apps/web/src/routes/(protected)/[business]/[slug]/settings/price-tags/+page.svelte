@@ -258,12 +258,14 @@
       <ul class="flex max-w-xl flex-col gap-3" aria-label={m.settings_tags_sizes()}>
         {#each d.sizes as row, i (row.id)}
           {@const error = errors[`size-${row.id}`]}
+          {@const sizeWrong = !!error && !row.size.trim()}
           <li class="flex items-start gap-3">
-            <Field.Root disabled={ro} invalid={!!error} class="w-24 shrink-0">
+            <Field.Root disabled={ro} invalid={sizeWrong} class="w-24 shrink-0">
               <Field.Label class={i > 0 ? 'sr-only' : ''}>{m.settings_tags_size()}</Field.Label>
               <Input bind:value={row.size} maxlength={L.sizeKey} disabled={ro} />
+              {#if sizeWrong}<Field.Error>{error}</Field.Error>{/if}
             </Field.Root>
-            <Field.Root disabled={ro} invalid={!!error} class="min-w-0 flex-1">
+            <Field.Root disabled={ro} invalid={!!error && !sizeWrong} class="min-w-0 flex-1">
               <Field.Label class={i > 0 ? 'sr-only' : ''}>{m.settings_tags_measure()}</Field.Label>
               <Input
                 bind:value={row.measure}
@@ -271,7 +273,7 @@
                 placeholder={m.settings_tags_measure_example()}
                 disabled={ro}
               />
-              {#if error}<Field.Error>{error}</Field.Error>{/if}
+              {#if error && !sizeWrong}<Field.Error>{error}</Field.Error>{/if}
             </Field.Root>
             {#if !ro}
               <IconButton

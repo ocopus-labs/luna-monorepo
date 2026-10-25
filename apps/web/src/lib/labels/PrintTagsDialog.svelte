@@ -81,10 +81,10 @@
     return cfg.printers.find((p) => p.id === cfg.labelPrinterId) ?? null;
   });
 
-  let qty = $state<Record<string, string>>({});
+  let qty = $state<Record<string, number | null>>({});
   let output = $state<'printer' | 'sheet'>('sheet');
   let layout = $state<SheetLayoutId>('a4-40');
-  let skip = $state('0');
+  let skip = $state<number | null>(0);
   let manufactured = $state(thisMonth());
   let printing = $state(false);
 
@@ -93,9 +93,9 @@
   $effect(() => {
     if (open && !wasOpen) {
       devicePrinting.load();
-      qty = Object.fromEntries(rows.map((r) => [r.key, String(r.qty)]));
+      qty = Object.fromEntries(rows.map((r) => [r.key, r.qty]));
       output = labelPrinter ? 'printer' : 'sheet';
-      skip = '0';
+      skip = 0;
     }
     wasOpen = open;
   });
@@ -182,7 +182,8 @@
     {#if settings.isError}
       <Alert tone="destructive">{toPresentedError(settings.error).message}</Alert>
     {:else if !settings.data}
-      <div class="flex flex-col gap-3" aria-hidden="true">
+      <div class="flex flex-col gap-3" role="status">
+        <span class="sr-only">{m.common_loading()}</span>
         {#each [0, 1, 2] as i (i)}
           <div class="flex items-center gap-4">
             <Skeleton class="h-4 flex-1" /><Skeleton class="h-11 w-24" />
@@ -220,7 +221,7 @@
                     min={0}
                     max={LABEL_MAX_COPIES}
                     bind:value={qty[r.key]}
-                    class="h-11 text-right tabular-nums"
+                    class="text-right tabular-nums"
                   />
                 </Field.Root>
               </li>
@@ -260,7 +261,6 @@
                   if (isSheetLayoutId(v)) layout = v;
                 }}
                 options={layoutOptions}
-                class="h-11"
               />
             </Field.Root>
             <Field.Root>
@@ -271,7 +271,7 @@
                 min={0}
                 max={sheetCapacity(layout) - 1}
                 bind:value={skip}
-                class="h-11 tabular-nums"
+                class="tabular-nums"
               />
             </Field.Root>
           </div>
@@ -281,7 +281,7 @@
         {#if labelSettings?.packaged}
           <Field.Root class="max-w-xs">
             <Field.Label>{m.catalog_tags_manufactured()}</Field.Label>
-            <Input type="month" bind:value={manufactured} class="h-11" />
+            <Input type="month" bind:value={manufactured} />
             <Field.Description>{m.catalog_tags_manufactured_hint()}</Field.Description>
           </Field.Root>
         {/if}
@@ -319,7 +319,7 @@
               : m.catalog_tags_total({ count: total })}
           </p>
           <Button type="submit" size="touch" loading={printing} disabled={total === 0}>
-            <Icon name="printer" size={20} />{m.catalog_tags_print()}
+            <Icon name="printer" size={16} />{m.catalog_tags_print()}
           </Button>
         </Dialog.Footer>
       </form>

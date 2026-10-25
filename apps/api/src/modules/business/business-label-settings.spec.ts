@@ -102,6 +102,7 @@ describe('label settings (RX-14)', () => {
     ['a blank measurement', { M: ' ' }],
     ['a number', { M: 102 }],
     ['a long measurement', { M: 'x'.repeat(41) }],
+    ['a reserved key', JSON.parse('{"__proto__": "x"}')],
     [
       'too many sizes',
       Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`S${i}`, 'x'])),

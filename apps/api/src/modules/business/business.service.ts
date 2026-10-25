@@ -1706,6 +1706,9 @@ export class BusinessService {
   }
 }
 
+/** Object keys a plain-record read would trip over (`chart[k] = v`). */
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** RX-14: `labels.sizeChart` is `{ size: measurement }` within the limits. */
 function assertSizeChart(chart: unknown): void {
   const L = LABEL_SETTINGS_LIMITS;
@@ -1720,6 +1723,7 @@ function assertSizeChart(chart: unknown): void {
       ([k, v]) =>
         k.trim() !== '' &&
         k.length <= L.sizeKey &&
+        !RESERVED_KEYS.has(k) &&
         typeof v === 'string' &&
         v.trim() !== '' &&
         v.length <= L.sizeValue,

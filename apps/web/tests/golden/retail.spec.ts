@@ -354,7 +354,7 @@ test('retail: generate a colour × size matrix, bulk-price a row, save the grid'
   }
   expect(item.variants.map((v) => v.sku).sort()).toContain('OX1-WHITE-M');
   taggedItem = {
-    id: itemId,
+    id: itemId!,
     blue: item.variants
       .filter((v) => v.values.colour === 'Blue')
       .map((v) => ({ size: v.values.size!, barcode: v.barcode! })),

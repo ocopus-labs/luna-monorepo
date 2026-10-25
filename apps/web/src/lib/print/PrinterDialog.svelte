@@ -468,8 +468,8 @@
               value={String(labelDpi)}
               onValueChange={(v) => (labelDpi = Number(v) as LabelDpi)}
               options={[
-                { value: '203', label: '203 dpi' },
-                { value: '300', label: '300 dpi' },
+                { value: '203', label: m.print_dialog_dpi({ dpi: '203' }) },
+                { value: '300', label: m.print_dialog_dpi({ dpi: '300' }) },
               ]}
             />
           </Field.Root>

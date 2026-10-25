@@ -2,12 +2,14 @@
   import {
     catalogKeys,
     fetchCatalogItem,
+    ApiError,
     priceTagRowsForLines,
+    toPresentedError,
     type CatalogItem,
     type PriceTagSourceLine,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, Icon } from '@ocopus/ui';
+  import { Alert, Button, Icon } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { browserStaffClient } from '$lib/session/staff';
   import PrintTagsDialog from './PrintTagsDialog.svelte';
@@ -41,9 +43,13 @@
       const out: CatalogItem[] = [];
       for (let i = 0; i < itemIds.length; i += 4) {
         const batch = await Promise.all(
-          itemIds
-            .slice(i, i + 4)
-            .map((id) => fetchCatalogItem(client, businessId, id).catch(() => null)),
+          itemIds.slice(i, i + 4).map((id) =>
+            // A product deleted since the receipt is just not tagged; any
+            // other failure fails the read and is shown.
+            fetchCatalogItem(client, businessId, id).catch((e: unknown) =>
+              e instanceof ApiError && e.status === 404 ? null : Promise.reject(e),
+            ),
+          ),
         );
         for (const item of batch) if (item) out.push(item);
       }
@@ -62,8 +68,11 @@
     onclick={() => (open = true)}
     loading={open && items.isPending}
   >
-    <Icon name="printer" size={20} />{m.catalog_tags_received_open()}
+    <Icon name="printer" size={16} />{m.catalog_tags_received_open()}
   </Button>
+  {#if open && items.isError}
+    <Alert tone="destructive">{toPresentedError(items.error).message}</Alert>
+  {/if}
   {#if items.data}
     <PrintTagsDialog
       {open}

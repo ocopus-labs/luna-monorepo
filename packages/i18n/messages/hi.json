@@ -16553,5 +16553,6 @@
   "settings_tags_packaged": "माल पहले से पैक करके बिकता है",
   "settings_tags_packaged_hint": "शुद्ध मात्रा और निर्माण का महीना-साल जोड़ता है। खुले बिकने वाले कपड़ों को, जिन्हें खरीदार देख सके, इनकी ज़रूरत नहीं।",
   "settings_tags_net_qty": "शुद्ध मात्रा",
-  "settings_tags_net_qty_hint": "संख्या से: 1 N (एक पीस) या 1 U।"
+  "settings_tags_net_qty_hint": "संख्या से: 1 N (एक पीस) या 1 U।",
+  "print_dialog_dpi": "{dpi} dpi"
 }

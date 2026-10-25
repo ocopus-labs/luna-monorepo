@@ -16623,5 +16623,6 @@
   "settings_tags_packaged": "Goods are sold pre-packed",
   "settings_tags_packaged_hint": "Adds the net quantity and the month and year of manufacture. Garments sold loose, where the buyer can inspect them, don’t need these.",
   "settings_tags_net_qty": "Net quantity",
-  "settings_tags_net_qty_hint": "By number: 1 N (one piece) or 1 U."
+  "settings_tags_net_qty_hint": "By number: 1 N (one piece) or 1 U.",
+  "print_dialog_dpi": "{dpi} dpi"
 }

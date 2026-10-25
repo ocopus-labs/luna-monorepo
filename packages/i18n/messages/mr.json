@@ -16553,5 +16553,6 @@
   "settings_tags_packaged": "माल आधीच पॅक करून विकला जातो",
   "settings_tags_packaged_hint": "निव्वळ प्रमाण आणि उत्पादनाचा महिना-वर्ष जोडते. खरेदीदार पाहू शकेल असे सुटे विकले जाणारे कपडे यांना याची गरज नाही.",
   "settings_tags_net_qty": "निव्वळ प्रमाण",
-  "settings_tags_net_qty_hint": "संख्येने: 1 N (एक नग) किंवा 1 U."
+  "settings_tags_net_qty_hint": "संख्येने: 1 N (एक नग) किंवा 1 U.",
+  "print_dialog_dpi": "{dpi} dpi"
 }

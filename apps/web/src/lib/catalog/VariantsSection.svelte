@@ -341,7 +341,7 @@
   {#if current.variants.length > 0}
     <div class="flex flex-wrap gap-3">
       <Button type="button" variant="outline" onclick={() => (tagging = true)} data-print-tags-open
-        ><Icon name="printer" size={20} />{m.catalog_tags_open()}</Button
+        ><Icon name="printer" size={16} />{m.catalog_tags_open()}</Button
       >
     </div>
     <PrintTagsDialog
