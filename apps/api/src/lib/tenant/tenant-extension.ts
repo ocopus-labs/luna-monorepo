@@ -19,6 +19,7 @@ export const TENANT_MODELS = new Set<string>([
   'Refund',
   // ORD-4 line returns.
   'SalesReturn',
+  'OrderRound',
   'SalesReturnLine',
   // ORD-5 return credit spends.
   'ReturnCreditRedemption',

@@ -1329,11 +1329,13 @@
     if (sellOffline) return void offlineCharge();
     quotedForPay = quote.status === 'ready' ? quote.pricing.totalMinor : null;
     const seatedId = register.cart.tableId;
+    // Resuming the order this cart already created: its KOT went with it.
+    const resumed = register.placed;
     const order = await create(() => void charge());
     if (!order) return;
     if (seatedId) seatedHere = { ...seatedHere, [seatedId]: order };
     // An app order always goes to the kitchen: the rider is on the way.
-    if (mode === 'takeaway' && (printKotOnCreate || order.channel)) {
+    if (!resumed && mode === 'takeaway' && (printKotOnCreate || order.channel)) {
       void kitchenTicket(order.id, true, order);
     }
     sheetOpen = false;
@@ -2215,7 +2217,9 @@
   }
 
   function startRound(order: { id: string; orderNumber: string; tableNumber: string | null }) {
-    if (register.cart.lines.length > 0 && !register.cart.appendTo) {
+    // An unresolved round keeps its key until it is retried or cleared:
+    // switching away would drop it (and a round that did go in could be rung again).
+    if ((register.cart.lines.length > 0 && !register.cart.appendTo) || register.unresolved) {
       toast.warning(m.pos_send_or_clear_first());
       return;
     }

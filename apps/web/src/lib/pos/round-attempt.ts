@@ -8,9 +8,10 @@ import { ApiError, outcomeUnknown } from '@ocopus/client-core';
  *
  * The server checks the key before anything else in the service (a match is
  * replayed, other lines under it are 409 `IDEMPOTENCY_KEY_REUSED`), then
- * prices the lines and edits the order. Only the guards and the rate limit
+ * prices the lines and edits the order. The guards and the rate limit
  * answer before that lookup: a 401, a 403 or a 429 says nothing about an
- * earlier try of the same round. A malformed body can't be the reason (the
+ * earlier try of the same round. (One 403 comes after it, a paid order that
+ * needs a manager; keeping the key there too is the safe side.) A malformed body can't be the reason (the
  * same builder made the first try), and every other refusal (the order no
  * longer takes items, a line is off the menu or out of stock, the invoice
  * is issued) comes after the lookup.
