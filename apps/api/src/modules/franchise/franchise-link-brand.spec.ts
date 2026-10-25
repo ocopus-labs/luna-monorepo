@@ -1,5 +1,27 @@
 import { FranchiseService } from './franchise.service';
 
+// RX-36: every outlet is on Enterprise here (coverage has its own specs).
+jest.mock('src/lib/billing', () => {
+  const actual: Record<string, unknown> = jest.requireActual('src/lib/billing');
+  return {
+    ...actual,
+    outletCoverage: jest.fn((_p: unknown, ids: readonly string[]) =>
+      Promise.resolve(
+        new Map(
+          ids.map((id) => [
+            id,
+            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+          ]),
+        ),
+      ),
+    ),
+  };
+});
+// The HQ write gate reads the brand's outlets; these specs stub other rows.
+jest
+  .spyOn(FranchiseService.prototype, 'assertHqWritable')
+  .mockResolvedValue(undefined);
+
 /**
  * CAT-8b: the deprecated `sync-menu` / `menu-template` routes are thin
  * aliases of "link the outlets to the brand catalog": owner-only, the brand

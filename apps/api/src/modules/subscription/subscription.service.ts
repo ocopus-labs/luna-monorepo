@@ -17,7 +17,6 @@ import {
   getFeatureTypeConfig,
   FREE_PICK_SLUGS,
   PLAN_FEATURE_SLUGS,
-  TIER_ORDER,
   tierRank,
   tierWithGrants,
   type FeatureTier,
@@ -40,7 +39,7 @@ import {
   loadLiveGrants,
 } from 'src/lib/billing';
 import { blindIndex } from 'src/lib/crypto/field-encryption';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { PlanService } from './plan.service';
 import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 
@@ -775,8 +774,12 @@ export class SubscriptionService implements OnModuleInit {
       take: 50,
     });
     for (const b of owned) {
-      const { tier } = await this.getEntitlement(b.id);
-      if (TIER_ORDER[tier] >= TIER_ORDER.ENTERPRISE) return { allowed: true };
+      // RX-36: the `franchise` feature, so a `franchise` grant (comp,
+      // grandfather) counts as well as an Enterprise plan or tier grant.
+      const { tier, grants } = await this.getEntitlement(b.id);
+      if (featureGranted(tier, 'franchise', undefined, grants)) {
+        return { allowed: true };
+      }
     }
     return {
       allowed: false,

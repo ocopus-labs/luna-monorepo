@@ -38,6 +38,7 @@ import {
   deleteTestAuditRows,
   deleteTestFranchiseAuditRows,
 } from './helpers/audit-maintenance';
+import { coverOutlets } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -94,7 +95,10 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
     service = new FranchiseService(
       prisma,
       {} as never,
-      {} as never,
+      {
+        // RX-36: a brand with no outlet yet follows the create rule.
+        checkMultiLocationAccess: () => Promise.resolve({ allowed: true }),
+      } as never,
       {} as never,
     );
     await prisma.user.create({
@@ -144,6 +148,8 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
         } as never,
       });
     }
+    // RX-36: HQ reports only outlets on Enterprise.
+    await coverOutlets(prisma, businesses);
 
     // Mumbai, 10 Mar IST = [2026-03-09T18:30Z, 2026-03-10T18:30Z).
     const late = await order({

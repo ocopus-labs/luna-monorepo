@@ -15773,5 +15773,10 @@
   "inv_po_toast_emailed": "{number} emailed to the supplier",
   "inv_settings_po_approval": "Owner approval above",
   "inv_settings_po_approval_help": "A purchase order above this total (with GST) waits for an owner before it goes to the supplier. 0 = off.",
-  "inv_settings_err_po_approval": "Enter an amount, or 0 for no approval."
+  "inv_settings_err_po_approval": "Enter an amount, or 0 for no approval.",
+  "settings_brand_coverage_title": "Brand HQ plan",
+  "settings_brand_coverage_covered": "On Enterprise. HQ includes this outlet in its reports and can manage the brand.",
+  "settings_brand_coverage_grace": "This outlet's Enterprise plan ended. HQ can still read its figures until {date}, then it stops including this outlet.",
+  "settings_brand_coverage_uncovered": "Not on Enterprise. HQ doesn't include this outlet in its reports. The outlet itself keeps working as usual.",
+  "settings_brand_coverage_cta": "See plans"
 }

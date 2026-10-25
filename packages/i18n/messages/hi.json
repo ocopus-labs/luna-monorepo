@@ -15703,5 +15703,10 @@
   "inv_po_toast_emailed": "{number} सप्लायर को ईमेल किया गया",
   "inv_settings_po_approval": "इससे ऊपर मालिक की मंज़ूरी",
   "inv_settings_po_approval_help": "इस कुल (GST सहित) से ऊपर का परचेज़ ऑर्डर सप्लायर को जाने से पहले मालिक की मंज़ूरी का इंतज़ार करेगा। 0 = बंद।",
-  "inv_settings_err_po_approval": "रकम डालें, या मंज़ूरी न चाहिए तो 0।"
+  "inv_settings_err_po_approval": "रकम डालें, या मंज़ूरी न चाहिए तो 0।",
+  "settings_brand_coverage_title": "ब्रांड मुख्यालय प्लान",
+  "settings_brand_coverage_covered": "एंटरप्राइज़ पर। मुख्यालय इस आउटलेट को अपनी रिपोर्ट में शामिल करता है और ब्रांड संभाल सकता है।",
+  "settings_brand_coverage_grace": "इस आउटलेट का एंटरप्राइज़ प्लान खत्म हो गया है। मुख्यालय {date} तक इसके आंकड़े देख सकता है, उसके बाद यह आउटलेट शामिल नहीं होगा।",
+  "settings_brand_coverage_uncovered": "एंटरप्राइज़ पर नहीं। मुख्यालय इस आउटलेट को अपनी रिपोर्ट में शामिल नहीं करता। आउटलेट खुद पहले की तरह चलता रहेगा।",
+  "settings_brand_coverage_cta": "प्लान देखें"
 }

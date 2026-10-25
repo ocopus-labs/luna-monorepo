@@ -16,3 +16,5 @@ export * from './grant-notices';
 export * from './guest-feature';
 export * from './device-limit';
 export * from './ownership-transfer';
+export * from './franchise-coverage';
+export * from './franchise-coverage-grants';

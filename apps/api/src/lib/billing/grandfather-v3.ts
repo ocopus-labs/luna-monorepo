@@ -502,9 +502,25 @@ export interface ApplyResult {
  * exists is left alone. The caller drops the business's cached access state
  * after commit (`invalidateBusinessBilling`).
  */
+export interface ApplyMeta {
+  /** `created_by` / `byJob` marker. */
+  actor: string;
+  /** The platform audit reason for one grant. */
+  reasonOf: (g: PlannedGrant) => string;
+}
+
+const PRICING_V3_META: ApplyMeta = {
+  actor: GRANDFATHER_ACTOR,
+  reasonOf: (g) =>
+    g.source === 'comp'
+      ? `Pricing v3: ${COMP_MONTHS}-month design-partner comp`
+      : `Pricing v3: ${GRANDFATHER_DAYS}-day grandfather grant`,
+};
+
 export async function applyBusinessPlan(
   prisma: GrandfatherPrisma,
-  plan: BusinessPlan,
+  plan: Pick<BusinessPlan, 'businessId' | 'grants' | 'enable'>,
+  meta: ApplyMeta = PRICING_V3_META,
 ): Promise<ApplyResult> {
   const businessId = plan.businessId;
   return prisma.$transaction(async (tx) => {
@@ -528,7 +544,7 @@ export async function applyBusinessPlan(
           slug: g.slug,
           source: g.source,
           expiresAt: g.expiresAt,
-          createdBy: GRANDFATHER_ACTOR,
+          createdBy: meta.actor,
         },
       });
       const details = {
@@ -546,7 +562,7 @@ export async function applyBusinessPlan(
           action: 'billing.feature_grant',
           resource: 'subscription',
           resourceId: saved.id,
-          details: { ...details, byJob: GRANDFATHER_ACTOR },
+          details: { ...details, byJob: meta.actor },
         },
       });
       await writePlatformAudit(tx, {
@@ -555,10 +571,7 @@ export async function applyBusinessPlan(
         targetType: 'business',
         targetId: businessId,
         businessId,
-        reason:
-          g.source === 'comp'
-            ? `Pricing v3: ${COMP_MONTHS}-month design-partner comp`
-            : `Pricing v3: ${GRANDFATHER_DAYS}-day grandfather grant`,
+        reason: meta.reasonOf(g),
         before: null,
         after: details,
       });

@@ -29,7 +29,8 @@
    * Settings › Brand"): the brand HQ this business belongs to, what HQ sees
    * here, and, for the business's own owner, joining a brand with a code,
    * changing HQ's access (franchisees), handing the outlet to a new owner and
-   * leaving. Managers read it. Leaving takes effect at once.
+   * leaving. Managers read it. Leaving takes effect at once. RX-36: whether
+   * this outlet is on Enterprise, so the brand's HQ reports it.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -134,6 +135,31 @@
       />
     </div>
   </SettingsBlock>
+
+  {#if data.coverage}
+    <SettingsBlock id="brand-coverage" title={m.settings_brand_coverage_title()}>
+      <div class="flex flex-col items-start gap-4">
+        {#if data.coverage.state === 'covered'}
+          <p class="text-sm leading-6 text-muted-foreground">
+            {m.settings_brand_coverage_covered()}
+          </p>
+        {:else}
+          <Alert tone={data.coverage.state === 'grace' ? 'warning' : 'info'}>
+            {data.coverage.state === 'grace' && data.coverage.graceUntil
+              ? m.settings_brand_coverage_grace({
+                  date: formatDate(data.coverage.graceUntil, { timeZone: ws.timezone }),
+                })
+              : m.settings_brand_coverage_uncovered()}
+          </Alert>
+          {#if data.isOwner && ws.access.sections.billing.read}
+            <Button href="{ws.base}/billing" variant="outline"
+              >{m.settings_brand_coverage_cta()}</Button
+            >
+          {/if}
+        {/if}
+      </div>
+    </SettingsBlock>
+  {/if}
 
   <SettingsBlock
     id="brand-access"

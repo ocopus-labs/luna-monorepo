@@ -396,6 +396,40 @@ export async function loadFreePlanRef(
   return free ? toPlanRef(free) : FALLBACK_FREE_PLAN_REF;
 }
 
+/** Rows that may decide an entitlement: live, or cancelled but still paid. */
+export function entitlementRowWhere(now: Date): Prisma.SubscriptionWhereInput {
+  return {
+    OR: [
+      { status: { in: [...LIVE_STATUSES] } },
+      {
+        status: 'canceled',
+        source: GATEWAY_BILLED_WHERE,
+        currentPeriodEnd: { gt: now },
+      },
+    ],
+  };
+}
+
+/**
+ * Pure: the deciding row among a business's candidates (`entitlementRowWhere`,
+ * any order): its live row, else the newest cancelled-but-paid one. Mirrors
+ * the two newest rows `loadEntitlementRow` reads.
+ */
+export function pickEntitlementRow<
+  T extends { status: string; createdAt: Date },
+>(rows: readonly T[]): T | null {
+  const newest = [...rows]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, 2);
+  return (
+    newest.find((r) =>
+      (LIVE_STATUSES as readonly string[]).includes(r.status),
+    ) ??
+    newest[0] ??
+    null
+  );
+}
+
 /**
  * The row that decides a business's entitlement: its live row, else a
  * cancelled gateway-billed row still inside the paid period (§4 step 9).
@@ -406,26 +440,36 @@ export async function loadEntitlementRow(
   now: Date,
 ): Promise<SubscriptionWithPlans | null> {
   const rows = (await prisma.subscription.findMany({
-    where: {
-      businessId,
-      OR: [
-        { status: { in: [...LIVE_STATUSES] } },
-        {
-          status: 'canceled',
-          source: GATEWAY_BILLED_WHERE,
-          currentPeriodEnd: { gt: now },
-        },
-      ],
-    },
+    where: { businessId, ...entitlementRowWhere(now) },
     include: { plan: true, pendingPlan: true },
     orderBy: { createdAt: 'desc' },
     take: 2,
   })) as SubscriptionWithPlans[];
-  return (
-    rows.find((r) => (LIVE_STATUSES as readonly string[]).includes(r.status)) ??
-    rows[0] ??
-    null
-  );
+  return pickEntitlementRow(rows);
+}
+
+/**
+ * Pure: the entitlement from the deciding row (or none), the Free plan and
+ * the live grants. A cancelled row's plan outlives it only while paid for; a
+ * live Free row and a lapsed one both answer Free. `grantPlan` lends a
+ * `tier:` grant's limits (null: only the tier moves).
+ */
+export function entitlementOf(
+  businessId: string,
+  row: SubscriptionWithPlans | null,
+  freePlan: PlanRef,
+  grants: LiveGrants,
+  grantPlan: PlanRef | null,
+  now: Date,
+): Entitlement {
+  const base =
+    row &&
+    !(LIVE_STATUSES as readonly string[]).includes(row.status) &&
+    entitlementKindOf(row, now) === 'free'
+      ? entitlementFromRow(businessId, null, freePlan, now)
+      : entitlementFromRow(businessId, row, freePlan, now);
+  if (grants.slugs.length === 0) return base;
+  return applyGrants(base, grants, grantPlan);
 }
 
 /**
@@ -445,21 +489,14 @@ export async function resolveEntitlement(
       ? loadLiveGrants(prisma, businessId, now)
       : Promise.resolve(NO_GRANTS),
   ]);
-  // A cancelled row's plan outlives it only while paid for; a live Free row
-  // and a lapsed one both answer Free.
-  const base =
-    row &&
-    !(LIVE_STATUSES as readonly string[]).includes(row.status) &&
-    entitlementKindOf(row, now) === 'free'
-      ? entitlementFromRow(businessId, null, freePlan, now)
-      : entitlementFromRow(businessId, row, freePlan, now);
+  const base = entitlementOf(businessId, row, freePlan, NO_GRANTS, null, now);
   if (grants.slugs.length === 0) return base;
   const granted = highestGrantedTier(grants.slugs);
   const grantPlan =
     granted && tierRank(granted) > tierRank(base.tier)
       ? await loadTierPlanRef(prisma, granted)
       : null;
-  return applyGrants(base, grants, grantPlan);
+  return entitlementOf(businessId, row, freePlan, grants, grantPlan, now);
 }
 
 /** `-1` → `null` (unlimited); otherwise the number (0 = not included). */

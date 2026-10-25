@@ -4641,6 +4641,13 @@ export const zFranchiseChangeDto = z.object({
     previous: z.number()
 });
 
+export const zFranchiseCoverageSummaryDto = z.object({
+    covered: z.number(),
+    grace: z.number(),
+    uncovered: z.number(),
+    writable: z.boolean()
+});
+
 export const zFranchiseExcludedDto = z.object({
     count: z.number(),
     currencies: z.array(z.string())
@@ -4667,7 +4674,9 @@ export const zFranchiseSalesFiguresDto = z.object({
 export const zFranchiseCompareOutletDto = z.object({
     businessId: z.string(),
     change: zFranchiseSalesChangeDto.nullable(),
+    coverage: z.enum(['grace', 'covered']),
     from: z.string(),
+    graceUntil: z.string().nullable(),
     name: z.string(),
     orders: z.number(),
     ordersChange: zFranchiseChangeDto,
@@ -4688,22 +4697,6 @@ export const zFranchiseCompareCurrencyDto = z.object({
     sales: zFranchiseSalesFiguresDto.nullable()
 });
 
-export const zFranchiseCompareDto = z.object({
-    asOf: z.string(),
-    currencies: z.array(zFranchiseCompareCurrencyDto),
-    mode: z.enum([
-        'same_weekday',
-        'previous_week',
-        'previous_period'
-    ]),
-    money: z.boolean(),
-    partial: z.boolean()
-});
-
-export const zFranchiseCompareResponseDto = z.object({
-    comparison: zFranchiseCompareDto
-});
-
 export const zFranchiseCurrencyTotalDto = z.object({
     currency: z.string(),
     outlets: z.number(),
@@ -4712,28 +4705,16 @@ export const zFranchiseCurrencyTotalDto = z.object({
 
 export const zFranchiseOutletAnalyticsDto = z.object({
     businessId: z.string(),
+    coverage: z.enum(['grace', 'covered']),
     currency: z.string(),
     excluded: zFranchiseExcludedDto.nullable(),
     from: z.string(),
+    graceUntil: z.string().nullable(),
     name: z.string(),
     orders: z.number(),
     sales: zFranchiseSalesFiguresDto.nullable(),
     timeZone: z.string(),
     to: z.string()
-});
-
-export const zFranchiseAnalyticsDto = z.object({
-    asOf: z.string(),
-    byCurrency: z.array(zFranchiseCurrencyTotalDto),
-    money: z.boolean(),
-    outlets: z.array(zFranchiseOutletAnalyticsDto),
-    totalLocations: z.number(),
-    totalOrders: z.number(),
-    totalStaff: z.number()
-});
-
-export const zFranchiseAnalyticsResponseDto = z.object({
-    analytics: zFranchiseAnalyticsDto
 });
 
 export const zFranchiseSettingsDto = z.object({
@@ -4756,6 +4737,45 @@ export const zCreateFranchiseDto = z.object({
     logo: z.string().optional(),
     name: z.string().min(2).max(100),
     settings: zFranchiseSettingsDto.optional()
+});
+
+export const zFranchiseUncoveredOutletDto = z.object({
+    businessId: z.string(),
+    name: z.string()
+});
+
+export const zFranchiseAnalyticsDto = z.object({
+    asOf: z.string(),
+    byCurrency: z.array(zFranchiseCurrencyTotalDto),
+    coverage: zFranchiseCoverageSummaryDto,
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outlets: z.array(zFranchiseOutletAnalyticsDto),
+    totalLocations: z.number(),
+    totalOrders: z.number(),
+    totalStaff: z.number()
+});
+
+export const zFranchiseAnalyticsResponseDto = z.object({
+    analytics: zFranchiseAnalyticsDto
+});
+
+export const zFranchiseCompareDto = z.object({
+    asOf: z.string(),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zFranchiseCompareCurrencyDto),
+    mode: z.enum([
+        'same_weekday',
+        'previous_week',
+        'previous_period'
+    ]),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    partial: z.boolean()
+});
+
+export const zFranchiseCompareResponseDto = z.object({
+    comparison: zFranchiseCompareDto
 });
 
 export const zGatewayAttemptClearResponseDto = z.object({
@@ -7499,6 +7519,15 @@ export const zOutletBrandFranchiseDto = z.object({
     status: z.string()
 });
 
+export const zOutletCoverageDto = z.object({
+    graceUntil: z.iso.datetime().nullable(),
+    state: z.enum([
+        'grace',
+        'covered',
+        'uncovered'
+    ])
+});
+
 export const zOutletJoinedDto = z.object({
     businessId: z.string(),
     franchiseId: z.string(),
@@ -8012,6 +8041,7 @@ export const zPendingTransferDto = z.object({
 });
 
 export const zOutletBrandDto = z.object({
+    coverage: zOutletCoverageDto.nullable(),
     franchise: zOutletBrandFranchiseDto.nullable(),
     hqAccess: z.string().nullable(),
     hqNeverSees: z.array(z.string()),

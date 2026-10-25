@@ -18754,8 +18754,12 @@ export interface components {
             asOf: string;
             /** @description One row per currency; empty without revenue visibility. */
             byCurrency: components["schemas"]["FranchiseCurrencyTotalDto"][];
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
             /** @description Whether the caller's franchise role sees revenue. */
             money: boolean;
+            /** @description Outlets left out because they aren't on Enterprise (no figures). */
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            /** @description Covered outlets and those in grace only (RX-36). */
             outlets: components["schemas"]["FranchiseOutletAnalyticsDto"][];
             totalLocations: number;
             /** @description Σ orders placed across outlets (a count: safe to add). */
@@ -18800,6 +18804,7 @@ export interface components {
         };
         FranchiseCompareDto: {
             asOf: string;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
             currencies: components["schemas"]["FranchiseCompareCurrencyDto"][];
             /**
              * @description `same_weekday`, `previous_week` or `previous_period` (lib/reporting).
@@ -18807,13 +18812,21 @@ export interface components {
              */
             mode: "same_weekday" | "previous_week" | "previous_period";
             money: boolean;
+            /** @description Outlets left out because they aren't on Enterprise (no figures). */
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
             /** @description True when any outlet's row is `partial` (open range, or joined inside the comparison window). */
             partial: boolean;
         };
         FranchiseCompareOutletDto: {
             businessId: string;
             change: components["schemas"]["FranchiseSalesChangeDto"] | null;
+            /**
+             * @description RX-36: `grace` = coverage ended recently; read-only until `graceUntil`.
+             * @enum {string}
+             */
+            coverage: "grace" | "covered";
             from: string;
+            graceUntil: string | null;
             name: string;
             orders: number;
             ordersChange: components["schemas"]["FranchiseChangeDto"];
@@ -18837,6 +18850,13 @@ export interface components {
         FranchiseCompareResponseDto: {
             comparison: components["schemas"]["FranchiseCompareDto"];
         };
+        FranchiseCoverageSummaryDto: {
+            covered: number;
+            grace: number;
+            uncovered: number;
+            /** @description HQ changes are allowed (at least one covered outlet). */
+            writable: boolean;
+        };
         FranchiseCurrencyTotalDto: {
             currency: string;
             /** @description Outlets that bill in this currency. */
@@ -18850,10 +18870,16 @@ export interface components {
         };
         FranchiseOutletAnalyticsDto: {
             businessId: string;
+            /**
+             * @description RX-36: `grace` = coverage ended recently; shown read-only until `graceUntil`.
+             * @enum {string}
+             */
+            coverage: "grace" | "covered";
             currency: string;
             excluded: components["schemas"]["FranchiseExcludedDto"] | null;
             /** @description The range on this outlet's own clock, `YYYY-MM-DD` inclusive. */
             from: string;
+            graceUntil: string | null;
             name: string;
             /** @description Orders placed (not cancelled) in the range: a count, always shown. */
             orders: number;
@@ -18903,6 +18929,10 @@ export interface components {
             receiptHeader?: string;
             /** @description Service charge, percent (0–100, two decimals); 0 or null = none. */
             serviceCharge?: number | null;
+        };
+        FranchiseUncoveredOutletDto: {
+            businessId: string;
+            name: string;
         };
         GatewayAttemptCheckResponseDto: {
             alreadyRecorded?: boolean;
@@ -21745,6 +21775,12 @@ export interface components {
             version: number;
         };
         OutletBrandDto: {
+            /**
+             * @description RX-36: this outlet's own Enterprise coverage while in a brand (null
+             *     otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
+             *     no figures for it; the outlet itself keeps working.
+             */
+            coverage: components["schemas"]["OutletCoverageDto"] | null;
             /** @description Null when the business isn't in a brand. */
             franchise: components["schemas"]["OutletBrandFranchiseDto"] | null;
             hqAccess: string | null;
@@ -21766,6 +21802,15 @@ export interface components {
         };
         OutletBrandResponseDto: {
             brand: components["schemas"]["OutletBrandDto"];
+        };
+        OutletCoverageDto: {
+            /**
+             * Format: date-time
+             * @description While in grace: when HQ stops reading this outlet.
+             */
+            graceUntil: string | null;
+            /** @enum {string} */
+            state: "grace" | "covered" | "uncovered";
         };
         OutletJoinedDto: {
             businessId: string;

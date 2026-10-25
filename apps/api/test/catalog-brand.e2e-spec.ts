@@ -40,6 +40,7 @@ import { BrandCatalogService } from 'src/modules/franchise/brand-catalog.service
 import type { PriceBook } from 'src/lib/sync/price-book';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { coverFranchises } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -189,7 +190,10 @@ d('CAT-8a brand catalog API on pos_test', () => {
     const franchises = new FranchiseService(
       prisma,
       {} as never,
-      {} as never,
+      {
+        // RX-36: a brand with no outlet yet follows the create rule.
+        checkMultiLocationAccess: () => Promise.resolve({ allowed: true }),
+      } as never,
       {} as never,
       undefined,
       emitter as never,
@@ -246,6 +250,8 @@ d('CAT-8a brand catalog API on pos_test', () => {
     });
     await business(loner);
     await business(gOutlet, { franchiseId: brandG, relation: 'company' });
+    // RX-36: HQ writes need an outlet on Enterprise.
+    await coverFranchises(prisma, [brandF, brandG]);
 
     // Own catalogs through the outlet writer.
     const fCat = (await menu.createCategory(franchisee, { name: 'Local' }, hq))
@@ -983,6 +989,7 @@ d('CAT-8a brand catalog API on pos_test', () => {
       fleet.push(id);
       await business(id, { franchiseId: brandFleet, relation: 'company' });
     }
+    await coverFranchises(prisma, [brandFleet]);
     const itemIds = created.menu.items.map((i) => i.id);
 
     // A single-item edit, then a bulk price edit of every item.

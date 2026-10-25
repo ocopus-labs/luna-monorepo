@@ -17,7 +17,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { IncomingHttpHeaders } from 'http';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { transferBusinessOwnership } from 'src/lib/billing';
+import { outletCoverage, transferBusinessOwnership } from 'src/lib/billing';
 import { invalidateBusinessAccess } from 'src/lib/common/utils';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import {
@@ -35,6 +35,7 @@ import {
 import { PrismaService } from 'src/modules/prisma';
 import {
   BILLING_GATEWAY,
+  BillingNoticeService,
   SubscriptionService,
   type BillingGateway,
 } from 'src/modules/subscription';
@@ -137,6 +138,8 @@ export class OutletLifecycleService {
     @Optional()
     @Inject(BILLING_GATEWAY)
     private readonly gateway?: BillingGateway,
+    // RX-36: the §3.6 "choose a plan" notice to the new owner.
+    @Optional() private readonly notices?: BillingNoticeService,
   ) {}
 
   // ==================== HQ: join codes ====================
@@ -152,6 +155,8 @@ export class OutletLifecycleService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
+    // RX-36: a new code is an HQ write (needs an outlet on Enterprise).
+    await this.franchises.assertHqWritable(franchiseId, userId, { now });
     const hqAccess = opts.hqAccess ?? 'console';
     const open = await this.prisma.franchiseInvite.count({
       where: {
@@ -530,6 +535,10 @@ export class OutletLifecycleService {
             select: { id: true, email: true, expiresAt: true },
           })
         : null;
+    // RX-36: the outlet's own coverage (its own rows only).
+    const coverage = business.franchiseId
+      ? (await outletCoverage(this.prisma, [businessId], now)).get(businessId)
+      : undefined;
     const sees: string[] = [...HQ_SEES];
     if (business.hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
     return {
@@ -554,6 +563,9 @@ export class OutletLifecycleService {
         : null,
       hqSees: business.franchiseId ? sees : [],
       hqNeverSees: business.franchiseId ? [...HQ_NEVER_SEES] : [],
+      coverage: coverage
+        ? { state: coverage.state, graceUntil: coverage.graceUntil }
+        : null,
     };
   }
 
@@ -965,6 +977,16 @@ export class OutletLifecycleService {
     this.logger.log(
       `Business ${business.id} (franchise ${franchiseId}) transferred to ${userId} as ${relation}`,
     );
+    // §3.6 (as the admin transfer): the new owner is asked to choose a plan
+    // before a plan the previous owner pays for ends. After commit; a mail
+    // failure never undoes the transfer.
+    await this.notices
+      ?.notifyNewOwner(business.id, userId)
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `Outlet transfer of ${business.id}: new-owner notice failed: ${err instanceof Error ? err.name : 'error'}`,
+        ),
+      );
     return {
       businessId: business.id,
       slug: business.slug,

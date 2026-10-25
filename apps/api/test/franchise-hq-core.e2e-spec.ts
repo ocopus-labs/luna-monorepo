@@ -26,6 +26,7 @@ import {
   deleteTestAuditRows,
   deleteTestFranchiseAuditRows,
 } from './helpers/audit-maintenance';
+import { coverOutlets } from './helpers/franchise-coverage';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -79,6 +80,8 @@ d('RX-34 franchise HQ core on pos_test', () => {
       });
     }
 
+    // RX-36: HQ writes and reports need outlets on Enterprise.
+    await coverOutlets(prisma, businesses);
     const f = await service.create({ name: `Brand ${run}` }, ownerId);
     franchiseId = f.id;
     for (const id of businesses) {

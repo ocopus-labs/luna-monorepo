@@ -516,4 +516,27 @@ describe('feature grants (pricing v3 §2.2)', () => {
     );
     await expect(t.service.checkBusinessFeatureAccess('biz-1', 'lanHub')).resolves.toBe(true);
   });
+
+  it('RX-36: a franchise grant lets the owner create a franchise; a Pro comp does not', async () => {
+    const t = setup();
+    await t.db.$transaction((tx: any) =>
+      t.service.createFreeRow(tx, 'biz-1', 'u-owner', null),
+    );
+    t.db.tables.businessFeatureGrant.push(
+      grant({ slug: 'tier:PRO', expiresAt: new Date(Date.now() + 30 * DAY) }),
+    );
+    await expect(
+      t.service.checkMultiLocationAccess('u-owner'),
+    ).resolves.toMatchObject({ allowed: false });
+    t.db.tables.businessFeatureGrant.push(
+      grant({ slug: 'franchise', expiresAt: new Date(Date.now() + 30 * DAY) }),
+    );
+    await expect(
+      t.service.checkMultiLocationAccess('u-owner'),
+    ).resolves.toEqual({ allowed: true });
+    // Another owner's grant never counts.
+    await expect(
+      t.service.checkMultiLocationAccess('u-other'),
+    ).resolves.toMatchObject({ allowed: false });
+  });
 });

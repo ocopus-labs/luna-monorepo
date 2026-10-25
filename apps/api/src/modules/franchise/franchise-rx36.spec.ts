@@ -1,0 +1,454 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- hand-built Prisma mock */
+jest.mock('@thallesp/nestjs-better-auth', () => {
+  const noopDecorator = () => () => undefined;
+  return {
+    AllowAnonymous: noopDecorator,
+    OptionalAuth: noopDecorator,
+    Session: noopDecorator,
+    Roles: noopDecorator,
+    AuthGuard: class {},
+    AuthService: class {},
+    AuthModule: class {},
+  };
+});
+
+jest.mock('better-auth/node', () => ({
+  fromNodeHeaders: () => new Headers(),
+  toNodeHandler: () => () => undefined,
+}));
+
+jest.mock('src/lib/reporting', () => {
+  const actual: Record<string, unknown> =
+    jest.requireActual('src/lib/reporting');
+  return { ...actual, rollupPlan: jest.fn(), rolledSalesFigures: jest.fn() };
+});
+
+import { FranchiseService } from './franchise.service';
+import { BrandCatalogService } from './brand-catalog.service';
+import { rollupPlan, rolledSalesFigures } from 'src/lib/reporting';
+import { DAY_MS } from 'src/lib/billing';
+
+/**
+ * RX-36 (franchise-plan F4, §3): Enterprise coverage per outlet, with the
+ * real coverage rules over hand-built subscription and grant rows.
+ *
+ * - HQ reports covered outlets and those in their read-only grace; the
+ *   others are listed as "Not on Enterprise" with no figures.
+ * - HQ writes need a covered outlet (grace doesn't count): 403
+ *   FEATURE_NOT_IN_PLAN with `details.outlets`.
+ * - The exits (remove an outlet or a member, delete, suspend) never are.
+ */
+
+const NOW = new Date('2026-10-25T06:30:00Z');
+const days = (n: number) => new Date(NOW.getTime() + n * DAY_MS);
+const FOUNDER = 'u-founder';
+const VIEWER = 'u-viewer';
+const F = 'f-1';
+
+const plan = (slug: string) => ({
+  id: `plan-${slug}`,
+  slug,
+  displayName: slug,
+  maxTeamMembers: 5,
+  maxOrdersPerMonth: -1,
+  aiMessagesPerPeriod: 0,
+  aiTrialMessages: 0,
+  maxDevices: -1,
+  campaignEmailsPerPeriod: 0,
+});
+
+let seq = 0;
+const sub = (businessId: string, over: Record<string, unknown> = {}) => ({
+  id: `sub-${++seq}`,
+  businessId,
+  status: 'active',
+  source: 'razorpay',
+  trialEnd: null,
+  compUntil: null,
+  pastDueEndsAt: null,
+  cancelAtPeriodEnd: false,
+  canceledAt: null,
+  endedAt: null,
+  currentPeriodStart: days(-10),
+  currentPeriodEnd: days(20),
+  dodoSubscriptionId: null,
+  razorpaySubscriptionId: 'rzp',
+  dodoCustomerId: null,
+  billingUserId: 'u-x',
+  pendingPlan: null,
+  pendingPlanEffectiveAt: null,
+  metadata: null,
+  createdAt: days(-30),
+  updatedAt: days(-10),
+  plan: plan('enterprise'),
+  ...over,
+});
+
+/** Andheri on Enterprise, Bandra's comp ended 2 days ago, Colaba on Pro. */
+const OUTLETS = [
+  { id: 'b-ent', name: 'Andheri' },
+  { id: 'b-grace', name: 'Bandra' },
+  { id: 'b-pro', name: 'Colaba' },
+];
+const SUBS = [
+  sub('b-ent'),
+  sub('b-grace', {
+    source: 'comp',
+    compUntil: days(-2),
+    razorpaySubscriptionId: null,
+  }),
+  sub('b-pro', { plan: plan('pro') }),
+];
+
+function makeService(
+  opts: {
+    outlets?: Array<{ id: string; name: string }>;
+    subs?: any[];
+    grants?: any[];
+    multiLocation?: boolean;
+  } = {},
+) {
+  const outlets = (opts.outlets ?? OUTLETS).map((o) => ({
+    franchiseId: F,
+    status: 'active',
+    slug: o.id,
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    franchiseJoinedAt: days(-100),
+    ...o,
+  }));
+  const subs = opts.subs ?? SUBS;
+  const grants = opts.grants ?? [];
+  const members = [
+    { id: 'fu-1', userId: FOUNDER, role: 'franchise_owner', status: 'active' },
+    { id: 'fu-2', userId: VIEWER, role: 'viewer', status: 'active' },
+  ];
+  const inFranchise = (where: any) =>
+    outlets.filter(
+      (b) =>
+        (!where.franchiseId || b.franchiseId === where.franchiseId) &&
+        (where.status === 'active'
+          ? b.status === 'active'
+          : where.status?.not
+            ? b.status !== where.status.not
+            : true) &&
+        (!where.id?.in || where.id.in.includes(b.id)),
+    );
+  const prisma: any = {
+    franchise: {
+      findUnique: jest.fn(async () => ({
+        id: F,
+        ownerId: FOUNDER,
+        status: 'active',
+      })),
+      update: jest.fn(async ({ data }: any) => ({ id: F, ...data })),
+    },
+    franchiseUser: {
+      findFirst: jest.fn(
+        async ({ where }: any) =>
+          members.find((m) => m.userId === where.userId) ?? null,
+      ),
+      findUnique: jest.fn(
+        async ({ where }: any) =>
+          members.find((m) => m.userId === where.franchiseId_userId.userId) ??
+          null,
+      ),
+      count: jest.fn(async () => 2),
+      delete: jest.fn(async () => ({})),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn(async () => []),
+      deleteMany: jest.fn(async () => ({ count: 0 })),
+    },
+    franchiseInvite: { updateMany: jest.fn(async () => ({ count: 0 })) },
+    franchiseAuditLog: {
+      create: jest.fn(async () => ({ id: 'fa' })),
+      createMany: jest.fn(async () => ({ count: 1 })),
+    },
+    business: {
+      findMany: jest.fn(async ({ where }: any) => inFranchise(where)),
+      count: jest.fn(async ({ where }: any) => inFranchise(where).length),
+    },
+    subscription: {
+      findMany: jest.fn(async ({ where }: any) =>
+        subs.filter((s) => where.businessId.in.includes(s.businessId)),
+      ),
+    },
+    subscriptionPlan: { findUnique: jest.fn(async () => plan('free')) },
+    businessFeatureGrant: {
+      findMany: jest.fn(async ({ where }: any) =>
+        grants.filter((g) => where.businessId.in.includes(g.businessId)),
+      ),
+    },
+    auditLog: { create: jest.fn(async () => ({ id: 'al' })) },
+    $queryRaw: jest.fn(async () => []),
+    $transaction: jest.fn(async (cb: any) => cb(prisma)),
+  };
+  const subscriptions = {
+    checkMultiLocationAccess: jest.fn(async () => ({
+      allowed: opts.multiLocation ?? false,
+    })),
+  };
+  const service = new FranchiseService(
+    prisma,
+    {} as never,
+    subscriptions as never,
+    {} as never,
+  );
+  return { service, prisma, subscriptions };
+}
+
+const refusal = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error('expected a refusal');
+    },
+    (e: any) => e.getResponse?.() ?? e,
+  );
+
+describe('RX-36 HQ reads report covered outlets (and grace) only', () => {
+  beforeEach(() => {
+    (rollupPlan as jest.Mock).mockReset();
+    (rolledSalesFigures as jest.Mock).mockReset();
+    (rollupPlan as jest.Mock).mockResolvedValue({ rolled: [], live: [] });
+    (rolledSalesFigures as jest.Mock).mockResolvedValue({
+      netSales: 100,
+      grossSales: 118,
+      refunds: 0,
+      tax: 18,
+      bills: 1,
+      creditNotes: 0,
+      averageBill: 100,
+      excluded: { count: 0, currencies: [] },
+    });
+  });
+
+  it('analytics: the uncovered outlet is left out and named, no figures read for it', async () => {
+    const { service } = makeService();
+    const a = await service.getAggregatedAnalytics(
+      F,
+      FOUNDER,
+      { period: 'today' },
+      NOW,
+    );
+    expect(a.outlets.map((o) => [o.businessId, o.coverage])).toEqual([
+      ['b-ent', 'covered'],
+      ['b-grace', 'grace'],
+    ]);
+    expect(a.outlets[1].graceUntil).toBe(days(5).toISOString());
+    expect(a.notCovered).toEqual([{ businessId: 'b-pro', name: 'Colaba' }]);
+    expect(a.coverage).toEqual({
+      covered: 1,
+      grace: 1,
+      uncovered: 1,
+      writable: true,
+    });
+    expect(a.totalLocations).toBe(2);
+    // No sales read ever names the uncovered outlet.
+    const read = (rolledSalesFigures as jest.Mock).mock.calls.map(
+      (c) => c[1].businessId,
+    );
+    expect(read).not.toContain('b-pro');
+    expect(a.byCurrency[0]).toMatchObject({ currency: 'INR', outlets: 2 });
+  });
+
+  it('compare: the same rows, the uncovered outlet named', async () => {
+    const { service } = makeService();
+    const c = await service.getLocationComparison(
+      F,
+      VIEWER,
+      { period: 'today' },
+      NOW,
+    );
+    const ids = c.currencies.flatMap((g) => g.outlets.map((o) => o.businessId));
+    expect(ids.sort()).toEqual(['b-ent', 'b-grace']);
+    expect(c.notCovered.map((o) => o.businessId)).toEqual(['b-pro']);
+  });
+
+  it('a brand with no covered outlet still lists every outlet as not covered', async () => {
+    const { service } = makeService({
+      subs: [sub('b-pro', { plan: plan('pro') })],
+    });
+    const a = await service.getAggregatedAnalytics(
+      F,
+      FOUNDER,
+      { period: 'today' },
+      NOW,
+    );
+    expect(a.outlets).toEqual([]);
+    expect(a.notCovered).toHaveLength(3);
+    expect(a.coverage.writable).toBe(false);
+  });
+
+  it('the outlet list tags each outlet with its coverage', async () => {
+    const { service } = makeService();
+    const list = await service.getBusinesses(F, FOUNDER);
+    expect(
+      Object.fromEntries(list.map((b: any) => [b.id, b.coverage])),
+    ).toEqual({ 'b-ent': 'covered', 'b-grace': 'grace', 'b-pro': 'uncovered' });
+  });
+
+  it('the brand header gets the counts', async () => {
+    const { service } = makeService();
+    expect(await service.getCoverageSummary(F, NOW)).toEqual({
+      covered: 1,
+      grace: 1,
+      uncovered: 1,
+      writable: true,
+    });
+  });
+});
+
+describe('RX-36 HQ writes need a covered outlet', () => {
+  const graceOnly = {
+    subs: [
+      sub('b-grace', {
+        source: 'comp',
+        compUntil: days(-2),
+        razorpaySubscriptionId: null,
+      }),
+    ],
+  };
+
+  it('passes with one covered outlet', async () => {
+    const { service } = makeService();
+    await expect(
+      service.assertHqWritable(F, FOUNDER, { now: NOW }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('grace is read-only: 403 FEATURE_NOT_IN_PLAN naming each outlet', async () => {
+    const { service } = makeService(graceOnly);
+    const body = await refusal(
+      service.assertHqWritable(F, FOUNDER, { now: NOW }),
+    );
+    expect(body).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: {
+        feature: 'franchise',
+        outlets: [
+          { businessId: 'b-ent', name: 'Andheri', coverage: 'uncovered' },
+          { businessId: 'b-grace', name: 'Bandra', coverage: 'grace' },
+          { businessId: 'b-pro', name: 'Colaba', coverage: 'uncovered' },
+        ],
+      },
+    });
+  });
+
+  it('a franchise comp grant on any outlet makes HQ writable', async () => {
+    const { service } = makeService({
+      subs: [],
+      grants: [
+        {
+          businessId: 'b-pro',
+          slug: 'franchise',
+          expiresAt: days(180),
+          endedAt: null,
+        },
+      ],
+    });
+    await expect(
+      service.assertHqWritable(F, FOUNDER, { now: NOW }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('adding a covered business is how an uncovered brand gets coverage', async () => {
+    const { service } = makeService({
+      subs: [sub('b-new')],
+    });
+    await expect(
+      service.assertHqWritable(F, FOUNDER, { adding: 'b-new', now: NOW }),
+    ).resolves.toBeUndefined();
+    await expect(
+      refusal(
+        service.assertHqWritable(F, FOUNDER, { adding: 'b-other', now: NOW }),
+      ),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('an empty draft brand follows the create rule (checkMultiLocationAccess)', async () => {
+    const ok = makeService({ outlets: [], multiLocation: true });
+    await expect(
+      ok.service.assertHqWritable(F, FOUNDER, { now: NOW }),
+    ).resolves.toBeUndefined();
+    expect(ok.subscriptions.checkMultiLocationAccess).toHaveBeenCalledWith(
+      FOUNDER,
+    );
+    const no = makeService({ outlets: [], multiLocation: false });
+    await expect(
+      refusal(no.service.assertHqWritable(F, FOUNDER, { now: NOW })),
+    ).resolves.toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { outlets: [] },
+    });
+  });
+
+  it('an outlet-level brand write is refused without coverage, nothing written', async () => {
+    const { service, prisma } = makeService(graceOnly);
+    await expect(
+      refusal(service.update(F, { name: 'New name' } as any, FOUNDER)),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+    expect(prisma.franchise.update).not.toHaveBeenCalled();
+    await expect(
+      refusal(
+        service.inviteStaff(
+          F,
+          { email: 'a@x.test', role: 'viewer' } as any,
+          FOUNDER,
+        ),
+      ),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+    await expect(refusal(service.complete(F, FOUNDER))).resolves.toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+    });
+  });
+
+  it('the brand catalog writes go through the same gate', async () => {
+    const franchises = {
+      validateFranchiseAccess: jest.fn(async () => 'franchise_owner'),
+      assertHqWritable: jest.fn(async () => {
+        throw new Error('gated');
+      }),
+    };
+    const menu = { createCategory: jest.fn() };
+    const svc = new BrandCatalogService(
+      franchises as never,
+      {} as never,
+      menu as never,
+      { emit: jest.fn() } as never,
+    );
+    await expect(
+      svc.createCategory(F, { name: 'Shirts' } as any, FOUNDER),
+    ).rejects.toThrow('gated');
+    expect(menu.createCategory).not.toHaveBeenCalled();
+    expect(franchises.assertHqWritable).toHaveBeenCalledWith(F, FOUNDER);
+  });
+});
+
+describe('RX-36 exits are never gated (§3.7)', () => {
+  const none = { subs: [] as any[] };
+
+  it('suspending the brand needs no coverage', async () => {
+    const { service, prisma } = makeService(none);
+    const spy = jest.spyOn(service, 'assertHqWritable');
+    await service.update(F, { status: 'suspended' }, FOUNDER);
+    expect(spy).not.toHaveBeenCalled();
+    expect(prisma.franchise.update).toHaveBeenCalled();
+  });
+
+  it('deactivating a member and clearing an area scope need no coverage', async () => {
+    const { service } = makeService(none);
+    const spy = jest.spyOn(service, 'assertHqWritable');
+    await service
+      .updateStaff(F, VIEWER, { status: 'inactive' } as any, FOUNDER)
+      .catch(() => undefined);
+    await service
+      .setStaffOutlets(F, VIEWER, [], FOUNDER)
+      .catch(() => undefined);
+    await service.removeStaff(F, VIEWER, FOUNDER).catch(() => undefined);
+    await service.removeBusiness(F, 'b-pro', FOUNDER).catch(() => undefined);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
