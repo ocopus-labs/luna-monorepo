@@ -350,6 +350,21 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     pendingLegal: true,
     enforcedBy: sweep('business-offboarding'),
   },
+  {
+    // RX-02: suppliers are the business's own purchase records (books of
+    // account); a sole proprietor's contact and bank details are personal
+    // data. A supplier contact's request is handled by the business, which
+    // edits or deletes the supplier.
+    id: 'supplier-contacts',
+    data: 'Supplier contact person, phone, email and bank details (bank details sealed)',
+    rule:
+      'Kept while the business uses Luna; the business edits or deletes them at any time. ' +
+      'Removed when a closed business’s data is erased (above)',
+    enforcedBy: {
+      kind: 'none',
+      why: 'the business’s own records, edited or deleted by the business; the business-offboarding sweep (business-closing row) clears them',
+    },
+  },
 ];
 
 /** The rows whose values are still waiting on legal confirmation. */

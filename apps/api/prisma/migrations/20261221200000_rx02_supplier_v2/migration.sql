@@ -16,7 +16,7 @@
 -- `{ holder, accountNumber, ifsc }`; it is registered in
 -- `ENCRYPTED_COLUMNS` for key rotation.
 --
--- Additive. Rollback = DROP the index, the CHECKs and the eleven columns.
+-- Additive. Rollback = DROP the index, the eight CHECKs and the eleven columns.
 -- Not applied to staging/prod by this PR.
 
 -- AlterTable
@@ -54,7 +54,10 @@ ALTER TABLE "suppliers"
   ADD CONSTRAINT "suppliers_code_check"
     CHECK ("code" IS NULL OR ("code" = upper("code") AND length("code") BETWEEN 1 AND 20)) NOT VALID,
   ADD CONSTRAINT "suppliers_opening_balance_currency_check"
-    CHECK ("opening_balance_currency" IS NULL OR "opening_balance_currency" ~ '^[A-Z]{3}$') NOT VALID;
+    CHECK ("opening_balance_currency" IS NULL OR "opening_balance_currency" ~ '^[A-Z]{3}$') NOT VALID,
+  -- A non-zero opening balance always carries the currency it was written in.
+  ADD CONSTRAINT "suppliers_opening_balance_stamped_check"
+    CHECK ("opening_balance" = 0 OR "opening_balance_currency" IS NOT NULL) NOT VALID;
 
 ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_state_code_check";
 ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_pan_check";
@@ -63,3 +66,4 @@ ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_credit_days_check";
 ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_bank_last4_check";
 ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_code_check";
 ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_opening_balance_currency_check";
+ALTER TABLE "suppliers" VALIDATE CONSTRAINT "suppliers_opening_balance_stamped_check";

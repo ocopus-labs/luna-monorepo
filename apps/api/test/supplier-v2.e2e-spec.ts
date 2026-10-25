@@ -117,10 +117,16 @@ d('RX-02 supplier v2 on pos_test', () => {
   });
 
   it('the unique index itself refuses a racing duplicate code (P2002 maps to the code)', async () => {
-    // Skip the service pre-check to hit the index, as a concurrent writer would.
+    // Skip the service pre-check (it runs on the transaction client) to hit
+    // the index, as a concurrent writer would.
     const spy = jest
-      .spyOn(prisma.supplier, 'findFirst')
-      .mockResolvedValueOnce(null);
+      .spyOn(
+        SupplierService as unknown as {
+          assertCodeFree: (...a: unknown[]) => Promise<void>;
+        },
+        'assertCodeFree',
+      )
+      .mockResolvedValueOnce(undefined);
     await expect(
       service.create(bizA, { name: `Racer ${run}`, code: 'SUP-001' }, mgr),
     ).rejects.toMatchObject({ response: { code: 'SUPPLIER_CODE_TAKEN' } });
@@ -150,6 +156,37 @@ d('RX-02 supplier v2 on pos_test', () => {
           nameKey: `x3-${run}`,
           bankDetails: 'v1:x',
           bankAccountLast4: null,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('the real audit rows carry no account number, IFSC or holder', async () => {
+    const rows = await prisma.auditLog.findMany({
+      where: {
+        businessId: bizA,
+        resource: { in: ['supplier', 'supplier_export'] },
+      },
+      select: { action: true, details: true },
+    });
+    expect(rows.map((r) => r.action)).toEqual(
+      expect.arrayContaining(['CREATE', 'supplier.bank_viewed']),
+    );
+    const text = JSON.stringify(rows);
+    expect(text).not.toContain(BANK.accountNumber);
+    expect(text).not.toContain(BANK.ifsc);
+    expect(text).not.toContain(BANK.holder);
+  });
+
+  it('a non-zero opening balance without a currency is refused by the database', async () => {
+    await expect(
+      prisma.supplier.create({
+        data: {
+          businessId: bizA,
+          createdBy: ownerId,
+          name: 'x4',
+          nameKey: `x4-${run}`,
+          openingBalance: '10',
         },
       }),
     ).rejects.toThrow();

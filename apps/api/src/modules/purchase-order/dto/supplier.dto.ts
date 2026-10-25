@@ -210,9 +210,10 @@ export class CreateSupplierDto {
     minimum: -SUPPLIER_LIMITS.openingBalanceMax,
     maximum: SUPPLIER_LIMITS.openingBalanceMax,
     description:
-      'Opening payable in the business currency, 2 dp (negative: an advance paid).',
+      'Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear.',
   })
-  @IsOptional()
+  // Optional, but `null` is refused (400) rather than read as "unchanged".
+  @ValidateIf((_, v) => v !== undefined)
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @Min(-SUPPLIER_LIMITS.openingBalanceMax)
   @Max(SUPPLIER_LIMITS.openingBalanceMax)

@@ -4,7 +4,10 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { isCiphertextEnvelope } from 'src/lib/crypto';
+import { CreateSupplierDto } from './dto/supplier.dto';
 import {
   openSupplierBank,
   sealSupplierBank,
@@ -423,6 +426,31 @@ describe('SupplierService v2 (RX-02)', () => {
     });
   });
 
+  describe('unique violation without meta (driver adapter)', () => {
+    it('looks the code clash up in this business and answers SUPPLIER_CODE_TAKEN', async () => {
+      const t = setup();
+      t.rows[0].code = 'SUP-007';
+      // The pre-check misses (a racing writer), the insert hits the index.
+      t.prisma.supplier.findFirst.mockResolvedValueOnce(null);
+      t.prisma.supplier.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique'), { code: 'P2002' }),
+      );
+      await expect(
+        t.service.create('r-A', { name: 'Racer', code: 'SUP-007' }, mgr),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_CODE_TAKEN' } });
+    });
+
+    it('with no code clash it is the name', async () => {
+      const t = setup();
+      t.prisma.supplier.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique'), { code: 'P2002' }),
+      );
+      await expect(
+        t.service.create('r-A', { name: 'Racer', code: 'SUP-008' }, mgr),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_NAME_TAKEN' } });
+    });
+  });
+
   describe('bank details', () => {
     it('round-trips through the seal: ciphertext at rest, last 4 shown', () => {
       const sealed = sealSupplierBank(BANK);
@@ -657,5 +685,76 @@ describe('SupplierService v2 (RX-02)', () => {
       const { csv } = await t.service.exportCsv('r-A', {}, mgr);
       expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
     });
+  });
+});
+
+// ── RX-02 review fixes: null amount, impossible dates, currency re-stamp ──
+
+describe('SupplierService v2 opening balance edge cases (RX-02 review)', () => {
+  it('a null opening balance is a 400 on create (DTO), and never reaches Decimal', async () => {
+    const dto = plainToInstance(CreateSupplierDto, {
+      name: 'Null Co',
+      openingBalance: null,
+    });
+    const errors = await validate(dto);
+    expect(errors.map((e) => e.property)).toContain('openingBalance');
+    // The service reads a null that slipped through as "unchanged", not a crash.
+    const t = setup();
+    await expect(
+      t.service.update(
+        'r-A',
+        's-1',
+        { openingBalance: null as unknown as number },
+        mgr,
+      ),
+    ).resolves.toMatchObject({ openingBalance: '0.00' });
+  });
+
+  it.each(['2026-02-30', '2026-04-31', '2025-02-29'])(
+    'refuses the impossible date %s (400 INVALID_DATE), never rolls it forward',
+    async (date) => {
+      const t = setup();
+      await expect(
+        t.service.create(
+          'r-A',
+          { name: `Date ${date}`, openingBalanceOn: date },
+          mgr,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_DATE' } });
+    },
+  );
+
+  it('accepts a real leap day', async () => {
+    const t = setup();
+    const s = await t.service.create(
+      'r-A',
+      { name: 'Leap', openingBalanceOn: '2028-02-29' },
+      mgr,
+    );
+    expect(s.openingBalanceOn).toBe('2028-02-29');
+  });
+
+  it('an unrelated edit after a currency change keeps the old currency; a new amount re-stamps it', async () => {
+    const t = setup();
+    await t.service.update('r-A', 's-1', { openingBalance: 12500 }, mgr);
+    expect(t.rows[0].openingBalanceCurrency).toBe('INR');
+    t.prisma.business.findFirst.mockResolvedValue({ currency: 'AED' });
+    // The dialog re-sends the same amount with a phone change.
+    await t.service.update(
+      'r-A',
+      's-1',
+      { phone: '+971500000000', openingBalance: 12500 },
+      mgr,
+    );
+    expect(t.rows[0].openingBalanceCurrency).toBe('INR');
+    expect(t.audits.at(-1)!.details.fields).not.toContain('openingBalance');
+    await t.service.update('r-A', 's-1', { openingBalance: 900 }, mgr);
+    expect(t.rows[0].openingBalanceCurrency).toBe('AED');
+  });
+
+  it('a create with a zero balance writes no amount into the audit row', async () => {
+    const t = setup();
+    await t.service.create('r-A', { name: 'Zero', openingBalance: 0 }, mgr);
+    expect(t.audits.at(-1)!.details).not.toHaveProperty('openingBalance');
   });
 });

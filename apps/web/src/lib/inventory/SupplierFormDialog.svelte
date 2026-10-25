@@ -195,6 +195,13 @@
 
   const clean = (v: string) => (v.trim() === '' ? null : v.trim());
 
+  /** The typed opening balance as a number (blank = 0); NaN for a stray "-". */
+  const openingAmount = $derived(openingBalance.trim() === '' ? 0 : Number(openingBalance));
+  const initialOpening = $derived(supplier?.openingBalance ? Number(supplier.openingBalance) : 0);
+  const openingError = $derived(
+    touched && !Number.isFinite(openingAmount) ? m.inv_supplier_err_opening() : null,
+  );
+
   function toggle(c: string, on: boolean) {
     categories = on ? [...new Set([...categories, c])] : categories.filter((x) => x !== c);
   }
@@ -223,6 +230,7 @@
       creditDaysError ||
       bankAccountError ||
       bankIfscError ||
+      openingError ||
       busy
     )
       return;
@@ -246,7 +254,8 @@
       creditDays: creditDays.trim() === '' ? null : Number(creditDays),
       taxId: clean(taxId)?.toUpperCase() ?? null,
       ...(bank !== undefined && { bank }),
-      openingBalance: openingBalance.trim() === '' ? 0 : Number(openingBalance),
+      // Sent only when it changed (the server keeps the stamped currency).
+      ...(openingAmount !== initialOpening && { openingBalance: openingAmount }),
       openingBalanceOn: clean(openingBalanceOn),
       notes: clean(notes),
     };
@@ -534,10 +543,11 @@
       <fieldset class="flex flex-col gap-4 border-t pt-5">
         <legend class="sr-only">{m.inv_money()}</legend>
         <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]">
-          <Field.Root>
+          <Field.Root invalid={!!openingError}>
             <Field.Label>{m.inv_opening_balance()}</Field.Label>
             <MoneyInput bind:value={openingBalance} {currency} allowNegative />
             <Field.Description>{m.inv_opening_balance_desc()}</Field.Description>
+            <Field.Error message={openingError ?? undefined} />
           </Field.Root>
           <Field.Root>
             <Field.Label>{m.inv_opening_balance_on()}</Field.Label>

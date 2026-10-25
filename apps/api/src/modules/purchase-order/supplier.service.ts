@@ -91,11 +91,12 @@ function auditFields(data: Record<string, unknown>): string[] {
   return [...out];
 }
 
-/** Which unique key a P2002 hit (the driver adapter's meta varies). */
-function uniqueTarget(err: unknown): 'name' | 'code' {
+/** Which unique key a P2002 names, when its meta says (the driver adapter's meta varies). */
+function uniqueTarget(err: unknown): 'name' | 'code' | null {
   const meta = JSON.stringify((err as { meta?: unknown })?.meta ?? {});
   if (/name_?key/i.test(meta)) return 'name';
-  return /\bcode\b/i.test(meta) ? 'code' : 'name';
+  if (/\bcode\b/i.test(meta)) return 'code';
+  return null;
 }
 
 /**
@@ -225,6 +226,36 @@ export class SupplierService {
     });
   }
 
+  /**
+   * The 409 for a unique violation that slipped past the pre-checks (a
+   * racing writer). The meta names the key when the adapter fills it in;
+   * otherwise the code clash is looked up (business-scoped) after the failed
+   * transaction, and anything else is the name.
+   */
+  private async clash(
+    err: unknown,
+    businessId: string,
+    name: string,
+    code: string | null | undefined,
+    exceptId?: string,
+  ): Promise<ConflictException> {
+    let target = uniqueTarget(err);
+    if (!target && code) {
+      const hit = await this.prisma.supplier.findFirst({
+        where: {
+          businessId,
+          code,
+          ...(exceptId && { id: { not: exceptId } }),
+        },
+        select: { id: true },
+      });
+      target = hit ? 'code' : 'name';
+    }
+    return target === 'code' && code
+      ? SupplierService.codeTaken(code)
+      : SupplierService.taken(name);
+  }
+
   private static codeTaken(code: string) {
     return new ConflictException({
       code: 'SUPPLIER_CODE_TAKEN',
@@ -252,11 +283,17 @@ export class SupplierService {
     if (clash) throw SupplierService.codeTaken(code);
   }
 
-  /** Opening balance columns, the currency stamped from the business. */
+  /**
+   * Opening balance columns. The currency is stamped from the business only
+   * when the amount is written with a new value (or has no currency yet), so
+   * an unrelated edit after a currency change never relabels the old amount.
+   * The as-of date must be a real calendar date (`2026-02-30` is a 400).
+   */
   private static async openingBalanceData(
     tx: Pick<Prisma.TransactionClient, 'business'>,
     businessId: string,
     dto: Pick<CreateSupplierDto, 'openingBalance' | 'openingBalanceOn'>,
+    before?: Pick<Supplier, 'openingBalance' | 'openingBalanceCurrency'> | null,
   ): Promise<{
     openingBalance?: Prisma.Decimal;
     openingBalanceOn?: Date | null;
@@ -267,23 +304,32 @@ export class SupplierService {
       openingBalanceOn?: Date | null;
       openingBalanceCurrency?: string;
     } = {};
-    if (dto.openingBalance !== undefined) {
-      out.openingBalance = new Prisma.Decimal(
-        dto.openingBalance,
-      ).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      const biz = await tx.business.findFirst({
-        where: { id: businessId },
-        select: { currency: true },
-      });
-      out.openingBalanceCurrency = biz?.currency ?? 'INR';
+    if (dto.openingBalance !== undefined && dto.openingBalance !== null) {
+      const amount = new Prisma.Decimal(dto.openingBalance).toDecimalPlaces(
+        2,
+        Prisma.Decimal.ROUND_HALF_UP,
+      );
+      const unchanged =
+        !!before &&
+        amount.equals(before.openingBalance ?? 0) &&
+        !!before.openingBalanceCurrency;
+      if (!unchanged) {
+        out.openingBalance = amount;
+        const biz = await tx.business.findFirst({
+          where: { id: businessId },
+          select: { currency: true },
+        });
+        out.openingBalanceCurrency = biz?.currency ?? 'INR';
+      }
     }
     if (dto.openingBalanceOn !== undefined) {
-      out.openingBalanceOn = dto.openingBalanceOn
-        ? new Date(`${dto.openingBalanceOn}T00:00:00.000Z`)
-        : null;
+      const key = dto.openingBalanceOn;
+      const date = key ? new Date(`${key}T00:00:00.000Z`) : null;
       if (
-        out.openingBalanceOn &&
-        Number.isNaN(out.openingBalanceOn.getTime())
+        key &&
+        (!date ||
+          Number.isNaN(date.getTime()) ||
+          date.toISOString().slice(0, 10) !== key)
       ) {
         throw new BadRequestException({
           code: 'INVALID_DATE',
@@ -291,6 +337,7 @@ export class SupplierService {
           details: { field: 'openingBalanceOn' },
         });
       }
+      out.openingBalanceOn = date;
     }
     return out;
   }
@@ -402,9 +449,10 @@ export class SupplierService {
               name,
               ...(code && { code }),
               ...(dto.bank && { bank: 'set' }),
-              ...(opening.openingBalance && {
-                openingBalance: opening.openingBalance.toFixed(2),
-              }),
+              ...(opening.openingBalance &&
+                !opening.openingBalance.isZero() && {
+                  openingBalance: opening.openingBalance.toFixed(2),
+                }),
             } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
@@ -415,9 +463,7 @@ export class SupplierService {
       return SupplierService.view(row, actor.role);
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw uniqueTarget(err) === 'code' && code
-          ? SupplierService.codeTaken(code)
-          : SupplierService.taken(name);
+        throw await this.clash(err, businessId, name, code);
       }
       throw err;
     }
@@ -447,6 +493,7 @@ export class SupplierService {
           tx,
           businessId,
           dto,
+          before,
         );
         const data: Prisma.SupplierUpdateManyMutationInput = {
           ...(name !== undefined && { name, nameKey: supplierNameKey(name) }),
@@ -512,9 +559,7 @@ export class SupplierService {
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw uniqueTarget(err) === 'code' && code
-          ? SupplierService.codeTaken(code)
-          : SupplierService.taken(name ?? '');
+        throw await this.clash(err, businessId, name ?? '', code, id);
       }
       throw err;
     }

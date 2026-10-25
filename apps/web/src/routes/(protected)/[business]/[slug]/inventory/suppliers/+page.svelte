@@ -220,9 +220,12 @@
     bankBusy = true;
     bankError = null;
     try {
-      bank = await fetchSupplierBank(client, p!.businessId, id);
+      const got = await fetchSupplierBank(client, p!.businessId, id);
+      // The sheet may have moved to another supplier while this was in flight:
+      // never show one supplier's account under another's name.
+      if (openId === id) bank = got;
     } catch (e) {
-      bankError = toPresentedError(e).message;
+      if (openId === id) bankError = toPresentedError(e).message;
     } finally {
       bankBusy = false;
     }

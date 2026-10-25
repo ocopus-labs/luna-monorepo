@@ -16656,7 +16656,7 @@ export interface components {
             email?: string | null;
             name: string;
             notes?: string | null;
-            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). */
+            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear. */
             openingBalance?: number;
             /** @description The business date the opening balance is as of (`YYYY-MM-DD`). */
             openingBalanceOn?: string | null;
@@ -26241,7 +26241,7 @@ export interface components {
             email?: string | null;
             name?: string;
             notes?: string | null;
-            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). */
+            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear. */
             openingBalance?: number;
             /** @description The business date the opening balance is as of (`YYYY-MM-DD`). */
             openingBalanceOn?: string | null;

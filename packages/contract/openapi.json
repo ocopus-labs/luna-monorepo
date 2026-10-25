@@ -13947,7 +13947,7 @@
             "type": "string"
           },
           "openingBalance": {
-            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid).",
+            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear.",
             "maximum": 1000000000,
             "minimum": -1000000000,
             "type": "number"
@@ -46037,7 +46037,7 @@
             "type": "string"
           },
           "openingBalance": {
-            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid).",
+            "description": "Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear.",
             "maximum": 1000000000,
             "minimum": -1000000000,
             "type": "number"
