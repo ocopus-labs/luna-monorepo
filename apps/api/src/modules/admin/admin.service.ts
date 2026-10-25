@@ -10,7 +10,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { RETENTION } from '@ocopus/domain';
+import { NON_MONEY_PAYMENT_METHODS, RETENTION } from '@ocopus/domain';
 import { emitMemberChanged } from 'src/lib/events/member.events';
 import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
@@ -42,7 +42,7 @@ import {
   type BillingGateway,
 } from 'src/modules/subscription';
 import { decryptField } from 'src/lib/crypto/field-encryption';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { countCatalogItems } from 'src/modules/catalog';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -530,7 +530,13 @@ export class AdminService {
       // Completed payments, per currency (never one sum across currencies).
       this.prisma.payment.groupBy({
         by: ['currency'],
-        where: { businessId: id, status: 'completed', deletedAt: null },
+        where: {
+          businessId: id,
+          status: 'completed',
+          deletedAt: null,
+          // ORD-5: return credit is not money taken.
+          method: { notIn: [...NON_MONEY_PAYMENT_METHODS] },
+        },
         _sum: { amount: true },
       }),
       // "Menu items": the live items of its catalog (CAT-6). `_count` of

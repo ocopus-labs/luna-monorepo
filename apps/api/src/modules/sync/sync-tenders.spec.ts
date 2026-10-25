@@ -280,6 +280,17 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
     ).toHaveLength(0);
   });
 
+  it('ORD-5: a payment with return credit is refused from a synced command', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await placed(env);
+    const res = await env.send([pay(env, orderId, 84, 'return_credit' as never)]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
+    });
+    expect(env.db.payments).toHaveLength(0);
+  });
+
   it('a tender the person’s grant doesn’t list is refused', async () => {
     const env = createSyncEnv();
     const { orderId } = await placed(env);

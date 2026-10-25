@@ -1,0 +1,312 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+
+/**
+ * ORD-5: exchanges and return credit (foundations plan §4, retail-plan §2.3).
+ *
+ * A return settled `exchange_credit` gives no money back. It still issues
+ * its GST credit notes (the sale is reversed), but each refund is recorded
+ * with method `exchange_credit` and the return's value becomes **return
+ * credit** on its `sales_returns` row (`credit_amount`, `credit_balance`).
+ * The credit id is the return's id.
+ *
+ * A new sale spends it with the `return_credit` tender (`returnCreditId`),
+ * on `POST …/payments` or an instant sale's `settle.payments[]`:
+ *
+ *  - **Locked**: the `sales_returns` row is locked `FOR UPDATE` in the
+ *    payment's transaction (after the new order's lock; nothing locks them
+ *    the other way round), the balance re-read, checked and decremented
+ *    there. Two tills spending one credit at once serialise: the second sees
+ *    the lowered balance. A CHECK keeps `credit_balance` in
+ *    [0, `credit_amount`] as a last line of defence.
+ *  - **Partial use leaves a remainder**: a payment may take any amount up to
+ *    the balance (and, as every payment, up to the bill's balance due); what
+ *    is left stays on the credit for a later sale. Each spend is one
+ *    `return_credit_redemptions` row (one per payment), so every unit of
+ *    credit is spent once.
+ *  - **Tied to the business** (the lock and read are scoped by
+ *    `business_id`; another business's id is "not found") and to the
+ *    return's currency.
+ *  - **Expiry**: none by default (`credit_expires_at` null). A credit with an
+ *    expiry is refused after it; setting one is a later settings item.
+ *  - **Online only**: credits are held by the server, so a `return_credit`
+ *    tender is never captured offline (the sync path rejects it with
+ *    `OFFLINE_RETURN_CREDIT_NOT_ALLOWED`).
+ *
+ * Neither leg is money: `exchange_credit` refunds and `return_credit`
+ * payments stay out of the drawer, money received and the payment mix
+ * (`NON_MONEY_PAYMENT_METHODS` / `NON_MONEY_REFUND_METHODS`). Sales stay
+ * right on their own: the new sale's invoice counts, the return's credit
+ * note takes the old sale back, so net sales = new invoice − credit note.
+ */
+
+/** The payment method that spends return credit. */
+export const RETURN_CREDIT_TENDER = 'return_credit' as const;
+/** The refund method of a return given back as credit. */
+export const EXCHANGE_CREDIT_METHOD = 'exchange_credit' as const;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A credit as the till sees it. */
+export interface ReturnCreditView {
+  creditId: string;
+  orderId: string;
+  currency: string;
+  creditAmount: number;
+  creditBalance: number;
+  expiresAt: Date | null;
+  usable: boolean;
+}
+
+interface CreditRow {
+  id: string;
+  order_id: string;
+  currency: string;
+  credit_amount: unknown;
+  credit_balance: unknown;
+  credit_expires_at: Date | null;
+}
+
+/** Whether a credit can be spent at `now` (has a balance, not expired). */
+export function creditUsable(
+  row: { creditBalance: number; expiresAt: Date | null },
+  now: Date,
+): boolean {
+  return (
+    row.creditBalance > 0.004 &&
+    (row.expiresAt === null || row.expiresAt.getTime() > now.getTime())
+  );
+}
+
+/** 404 for a credit id that isn't a credit of this business. */
+export function returnCreditNotFound(): NotFoundException {
+  return new NotFoundException({
+    code: 'RETURN_CREDIT_NOT_FOUND',
+    message: 'No return credit with that id in this business.',
+  });
+}
+
+/**
+ * Check a credit can pay `amount` (pure: the row read under its lock).
+ * Throws the refusal a till shows.
+ */
+export function assertCreditCovers(
+  credit: {
+    currency: string;
+    creditBalance: number;
+    expiresAt: Date | null;
+  },
+  p: { amount: number; currency: string; now: Date },
+): void {
+  if (credit.currency !== p.currency) {
+    throw new UnprocessableEntityException({
+      code: 'RETURN_CREDIT_CURRENCY_MISMATCH',
+      message: `This credit is in ${credit.currency}; the bill is in ${p.currency}.`,
+      details: { creditCurrency: credit.currency, currency: p.currency },
+    });
+  }
+  if (credit.expiresAt && credit.expiresAt.getTime() <= p.now.getTime()) {
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_EXPIRED',
+      message: 'This return credit has expired.',
+      details: { expiresAt: credit.expiresAt.toISOString() },
+    });
+  }
+  if (round2(p.amount) > round2(credit.creditBalance) + 0.001) {
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message:
+        credit.creditBalance > 0.004
+          ? `Only ${round2(credit.creditBalance).toFixed(2)} of this credit is left.`
+          : 'This return credit has been used up.',
+      details: { balance: round2(credit.creditBalance), requested: p.amount },
+    });
+  }
+}
+
+/** A `return_credit` tender must name its credit, and nothing else may. */
+export function assertCreditReference(
+  method: string,
+  returnCreditId: string | undefined | null,
+): void {
+  if (method === RETURN_CREDIT_TENDER && !returnCreditId) {
+    throw new BadRequestException({
+      code: 'RETURN_CREDIT_ID_REQUIRED',
+      message: 'Scan or type the return credit to pay with it.',
+    });
+  }
+  if (method !== RETURN_CREDIT_TENDER && returnCreditId) {
+    throw new BadRequestException({
+      code: 'RETURN_CREDIT_TENDER_INVALID',
+      message: 'A return credit id belongs to a return-credit payment.',
+    });
+  }
+}
+
+/**
+ * Spend `amount` of credit `creditId` on a payment, inside the payment's
+ * transaction: lock the return row (scoped by business), re-check the
+ * balance, decrement it and record the spend. Throws (rolling the payment
+ * back) when the credit can't cover it.
+ */
+export async function redeemReturnCreditTx(
+  tx: Prisma.TransactionClient,
+  p: {
+    businessId: string;
+    creditId: string;
+    paymentId: string;
+    orderId: string;
+    amount: number;
+    currency: string;
+    staffId?: string | null;
+    now?: Date;
+  },
+): Promise<{ balanceAfter: number; returnOrderId: string }> {
+  const now = p.now ?? new Date();
+  const rows = await tx.$queryRawUnsafe<CreditRow[]>(
+    `SELECT "id", "order_id", "currency", "credit_amount", "credit_balance", "credit_expires_at"
+       FROM "sales_returns"
+      WHERE "id" = $1 AND "business_id" = $2 AND "credit_balance" IS NOT NULL
+      FOR UPDATE`,
+    p.creditId,
+    p.businessId,
+  );
+  const row = rows?.[0];
+  if (!row) throw returnCreditNotFound();
+  if (row.order_id === p.orderId) {
+    // The credit came from this very bill; it can't pay for itself.
+    throw new UnprocessableEntityException({
+      code: 'RETURN_CREDIT_SAME_ORDER',
+      message: 'A return credit pays for a new sale, not the bill it came from.',
+    });
+  }
+  const balance = round2(Number(row.credit_balance ?? 0));
+  const amount = round2(p.amount);
+  assertCreditCovers(
+    {
+      currency: row.currency,
+      creditBalance: balance,
+      expiresAt: row.credit_expires_at,
+    },
+    { amount, currency: p.currency, now },
+  );
+  const balanceAfter = round2(balance - amount);
+  // Conditional on the balance read under the lock: belt and braces.
+  const updated = await tx.salesReturn.updateMany({
+    where: {
+      id: row.id,
+      businessId: p.businessId,
+      creditBalance: { gte: amount },
+    },
+    data: { creditBalance: balanceAfter },
+  });
+  if (updated.count !== 1) {
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message: 'This return credit has been used up.',
+      details: { balance, requested: amount },
+    });
+  }
+  await tx.returnCreditRedemption.create({
+    data: {
+      businessId: p.businessId,
+      returnId: row.id,
+      paymentId: p.paymentId,
+      orderId: p.orderId,
+      amount,
+      balanceAfter,
+      createdBy: p.staffId || null,
+      createdAt: now,
+    },
+  });
+  return { balanceAfter, returnOrderId: row.order_id };
+}
+
+/** Read a credit for the till (no lock). Null when it isn't one of this business. */
+export async function readReturnCredit(
+  db: Pick<Prisma.TransactionClient, 'salesReturn'>,
+  businessId: string,
+  creditId: string,
+  now: Date = new Date(),
+): Promise<ReturnCreditView | null> {
+  const row = await db.salesReturn.findFirst({
+    where: { id: creditId, businessId, creditBalance: { not: null } },
+    select: {
+      id: true,
+      orderId: true,
+      currency: true,
+      creditAmount: true,
+      creditBalance: true,
+      creditExpiresAt: true,
+    },
+  });
+  if (!row) return null;
+  const view = {
+    creditId: row.id,
+    orderId: row.orderId,
+    currency: row.currency,
+    creditAmount: round2(Number(row.creditAmount ?? 0)),
+    creditBalance: round2(Number(row.creditBalance ?? 0)),
+    expiresAt: row.creditExpiresAt,
+  };
+  return { ...view, usable: creditUsable(view, now) };
+}
+
+/**
+ * Give credit back to the credit it came from: an amount refund
+ * (`POST payments/:id/refund`, method `return_credit`) of a `return_credit`
+ * payment, e.g. an open bill partly paid with credit that the customer walks
+ * away from (it can't be cancelled while the payment holds money, and a line
+ * return needs a completed bill). Inside the refund's transaction, after the
+ * order and payment locks: lock the credit row, add the amount back (never
+ * above what the payment spent from it, nor above `credit_amount`).
+ */
+export async function restoreReturnCreditTx(
+  tx: Prisma.TransactionClient,
+  p: { businessId: string; paymentId: string; amount: number },
+): Promise<{ creditId: string; balanceAfter: number }> {
+  const spend = await tx.returnCreditRedemption.findFirst({
+    where: { businessId: p.businessId, paymentId: p.paymentId },
+    select: { returnId: true, amount: true },
+  });
+  if (!spend) throw returnCreditNotFound();
+  const rows = await tx.$queryRawUnsafe<CreditRow[]>(
+    `SELECT "id", "order_id", "currency", "credit_amount", "credit_balance", "credit_expires_at"
+       FROM "sales_returns"
+      WHERE "id" = $1 AND "business_id" = $2 AND "credit_balance" IS NOT NULL
+      FOR UPDATE`,
+    spend.returnId,
+    p.businessId,
+  );
+  const row = rows?.[0];
+  if (!row) throw returnCreditNotFound();
+  const amount = round2(p.amount);
+  if (amount > round2(Number(spend.amount)) + 0.001) {
+    // The payment can't give back more credit than it spent (the refund's
+    // own refundable check already caps it at what the payment holds).
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message: 'More than this payment took from the credit.',
+      details: { balance: round2(Number(spend.amount)), requested: amount },
+    });
+  }
+  const balanceAfter = round2(Number(row.credit_balance ?? 0) + amount);
+  if (balanceAfter > round2(Number(row.credit_amount ?? 0)) + 0.001) {
+    // Never silently drop or invent credit: an inconsistent ledger stops here.
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_INSUFFICIENT',
+      message: 'This credit can’t take back more than it was issued with.',
+      details: { balance: round2(Number(row.credit_balance ?? 0)), requested: amount },
+    });
+  }
+  await tx.salesReturn.updateMany({
+    where: { id: row.id, businessId: p.businessId },
+    data: { creditBalance: balanceAfter },
+  });
+  return { creditId: row.id, balanceAfter };
+}

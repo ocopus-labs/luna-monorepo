@@ -30,7 +30,12 @@ import {
   type ReturnRefunds,
   type ReturnedSoFar,
 } from 'src/lib/orders/returns';
+import {
+  readReturnCredit,
+  returnCreditNotFound,
+} from 'src/lib/orders/return-credit';
 import type {
+  ReturnCreditResponseDto,
   CreateReturnDto,
   CreateReturnResponseDto,
   ReturnableOrderResponseDto,
@@ -48,11 +53,20 @@ type ReturnRow = Prisma.SalesReturnGetPayload<{ include: { lines: true } }>;
 /** A return as presented: a stored row, or the one just written (numbers). */
 type PresentableReturn = Omit<
   ReturnRow,
-  'taxableValue' | 'taxValue' | 'totalValue' | 'lines'
+  | 'taxableValue'
+  | 'taxValue'
+  | 'totalValue'
+  | 'lines'
+  | 'creditAmount'
+  | 'creditBalance'
+  | 'creditExpiresAt'
 > & {
   taxableValue: unknown;
   taxValue: unknown;
   totalValue: unknown;
+  creditAmount?: unknown;
+  creditBalance?: unknown;
+  creditExpiresAt?: Date | null;
   lines: Array<
     Omit<
       ReturnRow['lines'][number],
@@ -131,6 +145,51 @@ export class ReturnsService {
       refundMethod: dto.refundMethod ?? 'original',
       reason: dto.reason ?? '',
     });
+  }
+
+  /**
+   * ORD-5: `refund` (all money), `exchange_credit` (all credit) or `mixed`
+   * (a bill partly paid with return credit, returned to its original
+   * payments: the credit part comes back as credit, the rest as money).
+   */
+  static settlementOf(credit: number, total: number): string {
+    if (!(credit > 0)) return 'refund';
+    return credit + 0.001 >= total ? 'exchange_credit' : 'mixed';
+  }
+
+  /**
+   * ORD-5: a return credit as the till sees it (balance, expiry, usable),
+   * this business only. 404 `RETURN_CREDIT_NOT_FOUND` otherwise.
+   */
+  async getCredit(
+    businessId: string,
+    creditId: string,
+    opts: { withRedemptions?: boolean } = { withRedemptions: true },
+  ): Promise<ReturnCreditResponseDto> {
+    const view = await readReturnCredit(this.prisma, businessId, creditId);
+    if (!view) throw returnCreditNotFound();
+    if (!opts.withRedemptions) return { ...view, redemptions: [] };
+    const redemptions = await this.prisma.returnCreditRedemption.findMany({
+      where: { businessId, returnId: creditId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        paymentId: true,
+        orderId: true,
+        amount: true,
+        balanceAfter: true,
+        createdAt: true,
+      },
+    });
+    return {
+      ...view,
+      redemptions: redemptions.map((r) => ({
+        paymentId: r.paymentId,
+        orderId: r.orderId,
+        amount: Number(r.amount),
+        balanceAfter: Number(r.balanceAfter),
+        createdAt: r.createdAt,
+      })),
+    };
   }
 
   /** 409 when the order can't take a return at all. */
@@ -359,12 +418,16 @@ export class ReturnsService {
           restock: l.restock,
           createdAt,
         }));
+        // ORD-5: the part given back as credit is held on the return (its
+        // id is the credit id), spent by `return_credit` payments.
+        const credit = roundMoney(refunds.creditAmount ?? 0);
         const head = await tx.salesReturn.create({
           data: {
             id: returnId,
             businessId,
             orderId: order.id,
-            settlement: 'refund',
+            settlement: ReturnsService.settlementOf(credit, priced.total),
+            ...(credit > 0 && { creditAmount: credit, creditBalance: credit }),
             currency: order.currency,
             taxableValue: priced.taxable,
             taxValue: priced.tax,
@@ -392,6 +455,7 @@ export class ReturnsService {
               invoiceNumber: order.invoiceNumber,
               totalValue: priced.total,
               refundMethod,
+              ...(credit > 0 && { creditAmount: credit }),
               lines: priced.lines.map((l) => ({
                 orderLineId: l.line.lineId,
                 qty: l.qty,
@@ -622,6 +686,15 @@ export class ReturnsService {
       taxValue: money(row.taxValue),
       totalValue: money(row.totalValue),
       refundIds: row.refundIds,
+      creditAmount:
+        row.creditAmount === null || row.creditAmount === undefined
+          ? null
+          : money(row.creditAmount),
+      creditBalance:
+        row.creditBalance === null || row.creditBalance === undefined
+          ? null
+          : money(row.creditBalance),
+      creditExpiresAt: row.creditExpiresAt ?? null,
       reason: row.reason,
       createdBy: row.createdBy,
       createdAt: row.createdAt,

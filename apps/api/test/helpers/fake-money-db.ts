@@ -32,7 +32,12 @@ const keyOf = (w: WebhookKey) =>
 
 type Row = Record<string, any>;
 type Where = Record<string, any>;
-export type LockTable = 'orders' | 'payments' | 'cash_drawer' | 'tables';
+export type LockTable =
+  | 'orders'
+  | 'payments'
+  | 'cash_drawer'
+  | 'tables'
+  | 'sales_returns';
 
 let clock = Date.parse('2026-10-01T00:00:00.000Z');
 const tick = () => new Date((clock += 1000));
@@ -125,6 +130,10 @@ function aggregateRows(rows: Row[], args: AggArgs, keepEmpty: boolean): Row[] {
 
 export interface FakeMoneyDb {
   orders: Row[];
+  /** ORD-5: `sales_returns` rows holding return credit (creditBalance…). */
+  salesReturns: Row[];
+  /** ORD-5: `return_credit_redemptions`. */
+  creditRedemptions: Row[];
   payments: Row[];
   auditLogs: Row[];
   refunds: Row[];
@@ -168,14 +177,22 @@ export function createFakeMoneyDb(seed: {
   tables?: Row[];
   gatewayAttempts?: Row[];
   reservations?: Row[];
+  salesReturns?: Row[];
 }): FakeMoneyDb {
   const lockHooks: Record<LockTable, Array<(id: string) => void>> = {
     orders: [],
     payments: [],
     cash_drawer: [],
     tables: [],
+    sales_returns: [],
   };
   const db: FakeMoneyDb = {
+    salesReturns: (seed.salesReturns ?? []).map((r) => ({
+      currency: 'INR',
+      creditExpiresAt: null,
+      ...r,
+    })),
+    creditRedemptions: [],
     orders: (seed.orders ?? []).map((o) => ({
       deletedAt: null,
       status: 'active',
@@ -262,6 +279,8 @@ export function createFakeMoneyDb(seed: {
     'gatewayAttempts',
     'dayCounters',
     'noteCounters',
+    'salesReturns',
+    'creditRedemptions',
   ] as const;
   const liveTables = () =>
     Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
@@ -360,6 +379,42 @@ export function createFakeMoneyDb(seed: {
           (c) => c.businessId === id && c.status === 'open',
         );
         return Promise.resolve(open ? [{ id: open.id }] : []);
+      }
+      // ORD-5: the return-credit row lock (`"id" = $1 AND "business_id" = $2`).
+      if (sql.includes('"sales_returns"')) {
+        db.locks += 1;
+        db.lockLog.push('sales_returns');
+        const hook = lockHooks.sales_returns.shift();
+        if (hook) {
+          if (activeSnapshot) {
+            const live = liveTables();
+            Object.assign(db, activeSnapshot);
+            hook(id);
+            Object.assign(db, live);
+          }
+          hook(id);
+        }
+        const row = db.salesReturns.find(
+          (r) =>
+            r.id === id &&
+            r.businessId === businessId &&
+            r.creditBalance !== null &&
+            r.creditBalance !== undefined,
+        );
+        return Promise.resolve(
+          row
+            ? [
+                {
+                  id: row.id,
+                  order_id: row.orderId,
+                  currency: row.currency,
+                  credit_amount: row.creditAmount,
+                  credit_balance: row.creditBalance,
+                  credit_expires_at: row.creditExpiresAt ?? null,
+                },
+              ]
+            : [],
+        );
       }
       const lockTable: LockTable = sql.includes('"orders"')
         ? 'orders'
@@ -579,6 +634,29 @@ export function createFakeMoneyDb(seed: {
     // order path only asks whether a bill has any (recall refuses then).
     salesReturn: {
       count: () => Promise.resolve(0),
+      // ORD-5: the conditional credit decrement (`creditBalance: { gte }`).
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.salesReturns.filter((r) => matches(r, where));
+        for (const r of rows) Object.assign(r, data);
+        return Promise.resolve({ count: rows.length });
+      },
+    },
+    returnCreditRedemption: {
+      findFirst: ({ where }: { where: Where }) =>
+        Promise.resolve(
+          clone(db.creditRedemptions.find((r) => matches(r, where)) ?? null),
+        ),
+      create: ({ data }: { data: Row }) => {
+        if (db.creditRedemptions.some((r) => r.paymentId === data.paymentId)) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (payment_id)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
+        const row = { id: `rcr-${db.creditRedemptions.length + 1}`, ...data };
+        db.creditRedemptions.push(row);
+        return Promise.resolve(clone(row));
+      },
     },
     refund: {
       create: ({ data }: { data: Row }) => {

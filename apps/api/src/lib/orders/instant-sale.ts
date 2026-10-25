@@ -23,6 +23,8 @@ export interface InstantSaleTender {
   approvalCode?: string;
   /** OFF-06, offline only: a UPI reference (UTR or its last 4). */
   upiReference?: string;
+  /** ORD-5: the return credit a `return_credit` tender spends. */
+  returnCreditId?: string;
 }
 
 /** The order DTO's `settle`. */

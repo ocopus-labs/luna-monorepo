@@ -118,6 +118,19 @@ describe('offline instant sale capture', () => {
     }
   });
 
+  it('ORD-5: return credit is never captured offline (credits are server-held)', async () => {
+    const { outbox, store } = await setup();
+    for (const t of [
+      { method: 'return_credit', amount: 126, returnCreditId: 'cr-1' },
+      { method: 'return_credit', amount: 126 },
+    ]) {
+      await expect(outbox.capture(counterSale([t]))).rejects.toBeInstanceOf(
+        OutboxCaptureError,
+      );
+    }
+    expect(await store.unfinished(BIZ, 10)).toHaveLength(0);
+  });
+
   it('online-captured: terminal and UPI details are refused', async () => {
     const { outbox } = await setup();
     await expect(

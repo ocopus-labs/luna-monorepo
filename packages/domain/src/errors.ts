@@ -2005,6 +2005,60 @@ export const ERROR_CODES = {
     description:
       "ORD-4: part of the bill was paid through an online gateway (Razorpay / Stripe), which a return can't refund in its transaction. Return with `refundMethod: cash` or `other`, or refund that payment on its own. `details`: `paymentId`, `paidBy`.",
   },
+  RETURN_CREDIT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "refunds",
+    description:
+      "ORD-5: no return credit with that id in this business (a `return_credit` payment's `returnCreditId`, or `GET …/returns/credits/:id`). Credits are tied to the business that issued them.",
+  },
+  RETURN_CREDIT_INSUFFICIENT: {
+    httpStatus: 409,
+    area: "refunds",
+    description:
+      "ORD-5: the payment asks for more than the credit's balance (read under the credit's row lock), or the credit is used up. `details`: `balance`, `requested`.",
+  },
+  RETURN_CREDIT_EXPIRED: {
+    httpStatus: 409,
+    area: "refunds",
+    description:
+      "ORD-5: the return credit is past its `credit_expires_at` (credits never expire by default). `details`: `expiresAt`.",
+  },
+  RETURN_CREDIT_CURRENCY_MISMATCH: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "ORD-5: the credit was issued in another currency than the bill's. `details`: `creditCurrency`, `currency`.",
+  },
+  RETURN_CREDIT_SAME_ORDER: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "ORD-5: a return credit can't pay for the bill it was returned from.",
+  },
+  RETURN_CREDIT_ID_REQUIRED: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "ORD-5: a `return_credit` payment must name its credit (`returnCreditId`).",
+  },
+  RETURN_CREDIT_TENDER_INVALID: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "ORD-5: a `return_credit` payment carried a tip or cash, was part of a split payment, or `returnCreditId` came with another method.",
+  },
+  RETURN_CREDIT_REFUND_AS_CREDIT: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "ORD-5: return credit is never turned into money. A payment made with return credit comes back only as credit: a return with `refundMethod: original` or `exchange_credit` (not `cash`/`other`), or `POST payments/:id/refund` with `refundMethod: return_credit`, which puts it back on the credit it was spent from (and only a return-credit payment can be refunded that way).",
+  },
+  OFFLINE_RETURN_CREDIT_NOT_ALLOWED: {
+    httpStatus: null,
+    area: "devices",
+    description:
+      "ORD-5: a synced command (`payment.record` or an instant sale's `settle`) spends return credit. Credits are held by the server, so the command is `rejected`; take the payment again once the device is online. Also a 400 on the payment path for a sync-built payment.",
+  },
 
   // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
   DRAWER_ALREADY_OPEN: {

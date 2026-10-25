@@ -67,6 +67,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   refunds refunds [not null]
   salesReturns sales_returns [not null]
   salesReturnLines sales_return_lines [not null]
+  returnCreditRedemptions return_credit_redemptions [not null]
   stockTransactions stock_transactions [not null]
   recipes recipes [not null]
   reservations reservations [not null]
@@ -1806,7 +1807,8 @@ Table sales_returns {
   id String [pk]
   businessId String [not null]
   orderId String [not null]
-  settlement String [not null, default: 'refund', note: '`refund` (money back to the payments). ORD-5 adds `exchange_credit`.']
+  settlement String [not null, default: 'refund', note: '`refund` (money back to the payments), `exchange_credit` (all of it
+issued as return credit, ORD-5) or `mixed` (part credit, part money).']
   currency String [not null, note: 'The order\'s currency, stamped at write time.']
   taxableValue Decimal [not null, note: 'Σ lines: taxable value, tax and value (taxable + tax) returned.']
   taxValue Decimal [not null]
@@ -1818,9 +1820,15 @@ Table sales_returns {
 409 `IDEMPOTENCY_KEY_REUSED`.']
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
+  creditAmount Decimal [note: 'ORD-5: return credit this return issued (Σ its `exchange_credit`
+refunds); null when it gave money back only.']
+  creditBalance Decimal [note: 'ORD-5: credit still unspent. Decremented under this row\'s lock by each
+`return_credit` payment; a CHECK keeps it between 0 and credit_amount.']
+  creditExpiresAt DateTime [note: 'ORD-5: after this the credit can\'t be spent. Null = never expires (default).']
   business businesses [not null]
   order orders [not null]
   lines sales_return_lines [not null]
+  redemptions return_credit_redemptions [not null]
 
   indexes {
     (businessId, idempotencyKey) [unique]
@@ -1859,6 +1867,23 @@ Table sales_return_lines {
 far per line (Σ `quantity` over its rows, read under the order lock) caps
 what can still be returned; damaged goods that never go back to stock
 count too, which is why the cap is not read from the stock ledger.'
+}
+
+Table return_credit_redemptions {
+  id String [pk]
+  businessId String [not null]
+  returnId String [not null, note: 'The `sales_returns` row whose credit was spent.']
+  paymentId String [unique, not null, note: 'The `return_credit` payment (one redemption per payment).']
+  orderId String [not null, note: 'The order the credit paid for.']
+  amount Decimal [not null]
+  balanceAfter Decimal [not null, note: 'The credit\'s balance after this spend.']
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  salesReturn sales_returns [not null]
+  business businesses [not null]
+
+  Note: 'ORD-5: one spend of a return credit: the `return_credit` payment that
+used it (one row per payment) and the balance it left.'
 }
 
 Table tables {
@@ -4625,6 +4650,10 @@ Ref: sales_returns.orderId > orders.id [delete: Cascade]
 Ref: sales_return_lines.returnId > sales_returns.id [delete: Cascade]
 
 Ref: sales_return_lines.businessId > businesses.id [delete: Cascade]
+
+Ref: return_credit_redemptions.returnId > sales_returns.id [delete: Cascade]
+
+Ref: return_credit_redemptions.businessId > businesses.id [delete: Cascade]
 
 Ref: tables.businessId > businesses.id [delete: Cascade]
 

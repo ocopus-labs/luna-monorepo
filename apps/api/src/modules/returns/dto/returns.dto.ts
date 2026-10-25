@@ -66,6 +66,13 @@ export class CreateReturnDto {
    * bill wasn't paid in cash); `other` already handed back outside the app.
    * A bill paid through an online gateway can't take an `original` return
    * (422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`).
+   *
+   * ORD-5 `exchange_credit`: no money goes back. The credit notes are issued
+   * as for a refund, and the value becomes return credit on this return
+   * (`salesReturn.creditBalance`; the credit id is `salesReturn.id`), spent
+   * on a new sale with the `return_credit` payment method. A payment made
+   * with return credit always comes back as credit (`original` does that;
+   * `cash`/`other` reaching it is 422 `RETURN_CREDIT_REFUND_AS_CREDIT`).
    */
   @IsOptional()
   @IsIn(RETURN_REFUND_METHODS)
@@ -184,6 +191,12 @@ export class SalesReturnDto {
   taxValue: string;
   totalValue: string;
   refundIds: string[];
+  /** ORD-5: return credit issued (decimal string), null when none. */
+  creditAmount: string | null;
+  /** ORD-5: return credit still unspent (decimal string), null when none. */
+  creditBalance: string | null;
+  /** ORD-5: when the credit expires; null = never (the default). */
+  creditExpiresAt: Date | null;
   reason: string | null;
   createdBy: string;
   createdAt: Date;
@@ -215,4 +228,30 @@ export class CreateReturnResponseDto {
 
 export class SalesReturnListResponseDto {
   returns: SalesReturnDto[];
+}
+
+export class ReturnCreditRedemptionDto {
+  paymentId: string;
+  orderId: string;
+  amount: number;
+  /** The credit's balance after this spend. */
+  balanceAfter: number;
+  createdAt: Date;
+}
+
+/** ORD-5: `GET …/returns/credits/:creditId`, for the till's Exchange chip. */
+export class ReturnCreditResponseDto {
+  /** The exchange return's id: what a `return_credit` payment names. */
+  creditId: string;
+  /** The bill the goods came back from. */
+  orderId: string;
+  currency: string;
+  creditAmount: number;
+  creditBalance: number;
+  /** Null = never expires (the default). */
+  expiresAt: Date | null;
+  /** Has a balance and hasn't expired. */
+  usable: boolean;
+  /** Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them). */
+  redemptions: ReturnCreditRedemptionDto[];
 }
