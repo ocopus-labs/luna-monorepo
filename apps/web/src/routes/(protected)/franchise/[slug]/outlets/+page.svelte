@@ -100,6 +100,14 @@
     return { tone: 'neutral', text: m.hq_not_on_enterprise() };
   }
 
+  function detailLine(o: BrandOutlet): string {
+    return [
+      relationLabel(o.relation),
+      m.hq_outlets_access({ access: hqAccessLabel(o.hqAccess) }),
+      ...(o.joinedAt ? [m.hq_outlets_joined({ date: formatDate(o.joinedAt) })] : []),
+    ].join(' · ');
+  }
+
   /** HQ opens an outlet's own screens only where it has manager access. */
   const canOpen = (o: BrandOutlet) =>
     !!brand && brand.role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
@@ -167,12 +175,7 @@
                       >{m.hq_outlets_status_paused()}</Badge
                     >{/if}
                 </span>
-                <span class="text-xs text-muted-foreground">
-                  {relationLabel(o.relation)} · {m.hq_outlets_access({
-                    access: hqAccessLabel(o.hqAccess),
-                  })}{#if o.joinedAt}
-                    · {m.hq_outlets_joined({ date: formatDate(o.joinedAt) })}{/if}
-                </span>
+                <span class="text-xs text-muted-foreground">{detailLine(o)}</span>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">

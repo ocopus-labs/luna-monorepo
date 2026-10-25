@@ -1,7 +1,12 @@
 import { ApiError, toPresentedError } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
 
-export { hqAccessLabel, hqAccessOptions, relationLabel } from '$lib/settings/brand/labels';
+export { hqAccessLabel, hqAccessOptions } from '$lib/settings/brand/labels';
+
+/** How an outlet is linked, as HQ says it (the outlet side words it as "yours"). */
+export function relationLabel(r: string | null | undefined): string {
+  return r === 'franchisee' ? m.hq_relation_franchisee() : m.hq_relation_company();
+}
 
 /**
  * RX-42 Brand HQ admin screens (franchise-plan §5): labels and the one rule
