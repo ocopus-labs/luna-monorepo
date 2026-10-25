@@ -72,8 +72,9 @@ export const INCLUDED_PUBLIC = ['(public)/maintenance', '(public)/credits', '(pu
 const SERVER_FILE = /^\+(?:page|layout)\.server\.[jt]s$|^\+server\.[jt]s$/;
 
 /**
- * The SPA's `/`: the web's `/` is the public landing page, which the app
- * doesn't ship. Signed in or not, the staff layouts take it from here.
+ * The SPA's `/`: the web's `/` is a server redirect to `/launch`
+ * (`(public)/+server.ts`), which a static build can't serve. Signed in or
+ * not, the staff layouts take it from here.
  */
 const SPA_ROOT_PAGE = `import { redirect } from '@sveltejs/kit';
 import { preloadLanding } from '$lib/perf/boot';
