@@ -475,8 +475,14 @@ export function lineStateKeys(
 ): StateKeys {
   const items = new Set<string>();
   const options = new Set<string>();
+  // Shallowest depth each id was expanded at: a shared component is walked
+  // once (deeper visits can't add keys a shallower one didn't).
+  const expanded = new Map<string, number>();
   const visit = (id: string, depth: number) => {
     items.add(id);
+    const seen = expanded.get(id);
+    if (seen !== undefined && seen <= depth) return;
+    expanded.set(id, depth);
     const mi = menuItems.get(id);
     if (!mi?.isCombo || depth >= MAX_RECIPE_DEPTH) return;
     for (const c of mi.comboComponents ?? []) visit(c.menuItemId, depth + 1);

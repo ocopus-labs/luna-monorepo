@@ -220,15 +220,42 @@ const GROUP_SELECTION_CTE = Prisma.sql`catalog_gsel0 AS (
 
 /**
  * LOC-1: `catalog_sel AS (<base> ∪ own twins)`: the selected rows of `base`
- * plus every own item sharing an id (the item itself or a combo component)
- * or a live barcode / SKU with a selected brand item, so a narrowed read (order pricing, guest
- * cart pricing, code lookups, a dish, a page) resolves local-vs-brand
- * collisions exactly as the full menu: local wins, whatever else is in the
- * basket.
+ * plus every own item that makes the assembly drop a selected brand item
+ * (`effectiveRowSet`), so a narrowed read (order pricing, guest cart
+ * pricing, code lookups, a dish, a page, the delta catalog) resolves
+ * local-vs-brand collisions exactly as the full menu: local wins, whatever
+ * else is in the basket. Those are the own items (live or archived) sharing
+ * the brand item's id or one of its combo components' ids, the live own
+ * items carrying one of its codes, and the own items with a variant
+ * carrying one (its codes = its barcode / SKU and its variants'; RX-17).
+ * Selecting an own item that collides with nothing only adds a row the full
+ * menu has anyway.
  */
 function withOwnTwins(base: string): Prisma.Sql {
   const b = Prisma.raw(base);
-  return Prisma.sql`catalog_sel AS (
+  return Prisma.sql`catalog_twin_codes AS (
+    SELECT 'b' AS kind, i.barcode AS code FROM catalog_items i
+     WHERE (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL AND i.barcode IS NOT NULL
+    UNION
+    SELECT 's', i.sku FROM catalog_items i
+     WHERE (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL AND i.sku IS NOT NULL
+    UNION
+    SELECT 'b', v.barcode FROM catalog_variants v
+      JOIN catalog_items i ON i.catalog_id = v.catalog_id AND i.id = v.item_id
+     WHERE (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL AND v.barcode IS NOT NULL
+    UNION
+    SELECT 's', v.sku FROM catalog_variants v
+      JOIN catalog_items i ON i.catalog_id = v.catalog_id AND i.id = v.item_id
+     WHERE (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
+                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
+       AND i.archived_at IS NULL AND v.sku IS NOT NULL
+  ), catalog_sel AS (
     SELECT catalog_id, id FROM ${b}
     UNION
     SELECT t.catalog_id, t.id FROM catalog_items t
@@ -236,13 +263,25 @@ function withOwnTwins(base: string): Prisma.Sql {
        AND t.id IN (SELECT id FROM ${b} WHERE catalog_id IS DISTINCT FROM ${OWN})
     UNION
     SELECT t.catalog_id, t.id FROM catalog_items t
-      JOIN catalog_items i
-        ON (i.catalog_id, i.id) IN (SELECT catalog_id, id FROM ${b}
-                                     WHERE catalog_id IS DISTINCT FROM ${OWN})
-       AND i.archived_at IS NULL
+     WHERE t.catalog_id = ${OWN}
+       AND t.id IN (SELECT c.component_item_id FROM catalog_combo_components c
+                     WHERE (c.catalog_id, c.combo_item_id) IN (
+                       SELECT catalog_id, id FROM ${b}
+                        WHERE catalog_id IS DISTINCT FROM ${OWN}))
+    UNION
+    SELECT t.catalog_id, t.id FROM catalog_items t
      WHERE t.catalog_id = ${OWN} AND t.archived_at IS NULL
-       AND ((t.barcode IS NOT NULL AND t.barcode = i.barcode)
-         OR (t.sku IS NOT NULL AND t.sku = i.sku))
+       AND ((t.barcode IS NOT NULL
+             AND t.barcode IN (SELECT code FROM catalog_twin_codes WHERE kind = 'b'))
+         OR (t.sku IS NOT NULL
+             AND t.sku IN (SELECT code FROM catalog_twin_codes WHERE kind = 's')))
+    UNION
+    SELECT v.catalog_id, v.item_id FROM catalog_variants v
+     WHERE v.catalog_id = ${OWN}
+       AND ((v.barcode IS NOT NULL
+             AND v.barcode IN (SELECT code FROM catalog_twin_codes WHERE kind = 'b'))
+         OR (v.sku IS NOT NULL
+             AND v.sku IN (SELECT code FROM catalog_twin_codes WHERE kind = 's')))
   )`;
 }
 

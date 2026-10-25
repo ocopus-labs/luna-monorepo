@@ -110,7 +110,16 @@ describe('CatalogReader (CAT-4)', () => {
       expect(t).toMatch(
         /catalog_sel AS \( SELECT catalog_id, id FROM catalog_(selx|code|page) UNION/,
       );
-      expect(t).toMatch(/t\.barcode = i\.barcode/);
+      // …a live code (item or variant, RX-17) or a combo component's id.
+      expect(t).toMatch(
+        /t\.barcode IN \(SELECT code FROM catalog_twin_codes WHERE kind = 'b'\)/,
+      );
+      expect(t).toMatch(
+        /SELECT v\.catalog_id, v\.item_id FROM catalog_variants v WHERE v\.catalog_id = /,
+      );
+      expect(t).toMatch(
+        /SELECT c\.component_item_id FROM catalog_combo_components c/,
+      );
       // Own library groups sharing an id with a selected brand group.
       expect(t).toMatch(
         /catalog_gsel AS \( SELECT catalog_id, id FROM catalog_gsel0 UNION/,
@@ -387,10 +396,9 @@ describe('readCatalogChanges (RX-17, CAT-10a)', () => {
       revision: 3,
       removedItemIds: ['gone'],
     });
-    if (!out.full) {
-      expect(out.items.map((i) => i.id)).toEqual(['i-1', 'i-2']);
-      expect(out.categories.map((c) => c.id)).toEqual(['c-1']);
-    }
+    const changes = out as Extract<typeof out, { full: false }>;
+    expect(changes.items.map((i) => i.id)).toEqual(['i-1', 'i-2']);
+    expect(changes.categories.map((c) => c.id)).toEqual(['c-1']);
   });
 
   it('not covered (a revision without records, pruned, ahead): full with the head revision', async () => {

@@ -376,3 +376,54 @@ describe('LOC-1 write-time id-collision guard', () => {
     ).not.toThrow();
   });
 });
+
+describe('effectiveRowSet on a narrowed read (RX-17)', () => {
+  it('drops a brand combo whose component a local id names, even without the brand component row', () => {
+    const cat = {
+      id: 'c',
+      name: 'C',
+      sortOrder: 0,
+      isActive: true,
+      createdAt: T,
+      updatedAt: T,
+    };
+    const local = rowsOf('cat-local', {
+      categories: [cat],
+      items: [
+        { id: 'x', name: 'Own part', price: 10, categoryId: 'c', createdAt: T },
+      ],
+    });
+    const brand = rowsOf('cat-brand', {
+      categories: [cat],
+      items: [
+        {
+          id: 'x',
+          name: 'Brand part',
+          price: 5,
+          categoryId: 'c',
+          createdAt: T,
+        },
+        {
+          id: 'combo',
+          name: 'Brand combo',
+          price: 50,
+          categoryId: 'c',
+          isCombo: true,
+          comboComponents: [{ menuItemId: 'x', quantity: 1 }],
+          createdAt: T,
+        },
+      ],
+    });
+    const full = effectiveRowSet(mergeRowSets(local, brand), 'cat-local');
+    // The delta's selection: the combo and the own twin, not the brand part.
+    const narrowed = mergeRowSets(local, {
+      ...brand,
+      items: brand.items.filter((i) => i.id === 'combo'),
+    });
+    const eff = effectiveRowSet(narrowed, 'cat-local');
+    const ids = (r: RowSet) =>
+      r.items.map((i) => `${i.catalogId}:${i.id}`).sort();
+    expect(ids(full)).toEqual(['cat-local:x']);
+    expect(ids(eff)).toEqual(['cat-local:x']);
+  });
+});

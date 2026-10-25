@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- loose jest mocks */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- loose jest mocks */
 // RX-17: the stock gate of an order reads only the states its lines can
 // name (their items, combo components to MAX_RECIPE_DEPTH, options on the
 // item and library options), not every state of the business. Verdicts are
@@ -13,6 +13,7 @@ import {
   stateKeysWhere,
   type SellableLine,
   type SellableMenuItem,
+  type StockStateEntry,
 } from './stock-availability.service';
 import { matches } from '../../../test/helpers/fake-stock-db';
 
@@ -69,12 +70,11 @@ async function verdictWhole(
   menu: ReadonlyMap<string, SellableMenuItem>,
 ) {
   const g = gate(rows);
-  (g.service as any).statesFor = (
-    b: string,
-    _db: unknown,
-    _keys: unknown,
-  ): Promise<Map<string, unknown>> =>
-    StockAvailabilityService.prototype.statesFor.call(g.service, b);
+  // The whole table, whatever keys the gate asks for.
+  const whole = StockAvailabilityService.prototype.statesFor.bind(
+    g.service,
+  ) as (b: string) => Promise<Map<string, StockStateEntry>>;
+  Object.assign(g.service, { statesFor: (b: string) => whole(b) });
   return g.service
     .checkLines(B, 'qr', lines, menu, flags)
     .then(() => 'ok')

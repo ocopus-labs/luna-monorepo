@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-non-null-assertion, @typescript-eslint/no-unsafe-member-access -- real-DB test: narrowing after expects */
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- real-DB test: narrowing after expects */
 // RX-17 acceptance (CAT-10a, retail-erp-plan §6 Lane C), against a REAL
 // database (pos_test), through the real Menu, catalog and variant services:
 //
@@ -376,7 +376,6 @@ d('RX-17 delta catalog on pos_test', () => {
     r = await expectParity(shop, held);
     expect(r.delta.items).toEqual([]);
     expect(r.delta.since).toBe(r.delta.revision);
-    held = r.full;
 
     // Across every revision at once.
     r = await expectParity(shop, start);
@@ -498,6 +497,96 @@ d('RX-17 delta catalog on pos_test', () => {
     expect(r.delta.items.map((i) => i.name)).toEqual(['Local gloves']);
     // The brand item with the override still prices from it.
     expect(r.full.items.find((i) => i.id === 'rx17-b-shirt')!.price).toBe(1100);
+  }, 60_000);
+
+  it('4b. LOC-1 collisions a writer would refuse but rows may hold: a brand combo with an own component id, a brand variant code an own item carries', async () => {
+    // Brand rows: a combo over a component, an item with a coded variant.
+    await brandWrite(async () => {
+      for (const [id, name, isCombo] of [
+        ['rx17-b-x', 'Brand part', false],
+        ['rx17-b-combo', 'Brand combo', true],
+        ['rx17-b-v', 'Brand coded', false],
+      ] as const) {
+        await prisma.catalogItem.create({
+          data: {
+            catalogId: brandCatalog,
+            id,
+            categoryId: 'rx17-bcat',
+            name,
+            price: '100',
+            isCombo,
+          },
+        });
+      }
+      await prisma.catalogComboComponent.create({
+        data: {
+          catalogId: brandCatalog,
+          comboItemId: 'rx17-b-combo',
+          position: 0,
+          componentItemId: 'rx17-b-x',
+          quantity: '1',
+          name: 'Brand part',
+        },
+      });
+      await prisma.catalogVariant.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'rx17-b-v-1',
+          itemId: 'rx17-b-v',
+          barcode: `RX17VB${run}`,
+        },
+      });
+    });
+    // Own rows written directly (the writers refuse both collisions), then
+    // a revision without change records.
+    const own = (
+      await prisma.catalog.findUniqueOrThrow({ where: { businessId: outlet } })
+    ).id;
+    const ownCat = (await wire(outlet)).categories.find(
+      (c) => c.name === 'Local',
+    )!.id;
+    await prisma.catalogItem.create({
+      data: {
+        catalogId: own,
+        id: 'rx17-b-x',
+        categoryId: ownCat,
+        name: 'Own part',
+        price: '10',
+      },
+    });
+    await prisma.catalogItem.create({
+      data: {
+        catalogId: own,
+        id: `rx17-own-coded-${run}`,
+        categoryId: ownCat,
+        name: 'Own coded',
+        price: '20',
+        barcode: `RX17VB${run}`,
+      },
+    });
+    await repo.bumpRevision(outlet);
+    let held = await wire(outlet);
+    const ids = held.items.map((i) => i.id);
+    // The full menu drops both brand items (local wins).
+    expect(ids).not.toContain('rx17-b-combo');
+    expect(ids).not.toContain('rx17-b-v');
+    expect(held.items.find((i) => i.id === 'rx17-b-x')!.name).toBe('Own part');
+
+    // Overrides naming the dropped brand items: the delta drops them too.
+    for (const target of ['rx17-b-combo', 'rx17-b-v']) {
+      await prisma.$transaction((tx) =>
+        repo.writeOverrideInTx(tx, outlet, {
+          catalogId: brandCatalog,
+          targetKind: 'item',
+          targetId: target,
+          price: '250',
+        }),
+      );
+      const r = await expectParity(outlet, held);
+      expect(r.delta.items.map((i) => i.id)).not.toContain(target);
+      expect(r.delta.removedItemIds).toEqual([target]);
+      held = r.full;
+    }
   }, 60_000);
 
   it('5. tenant isolation: a delta names only its own business’s items', async () => {

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-non-null-assertion -- real-DB benchmark */
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- real-DB benchmark: narrowing after expects */
 // RX-17 benchmark (retail-erp-plan §6 Lane C, CAT-10a), against a REAL
 // database (pos_test), through the real Menu, Order and inventory services.
 //
@@ -333,8 +333,8 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
       t0 = performance.now();
       await variants.updateVariant(
         id,
-        'g-style-1',
-        style.variants![k].id,
+        'g-style-0',
+        style.variants![10 + k].id,
         { price: 1200 + k } as never,
         ownerId,
       );
