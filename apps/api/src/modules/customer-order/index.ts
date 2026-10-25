@@ -23,3 +23,9 @@ export {
   publicMenuCategories,
   qrMenuCategories,
 } from './public-menu';
+export {
+  assertNotBlockedOrPaused,
+  assertTablePin,
+  isTableSeated,
+  tableNotSeated,
+} from './qr-order-guard';

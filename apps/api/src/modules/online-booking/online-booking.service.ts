@@ -209,11 +209,12 @@ export class OnlineBookingService {
    * need `online-bookings` (plan or grant, toggle on); without it the guest
    * gets `ONLINE_BOOKINGS_UNAVAILABLE` ("takes bookings by phone"), never
    * plan language. `allowDuringGrace`: the page's reads keep working while
-   * the read-only grace window is open; a new booking does not.
+   * the read-only grace window is open at `now` (the caller's clock, so
+   * tests and the request share one instant); a new booking does not.
    */
   private async publicBusiness(
     slug: string,
-    opts: { allowDuringGrace?: boolean } = {},
+    opts: { allowDuringGrace?: boolean; now?: Date } = {},
   ): Promise<{
     business: PublicBusiness;
     settings: OnlineBookingSettings;
@@ -344,6 +345,7 @@ export class OnlineBookingService {
   ): Promise<PublicBookingConfigDto> {
     const { business, settings, tz } = await this.publicBusiness(slug, {
       allowDuringGrace: true,
+      now,
     });
     const today = formatDateOnlyInTz(now, tz);
     const hours = OnlineBookingService.hours(business);
@@ -379,6 +381,7 @@ export class OnlineBookingService {
   ): Promise<BookingSlotsResponseDto> {
     const { business, settings, tz } = await this.publicBusiness(slug, {
       allowDuringGrace: true,
+      now,
     });
     this.assertParty(settings, partySize);
     this.assertDate(settings, date, formatDateOnlyInTz(now, tz));
@@ -414,7 +417,7 @@ export class OnlineBookingService {
     meta: BookingRequestMeta,
     now: Date = new Date(),
   ): Promise<CreateBookingResponseDto> {
-    const { business, settings, tz } = await this.publicBusiness(slug);
+    const { business, settings, tz } = await this.publicBusiness(slug, { now });
     const account = await this.prisma.endCustomer.findUnique({
       where: { id: guest.endCustomerId },
       select: {

@@ -269,7 +269,10 @@ export async function countQrOrder(
   await store.incr(phoneKey(p.businessId, p.phoneHash), QR_HOUR_MS);
 }
 
-/** BE-OO-29 gates, before anything else about the order is looked at. */
+/**
+ * BE-OO-29 gates, before anything else about the order is looked at. A
+ * block is live while it expires after `now` (the caller's clock).
+ */
 export async function assertNotBlockedOrPaused(
   db: GuardDb,
   p: {
@@ -278,12 +281,15 @@ export async function assertNotBlockedOrPaused(
     deviceHash: string;
     phoneHash: string;
   },
+  now: Date = new Date(),
 ): Promise<void> {
   if (
-    await isQrBlocked(db, p.businessId, {
-      deviceHash: p.deviceHash,
-      phoneHash: p.phoneHash,
-    })
+    await isQrBlocked(
+      db,
+      p.businessId,
+      { deviceHash: p.deviceHash, phoneHash: p.phoneHash },
+      now,
+    )
   ) {
     throw qrOrderingBlocked();
   }

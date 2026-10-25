@@ -422,8 +422,7 @@ describe('guest create', () => {
       businessId: 'r1',
       kind: 'device',
       valueHash: HASH,
-      // isQrBlocked compares with the real clock, not NOW.
-      expiresAt: new Date(Date.now() + 86_400_000),
+      expiresAt: new Date(NOW.getTime() + 86_400_000),
     });
     const err = await service
       .createFromGuest('spice', { ...QR, type: 'waiter' }, DEVICE, NOW)
@@ -439,8 +438,7 @@ describe('guest create', () => {
       businessId: 'r2',
       kind: 'device',
       valueHash: HASH,
-      // isQrBlocked compares with the real clock, not NOW.
-      expiresAt: new Date(Date.now() + 86_400_000),
+      expiresAt: new Date(NOW.getTime() + 86_400_000),
     });
     await expect(
       service.createFromGuest('spice', { ...QR, type: 'waiter' }, DEVICE, NOW),

@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma, Subscription, SubscriptionPlan } from '@prisma/client';
 import { INDIAN_STATES, findIndianState } from '@ocopus/domain';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   billingConfig,
   DAY_MS,
@@ -197,10 +197,15 @@ export class BusinessBillingService {
    * The row that holds the business's billing now: its live row, else a
    * cancelled Dodo row still inside its paid period, else (a business with
    * no row at all) a new Free row. A kept paid period must never get a Free
-   * row early: that would drop the business to Free mid-period.
+   * row early: that would drop the business to Free mid-period. `now` is
+   * the caller's clock, so the paid-period test uses the request's instant.
    */
-  private async liveRow(tx: Tx, businessId: string): Promise<Subscription> {
-    const current = await loadEntitlementRow(tx, businessId, new Date());
+  private async liveRow(
+    tx: Tx,
+    businessId: string,
+    now: Date,
+  ): Promise<Subscription> {
+    const current = await loadEntitlementRow(tx, businessId, now);
     if (current) return current;
     const business = await tx.business.findUnique({
       where: { id: businessId },
@@ -415,6 +420,7 @@ export class BusinessBillingService {
     businessId: string,
     actor: BillingActor,
     dto: UpdateBillingDetailsDto,
+    now: Date = new Date(),
   ): Promise<BillingDetailsDto> {
     const invalid = (field: string, message: string) =>
       new BadRequestException({
@@ -460,7 +466,7 @@ export class BusinessBillingService {
     };
 
     const row = await this.prisma.$transaction((tx) =>
-      this.liveRow(tx, businessId),
+      this.liveRow(tx, businessId, now),
     );
     // A gateway-billed plan's buyer is its payer. Only Dodo gets a PATCH:
     // Razorpay never needs the GSTIN, it only goes on our invoice (§3).
@@ -572,7 +578,7 @@ export class BusinessBillingService {
     // refuse a checkout already in flight, and mark ours.
     const claim = await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, businessId);
-      const row = await this.liveRow(tx, businessId);
+      const row = await this.liveRow(tx, businessId, now);
       if (isGatewayBilled(row)) {
         throw new ConflictException({
           code: 'ALREADY_SUBSCRIBED',

@@ -31,6 +31,32 @@ const SECRET = 'whsec_current_for_tests_0001';
 const PREVIOUS = 'whsec_previous_for_tests_0001';
 const NOW = new Date('2026-10-20T10:00:00Z');
 
+// The simulated world (fake gateway events, webhook processing, lapse jobs)
+// reads the real clock, while the fixtures (trial ends, periods) sit a few
+// days off NOW. Pin the clock to NOW (only Date; timers stay real) so the
+// suite doesn't start failing once the calendar passes those fixtures.
+beforeEach(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    advanceTimers: true,
+    doNotFake: [
+      'nextTick',
+      'setImmediate',
+      'clearImmediate',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'queueMicrotask',
+      'hrtime',
+      'performance',
+    ],
+  });
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 const GROWTH = {
   ...PLANS.pro,
   id: 'plan-growth',
