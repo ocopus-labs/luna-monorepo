@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -36,7 +37,8 @@ import {
   type UpdateModifierGroupDto,
   type MenuResponse,
 } from 'src/modules/menu';
-import { FRANCHISE_ROLES, FranchiseService } from './franchise.service';
+import { FRANCHISE_ROLES, recordFranchiseAudit } from 'src/lib/franchise';
+import { FranchiseService } from './franchise.service';
 import type { AdoptIntoBrandDto, UpdateBrandPolicyDto } from './dto';
 
 /** An adopt locks the brand row, then one outlet (§3.5). */
@@ -64,6 +66,8 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
  */
 @Injectable()
 export class BrandCatalogService {
+  private readonly logger = new Logger(BrandCatalogService.name);
+
   constructor(
     private readonly franchises: FranchiseService,
     private readonly brand: BrandCatalogRepository,
@@ -89,6 +93,45 @@ export class BrandCatalogService {
     return brandOwner(franchiseId);
   }
 
+  /**
+   * RX-34: HQ write access, the write, then its `franchise_audit_logs` row
+   * (franchise-plan §4: every franchise mutation is audited). The brand
+   * writes run in `MenuService`'s own transactions (which also write their
+   * catalog audit), so this row follows the commit; a failure to write it
+   * is logged loudly, never turned into a failed (already committed) write.
+   */
+  private async audited<T>(
+    franchiseId: string,
+    userId: string,
+    action: string,
+    targetId: string | undefined,
+    write: (o: BrandWriteOwner) => Promise<T>,
+    details?: Record<string, unknown>,
+  ): Promise<T> {
+    const o = await this.owner(franchiseId, userId);
+    const out = await write(o);
+    if (this.prisma) {
+      const id =
+        out && typeof out === 'object' && 'id' in out
+          ? (out as { id: unknown }).id
+          : undefined;
+      const created = targetId ?? (typeof id === 'string' ? id : undefined);
+      await recordFranchiseAudit(this.prisma, {
+        franchiseId,
+        actorUserId: userId,
+        action,
+        targetType: 'brand_catalog',
+        targetId: created ?? null,
+        details,
+      }).catch((e: unknown) =>
+        this.logger.error(
+          `Franchise audit row ${action} for ${franchiseId} failed: ${(e as Error).message}`,
+        ),
+      );
+    }
+    return out;
+  }
+
   async get(
     franchiseId: string,
     userId: string,
@@ -106,8 +149,14 @@ export class BrandCatalogService {
     currency: string,
     userId: string,
   ): Promise<BrandCatalogInfo> {
-    await this.owner(franchiseId, userId);
-    return this.brand.createBrandCatalog(franchiseId, currency);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_catalog_created',
+      undefined,
+      () => this.brand.createBrandCatalog(franchiseId, currency),
+      { currency },
+    );
   }
 
   async setPolicy(
@@ -115,10 +164,12 @@ export class BrandCatalogService {
     dto: UpdateBrandPolicyDto,
     userId: string,
   ): Promise<{ catalog: BrandCatalogInfo; outletsUpdated: number }> {
-    await this.owner(franchiseId, userId);
-    const { catalog, members } = await this.brand.setBrandPolicy(
+    const { catalog, members } = await this.audited(
       franchiseId,
-      dto,
+      userId,
+      'franchise.brand_policy_changed',
+      undefined,
+      () => this.brand.setBrandPolicy(franchiseId, dto),
     );
     const scopes = catalogScopesForSections(['items', 'modifierGroups']);
     for (const m of members) {
@@ -135,8 +186,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.createCategory(o, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_create_category',
+      undefined,
+      (o) => this.menu.createCategory(o, dto, userId, ctx),
+    );
   }
 
   async updateCategory(
@@ -146,8 +202,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.updateCategory(o, categoryId, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_update_category',
+      categoryId,
+      (o) => this.menu.updateCategory(o, categoryId, dto, userId, ctx),
+    );
   }
 
   async deleteCategory(
@@ -156,8 +217,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.deleteCategory(o, categoryId, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_delete_category',
+      categoryId,
+      (o) => this.menu.deleteCategory(o, categoryId, userId, ctx),
+    );
   }
 
   async reorderCategories(
@@ -165,8 +231,13 @@ export class BrandCatalogService {
     categoryIds: string[],
     userId: string,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.reorderCategories(o, categoryIds, userId);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_reorder_categories',
+      undefined,
+      (o) => this.menu.reorderCategories(o, categoryIds, userId),
+    );
   }
 
   async createItem(
@@ -175,8 +246,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.createItem(o, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_create_item',
+      undefined,
+      (o) => this.menu.createItem(o, dto, userId, ctx),
+    );
   }
 
   async updateItem(
@@ -186,8 +262,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.updateItem(o, itemId, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_update_item',
+      itemId,
+      (o) => this.menu.updateItem(o, itemId, dto, userId, ctx),
+    );
   }
 
   /** Archived for every outlet (never deleted): history keeps its id. */
@@ -197,8 +278,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.deleteItem(o, itemId, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_delete_item',
+      itemId,
+      (o) => this.menu.deleteItem(o, itemId, userId, ctx),
+    );
   }
 
   async bulkUpdatePrices(
@@ -206,8 +292,14 @@ export class BrandCatalogService {
     updates: { itemId: string; newPrice: number }[],
     userId: string,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.bulkUpdatePrices(o, userId, updates);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_bulk_update_prices',
+      undefined,
+      (o) => this.menu.bulkUpdatePrices(o, userId, updates),
+      { items: updates.map((u) => u.itemId) },
+    );
   }
 
   async createModifierGroup(
@@ -216,8 +308,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.createModifierGroup(o, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_create_modifier_group',
+      undefined,
+      (o) => this.menu.createModifierGroup(o, dto, userId, ctx),
+    );
   }
 
   async updateModifierGroup(
@@ -227,8 +324,13 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.updateModifierGroup(o, groupId, dto, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_update_modifier_group',
+      groupId,
+      (o) => this.menu.updateModifierGroup(o, groupId, dto, userId, ctx),
+    );
   }
 
   async deleteModifierGroup(
@@ -237,13 +339,23 @@ export class BrandCatalogService {
     userId: string,
     ctx?: AuditContext,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.deleteModifierGroup(o, groupId, userId, ctx);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_delete_modifier_group',
+      groupId,
+      (o) => this.menu.deleteModifierGroup(o, groupId, userId, ctx),
+    );
   }
 
   async createGroup(franchiseId: string, dto: CreateGroupDto, userId: string) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.createGroup(o, dto, userId);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_create_group',
+      undefined,
+      (o) => this.menu.createGroup(o, dto, userId),
+    );
   }
 
   async updateGroup(
@@ -252,13 +364,23 @@ export class BrandCatalogService {
     dto: UpdateGroupDto,
     userId: string,
   ) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.updateGroup(o, groupId, dto, userId);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_update_group',
+      groupId,
+      (o) => this.menu.updateGroup(o, groupId, dto, userId),
+    );
   }
 
   async deleteGroup(franchiseId: string, groupId: string, userId: string) {
-    const o = await this.owner(franchiseId, userId);
-    return this.menu.deleteGroup(o, groupId, userId);
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_delete_group',
+      groupId,
+      (o) => this.menu.deleteGroup(o, groupId, userId),
+    );
   }
 
   // ── CAT-8b: adopt an outlet's own item into a brand item ──────────────
@@ -391,6 +513,15 @@ export class BrandCatalogService {
             ipAddress: ctx?.ipAddress,
             userAgent: ctx?.userAgent,
           },
+        });
+        await recordFranchiseAudit(tx, {
+          franchiseId,
+          actorUserId: userId,
+          action: 'franchise.brand_item_adopted',
+          targetType: 'brand_catalog',
+          targetId: input.brandItemId,
+          businessId: input.businessId,
+          details: { localItemId: input.localItemId },
         });
         return { ...done, stock };
       }, ADOPT_TX)

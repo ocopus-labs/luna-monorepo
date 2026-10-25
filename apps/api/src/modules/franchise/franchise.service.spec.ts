@@ -81,6 +81,19 @@ const makeService = (membership: { role: Role } | null) => {
     },
     $executeRaw: jest.fn().mockResolvedValue(1),
     $queryRaw: jest.fn().mockResolvedValue([]),
+    franchiseAuditLog: {
+      create: jest.fn().mockResolvedValue({ id: 'fa-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseInvite: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn(),
   };
   // Interactive form runs the callback on the same client (the menu sync).
@@ -331,6 +344,7 @@ describe('FranchiseService.create — plan gate', () => {
           },
           franchiseUser: { create: jest.fn().mockResolvedValue({}) },
           user: { updateMany: userUpdateMany },
+          franchiseAuditLog: { create: jest.fn().mockResolvedValue({}) },
         }),
     );
 
@@ -354,6 +368,7 @@ describe('FranchiseService.create — plan gate', () => {
         },
         franchiseUser: { create: jest.fn().mockResolvedValue({}) },
         user: { updateMany: userUpdateMany },
+        franchiseAuditLog: { create: jest.fn().mockResolvedValue({}) },
       }),
     );
 
@@ -382,6 +397,7 @@ describe('FranchiseService.create — logo handling', () => {
           franchise: { create: franchiseCreate },
           franchiseUser: { create: jest.fn().mockResolvedValue({}) },
           user: { updateMany: userUpdateMany },
+          franchiseAuditLog: { create: jest.fn().mockResolvedValue({}) },
         }),
     );
 

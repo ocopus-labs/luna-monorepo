@@ -243,7 +243,7 @@ describe('GET /business — caller role per business (BE-34)', () => {
     });
     await service.getUserBusinesses('u-1');
     expect(cache.set).toHaveBeenCalledWith(
-      'user-businesses:v3:u-1',
+      'user-businesses:v4:u-1',
       expect.any(Array),
       expect.any(Number),
     );

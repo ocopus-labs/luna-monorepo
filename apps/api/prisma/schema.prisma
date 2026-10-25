@@ -167,6 +167,7 @@ model Business {
   catalogServiceStaff     CatalogItemServiceStaff[]
   catalogServiceResources CatalogItemServiceResource[]
   catalogLeftovers        CatalogBackfillLeftover[]
+  franchiseUserOutlets    FranchiseUserOutlet[]
 
   @@index([ownerId])
   @@index([slug])
@@ -462,14 +463,19 @@ model Franchise {
   settings     Json     @default("{}")
   menuTemplate Json?    @map("menu_template")
   branding     Json?
+  /// RX-34 (franchise-plan F2): a brand still being set up (the create
+  /// wizard's server-side draft, RX-35).
+  incomplete   Boolean  @default(false)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  owner        User            @relation("FranchiseOwner", fields: [ownerId], references: [id])
-  businesses   Business[]      @relation("FranchiseBusinesses")
+  owner        User                  @relation("FranchiseOwner", fields: [ownerId], references: [id])
+  businesses   Business[]            @relation("FranchiseBusinesses")
   staff        FranchiseUser[]
-  subscription Subscription?   @relation("FranchiseSubscription")
+  subscription Subscription?         @relation("FranchiseSubscription")
   catalog      Catalog?
+  invites      FranchiseInvite[]
+  userOutlets  FranchiseUserOutlet[]
 
   @@index([ownerId])
   @@index([slug])
@@ -481,15 +487,16 @@ model FranchiseUser {
   id          String   @id @default(uuid())
   franchiseId String   @map("franchise_id")
   userId      String   @map("user_id")
-  role        String // franchise_owner, manager, viewer (franchise-level only; no location access for non-owners)
+  role        String // franchise_owner, viewer, area_manager (RX-34: MANAGER at its franchise_user_outlets); legacy manager reads as viewer
   status      String   @default("active")
   permissions String[] @default([])
   joinedAt    DateTime @default(now()) @map("joined_at")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  franchise Franchise             @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outlets   FranchiseUserOutlet[]
 
   @@unique([franchiseId, userId])
   @@index([franchiseId])
@@ -2241,39 +2248,39 @@ model Refund {
 /// in the transaction that writes this row (`refund_ids`). The invoice itself
 /// is never changed.
 model SalesReturn {
-  id              String            @id @default(uuid())
-  businessId      String            @map("business_id")
-  orderId         String            @map("order_id")
+  id              String                   @id @default(uuid())
+  businessId      String                   @map("business_id")
+  orderId         String                   @map("order_id")
   /// `refund` (money back to the payments), `exchange_credit` (all of it
   /// issued as return credit, ORD-5) or `mixed` (part credit, part money).
-  settlement      String            @default("refund")
+  settlement      String                   @default("refund")
   /// The order's currency, stamped at write time.
   currency        String
   /// Σ lines: taxable value, tax and value (taxable + tax) returned.
-  taxableValue    Decimal           @map("taxable_value") @db.Decimal(12, 2)
-  taxValue        Decimal           @map("tax_value") @db.Decimal(12, 2)
-  totalValue      Decimal           @map("total_value") @db.Decimal(12, 2)
+  taxableValue    Decimal                  @map("taxable_value") @db.Decimal(12, 2)
+  taxValue        Decimal                  @map("tax_value") @db.Decimal(12, 2)
+  totalValue      Decimal                  @map("total_value") @db.Decimal(12, 2)
   /// The refunds this return wrote, in the order they were made.
-  refundIds       String[]          @default([]) @map("refund_ids")
+  refundIds       String[]                 @default([]) @map("refund_ids")
   /// Free text with contact details scrubbed (`scrubContactDetails`).
   reason          String?
   /// Client key (a UUID) resent on every retry; a retry returns this row.
-  idempotencyKey  String            @map("idempotency_key")
+  idempotencyKey  String                   @map("idempotency_key")
   /// Fingerprint of the first request: the same key with another body is a
   /// 409 `IDEMPOTENCY_KEY_REUSED`.
-  idempotencyHash String            @map("idempotency_hash")
-  createdBy       String            @map("created_by")
-  createdAt       DateTime          @default(now()) @map("created_at")
+  idempotencyHash String                   @map("idempotency_hash")
+  createdBy       String                   @map("created_by")
+  createdAt       DateTime                 @default(now()) @map("created_at")
   /// ORD-5: return credit this return issued (Σ its `exchange_credit`
   /// refunds); null when it gave money back only.
-  creditAmount    Decimal?          @map("credit_amount") @db.Decimal(12, 2)
+  creditAmount    Decimal?                 @map("credit_amount") @db.Decimal(12, 2)
   /// ORD-5: credit still unspent. Decremented under this row's lock by each
   /// `return_credit` payment; a CHECK keeps it between 0 and credit_amount.
-  creditBalance   Decimal?          @map("credit_balance") @db.Decimal(12, 2)
+  creditBalance   Decimal?                 @map("credit_balance") @db.Decimal(12, 2)
   /// ORD-5: after this the credit can't be spent. Null = never expires (default).
-  creditExpiresAt DateTime?         @map("credit_expires_at")
-  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  creditExpiresAt DateTime?                @map("credit_expires_at")
+  business        Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order           Order                    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   lines           SalesReturnLine[]
   redemptions     ReturnCreditRedemption[]
 
@@ -5647,4 +5654,90 @@ model AccountingOutbox {
 
   @@unique([businessId, docType, docId, version])
   @@map("accounting_outbox")
+}
+
+// ==================== LANE B: FRANCHISE HQ (RX-34) ====================
+
+/// RX-34 (franchise-plan F2, §2.2/§4): an invitation into a franchise.
+/// `kind` = `outlet` (a join code an outlet owner redeems, stored only as
+/// `code_hash`, SHA-256; single use, expiring, throttled by `attempts`) or
+/// `member` (an HQ member invite to `email` with `role`). The flows land in
+/// RX-35/RX-42; this PR adds the table, its retention (90 days after it can
+/// no longer be accepted) and its erasure (`email` goes with the person).
+/// SQL CHECKs: `kind`, `status`, `role`, `relation`, `hq_access`, and the
+/// per-kind required columns.
+model FranchiseInvite {
+  id                 String    @id @default(uuid())
+  franchiseId        String    @map("franchise_id")
+  kind               String
+  codeHash           String?   @unique @map("code_hash")
+  email              String?
+  role               String?
+  relation           String?
+  hqAccess           String?   @map("hq_access")
+  /// An area manager's outlet scope, applied on acceptance.
+  businessIds        String[]  @default([]) @map("business_ids")
+  status             String    @default("pending")
+  attempts           Int       @default(0)
+  invitedByUserId    String?   @map("invited_by_user_id")
+  expiresAt          DateTime  @map("expires_at")
+  acceptedAt         DateTime? @map("accepted_at")
+  acceptedByUserId   String?   @map("accepted_by_user_id")
+  acceptedBusinessId String?   @map("accepted_business_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@index([franchiseId, status])
+  @@index([email])
+  @@map("franchise_invites")
+}
+
+/// RX-34 (franchise-plan §2.7): the outlets an `area_manager` reaches (as
+/// MANAGER). A leaving outlet's rows are deleted with the leave; membership
+/// resolution also re-checks the outlet is still in the franchise.
+model FranchiseUserOutlet {
+  id              String   @id @default(uuid())
+  franchiseId     String   @map("franchise_id")
+  franchiseUserId String   @map("franchise_user_id")
+  businessId      String   @map("business_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  franchise     Franchise     @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+  franchiseUser FranchiseUser @relation(fields: [franchiseUserId], references: [id], onDelete: Cascade)
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([franchiseUserId, businessId])
+  @@index([franchiseId])
+  @@index([businessId])
+  @@map("franchise_user_outlets")
+}
+
+/// RX-34 (franchise-plan §4 "Audit"): one row per franchise mutation.
+/// Append-only at the database (`franchise_audit_logs_guard`), with a hash
+/// chain per franchise (`franchise:<id>`) sealed after commit by
+/// `franchise_audit_chain_seal()`, as `audit_logs` is (docs/compliance/
+/// audit-log-integrity.md). `details` holds ids and enums only (no emails,
+/// no raw payloads). No FKs: the history outlives the brand row, its
+/// outlets and (as an id) the actor's tombstone.
+model FranchiseAuditLog {
+  id          String   @id @default(uuid())
+  franchiseId String   @map("franchise_id")
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String?  @map("target_id")
+  /// The outlet the mutation touched, when it touched one.
+  businessId  String?  @map("business_id")
+  details     Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at")
+  chainSeq    BigInt?  @map("chain_seq")
+  prevHash    String?  @map("prev_hash")
+  hash        String?
+
+  @@unique([franchiseId, chainSeq])
+  @@index([franchiseId, createdAt(sort: Desc)])
+  @@index([actorUserId])
+  @@map("franchise_audit_logs")
 }

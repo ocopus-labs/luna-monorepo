@@ -5,8 +5,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { MailService } from 'src/modules/mail/mail.service';
+import { PrismaService } from 'src/modules/prisma';
+import { MailService } from 'src/modules/mail';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -198,6 +198,19 @@ export class AnonymizationService {
         data: { email: redactedEmail, message: null },
       });
 
+      // 1b'. Franchise HQ invites to this address (RX-34): a pending one is
+      // revoked (nobody can accept it), and the address goes from all.
+      await tx.franchiseInvite.updateMany({
+        where: { email: invitedEmail, status: 'pending' },
+        data: { status: 'revoked' },
+      });
+      await tx.franchiseInvite.updateMany({
+        where: {
+          OR: [{ email: invitedEmail }, { acceptedByUserId: userId }],
+        },
+        data: { email: redactedEmail },
+      });
+
       // 1c. Verification tokens keyed by the address or the user id
       // (password reset, email change).
       await tx.verification.deleteMany({
@@ -267,6 +280,10 @@ export class AnonymizationService {
       await tx.franchiseUser.updateMany({
         where: { userId, status: { not: TEAM_MEMBER_REMOVED } },
         data: { status: TEAM_MEMBER_REMOVED },
+      });
+      // RX-34: an area manager's outlet scope goes with the membership.
+      await tx.franchiseUserOutlet.deleteMany({
+        where: { franchiseUser: { userId } },
       });
 
       // 3b. Daily summary recipients (their phone or email, R7): deleted, so
@@ -543,8 +560,7 @@ export class AnonymizationService {
    */
   async findDeletionBlockers(
     userId: string,
-    db: Pick<Prisma.TransactionClient, 'business' | 'franchise'> = this
-      .prisma,
+    db: Pick<Prisma.TransactionClient, 'business' | 'franchise'> = this.prisma,
   ): Promise<DeletionBlockers> {
     const [businesses, franchises] = await Promise.all([
       db.business.findMany({

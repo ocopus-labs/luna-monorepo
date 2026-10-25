@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 
 /** Rows sealed per call of the SQL sealer: one short transaction each. */
 export const SEAL_BATCH = 1000;
@@ -18,7 +18,7 @@ export type AuditChainBreak =
   | 'head_mismatch';
 
 export interface AuditChainReport {
-  /** `business:<id>` or `platform`. */
+  /** `business:<id>`, `franchise:<id>` (RX-34) or `platform`. */
   chain: string;
   ok: boolean;
   /** Sealed rows walked. */
@@ -62,7 +62,11 @@ export class AuditChainService {
 
   @Cron(CronExpression.EVERY_MINUTE)
   @CronLock('audit:chain-seal', { ttlMs: 5 * 60_000 })
-  async sealPending(): Promise<{ businesses: number; rows: number }> {
+  async sealPending(): Promise<{
+    businesses: number;
+    franchises: number;
+    rows: number;
+  }> {
     const pending = await this.prisma.$queryRaw<{ business_id: string }[]>`
       SELECT DISTINCT "business_id" FROM "audit_logs"
       WHERE "hash" IS NULL
@@ -71,8 +75,35 @@ export class AuditChainService {
     for (const { business_id } of pending) {
       rows += await this.sealBusiness(business_id);
     }
+    // RX-34: one chain per franchise over franchise_audit_logs.
+    const franchises = await this.prisma.$queryRaw<{ franchise_id: string }[]>`
+      SELECT DISTINCT "franchise_id" FROM "franchise_audit_logs"
+      WHERE "hash" IS NULL
+      LIMIT ${BUSINESSES_PER_TICK}`;
+    for (const { franchise_id } of franchises) {
+      rows += await this.sealFranchise(franchise_id);
+    }
     rows += await this.sealPlatform();
-    return { businesses: pending.length, rows };
+    return {
+      businesses: pending.length,
+      franchises: franchises.length,
+      rows,
+    };
+  }
+
+  /** Seal one franchise's unsealed audit rows (bounded); rows sealed. */
+  async sealFranchise(
+    franchiseId: string,
+    maxBatches = MAX_BATCHES_PER_CHAIN,
+  ): Promise<number> {
+    let total = 0;
+    for (let i = 0; i < maxBatches; i++) {
+      const [{ n }] = await this.prisma.$queryRaw<{ n: number }[]>`
+        SELECT franchise_audit_chain_seal(${franchiseId}, ${SEAL_BATCH}::int) AS n`;
+      total += Number(n);
+      if (Number(n) < SEAL_BATCH) break;
+    }
+    return total;
   }
 
   /** Seal one business's unsealed rows (bounded); returns rows sealed. */
@@ -128,6 +159,14 @@ export class AuditChainService {
     const [row] = await this.prisma.$queryRaw<VerifyRow[]>`
       SELECT * FROM audit_chain_verify(${businessId})`;
     return this.report(`business:${businessId}`, row);
+  }
+
+  /** RX-34: seal what's pending for the franchise, then walk its chain. */
+  async verifyFranchise(franchiseId: string): Promise<AuditChainReport> {
+    await this.sealFranchise(franchiseId);
+    const [row] = await this.prisma.$queryRaw<VerifyRow[]>`
+      SELECT * FROM franchise_audit_chain_verify(${franchiseId})`;
+    return this.report(`franchise:${franchiseId}`, row);
   }
 
   async verifyPlatform(): Promise<AuditChainReport> {

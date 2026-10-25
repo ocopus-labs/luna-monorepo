@@ -52,6 +52,9 @@ d('compliance PR-1 on pos_test', () => {
   const messageId = randomUUID();
   const orderId = randomUUID();
   const tableId = randomUUID();
+  // RX-34: a brand the business belongs to, the staff member an area
+  // manager there, and a pending HQ invite to their address.
+  const franchiseId = randomUUID();
   const avatarUrl = `https://res.cloudinary.com/luna-test/image/upload/v1700000000/avatars/staff-${run}.jpg`;
 
   const destroyed: string[] = [];
@@ -105,6 +108,38 @@ d('compliance PR-1 on pos_test', () => {
     });
     const member = await prisma.businessUser.create({
       data: { businessId, userId: staffId, role: 'manager' },
+    });
+    await prisma.franchise.create({
+      data: {
+        id: franchiseId,
+        name: `Erasure brand ${run}`,
+        slug: `erasure-brand-${run}`,
+        ownerId,
+      },
+    });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        franchiseId,
+        franchiseRelation: 'company',
+        hqAccess: 'manager',
+        franchiseJoinedAt: new Date(),
+      },
+    });
+    const areaManager = await prisma.franchiseUser.create({
+      data: { franchiseId, userId: staffId, role: 'area_manager' },
+    });
+    await prisma.franchiseUserOutlet.create({
+      data: { franchiseId, franchiseUserId: areaManager.id, businessId },
+    });
+    await prisma.franchiseInvite.create({
+      data: {
+        franchiseId,
+        kind: 'member',
+        email: `staff-${run}@example.test`,
+        role: 'viewer',
+        expiresAt: new Date(Date.now() + 7 * DAY),
+      },
     });
     await prisma.managerPin.create({
       data: {
@@ -297,6 +332,17 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.businessUser.deleteMany({
       where: { businessId },
     });
+    // Invites, memberships and area scopes go with the brand (cascade).
+    await prisma.business.updateMany({
+      where: { id: businessId },
+      data: {
+        franchiseId: null,
+        franchiseRelation: null,
+        hqAccess: null,
+        franchiseJoinedAt: null,
+      },
+    });
+    await prisma.franchise.deleteMany({ where: { id: franchiseId } });
     await prisma.business.deleteMany({ where: { id: businessId } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
@@ -398,14 +444,28 @@ d('compliance PR-1 on pos_test', () => {
     });
     expect(membership.status).toBe('removed');
     expect(membership.deactivatedAt).toBeInstanceOf(Date);
-    expect(
-      await prisma.managerPin.count({ where: { businessId } }),
-    ).toBe(0);
+    expect(await prisma.managerPin.count({ where: { businessId } })).toBe(0);
     // The legacy push log no longer holds the device token.
     const log = await prisma.notificationLog.findFirstOrThrow({
       where: { businessId, recipientId: staffId },
     });
     expect(log.recipient).toBe('[erased]');
+
+    // RX-34: the franchise membership ends, its area scope goes, and the
+    // pending HQ invite to their address is revoked and no longer names them.
+    const fu = await prisma.franchiseUser.findFirstOrThrow({
+      where: { franchiseId, userId: staffId },
+      select: { status: true },
+    });
+    expect(fu.status).toBe('removed');
+    expect(
+      await prisma.franchiseUserOutlet.count({ where: { franchiseId } }),
+    ).toBe(0);
+    const invite = await prisma.franchiseInvite.findFirstOrThrow({
+      where: { franchiseId },
+    });
+    expect(invite.status).toBe('revoked');
+    expect(invite.email).toMatch(/^deleted-[0-9a-f]+@redacted\.local$/);
 
     const trail = await prisma.platformAuditLog.findMany({
       where: { targetId: staffId },

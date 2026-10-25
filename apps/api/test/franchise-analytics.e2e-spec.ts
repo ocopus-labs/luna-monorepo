@@ -34,7 +34,10 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { FranchiseService } from 'src/modules/franchise';
 import { recomputeSalesDay } from 'src/lib/reporting';
-import { deleteTestAuditRows } from './helpers/audit-maintenance';
+import {
+  deleteTestAuditRows,
+  deleteTestFranchiseAuditRows,
+} from './helpers/audit-maintenance';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -133,6 +136,11 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
           timezone,
           franchiseId,
           configSource: 'hybrid',
+          // RX-34: HQ reads nothing from before an outlet joined; these
+          // outlets joined long before the fixture's orders.
+          franchiseRelation: 'company',
+          hqAccess: 'manager',
+          franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
         } as never,
       });
     }
@@ -251,6 +259,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
   afterAll(async () => {
     if (!prisma) return;
     await deleteTestAuditRows(prisma, businesses);
+    await deleteTestFranchiseAuditRows(prisma, [franchiseId, otherFranchiseId]);
     for (const table of [
       'sales_daily_items',
       'sales_daily',

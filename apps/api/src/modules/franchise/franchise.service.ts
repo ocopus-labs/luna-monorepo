@@ -11,7 +11,7 @@ import {
 import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { Prisma } from '@prisma/client';
 import {
   CreateFranchiseDto,
@@ -39,7 +39,6 @@ import {
 import {
   addDaysInTz,
   formatDateOnlyInTz,
-  isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
 import {
   changeOf,
@@ -65,6 +64,15 @@ import { TenantContext } from 'src/lib/tenant';
 import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import { CatalogRepository } from 'src/modules/catalog';
+import {
+  FRANCHISE_ROLES,
+  franchiseRoleSeesMoney,
+  hqScope,
+  readFranchiseRole,
+  recordFranchiseAudit,
+  recordFranchiseAudits,
+  type HqOutlet,
+} from 'src/lib/franchise';
 
 /**
  * LOC-1 (franchise-plan F2 subset): what a business's franchise columns are
@@ -99,38 +107,9 @@ export interface BrandLinkResult {
  */
 const FRANCHISE_DELETE_TX = { timeout: 120_000, maxWait: 10_000 } as const;
 
-/**
- * Franchise-level roles, as stored on `FranchiseUser.role`.
- *
- * `MEMBER` = anyone with an active membership; used to gate *reads*.
- * `OWNER`  = mutating operations. A franchise `viewer` gets franchise-console
- * read access only: no access at the franchise's locations (business VIEWER,
- * which it used to map to, was removed on 2026-10-07). `manager` is retired
- * (B10, PRD 17 Q38): it can't be granted any more and existing rows read as
- * `viewer` (`readFranchiseRole`).
- * `MONEY` = roles that see revenue on HQ reads (plan §7 Q3: the read-only
- * viewer sees money; outlet STAFF never get a FranchiseUser row).
- */
-export const FRANCHISE_ROLES = {
-  OWNER: ['franchise_owner'],
-  MEMBER: ['franchise_owner', 'manager', 'viewer'],
-  MONEY: ['franchise_owner', 'viewer'],
-} as const;
-
-/** The role as clients see it: legacy `manager` reads as `viewer` (B10). */
-export function readFranchiseRole(role: string): string {
-  return role === 'manager' ? 'viewer' : role;
-}
-
-/** Whether a franchise role sees revenue on HQ reads (B4, plan §7 Q3). */
-export function franchiseRoleSeesMoney(
-  role: string | null | undefined,
-): boolean {
-  if (!role) return false;
-  return (FRANCHISE_ROLES.MONEY as readonly string[]).includes(
-    readFranchiseRole(role),
-  );
-}
+// Franchise roles and the money rule live in `src/lib/franchise` (shared by
+// `hqScope`); re-exported here for the module's existing importers.
+export { FRANCHISE_ROLES, readFranchiseRole, franchiseRoleSeesMoney };
 
 /**
  * Audit resources HQ may see in its activity view (B5): operations, catalog,
@@ -249,8 +228,10 @@ interface OutletRange {
   to: string;
   /** Today's key on the outlet's clock (never read from the rollup). */
   today: string;
-  /** The current window: the range, cut at now (empty for a future range). */
+  /** The current window: the range, cut at now (empty for a future range) and never before `joinedAt`. */
   current: InstantWindow;
+  /** RX-34: when the outlet joined; nothing before it is read. */
+  joinedAt: Date;
 }
 
 @Injectable()
@@ -458,6 +439,14 @@ export class FranchiseService {
         data: { deletionRequestedAt: null },
       });
 
+      await recordFranchiseAudit(tx, {
+        franchiseId: f.id,
+        actorUserId: ownerId,
+        action: 'franchise.created',
+        targetType: 'franchise',
+        targetId: f.id,
+      });
+
       return f;
     });
 
@@ -539,12 +528,31 @@ export class FranchiseService {
     if (dto.branding !== undefined)
       updateData.branding = dto.branding as Prisma.InputJsonValue;
 
-    const franchise = await this.prisma.franchise.update({
-      where: { id },
-      data: updateData,
-      include: {
-        _count: { select: { businesses: true, staff: true } },
-      },
+    const franchise = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.franchise.update({
+        where: { id },
+        data: updateData,
+        include: {
+          _count: { select: { businesses: true, staff: true } },
+        },
+      });
+      // RX-34: which fields changed (names only, never their values), and
+      // the new status when it moved.
+      await recordFranchiseAudit(tx, {
+        franchiseId: id,
+        actorUserId: userId,
+        action:
+          dto.status !== undefined
+            ? 'franchise.status_changed'
+            : 'franchise.updated',
+        targetType: 'franchise',
+        targetId: id,
+        details: {
+          fields: Object.keys(updateData),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+        },
+      });
+      return row;
     });
 
     // Franchise status gates every location's franchise fallback (M1).
@@ -585,6 +593,31 @@ export class FranchiseService {
           orderBy: { id: 'asc' },
         });
         const ids = outlets.map((o) => o.id);
+        // RX-34: area scopes and open invites die with the franchise.
+        await tx.franchiseUserOutlet.deleteMany({ where: { franchiseId: id } });
+        await tx.franchiseInvite.updateMany({
+          where: { franchiseId: id, status: 'pending' },
+          data: { status: 'revoked' },
+        });
+        await recordFranchiseAudits(tx, [
+          {
+            franchiseId: id,
+            actorUserId: userId,
+            action: 'franchise.deleted',
+            targetType: 'franchise',
+            targetId: id,
+            details: { outlets: ids.length },
+          },
+          ...ids.map((businessId) => ({
+            franchiseId: id,
+            actorUserId: userId,
+            action: 'franchise.outlet_unlinked',
+            targetType: 'outlet' as const,
+            targetId: businessId,
+            businessId,
+            details: { reason: 'franchise_deleted' },
+          })),
+        ]);
         if (ids.length) {
           await tx.business.updateMany({
             where: { id: { in: ids }, franchiseId: id },
@@ -677,8 +710,38 @@ export class FranchiseService {
       if (moved.count !== 1) {
         throw new ConflictException('Business is already part of a franchise');
       }
+      // RX-34: an outlet (re)joins with no area scope; any row left from an
+      // earlier membership never comes back to life.
+      await tx.franchiseUserOutlet.deleteMany({
+        where: { businessId: dto.businessId },
+      });
       const row = await tx.business.findUniqueOrThrow({
         where: { id: dto.businessId },
+      });
+      // RX-34: audited on both sides (franchise-plan §2.2 step 2, §4).
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.outlet_added',
+        targetType: 'outlet',
+        targetId: dto.businessId,
+        businessId: dto.businessId,
+        details: {
+          relation: row.franchiseRelation,
+          hqAccess: row.hqAccess,
+          configSource: row.configSource,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId: dto.businessId,
+          userId,
+          action: 'franchise.outlet_linked',
+          resource: 'business',
+          resourceId: dto.businessId,
+          details: { franchiseId, relation: row.franchiseRelation },
+        },
+        select: { id: true },
       });
       return {
         updated: row,
@@ -732,6 +795,25 @@ export class FranchiseService {
       franchiseId,
       configSource: 'hybrid',
     });
+    // RX-34: BusinessService.create commits the outlet (and its own tenant
+    // audit row) in its transaction; the franchise row follows. A failure
+    // here must not fail the call (a retry would create a second outlet),
+    // so it is logged loudly instead.
+    try {
+      await recordFranchiseAudit(this.prisma, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.outlet_created',
+        targetType: 'outlet',
+        targetId: business.id,
+        businessId: business.id,
+        details: { relation: 'company', hqAccess: 'manager' },
+      });
+    } catch (e) {
+      this.logger.error(
+        `Franchise audit row for new outlet ${business.id} failed: ${(e as Error).message}`,
+      );
+    }
     // LOC-1: the new outlet's catalog head (empty) at a revision whose price
     // book carries the brand catalog, so it sells brand items at once.
     // The business already exists: a failed bump must not fail the call
@@ -786,6 +868,29 @@ export class FranchiseService {
       if (left.count !== 1) {
         throw new NotFoundException('Business not found in this franchise');
       }
+      // RX-34: no area manager keeps a scope on an outlet that left.
+      await tx.franchiseUserOutlet.deleteMany({
+        where: { franchiseId, businessId },
+      });
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.outlet_removed',
+        targetType: 'outlet',
+        targetId: businessId,
+        businessId,
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId,
+          action: 'franchise.outlet_unlinked',
+          resource: 'business',
+          resourceId: businessId,
+          details: { franchiseId, reason: 'removed_by_hq' },
+        },
+        select: { id: true },
+      });
       await this.catalog?.clearBrandOverridesInTx(tx, businessId, franchiseId);
       return this.catalog?.bumpRevisionInTx(tx, businessId);
     }, MEMBERSHIP_TX);
@@ -816,14 +921,12 @@ export class FranchiseService {
   }
 
   async getBusinesses(franchiseId: string, userId: string) {
-    await this.validateFranchiseAccess(
-      userId,
-      franchiseId,
-      FRANCHISE_ROLES.MEMBER,
-    );
+    // RX-34: the caller's HQ scope (an area manager sees its own outlets).
+    const scope = await hqScope(this.prisma, franchiseId, userId);
+    if (!scope.ids.length) return [];
 
     const businesses = await this.prisma.business.findMany({
-      where: { franchiseId, status: { not: 'deleted' } },
+      where: { id: { in: scope.ids }, franchiseId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
     });
     // Every franchise member reads this: never the gateway secrets.
@@ -886,22 +989,52 @@ export class FranchiseService {
       throw new ConflictException('User is already a member of this franchise');
     }
 
-    const franchiseUser = await this.prisma.franchiseUser.create({
-      data: {
-        franchiseId,
-        userId: user.id,
-        role: dto.role,
-        status: 'active',
-        // An owner holds the full role; a custom list on an owner row is
-        // ignored by getEffectivePermissions and only misleads (M2).
-        permissions:
-          dto.role === USER_ROLES.FRANCHISE_OWNER ? [] : dto.permissions || [],
-      },
-      include: {
-        user: {
-          select: { id: true, name: true, email: true, image: true },
+    let scope: string[] = [];
+    const franchiseUser = await this.prisma.$transaction(async (tx) => {
+      // RX-34: an area manager's outlets, checked (and share-locked against
+      // a concurrent leave) inside the transaction that writes them.
+      scope =
+        dto.role === 'area_manager'
+          ? await this.lockOutletsInFranchise(tx, franchiseId, dto.businessIds)
+          : [];
+      const fu = await tx.franchiseUser.create({
+        data: {
+          franchiseId,
+          userId: user.id,
+          role: dto.role,
+          status: 'active',
+          // An owner holds the full role; a custom list on an owner row is
+          // ignored by getEffectivePermissions and only misleads (M2).
+          permissions:
+            dto.role === USER_ROLES.FRANCHISE_OWNER
+              ? []
+              : dto.permissions || [],
         },
-      },
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, image: true },
+          },
+        },
+      });
+      if (scope.length) {
+        await tx.franchiseUserOutlet.createMany({
+          data: scope.map((businessId) => ({
+            franchiseId,
+            franchiseUserId: fu.id,
+            businessId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.member_added',
+        targetType: 'member',
+        targetId: user.id,
+        details: { role: dto.role, outlets: scope },
+      });
+      return fu;
     });
 
     await invalidateFranchiseAccess(
@@ -983,14 +1116,41 @@ export class FranchiseService {
     // role and a leftover list from a previous role must not cap them (M2).
     if (becomesOwner) updateData.permissions = [];
 
-    const updated = await this.prisma.franchiseUser.update({
-      where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
-      data: updateData,
-      include: {
-        user: {
-          select: { id: true, name: true, email: true, image: true },
+    const leavesArea =
+      franchiseUser.role === 'area_manager' &&
+      dto.role !== undefined &&
+      dto.role !== 'area_manager';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.franchiseUser.update({
+        where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
+        data: updateData,
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, image: true },
+          },
         },
-      },
+      });
+      // RX-34: an area scope means nothing on another role; it goes.
+      if (leavesArea) {
+        await tx.franchiseUserOutlet.deleteMany({
+          where: { franchiseId, franchiseUserId: franchiseUser.id },
+        });
+      }
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.member_updated',
+        targetType: 'member',
+        targetId: targetUserId,
+        details: {
+          fields: Object.keys(updateData),
+          ...(dto.role !== undefined
+            ? { role: dto.role, previousRole: franchiseUser.role }
+            : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+        },
+      });
+      return row;
     });
 
     await invalidateFranchiseAccess(
@@ -1026,8 +1186,19 @@ export class FranchiseService {
       'remove',
     );
 
-    await this.prisma.franchiseUser.delete({
-      where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
+    await this.prisma.$transaction(async (tx) => {
+      // Its area scope rows go by cascade (franchise_user_outlets FK).
+      await tx.franchiseUser.delete({
+        where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
+      });
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.member_removed',
+        targetType: 'member',
+        targetId: targetUserId,
+        details: { role: franchiseUser.role },
+      });
     });
 
     await invalidateFranchiseAccess(
@@ -1042,6 +1213,129 @@ export class FranchiseService {
     this.logger.log(
       `User ${targetUserId} removed from franchise ${franchiseId}`,
     );
+  }
+
+  /**
+   * RX-34: replace an area manager's outlet scope (franchise-plan §2.7).
+   * Owner only; the target must be an `area_manager`, and every outlet must
+   * be in this franchise and not deleted (400 FRANCHISE_OUTLET_SCOPE_INVALID
+   * otherwise, naming none of them). The member gains MANAGER at the added
+   * outlets (subject to a franchisee outlet's `hq_access`) and loses it at
+   * the removed ones, so both sets' access caches are dropped.
+   */
+  async setStaffOutlets(
+    franchiseId: string,
+    targetUserId: string,
+    businessIds: readonly string[],
+    userId: string,
+  ): Promise<{ userId: string; businessIds: string[] }> {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.OWNER,
+    );
+    const member = await this.prisma.franchiseUser.findUnique({
+      where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
+      select: { id: true, role: true },
+    });
+    if (!member) {
+      throw new NotFoundException('Staff member not found in this franchise');
+    }
+    const notArea = () =>
+      new BadRequestException({
+        code: 'FRANCHISE_OUTLET_SCOPE_INVALID',
+        message: 'Only an area manager has an outlet scope.',
+      });
+    if (member.role !== 'area_manager') throw notArea();
+
+    let wanted: string[] = [];
+    const before = await this.prisma.$transaction(async (tx) => {
+      // Re-checked under locks: the member is still an area manager (its row
+      // share-locked against a concurrent role change) and every outlet is
+      // still in the franchise (share-locked against a concurrent leave), so
+      // no scope row can outlive either.
+      const still = await tx.$queryRaw<Array<{ role: string }>>`
+        SELECT role FROM franchise_users
+         WHERE id = ${member.id} AND franchise_id = ${franchiseId}
+           AND status = 'active'
+         FOR SHARE`;
+      if (still[0]?.role !== 'area_manager') throw notArea();
+      wanted = await this.lockOutletsInFranchise(tx, franchiseId, businessIds);
+      const current = await tx.franchiseUserOutlet.findMany({
+        where: { franchiseId, franchiseUserId: member.id },
+        select: { businessId: true },
+      });
+      const had = current.map((r) => r.businessId);
+      await tx.franchiseUserOutlet.deleteMany({
+        where: {
+          franchiseId,
+          franchiseUserId: member.id,
+          businessId: { notIn: wanted },
+        },
+      });
+      if (wanted.length) {
+        await tx.franchiseUserOutlet.createMany({
+          data: wanted.map((businessId) => ({
+            franchiseId,
+            franchiseUserId: member.id,
+            businessId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.member_scope_changed',
+        targetType: 'member',
+        targetId: targetUserId,
+        details: {
+          added: wanted.filter((id) => !had.includes(id)),
+          removed: had.filter((id) => !wanted.includes(id)),
+        },
+      });
+      return had;
+    });
+
+    await invalidateFranchiseAccess(
+      this.cacheManager,
+      this.prisma,
+      franchiseId,
+      {
+        userIds: [targetUserId],
+        businessIds: [...new Set([...before, ...wanted])],
+      },
+    );
+    return { userId: targetUserId, businessIds: wanted };
+  }
+
+  /**
+   * The given outlet ids, de-duplicated and sorted, after checking (inside
+   * the caller's transaction) that each is a live outlet of this franchise,
+   * share-locking those rows so a concurrent leave (`removeBusiness`,
+   * `delete`, which update them) waits for this transaction and then deletes
+   * the scope rows it wrote (400 FRANCHISE_OUTLET_SCOPE_INVALID otherwise).
+   */
+  private async lockOutletsInFranchise(
+    tx: Prisma.TransactionClient,
+    franchiseId: string,
+    businessIds: readonly string[] | undefined,
+  ): Promise<string[]> {
+    const ids = [...new Set(businessIds ?? [])];
+    if (!ids.length) return [];
+    const found = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM businesses
+       WHERE id = ANY(${ids}::text[])
+         AND franchise_id = ${franchiseId}
+         AND status <> 'deleted'
+       FOR SHARE`;
+    if (found.length !== ids.length) {
+      throw new BadRequestException({
+        code: 'FRANCHISE_OUTLET_SCOPE_INVALID',
+        message: 'Every outlet in an area must belong to this franchise.',
+      });
+    }
+    return ids.sort();
   }
 
   // ==================== Analytics ====================
@@ -1065,13 +1359,12 @@ export class FranchiseService {
     query: AnalyticsRangeQuery = {},
     now: Date = new Date(),
   ): Promise<FranchiseAnalyticsDto> {
-    const role = await this.validateFranchiseAccess(
-      userId,
+    const { money, outlets } = await this.scopedRanges(
       franchiseId,
-      FRANCHISE_ROLES.MEMBER,
+      userId,
+      query,
+      now,
     );
-    const money = franchiseRoleSeesMoney(role);
-    const outlets = await this.outletRanges(franchiseId, query, now);
 
     const run = limitConcurrency(outletFanout());
     const [sales, orders, totalStaff] = await Promise.all([
@@ -1080,7 +1373,14 @@ export class FranchiseService {
         outlets.map(
           (o) => () =>
             run(() =>
-              this.outletSales(o, o.from, o.to, o.today, o.current.end),
+              this.outletSales(
+                o,
+                o.from,
+                o.to,
+                o.today,
+                o.current.end,
+                o.joinedAt,
+              ),
             ),
         ),
       ),
@@ -1138,13 +1438,12 @@ export class FranchiseService {
     query: AnalyticsRangeQuery & { compare?: CompareMode } = {},
     now: Date = new Date(),
   ): Promise<FranchiseCompareDto> {
-    const role = await this.validateFranchiseAccess(
-      userId,
+    const { money, outlets } = await this.scopedRanges(
       franchiseId,
-      FRANCHISE_ROLES.MEMBER,
+      userId,
+      query,
+      now,
     );
-    const money = franchiseRoleSeesMoney(role);
-    const outlets = await this.outletRanges(franchiseId, query, now);
     const ranges = outlets.map((o) =>
       parseFinanceRange(o.from, o.to, o.timeZone),
     );
@@ -1178,7 +1477,14 @@ export class FranchiseService {
         outlets.map(
           (o) => () =>
             run(() =>
-              this.outletSales(o, o.from, o.to, o.today, o.current.end),
+              this.outletSales(
+                o,
+                o.from,
+                o.to,
+                o.today,
+                o.current.end,
+                o.joinedAt,
+              ),
             ),
         ),
       ),
@@ -1193,6 +1499,7 @@ export class FranchiseService {
                 cmps[i].previous.to,
                 o.today,
                 cmps[i].previous.end,
+                o.joinedAt,
               ),
             ),
         ),
@@ -1201,7 +1508,10 @@ export class FranchiseService {
       this.ordersPlaced(
         outlets.map((o, i) => ({
           id: o.id,
-          start: cmps[i].previous.start,
+          start:
+            cmps[i].previous.start < o.joinedAt
+              ? o.joinedAt
+              : cmps[i].previous.start,
           end: cmps[i].previous.end,
         })),
       ),
@@ -1227,7 +1537,10 @@ export class FranchiseService {
         change: cur && prev ? salesChange(cur, prev) : null,
         sharePct: null,
         rank: 0,
-        partial: cmps[i].cutoff !== null,
+        // Also partial when the outlet joined after the comparison window
+        // began (RX-34): that side is clipped, so its change is not like
+        // for like.
+        partial: cmps[i].cutoff !== null || o.joinedAt > cmps[i].previous.start,
       };
       return { currency: o.currency, row, prev };
     });
@@ -1278,7 +1591,9 @@ export class FranchiseService {
       asOf: now.toISOString(),
       money,
       mode: head.mode,
-      partial: cmps.some((c) => c.cutoff !== null),
+      partial: cmps.some(
+        (c, i) => c.cutoff !== null || outlets[i].joinedAt > c.previous.start,
+      ),
       currencies,
     };
   }
@@ -1288,30 +1603,47 @@ export class FranchiseService {
    * on its own clock (`resolveAnalyticsRange`: 400 FINANCE_RANGE_INVALID on
    * a bad or > 366-day range). The range is validated even with no outlet.
    */
-  private async outletRanges(
+  private async scopedRanges(
     franchiseId: string,
+    userId: string,
     query: AnalyticsRangeQuery,
     now: Date,
-  ): Promise<OutletRange[]> {
-    resolveAnalyticsRange(query, 'UTC', now);
-    const businesses = await this.prisma.business.findMany({
-      where: { franchiseId, status: 'active' },
-      select: { id: true, name: true, currency: true, timezone: true },
-      orderBy: { name: 'asc' },
+  ): Promise<{ money: boolean; outlets: OutletRange[] }> {
+    // RX-34: the caller's HQ scope (membership, area, joined_at), active
+    // outlets only. The range is validated even with no outlet.
+    const scope = await hqScope(this.prisma, franchiseId, userId, {
+      activeOnly: true,
+      now,
     });
-    return businesses.map((b) => {
-      const timeZone = isValidTimeZone(b.timezone) ? b.timezone : 'UTC';
+    resolveAnalyticsRange(query, 'UTC', now);
+    return {
+      money: franchiseRoleSeesMoney(scope.role),
+      outlets: this.outletRanges(scope.outlets, query, now),
+    };
+  }
+
+  private outletRanges(
+    outlets: readonly HqOutlet[],
+    query: AnalyticsRangeQuery,
+    now: Date,
+  ): OutletRange[] {
+    return outlets.map((b) => {
+      const timeZone = b.timeZone;
       const range = resolveAnalyticsRange(query, timeZone, now);
+      const end = now < range.end ? now : range.end;
+      // Never before the join (HQ never sees pre-join data), never past now.
+      let start = range.start < b.joinedAt ? b.joinedAt : range.start;
+      if (start > end) start = end;
       return {
-        id: b.id,
+        id: b.businessId,
         name: b.name,
         currency: b.currency,
         timeZone,
         from: range.from,
         to: range.to,
         today: formatDateOnlyInTz(now, timeZone),
-        // Never past now: an open range stops at now, a future one is empty.
-        current: { start: range.start, end: now < range.end ? now : range.end },
+        current: { start, end },
+        joinedAt: b.joinedAt,
       };
     });
   }
@@ -1326,11 +1658,18 @@ export class FranchiseService {
    */
   private async outletSales(
     o: Pick<OutletRange, 'id' | 'currency' | 'timeZone'>,
-    from: string,
+    rangeFrom: string,
     to: string,
     today: string,
     cutEnd: Date,
+    notBefore?: Date,
   ): Promise<SalesFigures> {
+    // RX-34 joined_at clipping: local days before the join day are never
+    // read, and the join day only from the join instant (a live window).
+    const joinKey = notBefore
+      ? formatDateOnlyInTz(notBefore, o.timeZone)
+      : null;
+    const from = joinKey && joinKey > rangeFrom ? joinKey : rangeFrom;
     const base = {
       businessId: o.id,
       currency: o.currency,
@@ -1338,6 +1677,18 @@ export class FranchiseService {
       from,
       today,
     };
+    if (from > to || (notBefore && cutEnd <= notBefore)) {
+      // The whole window is before the join: an empty live window.
+      const day = parseFinanceRange(to, to, o.timeZone);
+      return rolledSalesFigures(
+        this.prisma,
+        { ...base, from: to, to },
+        {
+          rolled: [],
+          live: [{ from: to, to, start: day.start, end: day.start }],
+        },
+      );
+    }
     const first = parseFinanceRange(from, from, o.timeZone);
     if (cutEnd <= first.start) {
       // Nothing of the window has happened yet: an empty live window.
@@ -1373,6 +1724,24 @@ export class FranchiseService {
       } else {
         const run = plan.live.find((r) => r.to === lastKey);
         if (run) run.end = cutEnd;
+      }
+    }
+    if (notBefore && joinKey === from) {
+      const joinDay = parseFinanceRange(joinKey, joinKey, o.timeZone);
+      if (notBefore > joinDay.start) {
+        const rolledAt = plan.rolled.indexOf(joinKey);
+        if (rolledAt >= 0) {
+          plan.rolled.splice(rolledAt, 1);
+          plan.live.push({
+            from: joinKey,
+            to: joinKey,
+            start: notBefore,
+            end: cutEnd < joinDay.end ? cutEnd : joinDay.end,
+          });
+        } else {
+          const run = plan.live.find((r) => r.from === joinKey);
+          if (run && run.start < notBefore) run.start = notBefore;
+        }
       }
     }
     return rolledSalesFigures(this.prisma, rq, plan);
@@ -1470,8 +1839,8 @@ export class FranchiseService {
    * `details`, IP, user agent or an email. Scoped to the franchise's outlets;
    * a `businessId` filter outside them returns nothing.
    *
-   * TODO(F2): clip each outlet at its `franchise_joined_at`, so HQ never sees
-   * history from before the outlet joined (needs F2's column).
+   * RX-34: each outlet's history only from its `franchise_joined_at`, and
+   * only the outlets in the caller's HQ scope (`hqScope`).
    */
   async getAuditTrail(
     franchiseId: string,
@@ -1484,25 +1853,21 @@ export class FranchiseService {
       action?: string;
     } = {},
   ): Promise<FranchiseAuditTrailResponseDto> {
-    await this.validateFranchiseAccess(
-      userId,
-      franchiseId,
-      FRANCHISE_ROLES.MEMBER,
-    );
+    // RX-34: the caller's HQ scope; each outlet's history only from the
+    // moment it joined (B5: never before it).
+    const hq = await hqScope(this.prisma, franchiseId, userId, {
+      businessIds: options.businessId ? [options.businessId] : undefined,
+    });
     const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 100);
     const offset = Math.min(
       Math.max(Math.trunc(options.offset ?? 0), 0),
       10_000,
     );
 
-    const businesses = await this.prisma.business.findMany({
-      where: { franchiseId },
-      select: { id: true, name: true },
-    });
-    const businessNameMap = new Map(businesses.map((b) => [b.id, b.name]));
-    const scope = options.businessId
-      ? businesses.filter((b) => b.id === options.businessId).map((b) => b.id)
-      : businesses.map((b) => b.id);
+    const businessNameMap = new Map(
+      hq.outlets.map((b) => [b.businessId, b.name]),
+    );
+    const scope = hq.outlets;
     // Operational resources only: guest activity (customers, privacy
     // requests, reservations, loyalty, reviews…) never reaches HQ, not even
     // as an id and a timestamp (plan §2.2: "never guest data").
@@ -1514,7 +1879,10 @@ export class FranchiseService {
     }
 
     const where: Prisma.AuditLogWhereInput = {
-      businessId: { in: scope },
+      OR: scope.map((o) => ({
+        businessId: o.businessId,
+        createdAt: { gte: o.joinedAt },
+      })),
       resource: { in: resources },
       ...(options.action ? { action: options.action } : {}),
     };
@@ -1623,6 +1991,16 @@ export class FranchiseService {
           linked: r.linked,
         });
       }
+      await recordFranchiseAudit(tx, {
+        franchiseId,
+        actorUserId: userId,
+        action: 'franchise.brand_linked',
+        targetType: 'brand_catalog',
+        targetId: franchiseId,
+        details: {
+          outlets: out.filter((o) => o.linked).map((o) => o.businessId),
+        },
+      });
       return out;
     }, BRAND_LINK_TX);
     this.emitMembershipCatalogChanged(outlets);
@@ -1781,11 +2159,18 @@ export class FranchiseService {
     return fu.role;
   }
 
-  /** B10: `manager` is retired; only `franchise_owner` and `viewer` are granted. */
+  /**
+   * B10: `manager` is retired; `franchise_owner`, `viewer` and (RX-34)
+   * `area_manager` are granted.
+   */
   private assertGrantableRole(role: string): void {
-    if (role !== USER_ROLES.FRANCHISE_OWNER && role !== 'viewer') {
+    if (
+      role !== USER_ROLES.FRANCHISE_OWNER &&
+      role !== 'viewer' &&
+      role !== 'area_manager'
+    ) {
       throw new BadRequestException(
-        'Franchise members are franchise owners or viewers. The manager role is retired.',
+        'Franchise members are franchise owners, area managers or viewers. The manager role is retired.',
       );
     }
   }

@@ -19257,7 +19257,7 @@
             "type": "boolean"
           },
           "partial": {
-            "description": "True when the range is still open on any outlet's clock (see each outlet's `partial`).",
+            "description": "True when any outlet's row is `partial` (open range, or joined inside the comparison window).",
             "type": "boolean"
           }
         },
@@ -19297,7 +19297,7 @@
             "$ref": "#/components/schemas/FranchiseChangeDto"
           },
           "partial": {
-            "description": "The range is still open on this outlet's clock: both sides stop at now's time of day.",
+            "description": "The range is still open on this outlet's clock (both sides stop at now's\ntime of day), or the outlet joined after the comparison window began, so\nHQ sees only part of it (RX-34): the change is not like for like.",
             "type": "boolean"
           },
           "previousFrom": {
@@ -22847,6 +22847,15 @@
       },
       "InviteFranchiseUserDto": {
         "properties": {
+          "businessIds": {
+            "description": "RX-34: an `area_manager`'s outlets (each must be in the franchise).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
           "email": {
             "format": "email",
             "type": "string"
@@ -37820,6 +37829,22 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "SetFranchiseUserOutletsDto": {
+        "properties": {
+          "businessIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "businessIds"
         ],
         "type": "object"
       },
@@ -79126,6 +79151,48 @@
             "description": ""
           }
         },
+        "tags": [
+          "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/staff/{userId}/outlets": {
+      "put": {
+        "operationId": "FranchiseController_setStaffOutlets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFranchiseUserOutletsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set an area manager's outlets",
         "tags": [
           "Franchise"
         ]

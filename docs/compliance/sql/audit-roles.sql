@@ -42,6 +42,9 @@ REVOKE UPDATE, DELETE, TRUNCATE ON "audit_logs" FROM luna_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON "platform_audit_logs" FROM luna_app;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "audit_chain_heads" FROM luna_app;
 GRANT SELECT, INSERT ON "audit_logs", "platform_audit_logs" TO luna_app;
+-- RX-34: the franchise audit is append-only the same way.
+REVOKE UPDATE, DELETE, TRUNCATE ON "franchise_audit_logs" FROM luna_app;
+GRANT SELECT, INSERT ON "franchise_audit_logs" TO luna_app;
 GRANT SELECT ON "audit_chain_heads" TO luna_app;
 -- The breach register is append-mostly too: notices are never edited.
 REVOKE UPDATE, DELETE, TRUNCATE ON "security_incident_notices" FROM luna_app;
@@ -53,6 +56,8 @@ GRANT EXECUTE ON FUNCTION audit_chain_seal(text, integer) TO luna_app;
 GRANT EXECUTE ON FUNCTION platform_audit_chain_seal(integer) TO luna_app;
 GRANT EXECUTE ON FUNCTION audit_chain_verify(text) TO luna_app;
 GRANT EXECUTE ON FUNCTION platform_audit_chain_verify() TO luna_app;
+GRANT EXECUTE ON FUNCTION franchise_audit_chain_seal(text, integer) TO luna_app;
+GRANT EXECUTE ON FUNCTION franchise_audit_chain_verify(text) TO luna_app;
 
 -- ── Retention: purge audit rows past the term, nothing else ────────────
 -- Only through audit_chain_purge(business, before): it deletes the chain
@@ -66,6 +71,6 @@ GRANT EXECUTE ON FUNCTION audit_chain_purge(text, timestamp) TO luna_retention;
 SELECT grantee, table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type) AS privileges
 FROM information_schema.role_table_grants
 WHERE grantee IN ('luna_app', 'luna_retention')
-  AND table_name IN ('audit_logs', 'platform_audit_logs', 'audit_chain_heads')
+  AND table_name IN ('audit_logs', 'platform_audit_logs', 'franchise_audit_logs', 'audit_chain_heads')
 GROUP BY grantee, table_name
 ORDER BY grantee, table_name;

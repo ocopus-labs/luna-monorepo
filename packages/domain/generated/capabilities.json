@@ -19889,6 +19889,27 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/franchise/:id/staff/:userId/outlets",
+      "routePath": "/franchise/:id/staff/:userId/outlets",
+      "controller": "FranchiseController",
+      "handler": "setStaffOutlets",
+      "file": "src/modules/franchise/franchise.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/franchise/:id/sync-menu",
       "routePath": "/franchise/:id/sync-menu",

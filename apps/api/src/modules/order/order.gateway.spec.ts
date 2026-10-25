@@ -261,9 +261,11 @@ describe('OrderGateway', () => {
       });
       const client = makeClient();
       const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
-      expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
-      });
+      expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
+        }),
+      );
       expect(client.join).toHaveBeenCalledWith('business:biz-1');
       expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
     });
@@ -748,7 +750,10 @@ describe('OrderGateway', () => {
 
       gateway.handleMemberChanged(new MemberChangedEvent('u1', 'biz-1', true));
       expect(inRoom).toHaveBeenCalledWith('user:u1');
-      expect(socketsLeave).toHaveBeenCalledWith(['business:biz-1', 'display:biz-1']);
+      expect(socketsLeave).toHaveBeenCalledWith([
+        'business:biz-1',
+        'display:biz-1',
+      ]);
     });
 
     it('settings:changed carries section versions only, to its own room (BE-READ-03)', () => {

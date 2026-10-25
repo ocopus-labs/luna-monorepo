@@ -36,7 +36,7 @@ import {
 } from 'src/lib/privacy';
 import { TenantContext } from 'src/lib/tenant';
 import { MailService } from 'src/modules/mail';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 
 const HOUR = 3_600_000;
 /** A queued job no worker picked up in this long is retried (restart). */
@@ -472,6 +472,26 @@ export class DataExportService implements OnModuleDestroy {
       take: 1000,
       orderBy: { sentAt: 'desc' },
     });
+    // RX-34: HQ member invites to their address, or that they accepted.
+    const franchiseInvites = await db.franchiseInvite.findMany({
+      where: {
+        OR: [
+          { email: user.email.trim().toLowerCase() },
+          { acceptedByUserId: userId },
+        ],
+      },
+      select: {
+        kind: true,
+        role: true,
+        status: true,
+        expiresAt: true,
+        acceptedAt: true,
+        createdAt: true,
+        franchise: { select: { id: true, name: true } },
+      },
+      take: 1000,
+      orderBy: { createdAt: 'desc' },
+    });
     const consents = await db.consentRecord.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
@@ -793,6 +813,20 @@ export class DataExportService implements OnModuleDestroy {
       },
       take: MAX_ROWS,
     });
+    // RX-34: what they did in a franchise HQ (ids and enums only).
+    const franchiseAudit = await db.franchiseAuditLog.findMany({
+      where: { actorUserId: userId },
+      select: {
+        franchiseId: true,
+        action: true,
+        targetType: true,
+        targetId: true,
+        businessId: true,
+        createdAt: true,
+      },
+      take: MAX_ROWS,
+      orderBy: { createdAt: 'desc' },
+    });
     const auditLogs = await db.auditLog.findMany({
       where: { userId },
       select: {
@@ -816,6 +850,7 @@ export class DataExportService implements OnModuleDestroy {
       businessMemberships: memberships,
       franchiseMemberships,
       teamInvitations,
+      franchiseInvites,
       consents: consents.map((c) => ({
         ...c,
         ipAddress: truncateIp(c.ipAddress),
@@ -872,6 +907,10 @@ export class DataExportService implements OnModuleDestroy {
       orders: { count: orders.length, records: orders },
       payments: { count: payments.length, records: payments },
       auditTrail: { count: auditLogs.length, records: auditLogs },
+      franchiseActions: {
+        count: franchiseAudit.length,
+        records: franchiseAudit,
+      },
       platformActions: {
         count: platformActions.length,
         records: platformActions,

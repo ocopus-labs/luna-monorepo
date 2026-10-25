@@ -22,7 +22,10 @@ function setup(opts: { role?: string; brand?: boolean } = {}) {
       ].filter((r) => all || only.includes(r.id)),
     );
   });
-  const tx = { $queryRaw: queryRaw };
+  const tx = {
+    $queryRaw: queryRaw,
+    franchiseAuditLog: { create: jest.fn().mockResolvedValue({}) },
+  };
   const prisma = {
     franchise: {
       findUnique: jest.fn().mockResolvedValue({ status: 'active' }),
@@ -36,6 +39,19 @@ function setup(opts: { role?: string; brand?: boolean } = {}) {
     },
     catalogHead: { updateMany: jest.fn() },
     $executeRaw: jest.fn(),
+    franchiseAuditLog: {
+      create: jest.fn().mockResolvedValue({ id: 'fa-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseInvite: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const catalog = {

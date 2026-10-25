@@ -132,6 +132,7 @@ describe('RX-01 error-code lane blocks', () => {
         "A:SUPPLIER_NAME_TAKEN",
         "B:FRANCHISE_ACCESS_DENIED",
         "B:FRANCHISE_INACTIVE",
+        "B:FRANCHISE_OUTLET_SCOPE_INVALID",
         "D:EINVOICE_IRN_INVALID",
         "D:EINVOICE_NOT_B2B_INVOICE",
         "D:SERIES_PREFIX_TAKEN",

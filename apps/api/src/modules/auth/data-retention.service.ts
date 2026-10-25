@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { RETENTION } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   AnonymizationService,
   DELETION_GRACE_PERIOD_DAYS,
@@ -89,6 +89,25 @@ export class DataRetentionService {
     if (inviteResult.count > 0) {
       this.logger.log(
         `Purged ${inviteResult.count} expired or cancelled team invitations`,
+      );
+    }
+
+    // 2d. Franchise HQ invites (RX-34) keep a join-code hash or an email
+    // for 90 days after they can no longer be accepted, as team invitations.
+    const franchiseInviteResult = await this.prisma.franchiseInvite.deleteMany({
+      where: {
+        OR: [
+          {
+            status: { in: ['revoked', 'expired', 'accepted'] },
+            updatedAt: { lt: inviteCutoff },
+          },
+          { status: 'pending', expiresAt: { lt: inviteCutoff } },
+        ],
+      },
+    });
+    if (franchiseInviteResult.count > 0) {
+      this.logger.log(
+        `Purged ${franchiseInviteResult.count} closed or expired franchise invites`,
       );
     }
 

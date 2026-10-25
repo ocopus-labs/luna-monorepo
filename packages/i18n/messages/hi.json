@@ -4700,6 +4700,7 @@
   "err_founding_owner_required": "यह सिर्फ़ संस्थापक मालिक कर सकते हैं",
   "err_franchise_access_denied": "आपके पास इस फ़्रैंचाइज़ी की अनुमति नहीं है।",
   "err_franchise_inactive": "यह फ़्रैंचाइज़ी सक्रिय नहीं है।",
+  "err_franchise_outlet_scope_invalid": "एरिया मैनेजर के लिए इसी ब्रांड के आउटलेट चुनें।",
   "err_gateway_attempt_pending": "इस ऑर्डर का एक ऑनलाइन पेमेंट अभी पूरा नहीं हुआ है। दूसरा पेमेंट लेने से पहले फिर से जाँचें।",
   "err_gateway_method_not_manual": "यह तरीका गेटवे से ही भरना होगा",
   "err_gateway_not_configured": "इस बिज़नेस के लिए ऑनलाइन पेमेंट सेट नहीं है",

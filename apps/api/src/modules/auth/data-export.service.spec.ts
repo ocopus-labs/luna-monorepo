@@ -46,6 +46,8 @@ function makePrisma(
     },
     franchiseUser: { findMany: many() },
     teamInvitation: { findMany: many() },
+    franchiseInvite: { findMany: many() },
+    franchiseAuditLog: { findMany: many() },
     consentRecord: {
       findMany: many([
         {

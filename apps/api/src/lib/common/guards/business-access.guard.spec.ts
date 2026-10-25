@@ -350,7 +350,7 @@ describe('BusinessAccessGuard — direct business membership', () => {
     const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
     // v3 since the franchise-mapping / banned-user semantics changed (L1);
     // v4 since business VIEWER was removed.
-    expect(key).toContain('v4');
+    expect(key).toContain('v5');
   });
 });
 
@@ -381,9 +381,11 @@ describe('BusinessAccessGuard — franchise fallback', () => {
     await guard.canActivate(context);
 
     // Membership in *some other* franchise must not satisfy this check.
-    expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'u-1', franchiseId: 'f-1', status: 'active' },
-    });
+    expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u-1', franchiseId: 'f-1', status: 'active' },
+      }),
+    );
   });
 
   it('refuses a user with no membership in the business’s franchise', async () => {
@@ -889,7 +891,7 @@ describe('BusinessAccessGuard — @RequirePermission uses effective permissions 
 
     await guard.canActivate(context);
     const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
-    expect(key).toBe('biz-access:v4:u-1:b-1');
+    expect(key).toBe('biz-access:v5:u-1:b-1');
   });
 });
 

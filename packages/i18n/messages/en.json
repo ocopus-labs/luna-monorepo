@@ -4700,6 +4700,7 @@
   "err_founding_owner_required": "Only the founding owner can do this",
   "err_franchise_access_denied": "You don't have access to this franchise.",
   "err_franchise_inactive": "This franchise isn't active.",
+  "err_franchise_outlet_scope_invalid": "Pick outlets of this brand for an area manager.",
   "err_gateway_attempt_pending": "An online payment on this order isn't settled yet. Check it again before taking another payment.",
   "err_gateway_method_not_manual": "This method must be paid through the gateway",
   "err_gateway_not_configured": "Online payment isn't set up for this business",

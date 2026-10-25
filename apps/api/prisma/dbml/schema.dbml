@@ -141,6 +141,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   catalogServiceStaff catalog_item_service_staff [not null]
   catalogServiceResources catalog_item_service_resources [not null]
   catalogLeftovers catalog_backfill_leftovers [not null]
+  franchiseUserOutlets franchise_user_outlets [not null]
 }
 
 Table users {
@@ -378,6 +379,8 @@ Table franchises {
   settings Json [not null, default: '{}']
   menuTemplate Json
   branding Json
+  incomplete Boolean [not null, default: false, note: 'RX-34 (franchise-plan F2): a brand still being set up (the create
+wizard\'s server-side draft, RX-35).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   owner users [not null]
@@ -385,6 +388,8 @@ Table franchises {
   staff franchise_users [not null]
   subscription subscriptions
   catalog catalogs
+  invites franchise_invites [not null]
+  userOutlets franchise_user_outlets [not null]
 }
 
 Table franchise_users {
@@ -399,6 +404,7 @@ Table franchise_users {
   updatedAt DateTime [not null]
   franchise franchises [not null]
   user users [not null]
+  outlets franchise_user_outlets [not null]
 
   indexes {
     (franchiseId, userId) [unique]
@@ -4482,6 +4488,83 @@ Ids only, no personal data; removed with the business (cascade) in the
 offboarding purge, so no retention sweep of its own.'
 }
 
+Table franchise_invites {
+  id String [pk]
+  franchiseId String [not null]
+  kind String [not null]
+  codeHash String [unique]
+  email String
+  role String
+  relation String
+  hqAccess String
+  businessIds String[] [not null, note: 'An area manager\'s outlet scope, applied on acceptance.']
+  status String [not null, default: 'pending']
+  attempts Int [not null, default: 0]
+  invitedByUserId String
+  expiresAt DateTime [not null]
+  acceptedAt DateTime
+  acceptedByUserId String
+  acceptedBusinessId String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  franchise franchises [not null]
+
+  Note: 'RX-34 (franchise-plan F2, §2.2/§4): an invitation into a franchise.
+`kind` = `outlet` (a join code an outlet owner redeems, stored only as
+`code_hash`, SHA-256; single use, expiring, throttled by `attempts`) or
+`member` (an HQ member invite to `email` with `role`). The flows land in
+RX-35/RX-42; this PR adds the table, its retention (90 days after it can
+no longer be accepted) and its erasure (`email` goes with the person).
+SQL CHECKs: `kind`, `status`, `role`, `relation`, `hq_access`, and the
+per-kind required columns.'
+}
+
+Table franchise_user_outlets {
+  id String [pk]
+  franchiseId String [not null]
+  franchiseUserId String [not null]
+  businessId String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  franchise franchises [not null]
+  franchiseUser franchise_users [not null]
+  business businesses [not null]
+
+  indexes {
+    (franchiseUserId, businessId) [unique]
+  }
+
+  Note: 'RX-34 (franchise-plan §2.7): the outlets an `area_manager` reaches (as
+MANAGER). A leaving outlet\'s rows are deleted with the leave; membership
+resolution also re-checks the outlet is still in the franchise.'
+}
+
+Table franchise_audit_logs {
+  id String [pk]
+  franchiseId String [not null]
+  actorUserId String
+  action String [not null]
+  targetType String [not null]
+  targetId String
+  businessId String [note: 'The outlet the mutation touched, when it touched one.']
+  details Json [not null, default: '{}']
+  createdAt DateTime [default: `now()`, not null]
+  chainSeq BigInt
+  prevHash String
+  hash String
+
+  indexes {
+    (franchiseId, chainSeq) [unique]
+  }
+
+  Note: 'RX-34 (franchise-plan §4 "Audit"): one row per franchise mutation.
+Append-only at the database (`franchise_audit_logs_guard`), with a hash
+chain per franchise (`franchise:<id>`) sealed after commit by
+`franchise_audit_chain_seal()`, as `audit_logs` is (docs/compliance/
+audit-log-integrity.md). `details` holds ids and enums only (no emails,
+no raw payloads). No FKs: the history outlives the brand row, its
+outlets and (as an id) the actor\'s tombstone.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -5078,3 +5161,11 @@ Ref: privacy_request_intakes.requestId - data_subject_requests.id [delete: Casca
 Ref: data_export_jobs.userId > users.id [delete: Cascade]
 
 Ref: accounting_outbox.businessId > businesses.id [delete: Cascade]
+
+Ref: franchise_invites.franchiseId > franchises.id [delete: Cascade]
+
+Ref: franchise_user_outlets.franchiseId > franchises.id [delete: Cascade]
+
+Ref: franchise_user_outlets.franchiseUserId > franchise_users.id [delete: Cascade]
+
+Ref: franchise_user_outlets.businessId > businesses.id [delete: Cascade]

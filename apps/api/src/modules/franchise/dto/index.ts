@@ -4,6 +4,7 @@ export { AddBusinessToFranchiseDto } from './add-business-to-franchise.dto';
 export {
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
+  SetFranchiseUserOutletsDto,
   GRANTABLE_FRANCHISE_ROLES,
 } from './invite-franchise-user.dto';
 export { SyncMenuDto } from './sync-menu.dto';
