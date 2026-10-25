@@ -3407,6 +3407,19 @@ export const ERROR_CODES = {
       "RX-23: another outlet on the same GSTIN (same owner, or the same franchise company) already uses this invoice prefix this financial year, as its current prefix or on a number it issued, so invoice, credit note, debit note and challan numbers would repeat across the registration. `details` = {prefix, financialYear, outlet?}; `outlet` is named only to a caller who owns or belongs to it. Another owner's outlets are never compared.",
   },
 
+  // ── Lane D: GSTR-1 per GSTIN (RX-26) ────────────────────────────────
+  GSTR1_NO_GSTIN: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-26: GSTR-1 needs GST turned on (regime `gst_india`) with a valid GSTIN in Settings › Tax.",
+  },
+  GSTR1_PERIOD_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description: "RX-26: the GSTR-1 period must be a month written as `YYYY-MM`.",
+  },
+
   // ── Lane D: e-invoice by manual bulk upload (RX-24) ─────────────────
   EINVOICE_NO_GSTIN: {
     httpStatus: 409,

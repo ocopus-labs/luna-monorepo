@@ -9722,6 +9722,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tax/gstr1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Totals per section, Table 13, problems and the summary check. No buyers. */
+        get: operations["Gstr1Controller_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr1/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The GSTR-1 JSON as the GST offline tool writes it (schema v4.1), to
+         *     upload on the portal. Carries buyers' GSTINs: never cached; each
+         *     download leaves an audit row.
+         */
+        get: operations["Gstr1Controller_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tax/regimes": {
         parameters: {
             query?: never;
@@ -19827,6 +19865,100 @@ export interface components {
             sgst: number;
             taxableValue: number;
             totalTax: number;
+        };
+        Gstr1CountedHeadsDto: {
+            cess: number;
+            cgst: number;
+            count: number;
+            igst: number;
+            /** @description SGST or UTGST. */
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        Gstr1DocumentRowDto: {
+            cancelled: number;
+            /** @description GSTR-1 Table 13 nature code (1 invoices, 4 debit notes, 5 credit notes, 12 challans). */
+            docNum: number;
+            docTyp: string;
+            from: string;
+            /** @description Numbers in the range never found (counted in `cancelled`). */
+            missing: number;
+            netIssued: number;
+            series: string[];
+            to: string;
+            total: number;
+        };
+        Gstr1HeadsDto: {
+            cess: number;
+            cgst: number;
+            igst: number;
+            /** @description SGST or UTGST. */
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        Gstr1OutletDto: {
+            creditNoteCount: number;
+            id: string;
+            invoiceCount: number;
+            name: string;
+        };
+        Gstr1ProblemDto: {
+            /** @description The portal would refuse the file: fix before filing. */
+            blocking: boolean;
+            /** @enum {string} */
+            code: "hsn_missing" | "hsn_too_short" | "number_missing" | "number_too_long" | "place_of_supply_unknown" | "igst_same_state" | "operator_gstin_missing" | "number_duplicate" | "invoice_date_outside_period" | "tax_split_derived" | "reconciliation_mismatch";
+            /** @description Distinct documents, items, codes or apps affected. */
+            count: number;
+            /** @description Up to five document numbers, HSN codes or item names. */
+            examples: string[];
+        };
+        Gstr1ReconciliationDto: {
+            gstr1: components["schemas"]["Gstr1HeadsDto"];
+            matches: boolean;
+            summary: components["schemas"]["Gstr1HeadsDto"];
+        };
+        Gstr1SectionDto: {
+            cess: number;
+            cgst: number;
+            /** @description Invoices or notes (B2CS and HSN: rows). */
+            count: number;
+            igst: number;
+            /** @enum {string} */
+            section: "b2b" | "b2cl" | "b2cs" | "cdnr" | "cdnur" | "hsn_b2b" | "hsn_b2c";
+            /** @description SGST or UTGST. */
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        Gstr1SummaryDto: {
+            creditNotes: components["schemas"]["Gstr1CountedHeadsDto"];
+            documents: components["schemas"]["Gstr1DocumentRowDto"][];
+            /** @description Table 14(b): app orders whose GST the operator pays, net value. */
+            ecoNetValue: number;
+            /** @description The file's `version` header (`GST3.2.4`, the offline tool's). */
+            fileVersion: string;
+            /** @description `MMYYYY`. */
+            fp: string;
+            gstin: string;
+            /** @enum {number} */
+            hsnMinDigits: 4 | 6;
+            invoices: components["schemas"]["Gstr1CountedHeadsDto"];
+            net: components["schemas"]["Gstr1HeadsDto"];
+            outlets: components["schemas"]["Gstr1OutletDto"][];
+            /** @description Outlets on this GSTIN the caller can't read, left out of the file. */
+            outletsNotIncluded: number;
+            /** @description `YYYY-MM`. */
+            period: string;
+            problems: components["schemas"]["Gstr1ProblemDto"][];
+            reconciliation: components["schemas"]["Gstr1ReconciliationDto"];
+            /** @description GSTN save schema the file follows (`v4.1`). */
+            schemaVersion: string;
+            sections: components["schemas"]["Gstr1SectionDto"][];
+        };
+        Gstr1SummaryResponseDto: {
+            summary: components["schemas"]["Gstr1SummaryDto"];
         };
         GuestBillDto: {
             balanceDue: number;
@@ -45053,6 +45185,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GstSummaryResponseDto"];
+                };
+            };
+        };
+    };
+    Gstr1Controller_summary: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gstr1SummaryResponseDto"];
+                };
+            };
+        };
+    };
+    Gstr1Controller_file: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The GSTR-1 offline-tool JSON file (attachment). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

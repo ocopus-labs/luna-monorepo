@@ -199,6 +199,8 @@ export const ERROR_HANDLERS = {
   EINVOICE_IRN_INVALID: { kind: 'inline', message: m.err_einvoice_irn_invalid },
   EINVOICE_NOT_B2B_INVOICE: { kind: 'conflict', message: m.err_einvoice_not_b2b_invoice },
   EINVOICE_NO_GSTIN: { kind: 'conflict', message: m.err_einvoice_no_gstin },
+  GSTR1_NO_GSTIN: { kind: 'conflict', message: m.err_gstr1_no_gstin },
+  GSTR1_PERIOD_INVALID: { kind: 'inline', message: m.err_gstr1_period_invalid },
   EINVOICE_RANGE_INVALID: { kind: 'inline', message: m.err_einvoice_range_invalid },
   EINVOICE_NOTHING_TO_EXPORT: { kind: 'conflict', message: m.err_einvoice_nothing_to_export },
   EINVOICE_IMPORT_UNREADABLE: { kind: 'inline', message: m.err_einvoice_import_unreadable },

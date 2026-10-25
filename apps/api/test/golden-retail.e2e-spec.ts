@@ -74,6 +74,9 @@ import { ReturnsService } from 'src/modules/returns/returns.service';
 import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
 import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Gstr1Service } from 'src/modules/tax/gstr1/gstr1.service';
 import { EwayBillService } from 'src/modules/tax/eway-bill/eway-bill.service';
 import { nicEwbBulkSchema } from 'src/modules/tax/eway-bill/ewb/schema/ewb-schema';
 import Ajv from 'ajv';
@@ -1292,6 +1295,88 @@ ${describeStatements(m.statements)}`,
       // Net for the period: nothing.
       const net = rows.reduce((sum, r) => sum + Number(r.amount), 0);
       expect(net).toBe(0);
+    });
+
+    it('14. RX-26: the month’s GSTR-1 has the B2B invoices (the e-invoiced one with its IRN), the B2C summary net of the returns, the credit notes in Table 13, and equals the GST summary', async () => {
+      const month = today().slice(0, 7);
+      const gstr1 = new Gstr1Service(prisma, s.tax);
+      const out = await gstr1.file(businessId, ownerId, month);
+      const sum = out.summary;
+      // The file is the GSTN offline-tool shape (schema v4.1).
+      const validate = new Ajv({
+        strict: false,
+        allErrors: true,
+        unicodeRegExp: false,
+        multipleOfPrecision: 9,
+      }).compile(
+        JSON.parse(
+          readFileSync(
+            join(
+              __dirname,
+              '../src/modules/tax/gstr1/schema/gstn-gstr1-save-v4.1-schema.json',
+            ),
+            'utf8',
+          ),
+        ),
+      );
+      if (!validate(out.file)) {
+        throw new Error(JSON.stringify(validate.errors?.slice(0, 5)));
+      }
+      // B2B: both sales to the registered buyer under one GSTIN; the one
+      // the IRP acknowledged (11) carries its IRN, the e-way bill sale (12)
+      // was not e-invoiced.
+      expect(out.file.b2b).toHaveLength(1);
+      expect(out.file.b2b![0].ctin).toBe(B2B_GSTIN);
+      const b2bInv = out.file.b2b![0].inv;
+      expect(b2bInv).toEqual([
+        expect.objectContaining({
+          inum: b2bSale.invoiceNumber,
+          val: 2625,
+          srctyp: 'e-Invoice',
+        }),
+        expect.objectContaining({ inum: 'INV2627/000004', val: 116820 }),
+      ]);
+      expect(b2bInv[1]).not.toHaveProperty('irn');
+      // B2C small: the walk-in sales less the returns, per rate.
+      expect(out.file.b2cs?.length).toBeGreaterThan(0);
+      // CDNR: the RX-19 return of the B2B sale (10), in its issue month.
+      expect(out.file.cdnr).toEqual([
+        {
+          ctin: B2B_GSTIN,
+          nt: [expect.objectContaining({ ntty: 'C', pos: '27', val: 2625 })],
+        },
+      ]);
+      // Table 13: the invoice series and the credit-note series.
+      expect(sum.documents).toEqual([
+        expect.objectContaining({
+          docNum: 1,
+          from: 'INV2627/000001',
+          to: 'INV2627/000005',
+          total: 5,
+          cancelled: 0,
+          netIssued: 5,
+        }),
+        expect.objectContaining({
+          docNum: 5,
+          from: 'INV2627/C000001',
+          to: 'INV2627/C000005',
+          total: 5,
+          cancelled: 0,
+          netIssued: 5,
+        }),
+      ]);
+      // Equal to the GST summary for the same month, to the paisa.
+      const gst = await s.tax.getGstSummary(businessId, `${month}-01`, today());
+      expect(sum.net.taxableValue).toBe(gst.net.taxableValue);
+      expect(sum.net.totalTax).toBe(gst.net.totalTax);
+      expect(sum.net.cgst).toBe(gst.net.cgst);
+      expect(sum.creditNotes.count).toBe(gst.creditNotes.count);
+      expect(sum.reconciliation.matches).toBe(true);
+      // The shop's jacket HSN is 4 digits; at ₹10 cr+ AATO 6 are required.
+      expect(sum.hsnMinDigits).toBe(6);
+      expect(sum.problems).toEqual([
+        expect.objectContaining({ code: 'hsn_too_short', examples: ['6201'] }),
+      ]);
     });
   },
 );

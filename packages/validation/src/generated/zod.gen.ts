@@ -5310,6 +5310,111 @@ export const zGstSummaryResponseDto = z.object({
     summary: zGstSummaryDto
 });
 
+export const zGstr1CountedHeadsDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    count: z.number(),
+    igst: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstr1DocumentRowDto = z.object({
+    cancelled: z.number(),
+    docNum: z.number(),
+    docTyp: z.string(),
+    from: z.string(),
+    missing: z.number(),
+    netIssued: z.number(),
+    series: z.array(z.string()),
+    to: z.string(),
+    total: z.number()
+});
+
+export const zGstr1HeadsDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    igst: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstr1OutletDto = z.object({
+    creditNoteCount: z.number(),
+    id: z.string(),
+    invoiceCount: z.number(),
+    name: z.string()
+});
+
+export const zGstr1ProblemDto = z.object({
+    blocking: z.boolean(),
+    code: z.enum([
+        'hsn_missing',
+        'hsn_too_short',
+        'number_missing',
+        'number_too_long',
+        'place_of_supply_unknown',
+        'igst_same_state',
+        'operator_gstin_missing',
+        'number_duplicate',
+        'invoice_date_outside_period',
+        'tax_split_derived',
+        'reconciliation_mismatch'
+    ]),
+    count: z.number(),
+    examples: z.array(z.string())
+});
+
+export const zGstr1ReconciliationDto = z.object({
+    gstr1: zGstr1HeadsDto,
+    matches: z.boolean(),
+    summary: zGstr1HeadsDto
+});
+
+export const zGstr1SectionDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    count: z.number(),
+    igst: z.number(),
+    section: z.enum([
+        'b2b',
+        'b2cl',
+        'b2cs',
+        'cdnr',
+        'cdnur',
+        'hsn_b2b',
+        'hsn_b2c'
+    ]),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstr1SummaryDto = z.object({
+    creditNotes: zGstr1CountedHeadsDto,
+    documents: z.array(zGstr1DocumentRowDto),
+    ecoNetValue: z.number(),
+    fileVersion: z.string(),
+    fp: z.string(),
+    gstin: z.string(),
+    hsnMinDigits: z.union([z.literal(4), z.literal(6)]),
+    invoices: zGstr1CountedHeadsDto,
+    net: zGstr1HeadsDto,
+    outlets: z.array(zGstr1OutletDto),
+    outletsNotIncluded: z.number(),
+    period: z.string(),
+    problems: z.array(zGstr1ProblemDto),
+    reconciliation: zGstr1ReconciliationDto,
+    schemaVersion: z.string(),
+    sections: z.array(zGstr1SectionDto)
+});
+
+export const zGstr1SummaryResponseDto = z.object({
+    summary: zGstr1SummaryDto
+});
+
 export const zGuestBillDto = z.object({
     balanceDue: z.number(),
     currency: z.string(),
@@ -20142,6 +20247,29 @@ export const zTaxControllerGetGstSummaryQuery = z.object({
 });
 
 export const zTaxControllerGetGstSummaryResponse = zGstSummaryResponseDto;
+
+export const zGstr1ControllerSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr1ControllerSummaryQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+});
+
+export const zGstr1ControllerSummaryResponse = zGstr1SummaryResponseDto;
+
+export const zGstr1ControllerFilePath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr1ControllerFileQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+});
+
+/**
+ * The GSTR-1 offline-tool JSON file (attachment).
+ */
+export const zGstr1ControllerFileResponse = z.record(z.string(), z.unknown());
 
 export const zTaxControllerGetRegimesPath = z.object({
     businessId: z.string()

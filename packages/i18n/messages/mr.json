@@ -15928,50 +15928,6 @@
   "err_eway_bill_number_taken": "हा ई-वे बिल क्रमांक आधीच नोंदवला आहे, किंवा इनव्हॉइसवर दुसरा क्रमांक आहे.",
   "err_eway_bill_not_cancellable": "फक्त क्रमांक असलेले ई-वे बिल रद्द करता येते.",
   "err_eway_bill_cancel_window_closed": "पोर्टल ई-वे बिल तयार झाल्यापासून 24 तासांतच रद्द करते.",
-  "inv_po_gst_auto": "आपोआप",
-  "inv_po_gst_rate": "GST दर",
-  "inv_po_hsn": "HSN",
-  "inv_po_hsn_placeholder": "उदा. 6205",
-  "inv_po_err_hsn": "HSN कोड 4, 6 किंवा 8 अंकांचा असतो.",
-  "inv_po_add_tax": "HSN / GST जोडा",
-  "inv_po_stock_item": "स्टॉक आयटम: {name}",
-  "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
-  "inv_po_taxable_value": "करपात्र मूल्य",
-  "inv_po_cgst": "CGST",
-  "inv_po_sgst": "SGST",
-  "inv_po_igst": "IGST",
-  "inv_po_tax_kind": "कर",
-  "inv_po_inter_state": "IGST (सप्लायर दुसऱ्या राज्यात)",
-  "inv_po_intra_state": "CGST + SGST (एकाच राज्यात)",
-  "inv_po_no_gst_lines": "अजून कोणत्याही ओळीवर GST दर नाही.",
-  "inv_po_pending_owner": "ही ऑर्डर तुमच्या मंजुरी मर्यादेपेक्षा जास्त आहे. तपासा, मग मंजूर करून पाठवा, किंवा नोटसह परत पाठवा.",
-  "inv_po_pending_wait": "ही ऑर्डर मंजुरी मर्यादेपेक्षा जास्त आहे. मालकाने मंजूर केल्यावर ती सप्लायरला जाईल.",
-  "inv_po_sent_back_note": "मालकाने परत पाठवली: {note}",
-  "inv_po_approve_send": "मंजूर करून पाठवा",
-  "inv_po_send_back": "परत पाठवा",
-  "inv_po_send_back_title": "{number} परत पाठवायची?",
-  "inv_po_send_back_desc": "ती ड्राफ्टमध्ये परत जाईल. काय बदलायचे ते सांगा, म्हणजे ती दुरुस्त करून पुन्हा पाठवता येईल.",
-  "inv_po_send_back_reason": "काय बदलायचे",
-  "inv_po_toast_approved": "{number} मंजूर करून पाठवली",
-  "inv_po_toast_sent_back": "{number} ड्राफ्टमध्ये परत पाठवली",
-  "inv_po_download_pdf": "PDF डाउनलोड करा",
-  "inv_po_share_whatsapp": "WhatsApp वर शेअर करा",
-  "inv_po_share_text": "{business} कडून परचेस ऑर्डर {number}. कृपया तुमच्या इनव्हॉइसवर PO नंबर लिहा.",
-  "inv_po_email_supplier": "सप्लायरला ईमेल करा",
-  "inv_po_email_title": "{number} ईमेल करा",
-  "inv_po_email_desc": "सप्लायरला परचेस ऑर्डर PDF मध्ये मिळेल.",
-  "inv_po_email_to": "कोणाला पाठवायचे",
-  "inv_po_email_note": "नोट (ऐच्छिक)",
-  "inv_po_email_send": "ईमेल पाठवा",
-  "inv_po_toast_emailed": "{number} सप्लायरला ईमेल केली",
-  "inv_settings_po_approval": "यापेक्षा जास्त असल्यास मालकाची मंजुरी",
-  "inv_settings_po_approval_help": "या एकूण रकमेपेक्षा (GST सह) जास्त परचेस ऑर्डर सप्लायरला जाण्यापूर्वी मालकाच्या मंजुरीची वाट पाहील. 0 = बंद.",
-  "inv_settings_err_po_approval": "रक्कम टाका, किंवा मंजुरी नको असल्यास 0.",
-  "settings_brand_coverage_title": "ब्रँड मुख्यालय प्लॅन",
-  "settings_brand_coverage_covered": "एंटरप्राइझवर. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करते आणि ब्रँड सांभाळू शकते.",
-  "settings_brand_coverage_grace": "या आउटलेटचा एंटरप्राइझ प्लॅन संपला आहे. मुख्यालय {date} पर्यंत त्याचे आकडे पाहू शकते, त्यानंतर हे आउटलेट समाविष्ट होणार नाही.",
-  "settings_brand_coverage_uncovered": "एंटरप्राइझवर नाही. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करत नाही. आउटलेट स्वतः नेहमीप्रमाणे चालू राहील.",
-  "settings_brand_coverage_cta": "प्लॅन पाहा",
   "pos_line_discount": "सवलत",
   "pos_line_discount_change": "सवलत बदला",
   "pos_line_discount_title": "{item} वर सवलत",
@@ -15992,5 +15948,245 @@
   "err_line_discount_create_only": "आयटमवरील सवलत आणि सेल्सपर्सन विक्री करतानाच लावता येतात, नंतरच्या राउंडमध्ये नाही.",
   "err_salesperson_invalid": "हा सेल्सपर्सन या टीमचा सक्रिय सदस्य नाही. दुसरे कोणी निवडा.",
   "err_commission_rate_invalid": "कमिशन दरासाठी मूल्य हवे, आणि टक्केवारी 100 पेक्षा जास्त असू शकत नाही.",
-  "pos_salesperson_unknown": "या टिलवर नसलेली व्यक्ती"
+  "pos_salesperson_unknown": "या टिलवर नसलेली व्यक्ती",
+  "err_gstr1_no_gstin": "GSTR-1 साठी सेटिंग्ज › कर मध्ये GST चालू आणि वैध GSTIN हवा.",
+  "err_gstr1_period_invalid": "GSTR-1 साठी एक महिना निवडा.",
+  "finance_gstr1_problem_number_duplicate": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} दस्तऐवज क्रमांक या GSTIN वरील दोन आउटलेट वापरत आहेत. प्रत्येक आउटलेटला वेगळा इनव्हॉइस प्रीफिक्स द्या.",
+        "countPlural=other": "{count} दस्तऐवज क्रमांक या GSTIN वरील दोन आउटलेट वापरत आहेत. प्रत्येक आउटलेटला वेगळा इनव्हॉइस प्रीफिक्स द्या."
+      }
+    }
+  ],
+  "finance_gstr1_problem_date_outside": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} इनव्हॉइसची तारीख या महिन्यानंतरची आहे (नंतर इनव्हॉइस झालेली ऑफलाइन विक्री). ते कुठे दाखवायचे ते तुमच्या CA ला विचारा.",
+        "countPlural=other": "{count} इनव्हॉइसची तारीख या महिन्यानंतरची आहे (नंतर इनव्हॉइस झालेल्या ऑफलाइन विक्री). ते कुठे दाखवायचे ते तुमच्या CA ला विचारा."
+      }
+    }
+  ],
+  "finance_gstr1_problem_split_derived": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} जुन्या दस्तऐवजात CGST/SGST विभागणी नव्हती, म्हणून त्याचा कर अर्धा-अर्धा विभागला.",
+        "countPlural=other": "{count} जुन्या दस्तऐवजांत CGST/SGST विभागणी नव्हती, म्हणून त्यांचा कर अर्धा-अर्धा विभागला."
+      }
+    }
+  ],
+  "finance_gstr1_problem_mismatch": "हा रिटर्न GST सारांशाशी जुळत नाही. फाइल करण्यापूर्वी सहाय्याशी संपर्क करा.",
+  "finance_gstr1_open": "GSTR-1",
+  "finance_gstr1_lead": "तुमच्या GSTIN वरील सर्व आउटलेटचा या महिन्याचा GSTR-1, GST ऑफलाइन टूलच्या स्वरूपात. फाइल डाउनलोड करा आणि GST पोर्टलवर अपलोड करण्यासाठी तुमच्या CA ला द्या.",
+  "finance_gstr1_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट",
+        "countPlural=other": "{count} आउटलेट"
+      }
+    }
+  ],
+  "finance_gstr1_download": "GSTR-1 डाउनलोड करा",
+  "finance_gstr1_downloading": "तयार होत आहे…",
+  "finance_gstr1_error": "GSTR-1 लोड झाला नाही",
+  "finance_gstr1_loading": "GSTR-1 लोड होत आहे",
+  "finance_gstr1_outlets_missing": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "या GSTIN वरील {count} आउटलेट समाविष्ट नाही कारण तुम्हाला त्याच्या GST अहवालांचा प्रवेश नाही. त्याच्या मालकाला फाइल करण्यास किंवा तुम्हाला जोडण्यास सांगा.",
+        "countPlural=other": "या GSTIN वरील {count} आउटलेट समाविष्ट नाहीत कारण तुम्हाला त्यांच्या GST अहवालांचा प्रवेश नाही. त्यांच्या मालकाला फाइल करण्यास किंवा तुम्हाला जोडण्यास सांगा."
+      }
+    }
+  ],
+  "finance_gstr1_blocking_title": "फाइल करण्यापूर्वी हे दुरुस्त करा",
+  "finance_gstr1_problem_hsn_missing": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटमला HSN/SAC कोड नाही. कॅटलॉगमध्ये जोडा.",
+        "countPlural=other": "{count} आयटमना HSN/SAC कोड नाहीत. कॅटलॉगमध्ये जोडा."
+      }
+    }
+  ],
+  "finance_gstr1_problem_hsn_too_short": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} HSN कोड {digits} अंकांपेक्षा लहान आहे, जे तुमच्या उलाढालीसाठी किमान आहे.",
+        "countPlural=other": "{count} HSN कोड {digits} अंकांपेक्षा लहान आहेत, जे तुमच्या उलाढालीसाठी किमान आहे."
+      }
+    }
+  ],
+  "finance_gstr1_problem_number_missing": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} इनव्हॉइसला इनव्हॉइस क्रमांक नाही.",
+        "countPlural=other": "{count} इनव्हॉइसना इनव्हॉइस क्रमांक नाही."
+      }
+    }
+  ],
+  "finance_gstr1_problem_number_too_long": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} दस्तऐवज क्रमांक GSTR-1 च्या 16 अक्षरांच्या मर्यादेपेक्षा मोठा आहे.",
+        "countPlural=other": "{count} दस्तऐवज क्रमांक GSTR-1 च्या 16 अक्षरांच्या मर्यादेपेक्षा मोठे आहेत."
+      }
+    }
+  ],
+  "finance_gstr1_problem_pos_unknown": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "नोंदणी नसलेल्या खरेदीदाराला केलेल्या {count} आंतरराज्य विक्रीत पुरवठ्याचे ठिकाण नाही. तुमचे CA ते ऑफलाइन टूलमध्ये भरतील.",
+        "countPlural=other": "नोंदणी नसलेल्या खरेदीदारांना केलेल्या {count} आंतरराज्य विक्रींत पुरवठ्याचे ठिकाण नाही. तुमचे CA ते ऑफलाइन टूलमध्ये भरतील."
+      }
+    }
+  ],
+  "finance_gstr1_problem_igst_same_state": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} B2B इनव्हॉइसवर तुमच्याच राज्यातील खरेदीदाराकडून IGST घेतला. तुमच्या CA कडून तपासा.",
+        "countPlural=other": "{count} B2B इनव्हॉइसवर तुमच्याच राज्यातील खरेदीदारांकडून IGST घेतला. तुमच्या CA कडून तपासा."
+      }
+    }
+  ],
+  "finance_gstr1_problem_operator_gstin": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} डिलिव्हरी ॲपचा ऑपरेटर GSTIN नाही, त्यामुळे तक्ता 14(b) मध्ये तो नाही. सेटिंग्ज › ऑनलाइन ॲप्स मध्ये जोडा.",
+        "countPlural=other": "{count} डिलिव्हरी ॲप्सचे ऑपरेटर GSTIN नाहीत, त्यामुळे तक्ता 14(b) मध्ये ते नाहीत. सेटिंग्ज › ऑनलाइन ॲप्स मध्ये जोडा."
+      }
+    }
+  ],
+  "finance_gstr1_reconciled": "या महिन्याच्या GST सारांशाशी पैशापर्यंत जुळते.",
+  "finance_gstr1_not_reconciled": "GST सारांशाशी जुळत नाही: येथे कर {gstr1}, तेथे {summary}. फाइल करण्यापूर्वी सहाय्याशी संपर्क करा.",
+  "finance_gstr1_empty": "{month} मध्ये कळवण्यासारखे काही नाही",
+  "finance_gstr1_empty_desc": "या महिन्यात इनव्हॉइस, क्रेडिट नोट किंवा क्रमांकित दस्तऐवज नाही. शून्य GSTR-1 थेट पोर्टलवर फाइल होतो.",
+  "finance_gstr1_sections_title": "विभाग",
+  "finance_gstr1_sec_b2b": "B2B इनव्हॉइस (4A)",
+  "finance_gstr1_sec_b2cl": "B2C मोठे (5)",
+  "finance_gstr1_sec_b2cs": "B2C इतर (7), क्रेडिट नोटनंतर",
+  "finance_gstr1_sec_cdnr": "नोंदणीकृत खरेदीदारांना क्रेडिट नोट (9B)",
+  "finance_gstr1_sec_cdnur": "नोंदणी नसलेल्या खरेदीदारांना क्रेडिट नोट (9B)",
+  "finance_gstr1_sec_hsn_b2b": "HSN सारांश, B2B (12)",
+  "finance_gstr1_sec_hsn_b2c": "HSN सारांश, B2C (12)",
+  "finance_gstr1_rows": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} नोंद",
+        "countPlural=other": "{count} नोंदी"
+      }
+    }
+  ],
+  "finance_gstr1_tax": "कर",
+  "finance_gstr1_net": "निव्वळ (इनव्हॉइस वजा क्रेडिट नोट)",
+  "finance_gstr1_table14b": "ॲप ऑर्डर, कर ॲपने भरला (14b)",
+  "finance_gstr1_docs_title": "जारी केलेले दस्तऐवज (13)",
+  "finance_gstr1_docs_none": "या महिन्यात क्रमांकित दस्तऐवज नाहीत.",
+  "finance_gstr1_docs_counts": "{total} जारी · {cancelled} रद्द · {net} निव्वळ",
+  "finance_gstr1_docs_missing": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "मालिकेतून {count} क्रमांक गायब, रद्द धरला",
+        "countPlural=other": "मालिकेतून {count} क्रमांक गायब, रद्द धरले"
+      }
+    }
+  ],
+  "finance_gstr1_outlets_title": "या रिटर्नमधील आउटलेट",
+  "finance_gstr1_footnote": "फाइल स्वरूप: GSTN GSTR-1 सेव्ह स्कीमा {schema}, ऑफलाइन टूल {version}. Luna फाइल तयार करते; तुमचे CA तपासून फाइल करतात."
 }

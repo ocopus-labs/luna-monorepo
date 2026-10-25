@@ -161,6 +161,54 @@ export function summariseCreditNotes(
   };
 }
 
+export interface CreditNoteWindow {
+  start: Date;
+  end: Date;
+  timeZone?: string;
+  currency?: string;
+  taxRegime?: 'regular' | 'ecom_9_5';
+}
+
+/**
+ * The refunds that are this business's credit notes in the window: the one
+ * filter the GST summary, the tax export and GSTR-1 (RX-26) share, so they
+ * always count the same notes.
+ */
+export function creditNoteWhere(businessId: string, range: CreditNoteWindow) {
+  const ecom = range.taxRegime === 'ecom_9_5';
+  return {
+    businessId,
+    status: 'completed',
+    refundedAt: { gte: range.start, lt: range.end },
+    // Only invoiced orders get credit notes: a refunded deposit on an order
+    // that was never fully paid (and so never invoiced) is not one.
+    payment: {
+      businessId,
+      order: {
+        businessId,
+        deletedAt: null,
+        ...(range.currency ? { currency: range.currency } : {}),
+        taxRegime: ecom ? 'ecom_9_5' : { not: 'ecom_9_5' },
+        OR: [
+          { invoiceNumber: { not: null } },
+          { paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] } },
+        ],
+      },
+    },
+  } satisfies Prisma.RefundWhereInput;
+}
+
+/** The refund columns a credit note is computed from (`creditNoteFor`). */
+export const CREDIT_NOTE_REFUND_SELECT = {
+  id: true,
+  amount: true,
+  creditNoteAmount: true,
+  creditNoteNumber: true,
+  creditNoteTaxable: true,
+  creditNoteTax: true,
+  refundedAt: true,
+} as const;
+
 /**
  * Completed refunds of this business refunded within `[start, end)` (a
  * `FinanceRange`: `end` is midnight after the last day, business timezone).
@@ -173,45 +221,13 @@ export function summariseCreditNotes(
 export async function loadCreditNotes(
   prisma: { refund: Pick<Prisma.TransactionClient['refund'], 'findMany'> },
   businessId: string,
-  range: {
-    start: Date;
-    end: Date;
-    timeZone?: string;
-    currency?: string;
-    taxRegime?: 'regular' | 'ecom_9_5';
-  },
+  range: CreditNoteWindow,
 ): Promise<CreditNoteSummary> {
-  const ecom = range.taxRegime === 'ecom_9_5';
   const refunds = await prisma.refund.findMany({
-    where: {
-      businessId,
-      status: 'completed',
-      refundedAt: { gte: range.start, lt: range.end },
-      // Only invoiced orders get credit notes: a refunded deposit on an order
-      // that was never fully paid (and so never invoiced) is not one.
-      payment: {
-        businessId,
-        order: {
-          businessId,
-          deletedAt: null,
-          ...(range.currency ? { currency: range.currency } : {}),
-          taxRegime: ecom ? 'ecom_9_5' : { not: 'ecom_9_5' },
-          OR: [
-            { invoiceNumber: { not: null } },
-            { paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] } },
-          ],
-        },
-      },
-    },
+    where: creditNoteWhere(businessId, range),
     orderBy: { refundedAt: 'asc' },
     select: {
-      id: true,
-      amount: true,
-      creditNoteAmount: true,
-      creditNoteNumber: true,
-      creditNoteTaxable: true,
-      creditNoteTax: true,
-      refundedAt: true,
+      ...CREDIT_NOTE_REFUND_SELECT,
       payment: {
         select: {
           order: {

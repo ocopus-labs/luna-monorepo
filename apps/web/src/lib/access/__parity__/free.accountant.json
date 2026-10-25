@@ -365,6 +365,7 @@
     "registered": false,
     "exportCsv": true,
     "settings": false,
+    "gstr1": true,
     "einvoice": {
       "read": false,
       "export": false,

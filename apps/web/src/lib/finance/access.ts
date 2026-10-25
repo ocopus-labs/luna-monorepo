@@ -65,6 +65,8 @@ export interface GstAccess {
    * RX-24: e-invoice by manual bulk upload (MANAGER+, the `einvoice`
    * feature on): list, download the IRP file, import the response, cancel.
    */
+  /** RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated). */
+  readonly gstr1: boolean;
   readonly einvoice: {
     readonly read: boolean;
     readonly export: boolean;
