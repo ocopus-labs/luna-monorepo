@@ -15,7 +15,7 @@ import { createVerifiedUser, passConsent, settle, signIn } from '../e2e/support'
  * pnpm --filter web test:golden`.
  */
 
-export type Vertical = 'restaurant' | 'salon';
+export type Vertical = 'restaurant' | 'salon' | 'retail';
 
 const OPEN_ALL_WEEK = Object.fromEntries(
   ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => [
@@ -57,11 +57,17 @@ interface Created {
 }
 const idOf = (r: Created, key: 'item' | 'category') => r[key]?.id ?? (r.id as string);
 
-/** Catalog rows through the menu API (restaurant dishes or salon services). */
+/** Catalog rows through the menu API (dishes, services or retail products). */
 export async function seedCatalog(
   host: Owner,
   category: { name: string; requiresKitchen?: boolean },
-  items: { name: string; price: number; durationMinutes?: number }[],
+  items: {
+    name: string;
+    price: number;
+    durationMinutes?: number;
+    taxCode?: string;
+    customTaxRate?: number;
+  }[],
 ): Promise<Record<string, string>> {
   const base = `/api/v1/business/${host.business.id}/menu`;
   const categoryId = idOf(
