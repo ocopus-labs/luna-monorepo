@@ -608,7 +608,6 @@ export class OrderReceiptTotalsDto {
   balanceDue: number;
 }
 
-/** The whole bill and every payment on it (BE-POS-07). No customer data. */
 /** RX-24: the IRP e-invoice printed on a B2B tax invoice. */
 export class OrderReceiptEinvoiceDto {
   irn: string;
@@ -619,6 +618,11 @@ export class OrderReceiptEinvoiceDto {
   signedQrCode: string | null;
 }
 
+/**
+ * The whole bill and every payment on it (BE-POS-07). No customer contact
+ * data; `einvoice.signedQrCode` carries the buyer GSTIN as the IRP signed it
+ * (printed on the invoice, CGST Rule 48(4)).
+ */
 export class OrderReceiptDto {
   business: OrderReceiptBusinessDto;
   order: OrderReceiptOrderDto;

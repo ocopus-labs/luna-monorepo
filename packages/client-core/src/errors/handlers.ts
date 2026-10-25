@@ -200,6 +200,7 @@ export const ERROR_HANDLERS = {
   EINVOICE_DOCUMENT_NOT_FOUND: { kind: 'conflict', message: m.err_einvoice_document_not_found },
   EINVOICE_NOT_CANCELLABLE: { kind: 'conflict', message: m.err_einvoice_not_cancellable },
   EINVOICE_CANCEL_WINDOW_CLOSED: { kind: 'conflict', message: m.err_einvoice_cancel_window_closed },
+  EINVOICE_QR_MISMATCH: { kind: 'inline', message: m.err_einvoice_qr_mismatch },
   ACCOUNTING_PROVIDER_UNSUPPORTED: { kind: 'inline' },
   ACCOUNTING_EXPORT_NOT_READY: {
     kind: 'conflict',

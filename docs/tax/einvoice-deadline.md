@@ -18,7 +18,7 @@ Sources:
 
 ## What Luna does (alert only; foundations-plan §9)
 
-Luna does not talk to an IRP or GSP. It never generates an IRN.
+Luna does not talk to an IRP or GSP. It never generates an IRN. Since RX-24 the IRN comes from the portal through the bulk upload flow (`docs/tax/einvoice-bulk.md`): importing the portal's response (or pasting an IRN) makes the order `generated`, which clears the alert.
 
 ### Settings
 
@@ -48,7 +48,8 @@ This needs no migration. It uses the existing columns `orders.einvoice_status`, 
 | NULL | Not classified, or not B2B. |
 | `pending` | A B2B order that needs an IRN. The TAX-3 job stamps it. |
 | `failed` | Treated like `pending`. |
-| `registered` | The owner recorded the IRN the portal issued. |
+| `generated` | The portal issued the IRN (imported from its response or pasted; RX-24). |
+| `registered` | The same, recorded before RX-24. |
 | `not_required` / `cancelled` | Never flagged. |
 | `simulated` | The dev-only test value. Never flagged. |
 
@@ -76,7 +77,7 @@ The stamp is written with raw SQL so that `orders.updated_at` does not move. Tha
 ### Finance › GST
 
 - `GET …/tax/einvoice/deadlines` (MANAGER+, ACCOUNTANT) returns the badge counts (`warn`, `expired`) and the list.
-- `POST …/tax/einvoice/irn/:orderId` records the 64-hex IRN from the portal and sets the order `registered`. It writes the audit row `tax.einvoice_irn_recorded`. Retrying with the same IRN returns the same answer. An IRN already recorded on another invoice of the business is refused.
+- `POST …/tax/einvoice/irn/:orderId` records the 64-hex IRN from the portal (with the ack and signed QR when at hand, on `einvoice_documents`) and sets the order `generated` (RX-24; `registered` before). It writes the audit row `tax.einvoice_irn_recorded`. Retrying with the same IRN returns the same answer. An IRN already recorded on another invoice of the business is refused.
 - The GST page shows the badge and the list only when the deadline applies and something is in `warn` or `expired`.
 
 ### Devices (§9 Q13)

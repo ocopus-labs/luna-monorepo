@@ -15575,6 +15575,8 @@
   "finance_einvoice_problem_hsn": "An item has no HSN code",
   "finance_einvoice_problem_no_lines": "The invoice has no tax lines",
   "finance_einvoice_problem_totals": "The lines don't add up to the invoice total",
+  "finance_einvoice_problem_credit_note": "The returned items aren't on the invoice",
+  "finance_einvoice_import_qr_mismatch": "The signed QR in this row is for another document",
   "finance_einvoice_forbidden": "E-invoice files aren't available",
   "finance_einvoice_forbidden_body": "An owner or manager can use them once E-invoice is turned on in Settings › Features.",
   "finance_einvoice_cancel_action": "Cancel IRN",
@@ -15616,5 +15618,6 @@
   "err_einvoice_import_too_large": "This file is too large. The maximum is 5 MB.",
   "err_einvoice_document_not_found": "This e-invoice document was not found.",
   "err_einvoice_not_cancellable": "Only a document with an IRN can be cancelled.",
-  "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead."
+  "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead.",
+  "err_einvoice_qr_mismatch": "This signed QR is not the portal's QR for this invoice. Copy the QR of the same IRN."
 }

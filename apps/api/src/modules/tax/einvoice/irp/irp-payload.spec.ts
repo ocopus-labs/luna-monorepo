@@ -2,7 +2,11 @@ import Ajv from 'ajv';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
-import { EINVOICE_SCHEMA_VERSION, gstinCheckCharacter } from '@ocopus/domain';
+import {
+  DELIVERY_FEE_TAX_LINE_ID,
+  EINVOICE_SCHEMA_VERSION,
+  gstinCheckCharacter,
+} from '@ocopus/domain';
 import { creditNoteFor } from '../../utils/credit-notes';
 import { nicEinvoiceSchema } from './schema/nic-schema';
 import {
@@ -64,12 +68,12 @@ const intraPricing = {
   subtotal: 3000,
   discountAmount: 100,
   serviceCharge: 0,
-  taxAmount: 284.4,
-  total: 3184.4,
+  taxAmount: 373.8,
+  total: 3273.8,
   taxBreakdown: {
     regime: 'gst_india',
-    componentTotals: { CGST: 142.2, SGST: 142.2 },
-    totalTax: 284.4,
+    componentTotals: { CGST: 186.9, SGST: 186.9 },
+    totalTax: 373.8,
     rateSummary: [],
     items: [
       {
@@ -91,10 +95,10 @@ const intraPricing = {
         taxableValue: 1760,
         taxRate: 18,
         components: [
-          { name: 'CGST', rate: 9, amount: 113.7 },
-          { name: 'SGST', rate: 9, amount: 113.7 },
+          { name: 'CGST', rate: 9, amount: 158.4 },
+          { name: 'SGST', rate: 9, amount: 158.4 },
         ],
-        totalTax: 227.4,
+        totalTax: 316.8,
       },
     ],
   },
@@ -155,21 +159,21 @@ describe('buildIrpDocument', () => {
     const v = document!.ValDtls;
     expect(v).toEqual({
       AssVal: 2900,
-      CgstVal: 142.2,
-      SgstVal: 142.2,
+      CgstVal: 186.9,
+      SgstVal: 186.9,
       IgstVal: 0,
       CesVal: 0,
       StCesVal: 0,
       Discount: 0,
       OthChrg: 0,
       RndOffAmt: 0,
-      TotInvVal: 3184.4,
+      TotInvVal: 3273.8,
     });
     const items = document!.ItemList.reduce(
       (s, i) => s.plus(D(i.TotItemVal)),
       D(0),
     );
-    expect(items.toNumber()).toBe(3184.4);
+    expect(items.toNumber()).toBe(3273.8);
   });
 
   it('never writes the buyer phone or email', () => {
@@ -184,7 +188,7 @@ describe('buildIrpDocument', () => {
       ...intraPricing,
       taxBreakdown: {
         ...intraPricing.taxBreakdown,
-        componentTotals: { IGST: 284.4 },
+        componentTotals: { IGST: 373.8 },
         items: intraPricing.taxBreakdown.items.map((l) => ({
           ...l,
           components: [{ name: 'IGST', rate: l.taxRate, amount: l.totalTax }],
@@ -201,14 +205,14 @@ describe('buildIrpDocument', () => {
     expectValid(document);
     expect(document!.BuyerDtls).toMatchObject({ Pos: '29', Stcd: '29' });
     expect(document!.ValDtls).toMatchObject({
-      IgstVal: 284.4,
+      IgstVal: 373.8,
       CgstVal: 0,
-      TotInvVal: 3184.4,
+      TotInvVal: 3273.8,
     });
   });
 
   it('an untaxed delivery fee is OthChrg; a taxed one is its own service line', () => {
-    const untaxed = { ...intraPricing, deliveryFee: 50, total: 3234.4 };
+    const untaxed = { ...intraPricing, deliveryFee: 50, total: 3323.8 };
     const a = buildIrpDocument(
       input({
         lines: invoiceLines(untaxed, intraItems),
@@ -220,20 +224,20 @@ describe('buildIrpDocument', () => {
     expect(a.document!.ValDtls).toMatchObject({
       OthChrg: 50,
       RndOffAmt: 0,
-      TotInvVal: 3234.4,
+      TotInvVal: 3323.8,
     });
 
     const taxed = {
       ...intraPricing,
       deliveryFee: 50,
       deliveryFeeTaxed: true,
-      total: 3236.9,
+      total: 3326.3,
       taxBreakdown: {
         ...intraPricing.taxBreakdown,
         items: [
           ...intraPricing.taxBreakdown.items,
           {
-            itemId: '__delivery_fee__',
+            itemId: DELIVERY_FEE_TAX_LINE_ID,
             itemName: 'Delivery charge',
             taxCode: '996813',
             taxableValue: 50,
@@ -265,14 +269,14 @@ describe('buildIrpDocument', () => {
     expect(fee.Unit).toBeUndefined();
     expect(b.document!.ValDtls).toMatchObject({
       OthChrg: 0,
-      TotInvVal: 3236.9,
+      TotInvVal: 3326.3,
     });
   });
 
   it('a paisa of rounding goes to RndOffAmt; a gap over a rupee holds the document back', () => {
-    const near = buildIrpDocument(input({ value: D('3184.41') }));
+    const near = buildIrpDocument(input({ value: D('3273.81') }));
     expect(near.document!.ValDtls.RndOffAmt).toBe(0.01);
-    expect(near.document!.ValDtls.TotInvVal).toBe(3184.41);
+    expect(near.document!.ValDtls.TotInvVal).toBe(3273.81);
     const off = buildIrpDocument(input({ value: D(3200) }));
     expect(off.document).toBeNull();
     expect(off.problems).toContain('totals_mismatch');
@@ -426,38 +430,171 @@ describe('credit notes (CRN)', () => {
     expect(Math.abs(v.RndOffAmt)).toBeLessThanOrEqual(0.01);
   });
 
-  it('a line return note uses its own taxable value and tax', () => {
-    const note = creditNoteFor(
+  const lineReturn = (amount: number, taxable: number, tax: number) =>
+    creditNoteFor(
       {
         id: 'r2',
-        amount: 1197,
-        creditNoteTaxable: 1140,
-        creditNoteTax: 57,
+        amount,
+        creditNoteTaxable: taxable,
+        creditNoteTax: tax,
         refundedAt: new Date('2026-10-26T06:00:00Z'),
         payment: { order },
       },
       'Asia/Kolkata',
     )!;
-    const lines = creditNoteLines(invoiceLines(intraPricing, intraItems), note);
-    const total = lines.reduce((s, l) => s.plus(l.taxableValue), D(0));
-    expect(total.toNumber()).toBe(1140);
-    const { document } = buildIrpDocument(
+  const crn = (lines: IrpDocumentInput['lines'], value: number) =>
+    buildIrpDocument(
       input({
         docType: 'CRN',
         docNumber: 'INV2627/C000005',
         lines,
         otherCharges: D(0),
-        value: D(note.value),
+        value: D(value),
         precedingInvoice: { number: 'INV2627/000123', date: '2026-10-25' },
       }),
     );
+  /** Every item's heads match its own rate (the IRP's per-item check). */
+  const ratesHold = (doc: IrpDocument) => {
+    for (const i of doc.ItemList) {
+      const expected = D(i.AssAmt).times(i.GstRt).dividedBy(100);
+      const tax = D(i.CgstAmt).plus(i.SgstAmt).plus(i.IgstAmt);
+      expect(tax.minus(expected).abs().toNumber()).toBeLessThanOrEqual(0.02);
+    }
+  };
+
+  it('a line return credits only the returned lines, at the returned quantity', () => {
+    const note = lineReturn(1197, 1140, 57);
+    const lines = creditNoteLines(
+      invoiceLines(intraPricing, intraItems),
+      note,
+      [{ orderLineId: 'l1', quantity: 2, lineQuantity: 2 }],
+    );
+    expect(lines.map((l) => [l.itemId, l.quantity])).toEqual([['l1', 2]]);
+    const { document } = crn(lines, note.value);
     expectValid(document);
     expect(document!.ValDtls).toMatchObject({
       AssVal: 1140,
       CgstVal: 28.5,
       SgstVal: 28.5,
       TotInvVal: 1197,
+      RndOffAmt: 0,
     });
+    ratesHold(document!);
+  });
+
+  it('mixed rates: returning the 18 % jacket never credits the 5 % shirt', () => {
+    const note = lineReturn(2076.8, 1760, 316.8);
+    const lines = creditNoteLines(
+      invoiceLines(intraPricing, intraItems),
+      note,
+      [{ orderLineId: 'l2', quantity: 1, lineQuantity: 1 }],
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ itemId: 'l2', rate: 18, quantity: 1 });
+    const { document } = crn(lines, note.value);
+    expectValid(document);
+    expect(document!.ItemList[0]).toMatchObject({
+      GstRt: 18,
+      AssAmt: 1760,
+      CgstAmt: 158.4,
+      SgstAmt: 158.4,
+    });
+    ratesHold(document!);
+  });
+
+  it('one of two units returned: half the line, quantity 1', () => {
+    const note = lineReturn(598.5, 570, 28.5);
+    const lines = creditNoteLines(
+      invoiceLines(intraPricing, intraItems),
+      note,
+      [{ orderLineId: 'l1', quantity: 1, lineQuantity: 2 }],
+    );
+    expect(lines[0]).toMatchObject({ quantity: 1 });
+    const { document } = crn(lines, note.value);
+    expectValid(document);
+    expect(document!.ItemList[0]).toMatchObject({
+      Qty: 1,
+      AssAmt: 570,
+      UnitPrice: 570,
+    });
+    ratesHold(document!);
+  });
+
+  it('a line return whose lines are not on the invoice gives no lines (held back)', () => {
+    const note = lineReturn(1197, 1140, 57);
+    expect(
+      creditNoteLines(invoiceLines(intraPricing, intraItems), note, [
+        { orderLineId: 'gone', quantity: 1, lineQuantity: 1 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('a pro-rata note keeps every line at its own rate', () => {
+    const note = creditNoteFor(
+      {
+        id: 'r3',
+        amount: 1592.2,
+        refundedAt: new Date('2026-10-26T06:00:00Z'),
+        payment: { order },
+      },
+      'Asia/Kolkata',
+    )!;
+    const lines = creditNoteLines(invoiceLines(intraPricing, intraItems), note);
+    const { document } = crn(lines, note.value);
+    expectValid(document);
+    ratesHold(document!);
+  });
+
+  it('a pro-rata note on an order with an untaxed delivery fee carries its share as OthChrg', () => {
+    const pricing = { ...intraPricing, deliveryFee: 40, total: 3313.8 };
+    const withFee = { ...order, pricing };
+    const note = creditNoteFor(
+      {
+        id: 'r4',
+        amount: 3313.8,
+        refundedAt: new Date('2026-10-26T06:00:00Z'),
+        payment: { order: withFee },
+      },
+      'Asia/Kolkata',
+    )!;
+    const ratio = D(note.value).dividedBy(pricing.total);
+    const { document, problems } = buildIrpDocument(
+      input({
+        docType: 'CRN',
+        docNumber: 'INV2627/C000006',
+        lines: creditNoteLines(invoiceLines(pricing, intraItems), note),
+        otherCharges: invoiceOtherCharges(pricing)
+          .times(ratio)
+          .toDecimalPlaces(2),
+        value: D(note.value),
+        precedingInvoice: { number: 'INV2627/000123', date: '2026-10-25' },
+      }),
+    );
+    expect(problems).toEqual([]);
+    expectValid(document);
+    expect(document!.ValDtls).toMatchObject({ OthChrg: 40, TotInvVal: 3313.8 });
+    expect(Math.abs(document!.ValDtls.RndOffAmt)).toBeLessThanOrEqual(0.01);
+  });
+});
+
+describe('invoiceOtherCharges', () => {
+  it('a fee flagged taxed but with no fee line (0 %) is still outside the taxable value', () => {
+    const pricing = {
+      ...intraPricing,
+      deliveryFee: 60,
+      deliveryFeeTaxed: true,
+      total: 3333.8,
+    };
+    expect(invoiceOtherCharges(pricing).toNumber()).toBe(60);
+    const { document, problems } = buildIrpDocument(
+      input({
+        lines: invoiceLines(pricing, intraItems),
+        otherCharges: invoiceOtherCharges(pricing),
+        value: D(pricing.total),
+      }),
+    );
+    expect(problems).toEqual([]);
+    expect(document!.ValDtls).toMatchObject({ OthChrg: 60, TotInvVal: 3333.8 });
   });
 });
 

@@ -383,6 +383,7 @@ export const ERROR_MESSAGES = {
   EINVOICE_DOCUMENT_NOT_FOUND: m.err_einvoice_document_not_found,
   EINVOICE_NOT_CANCELLABLE: m.err_einvoice_not_cancellable,
   EINVOICE_CANCEL_WINDOW_CLOSED: m.err_einvoice_cancel_window_closed,
+  EINVOICE_QR_MISMATCH: m.err_einvoice_qr_mismatch,
   ACCOUNTING_PROVIDER_UNSUPPORTED: m.err_accounting_provider_unsupported,
   ACCOUNTING_EXPORT_NOT_READY: m.err_accounting_export_not_ready,
   ACCOUNTING_EXPORT_FAILED: m.err_accounting_export_failed,

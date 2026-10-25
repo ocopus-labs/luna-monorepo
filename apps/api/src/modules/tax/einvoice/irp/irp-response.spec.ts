@@ -94,6 +94,34 @@ describe('parseIrpResponse', () => {
     expect(rows[1].cancelDate?.toISOString()).toBe('2026-10-25T12:30:00.000Z');
   });
 
+  it('a duplicate-IRN refusal (2150) carries the existing IRN under InfoDtls: read as the IRN', async () => {
+    const [row] = await parseIrpResponse(
+      buf(
+        JSON.stringify({
+          DocDtls: { Typ: 'INV', No: 'INV2627/000010', Dt: '25/10/2026' },
+          ErrorDetails: [{ ErrorCode: '2150', ErrorMessage: 'Duplicate IRN' }],
+          InfoDtls: [
+            {
+              InfoCode: 'DUPIRN',
+              Desc: {
+                AckNo: 112610000000010,
+                AckDt: '2026-10-25 11:00:00',
+                Irn: 'E'.repeat(64),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(row).toMatchObject({
+      irn: 'e'.repeat(64),
+      ackNo: '112610000000010',
+      docNumber: 'INV2627/000010',
+      error: null,
+    });
+    expect(row.ackDate?.toISOString()).toBe('2026-10-25T05:30:00.000Z');
+  });
+
   it('reads a CSV result sheet by header name, in any order, quoted', async () => {
     const qr = jwt({
       SellerGstin: '27AAPFU0939F1ZV',

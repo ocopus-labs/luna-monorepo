@@ -200,6 +200,20 @@ export async function redactCustomerCopies(
         },
       })
     : { count: 0 };
+  // RX-24: the e-invoice copies of those invoices (the bulk payload, the
+  // IRP's signed invoice and QR: buyer name, address, GSTIN). The IRN, ack,
+  // number, date and total stay (the IRP's record of a report made).
+  if (orderIds.length) {
+    await tx.einvoiceDocument.updateMany({
+      where: { orderId: { in: orderIds }, businessId: { in: businessIds } },
+      data: {
+        payload: null,
+        signedInvoice: null,
+        signedQrCode: null,
+        lastError: null,
+      },
+    });
+  }
   // A business erasing its guest (or a deleted business) also drops the link
   // to the guest's global account, as for bookings; erasing the account
   // itself keeps the link to its own, anonymised orders (QA-6 P1-3).

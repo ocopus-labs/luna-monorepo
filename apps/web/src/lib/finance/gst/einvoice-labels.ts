@@ -60,6 +60,8 @@ export function einvoiceProblemLabel(problem: string): string {
       return m.finance_einvoice_problem_no_lines();
     case 'totals_mismatch':
       return m.finance_einvoice_problem_totals();
+    case 'credit_note_lines':
+      return m.finance_einvoice_problem_credit_note();
     default:
       return problem;
   }
@@ -81,6 +83,8 @@ export function einvoiceImportErrorLabel(error: string | null): string {
       return m.finance_einvoice_import_missing();
     case 'value_mismatch':
       return m.finance_einvoice_import_value_mismatch();
+    case 'qr_mismatch':
+      return m.finance_einvoice_import_qr_mismatch();
     default:
       return error ?? '';
   }

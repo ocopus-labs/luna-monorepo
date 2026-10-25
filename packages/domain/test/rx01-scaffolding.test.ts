@@ -146,6 +146,7 @@ describe('RX-01 error-code lane blocks', () => {
         "D:EINVOICE_NOT_B2B_INVOICE",
         "D:EINVOICE_NOT_CANCELLABLE",
         "D:EINVOICE_NO_GSTIN",
+        "D:EINVOICE_QR_MISMATCH",
         "D:EINVOICE_RANGE_INVALID",
         "D:SERIES_PREFIX_TAKEN",
         "E:ACCOUNTING_EXPORT_FAILED",

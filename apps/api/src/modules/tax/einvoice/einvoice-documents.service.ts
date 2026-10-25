@@ -35,6 +35,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
 import { sealText } from 'src/lib/crypto/contact-seal';
 import { formatAckDate } from 'src/lib/einvoice';
+import { TenantContext } from 'src/lib/tenant';
 import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
 import {
   formatDateOnlyInTz,
@@ -53,9 +54,11 @@ import {
   type IrpBuildResult,
   type IrpDocument,
   type IrpParty,
+  type ReturnedLine,
 } from './irp/irp-payload';
 import {
   IrpResponseUnreadable,
+  decodeIrpJwt,
   parseIrpResponse,
   type IrpResponseRow,
 } from './irp/irp-response';
@@ -211,6 +214,25 @@ function scrubRemark(text: string): string {
     .slice(0, 100);
 }
 
+/** Settings › Tax has e-invoicing on (`gstConfig.eInvoiceEnabled`). */
+function einvoiceOn(settings: unknown): boolean {
+  const tax = (
+    settings as { tax?: { gstConfig?: { eInvoiceEnabled?: unknown } } } | null
+  )?.tax;
+  return tax?.gstConfig?.eInvoiceEnabled === true;
+}
+
+/** GSTINs, emails and phone numbers out of the portal's free text. */
+export function scrubPortalError(text: string): string {
+  return text
+    .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/gi, '[gstin]')
+    .replace(/\S+@\S+/g, '[email]')
+    .replace(/\+?\d[\d\s().-]{8,}\d/g, '[number]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+
 function addressOf(raw: unknown): {
   street: string | null;
   city: string | null;
@@ -297,15 +319,23 @@ export class EinvoiceDocumentsService {
         ownerId: true,
         address: true,
         settings: true,
+        status: true,
+        enabledFeatures: true,
       },
     });
     const outlets = ids
       .map((id) => rows.find((r) => r.id === id))
       .filter((r): r is NonNullable<typeof r> => !!r)
-      // A sibling whose GSTIN moved meanwhile drops out.
+      // A sibling joins only on its own terms: still on this GSTIN, active
+      // (not closing), e-invoicing on in its Settings › Tax, and the
+      // `einvoice` feature on, as the guards check for this business.
       .filter(
         (r) =>
-          r.id === businessId || registeredGstinOf(r.settings) === gstin.gstin,
+          r.id === businessId ||
+          (registeredGstinOf(r.settings) === gstin.gstin &&
+            r.status === 'active' &&
+            r.enabledFeatures.includes('einvoice') &&
+            einvoiceOn(r.settings)),
       )
       .map((r) => {
         const tax = ((r.settings as Record<string, unknown> | null)?.tax ??
@@ -462,6 +492,7 @@ export class EinvoiceDocumentsService {
               payment: {
                 order: {
                   businessId: outlet.id,
+                  currency: 'INR',
                   invoiceNumber: { not: null },
                   customerId: { not: null },
                   taxRegime: { not: 'ecom_9_5' },
@@ -482,6 +513,25 @@ export class EinvoiceDocumentsService {
             take: LIST_LIMIT,
           })
         : [];
+    // ORD-4: what each line-return refund gave back, per order line.
+    const lineReturnIds = refunds
+      .filter((r) => r.creditNoteTaxable != null && r.creditNoteTax != null)
+      .map((r) => r.id);
+    const returnedByRefund = new Map<string, ReturnedLine[]>();
+    if (lineReturnIds.length) {
+      const returns = await this.prisma.salesReturn.findMany({
+        where: { businessId: outlet.id, refundIds: { hasSome: lineReturnIds } },
+        select: {
+          refundIds: true,
+          lines: {
+            select: { orderLineId: true, quantity: true, lineQuantity: true },
+          },
+        },
+      });
+      for (const ret of returns) {
+        for (const id of ret.refundIds) returnedByRefund.set(id, ret.lines);
+      }
+    }
     const buyers = await this.buyersOf(outlet.id, [
       ...orders.map((o) => o.customerId),
       ...refunds.map((r) => r.payment.order.customerId),
@@ -583,23 +633,48 @@ export class EinvoiceDocumentsService {
       );
       if (!note) continue;
       const value = dec(note.value);
-      const build = buildIrpDocument({
+      // ORD-4 line return: the note is the returned lines' own figures.
+      const lineReturn = r.creditNoteTaxable != null && r.creditNoteTax != null;
+      const lines = creditNoteLines(
+        invoiceLines(o.pricing, o.items, defaultHsn),
+        note,
+        lineReturn ? (returnedByRefund.get(r.id) ?? []) : null,
+      );
+      // A pro-rata note carries its share of an untaxed delivery fee.
+      const total = dec((o.pricing as { total?: unknown } | null)?.total);
+      const ratio = total.greaterThan(0)
+        ? Prisma.Decimal.min(1, value.dividedBy(total))
+        : dec(0);
+      const built = buildIrpDocument({
         docType: 'CRN',
         docNumber: r.creditNoteNumber,
         docDate: note.refundDate,
         seller,
         buyer: this.buyerOf(buyer),
-        lines: creditNoteLines(
-          invoiceLines(o.pricing, o.items, defaultHsn),
-          note,
-        ),
-        otherCharges: dec(0),
+        lines,
+        otherCharges: lineReturn
+          ? dec(0)
+          : invoiceOtherCharges(o.pricing)
+              .times(ratio)
+              .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
         value,
         precedingInvoice: {
           number: o.invoiceNumber,
           date: formatDateOnlyInTz(o.invoicedAt ?? o.createdAt, tz),
         },
       });
+      // A line return whose lines aren't on the invoice can't be itemised:
+      // say so rather than spread it over lines it didn't return.
+      const build: IrpBuildResult =
+        lineReturn && lines.length === 0
+          ? {
+              document: null,
+              problems: [
+                ...built.problems.filter((x) => x !== 'no_lines'),
+                'credit_note_lines',
+              ],
+            }
+          : built;
       push(
         'refund',
         r.id,
@@ -636,7 +711,7 @@ export class EinvoiceDocumentsService {
   ): Promise<EinvoiceDocumentsView> {
     this.assertRange(range);
     const ctx = await this.context(businessId, userId);
-    const all = await this.candidates(ctx, range);
+    const all = await crossOutlet(() => this.candidates(ctx, range));
     const counts = {
       pending: 0,
       exported: 0,
@@ -682,6 +757,15 @@ export class EinvoiceDocumentsService {
   ): Promise<EinvoiceExportResult> {
     this.assertRange(input);
     const ctx = await this.context(businessId, userId);
+    return crossOutlet(() => this.exportFor(ctx, businessId, userId, input));
+  }
+
+  private async exportFor(
+    ctx: Ctx,
+    businessId: string,
+    userId: string,
+    input: EinvoiceRange & { includeExported?: boolean },
+  ): Promise<EinvoiceExportResult> {
     const all = await this.candidates(ctx, input);
     const waiting = all.filter((c) =>
       this.exportable(c, !!input.includeExported),
@@ -702,8 +786,8 @@ export class EinvoiceDocumentsService {
     }
     const batch = ready.slice(0, EINVOICE_BULK_FILE_MAX_DOCS);
     const now = new Date();
-    const ids = await this.prisma.$transaction(async (tx) => {
-      const written: string[] = [];
+    const written = await this.prisma.$transaction(async (tx) => {
+      const out: Array<{ id: string; c: EinvoiceCandidate }> = [];
       for (const c of batch) {
         const doc = c.build.document!;
         const data = {
@@ -718,53 +802,74 @@ export class EinvoiceDocumentsService {
           exportedAt: now,
           lastError: null,
         };
-        const row = await tx.einvoiceDocument.upsert({
-          where: {
-            businessId_sourceKind_sourceId: {
-              businessId: c.outletId,
-              sourceKind: c.sourceKind,
-              sourceId: c.sourceId,
-            },
-          },
-          create: {
-            businessId: c.outletId,
-            sourceKind: c.sourceKind,
-            sourceId: c.sourceId,
-            createdBy: userId,
-            exportCount: 1,
-            ...data,
-          },
-          update: { ...data, exportCount: { increment: 1 } },
-          select: { id: true, status: true },
+        const key = {
+          businessId: c.outletId,
+          sourceKind: c.sourceKind,
+          sourceId: c.sourceId,
+        };
+        // Only a document still waiting for an IRN is (re)written: an import
+        // that committed since the list was read keeps its IRN, and the
+        // document stays out of this file.
+        const moved = await tx.einvoiceDocument.updateMany({
+          where: { ...key, status: { in: ['exported', 'failed'] }, irn: null },
+          data: { ...data, exportCount: { increment: 1 } },
         });
-        written.push(row.id);
+        if (moved.count === 0) {
+          const existing = await tx.einvoiceDocument.findUnique({
+            where: { businessId_sourceKind_sourceId: key },
+            select: { id: true },
+          });
+          if (existing) continue;
+          await tx.einvoiceDocument.create({
+            data: { ...key, createdBy: userId, exportCount: 1, ...data },
+          });
+        }
+        const row = await tx.einvoiceDocument.findUniqueOrThrow({
+          where: { businessId_sourceKind_sourceId: key },
+          select: { id: true },
+        });
+        out.push({ id: row.id, c });
       }
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'tax.einvoice_exported',
-          resource: 'einvoice_document',
-          details: {
-            documents: written.length,
-            outlets: [...new Set(batch.map((c) => c.outletId))],
-            from: input.from,
-            to: input.to,
-          } as object,
-        },
-      });
-      return written;
+      // One audit row per outlet whose documents went in the file.
+      const byOutlet = new Map<string, number>();
+      for (const w of out) {
+        byOutlet.set(w.c.outletId, (byOutlet.get(w.c.outletId) ?? 0) + 1);
+      }
+      for (const [outletId, documents] of byOutlet) {
+        await tx.auditLog.create({
+          data: {
+            businessId: outletId,
+            userId,
+            action: 'tax.einvoice_exported',
+            resource: 'einvoice_document',
+            details: {
+              documents,
+              exportedFrom: businessId,
+              from: input.from,
+              to: input.to,
+            } as object,
+          },
+        });
+      }
+      return out;
     });
+    if (written.length === 0) {
+      throw new ConflictException({
+        code: 'EINVOICE_NOTHING_TO_EXPORT',
+        message: 'These documents were reported meanwhile. Reload the list.',
+        details: { blocked },
+      });
+    }
     this.logger.log(
-      `e-invoice bulk file for ${businessId}: ${ids.length} document(s), ${blocked} blocked`,
+      `e-invoice bulk file for ${businessId}: ${written.length} document(s), ${blocked} blocked`,
     );
     return {
       fileName: `einvoice-${ctx.gstin}-${input.from}-to-${input.to}.json`,
-      documentCount: batch.length,
+      documentCount: written.length,
       remaining: ready.length - batch.length,
       blocked,
-      documentIds: ids,
-      file: batch.map((c) => c.build.document!),
+      documentIds: written.map((w) => w.id),
+      file: written.map((w) => w.c.build.document!),
     };
   }
 
@@ -806,7 +911,7 @@ export class EinvoiceDocumentsService {
     }
     const results: EinvoiceImportRowResult[] = [];
     for (const row of rows) {
-      results.push(await this.importRow(ctx, userId, row));
+      results.push(await crossOutlet(() => this.importRow(ctx, userId, row)));
     }
     const counts = {
       generated: 0,
@@ -844,12 +949,19 @@ export class EinvoiceDocumentsService {
       docDate: true,
       status: true,
       irn: true,
+      ackNo: true,
+      ackDate: true,
+      origin: true,
       signedQrCode: true,
       payloadTotal: true,
     } as const;
     if (row.irn && isEinvoiceIrn(row.irn)) {
       const byIrn = await this.prisma.einvoiceDocument.findFirst({
-        where: { businessId: { in: outletIds }, irn: row.irn },
+        where: {
+          businessId: { in: outletIds },
+          sellerGstin: ctx.gstin,
+          irn: row.irn,
+        },
         select,
       });
       if (byIrn) return { doc: byIrn, ambiguous: false };
@@ -873,22 +985,19 @@ export class EinvoiceDocumentsService {
     // Not exported from Luna (the owner keyed it on the portal): find the
     // document itself and give it a row.
     const created = await this.adoptSource(ctx, row);
-    return {
-      doc: created
-        ? await this.prisma.einvoiceDocument.findFirst({
-            where: { id: created },
-            select,
-          })
-        : null,
-      ambiguous: false,
-    };
+    if (!created) return { doc: null, ambiguous: false };
+    const doc = await this.prisma.einvoiceDocument.findFirst({
+      where: { id: created.id, businessId: created.businessId },
+      select,
+    });
+    return { doc, ambiguous: false };
   }
 
   /** A row for a document Luna has but never exported. */
   private async adoptSource(
     ctx: Ctx,
     row: IrpResponseRow,
-  ): Promise<string | null> {
+  ): Promise<{ id: string; businessId: string } | null> {
     const outletIds = ctx.outlets.map((o) => o.id);
     const type = row.docType ?? 'INV';
     let found: EinvoiceCandidate | undefined;
@@ -903,7 +1012,8 @@ export class EinvoiceDocumentsService {
         take: 2,
       });
       if (orders.length !== 1) return null;
-      const outlet = ctx.outlets.find((o) => o.id === orders[0].businessId)!;
+      const outlet = ctx.outlets.find((o) => o.id === orders[0].businessId);
+      if (!outlet) return null;
       found = (
         await this.outletCandidates(ctx, outlet, { orderIds: [orders[0].id] })
       )[0];
@@ -917,9 +1027,12 @@ export class EinvoiceDocumentsService {
         take: 2,
       });
       if (refunds.length !== 1) return null;
-      const outlet = ctx.outlets.find((o) => o.id === refunds[0].businessId)!;
+      const outlet = ctx.outlets.find((o) => o.id === refunds[0].businessId);
+      if (!outlet) return null;
       found = (
-        await this.outletCandidates(ctx, outlet, { refundIds: [refunds[0].id] })
+        await this.outletCandidates(ctx, outlet, {
+          refundIds: [refunds[0].id],
+        })
       )[0];
     }
     if (!found) return null;
@@ -945,9 +1058,9 @@ export class EinvoiceDocumentsService {
         payloadTotal: found.valueDec.toDecimalPlaces(2),
       },
       update: {},
-      select: { id: true },
+      select: { id: true, businessId: true },
     });
-    return doc.id;
+    return doc;
   }
 
   private async importRow(
@@ -992,14 +1105,6 @@ export class EinvoiceDocumentsService {
         return result('unchanged');
       }
       await this.prisma.$transaction(async (tx) => {
-        await tx.einvoiceDocument.update({
-          where: { id: doc.id },
-          data: {
-            status: 'failed',
-            lastError: (row.error ?? 'Refused by the portal').slice(0, 300),
-            importedAt: new Date(),
-          },
-        });
         if (doc.sourceKind === 'order') {
           await tx.$executeRaw(Prisma.sql`
             UPDATE orders SET einvoice_status = 'failed'
@@ -1007,6 +1112,15 @@ export class EinvoiceDocumentsService {
               AND irn IS NULL
               AND (einvoice_status IS NULL OR einvoice_status IN (${Prisma.join([...EINVOICE_OPEN_STATUSES])}))`);
         }
+        await tx.einvoiceDocument.update({
+          where: { id: doc.id },
+          data: {
+            status: 'failed',
+            // The portal's text often quotes the buyer's GSTIN: masked.
+            lastError: scrubPortalError(row.error ?? 'Refused by the portal'),
+            importedAt: new Date(),
+          },
+        });
       });
       return result('failed');
     }
@@ -1017,6 +1131,12 @@ export class EinvoiceDocumentsService {
         return fail(doc.irn ? 'irn_conflict' : 'not_found', doc.id);
       if (doc.status === 'cancelled') return result('unchanged');
       await this.prisma.$transaction(async (tx) => {
+        if (doc.sourceKind === 'order') {
+          await tx.$executeRaw(Prisma.sql`
+            UPDATE orders SET einvoice_status = 'cancelled'
+            WHERE id = ${doc.sourceId} AND business_id = ${doc.businessId}
+              AND irn = ${irn}`);
+        }
         await tx.einvoiceDocument.update({
           where: { id: doc.id },
           data: {
@@ -1025,12 +1145,6 @@ export class EinvoiceDocumentsService {
             importedAt: new Date(),
           },
         });
-        if (doc.sourceKind === 'order') {
-          await tx.$executeRaw(Prisma.sql`
-            UPDATE orders SET einvoice_status = 'cancelled'
-            WHERE id = ${doc.sourceId} AND business_id = ${doc.businessId}
-              AND irn = ${irn}`);
-        }
         await tx.auditLog.create({
           data: {
             businessId: doc.businessId,
@@ -1056,6 +1170,16 @@ export class EinvoiceDocumentsService {
         return fail('value_mismatch', doc.id);
       }
     }
+    // The signed QR / invoice must be this document's: same IRN, number,
+    // type, supplier and value (a sorted sheet must never print another
+    // invoice's QR). A consistency check, not the NIC signature.
+    for (const token of [row.signedQrCode, row.signedInvoice]) {
+      if (!token) continue;
+      const data = decodeIrpJwt(token);
+      if (!data || !signedMatches(data, { ...doc, irn }, ctx.gstin)) {
+        return fail('qr_mismatch', doc.id);
+      }
+    }
     if (doc.irn) {
       if (doc.irn !== irn) return fail('irn_conflict', doc.id);
       if (doc.status === 'cancelled' || doc.status === 'cancel_requested') {
@@ -1063,39 +1187,49 @@ export class EinvoiceDocumentsService {
       }
       if (doc.signedQrCode || !row.signedQrCode) return result('unchanged');
     }
+    // One IRN, one document, across the GSTIN's outlets.
     const taken = await this.prisma.einvoiceDocument.findFirst({
-      where: { businessId: doc.businessId, irn, id: { not: doc.id } },
+      where: {
+        businessId: { in: ctx.outlets.map((o) => o.id) },
+        irn,
+        id: { not: doc.id },
+      },
       select: { id: true },
     });
     if (taken) return fail('irn_conflict', doc.id);
 
     const applied = await this.prisma
       .$transaction(async (tx) => {
+        // The order first (the same lock order as the manual paste).
+        if (doc.sourceKind === 'order') {
+          const n = await tx.$executeRaw(Prisma.sql`
+            UPDATE orders
+            SET irn = ${irn}, irn_generated_at = ${row.ackDate ?? doc.ackDate ?? new Date()},
+                einvoice_status = 'generated'
+            WHERE id = ${doc.sourceId} AND business_id = ${doc.businessId}
+              AND (irn IS NULL OR irn = ${irn})`);
+          // The order carries another IRN (pasted by hand): leave both alone.
+          if (n === 0) throw new IrnConflict();
+        }
         await tx.einvoiceDocument.update({
           where: { id: doc.id },
           data: {
             status: 'generated',
-            origin: 'bulk_import',
+            // A QR added to an IRN pasted by hand keeps its origin and ack.
+            origin: doc.irn ? (doc.origin ?? 'bulk_import') : 'bulk_import',
             irn,
-            ackNo: row.ackNo?.slice(0, 32) ?? null,
-            ackDate: row.ackDate,
+            ackNo: row.ackNo?.slice(0, 32) ?? doc.ackNo ?? null,
+            ackDate: row.ackDate ?? doc.ackDate ?? null,
             // From an uploaded file: always encrypted, never trusted as an envelope.
             signedQrCode: sealText(row.signedQrCode, { untrusted: true }),
             signedInvoice: sealText(row.signedInvoice, { untrusted: true }),
+            // The signed invoice is now the record: no second copy of the
+            // buyer's details.
+            payload: null,
             importedAt: new Date(),
             lastError: null,
           },
         });
-        if (doc.sourceKind === 'order') {
-          const n = await tx.$executeRaw(Prisma.sql`
-          UPDATE orders
-          SET irn = ${irn}, irn_generated_at = ${row.ackDate ?? new Date()},
-              einvoice_status = 'generated'
-          WHERE id = ${doc.sourceId} AND business_id = ${doc.businessId}
-            AND (irn IS NULL OR irn = ${irn})`);
-          // The order carries another IRN (pasted by hand): leave both alone.
-          if (n === 0) throw new IrnConflict();
-        }
         await tx.auditLog.create({
           data: {
             businessId: doc.businessId,
@@ -1116,7 +1250,7 @@ export class EinvoiceDocumentsService {
         if (e instanceof IrnConflict) return false;
         if (
           e instanceof Prisma.PrismaClientKnownRequestError &&
-          e.code === 'P2002'
+          (e.code === 'P2002' || e.code === 'P2034')
         ) {
           return false;
         }
@@ -1205,24 +1339,27 @@ export class EinvoiceDocumentsService {
   /** The IRNs marked for cancellation on the caller's GSTIN, as the IRP cancel body. */
   async cancelList(businessId: string, userId: string, now: Date = new Date()) {
     const ctx = await this.context(businessId, userId);
-    const docs = await this.prisma.einvoiceDocument.findMany({
-      where: {
-        businessId: { in: ctx.outlets.map((o) => o.id) },
-        status: 'cancel_requested',
-      },
-      select: {
-        id: true,
-        businessId: true,
-        docType: true,
-        docNumber: true,
-        irn: true,
-        ackDate: true,
-        cancelReason: true,
-        cancelRemark: true,
-      },
-      orderBy: { ackDate: 'asc' },
-      take: LIST_LIMIT,
-    });
+    const docs = await crossOutlet(
+      async () =>
+        await this.prisma.einvoiceDocument.findMany({
+          where: {
+            businessId: { in: ctx.outlets.map((o) => o.id) },
+            status: 'cancel_requested',
+          },
+          select: {
+            id: true,
+            businessId: true,
+            docType: true,
+            docNumber: true,
+            irn: true,
+            ackDate: true,
+            cancelReason: true,
+            cancelRemark: true,
+          },
+          orderBy: { ackDate: 'asc' },
+          take: LIST_LIMIT,
+        }),
+    );
     return {
       gstin: ctx.gstin,
       documents: docs.map((d) => ({
@@ -1375,19 +1512,51 @@ export class EinvoiceDocumentsService {
           'This order is not an invoice waiting for an IRN (not issued yet, already reported, or not a B2B invoice).',
       });
     }
-    const taken =
-      (await this.prisma.order.findFirst({
-        where: { businessId, irn, id: { not: orderId } },
-        select: { id: true },
-      })) ??
-      (await this.prisma.einvoiceDocument.findFirst({
-        where: {
-          businessId,
-          irn,
-          NOT: { sourceKind: 'order', sourceId: orderId },
-        },
-        select: { id: true },
-      }));
+    const total = dec((order.pricing as { total?: unknown } | null)?.total);
+    // A pasted signed QR must be this invoice's (IRN, number, value).
+    const qr = input.signedQrCode?.trim() || null;
+    if (qr) {
+      const data = decodeIrpJwt(qr);
+      if (
+        !data ||
+        !signedMatches(
+          data,
+          {
+            irn,
+            docNumber: order.invoiceNumber,
+            docType: 'INV',
+            payloadTotal: total.toDecimalPlaces(2),
+          },
+          gstin,
+        )
+      ) {
+        throw new BadRequestException({
+          code: 'EINVOICE_QR_MISMATCH',
+          message:
+            'This signed QR is not the e-invoice portal’s QR for this invoice. Copy the QR of the same IRN.',
+        });
+      }
+    }
+    // One IRN, one document, across the outlets on this GSTIN.
+    const siblingIds = (
+      await sameGstinBusinesses(this.prisma, businessId, gstin)
+    ).map((b) => b.id);
+    const outletIds = [businessId, ...siblingIds];
+    const taken = await crossOutlet(
+      async () =>
+        (await this.prisma.order.findFirst({
+          where: { businessId: { in: outletIds }, irn, id: { not: orderId } },
+          select: { id: true },
+        })) ??
+        (await this.prisma.einvoiceDocument.findFirst({
+          where: {
+            businessId: { in: outletIds },
+            irn,
+            NOT: { businessId, sourceKind: 'order', sourceId: orderId },
+          },
+          select: { id: true },
+        })),
+    );
     if (taken) {
       throw new ConflictException({
         code: 'EINVOICE_IRN_INVALID',
@@ -1473,6 +1642,55 @@ export class EinvoiceDocumentsService {
 }
 
 class IrnConflict extends Error {}
+
+/**
+ * Cross-outlet work on the caller's own outlets (already authorised by
+ * `context()`): the tenant extension lets these queries name a sibling's
+ * `businessId`. Every query still filters on those ids.
+ */
+function crossOutlet<T>(fn: () => Promise<T>): Promise<T> {
+  return TenantContext.runCrossTenant(fn);
+}
+
+/**
+ * The decoded signed QR / signed invoice is this document's: whatever it
+ * states (IRN, number, type, supplier GSTIN, value) equals the document.
+ * A field it doesn't carry is not compared.
+ */
+export function signedMatches(
+  data: Record<string, unknown>,
+  doc: {
+    irn: string;
+    docNumber: string;
+    docType: string;
+    payloadTotal: Prisma.Decimal | null;
+  },
+  gstin: string,
+): boolean {
+  const docDtls = (data.DocDtls ?? {}) as Record<string, unknown>;
+  const seller = (data.SellerDtls ?? {}) as Record<string, unknown>;
+  const val = (data.ValDtls ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (v == null ? null : String(v).trim());
+  const irn = str(data.Irn)?.toLowerCase();
+  if (irn && irn !== doc.irn) return false;
+  const no = str(data.DocNo ?? docDtls.No);
+  if (no && no !== doc.docNumber) return false;
+  const typ = str(data.DocTyp ?? docDtls.Typ)?.toUpperCase();
+  if (typ && typ !== doc.docType) return false;
+  const g = str(data.SellerGstin ?? seller.Gstin)?.toUpperCase();
+  if (g && g !== gstin) return false;
+  const total = data.TotInvVal ?? val.TotInvVal;
+  if (total != null && doc.payloadTotal != null) {
+    const n = Number(total);
+    if (
+      !Number.isFinite(n) ||
+      new Prisma.Decimal(n).minus(doc.payloadTotal).abs().greaterThan(0.005)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** A candidate without its server-only parts (the payload, the Decimal). */
 function publicCandidate(

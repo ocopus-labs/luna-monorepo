@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 882,
+  "routeCount": 886,
   "routes": [
     {
       "method": "GET",
@@ -17066,6 +17066,128 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/einvoice/bulk/cancel-list",
+      "routePath": "/business/:businessId/tax/einvoice/bulk/cancel-list",
+      "controller": "EinvoiceController",
+      "handler": "cancelList",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "einvoice"
+      ],
+      "plan": "einvoice",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/einvoice/bulk/documents",
+      "routePath": "/business/:businessId/tax/einvoice/bulk/documents",
+      "controller": "EinvoiceController",
+      "handler": "bulkDocuments",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "einvoice"
+      ],
+      "plan": "einvoice",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tax/einvoice/bulk/export",
+      "routePath": "/business/:businessId/tax/einvoice/bulk/export",
+      "controller": "EinvoiceController",
+      "handler": "bulkExport",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "einvoice"
+      ],
+      "plan": "einvoice",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tax/einvoice/bulk/import",
+      "routePath": "/business/:businessId/tax/einvoice/bulk/import",
+      "controller": "EinvoiceController",
+      "handler": "bulkImport",
+      "file": "src/modules/tax/einvoice/einvoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "einvoice"
+      ],
+      "plan": "einvoice",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/tax/einvoice/deadlines",
       "routePath": "/business/:businessId/tax/einvoice/deadlines",
       "controller": "EinvoiceController",
@@ -17093,10 +17215,10 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/business/:businessId/tax/einvoice/eway-bill/:orderId",
-      "routePath": "/business/:businessId/tax/einvoice/eway-bill/:orderId",
+      "path": "/api/v1/business/:businessId/tax/einvoice/documents/:documentId/cancel",
+      "routePath": "/business/:businessId/tax/einvoice/documents/:documentId/cancel",
       "controller": "EinvoiceController",
-      "handler": "generateEwayBill",
+      "handler": "cancel",
       "file": "src/modules/tax/einvoice/einvoice.controller.ts",
       "mounted": true,
       "public": false,
@@ -17109,8 +17231,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "einvoice"
+      ],
+      "plan": "einvoice",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -17119,10 +17243,10 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/business/:businessId/tax/einvoice/generate/:orderId",
-      "routePath": "/business/:businessId/tax/einvoice/generate/:orderId",
+      "path": "/api/v1/business/:businessId/tax/einvoice/eway-bill/:orderId",
+      "routePath": "/business/:businessId/tax/einvoice/eway-bill/:orderId",
       "controller": "EinvoiceController",
-      "handler": "generateIrn",
+      "handler": "generateEwayBill",
       "file": "src/modules/tax/einvoice/einvoice.controller.ts",
       "mounted": true,
       "public": false,

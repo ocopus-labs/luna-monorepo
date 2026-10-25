@@ -15505,6 +15505,8 @@
   "finance_einvoice_problem_hsn": "एका आयटमला HSN कोड नाही",
   "finance_einvoice_problem_no_lines": "इनव्हॉइसमध्ये कर ओळी नाहीत",
   "finance_einvoice_problem_totals": "ओळींची बेरीज इनव्हॉइसच्या एकूण रकमेशी जुळत नाही",
+  "finance_einvoice_problem_credit_note": "परत केलेले आयटम इनव्हॉइसमध्ये नाहीत",
+  "finance_einvoice_import_qr_mismatch": "या ओळीतील स्वाक्षरी केलेला QR दुसऱ्या दस्तऐवजाचा आहे",
   "finance_einvoice_forbidden": "ई-इनव्हॉइस फाइल उपलब्ध नाहीत",
   "finance_einvoice_forbidden_body": "सेटिंग्ज › फीचर्समध्ये ई-इनव्हॉइस सुरू केल्यावर मालक किंवा मॅनेजर ते वापरू शकतात.",
   "finance_einvoice_cancel_action": "IRN रद्द करा",
@@ -15546,5 +15548,6 @@
   "err_einvoice_import_too_large": "ही फाइल खूप मोठी आहे. कमाल 5 MB.",
   "err_einvoice_document_not_found": "हा ई-इनव्हॉइस दस्तऐवज सापडला नाही.",
   "err_einvoice_not_cancellable": "फक्त IRN असलेला दस्तऐवज रद्द करता येतो.",
-  "err_einvoice_cancel_window_closed": "पोर्टल IRN फक्त 24 तासांत रद्द करते. त्याऐवजी क्रेडिट नोट द्या."
+  "err_einvoice_cancel_window_closed": "पोर्टल IRN फक्त 24 तासांत रद्द करते. त्याऐवजी क्रेडिट नोट द्या.",
+  "err_einvoice_qr_mismatch": "हा स्वाक्षरी केलेला QR या इनव्हॉइसचा पोर्टल QR नाही. त्याच IRN चा QR कॉपी करा."
 }

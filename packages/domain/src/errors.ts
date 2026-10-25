@@ -3296,6 +3296,12 @@ export const ERROR_CODES = {
     description:
       "RX-24: only a document whose IRN was generated (and not cancelled) can be marked for cancellation.",
   },
+  EINVOICE_QR_MISMATCH: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-24: the signed QR pasted with an IRN is not the portal's QR for this invoice (its IRN, document number, type or value differ, or it is not a signed QR at all).",
+  },
   EINVOICE_CANCEL_WINDOW_CLOSED: {
     httpStatus: 409,
     area: "finance",

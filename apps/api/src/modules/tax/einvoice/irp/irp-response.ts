@@ -387,6 +387,23 @@ function rowFromObject(
   }
   // The API's `Status` on a wrapper is 1/0, not ACT/CNL.
   if (out.status === '1' || out.status === '0') out.status = null;
+  // A document the IRP already registered (error 2150, "Duplicate IRN")
+  // comes back with its existing IRN and acknowledgement under `InfoDtls`:
+  // that is the IRN, not a refusal.
+  if (!out.irn && Array.isArray(o.InfoDtls)) {
+    for (const info of o.InfoDtls as Array<Record<string, unknown>>) {
+      const desc = (info?.Desc ?? {}) as Record<string, unknown>;
+      if (desc && typeof desc === 'object' && desc.Irn) {
+        setField(out, 'irn', desc.Irn);
+        if (!out.ackNo && desc.AckNo != null)
+          setField(out, 'ackNo', desc.AckNo);
+        if (!out.ackDate && desc.AckDt != null)
+          setField(out, 'ackDate', desc.AckDt);
+        out.error = null;
+        break;
+      }
+    }
+  }
   return completeFromJwt(out);
 }
 

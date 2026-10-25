@@ -4005,7 +4005,8 @@ export const zEinvoiceDocumentDto = z.object({
         'doc_number_format',
         'hsn_missing',
         'no_lines',
-        'totals_mismatch'
+        'totals_mismatch',
+        'credit_note_lines'
     ])),
     sourceId: z.string(),
     sourceKind: z.enum([
@@ -4067,7 +4068,8 @@ export const zEinvoiceImportRowDto = z.object({
         'irn_conflict',
         'ambiguous',
         'missing_fields',
-        'value_mismatch'
+        'value_mismatch',
+        'qr_mismatch'
     ]),
     outcome: z.enum([
         'generated',

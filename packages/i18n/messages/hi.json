@@ -15505,6 +15505,8 @@
   "finance_einvoice_problem_hsn": "किसी आइटम का HSN कोड नहीं है",
   "finance_einvoice_problem_no_lines": "इनवॉइस में कोई टैक्स लाइन नहीं है",
   "finance_einvoice_problem_totals": "लाइनों का जोड़ इनवॉइस के कुल से मेल नहीं खाता",
+  "finance_einvoice_problem_credit_note": "लौटाए गए आइटम इनवॉइस में नहीं हैं",
+  "finance_einvoice_import_qr_mismatch": "इस पंक्ति का साइन किया हुआ QR किसी दूसरे दस्तावेज़ का है",
   "finance_einvoice_forbidden": "ई-इनवॉइस फ़ाइलें उपलब्ध नहीं हैं",
   "finance_einvoice_forbidden_body": "सेटिंग्स › फ़ीचर्स में ई-इनवॉइस चालू होने पर मालिक या मैनेजर इनका इस्तेमाल कर सकते हैं।",
   "finance_einvoice_cancel_action": "IRN रद्द करें",
@@ -15546,5 +15548,6 @@
   "err_einvoice_import_too_large": "यह फ़ाइल बहुत बड़ी है। अधिकतम 5 MB।",
   "err_einvoice_document_not_found": "यह ई-इनवॉइस दस्तावेज़ नहीं मिला।",
   "err_einvoice_not_cancellable": "केवल IRN वाला दस्तावेज़ ही रद्द हो सकता है।",
-  "err_einvoice_cancel_window_closed": "पोर्टल IRN को केवल 24 घंटे के भीतर रद्द करता है। इसकी जगह क्रेडिट नोट जारी करें।"
+  "err_einvoice_cancel_window_closed": "पोर्टल IRN को केवल 24 घंटे के भीतर रद्द करता है। इसकी जगह क्रेडिट नोट जारी करें।",
+  "err_einvoice_qr_mismatch": "यह साइन किया हुआ QR इस इनवॉइस का पोर्टल QR नहीं है। उसी IRN का QR कॉपी करें।"
 }

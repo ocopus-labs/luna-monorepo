@@ -47,6 +47,8 @@ export interface IrpParty {
 }
 
 export interface IrpLine {
+  /** The order line (`orders.items[].id`; the delivery fee line's own id). */
+  itemId?: string;
   name: string;
   hsn: string | null;
   quantity: number;
@@ -345,6 +347,7 @@ export function invoiceLines(
   return breakdownItems(p).map((line) => {
     const h = heads(line.components);
     return {
+      itemId: line.itemId,
       name: line.itemName || 'Item',
       hsn: line.taxCode?.trim() || defaultHsn?.trim() || null,
       quantity:
@@ -358,30 +361,77 @@ export function invoiceLines(
   });
 }
 
-/** The untaxed delivery fee of an invoice (outside the taxable value). */
+/**
+ * The delivery fee outside the taxable value: the whole fee unless the
+ * breakdown carries it as a taxed line. Decided on the line, not the
+ * `deliveryFeeTaxed` flag: a fee flagged taxed at 0 % has no line.
+ */
 export function invoiceOtherCharges(pricing: unknown): Dec {
-  const p =
-    pricing && typeof pricing === 'object'
-      ? (pricing as { deliveryFee?: unknown; deliveryFeeTaxed?: unknown })
-      : {};
-  return p.deliveryFeeTaxed === true ? ZERO() : dec(p.deliveryFee);
+  const p = pricingOf(pricing) as { deliveryFee?: unknown };
+  const taxedLine = breakdownItems(pricingOf(pricing)).some(
+    (l) => l.itemId === DELIVERY_FEE_TAX_LINE_ID,
+  );
+  return taxedLine ? ZERO() : dec(p.deliveryFee);
+}
+
+/** What a line return gave back, per order line. */
+export interface ReturnedLine {
+  orderLineId: string;
+  quantity: number;
+  /** Units on the order line when it was returned. */
+  lineQuantity: number;
+}
+
+type Head = 'taxableValue' | 'cgst' | 'sgst' | 'igst' | 'cess';
+const HEADS: Head[] = ['taxableValue', 'cgst', 'sgst', 'igst', 'cess'];
+
+/**
+ * Split `target` over `bases` in proportion, each share rounded to the
+ * paisa, the remainder on the largest base: the shares add up to `target`
+ * exactly and the remainder never lands on a zero or tiny line.
+ */
+function allocate(target: Dec, bases: Dec[]): Dec[] {
+  const whole = bases.reduce((s, b) => s.plus(b), ZERO());
+  if (bases.length === 0) return [];
+  if (whole.isZero()) {
+    // Nothing to weigh by: all of it on the first line (0 when target is 0).
+    return bases.map((_, i) => (i === 0 ? target : ZERO()));
+  }
+  const shares = bases.map((b) =>
+    target
+      .times(b)
+      .dividedBy(whole)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
+  );
+  const rest = target.minus(shares.reduce((s, x) => s.plus(x), ZERO()));
+  if (!rest.isZero()) {
+    let big = 0;
+    bases.forEach((b, i) => {
+      if (b.abs().greaterThan(bases[big].abs())) big = i;
+    });
+    shares[big] = shares[big].plus(rest);
+  }
+  return shares;
 }
 
 /**
- * A credit note's lines: the invoice's lines scaled to the note's taxable
- * value and heads (`creditNoteFor`: pro-rata, or a line return's own
- * figures), each figure rounded to the paisa with the remainder on the last
- * line, so the lines add up to the note exactly. Quantities stay the
- * invoice's.
+ * A credit note's lines, adding up to the note exactly (every head).
+ *
+ * - **Pro-rata note** (an amount refund, `returned` null): every invoice
+ *   line, each head split in proportion to the line's own head, so each
+ *   line keeps its rate. Quantities stay the invoice's.
+ * - **Line return** (ORD-4, `returned` given): only the returned order
+ *   lines, at the returned quantity, each head split in proportion to those
+ *   lines' own heads × the returned share of the line, so a return of the
+ *   18 % jacket never credits the 5 % shirt. Empty when no returned line is
+ *   on the invoice (the caller holds the note back).
  */
 export function creditNoteLines(
   invoice: IrpLine[],
   note: { taxableValue: number; components: Record<string, number> },
+  returned: ReturnedLine[] | null = null,
 ): IrpLine[] {
-  if (invoice.length === 0) return [];
-  const total = (pick: (l: IrpLine) => Dec) =>
-    invoice.reduce((s, l) => s.plus(pick(l)), ZERO());
-  const target = {
+  const target: Record<Head, Dec> = {
     taxableValue: dec(note.taxableValue),
     cgst: dec(note.components.CGST),
     sgst: dec(note.components.SGST ?? note.components.UTGST),
@@ -390,25 +440,43 @@ export function creditNoteLines(
       .filter(([k]) => !['CGST', 'SGST', 'UTGST', 'IGST'].includes(k))
       .reduce((s, [, v]) => s.plus(dec(v)), ZERO()),
   };
-  type Key = keyof typeof target;
-  const keys: Key[] = ['taxableValue', 'cgst', 'sgst', 'igst', 'cess'];
-  const out = invoice.map((l) => ({ ...l }));
-  for (const key of keys) {
-    const whole = total((l) => l[key]);
-    let allocated = ZERO();
-    out.forEach((line, i) => {
-      let share: Dec;
-      if (i === out.length - 1) share = target[key].minus(allocated);
-      else if (whole.isZero()) share = ZERO();
-      else {
-        share = target[key]
-          .times(invoice[i][key])
-          .dividedBy(whole)
-          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      }
-      line[key] = share;
-      allocated = allocated.plus(share);
-    });
+  let lines: Array<{ line: IrpLine; share: Dec; quantity: number }>;
+  if (returned) {
+    const byLine = new Map<string, ReturnedLine>();
+    for (const r of returned) {
+      const prev = byLine.get(r.orderLineId);
+      byLine.set(r.orderLineId, {
+        orderLineId: r.orderLineId,
+        quantity: (prev?.quantity ?? 0) + r.quantity,
+        lineQuantity: r.lineQuantity,
+      });
+    }
+    lines = invoice
+      .filter((l) => l.itemId && byLine.has(l.itemId))
+      .map((l) => {
+        const r = byLine.get(l.itemId!)!;
+        const of = r.lineQuantity > 0 ? r.lineQuantity : l.quantity || 1;
+        return {
+          line: l,
+          share: Prisma.Decimal.min(1, dec(r.quantity).dividedBy(of)),
+          quantity: r.quantity,
+        };
+      });
+  } else {
+    lines = invoice.map((l) => ({
+      line: l,
+      share: dec(1),
+      quantity: l.quantity,
+    }));
+  }
+  if (lines.length === 0) return [];
+  const out = lines.map(({ line, quantity }) => ({ ...line, quantity }));
+  for (const head of HEADS) {
+    const shares = allocate(
+      target[head],
+      lines.map(({ line, share }) => line[head].times(share)),
+    );
+    shares.forEach((v, i) => (out[i][head] = v));
   }
   return out;
 }

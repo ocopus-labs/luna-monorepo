@@ -17928,7 +17928,8 @@
                 "doc_number_format",
                 "hsn_missing",
                 "no_lines",
-                "totals_mismatch"
+                "totals_mismatch",
+                "credit_note_lines"
               ],
               "type": "string"
             },
@@ -18168,7 +18169,8 @@
               "irn_conflict",
               "ambiguous",
               "missing_fields",
-              "value_mismatch"
+              "value_mismatch",
+              "qr_mismatch"
             ],
             "nullable": true,
             "type": "string"
@@ -69730,7 +69732,7 @@
             "description": ""
           }
         },
-        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer data.",
+        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer contact\ndata; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as\nthe IRP signed it (printed on the invoice, RX-24).",
         "tags": [
           "Order"
         ]

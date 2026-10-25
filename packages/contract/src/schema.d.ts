@@ -6916,7 +6916,9 @@ export interface paths {
         };
         /**
          * The per-order receipt (BE-POS-07): every line, the server's tax lines and
-         *     every payment on the order (a split lists each). No customer data.
+         *     every payment on the order (a split lists each). No customer contact
+         *     data; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as
+         *     the IRP signed it (printed on the invoice, RX-24).
          */
         get: operations["OrderController_getOrderReceipt"];
         put?: never;
@@ -17879,7 +17881,7 @@ export interface components {
             outletId: string;
             outletName: string;
             /** @description What keeps it out of the bulk file. */
-            problems: ("seller_address" | "seller_pin" | "seller_state" | "buyer_name" | "buyer_address" | "buyer_pin" | "doc_number_format" | "hsn_missing" | "no_lines" | "totals_mismatch")[];
+            problems: ("seller_address" | "seller_pin" | "seller_state" | "buyer_name" | "buyer_address" | "buyer_pin" | "doc_number_format" | "hsn_missing" | "no_lines" | "totals_mismatch" | "credit_note_lines")[];
             sourceId: string;
             /** @enum {string} */
             sourceKind: "order" | "refund" | "debit_note" | "transfer";
@@ -17940,7 +17942,7 @@ export interface components {
             docType: "INV" | "CRN" | "DBN" | null;
             documentId: string | null;
             /** @enum {string|null} */
-            error: "not_found" | "gstin_mismatch" | "irn_invalid" | "irn_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | null;
+            error: "not_found" | "gstin_mismatch" | "irn_invalid" | "irn_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | "qr_mismatch" | null;
             /** @enum {string} */
             outcome: "generated" | "unchanged" | "cancelled" | "failed" | "error";
             row: number;

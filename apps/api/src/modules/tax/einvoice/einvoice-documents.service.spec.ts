@@ -3,10 +3,14 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { gstinCheckCharacter } from '@ocopus/domain';
 import { formatAckDate } from 'src/lib/einvoice';
-import { EinvoiceDocumentsService } from './einvoice-documents.service';
+import {
+  EinvoiceDocumentsService,
+  scrubPortalError,
+  signedMatches,
+} from './einvoice-documents.service';
 import { MANUAL_UPLOAD_PROVIDER } from './irp/irp-provider';
 
 /**
@@ -63,6 +67,8 @@ function build(
               ownerId: 'owner',
               address: {},
               settings: { tax: taxOn() },
+              status: id === 'sib-closing' ? 'deleted' : 'active',
+              enabledFeatures: id === 'sib-off' ? [] : ['einvoice'],
             })),
           );
         },
@@ -151,6 +157,19 @@ describe('EinvoiceDocumentsService: scope', () => {
           ownerId: 'owner',
           settings: { tax: taxOn() },
         },
+        // Owned, but the einvoice feature is off / the outlet is closing.
+        {
+          id: 'sib-off',
+          name: 'Off',
+          ownerId: 'caller',
+          settings: { tax: taxOn() },
+        },
+        {
+          id: 'sib-closing',
+          name: 'Closing',
+          ownerId: 'caller',
+          settings: { tax: taxOn() },
+        },
       ],
       members: [{ businessId: 'sib-managed' }],
     });
@@ -172,7 +191,15 @@ describe('EinvoiceDocumentsService: scope', () => {
         where: expect.objectContaining({
           userId: 'caller',
           status: 'active',
-          businessId: { in: ['sib-owned', 'sib-managed', 'sib-other'] },
+          businessId: {
+            in: [
+              'sib-owned',
+              'sib-managed',
+              'sib-other',
+              'sib-off',
+              'sib-closing',
+            ],
+          },
         }),
       }),
     );
@@ -355,5 +382,105 @@ describe('formatAckDate', () => {
       '25-10-2026 15:18',
     );
     expect(formatAckDate(null)).toBeNull();
+  });
+});
+
+describe('signedMatches (the signed QR is this document’s)', () => {
+  const doc = {
+    irn: IRN,
+    docNumber: 'INV2627/000001',
+    docType: 'INV',
+    payloadTotal: new Prisma.Decimal(1050),
+  };
+  const qr = (over: object = {}) => ({
+    SellerGstin: G,
+    DocNo: 'INV2627/000001',
+    DocTyp: 'INV',
+    TotInvVal: 1050,
+    Irn: IRN,
+    ...over,
+  });
+
+  it('accepts its own QR and refuses another IRN, number, type, supplier or value', () => {
+    expect(signedMatches(qr(), doc, G)).toBe(true);
+    expect(signedMatches(qr({ Irn: 'b'.repeat(64) }), doc, G)).toBe(false);
+    expect(signedMatches(qr({ DocNo: 'INV2627/000002' }), doc, G)).toBe(false);
+    expect(signedMatches(qr({ DocTyp: 'CRN' }), doc, G)).toBe(false);
+    expect(signedMatches(qr({ SellerGstin: BUYER }), doc, G)).toBe(false);
+    expect(signedMatches(qr({ TotInvVal: 1049.98 }), doc, G)).toBe(false);
+    // A signed invoice carries the same facts nested.
+    expect(
+      signedMatches(
+        {
+          Irn: IRN,
+          DocDtls: { No: 'INV2627/000001', Typ: 'INV' },
+          ValDtls: { TotInvVal: 1050 },
+        },
+        doc,
+        G,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('scrubPortalError', () => {
+  it('masks GSTINs, emails and phone numbers in the portal text', () => {
+    expect(
+      scrubPortalError(
+        `3028: GSTIN - ${BUYER} is not present; mail a@b.in or call +91 98111 22233`,
+      ),
+    ).toBe(
+      '3028: GSTIN - [gstin] is not present; mail [email] or call [number]',
+    );
+  });
+});
+
+describe('recordIrn with a pasted signed QR', () => {
+  it('refuses a QR that is not this invoice’s (EINVOICE_QR_MISMATCH) and writes nothing', async () => {
+    const order = {
+      id: 'o1',
+      irn: null,
+      einvoiceStatus: 'pending',
+      invoiceNumber: 'INV2627/000001',
+      invoicedAt: new Date('2026-10-25T06:00:00Z'),
+      createdAt: new Date('2026-10-25T06:00:00Z'),
+      paymentStatus: 'paid',
+      customerId: 'c1',
+      taxRegime: 'regular',
+      pricing: { total: 1050 },
+      business: { timezone: 'Asia/Kolkata', settings: { tax: taxOn() } },
+    };
+    const customers = [
+      { id: 'c1', name: 'Shree Traders', taxId: BUYER, address: null },
+    ];
+    const b64 = (o: object) =>
+      Buffer.from(JSON.stringify(o)).toString('base64url');
+    const jwt = (data: object) =>
+      `${b64({ alg: 'RS256' })}.${b64({ data: JSON.stringify(data) })}.c2ln`;
+    const other = jwt({
+      Irn: IRN,
+      DocNo: 'INV2627/000002',
+      DocTyp: 'INV',
+      TotInvVal: 1050,
+      SellerGstin: G,
+    });
+    for (const signedQrCode of [other, 'not-a-jwt']) {
+      const t = build({ order, customers });
+      await expect(
+        t.svc.recordIrn(BIZ, 'o1', { irn: IRN, signedQrCode }, 'u1'),
+      ).rejects.toMatchObject({ response: { code: 'EINVOICE_QR_MISMATCH' } });
+      expect(t.executes).toHaveLength(0);
+    }
+    const ok = build({ order, customers });
+    const mine = jwt({
+      Irn: IRN,
+      DocNo: 'INV2627/000001',
+      DocTyp: 'INV',
+      TotInvVal: 1050,
+      SellerGstin: G,
+    });
+    await expect(
+      ok.svc.recordIrn(BIZ, 'o1', { irn: IRN, signedQrCode: mine }, 'u1'),
+    ).resolves.toMatchObject({ einvoiceStatus: 'generated' });
   });
 });

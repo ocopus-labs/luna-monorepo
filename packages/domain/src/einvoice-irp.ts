@@ -106,6 +106,7 @@ export const EINVOICE_PROBLEMS = [
   "hsn_missing",
   "no_lines",
   "totals_mismatch",
+  "credit_note_lines",
 ] as const;
 export type EinvoiceProblem = (typeof EINVOICE_PROBLEMS)[number];
 
@@ -128,6 +129,7 @@ export const EINVOICE_IMPORT_ROW_ERRORS = [
   "ambiguous",
   "missing_fields",
   "value_mismatch",
+  "qr_mismatch",
 ] as const;
 export type EinvoiceImportRowError = (typeof EINVOICE_IMPORT_ROW_ERRORS)[number];
 

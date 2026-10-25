@@ -30,6 +30,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
 import { einvoicePrintFor } from 'src/lib/einvoice';
+import { TenantContext } from 'src/lib/tenant';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
 import { nicEinvoiceSchema } from 'src/modules/tax/einvoice/irp/schema/nic-schema';
 import { buildEncryptedCustomerPii } from 'src/lib/crypto';
@@ -450,6 +451,11 @@ d('RX-24 e-invoice bulk upload round trip on pos_test', () => {
     expect(raw[0].signed_qr_code.startsWith('v1:')).toBe(true);
     expect(raw[0].signed_invoice.startsWith('v1:')).toBe(true);
     expect(raw[0].ack_no).toMatch(/^1126100000000\d\d$/);
+    // The signed invoice is now the record: the bulk payload copy is gone.
+    const doc = await prisma.einvoiceDocument.findFirstOrThrow({
+      where: { businessId: a, sourceKind: 'order', sourceId: orders.a1.id },
+    });
+    expect(doc.payload).toBeNull();
     const print = await einvoicePrintFor(prisma, a, order);
     expect(print).toMatchObject({ irn: order.irn });
     expect(print!.signedQrCode).toMatch(/^eyJ/);
@@ -647,6 +653,172 @@ d('RX-24 e-invoice bulk upload round trip on pos_test', () => {
     await expect(
       svc.recordIrn(a, o.id, { irn: irnOf(90) }, owner),
     ).resolves.toMatchObject({ einvoiceStatus: 'generated' });
+  });
+
+  it('a QR added later to a pasted IRN keeps its acknowledgement and origin', async () => {
+    const doc = await prisma.einvoiceDocument.findFirstOrThrow({
+      where: { businessId: a, sourceId: orders.a4.id },
+    });
+    const qr = jwt({
+      SellerGstin: G,
+      DocNo: doc.docNumber,
+      DocTyp: 'INV',
+      TotInvVal: 3410,
+      Irn: irnOf(90),
+    });
+    const res = await svc.importResponse(
+      a,
+      owner,
+      file([{ Irn: irnOf(90), SignedQRCode: qr }]),
+    );
+    expect(res.counts.unchanged).toBe(1);
+    const after = await prisma.einvoiceDocument.findFirstOrThrow({
+      where: { id: doc.id },
+    });
+    expect(after).toMatchObject({
+      origin: 'manual',
+      ackNo: '112610000000090',
+      status: 'generated',
+    });
+    expect(after.signedQrCode).toMatch(/^v1:/);
+  });
+
+  it('a signed QR that belongs to another document is refused (a sorted sheet) and nothing is written', async () => {
+    const o = await invoice('a5', a, 'KA', (await buyer(a)).id);
+    const out = await svc.exportBulk(a, owner, range());
+    const mine = out.file.find((x: any) => x.DocDtls.No === o.invoiceNumber);
+    const [row] = responseFor([mine], 95);
+    const otherQr = jwt({
+      SellerGstin: G,
+      DocNo: orders.a1.invoiceNumber,
+      DocTyp: 'INV',
+      TotInvVal: 3410,
+      Irn: row.Irn,
+    });
+    const res = await svc.importResponse(
+      a,
+      owner,
+      file([{ ...row, SignedQRCode: otherQr }]),
+    );
+    expect(res.results[0].error).toBe('qr_mismatch');
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+    expect(order.irn).toBeNull();
+    const doc = await prisma.einvoiceDocument.findFirstOrThrow({
+      where: { businessId: a, sourceId: o.id },
+    });
+    expect(doc).toMatchObject({ status: 'exported', irn: null });
+  });
+
+  it('a line return of the 18 % jacket is a credit note of the jacket alone', async () => {
+    const o = await invoice('a6', a, 'KA', (await buyer(a)).id);
+    const n = ++seq;
+    const payment = await prisma.payment.create({
+      data: {
+        businessId: a,
+        orderId: o.id,
+        orderNumber: `RX24-${run}`,
+        paymentNumber: `RX24P-${run}-${n}`,
+        amount: 3410,
+        method: 'upi',
+        status: 'completed',
+        customerInfo: {},
+        taxDetails: {},
+      } as never,
+    });
+    const refund = await prisma.refund.create({
+      data: {
+        paymentId: payment.id,
+        businessId: a,
+        amount: 2360,
+        reason: 'returned',
+        method: 'original',
+        refundedBy: owner,
+        status: 'completed',
+        creditNoteNumber: `KA2627/C${String(n).padStart(6, '0')}`,
+        creditNoteFinancialYear: '2026-27',
+        creditNoteTaxable: 2000,
+        creditNoteTax: 360,
+      },
+    });
+    await prisma.salesReturn.create({
+      data: {
+        businessId: a,
+        orderId: o.id,
+        currency: 'INR',
+        taxableValue: 2000,
+        taxValue: 360,
+        totalValue: 2360,
+        refundIds: [refund.id],
+        idempotencyKey: randomUUID(),
+        idempotencyHash: 'h',
+        createdBy: owner,
+        lines: {
+          create: [
+            {
+              businessId: a,
+              orderId: o.id,
+              orderLineId: 'l2',
+              name: 'Jacket',
+              quantity: 1,
+              lineQuantity: 1,
+              taxRate: 18,
+              taxableValue: 2000,
+              taxValue: 360,
+              totalValue: 2360,
+            },
+          ],
+        },
+      },
+    });
+    const out = await svc.exportBulk(a, owner, range());
+    const crn = out.file.find(
+      (x: any) => x.DocDtls.No === refund.creditNoteNumber,
+    ) as any;
+    expect(crn.ItemList).toHaveLength(1);
+    expect(crn.ItemList[0]).toMatchObject({
+      PrdDesc: 'Jacket',
+      GstRt: 18,
+      AssAmt: 2000,
+      CgstAmt: 180,
+      SgstAmt: 180,
+      Qty: 1,
+    });
+    expect(crn.ValDtls).toMatchObject({
+      AssVal: 2000,
+      TotInvVal: 2360,
+      RndOffAmt: 0,
+    });
+  });
+
+  it('runs cleanly with tenant isolation enforced (the cross-outlet reads are deliberate)', async () => {
+    const before = process.env.TENANT_ISOLATION_ENFORCE;
+    process.env.TENANT_ISOLATION_ENFORCE = 'true';
+    const strict = new PrismaService();
+    try {
+      await strict.$connect();
+      const strictSvc = new EinvoiceDocumentsService(
+        strict,
+        new TaxService(strict),
+      );
+      const seen = logs.length;
+      await TenantContext.run({ businessId: a }, async () => {
+        const view = await strictSvc.documents(a, owner, range());
+        expect(view.outlets.map((x) => x.id).sort()).toEqual([a, b].sort());
+        await strictSvc.cancelList(a, owner);
+        const res = await strictSvc.importResponse(
+          a,
+          owner,
+          file(responseFor(exportedFile, 1)),
+        );
+        expect(res.counts.error).toBe(0);
+      });
+      const fresh = logs.slice(seen);
+      expect(fresh.filter((l) => /cross-tenant/i.test(l))).toEqual([]);
+    } finally {
+      await strict.$disconnect();
+      if (before === undefined) delete process.env.TENANT_ISOLATION_ENFORCE;
+      else process.env.TENANT_ISOLATION_ENFORCE = before;
+    }
   });
 
   it('wrote no buyer name or GSTIN to any log line', () => {
