@@ -232,3 +232,113 @@ describe('taxInputsAtCapture (§4.1 tax at supply time)', () => {
     ).toBeNull();
   });
 });
+
+describe('priceLinesForSync with variants (CAT-9)', () => {
+  const shop = (
+    variants: Array<Record<string, unknown>> | undefined,
+    revision = 5,
+  ): SyncMenu => ({
+    revision,
+    categories: [{ id: 'c-1' }],
+    modifierGroups: [],
+    items: [
+      {
+        id: 'tee',
+        name: 'Tee',
+        price: 999,
+        categoryId: 'c-1',
+        ...(variants && {
+          variantAxes: [{ key: 'size', label: 'Size' }],
+          variants,
+        }),
+      } as unknown as SyncMenu['items'][number],
+    ],
+  });
+  const xl = (price?: number, extra: Record<string, unknown> = {}) => ({
+    id: 'v-xl',
+    values: { size: 'XL' },
+    ...(price !== undefined && { price }),
+    ...extra,
+  });
+  const line = (variantId?: string) => ({
+    menuItemId: 'tee',
+    name: 'Tee',
+    quantity: 1,
+    basePrice: 1, // ignored on the sync path
+    ...(variantId && { variantId }),
+  });
+
+  it("prices a variant line from today's menu, keeping the variant", () => {
+    const r = priceLinesForSync({
+      current: shop([xl(1099)]),
+      citedRevision: 5,
+      lines: [line('v-xl')],
+      capturedUnitPrices: [1099],
+    });
+    expect(r.lines[0]).toMatchObject({
+      basePrice: 1099,
+      name: 'Tee · XL',
+      variant: { id: 'v-xl', label: 'XL' },
+    });
+    expect([...r.flags]).toEqual([]);
+  });
+
+  it("honours a verified v2 book at R's variant price", () => {
+    const r = priceLinesForSync({
+      current: shop([xl(1199)]),
+      book: book(shop([xl(1099)], 4)),
+      citedRevision: 4,
+      lines: [line('v-xl')],
+      capturedUnitPrices: [1099],
+    });
+    expect(book(shop([xl(1099)], 4)).pricing.v).toBe(2);
+    expect(r.lines[0].basePrice).toBe(1099);
+    expect([...r.flags]).toEqual(['priced_from_offline_menu']);
+  });
+
+  it('a variant switched off since the capture is sold and flagged', () => {
+    const r = priceLinesForSync({
+      current: shop([xl(1099, { isAvailable: false })]),
+      citedRevision: 5,
+      lines: [line('v-xl')],
+      capturedUnitPrices: [1099],
+    });
+    expect(r.lines[0].basePrice).toBe(1099);
+    expect([...r.flags]).toContain('sold_while_unavailable');
+  });
+
+  it("a variant-less line from a v1 book, when today's item has variants: R's price, not flagged deleted", () => {
+    const r = priceLinesForSync({
+      current: shop([xl(1099)]),
+      book: book(shop(undefined, 4)),
+      citedRevision: 4,
+      lines: [line()],
+      capturedUnitPrices: [999],
+    });
+    expect(r.lines[0].basePrice).toBe(999);
+    expect([...r.flags]).toEqual(['priced_from_offline_menu']);
+  });
+
+  it("a variant R had but today's item lost: R's variant price, not flagged deleted", () => {
+    const r = priceLinesForSync({
+      current: shop([{ id: 'v-m', values: { size: 'M' } }]),
+      book: book(shop([xl(1099)], 4)),
+      citedRevision: 4,
+      lines: [line('v-xl')],
+      capturedUnitPrices: [1099],
+    });
+    expect(r.lines[0].basePrice).toBe(1099);
+    expect([...r.flags]).toEqual(['priced_from_offline_menu']);
+  });
+
+  it('a variant-less line no menu can price is refused (variant_required)', () => {
+    expect(() =>
+      priceLinesForSync({
+        current: shop([xl(1099)]),
+        citedRevision: 5,
+        lines: [line()],
+        capturedUnitPrices: [999],
+      }),
+    ).toThrow(/variant/i);
+  });
+});

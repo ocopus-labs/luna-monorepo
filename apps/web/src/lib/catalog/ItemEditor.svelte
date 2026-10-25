@@ -55,6 +55,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { track } from '$lib/analytics/gate';
   import RecipeSection from './recipe/RecipeSection.svelte';
+  import VariantsSection from './VariantsSection.svelte';
   import { businessVertical } from '$lib/i18n/vertical';
 
   /**
@@ -584,6 +585,11 @@
         disabled={readOnly}
       />
     </SettingsSection>
+
+    {#if item}
+      <!-- CAT-9: sizes, colours: a SKU each, saved on their own. -->
+      <VariantsSection {catalog} {item} {readOnly} />
+    {/if}
 
     {#if catalog.stock}
       <RecipeSection bind:this={recipeSection} {catalog} {item} />

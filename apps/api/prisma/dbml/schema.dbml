@@ -451,6 +451,7 @@ in. Outlets in another currency don\'t get the brand catalog.']
   outletOverrides catalog_outlet_overrides [not null]
   posTabs catalog_pos_tabs [not null]
   codes catalog_codes [not null]
+  variants catalog_variants [not null]
 
   Note: 'A catalog: owned by exactly one business (local) or one franchise (brand).
 SQL CHECKs: `num_nonnulls(business_id, franchise_id) = 1`; `price_policy`
@@ -516,6 +517,8 @@ Table catalog_items {
   optionGroups catalog_item_option_groups [not null]
   groupLinks catalog_group_items [not null]
   aliases catalog_item_aliases [not null]
+  variantAxes catalog_item_axes [not null]
+  variants catalog_variants [not null]
 
   indexes {
     (catalogId, id) [pk]
@@ -707,6 +710,61 @@ Table catalog_group_items {
   indexes {
     (catalogId, groupId, itemId) [pk]
   }
+}
+
+Table catalog_item_axes {
+  catalogId String [not null]
+  itemId String [not null]
+  key String [not null]
+  label String [not null]
+  position Int [not null, default: 0]
+  item catalog_items [not null]
+
+  indexes {
+    (catalogId, itemId, key) [pk]
+  }
+
+  Note: 'One axis an item\'s variants are told apart by (`size`, `colour`).'
+}
+
+Table catalog_variants {
+  catalogId String [not null]
+  id String [not null]
+  itemId String [not null]
+  sku String
+  barcode String
+  barcodeFormat String
+  price Decimal
+  mrp Decimal
+  isAvailable Boolean
+  sortOrder Int [not null, default: 0]
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  catalog catalogs [not null]
+  item catalog_items [not null]
+  values catalog_variant_values [not null]
+
+  indexes {
+    (catalogId, id) [pk]
+  }
+
+  Note: 'A sellable variant of an item. `price` NULL = the item\'s price; `mrp`
+NULL = the item\'s MRP; `is_available` NULL = available. Its codes are
+registered in `catalog_codes` (target_kind `variant`).'
+}
+
+Table catalog_variant_values {
+  catalogId String [not null]
+  variantId String [not null]
+  axisKey String [not null]
+  value String [not null]
+  variant catalog_variants [not null]
+
+  indexes {
+    (catalogId, variantId, axisKey) [pk]
+  }
+
+  Note: 'A variant\'s value on one axis (`size` = `M`).'
 }
 
 Table catalog_pos_tabs {
@@ -1851,6 +1909,7 @@ Table sales_return_lines {
   orderId String [not null]
   orderLineId String [not null, note: 'The order line\'s id (`orders.items[].id`).']
   menuItemId String
+  variantId String [note: 'CAT-9: the variant the order line sold (NULL = none).']
   name String [not null, note: 'The line\'s name when it was sold.']
   quantity Int [not null]
   lineQuantity Int [not null, note: 'Units on the order line when it was returned.']
@@ -4524,6 +4583,14 @@ Ref: catalog_groups.catalogId > catalogs.id [delete: Cascade]
 Ref: catalog_group_items.(catalogId, groupId) > catalog_groups.(catalogId, id) [delete: Cascade]
 
 Ref: catalog_group_items.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_item_axes.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_variants.catalogId > catalogs.id [delete: Cascade]
+
+Ref: catalog_variants.(catalogId, itemId) > catalog_items.(catalogId, id) [delete: Cascade]
+
+Ref: catalog_variant_values.(catalogId, variantId) > catalog_variants.(catalogId, id) [delete: Cascade]
 
 Ref: catalog_pos_tabs.businessId > businesses.id [delete: Cascade]
 

@@ -563,8 +563,99 @@ const INCLUSIVE_CASES: Omit<Case, 'menu'>[] = [
   { id: 'incl:exclusive-business', kit: 'gstIntra', orderType: 'takeaway', lines: [L('r-tee', 2, 999), L('r-blazer', 1, 3000)] },
 ];
 
+/**
+ * CAT-9: a clothing shop selling by variant (size × colour). Variant prices
+ * are absolute (absent = the item's); the TAX-1 slab and the TAX-2 inclusive
+ * back-calculation apply per variant, on its own price: the ₹2,400 and
+ * ₹2,800 jackets of one style land in different slabs.
+ */
+const VARIANTS: Menu = {
+  revision: 5,
+  categories: [{ id: 'c-wear', name: 'Clothing', requiresKitchen: false }],
+  items: [
+    {
+      id: 'v-tee',
+      name: 'Cotton tee',
+      price: 999,
+      categoryId: 'c-wear',
+      taxCode: '61091000',
+      customTaxRate: 5,
+      variantAxes: [
+        { key: 'size', label: 'Size' },
+        { key: 'colour', label: 'Colour' },
+      ],
+      variants: [
+        { id: 'tee-m-navy', values: { size: 'M', colour: 'Navy' }, sku: 'TEE-NV-M', sortOrder: 0 },
+        { id: 'tee-xl-navy', values: { size: 'XL', colour: 'Navy' }, price: 1099, sortOrder: 1 },
+        { id: 'tee-s-red', values: { size: 'S', colour: 'Red' }, isAvailable: false, sortOrder: 2 },
+      ],
+    },
+    {
+      id: 'v-jacket',
+      name: 'Wool jacket',
+      price: 2400,
+      mrp: 2999,
+      categoryId: 'c-wear',
+      taxCode: '6201',
+      customTaxRate: 5,
+      variantAxes: [{ key: 'size', label: 'Size' }],
+      variants: [
+        { id: 'jkt-m', values: { size: 'M' }, sortOrder: 0 },
+        { id: 'jkt-xxl', values: { size: 'XXL' }, price: 2800, mrp: 2999, sortOrder: 1 },
+      ],
+    },
+    { id: 'v-socks', name: 'Socks', price: 199, categoryId: 'c-wear', taxCode: '6115', customTaxRate: 5 },
+  ],
+};
+
+const V = (menuItemId: string, variantId: string | undefined, quantity: number, basePrice?: number): SubmittedLine => ({
+  menuItemId,
+  quantity,
+  ...(variantId !== undefined && { variantId }),
+  ...(basePrice !== undefined && { basePrice }),
+});
+
+const VARIANT_CASES: Omit<Case, 'menu'>[] = [
+  // The inherited price, an own price and a plain item side by side.
+  {
+    id: 'variant:inherited-and-own-price',
+    kit: 'gstIntra',
+    orderType: 'counter',
+    lines: [V('v-tee', 'tee-m-navy', 2, 999), V('v-tee', 'tee-xl-navy', 1, 1099), V('v-socks', undefined, 3, 199)],
+  },
+  // One style, two slabs: ₹2,400 a piece at 5%, ₹2,800 at 18% (per unit).
+  {
+    id: 'variant:slab-per-variant',
+    kit: 'gstIntra',
+    orderType: 'counter',
+    lines: [V('v-jacket', 'jkt-m', 1, 2400), V('v-jacket', 'jkt-xxl', 1, 2800)],
+  },
+  // TAX-2 inclusive: the back-calculated value decides the slab per variant.
+  {
+    id: 'variant:inclusive-per-variant',
+    kit: 'gstIntraIncl',
+    orderType: 'counter',
+    discount: { type: 'percentage', value: 10 },
+    lines: [V('v-jacket', 'jkt-m', 1, 2400), V('v-jacket', 'jkt-xxl', 2, 2800), V('v-tee', 'tee-xl-navy', 1, 1099)],
+  },
+  // R10: an old till's variant-less line is refused online; offline the
+  // reducer can't price it either (the hub falls back to the payload).
+  { id: 'variant:required', kit: 'gstIntra', orderType: 'counter', lines: [V('v-tee', undefined, 1, 999)] },
+  { id: 'variant:unknown', kit: 'gstIntra', orderType: 'counter', lines: [V('v-tee', 'tee-nope', 1, 999)] },
+  // Switched off: refused online, sold offline (the kitchen may have it).
+  { id: 'variant:unavailable', kit: 'gstIntra', orderType: 'counter', lines: [V('v-tee', 'tee-s-red', 1, 999)] },
+  // Stale: the till still had the item price for the XL.
+  { id: 'variant:stale-price', kit: 'gstIntra', orderType: 'counter', lines: [V('v-tee', 'tee-xl-navy', 1, 999)] },
+];
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
-  const menus: Record<string, Menu> = { contract: CONTRACT, seed: seedMenu(), apparel: APPAREL, retail: RETAIL };
+  const menus: Record<string, Menu> = {
+    contract: CONTRACT,
+    seed: seedMenu(),
+    apparel: APPAREL,
+    retail: RETAIL,
+    variants: VARIANTS,
+  };
   const cases: Case[] = [];
   for (const key of Object.keys(MENU_TEMPLATES)) {
     const m = templateMenu(key);
@@ -590,6 +681,7 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   for (const c of CONTRACT_CASES) cases.push({ ...c, menu: 'contract' });
   for (const c of SLAB_CASES) cases.push({ ...c, menu: 'apparel' });
   for (const c of INCLUSIVE_CASES) cases.push({ ...c, menu: 'retail' });
+  for (const c of VARIANT_CASES) cases.push({ ...c, menu: 'variants' });
   return { menus, cases };
 }
 
@@ -647,6 +739,7 @@ function compactLines(lines: PricedLine[]) {
     modifierUnitPrice: p.modifierUnitPrice,
     totalPrice: p.totalPrice,
     ...(p.modifiers && { modifiers: p.modifiers }),
+    ...(p.variant && { variant: p.variant }),
   }));
 }
 
@@ -720,6 +813,7 @@ function orderGolden(o: Record<string, unknown>) {
     ...(i.taxRate !== undefined && { taxRate: i.taxRate }),
     ...(i.taxCode !== undefined && { taxCode: i.taxCode }),
     ...(i.taxInclusive !== undefined && { taxInclusive: i.taxInclusive }),
+    ...(i.variantId !== undefined && { variantId: i.variantId }),
   }));
   return { status: o.status, items, pricing: o.pricing, balanceDue: o.balanceDue, paymentStatus: o.paymentStatus };
 }

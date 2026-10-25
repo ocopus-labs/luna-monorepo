@@ -1,5 +1,5 @@
 import { m } from '@ocopus/i18n/messages';
-import type { PosItem, PosModifierGroup, PosOption } from './model';
+import type { PosItem, PosModifierGroup, PosOption, PosVariant } from './model';
 import { withoutLabel } from '../print/labels';
 
 /**
@@ -10,6 +10,8 @@ import { withoutLabel } from '../print/labels';
  * carries them (the server indexes every option id on the menu in one map).
  */
 export interface LineChoices {
+  /** CAT-9: the variant picked (required when the item has variants). */
+  readonly variantId?: string | null;
   readonly sizeId: string | null;
   readonly spiceLevelId: string | null;
   readonly addOnIds: readonly string[];
@@ -25,8 +27,11 @@ const defaultOf = (options: readonly PosOption[]) =>
   options.find((o) => o.isDefault && o.isAvailable)?.id ?? null;
 
 /** The starting picks: each list's default, nothing else (a required group stays empty). */
-export function defaultChoices(item: PosItem): LineChoices {
+export function defaultChoices(item: PosItem, variantId: string | null = null): LineChoices {
+  const variants = item.variants ?? [];
+  const onlyVariant = variants.length === 1 && variants[0]!.isAvailable ? variants[0]!.id : null;
   return {
+    variantId: variantId ?? onlyVariant,
     sizeId:
       defaultOf(item.sizes) ??
       (item.sizes.length === 1 && item.sizes[0]!.isAvailable ? item.sizes[0]!.id : null),
@@ -114,6 +119,14 @@ export function choiceErrors(item: PosItem, choices: LineChoices): ChoiceErrors 
   const errors: Record<string, string> = {};
   const usable = (list: readonly PosOption[], id: string | null) =>
     !!id && list.some((o) => o.id === id && o.isAvailable);
+  if ((item.variants?.length ?? 0) > 0) {
+    const v = item.variants!.find((x) => x.id === choices.variantId);
+    if (!v || !v.isAvailable) {
+      errors.variant = choices.variantId ? m.pos_choice_variant_off() : m.pos_choice_variant();
+    }
+  } else if (choices.variantId) {
+    errors.variant = m.pos_choice_variant_off();
+  }
   if (item.sizes.length > 0 && !usable(item.sizes, choices.sizeId)) {
     errors.size = choices.sizeId ? m.pos_choice_size_off() : m.pos_choice_size();
   }
@@ -151,7 +164,7 @@ export function choiceErrors(item: PosItem, choices: LineChoices): ChoiceErrors 
  * the quote (POS-FR-17).
  */
 export function unitMenuPriceMinor(item: PosItem, choices: LineChoices): bigint {
-  let sum = item.priceMinor;
+  let sum = variantOf(item, choices)?.priceMinor ?? item.priceMinor;
   const price = (list: readonly PosOption[], id: string | null) =>
     (id && list.find((o) => o.id === id)?.priceMinor) || 0n;
   sum += price(item.sizes, choices.sizeId);
@@ -162,11 +175,17 @@ export function unitMenuPriceMinor(item: PosItem, choices: LineChoices): bigint 
   return sum;
 }
 
+/** CAT-9: the line's variant on the item, or undefined. */
+export function variantOf(item: PosItem, choices: Pick<LineChoices, 'variantId'>): PosVariant | undefined {
+  return choices.variantId ? item.variants?.find((v) => v.id === choices.variantId) : undefined;
+}
+
 /** The picks as short labels for a cart line ("Large", "Extra cheese", "No onion"). */
 export function choiceLabels(item: PosItem, choices: LineChoices): string[] {
   const name = (list: readonly PosOption[], id: string | null) =>
     id ? (list.find((o) => o.id === id)?.name ?? null) : null;
   const labels: (string | null)[] = [
+    variantOf(item, choices)?.label ?? null,
     item.sizes.length > 1 ? name(item.sizes, choices.sizeId) : null,
     name(item.spiceLevels, choices.spiceLevelId),
     ...choices.addOnIds.map((id) => name(item.addOns, id)),

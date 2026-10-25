@@ -12,6 +12,7 @@ import {
 import { GuestContactInterceptor } from 'src/lib/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
+import { APP_VERSION_HEADER } from '@ocopus/domain';
 import {
   ActorThrottle,
   BusinessRoles,
@@ -81,6 +82,7 @@ export class SyncController {
       {
         ipAddress: req.ip,
         userAgent: typeof ua === 'string' ? ua.slice(0, 500) : undefined,
+        appVersion: req.headers[APP_VERSION_HEADER],
       },
     );
   }

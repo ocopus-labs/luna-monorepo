@@ -9,7 +9,7 @@ import { BrandCatalogRepository } from './catalog-brand.repository';
 import { overridePriceOf, type OverrideFields } from './catalog-policy';
 import type { SetCatalogOverrideDto } from './dto';
 
-export const OVERRIDE_KINDS = ['item', 'option'] as const;
+export const OVERRIDE_KINDS = ['item', 'option', 'variant'] as const;
 export type OverrideKind = (typeof OVERRIDE_KINDS)[number];
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
@@ -92,7 +92,7 @@ export class CatalogOverrideService {
       businessId,
       userId,
       'UPDATE',
-      kind === 'item' ? 'menu_item' : 'modifier_group',
+      kind === 'option' ? 'modifier_group' : 'menu_item',
       targetId,
       { override: kind, targetId, fields: Object.keys(fields) },
       ctx,
@@ -120,7 +120,7 @@ export class CatalogOverrideService {
         businessId,
         userId,
         'DELETE',
-        kind === 'item' ? 'menu_item' : 'modifier_group',
+        kind === 'option' ? 'modifier_group' : 'menu_item',
         targetId,
         { override: kind, targetId },
         ctx,

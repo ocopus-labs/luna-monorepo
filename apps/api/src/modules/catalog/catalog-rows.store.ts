@@ -100,6 +100,7 @@ export const VERSIONED_KEYS = [
   'optionGroups',
   'options',
   'groups',
+  'variants',
 ] as const satisfies readonly RowKey[];
 
 /**
@@ -204,6 +205,17 @@ export function rowSelects(opts: {
     groupItems: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.group_id AS "groupId", t.item_id AS "itemId", t.position
         FROM catalog_group_items t ${join}${cond('groupItems')}`,
+    itemAxes: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.item_id AS "itemId", t.key, t.label, t.position
+        FROM catalog_item_axes t ${join}${cond('itemAxes')}`,
+    variants: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.id, t.item_id AS "itemId", t.sku, t.barcode,
+             t.barcode_format AS "barcodeFormat", t.price::text AS price, t.mrp::text AS mrp,
+             t.is_available AS "isAvailable", t.sort_order AS "sortOrder"${v}
+        FROM catalog_variants t ${join}${cond('variants')}`,
+    variantValues: Prisma.sql`
+      SELECT t.catalog_id AS "catalogId", t.variant_id AS "variantId", t.axis_key AS "axisKey", t.value
+        FROM catalog_variant_values t ${join}${cond('variantValues')}`,
     posTabs: Prisma.sql`
       SELECT t.business_id AS "businessId", t.id, t.catalog_id AS "catalogId", t.type,
              t.reference_id AS "referenceId", t.sort_order AS "sortOrder"
@@ -235,6 +247,10 @@ function shapeRows(key: RowKey, list: Loose[]): unknown[] {
       );
     case 'options':
       return list.map((r) => compactRow({ ...r, price: dec(r.price) }));
+    case 'variants':
+      return list.map((r) =>
+        compactRow({ ...r, price: dec(r.price), mrp: dec(r.mrp) }),
+      );
     case 'comboComponents':
       return list.map((r) => ({ ...r, quantity: dec(r.quantity) }));
     case 'categories':
@@ -776,6 +792,47 @@ export const TABLES: { [K in RowKey]: TableSpec<R<K>> } = {
       col('position', 'int', (r) => r.position),
     ],
   },
+  // CAT-9: axes and variants hang off items; values off variants.
+  itemAxes: {
+    table: 'catalog_item_axes',
+    key: ['catalog_id', 'item_id', 'key'],
+    versioned: false,
+    cols: [
+      col('catalog_id', 'text', (r) => r.catalogId),
+      col('item_id', 'text', (r) => r.itemId),
+      col('key', 'text', (r) => r.key),
+      col('label', 'text', (r) => r.label),
+      col('position', 'int', (r) => r.position),
+    ],
+  },
+  variants: {
+    table: 'catalog_variants',
+    key: ['catalog_id', 'id'],
+    versioned: true,
+    cols: [
+      col('catalog_id', 'text', (r) => r.catalogId),
+      col('id', 'text', (r) => r.id),
+      col('item_id', 'text', (r) => r.itemId),
+      col('sku', 'text', (r) => r.sku),
+      col('barcode', 'text', (r) => r.barcode),
+      col('barcode_format', 'text', (r) => r.barcodeFormat),
+      col('price', 'numeric', (r) => r.price),
+      col('mrp', 'numeric', (r) => r.mrp),
+      col('is_available', 'boolean', (r) => r.isAvailable),
+      col('sort_order', 'int', (r) => r.sortOrder),
+    ],
+  },
+  variantValues: {
+    table: 'catalog_variant_values',
+    key: ['catalog_id', 'variant_id', 'axis_key'],
+    versioned: false,
+    cols: [
+      col('catalog_id', 'text', (r) => r.catalogId),
+      col('variant_id', 'text', (r) => r.variantId),
+      col('axis_key', 'text', (r) => r.axisKey),
+      col('value', 'text', (r) => r.value),
+    ],
+  },
   posTabs: {
     table: 'catalog_pos_tabs',
     key: ['business_id', 'id'],
@@ -1090,6 +1147,9 @@ export async function deleteCatalogRows(
   await assertOwnCatalog(db, businessId, catalogId);
   await db.$executeRaw`DELETE FROM catalog_codes WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_pos_tabs WHERE business_id = ${businessId} AND catalog_id = ${catalogId}`;
+  await db.$executeRaw`DELETE FROM catalog_variant_values WHERE catalog_id = ${catalogId}`;
+  await db.$executeRaw`DELETE FROM catalog_variants WHERE catalog_id = ${catalogId}`;
+  await db.$executeRaw`DELETE FROM catalog_item_axes WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_group_items WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_groups WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_item_option_groups WHERE catalog_id = ${catalogId}`;

@@ -40,6 +40,31 @@ export interface ComboComponent {
   quantity: number;
 }
 
+/** CAT-9: one axis of an item's variants (`{ key: 'size', label: 'Size' }`). */
+export interface MenuItemVariantAxis {
+  key: string;
+  label: string;
+}
+
+/** CAT-9: a variant (SKU) of an item, as `GET …/menu` serves it. */
+export interface MenuItemVariant {
+  id: string;
+  /** Axis key → value (`{ size: 'M', colour: 'Navy' }`). */
+  values: Record<string, string>;
+  sku?: string;
+  barcode?: string;
+  barcodeFormat?: string;
+  /** Absent = the item's price. */
+  price?: number;
+  /** Absent = the item's MRP. */
+  mrp?: number;
+  /** Absent = available. */
+  isAvailable?: boolean;
+  sortOrder: number;
+  /** Row version (CAT-3), for `expectedVersion`. */
+  version?: number;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -74,6 +99,18 @@ export interface MenuItem {
   barcodeFormat?: string;
   /** Stock-keeping unit (retail); unique among live items of a catalog. */
   sku?: string;
+  /** TAX-2: per-unit MRP (tax-inclusive ceiling). */
+  mrp?: number;
+  /**
+   * CAT-9: the axes the item's variants are told apart by, in display order.
+   * Written only through the variant routes (`PUT …/items/:id/variants`).
+   */
+  variantAxes?: MenuItemVariantAxis[];
+  /**
+   * CAT-9: the item's variants (SKUs). An item with variants is sold only by
+   * variant: an order line must name one.
+   */
+  variants?: MenuItemVariant[];
 
   // ── Service fields (salon, spa, clinic) ──────────────────────────────
   //

@@ -6,7 +6,13 @@ import type {
   OrderType,
 } from '@ocopus/domain/browser';
 import { fromMinorUnits } from '../format/money';
-import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
+import {
+  choiceErrors,
+  choiceLabels,
+  unitMenuPriceMinor,
+  variantOf,
+  type LineChoices,
+} from './choices';
 import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';
 import { normaliseCouponCode } from './promotions';
 
@@ -102,6 +108,7 @@ export function emptyCart(orderType: OrderType): PosCart {
 function sameLine(a: LineChoices & { menuItemId: string }, b: LineChoices & { menuItemId: string }) {
   return (
     a.menuItemId === b.menuItemId &&
+    (a.variantId ?? null) === (b.variantId ?? null) &&
     a.sizeId === b.sizeId &&
     a.spiceLevelId === b.spiceLevelId &&
     a.addOnIds.join() === b.addOnIds.join() &&
@@ -337,12 +344,15 @@ export function buildOrderItems(cart: PosCart, menu: PosMenu): OrderItemDto[] {
       ...(line.removals.length ? { removals: [...line.removals] } : {}),
       ...(line.notes ? { specialInstructions: line.notes } : {}),
     };
+    // CAT-9: a variant line sends its variant; `basePrice` is its price.
+    const variant = variantOf(item, line);
     return [
       {
         menuItemId: item.id,
         name: item.name,
         quantity: line.quantity,
-        basePrice: toApiAmount(item.priceMinor, menu.currency),
+        basePrice: toApiAmount(variant?.priceMinor ?? item.priceMinor, menu.currency),
+        ...(variant ? { variantId: variant.id } : {}),
         ...(Object.keys(modifiers).length ? { modifiers } : {}),
         ...(line.stockOverride ? { stockOverride: true } : {}),
       },
@@ -421,6 +431,8 @@ export function cartHash(cart: PosCart, version: MenuVersion): string {
     // An app order prices differently (no GST, no service charge).
     ...(cart.app ? [{ app: cart.app.channel, id: cart.app.externalOrderId }] : []),
     cart.lines.map((l) => [
+      // CAT-9: only when set, so an existing cart keeps its hash.
+      ...(l.variantId ? [`v:${l.variantId}`] : []),
       l.menuItemId,
       l.quantity,
       l.sizeId,
@@ -472,6 +484,7 @@ export function resolveCart(
     const known = (list: readonly PosOption[], id: string | null) =>
       !id || list.some((o) => o.id === id);
     const optionsKnown =
+      (!line.variantId || (item.variants ?? []).some((v) => v.id === line.variantId)) &&
       known(item.sizes, line.sizeId) &&
       known(item.spiceLevels, line.spiceLevelId) &&
       line.addOnIds.every((id) => item.addOns.some((o) => o.id === id)) &&

@@ -1,5 +1,6 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import {
+  APP_VERSION_HEADER,
   CLIENT_HEADER,
   DEVICE_HEADERS,
   TWO_FACTOR_PENDING_HEADER,
@@ -42,6 +43,8 @@ const DEVICE_ALLOWED_HEADERS = [
   'content-type',
   'idempotency-key',
   CLIENT_HEADER,
+  // CAT-9: the client's wire level (`GET …/menu` masks variants below it).
+  APP_VERSION_HEADER,
   // The sealed pending second factor on a 2FA code step (two-factor-carry.ts).
   TWO_FACTOR_PENDING_HEADER,
   ...Object.values(DEVICE_HEADERS),

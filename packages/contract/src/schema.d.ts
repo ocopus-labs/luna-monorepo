@@ -3375,6 +3375,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/catalog/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CatalogLookupController_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/catalog/overrides/{kind}/{targetId}": {
         parameters: {
             query?: never;
@@ -5882,6 +5898,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["MenuController_setItemVariants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["MenuController_deleteVariant"];
+        options?: never;
+        head?: never;
+        patch: operations["MenuController_updateVariant"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/menu/lookup": {
@@ -15000,6 +15048,8 @@ export interface components {
             /** @description Attached library modifier groups, in display order (BE-43). */
             modifierGroupIds?: string[];
             modifiers?: components["schemas"]["CatalogItemModifiers"];
+            /** @description TAX-2: per-unit MRP. */
+            mrp?: number;
             name: string;
             /** @description Minutes. */
             preparationTime?: number;
@@ -15007,6 +15057,7 @@ export interface components {
             /** @description Absent or null = inherit the category's setting. */
             requiresKitchen?: boolean | null;
             requiresResource?: boolean;
+            sku?: string;
             sortOrder: number;
             taxCategory?: string;
             taxCode?: string;
@@ -15014,6 +15065,13 @@ export interface components {
             translations?: components["schemas"]["MenuTextTranslationsDto"];
             /** @description ISO timestamp. */
             updatedAt: string;
+            /** @description CAT-9: the variant axes, in display order. Absent = no variants. */
+            variantAxes?: components["schemas"]["CatalogVariantAxis"][];
+            /**
+             * @description CAT-9: the item's variants. Present = sold only by variant (an order
+             *     line must name one: `variantId`).
+             */
+            variants?: components["schemas"]["CatalogVariant"][];
             /** @description CAT-3: optimistic-concurrency version; send back as `expectedVersion`. */
             version?: number;
         };
@@ -15040,6 +15098,11 @@ export interface components {
             removals?: string[];
             sizes?: components["schemas"]["CatalogItemModifierOption"][];
             spiceLevels?: components["schemas"]["CatalogItemModifierOption"][];
+        };
+        CatalogLookupResponseDto: {
+            item: components["schemas"]["CatalogItem"];
+            /** @description The variant the code belongs to; absent = the item's own code. */
+            variantId?: string;
         };
         CatalogMessageResponseDto: {
             message: string;
@@ -15124,6 +15187,30 @@ export interface components {
         };
         CatalogStockStatesResponseDto: {
             states: components["schemas"]["CatalogStockStateDto"][];
+        };
+        CatalogVariant: {
+            barcode?: string;
+            barcodeFormat?: string;
+            id: string;
+            /** @description Absent = available. */
+            isAvailable?: boolean;
+            /** @description Absent = the item's MRP. */
+            mrp?: number;
+            /** @description Absent = the item's price. */
+            price?: number;
+            sku?: string;
+            sortOrder: number;
+            /** @description Axis key → value, e.g. `{ "size": "M", "colour": "Navy" }`. */
+            values: {
+                [key: string]: string;
+            };
+            /** @description Row version; send back as `expectedVersion`. */
+            version?: number;
+        };
+        CatalogVariantAxis: {
+            /** @description Stable key (`size`, `colour`). */
+            key: string;
+            label: string;
         };
         CategoriesMutationResponseDto: {
             categories: components["schemas"]["CatalogCategory"][];
@@ -20256,8 +20343,11 @@ export interface components {
             optionId: string | null;
             optionName: string;
             scaleFactor: string | null;
-            /** @enum {string} */
-            slot?: "size" | "spiceLevel" | "addOn";
+            /**
+             * @description CAT-9: `variant` = a variant's stock link.
+             * @enum {string}
+             */
+            slot?: "size" | "variant" | "spiceLevel" | "addOn";
             updatedAt: string;
             version: number;
         };
@@ -20484,6 +20574,12 @@ export interface components {
              *     `overridable: true`. Audited on the line and its ledger rows.
              */
             stockOverride?: boolean;
+            /**
+             * @description CAT-9: the variant sold. Required when the item has variants (else a
+             *     400 `ORDER_ITEM_INVALID` `variant_required`); `basePrice` is then the
+             *     variant's price.
+             */
+            variantId?: string;
         };
         OrderItemModifierDto: {
             id: string;
@@ -22753,6 +22849,8 @@ export interface components {
             /** @description The whole line as sold: taxable value, tax and value. */
             taxableValue: number;
             totalValue: number;
+            /** @description CAT-9: the variant the line sold; absent = none. */
+            variantId?: string;
         };
         ReturnableOrderResponseDto: {
             currency: string;
@@ -23095,6 +23193,8 @@ export interface components {
             taxValue: string;
             taxableValue: string;
             totalValue: string;
+            /** @description CAT-9: the variant the line sold; absent = none. */
+            variantId?: string;
         };
         SalesReturnListResponseDto: {
             returns: components["schemas"]["SalesReturnDto"][];
@@ -23481,6 +23581,12 @@ export interface components {
         SetItemStatusDto: {
             /** @enum {string} */
             status: "pending" | "preparing" | "ready" | "served";
+        };
+        SetItemVariantsDto: {
+            axes: components["schemas"]["VariantAxisDto"][];
+            /** @description The item `version` the editor loaded (409 when it moved). */
+            expectedVersion?: number;
+            variants: components["schemas"]["VariantInputDto"][];
         };
         SetLegalHoldDto: {
             /** @enum {string} */
@@ -26075,6 +26181,19 @@ export interface components {
             merchantName?: string;
             vpa?: string;
         };
+        UpdateVariantDto: {
+            barcode?: string | null;
+            /** @description `EAN13` (check digit verified), `CODE128`, … */
+            barcodeFormat?: string | null;
+            expectedVersion?: number;
+            isAvailable?: boolean | null;
+            /** @description Per-unit MRP; `null` = the item's MRP. */
+            mrp?: number | null;
+            /** @description Absolute unit price; `null` = the item's price. */
+            price?: number | null;
+            sku?: string | null;
+            sortOrder?: number;
+        };
         UpiReadinessDto: {
             enabled: boolean;
             /** @description A VPA is saved. */
@@ -26375,6 +26494,30 @@ export interface components {
             varianceValue: string;
             /** @description Monday, business tz. */
             weekStart: string;
+        };
+        VariantAxisDto: {
+            key: string;
+            label: string;
+        };
+        VariantInputDto: {
+            barcode?: string | null;
+            /** @description `EAN13` (check digit verified), `CODE128`, … */
+            barcodeFormat?: string | null;
+            /** @description The variant `version` the editor loaded (409 when it moved). */
+            expectedVersion?: number;
+            /** @description An existing variant's id (kept); absent = a new variant. */
+            id?: string;
+            isAvailable?: boolean | null;
+            /** @description Per-unit MRP; `null` = the item's MRP. */
+            mrp?: number | null;
+            /** @description Absolute unit price; `null` = the item's price. */
+            price?: number | null;
+            sku?: string | null;
+            sortOrder?: number;
+            /** @description Axis key → value; exactly one value for every axis. */
+            values: {
+                [key: string]: string;
+            };
         };
         VatConfigDto: {
             ossRegistered?: boolean;
@@ -31855,6 +31998,29 @@ export interface operations {
             };
         };
     };
+    CatalogLookupController_lookup: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogLookupResponseDto"];
+                };
+            };
+        };
+    };
     CatalogOverrideController_set: {
         parameters: {
             query?: never;
@@ -36503,6 +36669,82 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_setItemVariants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetItemVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_deleteVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_updateVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVariantDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

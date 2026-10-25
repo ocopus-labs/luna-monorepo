@@ -976,13 +976,31 @@
 
   // src/pricing-order-line-pricing.ts
   var roundMoney = (value) => Math.round(value * 100) / 100;
+  function variantLabel(item, variant) {
+    const values = variant.values ?? {};
+    const axes = (item.variantAxes ?? []).map((a) => a.key);
+    const keys = [...axes, ...Object.keys(values).filter((k) => !axes.includes(k)).sort()];
+    const parts = keys.map((k) => values[k]).filter((v) => typeof v === "string" && v !== "");
+    return parts.length ? parts.join(" / ") : variant.id;
+  }
+  function hasVariants(item) {
+    return !!item?.variants && item.variants.length > 0;
+  }
+  function variantUnitPrice(variant, itemPrice) {
+    const own = variant?.price;
+    if (own !== null && own !== void 0 && own !== "") {
+      const n = Number(own);
+      if (Number.isFinite(n)) return n;
+    }
+    return Number(itemPrice);
+  }
   var PRICE_EPSILON2 = 5e-3;
   function assertComboSellable(menuItem, itemsById, lineIndex, allowUnavailable = false) {
     if (allowUnavailable) return;
     if (!menuItem.isCombo || !menuItem.comboComponents?.length) return;
     for (const component of menuItem.comboComponents) {
       const found = itemsById.get(component.menuItemId);
-      if (!found || found.isAvailable === false) {
+      if (!found || found.isAvailable === false || hasVariants(found)) {
         throw orderItemInvalid(
           `"${menuItem.name}" can't be ordered: its component "${found?.name ?? component.name ?? component.menuItemId}" is unavailable`,
           {
@@ -1010,11 +1028,17 @@
           { reason: "item_unavailable", lineIndex, menuItemId: menuItem.id }
         );
       }
-      const price = Number(menuItem.price);
+      const variant = resolveVariant(menuItem, line, lineIndex, options.allowUnavailable);
+      const price = variantUnitPrice(variant, menuItem.price);
       if (line.basePrice !== void 0 && line.basePrice !== null && !(Math.abs(Number(line.basePrice) - price) <= PRICE_EPSILON2)) {
         throw orderItemInvalid(
           `Price mismatch for "${menuItem.name}": submitted ${line.basePrice}, actual ${price}`,
-          { reason: "item_price_changed", lineIndex, menuItemId: menuItem.id }
+          {
+            reason: "item_price_changed",
+            lineIndex,
+            menuItemId: menuItem.id,
+            ...variant && { variantId: variant.id }
+          }
         );
       }
       assertComboSellable(
@@ -1030,16 +1054,57 @@
         lineIndex,
         options.allowUnavailable
       );
+      const priced = variant && {
+        id: variant.id,
+        label: variantLabel(menuItem, variant),
+        ...variant.sku && { sku: variant.sku }
+      };
       return {
         menuItem,
-        name: menuItem.name,
+        name: priced ? `${menuItem.name} \xB7 ${priced.label}` : menuItem.name,
         quantity: line.quantity,
         basePrice: price,
         modifierUnitPrice: resolved.unitPrice,
         totalPrice: roundMoney((price + resolved.unitPrice) * line.quantity),
-        ...resolved.modifiers && { modifiers: resolved.modifiers }
+        ...resolved.modifiers && { modifiers: resolved.modifiers },
+        ...priced && { variant: priced }
       };
     });
+  }
+  function resolveVariant(menuItem, line, lineIndex, allowUnavailable) {
+    const variantId = typeof line.variantId === "string" && line.variantId !== "" ? line.variantId : void 0;
+    if (!hasVariants(menuItem)) {
+      if (variantId === void 0) return void 0;
+      throw orderItemInvalid(`"${menuItem.name}" has no variant ${variantId}`, {
+        reason: "variant_unknown",
+        lineIndex,
+        menuItemId: menuItem.id,
+        variantId
+      });
+    }
+    if (variantId === void 0) {
+      throw orderItemInvalid(`Choose a variant of "${menuItem.name}"`, {
+        reason: "variant_required",
+        lineIndex,
+        menuItemId: menuItem.id
+      });
+    }
+    const variant = menuItem.variants.find((v) => v.id === variantId);
+    if (!variant) {
+      throw orderItemInvalid(`"${menuItem.name}" has no variant ${variantId}`, {
+        reason: "variant_unknown",
+        lineIndex,
+        menuItemId: menuItem.id,
+        variantId
+      });
+    }
+    if (variant.isAvailable === false && !allowUnavailable) {
+      throw orderItemInvalid(
+        `"${menuItem.name} \xB7 ${variantLabel(menuItem, variant)}" is currently unavailable`,
+        { reason: "variant_unavailable", lineIndex, menuItemId: menuItem.id, variantId }
+      );
+    }
+    return variant;
   }
 
   // src/offline-reducer.ts
@@ -1121,7 +1186,8 @@
         taxRate: tax.taxRate,
         ...tax.taxCode && { taxCode: tax.taxCode },
         ...tax.taxInclusive !== void 0 && { taxInclusive: tax.taxInclusive },
-        ...menuItem.categoryId && { categoryId: menuItem.categoryId }
+        ...menuItem.categoryId && { categoryId: menuItem.categoryId },
+        ...p.variant && { variantId: p.variant.id, variant: p.variant }
       };
     });
   }
@@ -1436,6 +1502,12 @@
     return { id: String(o.id ?? ""), name: String(o.name ?? ""), price: num(o.price) };
   };
   var pickStrings = (v, max) => Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => x.slice(0, max)) : void 0;
+  function pickVariant(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const r = v;
+    if (typeof r.id !== "string" || typeof r.label !== "string") return null;
+    return { id: r.id, label: r.label, ...typeof r.sku === "string" && { sku: r.sku } };
+  }
   function pickModifiers(v) {
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
     const m = v;
@@ -1537,7 +1609,9 @@
         ...str(i.taxCode) && { taxCode: str(i.taxCode) },
         ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },
         ...str(i.categoryId) && { categoryId: str(i.categoryId) },
-        ...str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }
+        ...str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) },
+        ...str(i.variantId) && { variantId: str(i.variantId) },
+        ...pickVariant(i.variant) && { variant: pickVariant(i.variant) }
       })),
       pricing,
       discountsApplied: discounts.filter((d) => d.type === "percentage" || d.type === "fixed").map((d) => ({
@@ -1662,7 +1736,8 @@
         basePrice,
         totalPrice: round25(basePrice * quantity),
         status: "pending",
-        taxRate: 0
+        taxRate: 0,
+        ...str2(l.variantId) && { variantId: str2(l.variantId) }
       };
     });
   }

@@ -42,6 +42,28 @@ export interface ComboComponent {
   readonly quantity: number;
 }
 
+/** CAT-9: one axis of an item's variants. */
+export interface CatalogVariantAxis {
+  readonly key: string;
+  readonly label: string;
+}
+
+/** CAT-9: a variant (SKU) of an item; money as decimal strings like `price`. */
+export interface CatalogVariant {
+  readonly id: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly sku: string | null;
+  readonly barcode: string | null;
+  readonly barcodeFormat: string | null;
+  /** `null` = the item's price. */
+  readonly price: string | null;
+  /** `null` = the item's MRP. */
+  readonly mrp: string | null;
+  readonly isAvailable: boolean;
+  readonly sortOrder: number;
+  readonly version?: number;
+}
+
 export interface CatalogItem {
   readonly id: string;
   readonly name: string;
@@ -74,6 +96,13 @@ export interface CatalogItem {
   readonly barcode: string | null;
   readonly barcodeFormat: string | null;
   readonly foodCost: string | null;
+  /** TAX-2: per-unit MRP; `null` = none. */
+  readonly mrp: string | null;
+  readonly sku: string | null;
+  /** CAT-9: the variant axes, in order; empty = no variants. */
+  readonly variantAxes: readonly CatalogVariantAxis[];
+  /** CAT-9: the item's variants; non-empty = sold only by variant. */
+  readonly variants: readonly CatalogVariant[];
   readonly updatedAt: string | null;
   /**
    * CAT-3: the row's optimistic-concurrency version (send it back as
@@ -250,6 +279,34 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
     barcode: strOrNull(r.barcode),
     barcodeFormat: strOrNull(r.barcodeFormat),
     foodCost: moneyFromApi(r.foodCost),
+    mrp: moneyFromApi(r.mrp),
+    sku: strOrNull(r.sku),
+    variantAxes: (Array.isArray(r.variantAxes) ? r.variantAxes : []).flatMap((a) =>
+      isRecord(a) && typeof a.key === 'string'
+        ? [{ key: a.key, label: typeof a.label === 'string' ? a.label : a.key }]
+        : [],
+    ),
+    variants: (Array.isArray(r.variants) ? r.variants : []).flatMap((v): CatalogVariant[] => {
+      if (!isRecord(v) || typeof v.id !== 'string') return [];
+      const values: Record<string, string> = {};
+      if (isRecord(v.values)) {
+        for (const [k, x] of Object.entries(v.values)) if (typeof x === 'string') values[k] = x;
+      }
+      return [
+        {
+          id: v.id,
+          values,
+          sku: strOrNull(v.sku),
+          barcode: strOrNull(v.barcode),
+          barcodeFormat: strOrNull(v.barcodeFormat),
+          price: moneyFromApi(v.price),
+          mrp: moneyFromApi(v.mrp),
+          isAvailable: bool(v.isAvailable, true),
+          sortOrder: num(v.sortOrder),
+          ...versionOf(v),
+        },
+      ];
+    }),
     updatedAt: strOrNull(r.updatedAt),
     ...versionOf(r),
   };

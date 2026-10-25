@@ -43,6 +43,8 @@
     item: PosItem;
     currency: string;
     initial?: LineChoices | null;
+    /** CAT-9: the picks a new line starts from (a scanned variant); `initial` edits a line. */
+    start?: LineChoices | null;
     initialQuantity?: number;
     focusNote?: boolean;
     onSubmit: (choices: LineChoices, quantity: number) => void;
@@ -55,6 +57,7 @@
     item,
     currency,
     initial = null,
+    start = null,
     initialQuantity = 1,
     focusNote = false,
     onSubmit,
@@ -64,7 +67,7 @@
   const vertical = $derived(businessVertical());
 
   // svelte-ignore state_referenced_locally
-  let choices = $state<LineChoices>(initial ?? defaultChoices(item));
+  let choices = $state<LineChoices>(initial ?? start ?? defaultChoices(item));
   // svelte-ignore state_referenced_locally
   let quantity = $state(initialQuantity);
   // svelte-ignore state_referenced_locally
@@ -92,6 +95,20 @@
       disabled: !o.isAvailable || (full && !picked.includes(o.id)),
     }));
 
+  const variants = $derived(item.variants ?? []);
+  const variantOptions = $derived(
+    variants.map((v) => ({
+      value: v.id,
+      label: v.label,
+      detail: !v.isAvailable
+        ? m.pos_mod_not_today()
+        : optionOut(v.id)
+          ? m.pos_mod_out_price({ price: fm(v.priceMinor) })
+          : fm(v.priceMinor),
+      disabled: !v.isAvailable,
+    })),
+  );
+
   interface Section {
     key: string;
     title: string;
@@ -100,6 +117,14 @@
   }
   const sections = $derived.by((): Section[] => {
     const out: Section[] = [];
+    // CAT-9: an item sold by variant (size × colour) needs one picked first.
+    if (variants.length)
+      out.push({
+        key: 'variant',
+        title: m.pos_variant_title(),
+        rule: m.pos_mod_pick_1_required(),
+        required: true,
+      });
     if (item.sizes.length)
       out.push({
         key: 'size',
@@ -279,7 +304,16 @@
               </Badge>
             {/if}
           </div>
-          {#if section.key === 'size'}
+          {#if section.key === 'variant'}
+            <OptionGroup
+              layout="grid"
+              mode="single"
+              aria-labelledby="mod-variant"
+              value={choices.variantId ?? ''}
+              onChange={(v) => (choices = { ...choices, variantId: v })}
+              options={variantOptions}
+            />
+          {:else if section.key === 'size'}
             <OptionGroup
               layout="grid"
               mode="single"

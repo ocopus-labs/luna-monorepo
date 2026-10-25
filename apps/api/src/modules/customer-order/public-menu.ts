@@ -2,6 +2,7 @@ import {
   DISH_LIKED_MIN_RATING,
   averageStars,
   likedPercent,
+  wireItemHasVariants,
   menuNameTranslations,
 } from '@ocopus/domain';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
@@ -12,7 +13,7 @@ import {
   readGuestMenu,
 } from 'src/modules/catalog';
 import type { MenuResponse } from 'src/modules/menu';
-import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { PrismaService } from 'src/modules/prisma';
 import {
   publicStockOf,
   withPublicStock,
@@ -158,7 +159,9 @@ function guestItem(item: Loose, menuGroups: unknown): PublicMenuItem {
     tags: Array.isArray(item.tags)
       ? item.tags.filter((t): t is string => typeof t === 'string')
       : [],
-    isAvailable: item.isAvailable !== false,
+    // CAT-9: guest pages can't pick a variant yet, so an item sold by
+    // variant shows as unavailable (the cart refuses it: variant_required).
+    isAvailable: item.isAvailable !== false && !wireItemHasVariants(item),
   };
 }
 

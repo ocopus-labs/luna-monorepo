@@ -28,6 +28,7 @@ import {
   catalogIdCollisions,
   codesOf,
   liveCodes,
+  variantCodes,
   explodeMenu,
   hasCatalogIdCollisions,
   mergeRowSets,
@@ -40,7 +41,7 @@ import { planRowWrite } from './catalog-writer';
 
 /** The kinds of row an edit can name with `expectedVersion`. */
 export type CatalogVersionedKind =
-  'item' | 'category' | 'modifierGroup' | 'group';
+  'item' | 'category' | 'modifierGroup' | 'group' | 'variant';
 
 export interface ExpectedVersion {
   kind: CatalogVersionedKind;
@@ -577,7 +578,7 @@ export class CatalogRepository {
     businessId: string,
     o: {
       catalogId: string;
-      targetKind: 'item' | 'option';
+      targetKind: 'item' | 'option' | 'variant';
       targetId: string;
       price?: string | null;
       isAvailable?: boolean | null;
@@ -596,7 +597,11 @@ export class CatalogRepository {
     // Head first (the per-business catalog lock), then the override.
     await this.lockHead(tx, businessId);
     const table = Prisma.raw(
-      o.targetKind === 'item' ? 'catalog_items' : 'catalog_options',
+      o.targetKind === 'item'
+        ? 'catalog_items'
+        : o.targetKind === 'variant'
+          ? 'catalog_variants'
+          : 'catalog_options',
     );
     const n = await tx.$executeRaw(
       withCatalogScope(
@@ -624,7 +629,9 @@ export class CatalogRepository {
       ),
     );
     if (n !== 1) {
-      throw new NotFoundException('No such item or option in this catalog');
+      throw new NotFoundException(
+        'No such item, option or variant in this catalog',
+      );
     }
     return this.bumpRevisionInTx(tx, businessId);
   }
@@ -639,7 +646,11 @@ export class CatalogRepository {
   async deleteOverrideInTx(
     tx: Prisma.TransactionClient,
     businessId: string,
-    o: { catalogId: string; targetKind: 'item' | 'option'; targetId: string },
+    o: {
+      catalogId: string;
+      targetKind: 'item' | 'option' | 'variant';
+      targetId: string;
+    },
   ): Promise<number | undefined> {
     await this.lockHead(tx, businessId);
     const n = await tx.$executeRaw`
@@ -812,13 +823,15 @@ export function checkExpectedVersions(
   for (const e of expect) {
     if (e.version === undefined) continue;
     const list: Array<{ id: string; version?: number }> =
-      e.kind === 'item'
-        ? menu.items
-        : e.kind === 'category'
-          ? menu.categories
-          : e.kind === 'modifierGroup'
-            ? menu.modifierGroups
-            : (menu.groups ?? []);
+      e.kind === 'variant'
+        ? menu.items.flatMap((i) => i.variants ?? [])
+        : e.kind === 'item'
+          ? menu.items
+          : e.kind === 'category'
+            ? menu.categories
+            : e.kind === 'modifierGroup'
+              ? menu.modifierGroups
+              : (menu.groups ?? []);
     const row = list.find((r) => r.id === e.id);
     if (!row) continue;
     const current = row.version ?? 1;
@@ -867,6 +880,7 @@ export function canonicaliseMoney(menu: MenuData): void {
     const m = item.modifiers as Record<string, unknown> | undefined;
     if (m)
       for (const slot of ['sizes', 'spiceLevels', 'addOns']) options(m[slot]);
+    options(item.variants);
   }
   for (const g of menu.modifierGroups ?? []) options(g.options);
 }
@@ -895,25 +909,39 @@ export function assertNoNewIdCollisions(
 ): void {
   if (
     !brand.items.length &&
+    !brand.variants.length &&
     !brand.categories.length &&
     !brand.optionGroups.length &&
     !brand.groups.length
   ) {
     return;
   }
-  // A barcode / SKU a live brand item carries, newly put on an own item
-  // (the `b:` / `f:` catalog_codes scopes don't see each other).
-  const brandCodes = liveCodes(brand.items);
-  const had = new Map(
-    (before?.items ?? []).map((i) => [i.id, new Set(codesOf(i))]),
-  );
+  // A barcode / SKU a live brand item or (CAT-9) a brand variant carries,
+  // newly put on an own item or variant (the `b:` / `f:` catalog_codes
+  // scopes don't see each other).
+  const brandCodes = new Set([
+    ...liveCodes(brand.items),
+    ...variantCodes(brand.variants),
+  ]);
+  const had = new Map<string, Set<string>>([
+    ...(before?.items ?? []).map(
+      (i) => [`i:${i.id}`, new Set(codesOf(i))] as const,
+    ),
+    ...(before?.variants ?? []).map(
+      (v) => [`v:${v.id}`, new Set(codesOf(v))] as const,
+    ),
+  ]);
   const changed = [
-    ...diff.items.insert,
-    ...diff.items.update.map((u) => u.row),
-  ].filter((i) => i.archivedAt === undefined);
-  for (const i of changed) {
-    const old = had.get(i.id);
-    if (codesOf(i).some((c) => brandCodes.has(c) && !old?.has(c))) {
+    ...[...diff.items.insert, ...diff.items.update.map((u) => u.row)]
+      .filter((i) => i.archivedAt === undefined)
+      .map((i) => ({ key: `i:${i.id}`, codes: codesOf(i) })),
+    ...[...diff.variants.insert, ...diff.variants.update.map((u) => u.row)].map(
+      (v) => ({ key: `v:${v.id}`, codes: codesOf(v) }),
+    ),
+  ];
+  for (const { key, codes } of changed) {
+    const old = had.get(key);
+    if (codes.some((c) => brandCodes.has(c) && !old?.has(c))) {
       throw new ConflictException(
         'A barcode or SKU in this change is already used by an item of your brand menu',
       );

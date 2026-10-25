@@ -11,6 +11,7 @@ import {
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validate, type ValidationError } from 'class-validator';
 import {
+  clientSupportsVariants,
   OFFLINE_ONLINE_GRANT,
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
@@ -32,6 +33,8 @@ import {
   type DeviceKeyAlgorithm,
 } from '@ocopus/domain';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Prisma } from '@prisma/client';
+import { withCatalogScope } from 'src/modules/catalog';
 import { PrismaService } from 'src/modules/prisma';
 import {
   DeviceAttentionEvent,
@@ -148,6 +151,8 @@ const TRANSIENT_CODES = new Set([
 export interface SyncRequestContext {
   ipAddress?: string;
   userAgent?: string;
+  /** CAT-9: the uploader's `x-ocopus-app-version` (raw header value). */
+  appVersion?: string | string[];
 }
 
 interface DeviceKey {
@@ -268,7 +273,10 @@ export class SyncService {
     // The device first: an unsigned caller never gets the batch parsed.
     const key = await this.assertDevice(businessId, session, device);
     const via = SyncService.viaOf(body);
-    if (via !== null) await this.assertHub(businessId, device, via);
+    if (via !== null) {
+      await this.assertHub(businessId, device, via);
+      await this.assertHubRuntime(businessId, reqCtx.appVersion);
+    }
     const commands = SyncService.assertBatch(body);
     const uploader: Uploader = {
       device: device as RequestDevice,
@@ -340,6 +348,34 @@ export class SyncService {
       });
     }
     return via;
+  }
+
+  /**
+   * CAT-9 (§3.6, Q10, risk R10): a hub whose runtime predates variants
+   * (no `x-ocopus-app-version` ≥ 2) priced variant lines at the item price
+   * while it was authority. For a business that sells by variant its relay
+   * is refused (403 `HUB_RUNTIME_OUTDATED`): the tills keep their commands
+   * and send them directly, where every line is re-priced and a variant-less
+   * one lands in the offline review queue. The desktop update clears it.
+   */
+  private async assertHubRuntime(
+    businessId: string,
+    appVersion: string | string[] | undefined,
+  ): Promise<void> {
+    if (clientSupportsVariants(appVersion)) return;
+    const [row] = await this.prisma.$queryRaw<{ hasVariants: boolean }[]>(
+      withCatalogScope(
+        businessId,
+        Prisma.sql`SELECT EXISTS (SELECT 1 FROM catalog_variants t
+          JOIN catalog_scope s ON s.id = t.catalog_id) AS "hasVariants"`,
+      ),
+    );
+    if (row?.hasVariants !== true) return;
+    throw new ForbiddenException({
+      code: 'HUB_RUNTIME_OUTDATED',
+      message:
+        'This hub runs an app version that can’t sell variants. Update the desktop app on the hub PC.',
+    });
   }
 
   /**

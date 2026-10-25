@@ -43,6 +43,8 @@ export {
   readCategories,
   readGuestMenu,
   readItemByCode,
+  readByCode,
+  type CodeLookup,
   readItemsPage,
   readMenu,
   readMenuStamp,

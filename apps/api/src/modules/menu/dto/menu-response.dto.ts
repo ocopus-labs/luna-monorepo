@@ -13,6 +13,8 @@ import type {
   MenuItemIngredient,
   MenuItemModifier,
   MenuItemModifiers,
+  MenuItemVariant,
+  MenuItemVariantAxis,
   MenuResponse,
   ModifierGroup,
   ModifierGroupOption,
@@ -58,6 +60,33 @@ export class CatalogComboComponent implements ComboComponent {
   menuItemId: string;
   name: string;
   quantity: number;
+}
+
+/** CAT-9: one axis an item's variants are told apart by. */
+export class CatalogVariantAxis implements MenuItemVariantAxis {
+  /** Stable key (`size`, `colour`). */
+  key: string;
+  label: string;
+}
+
+/** CAT-9: a variant (SKU) of an item. */
+export class CatalogVariant implements MenuItemVariant {
+  id: string;
+  /** Axis key → value, e.g. `{ "size": "M", "colour": "Navy" }`. */
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
+  values: Record<string, string>;
+  sku?: string;
+  barcode?: string;
+  barcodeFormat?: string;
+  /** Absent = the item's price. */
+  price?: number;
+  /** Absent = the item's MRP. */
+  mrp?: number;
+  /** Absent = available. */
+  isAvailable?: boolean;
+  sortOrder: number;
+  /** Row version; send back as `expectedVersion`. */
+  version?: number;
 }
 
 /**
@@ -107,6 +136,16 @@ export class CatalogItem implements MenuItem {
   customTaxRate?: number;
   barcode?: string;
   barcodeFormat?: string;
+  sku?: string;
+  /** TAX-2: per-unit MRP. */
+  mrp?: number;
+  /** CAT-9: the variant axes, in display order. Absent = no variants. */
+  variantAxes?: CatalogVariantAxis[];
+  /**
+   * CAT-9: the item's variants. Present = sold only by variant (an order
+   * line must name one: `variantId`).
+   */
+  variants?: CatalogVariant[];
   durationMinutes?: number;
   bufferBeforeMinutes?: number;
   bufferAfterMinutes?: number;
@@ -315,6 +354,13 @@ export class MenuItemListResponseDto {
 
 export class MenuItemResponseDto {
   item: CatalogItem;
+}
+
+/** CAT-9: `GET …/catalog/lookup?code=`. */
+export class CatalogLookupResponseDto {
+  item: CatalogItem;
+  /** The variant the code belongs to; absent = the item's own code. */
+  variantId?: string;
 }
 
 export class MenuItemMutationResponseDto {

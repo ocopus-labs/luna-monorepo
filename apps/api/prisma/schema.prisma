@@ -567,6 +567,7 @@ model Catalog {
   outletOverrides CatalogOutletOverride[]
   posTabs         CatalogPosTab[]
   codes           CatalogCode[]
+  variants        CatalogVariant[]
 
   @@map("catalogs")
 }
@@ -638,6 +639,8 @@ model CatalogItem {
   optionGroups     CatalogItemOptionGroup[]
   groupLinks       CatalogGroupItem[]
   aliases          CatalogItemAlias[]
+  variantAxes      CatalogItemAxis[]
+  variants         CatalogVariant[]
 
   @@id([catalogId, id])
   @@index([catalogId, categoryId, sortOrder])
@@ -830,6 +833,66 @@ model CatalogGroupItem {
   @@id([catalogId, groupId, itemId])
   @@index([catalogId, itemId])
   @@map("catalog_group_items")
+}
+
+// ─── Variants (CAT-9, foundations plan §3.3) ──────────────────────────
+// A variant is a SKU of an item (size × colour): its own price, MRP, stock
+// and barcode. Restaurant modifiers stay option groups. Keyed by catalog
+// like every catalog row (not tenant models; read through CatalogScope).
+// SQL-only: partial UNIQUE `(catalog_id, barcode)` / `(catalog_id, sku)`
+// WHERE NOT NULL; CHECK price/mrp >= 0 (migration 20261218100000_cat9_variants).
+
+/// One axis an item's variants are told apart by (`size`, `colour`).
+model CatalogItemAxis {
+  catalogId String @map("catalog_id")
+  itemId    String @map("item_id")
+  key       String
+  label     String
+  position  Int    @default(0)
+
+  item CatalogItem @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, itemId, key])
+  @@map("catalog_item_axes")
+}
+
+/// A sellable variant of an item. `price` NULL = the item's price; `mrp`
+/// NULL = the item's MRP; `is_available` NULL = available. Its codes are
+/// registered in `catalog_codes` (target_kind `variant`).
+model CatalogVariant {
+  catalogId     String   @map("catalog_id")
+  id            String
+  itemId        String   @map("item_id")
+  sku           String?
+  barcode       String?
+  barcodeFormat String?  @map("barcode_format")
+  price         Decimal? @db.Decimal(14, 4)
+  mrp           Decimal? @db.Decimal(14, 4)
+  isAvailable   Boolean? @map("is_available")
+  sortOrder     Int      @default(0) @map("sort_order")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  catalog Catalog               @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+  item    CatalogItem           @relation(fields: [catalogId, itemId], references: [catalogId, id], onDelete: Cascade)
+  values  CatalogVariantValue[]
+
+  @@id([catalogId, id])
+  @@index([catalogId, itemId, sortOrder])
+  @@map("catalog_variants")
+}
+
+/// A variant's value on one axis (`size` = `M`).
+model CatalogVariantValue {
+  catalogId String @map("catalog_id")
+  variantId String @map("variant_id")
+  axisKey   String @map("axis_key")
+  value     String
+
+  variant CatalogVariant @relation(fields: [catalogId, variantId], references: [catalogId, id], onDelete: Cascade)
+
+  @@id([catalogId, variantId, axisKey])
+  @@map("catalog_variant_values")
 }
 
 /// The outlet's POS tab layout (UI, so per business). Tenant model. SQL CHECK
@@ -2234,6 +2297,8 @@ model SalesReturnLine {
   /// The order line's id (`orders.items[].id`).
   orderLineId  String      @map("order_line_id")
   menuItemId   String?     @map("menu_item_id")
+  /// CAT-9: the variant the order line sold (NULL = none).
+  variantId    String?     @map("variant_id")
   /// The line's name when it was sold.
   name         String
   quantity     Int

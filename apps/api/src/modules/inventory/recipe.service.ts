@@ -8,10 +8,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   MAX_RECIPE_LINES,
+  variantLabel,
   type BaseUnit,
   type RecipeMode,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { readMenu, readPricingMenu } from 'src/modules/catalog';
 import {
   dec,
@@ -53,6 +54,9 @@ interface MenuItemJson {
     addOns?: { id: string; name: string }[];
   } | null;
   modifierGroupIds?: string[];
+  /** CAT-9: variants link to stock like options (`optionId` = variant id). */
+  variantAxes?: { key: string }[];
+  variants?: { id: string; values?: Record<string, string> }[];
 }
 interface ModifierGroupJson {
   id: string;
@@ -110,12 +114,20 @@ export class RecipeService {
     return { item };
   }
 
-  /** Item-own options (sizes, spice levels, add-ons), id → name + slot. */
+  /**
+   * Item-own options (sizes, spice levels, add-ons) and (CAT-9) variants,
+   * id → name + slot.
+   */
   private static ownOptions(item: MenuItemJson) {
     const out = new Map<
       string,
-      { name: string; slot: 'size' | 'spiceLevel' | 'addOn' }
+      { name: string; slot: 'size' | 'spiceLevel' | 'addOn' | 'variant' }
     >();
+    for (const v of item.variants ?? [])
+      out.set(v.id, {
+        name: variantLabel(item, { id: v.id, values: v.values }),
+        slot: 'variant',
+      });
     for (const o of item.modifiers?.sizes ?? [])
       out.set(o.id, { name: o.name, slot: 'size' });
     for (const o of item.modifiers?.spiceLevels ?? [])

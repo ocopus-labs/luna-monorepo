@@ -2453,6 +2453,106 @@
           }
         ]
       },
+      "variants": {
+        "revision": 5,
+        "categories": [
+          {
+            "id": "c-wear",
+            "name": "Clothing",
+            "requiresKitchen": false
+          }
+        ],
+        "items": [
+          {
+            "id": "v-tee",
+            "name": "Cotton tee",
+            "price": 999,
+            "categoryId": "c-wear",
+            "taxCode": "61091000",
+            "customTaxRate": 5,
+            "variantAxes": [
+              {
+                "key": "size",
+                "label": "Size"
+              },
+              {
+                "key": "colour",
+                "label": "Colour"
+              }
+            ],
+            "variants": [
+              {
+                "id": "tee-m-navy",
+                "values": {
+                  "size": "M",
+                  "colour": "Navy"
+                },
+                "sku": "TEE-NV-M",
+                "sortOrder": 0
+              },
+              {
+                "id": "tee-xl-navy",
+                "values": {
+                  "size": "XL",
+                  "colour": "Navy"
+                },
+                "price": 1099,
+                "sortOrder": 1
+              },
+              {
+                "id": "tee-s-red",
+                "values": {
+                  "size": "S",
+                  "colour": "Red"
+                },
+                "isAvailable": false,
+                "sortOrder": 2
+              }
+            ]
+          },
+          {
+            "id": "v-jacket",
+            "name": "Wool jacket",
+            "price": 2400,
+            "mrp": 2999,
+            "categoryId": "c-wear",
+            "taxCode": "6201",
+            "customTaxRate": 5,
+            "variantAxes": [
+              {
+                "key": "size",
+                "label": "Size"
+              }
+            ],
+            "variants": [
+              {
+                "id": "jkt-m",
+                "values": {
+                  "size": "M"
+                },
+                "sortOrder": 0
+              },
+              {
+                "id": "jkt-xxl",
+                "values": {
+                  "size": "XXL"
+                },
+                "price": 2800,
+                "mrp": 2999,
+                "sortOrder": 1
+              }
+            ]
+          },
+          {
+            "id": "v-socks",
+            "name": "Socks",
+            "price": 199,
+            "categoryId": "c-wear",
+            "taxCode": "6115",
+            "customTaxRate": 5
+          }
+        ]
+      },
       "template:indian": {
         "revision": 1,
         "items": [
@@ -23197,6 +23297,1034 @@
             }
           },
           "balanceDue": 5637.9,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "variant:inherited-and-own-price",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-tee",
+            "quantity": 2,
+            "variantId": "tee-m-navy",
+            "basePrice": 999
+          },
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "variantId": "tee-xl-navy",
+            "basePrice": 1099
+          },
+          {
+            "menuItemId": "v-socks",
+            "quantity": 3,
+            "basePrice": 199
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · M / Navy",
+              "quantity": 2,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1998,
+              "variant": {
+                "id": "tee-m-navy",
+                "label": "M / Navy",
+                "sku": "TEE-NV-M"
+              }
+            },
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · XL / Navy",
+              "quantity": 1,
+              "basePrice": 1099,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1099,
+              "variant": {
+                "id": "tee-xl-navy",
+                "label": "XL / Navy"
+              }
+            },
+            {
+              "menuItemId": "v-socks",
+              "name": "Socks",
+              "quantity": 3,
+              "basePrice": 199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 597
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · M / Navy",
+              "quantity": 2,
+              "basePrice": 999,
+              "totalPrice": 1998,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "variantId": "tee-m-navy"
+            },
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · XL / Navy",
+              "quantity": 1,
+              "basePrice": 1099,
+              "totalPrice": 1099,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "variantId": "tee-xl-navy"
+            },
+            {
+              "menuItemId": "v-socks",
+              "name": "Socks",
+              "quantity": 3,
+              "basePrice": 199,
+              "totalPrice": 597,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6115"
+            }
+          ],
+          "pricing": {
+            "subtotal": 3694,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 184.72,
+            "total": 3878.72,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006100",
+                  "itemName": "Cotton tee · M / Navy",
+                  "taxCode": "61091000",
+                  "taxableValue": 1998,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 49.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 49.95
+                    }
+                  ],
+                  "totalTax": 99.9,
+                  "taxRule": "in-apparel-61-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006101",
+                  "itemName": "Cotton tee · XL / Navy",
+                  "taxCode": "61091000",
+                  "taxableValue": 1099,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 27.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 27.48
+                    }
+                  ],
+                  "totalTax": 54.96,
+                  "taxRule": "in-apparel-61-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006102",
+                  "itemName": "Socks",
+                  "taxCode": "6115",
+                  "taxableValue": 597,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 14.93
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 14.93
+                    }
+                  ],
+                  "totalTax": 29.86,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 92.36,
+                "SGST": 92.36
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 3694,
+                  "components": {
+                    "CGST": 92.36,
+                    "SGST": 92.36
+                  },
+                  "total": 184.72
+                }
+              ],
+              "totalTax": 184.72,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 3878.72,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "variant:slab-per-variant",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 1,
+            "variantId": "jkt-m",
+            "basePrice": 2400
+          },
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 1,
+            "variantId": "jkt-xxl",
+            "basePrice": 2800
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · M",
+              "quantity": 1,
+              "basePrice": 2400,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2400,
+              "variant": {
+                "id": "jkt-m",
+                "label": "M"
+              }
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 1,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2800,
+              "variant": {
+                "id": "jkt-xxl",
+                "label": "XXL"
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · M",
+              "quantity": 1,
+              "basePrice": 2400,
+              "totalPrice": 2400,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "variantId": "jkt-m"
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 1,
+              "basePrice": 2800,
+              "totalPrice": 2800,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "variantId": "jkt-xxl"
+            }
+          ],
+          "pricing": {
+            "subtotal": 5200,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 12,
+            "taxAmount": 624,
+            "total": 5824,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006200",
+                  "itemName": "Wool jacket · M",
+                  "taxCode": "6201",
+                  "taxableValue": 2400,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 60
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 60
+                    }
+                  ],
+                  "totalTax": 120,
+                  "taxRule": "in-apparel-62-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006201",
+                  "itemName": "Wool jacket · XXL",
+                  "taxCode": "6201",
+                  "taxableValue": 2800,
+                  "taxRate": 18,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 9,
+                      "amount": 252
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 9,
+                      "amount": 252
+                    }
+                  ],
+                  "totalTax": 504,
+                  "taxRule": "in-apparel-62-gt"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 312,
+                "SGST": 312
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 2400,
+                  "components": {
+                    "CGST": 60,
+                    "SGST": 60
+                  },
+                  "total": 120
+                },
+                {
+                  "rate": 18,
+                  "taxableValue": 2800,
+                  "components": {
+                    "CGST": 252,
+                    "SGST": 252
+                  },
+                  "total": 504
+                }
+              ],
+              "totalTax": 624,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 5824,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "variant:inclusive-per-variant",
+        "kit": "gstIntraIncl",
+        "orderType": "counter",
+        "discount": {
+          "type": "percentage",
+          "value": 10
+        },
+        "lines": [
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 1,
+            "variantId": "jkt-m",
+            "basePrice": 2400
+          },
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 2,
+            "variantId": "jkt-xxl",
+            "basePrice": 2800
+          },
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "variantId": "tee-xl-navy",
+            "basePrice": 1099
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · M",
+              "quantity": 1,
+              "basePrice": 2400,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2400,
+              "variant": {
+                "id": "jkt-m",
+                "label": "M"
+              }
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 5600,
+              "variant": {
+                "id": "jkt-xxl",
+                "label": "XXL"
+              }
+            },
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · XL / Navy",
+              "quantity": 1,
+              "basePrice": 1099,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1099,
+              "variant": {
+                "id": "tee-xl-navy",
+                "label": "XL / Navy"
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · M",
+              "quantity": 1,
+              "basePrice": 2400,
+              "totalPrice": 2400,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "taxInclusive": true,
+              "variantId": "jkt-m"
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "totalPrice": 5600,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "taxInclusive": true,
+              "variantId": "jkt-xxl"
+            },
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · XL / Navy",
+              "quantity": 1,
+              "basePrice": 1099,
+              "totalPrice": 1099,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "taxInclusive": true,
+              "variantId": "tee-xl-navy"
+            }
+          ],
+          "pricing": {
+            "subtotal": 9099,
+            "discountType": "percentage",
+            "discountValue": 10,
+            "discountAmount": 909.9,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 389.96,
+            "total": 8189.1,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006300",
+                  "itemName": "Wool jacket · M",
+                  "taxCode": "6201",
+                  "taxableValue": 2057.14,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 51.43
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 51.43
+                    }
+                  ],
+                  "totalTax": 102.86,
+                  "taxRule": "in-apparel-62-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006301",
+                  "itemName": "Wool jacket · XXL",
+                  "taxCode": "6201",
+                  "taxableValue": 4800,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 120
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 120
+                    }
+                  ],
+                  "totalTax": 240,
+                  "taxRule": "in-apparel-62-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006302",
+                  "itemName": "Cotton tee · XL / Navy",
+                  "taxCode": "61091000",
+                  "taxableValue": 942,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 23.55
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 23.55
+                    }
+                  ],
+                  "totalTax": 47.1,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 194.98,
+                "SGST": 194.98
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 7799.14,
+                  "components": {
+                    "CGST": 194.98,
+                    "SGST": 194.98
+                  },
+                  "total": 389.96
+                }
+              ],
+              "totalTax": 389.96,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27",
+              "pricesIncludeTax": true
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            },
+            "taxInclusive": true,
+            "taxIncluded": 389.96
+          },
+          "balanceDue": 8189.1,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "variant:required",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "basePrice": 999
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "error": {
+            "status": 400,
+            "code": "ORDER_ITEM_INVALID",
+            "reason": "variant_required",
+            "lineIndex": 0,
+            "menuItemId": "v-tee"
+          }
+        },
+        "reducer": null,
+        "hub": {
+          "fallback": {
+            "status": "active",
+            "items": [
+              {
+                "menuItemId": "v-tee",
+                "name": "Item",
+                "quantity": 1,
+                "basePrice": 999,
+                "totalPrice": 999,
+                "status": "pending",
+                "taxRate": 0
+              }
+            ],
+            "pricing": {
+              "subtotal": 999,
+              "discountAmount": 0,
+              "serviceCharge": 0,
+              "taxRate": 0,
+              "taxAmount": 0,
+              "total": 999,
+              "taxBreakdown": {
+                "regime": "gst_india",
+                "items": [
+                  {
+                    "itemId": "0192f3a1-7c00-7abc-8def-d10000006400",
+                    "itemName": "Item",
+                    "taxableValue": 999,
+                    "taxRate": 0,
+                    "components": [
+                      {
+                        "name": "CGST",
+                        "rate": 0,
+                        "amount": 0
+                      },
+                      {
+                        "name": "SGST",
+                        "rate": 0,
+                        "amount": 0
+                      }
+                    ],
+                    "totalTax": 0
+                  }
+                ],
+                "componentTotals": {
+                  "CGST": 0,
+                  "SGST": 0
+                },
+                "rateSummary": [
+                  {
+                    "rate": 0,
+                    "taxableValue": 999,
+                    "components": {
+                      "CGST": 0,
+                      "SGST": 0
+                    },
+                    "total": 0
+                  }
+                ],
+                "totalTax": 0,
+                "metadata": {
+                  "isInterState": false,
+                  "placeOfSupply": "27",
+                  "businessState": "27"
+                }
+              },
+              "taxContext": {
+                "mode": "regime",
+                "regime": "gst_india",
+                "regionCode": "27"
+              }
+            },
+            "balanceDue": 999,
+            "paymentStatus": "pending"
+          }
+        }
+      },
+      {
+        "id": "variant:unknown",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "variantId": "tee-nope",
+            "basePrice": 999
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "error": {
+            "status": 400,
+            "code": "ORDER_ITEM_INVALID",
+            "reason": "variant_unknown",
+            "lineIndex": 0,
+            "menuItemId": "v-tee",
+            "variantId": "tee-nope"
+          }
+        },
+        "reducer": null,
+        "hub": {
+          "fallback": {
+            "status": "active",
+            "items": [
+              {
+                "menuItemId": "v-tee",
+                "name": "Item",
+                "quantity": 1,
+                "basePrice": 999,
+                "totalPrice": 999,
+                "status": "pending",
+                "taxRate": 0,
+                "variantId": "tee-nope"
+              }
+            ],
+            "pricing": {
+              "subtotal": 999,
+              "discountAmount": 0,
+              "serviceCharge": 0,
+              "taxRate": 0,
+              "taxAmount": 0,
+              "total": 999,
+              "taxBreakdown": {
+                "regime": "gst_india",
+                "items": [
+                  {
+                    "itemId": "0192f3a1-7c00-7abc-8def-d10000006500",
+                    "itemName": "Item",
+                    "taxableValue": 999,
+                    "taxRate": 0,
+                    "components": [
+                      {
+                        "name": "CGST",
+                        "rate": 0,
+                        "amount": 0
+                      },
+                      {
+                        "name": "SGST",
+                        "rate": 0,
+                        "amount": 0
+                      }
+                    ],
+                    "totalTax": 0
+                  }
+                ],
+                "componentTotals": {
+                  "CGST": 0,
+                  "SGST": 0
+                },
+                "rateSummary": [
+                  {
+                    "rate": 0,
+                    "taxableValue": 999,
+                    "components": {
+                      "CGST": 0,
+                      "SGST": 0
+                    },
+                    "total": 0
+                  }
+                ],
+                "totalTax": 0,
+                "metadata": {
+                  "isInterState": false,
+                  "placeOfSupply": "27",
+                  "businessState": "27"
+                }
+              },
+              "taxContext": {
+                "mode": "regime",
+                "regime": "gst_india",
+                "regionCode": "27"
+              }
+            },
+            "balanceDue": 999,
+            "paymentStatus": "pending"
+          }
+        }
+      },
+      {
+        "id": "variant:unavailable",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "variantId": "tee-s-red",
+            "basePrice": 999
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "error": {
+            "status": 400,
+            "code": "ORDER_ITEM_INVALID",
+            "reason": "variant_unavailable",
+            "lineIndex": 0,
+            "menuItemId": "v-tee",
+            "variantId": "tee-s-red"
+          }
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · S / Red",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "variantId": "tee-s-red"
+            }
+          ],
+          "pricing": {
+            "subtotal": 999,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 49.96,
+            "total": 1048.96,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006600",
+                  "itemName": "Cotton tee · S / Red",
+                  "taxCode": "61091000",
+                  "taxableValue": 999,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    }
+                  ],
+                  "totalTax": 49.96,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 24.98,
+                "SGST": 24.98
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 999,
+                  "components": {
+                    "CGST": 24.98,
+                    "SGST": 24.98
+                  },
+                  "total": 49.96
+                }
+              ],
+              "totalTax": 49.96,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 1048.96,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "variant:stale-price",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-tee",
+            "quantity": 1,
+            "variantId": "tee-xl-navy",
+            "basePrice": 999
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "error": {
+            "status": 400,
+            "code": "ORDER_ITEM_INVALID",
+            "reason": "item_price_changed",
+            "lineIndex": 0,
+            "menuItemId": "v-tee",
+            "variantId": "tee-xl-navy"
+          }
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-tee",
+              "name": "Cotton tee · XL / Navy",
+              "quantity": 1,
+              "basePrice": 1099,
+              "totalPrice": 1099,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "variantId": "tee-xl-navy"
+            }
+          ],
+          "pricing": {
+            "subtotal": 1099,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 54.96,
+            "total": 1153.96,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006700",
+                  "itemName": "Cotton tee · XL / Navy",
+                  "taxCode": "61091000",
+                  "taxableValue": 1099,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 27.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 27.48
+                    }
+                  ],
+                  "totalTax": 54.96,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 27.48,
+                "SGST": 27.48
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 1099,
+                  "components": {
+                    "CGST": 27.48,
+                    "SGST": 27.48
+                  },
+                  "total": 54.96
+                }
+              ],
+              "totalTax": 54.96,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 1153.96,
           "paymentStatus": "pending"
         },
         "hub": "same-as-reducer"

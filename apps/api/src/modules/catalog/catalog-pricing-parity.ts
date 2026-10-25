@@ -146,6 +146,21 @@ export function cartsFor(menu: unknown): SubmittedLine[][] {
       ...(Number.isFinite(basePrice) && { basePrice }),
     };
     carts.push([base]);
+    // CAT-9: one cart per variant (its own price or the item's), the
+    // unavailable ones too, so a variant price / override drift is caught.
+    for (const v of objects(item.variants)) {
+      if (typeof v.id !== 'string') continue;
+      const own =
+        v.price === undefined || v.price === null ? basePrice : Number(v.price);
+      carts.push([
+        {
+          menuItemId: item.id,
+          quantity: 1,
+          variantId: v.id,
+          ...(Number.isFinite(own) && { basePrice: own }),
+        },
+      ]);
+    }
     const mods = isObj(item.modifiers) ? item.modifiers : {};
     const groupIds = Array.isArray(item.modifierGroupIds)
       ? item.modifierGroupIds.filter((g): g is string => typeof g === 'string')

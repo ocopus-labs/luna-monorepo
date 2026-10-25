@@ -246,7 +246,8 @@ export class RecipeDto {
 
 export class OptionRecipeDto extends RecipeDto {
   optionName: string;
-  slot?: 'size' | 'spiceLevel' | 'addOn';
+  /** CAT-9: `variant` = a variant's stock link. */
+  slot?: 'size' | 'spiceLevel' | 'addOn' | 'variant';
 }
 
 export class OptionCostDto {

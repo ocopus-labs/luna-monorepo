@@ -53,6 +53,7 @@
     lineErrorFrom,
     lineErrorMessage,
     needsChoices,
+    findByCode,
     newAttemptKey,
     optionStock,
     outReason,
@@ -1870,9 +1871,13 @@
   }
 
   // ── Lines ─────────────────────────────────────────────────────────────
-  let picking = $state.raw<{ item: PosItem; line: CartLine | null; focusNote: boolean } | null>(
-    null,
-  );
+  let picking = $state.raw<{
+    item: PosItem;
+    line: CartLine | null;
+    focusNote: boolean;
+    /** CAT-9: the starting picks of a new line (a scanned variant). */
+    choices?: LineChoices;
+  } | null>(null);
 
   function takeQty(): number {
     const q = pendingQty ?? 1;
@@ -1880,19 +1885,25 @@
     return q;
   }
 
-  function pick(item: PosItem) {
+  /**
+   * Tap a tile or scan a code. CAT-9: a scanned variant code names the
+   * variant, so it is added straight away unless the item still needs other
+   * choices; a tapped item with variants opens the picker.
+   */
+  function pick(item: PosItem, variantId: string | null = null) {
     if (panel === 'success') startNext();
     if (register.locked || paying || readOnly) return;
     if (!item.isAvailable) {
       toast.warning(m.pos_item_sold_out({ item: item.name }));
       return;
     }
-    if (needsChoices(item)) {
-      picking = { item, line: null, focusNote: false };
+    const choices = defaultChoices(item, variantId);
+    if (variantId ? needsChoices({ ...item, variants: [] }) : needsChoices(item)) {
+      picking = { item, line: null, focusNote: false, choices };
       panel = 'modifiers';
       return;
     }
-    add(item, defaultChoices(item), takeQty());
+    add(item, choices, takeQty());
   }
 
   function add(item: PosItem, choices: LineChoices, quantity: number, overridden = false) {
@@ -2206,12 +2217,13 @@
   }
 
   function scanned(code: string) {
-    const item = menu?.items.find((i) => i.barcode === code);
-    if (!item) {
+    // CAT-9: an item's or a variant's barcode, or a SKU.
+    const hit = menu ? findByCode(menu, code) : null;
+    if (!hit) {
       toast.warning(m.pos_no_barcode({ code }));
       return;
     }
-    pick(item);
+    pick(hit.item, hit.variantId);
   }
 
   // ── Notices (one at a time, brief §6) ─────────────────────────────────
@@ -2601,6 +2613,7 @@
         item={picking.item}
         {currency}
         initial={picking.line}
+        start={picking.choices ?? null}
         initialQuantity={picking.line?.quantity ?? 1}
         focusNote={picking.focusNote}
         onSubmit={submitChoices}
@@ -2789,10 +2802,12 @@
           const first = query.trim()
             ? searchPosItems(menu, query).find((i) => i.isAvailable)
             : null;
-          const exact = menu.items.find((i) => i.barcode === query.trim());
-          const hit = exact ?? first;
-          if (hit) {
-            pick(hit);
+          const exact = findByCode(menu, query);
+          if (exact) {
+            pick(exact.item, exact.variantId);
+            query = '';
+          } else if (first) {
+            pick(first);
             query = '';
           }
         } else if (e.key === 'ArrowDown') {

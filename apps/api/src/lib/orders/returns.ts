@@ -22,6 +22,8 @@ export interface OrderLineValue {
   lineId: string;
   name: string;
   menuItemId: string | null;
+  /** CAT-9: the variant the line sold (absent = none). */
+  variantId?: string;
   /** Units on the line. */
   quantity: number;
   /** The rate the line was charged at, percent. */
@@ -38,6 +40,7 @@ interface LineJson {
   id?: unknown;
   name?: unknown;
   menuItemId?: unknown;
+  variantId?: unknown;
   quantity?: unknown;
   totalPrice?: unknown;
   taxRate?: unknown;
@@ -121,6 +124,7 @@ export function orderLineValues(
     lineId: l.id as string,
     name: typeof l.name === 'string' ? l.name : 'Item',
     menuItemId: typeof l.menuItemId === 'string' ? l.menuItemId : null,
+    ...(typeof l.variantId === 'string' && { variantId: l.variantId }),
     quantity: Math.max(0, Math.floor(num(l.quantity))),
   });
 

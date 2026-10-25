@@ -161,6 +161,28 @@ function canonItem(raw: unknown): Loose {
         : cc,
     );
   }
+  // CAT-9: axes are ordered (a missing label is the key, as stored);
+  // variants are a set keyed by id, their values a plain string map.
+  if (Array.isArray(o.variantAxes)) {
+    o.variantAxes = objects(o.variantAxes).map((a) => {
+      const x = clean(a, KNOWN_KEYS.axis);
+      return { ...x, label: x.label ?? x.key };
+    });
+  }
+  if (Array.isArray(o.variants)) {
+    o.variants = sortEntities(
+      objects(o.variants).map((v) => {
+        const x = withDefaults(clean(v, KNOWN_KEYS.variant), { sortOrder: 0 });
+        const values = clean(x.values);
+        if (Object.keys(values).length) x.values = values;
+        else delete x.values;
+        return x;
+      }),
+      'id',
+    );
+  }
+  dropEmptyList(o, 'variantAxes');
+  dropEmptyList(o, 'variants');
   for (const key of ['eligibleStaffIds', 'eligibleResourceIds']) {
     if (Array.isArray(o[key]))
       o[key] = [...new Set(o[key] as unknown[])].map(String).sort();

@@ -519,6 +519,7 @@ export const ERROR_MESSAGES = {
   HUB_DEVICE_INELIGIBLE: m.err_hub_device_ineligible,
   HUB_DESIGNATION_CONFLICT: m.err_hub_designation_conflict,
   HUB_NOT_DESIGNATED: m.err_hub_not_designated,
+  HUB_RUNTIME_OUTDATED: m.err_hub_runtime_outdated,
   OFFLINE_BATCH_INVALID: m.err_offline_batch_invalid,
   OFFLINE_COMMAND_INVALID: m.err_offline_command_invalid,
   OFFLINE_SIGNATURE_INVALID: m.err_offline_signature_invalid,
