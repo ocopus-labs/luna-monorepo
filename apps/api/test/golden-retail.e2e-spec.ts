@@ -820,6 +820,8 @@ ${describeStatements(m.statements)}`,
       expect(line).toEqual({ restock: false });
       expect(await stock('IND-L')).toBe(stockBefore);
       await setLimit(null);
+    });
+
     it('11. RX-24: the B2B sale goes in the IRP bulk file, the portal response makes it generated, the invoice prints the signed QR', async () => {
       const docs = new EinvoiceDocumentsService(prisma, s.tax);
       const range = { from: today(), to: today() };
@@ -839,7 +841,9 @@ ${describeStatements(m.statements)}`,
       });
       // The shop has no street or PIN yet, the buyer no address: blocked.
       const before = await docs.documents(businessId, ownerId, range);
-      const mine = before.documents.find((x) => x.orderId === b2bSale.id);
+      const mine = before.documents.find(
+        (x) => x.orderId === b2bSale.id && x.docType === 'INV',
+      );
       expect(mine).toMatchObject({
         docType: 'INV',
         status: 'pending',
@@ -855,7 +859,10 @@ ${describeStatements(m.statements)}`,
       );
       // Only the B2B sale and its credit note (test 10's return) are
       // documents: the walk-in sales are B2C.
-      expect(before.documents.map((x) => x.docType).sort()).toEqual(['CRN', 'INV']);
+      expect(before.documents.map((x) => x.docType).sort()).toEqual([
+        'CRN',
+        'INV',
+      ]);
       await expect(
         docs.exportBulk(businessId, ownerId, range),
       ).rejects.toMatchObject({
@@ -889,7 +896,12 @@ ${describeStatements(m.statements)}`,
       const doc = out.file.find((x: any) => x.DocDtls.Typ === 'INV') as any;
       const crn = out.file.find((x: any) => x.DocDtls.Typ === 'CRN') as any;
       // The line return credits the returned line alone, at its value.
-      expect(crn.ValDtls).toMatchObject({ AssVal: 2500, CgstVal: 62.5, SgstVal: 62.5, TotInvVal: 2625 });
+      expect(crn.ValDtls).toMatchObject({
+        AssVal: 2500,
+        CgstVal: 62.5,
+        SgstVal: 62.5,
+        TotInvVal: 2625,
+      });
       expect(crn.RefDtls.PrecDocDtls[0].InvNo).toBe(b2bSale.invoiceNumber);
       expect(doc.DocDtls).toMatchObject({
         Typ: 'INV',
