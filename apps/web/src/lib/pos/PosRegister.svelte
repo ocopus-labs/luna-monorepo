@@ -1156,7 +1156,8 @@
 
   /** Dine-in: create, seat the table (the server does it), print the KOT, clear. */
   async function send() {
-    if (!menu || !ready()) return;
+    // A sale already captured or paid (its stored copy is gone) is never sent again.
+    if (!menu || !ready() || payingLocal || register.consumed) return;
     if (mode === 'round') return void sendRound();
     if (sellOffline) return void offlineSend();
     if (dineInNeedsTable) {
@@ -1167,6 +1168,8 @@
     const tableId = register.cart.tableId;
     const order = await create(() => void send());
     if (!order) return;
+    // The order exists: the stored cart goes before the KOT prints.
+    register.consume();
     if (tableId) seatedHere = { ...seatedHere, [tableId]: order };
     const forKitchen = hasKitchenLines(order);
     await kitchenTicket(order.id, true, order);
@@ -1215,6 +1218,8 @@
     createError = null;
     try {
       const order = await addItemsToOrder(client, businessId, round.orderId, items);
+      // The round is on the bill: a reload while the KOT prints must not add it again.
+      register.consume();
       await kitchenTicket(order.id, true, order);
       register.reset();
       sheetOpen = false;
@@ -1234,7 +1239,7 @@
 
   /** Charge: create (or reuse the order this cart already made), then pay in place. */
   async function charge() {
-    if (!menu || !ready() || paying) return;
+    if (!menu || !ready() || paying || payingLocal || register.consumed) return;
     if (dineInNeedsTable) {
       openPanel('tables');
       return;
@@ -1685,6 +1690,11 @@
       openPanel('tables');
       return;
     }
+    // An online try of this sale may have gone through: never capture it again offline.
+    if (register.locked) {
+      createError = m.pay_counter_unresolved_offline();
+      return;
+    }
     creating = true;
     createError = null;
     try {
@@ -1694,6 +1704,8 @@
         table ? { id: table.id, number: table.number } : null,
         cartDiscountCapture(),
       );
+      // In the outbox now: the stored cart goes before the KOT prints.
+      register.consume();
       track('pos_order_submitted', { order_type: register.cart.orderType, offline: true });
       offlineApproval = null; // used once (OFF-07)
       const forKitchen = order.items.some(isKitchenItem);
@@ -1732,6 +1744,8 @@
         return;
       }
       const order = await captureRound(round.orderId, register.cart, menu, true);
+      // In the outbox now: a reload while the KOT prints must not capture the round again.
+      register.consume();
       if (order.items.some((i) => isKitchenItem(i) && !i.kotPrintedAt)) {
         await offlinePrintKot(order, { quiet: true });
       }
@@ -1750,7 +1764,12 @@
 
   /** Takeaway offline: capture the order, print the KOT, take cash. */
   async function offlineCharge() {
-    if (!menu || creating) return;
+    if (!menu || creating || payingLocal || register.consumed) return;
+    // An online try of this sale may have gone through: never capture it again offline.
+    if (register.locked) {
+      createError = m.pay_counter_unresolved_offline();
+      return;
+    }
     creating = true;
     createError = null;
     try {
@@ -1935,7 +1954,7 @@
    */
   function pick(item: PosItem, variantId: string | null = null) {
     if (panel === 'success') startNext();
-    if (register.locked || paying || readOnly) return;
+    if (register.locked || paying || payingLocal || register.consumed || readOnly) return;
     if (!item.isAvailable) {
       toast.warning(m.pos_item_sold_out({ item: item.name }));
       return;
@@ -1957,6 +1976,8 @@
       return;
     }
     if (panel === 'success') startNext();
+    // Taking payment for a captured sale: its lines are fixed (and no longer stored).
+    if (payingLocal || register.consumed) return;
     const r = register.add(item, choices, menu, quantity);
     if (r.ok && overridden) register.replace(overrideLines(register.cart, [r.lineId]));
     if (!r.ok) {
@@ -2193,7 +2214,7 @@
           !paying &&
           !register.cart.appendTo &&
           (discountOpen = true),
-        F10: () => !event.shiftKey && !paying && primary(),
+        F10: () => !event.shiftKey && !paying && !payingLocal && primary(),
       };
       const handler = run[event.key];
       // F5 and the browser's own keys pass through.
@@ -2310,7 +2331,9 @@
         ? panel === 'success'
           ? m.pos_paid_order({ number: callNumber(paying) })
           : m.pos_paying_order({ number: callNumber(paying) })
-        : null,
+        : payingLocal
+          ? m.pos_paying_order({ number: localOrderLabel(payingLocal) })
+          : null,
   );
   const dateLabel = $derived(
     new Intl.DateTimeFormat(uiDateLocale(), {

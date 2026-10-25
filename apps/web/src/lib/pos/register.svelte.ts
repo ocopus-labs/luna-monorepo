@@ -70,7 +70,7 @@ export class Register {
    * for the Paid state, but is no longer stored, so a reload, a route change
    * or a closed tab can never bring it back to be rung up again.
    */
-  #consumed = false;
+  #consumed = $state(false);
   #menu: PosMenu | null = null;
   readonly page: PosPage;
 
@@ -128,6 +128,8 @@ export class Register {
    * outcome is unknown: that cart (and its key) must survive a reload.
    */
   consume() {
+    // An unresolved attempt keeps its stored key: a reload must resend it.
+    if (isLocked(this.cart)) return;
     this.#consumed = true;
     writeOpenCart(
       browserStorage(),

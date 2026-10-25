@@ -119,6 +119,14 @@ describe('Register persistence across a reload', () => {
     expect(after.locked).toBe(true);
   });
 
+  it('an unresolved attempt is never consumed: its key must be resent after a reload', () => {
+    const register = new Register(page);
+    register.replace(cart({ attempt: { key: 'k-open', hash: 'h-4', unresolved: true } }));
+    register.consume();
+    expect(register.consumed).toBe(false);
+    expect(reload().cart.attempt).toEqual({ key: 'k-open', hash: 'h-4', unresolved: true });
+  });
+
   it("an open table's ticket survives a reload", () => {
     const register = new Register(page);
     register.replace(cart({ orderType: 'dine_in', tableId: 'table-7' }));
