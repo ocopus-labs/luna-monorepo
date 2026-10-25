@@ -1,3 +1,5 @@
+import { isWarehouse, WAREHOUSE_DEFAULT_EXTRAS, WAREHOUSE_FEATURES } from './business-kinds';
+
 /**
  * Plan tiers, lowest first: FREE < STARTER < GROWTH < PRO < ENTERPRISE
  * (plans v2, `pricing-research/RECOMMENDATION.md`).
@@ -1142,16 +1144,56 @@ export function planSlugToTier(planSlug: string | null | undefined): FeatureTier
 
 // ── Helper Functions ───────────────────────────────────────────────────
 
-export function getFeatureTypeConfig(businessType: string): BusinessTypeConfig {
-  return BUSINESS_TYPE_CONFIGS[businessType] || DEFAULT_CONFIG;
+const warehouseConfigs = new Map<string, BusinessTypeConfig>();
+
+/**
+ * A warehouse's view of its type (RX-08): only `WAREHOUSE_FEATURES`, the
+ * type's own offer still intersected, plus the catalog and stock defaults.
+ */
+function warehouseConfig(businessType: string, base: BusinessTypeConfig): BusinessTypeConfig {
+  const cached = warehouseConfigs.get(businessType);
+  if (cached) return cached;
+  const allowed = (f: string) => WAREHOUSE_FEATURES.includes(f);
+  const offered = new Set([...base.coreFeatures, ...base.availableFeatures]);
+  const config: BusinessTypeConfig = {
+    coreFeatures: base.coreFeatures.filter(allowed),
+    availableFeatures: base.availableFeatures.filter(allowed),
+    defaultExtras: [
+      ...new Set([
+        ...base.defaultExtras.filter(allowed),
+        ...WAREHOUSE_DEFAULT_EXTRAS.filter((f) => offered.has(f)),
+      ]),
+    ].filter((f) => !base.coreFeatures.includes(f)),
+    freeExtraSlots: base.freeExtraSlots,
+  };
+  warehouseConfigs.set(businessType, config);
+  return config;
 }
 
-export function getCoreFeatures(businessType: string): string[] {
-  return getFeatureTypeConfig(businessType).coreFeatures;
+/**
+ * The features a business of `businessType` may have. `businessKind`
+ * (RX-08) narrows it for a warehouse; omitted or `store` = the type's own.
+ */
+export function getFeatureTypeConfig(
+  businessType: string,
+  businessKind?: string | null,
+): BusinessTypeConfig {
+  const base = BUSINESS_TYPE_CONFIGS[businessType] || DEFAULT_CONFIG;
+  return isWarehouse(businessKind) ? warehouseConfig(businessType, base) : base;
 }
 
-export function getDefaultFeatures(businessType: string): string[] {
-  const config = getFeatureTypeConfig(businessType);
+export function getCoreFeatures(
+  businessType: string,
+  businessKind?: string | null,
+): string[] {
+  return getFeatureTypeConfig(businessType, businessKind).coreFeatures;
+}
+
+export function getDefaultFeatures(
+  businessType: string,
+  businessKind?: string | null,
+): string[] {
+  const config = getFeatureTypeConfig(businessType, businessKind);
   return [...config.coreFeatures, ...config.defaultExtras];
 }
 
@@ -1159,8 +1201,9 @@ export function getAvailableFeatures(
   tier: string,
   businessType: string,
   grants: readonly string[] = [],
+  businessKind?: string | null,
 ): FeatureDefinition[] {
-  const config = getFeatureTypeConfig(businessType);
+  const config = getFeatureTypeConfig(businessType, businessKind);
   const allSlugs = new Set([
     ...config.coreFeatures,
     ...config.availableFeatures,

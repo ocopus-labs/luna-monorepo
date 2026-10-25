@@ -1,3 +1,5 @@
+import { isWarehouse, WAREHOUSE_EXCLUDED_SCOPES } from './business-kinds';
+
 /**
  * The MCP / API-key scope and permission vocabularies the tool layer gates on
  * (moved from `apps/api/src/modules/mcp/scopes.ts`, which re-exports them).
@@ -168,9 +170,13 @@ export const SCOPE_FEATURES: Readonly<Partial<Record<McpScope, string>>> = {
 export function filterScopesByFeatures<T extends string>(
   scopes: readonly T[],
   enabledFeatures: readonly string[],
+  businessKind?: string | null,
 ): T[] {
   const enabled = new Set(enabledFeatures);
+  // RX-08: a warehouse sells nothing, so its selling scopes go whatever the toggles say.
+  const warehouse = isWarehouse(businessKind);
   return scopes.filter((scope) => {
+    if (warehouse && WAREHOUSE_EXCLUDED_SCOPES.includes(scope)) return false;
     const feature = SCOPE_FEATURES[scope as McpScope];
     return feature === undefined || enabled.has(feature);
   });

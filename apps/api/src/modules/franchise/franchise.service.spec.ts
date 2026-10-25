@@ -289,6 +289,26 @@ describe('FranchiseService.createBusiness', () => {
     // the two diverged in the first place.
     expect(prisma.business.create).not.toHaveBeenCalled();
   });
+
+  it('passes a warehouse kind through, so the HQ can create its warehouse (RX-08)', async () => {
+    const { service, businessService } = makeService({
+      role: 'franchise_owner',
+    });
+    businessService.create.mockResolvedValue({ id: 'biz-dc' });
+    const dto = {
+      ...(DTO as object),
+      type: 'retail',
+      businessKind: 'warehouse',
+    } as never;
+
+    await service.createBusiness('f-1', dto, 'u-owner');
+
+    expect(businessService.create).toHaveBeenCalledWith(
+      dto,
+      'u-owner',
+      expect.objectContaining({ franchiseId: 'f-1', configSource: 'hybrid' }),
+    );
+  });
 });
 
 /**

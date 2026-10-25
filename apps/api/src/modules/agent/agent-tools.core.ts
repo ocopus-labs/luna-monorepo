@@ -9,19 +9,21 @@
  * unit-tested directly, while `agent-tools.service.ts` does the SDK wiring.
  */
 
-import { isAgentRole } from '@ocopus/domain';
-import {
-  USER_ROLES,
-  getEffectivePermissions,
-  type UserRole,
-} from 'src/lib/auth/roles.constants';
 import {
   DESTRUCTIVE_SCOPE,
   FEATURE_SCOPES,
   filterScopesByFeatures,
   graceReadOnlyScopes,
+  isAgentRole,
+  isWarehouse,
+  WAREHOUSE_EXCLUDED_SCOPES,
   type McpScope,
-} from 'src/modules/mcp/scopes';
+} from '@ocopus/domain';
+import {
+  USER_ROLES,
+  getEffectivePermissions,
+  type UserRole,
+} from 'src/lib/auth/roles.constants';
 
 /* -------------------------------------------------------------------------- *
  * Access derivation
@@ -89,6 +91,7 @@ export function deriveAgentAccess(
   memberPermissions?: readonly string[],
   enabledFeatures?: readonly string[],
   featureGraceExpiresAt?: Date | string | null,
+  businessKind?: string | null,
 ): AgentAccess {
   if (!isKnownRole(role) || !isAgentRole(role)) {
     return { scopes: [], permissions: [] };
@@ -98,9 +101,16 @@ export function deriveAgentAccess(
   // with loyalty disabled the loyalty tools are as unreachable here as the
   // loyalty routes are over HTTP. `undefined` means "not known" and keeps the
   // historical all-scopes behaviour for callers that have no feature set.
-  const featureScopes = enabledFeatures
-    ? filterScopesByFeatures(FEATURE_SCOPES, enabledFeatures)
-    : [...FEATURE_SCOPES];
+  // RX-08: a warehouse loses its selling scopes (orders, payments, drawer,
+  // customers) even when the feature set is unknown.
+  const featureScopes = (
+    enabledFeatures
+      ? filterScopesByFeatures(FEATURE_SCOPES, enabledFeatures, businessKind)
+      : [...FEATURE_SCOPES]
+  ).filter(
+    (scope) =>
+      !isWarehouse(businessKind) || !WAREHOUSE_EXCLUDED_SCOPES.includes(scope),
+  );
   const scopes: McpScope[] = [...featureScopes];
   if (DESTRUCTIVE_ROLES.has(role)) scopes.push(DESTRUCTIVE_SCOPE);
 

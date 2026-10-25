@@ -1836,6 +1836,7 @@ export const zBusinessSettingsDto = z.object({
 export const zBusinessDto = z.object({
     address: z.record(z.string(), z.unknown()),
     businessInfo: z.record(z.string(), z.unknown()),
+    businessKind: z.string().optional(),
     configSource: z.string(),
     contact: z.record(z.string(), z.unknown()),
     createdAt: z.iso.datetime(),
@@ -1860,6 +1861,7 @@ export const zBusinessDto = z.object({
 export const zBusinessListItemDto = z.object({
     address: z.record(z.string(), z.unknown()),
     businessInfo: z.record(z.string(), z.unknown()),
+    businessKind: z.string().optional(),
     configSource: z.string(),
     contact: z.record(z.string(), z.unknown()),
     createdAt: z.iso.datetime(),
@@ -2605,6 +2607,7 @@ export const zCreateBusinessSettingsDto = z.object({
 
 export const zCreateBusinessDto = z.object({
     address: zAddressDto,
+    businessKind: z.enum(['store', 'warehouse']).optional(),
     contact: zContactDto,
     description: z.string().max(500).optional(),
     logo: z.url().optional(),
@@ -12412,6 +12415,7 @@ export const zUpdateBrandPolicyDto = z.object({
 
 export const zUpdateBusinessDto = z.object({
     address: zAddressDto.optional(),
+    businessKind: z.enum(['store', 'warehouse']).readonly().optional(),
     contact: zContactDto.optional(),
     description: z.string().max(500).optional(),
     expectedVersion: z.number().gte(0).optional(),

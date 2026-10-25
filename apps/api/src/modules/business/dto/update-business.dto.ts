@@ -30,6 +30,22 @@ export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {
   status?: never;
 
   /**
+   * Not writable (RX-08): the kind is fixed when the business is created. A
+   * warehouse turned store would inherit stock and transfers it never sold
+   * from; a store turned warehouse would strand its open orders.
+   */
+  @ApiProperty({
+    required: false,
+    readOnly: true,
+    type: String,
+    description: 'Set at creation only; sending it returns 400.',
+  })
+  @IsEmpty({
+    message: 'businessKind cannot be changed after the business is created.',
+  })
+  businessKind?: never;
+
+  /**
    * The `identity` section version the form loaded (BE-SET-02). When the
    * name, description, address or contact changed since, 409
    * SETTINGS_CONFLICT.

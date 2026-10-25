@@ -199,92 +199,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/agent/agent-chat.service.ts",
-    "to": "src/modules/ai/ai-provider.service.ts",
-    "unresolvedTo": "src/modules/ai/ai-provider.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-chat.service.ts",
-    "to": "src/modules/ai/model-catalog.service.ts",
-    "unresolvedTo": "src/modules/ai/model-catalog.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-chat.service.ts",
-    "to": "src/modules/ai/prompt-compat.ts",
-    "unresolvedTo": "src/modules/ai/prompt-compat",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-chat.service.ts",
-    "to": "src/modules/ai/provider-registry.ts",
-    "unresolvedTo": "src/modules/ai/provider-registry",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "type-only",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-chat.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/agent/agent-consent.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
@@ -405,128 +319,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/agent/agent-tools.core.ts",
-    "to": "src/modules/mcp/scopes.ts",
-    "unresolvedTo": "src/modules/mcp/scopes",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-tools.service.ts",
-    "to": "src/modules/mcp/destructive-tools.ts",
-    "unresolvedTo": "src/modules/mcp/destructive-tools",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent-tools.service.ts",
-    "to": "src/modules/mcp/tools/index.ts",
-    "unresolvedTo": "src/modules/mcp/tools",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/agent/agent-usage.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent.controller.ts",
-    "to": "src/modules/ai/ai-provider.service.ts",
-    "unresolvedTo": "src/modules/ai/ai-provider.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent.controller.ts",
-    "to": "src/modules/ai/provider-registry.ts",
-    "unresolvedTo": "src/modules/ai/provider-registry",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent.controller.ts",
-    "to": "src/modules/ai/testing/fake-provider.ts",
-    "unresolvedTo": "src/modules/ai/testing/fake-provider",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/agent/agent.controller.ts",
-    "to": "src/modules/mcp/scopes.ts",
-    "unresolvedTo": "src/modules/mcp/scopes",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",
@@ -1465,23 +1260,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/business/dto/business-response.dto.ts",
-    "to": "src/modules/capabilities/dto/ui-capabilities.dto.ts",
-    "unresolvedTo": "src/modules/capabilities/dto/ui-capabilities.dto",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/business/dto/guest-privacy.dto.ts",
     "to": "src/modules/storefront/dto/index.ts",
     "unresolvedTo": "src/modules/storefront/dto",
@@ -1503,23 +1281,6 @@
     "to": "src/modules/prisma/prisma.module.ts",
     "unresolvedTo": "../prisma/prisma.module",
     "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/capabilities/capabilities.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
       "local",
       "import"
     ],
@@ -2963,40 +2724,6 @@
     "from": "src/modules/manager-approval/remote-approval.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/mcp/api-key.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/mcp/api-key.service.ts",
-    "to": "src/modules/subscription/subscription.service.ts",
-    "unresolvedTo": "src/modules/subscription/subscription.service",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

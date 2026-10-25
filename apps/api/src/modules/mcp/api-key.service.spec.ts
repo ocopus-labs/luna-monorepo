@@ -51,6 +51,7 @@ const makeService = (opts: {
     enabledFeatures: string[];
     status: string;
     featureGraceExpiresAt?: Date | null;
+    businessKind?: string;
   };
   usable?: number;
   updated?: number;
@@ -543,6 +544,21 @@ describe('ApiKeyService.validate — the minter’s current standing (AI-02)', (
 
     const validated = await service.validate(RAW);
     expect(validated.scopes).toEqual(['orders']);
+  });
+
+  it('a warehouse key loses the selling scopes it was minted with (RX-08)', async () => {
+    const { service } = makeService({
+      keyRow: keyRow({ scopes: ['orders', 'payments', 'inventory', 'menu'] }),
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+      business: {
+        enabledFeatures: ['analytics', 'menu', 'inventory', 'pos'],
+        status: 'active',
+        businessKind: 'warehouse',
+      },
+    });
+
+    const validated = await service.validate(RAW);
+    expect(validated.scopes).toEqual(['inventory', 'menu']);
   });
 
   it('a removal takes effect on the next request once the membership cache is invalidated', async () => {

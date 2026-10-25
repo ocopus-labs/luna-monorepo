@@ -88,7 +88,7 @@
   const locked = $derived.by(() => {
     if (!data) return [];
     const offered = new Set(data.availableFeatures.map((f) => f.slug));
-    const cfg = getFeatureTypeConfig(businessType);
+    const cfg = getFeatureTypeConfig(businessType, wizard.business!.businessKind);
     return FEATURE_REGISTRY.filter(
       (f) =>
         cfg.availableFeatures.includes(f.slug) &&

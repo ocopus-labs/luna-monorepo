@@ -1,6 +1,7 @@
 export * from './roles';
 export * from './business-types';
 export * from './feature-registry';
+export * from './business-kinds';
 export * from './resource-labels';
 export * from './verticals';
 export * from './orders';

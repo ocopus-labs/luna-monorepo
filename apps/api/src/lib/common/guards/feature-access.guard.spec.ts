@@ -1,4 +1,8 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  ConflictException,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FeatureAccessGuard } from './feature-access.guard';
 import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
@@ -535,5 +539,86 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
         ),
       ).rejects.toMatchObject({ response: { code: 'FEATURE_GRACE_READONLY' } });
     });
+  });
+});
+
+describe('FeatureAccessGuard — warehouse (RX-08)', () => {
+  const req = (kind: string, method: string, path: string) => ({
+    method,
+    route: { path },
+    businessUser: {
+      business: {
+        businessKind: kind,
+        enabledFeatures: ['analytics', 'menu', 'inventory'],
+        tier: 'ENTERPRISE',
+        featureGraceExpiresAt: null,
+      },
+    },
+  });
+
+  it.each([
+    ['POST', '/api/v1/business/:businessId/orders'],
+    ['PATCH', '/api/v1/business/:businessId/orders/:id/status'],
+    ['POST', '/api/v1/business/:businessId/payments'],
+    ['POST', '/api/v1/business/:businessId/cash-drawer/open'],
+    ['POST', '/api/v1/business/:businessId/returns'],
+    ['POST', '/api/v1/business/:businessId/customers'],
+  ])('refuses %s %s with 409 WAREHOUSE_NO_SALES', async (method, path) => {
+    const guard = guardRequiring(undefined);
+    const err = await guard
+      .canActivate(makeCtx(req('warehouse', method, path)))
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: 'WAREHOUSE_NO_SALES' });
+  });
+
+  it('lets a warehouse read those routes (an empty list, never an error)', async () => {
+    const guard = guardRequiring(undefined);
+    await expect(
+      guard.canActivate(
+        makeCtx(
+          req('warehouse', 'GET', '/api/v1/business/:businessId/orders/counts'),
+        ),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it('lets a warehouse write stock', async () => {
+    const guard = guardRequiring('inventory');
+    await expect(
+      guard.canActivate(
+        makeCtx(
+          req(
+            'warehouse',
+            'POST',
+            '/api/v1/business/:businessId/inventory/adjust',
+          ),
+        ),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it('a store (or an entry without a kind) still sells', async () => {
+    const guard = guardRequiring(undefined);
+    await expect(
+      guard.canActivate(
+        makeCtx(req('store', 'POST', '/api/v1/business/:businessId/orders')),
+      ),
+    ).resolves.toBe(true);
+    const old = req('store', 'POST', '/api/v1/business/:businessId/orders');
+    delete (old.businessUser.business as { businessKind?: string })
+      .businessKind;
+    await expect(guard.canActivate(makeCtx(old))).resolves.toBe(true);
+  });
+
+  it('a warehouse with a stray pos toggle still has no pos route', async () => {
+    // The toggle can't be set through the API (planEnable refuses it); the
+    // route stays closed by the store-only check where it is ungated.
+    const guard = guardRequiring(undefined);
+    const r = req('warehouse', 'POST', '/api/v1/business/:businessId/orders');
+    r.businessUser.business.enabledFeatures.push('pos');
+    await expect(guard.canActivate(makeCtx(r))).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 });

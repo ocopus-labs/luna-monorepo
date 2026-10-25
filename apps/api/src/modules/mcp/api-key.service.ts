@@ -19,8 +19,8 @@ import {
   type ApiKeyCatalogue,
   type ApiKeyInactiveReason,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { SubscriptionService } from 'src/modules/subscription/subscription.service';
+import { PrismaService } from 'src/modules/prisma';
+import { SubscriptionService } from 'src/modules/subscription';
 import { MailService } from 'src/modules/mail';
 import { CreateApiKeyDto, UpdateApiKeyExpiryDto } from './dto';
 import {
@@ -489,9 +489,11 @@ export class ApiKeyService {
     const permissions = apiKey.permissions.filter((p) => current.has(p));
 
     const allowedScopes = new Set(grantableScopes(membership.role));
+    // RX-08: a warehouse key never carries the selling scopes, whatever it was minted with.
     const scopes = filterScopesByFeatures(
       apiKey.scopes.filter((s) => allowedScopes.has(s)),
       business.enabledFeatures,
+      business.businessKind,
     );
 
     // Usage stamp (non-blocking). The address is kept as its network only.

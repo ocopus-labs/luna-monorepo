@@ -243,3 +243,36 @@ describe('CreateBusinessSettingsDto validation', () => {
     ).toEqual([]);
   });
 });
+
+describe('BusinessService.update nested settings at a warehouse (RX-08)', () => {
+  it('refuses a public order board with 409 WAREHOUSE_NO_SALES, nothing written', async () => {
+    const m = makeMocks();
+    m.tx.business.findUnique.mockResolvedValue({
+      settings: {},
+      businessKind: 'warehouse',
+    });
+    const err = await m.service
+      .update(
+        'biz-1',
+        { settings: { display: { publicBoard: true } } } as any,
+        'u-1',
+      )
+      .catch((e) => e);
+    expect(err.getResponse?.()).toMatchObject({ code: 'WAREHOUSE_NO_SALES' });
+    expect(m.tx.business.update).not.toHaveBeenCalled();
+  });
+
+  it('a store may turn its board on', async () => {
+    const m = makeMocks();
+    m.tx.business.findUnique.mockResolvedValue({
+      settings: {},
+      businessKind: 'store',
+    });
+    await m.service.update(
+      'biz-1',
+      { settings: { display: { publicBoard: true } } } as any,
+      'u-1',
+    );
+    expect(written(m).settings.display).toEqual({ publicBoard: true });
+  });
+});

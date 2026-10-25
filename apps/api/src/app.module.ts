@@ -9,6 +9,7 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TenantContextMiddleware } from 'src/lib/tenant';
 import { MaintenanceGuard } from 'src/lib/common/guards/maintenance.guard';
 import { HttpAuthGuard } from 'src/lib/common/guards/http-auth.guard';
+import { GuestStoreGuard } from 'src/lib/common/guards/guest-store.guard';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -291,6 +292,11 @@ import { importsForPacks, type PackName } from './app-packs';
     {
       provide: APP_GUARD,
       useClass: FeatureAccessGuard,
+    },
+    {
+      // RX-08: a warehouse has no guest pages (404 on its guest slug routes).
+      provide: APP_GUARD,
+      useClass: GuestStoreGuard,
     },
     {
       provide: APP_INTERCEPTOR,

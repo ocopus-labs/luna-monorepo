@@ -245,7 +245,7 @@ describe('loadGuestFeatureState', () => {
     await expect(
       loadGuestFeatureState(cache as never, prisma as never, 'r-1'),
     ).resolves.toBe(state);
-    expect(cache.get).toHaveBeenCalledWith('biz-features:v3:r-1');
+    expect(cache.get).toHaveBeenCalledWith('biz-features:v4:r-1');
     expect(prisma.business.findUnique).not.toHaveBeenCalled();
   });
 

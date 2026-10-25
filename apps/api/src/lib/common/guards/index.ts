@@ -5,6 +5,8 @@ export { AuthGuard } from '@thallesp/nestjs-better-auth';
 export { RolesGuard } from './roles.guard';
 export { BusinessAccessGuard } from './business-access.guard';
 export { FeatureAccessGuard } from './feature-access.guard';
+// `GuestStoreGuard` (RX-08) is imported from './guest-store.guard' directly:
+// it injects PrismaService, which this barrel's many importers don't need.
 // `HttpAuthGuard` is imported from './http-auth.guard' directly, not from
 // here: it extends a class from '@thallesp/nestjs-better-auth' at load time,
 // and many specs mock that package, which would break every barrel import.

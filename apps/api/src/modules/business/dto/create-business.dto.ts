@@ -19,8 +19,10 @@ import {
   ArrayUnique,
 } from 'class-validator';
 import {
+  BUSINESS_KINDS,
   BUSINESS_PALETTES,
   PAYMENT_TENDERS,
+  type BusinessKind,
   type BusinessPalette,
 } from '@ocopus/domain';
 import { TAX_RATE_STRING } from './business-settings.dto';
@@ -152,6 +154,16 @@ export class CreateBusinessDto {
 
   @IsIn(Object.values(BUSINESS_TYPES))
   type: BusinessType;
+
+  /**
+   * RX-08: `store` (default) or `warehouse`. A warehouse holds and moves
+   * stock but has no POS, guest pages, QR or tables; it is created only from
+   * a franchise (`POST /franchises/:id/businesses/create`), else
+   * 400 `WAREHOUSE_NEEDS_FRANCHISE`. Never changed after creation.
+   */
+  @IsOptional()
+  @IsIn(BUSINESS_KINDS)
+  businessKind?: BusinessKind;
 
   @IsString()
   @IsOptional()

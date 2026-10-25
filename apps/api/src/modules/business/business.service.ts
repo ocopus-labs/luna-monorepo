@@ -68,6 +68,7 @@ import {
   DEFAULT_FINANCIAL_YEAR_START,
   RETENTION,
   defaultFinancialYearStart,
+  isWarehouse,
   resolveBusinessPalette,
   type BusinessSettingsField,
   type SettingsSection,
@@ -97,6 +98,19 @@ export function withPalette<T extends { settings: unknown }>(business: T): T {
       palette: resolveBusinessPalette(settings.palette),
     },
   };
+}
+
+/** RX-08: a warehouse has no public order board (no guest surface). */
+function assertNoWarehouseBoard(
+  businessKind: string | null | undefined,
+  display: { publicBoard?: unknown } | undefined,
+): void {
+  if (isWarehouse(businessKind) && display?.publicBoard === true) {
+    throw new ConflictException({
+      code: 'WAREHOUSE_NO_SALES',
+      message: 'This business is a warehouse, so it has no public order board.',
+    });
+  }
 }
 
 @Injectable()
@@ -170,6 +184,17 @@ export class BusinessService {
       ) => Promise<void>;
     },
   ): Promise<Business> {
+    // RX-08: a warehouse belongs to the brand it supplies, so only the
+    // franchise create path makes one.
+    const businessKind = dto.businessKind ?? 'store';
+    if (isWarehouse(businessKind) && !franchiseContext) {
+      throw new BadRequestException({
+        code: 'WAREHOUSE_NEEDS_FRANCHISE',
+        message:
+          'A warehouse is created from your franchise, so it belongs to the brand it supplies.',
+      });
+    }
+
     // No location limit (D6): every business pays for its own plan. The
     // abuse cap is the once-per-owner trial (startBusinessPlan below).
     const slug = await this.generateSlug(dto.name);
@@ -204,12 +229,16 @@ export class BusinessService {
     });
 
     const business = await this.prisma.$transaction(async (tx) => {
-      const defaultFeatures = getDefaultFeatures(dto.type || 'restaurant');
+      const defaultFeatures = getDefaultFeatures(
+        dto.type || 'restaurant',
+        businessKind,
+      );
       const biz = await tx.business.create({
         data: {
           name: dto.name,
           slug,
           type: dto.type,
+          businessKind,
           logo: logoUrl,
           description: dto.description,
           ownerId,
@@ -317,6 +346,7 @@ export class BusinessService {
           details: {
             businessName: biz.name,
             businessType: biz.type,
+            ...(isWarehouse(businessKind) && { businessKind }),
             plan: plan.kind,
             ...(franchiseContext
               ? { franchiseId: franchiseContext.franchiseId }
@@ -595,9 +625,14 @@ export class BusinessService {
       const before = dto.settings
         ? await tx.business.findUnique({
             where: { id },
-            select: { currency: true, franchiseId: true },
+            select: { currency: true, franchiseId: true, businessKind: true },
           })
         : null;
+      assertNoWarehouseBoard(
+        before?.businessKind,
+        (dto.settings as { display?: { publicBoard?: unknown } } | undefined)
+          ?.display,
+      );
       if (touchesIdentity) {
         assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
         currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
@@ -678,8 +713,9 @@ export class BusinessService {
       const currentSettings = await readSettingsForUpdate(tx, id);
       const before = await tx.business.findUnique({
         where: { id },
-        select: { currency: true, franchiseId: true },
+        select: { currency: true, franchiseId: true, businessKind: true },
       });
+      assertNoWarehouseBoard(before?.businessKind, changes.display);
       for (const section of new Set(sections)) {
         assertSettingsVersion(
           currentSettings,
@@ -1185,6 +1221,7 @@ export class BusinessService {
       select: {
         enabledFeatures: true,
         type: true,
+        businessKind: true,
         featureGraceExpiresAt: true,
       },
     });
@@ -1192,9 +1229,17 @@ export class BusinessService {
     if (!business) throw new NotFoundException('Business not found');
 
     const { planSlug, tier, grants } = await this.getBusinessTier(businessId);
-    const typeConfig = getFeatureTypeConfig(business.type);
+    const typeConfig = getFeatureTypeConfig(
+      business.type,
+      business.businessKind,
+    );
     const coreFeatures = typeConfig.coreFeatures;
-    const availableFeatures = getAvailableFeatures(tier, business.type, grants);
+    const availableFeatures = getAvailableFeatures(
+      tier,
+      business.type,
+      grants,
+      business.businessKind,
+    );
     // Slots are the Free plan's module picks (plans v2): only `freePick`
     // features count, and only on FREE. Paid plans have no slot limit.
     const free = tierRank(tier) === 0;
@@ -1335,7 +1380,10 @@ export class BusinessService {
     const { tier, grants } = await this.getBusinessTier(businessId);
     const result = await this.prisma.$transaction(async (tx) => {
       const business = await this.lockFeatureRow(tx, businessId);
-      const core = getFeatureTypeConfig(business.type).coreFeatures;
+      const core = getFeatureTypeConfig(
+        business.type,
+        business.businessKind,
+      ).coreFeatures;
       if (core.includes(disableSlug) || core.includes(enableSlug)) {
         throw new BadRequestException({
           code: 'FEATURE_SWAP_INVALID',
@@ -1395,7 +1443,12 @@ export class BusinessService {
   private async lockFeatureRow(
     tx: Prisma.TransactionClient,
     businessId: string,
-  ): Promise<{ enabledFeatures: string[]; type: string; slug: string }> {
+  ): Promise<{
+    enabledFeatures: string[];
+    type: string;
+    businessKind: string;
+    slug: string;
+  }> {
     await tx.$queryRawUnsafe(
       'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       businessId,
@@ -1403,7 +1456,12 @@ export class BusinessService {
     const business = await tx.business.findUnique({
       where: { id: businessId },
       // `slug` is for the context-cache bust: that cache is keyed by slug.
-      select: { enabledFeatures: true, type: true, slug: true },
+      select: {
+        enabledFeatures: true,
+        type: true,
+        businessKind: true,
+        slug: true,
+      },
     });
     if (!business) throw new NotFoundException('Business not found');
     return business;
@@ -1411,7 +1469,11 @@ export class BusinessService {
 
   /** What enabling `featureSlug` turns on (it and its missing dependencies); throws a coded refusal. */
   private planEnable(
-    business: { enabledFeatures: string[]; type: string },
+    business: {
+      enabledFeatures: string[];
+      type: string;
+      businessKind?: string;
+    },
     featureSlug: string,
     tier: string,
     grants: readonly string[] = [],
@@ -1422,7 +1484,10 @@ export class BusinessService {
         message: `Unknown feature: ${featureSlug}`,
       });
     }
-    const typeConfig = getFeatureTypeConfig(business.type);
+    const typeConfig = getFeatureTypeConfig(
+      business.type,
+      business.businessKind,
+    );
     const allTypeFeatures = [
       ...typeConfig.coreFeatures,
       ...typeConfig.availableFeatures,
@@ -1491,7 +1556,11 @@ export class BusinessService {
 
   /** What disabling `featureSlug` turns off (it and its enabled dependents); throws a coded refusal. */
   private planDisable(
-    business: { enabledFeatures: string[]; type: string },
+    business: {
+      enabledFeatures: string[];
+      type: string;
+      businessKind?: string;
+    },
     featureSlug: string,
   ): string[] {
     if (!isValidFeature(featureSlug)) {
@@ -1500,7 +1569,11 @@ export class BusinessService {
         message: `Unknown feature: ${featureSlug}`,
       });
     }
-    if (getCoreFeatures(business.type).includes(featureSlug)) {
+    if (
+      getCoreFeatures(business.type, business.businessKind).includes(
+        featureSlug,
+      )
+    ) {
       throw new BadRequestException({
         code: 'FEATURE_CORE',
         message: `Cannot disable core feature "${featureSlug}" for this business type`,
@@ -1539,11 +1612,11 @@ export class BusinessService {
   async previewTypeChange(businessId: string, newType: string) {
     const business = await this.prisma.business.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true, type: true },
+      select: { enabledFeatures: true, type: true, businessKind: true },
     });
     if (!business) throw new NotFoundException('Business not found');
 
-    const newConfig = getFeatureTypeConfig(newType);
+    const newConfig = getFeatureTypeConfig(newType, business.businessKind);
     const allValidSlugs = new Set([
       ...newConfig.coreFeatures,
       ...newConfig.availableFeatures,
@@ -1580,11 +1653,11 @@ export class BusinessService {
   private async revalidateFeaturesForType(businessId: string, newType: string) {
     const business = await this.prisma.business.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true },
+      select: { enabledFeatures: true, businessKind: true },
     });
     if (!business) return;
 
-    const newConfig = getFeatureTypeConfig(newType);
+    const newConfig = getFeatureTypeConfig(newType, business.businessKind);
     const allValidSlugs = new Set([
       ...newConfig.coreFeatures,
       ...newConfig.availableFeatures,

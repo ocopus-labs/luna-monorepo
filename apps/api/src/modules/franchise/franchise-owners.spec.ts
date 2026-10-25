@@ -363,3 +363,21 @@ describe('FranchiseService — delete and status are founder-only (R2-M2)', () =
     expect(prisma.franchise.update).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('FranchiseService.removeBusiness — a warehouse stays in its brand (RX-08)', () => {
+  it('refuses with 409 WAREHOUSE_STAYS_IN_BRAND, nothing unlinked', async () => {
+    const { service, prisma } = makeService([owner('u-1')]);
+    prisma.business.findFirst.mockResolvedValue({
+      id: 'b-dc',
+      franchiseId: 'f-1',
+      businessKind: 'warehouse',
+    });
+    const err = await service
+      .removeBusiness('f-1', 'b-dc', 'u-1')
+      .catch((e: unknown) => e);
+    expect((err as { getResponse(): unknown }).getResponse()).toMatchObject({
+      code: 'WAREHOUSE_STAYS_IN_BRAND',
+    });
+    expect(prisma.business.updateMany).not.toHaveBeenCalled();
+  });
+});

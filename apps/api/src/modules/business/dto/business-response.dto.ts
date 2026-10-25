@@ -6,7 +6,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { UiCapabilitiesResponseDto } from 'src/modules/capabilities/dto/ui-capabilities.dto';
+import { UiCapabilitiesResponseDto } from 'src/modules/capabilities';
 import {
   BUSINESS_PALETTES,
   DEFAULT_BUSINESS_PALETTE,
@@ -96,6 +96,12 @@ export class BusinessDto {
   franchiseId?: string | null;
   /** `local` | `franchise` | `hybrid`. */
   configSource: string;
+  /**
+   * RX-08: `store` or `warehouse`. A warehouse holds and moves stock but has
+   * no POS, guest pages, QR or tables. Optional: an older cached row lacks it
+   * (read as `store`).
+   */
+  businessKind?: string;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -5,7 +5,7 @@ import { evaluateUiCapabilities, type UiCapabilitySet } from '@ocopus/domain';
 
 /**
  * The set `GET /business/:id/capabilities` returns for this context: the
- * same `CapabilityContext` the API builds from its guard state (role, type,
+ * same `CapabilityContext` the API builds from its guard state (role, type, kind,
  * status, features, the tier's plan features, grace) and the same tier.
  */
 export function capabilitySetFor(context: BusinessContext): UiCapabilitySet {
@@ -14,6 +14,7 @@ export function capabilitySetFor(context: BusinessContext): UiCapabilitySet {
     {
       role: context.role,
       businessType: context.business.type,
+      businessKind: context.business.businessKind ?? 'store',
       businessStatus: context.business.status,
       enabledFeatures: context.business.enabledFeatures,
       planFeatures: context.subscription?.planFeatures ?? null,
