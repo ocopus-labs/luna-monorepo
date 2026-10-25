@@ -37,6 +37,7 @@
     promotionErrorMessage,
     setContext,
     fetchFavorites,
+    fetchSalespeople,
     fetchOpenOrdersRaw,
     fetchPosCustomer,
     fetchPosMenuRaw,
@@ -96,6 +97,7 @@
     localOrderLabel,
     offlineTakingsTotal,
     parsePricing,
+    type PosSalesperson,
     uiDateLocale,
     UserInputError,
   } from '@ocopus/client-core';
@@ -156,7 +158,7 @@
   } from '$lib/print/till';
   import { shortName, type TicketPromotions } from './promotions';
   import RedeemPointsSheet from './RedeemPointsSheet.svelte';
-  import { Register, discountKey } from './register.svelte';
+  import { Register, approvalDiscountOf, discountKey } from './register.svelte';
   import { posDefersUpdate } from './update-guard';
   import InstallHint from '$lib/pwa/InstallHint.svelte';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
@@ -179,6 +181,7 @@
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     counterSaleRule,
+    firstNameOf,
     posLayoutFor,
     offlineDiscountVerdict,
     orderUsesKitchen,
@@ -561,11 +564,48 @@
     if (!menu) throw new UserInputError(m.pos_menu_still_loading({ vertical }));
     const { discount: _discount, ...body } = quoteBody(register.cart, menu, null);
     const priced = await quoteOrder(client, businessId, body);
-    return toApiAmount(priced.pricing.subtotalMinor, currency);
+    // RX-20: with line discounts the approval is for all of them on the gross lines.
+    return toApiAmount(priced.pricing.subtotalMinor + priced.pricing.lineDiscountMinor, currency);
   }
 
+  /**
+   * RX-20: what the STAFF cap and a manager's approval are for: the bill's
+   * discount, or with line discounts one fixed figure for all of them.
+   */
+  const approvalDiscount = $derived(approvalDiscountOf(register.cart, menu));
+
+  // ── Line discounts and the salesperson (RX-20, shop till) ─────────────
+  /** The line whose discount dialog is open. */
+  let lineDiscountFor = $state<string | null>(null);
+  /** Kept apart from the line, so the dialog keeps its line while it animates out. */
+  let lineDiscountOpen = $state(false);
+  const lineDiscountLine = $derived(
+    lineDiscountFor
+      ? (register.cart.lines.find((l) => l.lineId === lineDiscountFor) ?? null)
+      : null,
+  );
+  const salespeopleQuery = createQuery(() => ({
+    queryKey: posKeys.salespeople(businessId),
+    queryFn: () => fetchSalespeople(client, businessId),
+    enabled: posLayout.salesperson && access.sell,
+    staleTime: 5 * 60_000,
+  }));
+  /**
+   * Who the sale can name: the team from the server, else (offline, or
+   * before it loads) the people in this device's offline grant.
+   */
+  const salespeople = $derived.by((): PosSalesperson[] => {
+    // The till names only who is on the team today.
+    if (salespeopleQuery.data) return salespeopleQuery.data.filter((s) => s.active);
+    void offlineOutbox.version;
+    return (offlineOutbox.claims?.staff ?? []).map((s) => ({
+      userId: s.uid,
+      firstName: firstNameOf(s.name),
+      active: true,
+    }));
+  });
   const approvalToken = $derived(
-    register.approval && register.approval.discountKey === discountKey(register.cart.discount)
+    register.approval && register.approval.discountKey === discountKey(approvalDiscount)
       ? register.approval.token
       : null,
   );
@@ -943,11 +983,13 @@
   });
   /** The cart's discount judged against this person's caps and the grant's limits. */
   const cartDiscountVerdict = $derived.by(() => {
-    const d = register.cart.discount;
+    const d = approvalDiscount;
     if (!sellOffline || !d || !offlineCaps || !(Number(d.value) > 0)) return null;
+    const p = offlineEstimate?.order?.pricing;
     return offlineDiscountVerdict({
       discount: { type: d.type, value: Number(d.value) },
-      subtotal: offlineEstimate?.order?.pricing.subtotal ?? 0,
+      // RX-20: the gross lines (a line discount is part of what comes off).
+      subtotal: (p?.subtotal ?? 0) + (p?.lineDiscountAmount ?? 0),
       actorCaps: offlineCaps,
       limits: offlineOutbox.claims?.limits,
       usedThisPeriod: approvedUsed,
@@ -956,9 +998,7 @@
   /** A manager's device-PIN approval for exactly this cart discount. */
   let offlineApproval = $state.raw<{ key: string; approval: OfflineApproval } | null>(null);
   const cartApproval = $derived(
-    offlineApproval &&
-      register.cart.discount &&
-      offlineApproval.key === discountKey(register.cart.discount)
+    offlineApproval && approvalDiscount && offlineApproval.key === discountKey(approvalDiscount)
       ? offlineApproval.approval
       : null,
   );
@@ -969,12 +1009,12 @@
   const approvalSummary = $derived(
     approvalFor === 'tender'
       ? m.pos_approval_summary_tender()
-      : register.cart.discount
+      : approvalDiscount
         ? m.pos_approval_summary_discount({
             discount:
-              register.cart.discount.type === 'percentage'
-                ? `${Number(register.cart.discount.value)}%`
-                : formatMoney(Number(register.cart.discount.value).toFixed(2), currency),
+              approvalDiscount.type === 'percentage'
+                ? `${Number(approvalDiscount.value)}%`
+                : formatMoney(Number(approvalDiscount.value).toFixed(2), currency),
           })
         : '',
   );
@@ -989,8 +1029,8 @@
   }
 
   function offlineApproved(approval: OfflineApproval) {
-    if (approvalFor === 'discount' && register.cart.discount) {
-      offlineApproval = { key: discountKey(register.cart.discount), approval };
+    if (approvalFor === 'discount' && approvalDiscount) {
+      offlineApproval = { key: discountKey(approvalDiscount), approval };
     } else if (approvalFor === 'tender' && payingLocal) {
       tenderApproval = { orderId: payingLocal.id, approval };
     }
@@ -2608,8 +2648,8 @@
   {:else if noticeKind === 'manager'}
     <div class="flex flex-col gap-2" role="alert">
       <p class="text-sm text-foreground">
-        {#if register.cart.discount?.type === 'percentage'}{m.pos_discount_over_pct({
-            percent: Number(register.cart.discount.value),
+        {#if approvalDiscount?.type === 'percentage'}{m.pos_discount_over_pct({
+            percent: Number(approvalDiscount.value),
             limit: STAFF_MAX_DISCOUNT_PERCENT,
           })}{:else}{m.pos_discount_over()}{/if}
       </p>
@@ -2770,6 +2810,15 @@
       {variant}
       showSku={posLayout.cartShowsSku}
       kitchen={posLayout.kitchen}
+      salespeople={posLayout.salesperson ? salespeople : null}
+      onSalesperson={(id) => register.setSalesperson(id)}
+      onLineSoldBy={(lineId, id) => register.setLineSoldBy(lineId, id)}
+      onLineDiscount={posLayout.lineDiscounts
+        ? (line) => {
+            lineDiscountFor = line.lineId;
+            lineDiscountOpen = true;
+          }
+        : null}
       {notice}
       onDone={() => (sheetOpen = false)}
       onOrderType={(t) => register.setOrderType(t)}
@@ -3484,6 +3533,21 @@
     onOpenChange={(o) => (customerOpen = o)}
   />
 {/if}
+{#if posLayout.lineDiscounts}
+  <!-- RX-20: a discount on the selected line, before the bill's. -->
+  <DiscountDialog
+    open={lineDiscountOpen && lineDiscountLine !== null}
+    current={lineDiscountLine?.discount ?? null}
+    {currency}
+    staffCap={access.staffDiscountCap}
+    canAskManager={access.managerApproval}
+    lineName={lineDiscountLine?.name ?? null}
+    onApply={(d) => {
+      if (lineDiscountFor) register.setLineDiscount(lineDiscountFor, d);
+    }}
+    onOpenChange={(o) => (lineDiscountOpen = o)}
+  />
+{/if}
 <DiscountDialog
   open={discountOpen}
   current={register.cart.discount}
@@ -3538,12 +3602,12 @@
     {currency}
     remote={access.remoteApproval}
     quoteSubtotal={remoteSubtotal}
-    discount={register.cart.discount}
+    discount={approvalDiscount}
     onApproved={(a) => {
       register.approval = {
         token: a.token,
         approverName: a.approverName,
-        discountKey: discountKey(register.cart.discount),
+        discountKey: discountKey(approvalDiscount),
       };
       createError = null;
     }}

@@ -90,6 +90,8 @@ export const posKeys = {
     ['biz', businessId, 'pos', 'receipt', orderId] as const,
   approvers: (businessId: string) => ['biz', businessId, 'pos', 'approvers'] as const,
   openOrders: (businessId: string) => ['biz', businessId, 'pos', 'open-orders'] as const,
+  /** RX-20: who the till can name as the salesperson. */
+  salespeople: (businessId: string) => ['biz', businessId, 'pos', 'salespeople'] as const,
 };
 
 /** A fresh key for one create or payment attempt (00 §8). */
@@ -300,6 +302,29 @@ export function reservedTableBooking(
       partySize: typeof r.partySize === 'number' ? r.partySize : 0,
     },
   };
+}
+
+/** RX-20: one team member the till can name as the salesperson. */
+export interface PosSalesperson {
+  readonly userId: string;
+  readonly firstName: string;
+  /** On the team today (the till offers only these; reports name former members too). */
+  readonly active: boolean;
+}
+
+/** RX-20: `GET …/orders/salespeople`: the active team, first names only. */
+export async function fetchSalespeople(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PosSalesperson[]> {
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/orders/salespeople', biz(businessId)),
+  );
+  return (raw.salespeople ?? []).map((s) => ({
+    userId: s.userId,
+    firstName: s.firstName,
+    active: s.active !== false,
+  }));
 }
 
 /** The order with its payments (`GET …/orders/:id` includes them). */

@@ -194,8 +194,12 @@ describe('RX-01 error-code lane blocks', () => {
         "S:WAREHOUSE_NEEDS_FRANCHISE",
         "S:WAREHOUSE_NO_SALES",
         "S:WAREHOUSE_STAYS_IN_BRAND",
+        "T:COMMISSION_RATE_INVALID",
+        "T:LINE_DISCOUNT_CREATE_ONLY",
+        "T:LINE_DISCOUNT_INVALID",
         "T:RETAIL_TILL_STAFF_REFUND_METHOD",
         "T:RETAIL_TILL_STAFF_RETURN_LIMIT",
+        "T:SALESPERSON_INVALID",
       ]
     `);
   });

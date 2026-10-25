@@ -73,6 +73,7 @@ const LAYERS = {
     'analytics', // business reporting over orders/payments
     'cash-drawer',
     'catalog', // relational catalog rows + CatalogScope (CAT-1..)
+    'commission', // RX-20: salespeople earn in every vertical (was pack-salon)
     'coupon',
     'customer',
     'customer-order', // guest/online checkout; vertical-neutral cart
@@ -104,7 +105,7 @@ const LAYERS = {
     'table',
     'waitlist',
   ],
-  'pack-salon': ['appointment', 'online-booking', 'resource', 'commission'],
+  'pack-salon': ['appointment', 'online-booking', 'resource'],
 };
 
 const PACKS = ['pack-restaurant', 'pack-salon'];

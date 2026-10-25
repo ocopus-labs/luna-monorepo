@@ -2023,6 +2023,30 @@ export const ERROR_CODES = {
     description:
       "RX-19: a STAFF member's return may give money back only to the original payment or as exchange credit; `cash` and `other` need a manager. `details`: `refundMethod`.",
   },
+  LINE_DISCOUNT_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-20: a line's discount is out of range: a percentage above 100, an amount above the line (unit price + options × quantity) or a negative value. Priced by the server from the menu; a sale synced from offline is clamped, never refused. `details`: `lineIndex`, `reason` (`above_100` | `above_line` | `value` | `type`).",
+  },
+  LINE_DISCOUNT_CREATE_ONLY: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-20: line discounts and a line's salesperson (`items[].discount`, `items[].soldBy`) are given when the sale is rung up (create or quote), not on a round added to an open order. A round synced from offline drops them instead. `details`: `lineIndex`.",
+  },
+  SALESPERSON_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-20: the sale's `salesStaffId` or a line's `soldBy` is not an active team member of this business (a user id). A sale synced from offline keeps going without that salesperson (no commission), noted on the order's audit trail (`salespeopleDropped`). `details`: `userId`.",
+  },
+  COMMISSION_RATE_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-20: a category's commission rate is incomplete or out of range: a type needs a value, a percentage can't exceed 100, and a value is never negative. Send `commissionType: null` to remove it.",
+  },
   RETURN_CREDIT_NOT_FOUND: {
     httpStatus: 404,
     area: "refunds",

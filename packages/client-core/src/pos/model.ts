@@ -487,7 +487,10 @@ export interface TaxLine {
 
 export interface PosPricing {
   readonly currency: string;
+  /** Σ lines, net of RX-20 line discounts. */
   readonly subtotalMinor: bigint;
+  /** RX-20: Σ line discounts (`0n` = none); taken off before the bill's discount. */
+  readonly lineDiscountMinor: bigint;
   readonly discountMinor: bigint;
   readonly serviceChargeMinor: bigint;
   readonly serviceChargeRate: number | null;
@@ -551,6 +554,7 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
   return {
     currency,
     subtotalMinor: m(p.subtotal),
+    lineDiscountMinor: m(p.lineDiscountAmount),
     discountMinor: m(p.discountAmount),
     serviceChargeMinor: m(p.serviceCharge),
     serviceChargeRate: typeof p.serviceChargeRate === 'number' ? p.serviceChargeRate : null,

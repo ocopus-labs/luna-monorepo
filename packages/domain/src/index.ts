@@ -16,6 +16,7 @@ export * from './retention';
 export * from './mcp-scopes';
 export * from './launch-config';
 export * from './pos-layout';
+export * from './salesperson';
 export * from './errors';
 export * from './capabilities';
 export * from './can';

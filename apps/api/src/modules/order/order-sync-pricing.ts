@@ -192,6 +192,12 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       ...(submitted.modifiers != null && {
         modifiers: withoutOptionPrices(submitted.modifiers),
       }),
+      // RX-20: the line's discount (worked out against the line the server
+      // prices) and its seller, as the device captured them.
+      ...(submitted.discount != null && { discount: submitted.discount }),
+      ...(typeof submitted.soldBy === 'string' && {
+        soldBy: submitted.soldBy,
+      }),
     };
     const captured = input.capturedUnitPrices?.[lineIndex];
     const cur = tryPrice(current, line);

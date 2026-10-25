@@ -148,6 +148,16 @@ export class ItemModifiersDto {
  * price (a mismatch is a 400 `ORDER_ITEM_INVALID`, reason
  * `item_price_changed`).
  */
+/** RX-20: a discount on one order line. */
+export class LineDiscountDto {
+  @IsIn(ORDER_DISCOUNT_TYPES)
+  type: 'percentage' | 'fixed';
+
+  @IsNumber()
+  @Min(0)
+  value: number;
+}
+
 export class OrderItemDto {
   @IsString()
   @MaxLength(100)
@@ -189,6 +199,29 @@ export class OrderItemDto {
   @IsOptional()
   @IsBoolean()
   stockOverride?: boolean;
+
+  /**
+   * RX-20: a discount on this line alone, before the order discount and the
+   * tax. A percentage (≤ 100) of the line, or an amount off it (≤ the line);
+   * else 400 `LINE_DISCOUNT_INVALID`. Counts toward the STAFF cap with the
+   * order discount (`billDiscountForApproval`). Only when the sale is rung up
+   * (create / quote); a later round can't carry one
+   * (`LINE_DISCOUNT_CREATE_ONLY`).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LineDiscountDto)
+  discount?: LineDiscountDto;
+
+  /**
+   * RX-20: who sold this line, when not the order's `salesStaffId`: a team
+   * member's **user id** (an active member of this business, else 400
+   * `SALESPERSON_INVALID`). Create / quote only.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  soldBy?: string;
 }
 
 export class DiscountDto {
@@ -242,6 +275,16 @@ export class QuoteOrderDto {
   @ValidateNested()
   @Type(() => DiscountDto)
   discount?: DiscountDto;
+
+  /**
+   * RX-20: the sale's salesperson, a team member's **user id** (an active
+   * member of this business, else 400 `SALESPERSON_INVALID`). Their
+   * commission is earned on the lines they sold.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  salesStaffId?: string;
 
   /**
    * Delivery orders: the customer's map pin. With delivery zones set up it is
@@ -444,6 +487,18 @@ export class CreateOrderDto {
   @ValidateNested()
   @Type(() => DiscountDto)
   discount?: DiscountDto;
+
+  /**
+   * RX-20: the sale's salesperson, a team member's **user id** (an active
+   * member of this business, else 400 `SALESPERSON_INVALID`; a sale synced
+   * from offline keeps going without one). Stored as
+   * `orders.sales_staff_id`; their commission is earned on the lines they
+   * sold (`staff_commissions`, on the net taxable value).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  salesStaffId?: string;
 
   /** IGNORED. Service charge comes from business settings (`serviceCharge`). */
   @IsOptional()
@@ -862,6 +917,15 @@ export class OrderFiltersQueryDto {
   @IsOptional()
   @IsISO8601()
   completedTo?: string;
+
+  /**
+   * RX-20: sold by this team member (a user id): the order's salesperson
+   * (`salesStaffId`) or a line's own (`items[].soldBy`).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  salesStaffId?: string;
 }
 
 /** `GET …/orders`: the filters plus paging. */

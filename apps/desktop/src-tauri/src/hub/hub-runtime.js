@@ -550,12 +550,34 @@
     return at(Math.min(...ruleRates));
   }
 
+  // src/pricing-line-discount.ts
+  var round23 = (n) => Math.round(n * 100) / 100;
+  function normalizeLineDiscount(d) {
+    if (!d || typeof d !== "object") return null;
+    if (d.type !== "percentage" && d.type !== "fixed") return null;
+    const value = Number(d.value);
+    if (!Number.isFinite(value) || !(value > 0)) return null;
+    return { type: d.type, value };
+  }
+  function lineDiscountAmount(gross, discount2) {
+    const d = normalizeLineDiscount(discount2);
+    const line = round23(Math.max(0, Number(gross) || 0));
+    if (!d || line === 0) return 0;
+    const raw = d.type === "percentage" ? line * Math.min(100, d.value) / 100 : d.value;
+    return round23(Math.min(Math.max(0, raw), line));
+  }
+  function appliedLineDiscount(gross, discount2) {
+    const d = normalizeLineDiscount(discount2);
+    if (!d) return void 0;
+    return { ...d, amount: lineDiscountAmount(gross, d) };
+  }
+
   // src/pricing-order-pricing.ts
   function operatorPaysTax(context) {
     return context?.orderTaxRegime === "ecom_9_5";
   }
   var DELIVERY_FEE_TAX_LINE_ID = "delivery-fee";
-  var round23 = (n) => Math.round(n * 100) / 100;
+  var round24 = (n) => Math.round(n * 100) / 100;
   var SERVICE_CHARGE_ORDER_TYPES = ORDER_TYPES.filter(
     (t) => fulfilmentOf(t).serviceCharge
   );
@@ -565,12 +587,12 @@
   function allocate(amount, weights) {
     const totalWeight = weights.reduce((s, w) => s + w, 0);
     if (!(totalWeight > 0) || amount === 0) return weights.map(() => 0);
-    const shares = weights.map((w) => round23(amount * w / totalWeight));
-    const drift = round23(amount - shares.reduce((s, v) => s + v, 0));
+    const shares = weights.map((w) => round24(amount * w / totalWeight));
+    const drift = round24(amount - shares.reduce((s, v) => s + v, 0));
     if (drift !== 0) {
       let last = weights.length - 1;
       while (last > 0 && !(weights[last] > 0)) last -= 1;
-      shares[last] = round23(shares[last] + drift);
+      shares[last] = round24(shares[last] + drift);
     }
     return shares;
   }
@@ -594,33 +616,37 @@
   }
   function priceOrder(input) {
     const lines = input.lines;
-    const amounts = lines.map((l) => round23(Math.max(0, l.amount)));
-    const subtotal = round23(amounts.reduce((s, a) => s + a, 0));
+    const lineOff = lines.map(
+      (l) => l.lineDiscount ? lineDiscountAmount(round24(Math.max(0, l.amount)), l.lineDiscount) : 0
+    );
+    const lineDiscountTotal = round24(lineOff.reduce((s, a) => s + a, 0));
+    const amounts = lines.map((l, i) => round24(Math.max(0, l.amount) - lineOff[i]));
+    const subtotal = round24(amounts.reduce((s, a) => s + a, 0));
     let discountAmount = 0;
     if (input.discount) {
       const value = Math.max(0, Number(input.discount.value) || 0);
       discountAmount = input.discount.type === "percentage" ? subtotal * Math.min(100, value) / 100 : value;
-      discountAmount = round23(Math.min(Math.max(0, discountAmount), subtotal));
+      discountAmount = round24(Math.min(Math.max(0, discountAmount), subtotal));
     }
-    const pointsDiscount = round23(
+    const pointsDiscount = round24(
       Math.min(
         Math.max(0, Number(input.pointsValue) || 0),
-        round23(subtotal - discountAmount)
+        round24(subtotal - discountAmount)
       )
     );
-    const discounted = round23(subtotal - discountAmount - pointsDiscount);
+    const discounted = round24(subtotal - discountAmount - pointsDiscount);
     const charged = input.orderType == null || serviceChargeApplies(input.orderType);
     const serviceChargeRate = charged ? input.serviceChargeRate : void 0;
-    const serviceCharge = !charged ? 0 : serviceChargeRate != null ? round23(discounted * serviceChargeRate / 100) : round23(Math.max(0, input.flatServiceCharge || 0));
+    const serviceCharge = !charged ? 0 : serviceChargeRate != null ? round24(discounted * serviceChargeRate / 100) : round24(Math.max(0, input.flatServiceCharge || 0));
     const discountShares = allocate(
-      round23(discountAmount + pointsDiscount),
+      round24(discountAmount + pointsDiscount),
       amounts
     );
     const chargeShares = allocate(serviceCharge, amounts);
     const taxable = amounts.map(
-      (a, i) => round23(a - discountShares[i] + chargeShares[i])
+      (a, i) => round24(a - discountShares[i] + chargeShares[i])
     );
-    const taxableTotal = round23(discounted + serviceCharge);
+    const taxableTotal = round24(discounted + serviceCharge);
     const rules = activeTaxRules(input);
     const ruleIds = lines.map(() => void 0);
     const rated = rules ? lines.map((l, i) => {
@@ -679,7 +705,7 @@
     }
     const net = anyInclusive ? taxable.map((v, i) => splits[i]?.taxableValue ?? v) : taxable;
     const anyRuled = ruleIds.some((r) => r !== void 0);
-    const deliveryFee = round23(Math.max(0, Number(input.deliveryFee) || 0));
+    const deliveryFee = round24(Math.max(0, Number(input.deliveryFee) || 0));
     const feeRate = input.deliveryFeeTaxed === true && !operatorPaysTax(input.tax) ? principalSupplyRate(rated, net) : null;
     const taxFee = feeRate !== null && deliveryFee > 0 && feeRate.taxRate > 0;
     let deliveryFeeTax = 0;
@@ -725,7 +751,7 @@
         settings,
         input.tax.placeOfSupply
       );
-      taxAmount = round23(taxBreakdown.totalTax);
+      taxAmount = round24(taxBreakdown.totalTax);
       if (anyRuled) {
         taxBreakdown.items.forEach((item, i) => {
           const ruleId = i < lines.length ? ruleIds[i] : void 0;
@@ -736,26 +762,27 @@
         const line = taxBreakdown.items.find(
           (i) => i.itemId === DELIVERY_FEE_TAX_LINE_ID
         );
-        deliveryFeeTax = round23(line?.totalTax ?? 0);
+        deliveryFeeTax = round24(line?.totalTax ?? 0);
       }
     } else {
-      if (taxFee) deliveryFeeTax = round23(deliveryFee * feeRate.taxRate / 100);
-      taxAmount = round23(
+      if (taxFee) deliveryFeeTax = round24(deliveryFee * feeRate.taxRate / 100);
+      taxAmount = round24(
         rated.reduce((s, l, i) => s + taxable[i] * (l.taxRate || 0) / 100, 0) + deliveryFeeTax
       );
     }
-    const taxedTotal = anyInclusive ? round23(net.reduce((s, v) => s + v, 0)) : taxableTotal;
-    const taxIncluded = anyInclusive ? round23(
+    const taxedTotal = anyInclusive ? round24(net.reduce((s, v) => s + v, 0)) : taxableTotal;
+    const taxIncluded = anyInclusive ? round24(
       (taxBreakdown?.items ?? []).reduce(
         (s, item, i) => s + (i < lines.length && inclusive[i] ? item.totalTax : 0),
         0
       )
     ) : 0;
-    const total = round23(Math.max(0, taxedTotal + taxAmount) + deliveryFee);
+    const total = round24(Math.max(0, taxedTotal + taxAmount) + deliveryFee);
     const taxedBase = taxedTotal + (taxFee ? deliveryFee : 0);
     const taxRate = taxedBase > 0 ? Math.round(taxAmount / taxedBase * 1e4) / 100 : 0;
     return {
       subtotal,
+      ...lineDiscountTotal > 0 && { lineDiscountAmount: lineDiscountTotal },
       ...input.discount && {
         discountType: input.discount.type,
         discountValue: input.discount.value
@@ -843,6 +870,9 @@
       ...i.taxCategory && { taxCategory: i.taxCategory },
       ...typeof i.taxInclusive === "boolean" && {
         taxInclusive: i.taxInclusive
+      },
+      ...normalizeLineDiscount(i.lineDiscount) && {
+        lineDiscount: normalizeLineDiscount(i.lineDiscount)
       }
     }));
   }
@@ -1059,15 +1089,21 @@
         label: variantLabel(menuItem, variant),
         ...variant.sku && { sku: variant.sku }
       };
+      const totalPrice = roundMoney((price + resolved.unitPrice) * line.quantity);
+      const lineDiscount = appliedLineDiscount(totalPrice, line.discount);
       return {
         menuItem,
         name: priced ? `${menuItem.name} \xB7 ${priced.label}` : menuItem.name,
         quantity: line.quantity,
         basePrice: price,
         modifierUnitPrice: resolved.unitPrice,
-        totalPrice: roundMoney((price + resolved.unitPrice) * line.quantity),
+        totalPrice,
         ...resolved.modifiers && { modifiers: resolved.modifiers },
-        ...priced && { variant: priced }
+        ...priced && { variant: priced },
+        // RX-20: never priced into `totalPrice` (the gross line); `priceOrder`
+        // takes it off before the order discount and the tax.
+        ...lineDiscount && { lineDiscount },
+        ...typeof line.soldBy === "string" && line.soldBy !== "" && { soldBy: line.soldBy }
       };
     });
   }
@@ -1108,7 +1144,7 @@
   }
 
   // src/offline-reducer.ts
-  var round24 = (n) => Math.round(n * 100) / 100;
+  var round25 = (n) => Math.round(n * 100) / 100;
   function commandOrderId(command) {
     if (command.kind === "order.create") {
       const offline = command.payload.offline;
@@ -1155,8 +1191,8 @@
   }
   function settle(order) {
     const total = order.pricing.total;
-    const paid = round24(order.amountPaid);
-    const balanceDue = round24(Math.max(0, total - paid));
+    const paid = round25(order.amountPaid);
+    const balanceDue = round25(Math.max(0, total - paid));
     const paymentStatus = total <= 0 ? "paid" : balanceDue <= 0 ? "paid" : paid > 0 ? "partial" : "pending";
     return { ...order, balanceDue, paymentStatus };
   }
@@ -1187,7 +1223,9 @@
         ...tax.taxCode && { taxCode: tax.taxCode },
         ...tax.taxInclusive !== void 0 && { taxInclusive: tax.taxInclusive },
         ...menuItem.categoryId && { categoryId: menuItem.categoryId },
-        ...p.variant && { variantId: p.variant.id, variant: p.variant }
+        ...p.variant && { variantId: p.variant.id, variant: p.variant },
+        ...p.lineDiscount && { lineDiscount: p.lineDiscount },
+        ...p.soldBy && { soldBy: p.soldBy }
       };
     });
   }
@@ -1211,6 +1249,7 @@
       orderType,
       tableId: str(p.tableId) ?? null,
       tableNumber: str(p.tableNumber) ?? null,
+      ...str(p.salesStaffId) && { salesStaffId: str(p.salesStaffId) },
       status: "active",
       ...str(p.priority) && { priority: str(p.priority) },
       items,
@@ -1256,7 +1295,7 @@
       if (next.paymentIds.includes(id)) return;
       next = settle({
         ...next,
-        amountPaid: round24(next.amountPaid + amount),
+        amountPaid: round25(next.amountPaid + amount),
         paymentIds: [...next.paymentIds, id]
       });
     });
@@ -1281,7 +1320,7 @@
     const offline = p.offline ?? {};
     const known = new Set(order.items.map((i) => i.id));
     const fresh = priceLocalLines(
-      p.items,
+      p.items.map(({ discount: _d, soldBy: _s, ...rest }) => rest),
       offline.lineIds ?? [],
       ctx,
       order.orderType
@@ -1397,7 +1436,7 @@
     if (order.paymentIds.includes(id)) return order;
     const settled = settle({
       ...order,
-      amountPaid: round24(order.amountPaid + amount),
+      amountPaid: round25(order.amountPaid + amount),
       paymentIds: [...order.paymentIds, id]
     });
     return closesOnSettle({ ...settled, paidAfterKitchenDone: true }) ? { ...settled, status: "completed" } : settled;
@@ -1502,6 +1541,13 @@
     return { id: String(o.id ?? ""), name: String(o.name ?? ""), price: num(o.price) };
   };
   var pickStrings = (v, max) => Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => x.slice(0, max)) : void 0;
+  function pickLineDiscount(v) {
+    if (!v || typeof v !== "object") return null;
+    const d = normalizeLineDiscount(v);
+    if (!d) return null;
+    const amount = Number(v.amount);
+    return { ...d, amount: Number.isFinite(amount) ? amount : 0 };
+  }
   function pickVariant(v) {
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
     const r = v;
@@ -1559,6 +1605,7 @@
       ...typeof p.discountValue === "number" && { discountValue: p.discountValue },
       discountAmount: num(p.discountAmount),
       ...typeof p.pointsDiscount === "number" && p.pointsDiscount > 0 && { pointsDiscount: p.pointsDiscount },
+      ...typeof p.lineDiscountAmount === "number" && p.lineDiscountAmount > 0 && { lineDiscountAmount: p.lineDiscountAmount },
       serviceCharge: num(p.serviceCharge),
       ...typeof p.serviceChargeRate === "number" && { serviceChargeRate: p.serviceChargeRate },
       taxRate: num(p.taxRate),
@@ -1592,6 +1639,7 @@
       orderType: str(o.orderType) ?? "dine_in",
       tableId: str(o.tableId) ?? null,
       tableNumber: str(o.tableNumber) ?? null,
+      ...str(o.salesStaffId) && { salesStaffId: str(o.salesStaffId) },
       status: str(o.status) ?? "active",
       ...str(o.priority) && { priority: str(o.priority) },
       items: items.map((i) => ({
@@ -1611,7 +1659,9 @@
         ...str(i.categoryId) && { categoryId: str(i.categoryId) },
         ...str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) },
         ...str(i.variantId) && { variantId: str(i.variantId) },
-        ...pickVariant(i.variant) && { variant: pickVariant(i.variant) }
+        ...pickVariant(i.variant) && { variant: pickVariant(i.variant) },
+        ...pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount) },
+        ...str(i.soldBy) && { soldBy: str(i.soldBy) }
       })),
       pricing,
       discountsApplied: discounts.filter((d) => d.type === "percentage" || d.type === "fixed").map((d) => ({
@@ -1623,7 +1673,7 @@
       })),
       paymentStatus: str(o.paymentStatus) ?? "pending",
       balanceDue,
-      amountPaid: round24(Math.max(0, total - balanceDue)),
+      amountPaid: round25(Math.max(0, total - balanceDue)),
       // Ids only (an HTTP read or socket payload lists payments; a feed row doesn't).
       paymentIds: Array.isArray(o.payments) ? o.payments.map((pay) => typeof pay?.id === "string" ? pay.id.toLowerCase() : "").filter(Boolean) : [],
       paymentIdsKnown: Array.isArray(o.payments),
@@ -1719,7 +1769,7 @@
   }
   var str2 = (v) => typeof v === "string" ? v : void 0;
   var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
-  var round25 = (n) => Math.round(n * 100) / 100;
+  var round26 = (n) => Math.round(n * 100) / 100;
   function payloadLines(p) {
     const items = Array.isArray(p.items) ? p.items : [];
     const offline = p.offline ?? {};
@@ -1734,7 +1784,7 @@
         name: (str2(l.name) ?? "Item").slice(0, 120),
         quantity,
         basePrice,
-        totalPrice: round25(basePrice * quantity),
+        totalPrice: round26(basePrice * quantity),
         status: "pending",
         taxRate: 0,
         ...str2(l.variantId) && { variantId: str2(l.variantId) }
@@ -1798,7 +1848,7 @@
         ...order.source !== "server" && { supplyAt: order.createdAt },
         tax: prior?.taxContext ?? tax
       });
-      const balanceDue = round25(Math.max(0, pricing.total - order.amountPaid));
+      const balanceDue = round26(Math.max(0, pricing.total - order.amountPaid));
       return {
         ...state,
         [orderId]: {

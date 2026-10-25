@@ -6,14 +6,21 @@
     exportOrders,
     fetchOrderSummary,
     fetchOrders,
+    fetchSalespeople,
     ordersKeys,
+    posKeys,
     toSectionState,
     type OrderListFilters,
     type OrderPage,
     type OrderView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { ORDER_PAYMENT_STATUSES, ORDER_STATUSES, POLL_INTERVALS } from '@ocopus/domain/browser';
+  import {
+    ORDER_PAYMENT_STATUSES,
+    ORDER_STATUSES,
+    POLL_INTERVALS,
+    posLayoutFor,
+  } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,
@@ -70,8 +77,15 @@
       orderType: 'select',
       paymentStatus: 'select',
       placed: 'date-range',
+      salesperson: 'select',
     },
-    filterKeys: { status: 'status', orderType: 'type', paymentStatus: 'payment', placed: 'date' },
+    filterKeys: {
+      status: 'status',
+      orderType: 'type',
+      paymentStatus: 'payment',
+      placed: 'date',
+      salesperson: 'seller',
+    },
     defaultPageSize: 50,
   };
   const view = $derived(searchParamsToTableState(page.url.searchParams, URL_STATE));
@@ -87,6 +101,34 @@
     d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10);
   });
+
+  // RX-20: a shop's orders can be filtered by who sold them.
+  const sellers = $derived(posLayoutFor(o.businessType).salesperson);
+  const salespeopleQuery = createQuery(() => ({
+    queryKey: posKeys.salespeople(o.businessId),
+    queryFn: () => fetchSalespeople(w.client, o.businessId),
+    enabled: sellers,
+    staleTime: 5 * 60_000,
+  }));
+  /** Everyone who may have sold (former members too); two of one first name are numbered. */
+  const sellerOptions = $derived.by(() => {
+    const list = salespeopleQuery.data ?? [];
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
+    const count = new Map<string, number>();
+    for (const s of list) count.set(s.firstName, (count.get(s.firstName) ?? 0) + 1);
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
+    const seen = new Map<string, number>();
+    return list.map((s) => {
+      const n = (seen.get(s.firstName) ?? 0) + 1;
+      seen.set(s.firstName, n);
+      return {
+        value: s.userId,
+        label: (count.get(s.firstName) ?? 0) > 1 ? `${s.firstName} ${n}` : s.firstName,
+      };
+    });
+  });
+  const sellerName = (userId: string | null) =>
+    userId ? (sellerOptions.find((s) => s.value === userId)?.label ?? '—') : '—';
 
   const filters = $derived.by((): OrderListFilters => {
     const base = {
@@ -113,6 +155,7 @@
       status: str(filterValue('status')),
       orderType: str(filterValue('orderType')),
       paymentStatus: str(filterValue('paymentStatus')),
+      ...(sellers ? { salesStaffId: str(filterValue('salesperson')) } : {}),
       from: from || null,
       to: to || null,
     };
@@ -255,6 +298,27 @@
       },
       cell: ({ row }) => paymentStatus(row.original.paymentStatus).label,
     },
+    ...(sellers && mode === 'history'
+      ? [
+          {
+            id: 'salesperson',
+            header: m.pos_salesperson(),
+            accessorFn: (r: OrderView) => r.salesStaffId ?? '',
+            meta: {
+              label: m.pos_salesperson(),
+              headerClass: 'max-xl:hidden',
+              cellClass: 'max-xl:hidden text-muted-foreground whitespace-nowrap',
+              filter: {
+                type: 'select' as const,
+                options: sellerOptions,
+                allLabel: m.orders_any_salesperson(),
+              },
+            },
+            cell: ({ row }: { row: { original: OrderView } }) =>
+              sellerName(row.original.salesStaffId),
+          } satisfies ColumnDef<OrderView>,
+        ]
+      : []),
     {
       id: 'total',
       header: m.orders_total(),

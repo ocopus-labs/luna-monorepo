@@ -12852,6 +12852,11 @@
             ],
             "type": "string"
           },
+          "salesStaffId": {
+            "description": "RX-20: the sale's salesperson, a team member's **user id** (an active\nmember of this business, else 400 `SALESPERSON_INVALID`; a sale synced\nfrom offline keeps going without one). Stored as\n`orders.sales_staff_id`; their commission is earned on the lines they\nsold (`staff_commissions`, on the net taxable value).",
+            "maxLength": 64,
+            "type": "string"
+          },
           "serviceCharge": {
             "description": "IGNORED. Service charge comes from business settings (`serviceCharge`).",
             "minimum": 0,
@@ -25599,6 +25604,26 @@
         ],
         "type": "object"
       },
+      "LineDiscountDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
       "LiveErrorDto": {
         "properties": {
           "message": {
@@ -29498,6 +29523,11 @@
             },
             "type": "array"
           },
+          "salesStaffId": {
+            "description": "RX-20: the sale's salesperson (a team member's user id); null when none.",
+            "nullable": true,
+            "type": "string"
+          },
           "staff": {
             "properties": {
               "email": {
@@ -29740,6 +29770,11 @@
             },
             "type": "array"
           },
+          "salesStaffId": {
+            "description": "RX-20: the sale's salesperson (a team member's user id); null when none.",
+            "nullable": true,
+            "type": "string"
+          },
           "staffId": {
             "nullable": true,
             "type": "string"
@@ -29826,6 +29861,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LineDiscountDto"
+              }
+            ],
+            "description": "RX-20: a discount on this line alone, before the order discount and the\ntax. A percentage (≤ 100) of the line, or an amount off it (≤ the line);\nelse 400 `LINE_DISCOUNT_INVALID`. Counts toward the STAFF cap with the\norder discount (`billDiscountForApproval`). Only when the sale is rung up\n(create / quote); a later round can't carry one\n(`LINE_DISCOUNT_CREATE_ONLY`)."
+          },
           "menuItemId": {
             "maxLength": 100,
             "type": "string"
@@ -29841,6 +29884,11 @@
             "maximum": 999,
             "minimum": 1,
             "type": "number"
+          },
+          "soldBy": {
+            "description": "RX-20: who sold this line, when not the order's `salesStaffId`: a team\nmember's **user id** (an active member of this business, else 400\n`SALESPERSON_INVALID`). Create / quote only.",
+            "maxLength": 64,
+            "type": "string"
           },
           "stockOverride": {
             "description": "POS only: sell this line although stock says it is out (the cashier\nconfirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with\n`overridable: true`. Audited on the line and its ledger rows.",
@@ -29982,6 +30030,10 @@
           "discountValue": {
             "type": "number"
           },
+          "lineDiscountAmount": {
+            "description": "RX-20: Σ line discounts, taken off before the order discount and the\ntax (absent when no line has one). Gross = subtotal + this.",
+            "type": "number"
+          },
           "loyaltyRedemption": {
             "allOf": [
               {
@@ -30002,6 +30054,7 @@
             "type": "number"
           },
           "subtotal": {
+            "description": "Σ line amounts, net of RX-20 line discounts.",
             "type": "number"
           },
           "taxAmount": {
@@ -30073,6 +30126,10 @@
         "properties": {
           "basePrice": {
             "description": "The item's menu price, per unit.",
+            "type": "number"
+          },
+          "lineDiscountAmount": {
+            "description": "RX-20: what the line's own discount takes off `totalPrice` (absent = none).",
             "type": "number"
           },
           "lineIndex": {
@@ -30392,6 +30449,10 @@
       },
       "OrderReceiptLineDto": {
         "properties": {
+          "lineDiscount": {
+            "description": "RX-20: what the line's own discount took off `totalPrice`.",
+            "type": "number"
+          },
           "modifiers": {
             "description": "Chosen option names: size, spice level, add-ons.",
             "items": {
@@ -30493,6 +30554,13 @@
           },
           "paymentStatus": {
             "type": "string"
+          },
+          "salespeople": {
+            "description": "RX-20: the sale's salespeople by first name; absent when none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "staffName": {
             "nullable": true,
@@ -30606,6 +30674,10 @@
           "discountAmount": {
             "type": "number"
           },
+          "lineDiscountAmount": {
+            "description": "RX-20: Σ line discounts (absent when none).",
+            "type": "number"
+          },
           "pointsDiscount": {
             "description": "Points redeemed, in money (its own receipt line).",
             "type": "number"
@@ -30618,6 +30690,7 @@
             "type": "number"
           },
           "subtotal": {
+            "description": "Σ lines, net of RX-20 line discounts.",
             "type": "number"
           },
           "taxAmount": {
@@ -35351,6 +35424,11 @@
               "counter"
             ],
             "type": "string"
+          },
+          "salesStaffId": {
+            "description": "RX-20: the sale's salesperson, a team member's **user id** (an active\nmember of this business, else 400 `SALESPERSON_INVALID`). Their\ncommission is earned on the lines they sold.",
+            "maxLength": 64,
+            "type": "string"
           }
         },
         "required": [
@@ -39527,6 +39605,42 @@
         ],
         "type": "object"
       },
+      "SalespeopleResponseDto": {
+        "properties": {
+          "salespeople": {
+            "items": {
+              "$ref": "#/components/schemas/SalespersonDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "salespeople"
+        ],
+        "type": "object"
+      },
+      "SalespersonDto": {
+        "properties": {
+          "active": {
+            "description": "On the team today. The till offers only active members; the orders\nfilter and reports also name former ones (suspended or removed).",
+            "type": "boolean"
+          },
+          "firstName": {
+            "description": "First name only, as the receipt prints it.",
+            "type": "string"
+          },
+          "userId": {
+            "description": "The member's user id (what `salesStaffId` / `items[].soldBy` take).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "active"
+        ],
+        "type": "object"
+      },
       "SaveFloorLayoutDto": {
         "properties": {
           "expectedVersion": {
@@ -40680,6 +40794,23 @@
           },
           "sortOrder": {
             "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "SetCategoryCommissionDto": {
+        "properties": {
+          "commissionType": {
+            "enum": [
+              "percentage",
+              "flat"
+            ],
+            "type": "string"
+          },
+          "commissionValue": {
             "minimum": 0,
             "nullable": true,
             "type": "number"
@@ -61379,6 +61510,72 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/commissions/categories": {
+      "get": {
+        "operationId": "CommissionController_categoryRates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "RX-20: this outlet's category rates (retail rules).",
+        "tags": [
+          "Commission"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/commissions/categories/{categoryId}/rate": {
+      "put": {
+        "operationId": "CommissionController_setCategoryRate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCategoryCommissionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "RX-20: set or clear a category's rate in this outlet. `PUT` with\n`commissionType: null` removes it. Owner only, like a member's rate.",
+        "tags": [
+          "Commission"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/commissions/staff/{businessUserId}": {
       "get": {
         "operationId": "CommissionController_statement",
@@ -71575,6 +71772,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "RX-20: sold by this team member (a user id): the order's salesperson\n(`salesStaffId`) or a line's own (`items[].soldBy`).",
+            "in": "query",
+            "name": "salesStaffId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -72024,6 +72231,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/orders/salespeople": {
+      "get": {
+        "operationId": "OrderController_getSalespeople",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalespeopleResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-20: who the till can name as the salesperson: this business's active\nteam, as user ids and first names only (no email, role or rate). STAFF\ntoo (the cashier picks one on the sale), and ACCOUNTANT (the orders list\nfilters by salesperson).",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/orders/stats": {
       "get": {
         "operationId": "OrderController_getOrderStats",
@@ -72175,6 +72413,16 @@
             "name": "completedTo",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RX-20: sold by this team member (a user id): the order's salesperson\n(`salesStaffId`) or a line's own (`items[].soldBy`).",
+            "in": "query",
+            "name": "salesStaffId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           }

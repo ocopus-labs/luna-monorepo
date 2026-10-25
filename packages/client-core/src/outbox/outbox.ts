@@ -105,6 +105,12 @@ export interface CaptureLine {
   menuItemId: string;
   quantity: number;
   modifiers?: SubmittedLine['modifiers'];
+  /** CAT-9: the variant sold (a variant item is sold only by variant). */
+  variantId?: string;
+  /** RX-20: the line's own discount (`order.create` only). */
+  discount?: { type: 'percentage' | 'fixed'; value: number };
+  /** RX-20: who sold the line, a user id (`order.create` only). */
+  soldBy?: string;
 }
 
 /**
@@ -128,6 +134,8 @@ export interface CaptureCreatePayload {
   tableNumber?: string;
   items: CaptureLine[];
   discount?: { type: 'percentage' | 'fixed'; value: number; reason?: string };
+  /** RX-20: the sale's salesperson (a team member's user id). */
+  salesStaffId?: string;
   priority?: string;
   estimatedMinutes?: number;
   /**
@@ -340,6 +348,7 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
     'tableNumber',
     'items',
     'discount',
+    'salesStaffId',
     'priority',
     'estimatedMinutes',
     'settle',
@@ -365,7 +374,8 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
   'order.transfer': ['orderId', 'targetTableId', 'targetTableNumber', 'hub'],
   'order.merge': ['orderId', 'sourceOrderId', 'hub'],
 };
-const LINE_KEYS = ['menuItemId', 'quantity', 'modifiers'];
+const LINE_KEYS = ['menuItemId', 'quantity', 'modifiers', 'variantId', 'discount', 'soldBy'];
+const LINE_DISCOUNT_KEYS = ['type', 'value'];
 const SETTLE_KEYS = ['payments'];
 const TENDER_KEYS = [
   'method',
@@ -488,7 +498,7 @@ function checkPayload(input: CaptureInput): void {
   if ('orderId' in payload && payload.orderId !== undefined) {
     if (typeof payload.orderId !== 'string' || payload.orderId.length > 64) invalid('Bad orderId.');
   }
-  const lines = (items: unknown) => {
+  const lines = (items: unknown, round = false) => {
     if (!Array.isArray(items) || items.length === 0 || items.length > 200) invalid('1–200 items.');
     for (const raw of items) {
       const line = onlyKeys(raw, LINE_KEYS, 'a line');
@@ -503,6 +513,26 @@ function checkPayload(input: CaptureInput): void {
         invalid('Bad quantity.');
       }
       checkModifiers(line.modifiers);
+      if (
+        line.variantId !== undefined &&
+        (typeof line.variantId !== 'string' || !line.variantId || line.variantId.length > 64)
+      ) {
+        invalid('Bad variantId.');
+      }
+      // RX-20: given when the sale is rung up, never on a round.
+      if (round && (line.discount !== undefined || line.soldBy !== undefined)) {
+        invalid('A later round can’t carry a line discount or a salesperson.');
+      }
+      if (line.discount !== undefined) {
+        const d = onlyKeys(line.discount, LINE_DISCOUNT_KEYS, 'the line discount');
+        discount(d.type, d.value);
+      }
+      if (
+        line.soldBy !== undefined &&
+        (typeof line.soldBy !== 'string' || !line.soldBy || line.soldBy.length > 64)
+      ) {
+        invalid('Bad soldBy.');
+      }
     }
   };
   /** One tender of a payment or an instant sale (OFF-06 rules offline). */
@@ -588,6 +618,12 @@ function checkPayload(input: CaptureInput): void {
         invalid('Bad estimatedMinutes.');
       }
       lines(p.items);
+      if (
+        p.salesStaffId !== undefined &&
+        (typeof p.salesStaffId !== 'string' || !p.salesStaffId || p.salesStaffId.length > 64)
+      ) {
+        invalid('Bad salesStaffId.');
+      }
       if (p.discount !== undefined) {
         const d = onlyKeys(p.discount, DISCOUNT_KEYS, 'the discount');
         discount(d.type, d.value);
@@ -596,7 +632,7 @@ function checkPayload(input: CaptureInput): void {
       break;
     }
     case 'order.addItems':
-      lines(input.payload.items);
+      lines(input.payload.items, true);
       break;
     case 'order.voidItem':
       // The route's `CancelItemDto.reason` is an enum (OFF-04: a free-text
@@ -1078,6 +1114,9 @@ export function createOutbox(opts: OutboxOptions): Outbox {
           quantity: line.quantity,
           basePrice: priced[i]!.basePrice,
           ...(line.modifiers ? { modifiers: line.modifiers } : {}),
+          ...(line.variantId ? { variantId: line.variantId } : {}),
+          ...(line.discount ? { discount: line.discount } : {}),
+          ...(line.soldBy ? { soldBy: line.soldBy } : {}),
         }));
 
       let refSteps: BridgeStep[] = [];

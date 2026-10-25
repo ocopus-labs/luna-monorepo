@@ -1,6 +1,9 @@
 import {
   addToCart,
   browserStorage,
+  cartApprovalDiscount,
+  setLineDiscount,
+  setLineSoldBy,
   emptyCart,
   isLocked,
   isPlaced,
@@ -46,6 +49,14 @@ export interface HeldApproval {
 }
 
 export const discountKey = (d: CartDiscount | null) => (d ? `${d.type}:${Number(d.value)}` : '');
+
+/**
+ * RX-20: the discount the STAFF cap and a manager's approval are for: the
+ * bill's own, or with line discounts one fixed figure for all of them
+ * (`cartApprovalDiscount`, the server's `billDiscountForApproval`).
+ */
+export const approvalDiscountOf = (cart: PosCart, menu: PosMenu | null): CartDiscount | null =>
+  cartApprovalDiscount(cart, menu)?.discount ?? null;
 
 /**
  * The order being built on this till: the cart (persisted per user +
@@ -130,7 +141,10 @@ export class Register {
     if (!this.#consumed) {
       writeOpenCart(browserStorage(), this.page.userId, this.page.businessId, cart);
     }
-    if (this.approval && this.approval.discountKey !== discountKey(cart.discount)) {
+    if (
+      this.approval &&
+      this.approval.discountKey !== discountKey(approvalDiscountOf(cart, this.#menu))
+    ) {
       this.approval = null;
     }
     if (this.selected && !cart.lines.some((l) => l.lineId === this.selected)) this.selected = null;
@@ -257,6 +271,22 @@ export class Register {
   setDiscount(discount: CartDiscount | null) {
     if (discount && this.cart.couponCode) return;
     this.#commit(setContext(this.cart, { discount }));
+  }
+
+  /** RX-20: a discount on one line (`null` takes it off); before the bill's discount. */
+  setLineDiscount(lineId: string, discount: CartDiscount | null) {
+    this.#commit(setLineDiscount(this.cart, lineId, discount));
+  }
+
+  /** RX-20: who sold one line (a user id), or `null` for the sale's salesperson. */
+  setLineSoldBy(lineId: string, userId: string | null) {
+    this.#commit(setLineSoldBy(this.cart, lineId, userId));
+  }
+
+  /** RX-20: the sale's salesperson (a user id), or `null` for none. */
+  setSalesperson(userId: string | null) {
+    if (this.cart.appendTo) return;
+    this.#commit(setContext(this.cart, { salesStaffId: userId }));
   }
 
   /** A coupon code the server has just priced, or `null` to take it off. Never with a discount. */

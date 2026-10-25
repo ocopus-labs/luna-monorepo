@@ -93,6 +93,8 @@ export interface OrdersPage {
   readonly tenant: string;
   readonly currency: string;
   readonly timezone: string;
+  /** The business type (RX-20: the shop till's salesperson filter). */
+  readonly businessType: string;
   readonly access: OrdersAccess;
 }
 
@@ -113,6 +115,7 @@ export function ordersPage(data: {
     tenant: tenantBase(b.type, b.slug),
     currency: b.currency,
     timezone: b.timezone,
+    businessType: b.type,
     access: data.orders,
   };
 }

@@ -24328,6 +24328,1268 @@
           "paymentStatus": "pending"
         },
         "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:slab-crosses-down",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "m-blazer",
+            "quantity": 1,
+            "basePrice": 2800,
+            "discount": {
+              "type": "percentage",
+              "value": 15
+            }
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2800,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 420
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 2800,
+              "totalPrice": 2800,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "620333",
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 420
+              }
+            }
+          ],
+          "pricing": {
+            "subtotal": 2380,
+            "lineDiscountAmount": 420,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 119,
+            "total": 2499,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006800",
+                  "itemName": "Linen blazer",
+                  "taxCode": "620333",
+                  "taxableValue": 2380,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 59.5
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 59.5
+                    }
+                  ],
+                  "totalTax": 119,
+                  "taxRule": "in-apparel-62-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 59.5,
+                "SGST": 59.5
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 2380,
+                  "components": {
+                    "CGST": 59.5,
+                    "SGST": 59.5
+                  },
+                  "total": 119
+                }
+              ],
+              "totalTax": 119,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 2499,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:then-order-discount",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "discount": {
+          "type": "percentage",
+          "value": 10
+        },
+        "lines": [
+          {
+            "menuItemId": "m-blazer",
+            "quantity": 1,
+            "basePrice": 2800,
+            "discount": {
+              "type": "fixed",
+              "value": 200
+            }
+          },
+          {
+            "menuItemId": "m-tee",
+            "quantity": 2,
+            "basePrice": 999,
+            "discount": {
+              "type": "percentage",
+              "value": 5
+            },
+            "soldBy": "u-sales-2"
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2800,
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 200,
+                "amount": 200
+              }
+            },
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 2,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1998,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 5,
+                "amount": 99.9
+              },
+              "soldBy": "u-sales-2"
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 2800,
+              "totalPrice": 2800,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "620333",
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 200,
+                "amount": 200
+              }
+            },
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 2,
+              "basePrice": 999,
+              "totalPrice": 1998,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 5,
+                "amount": 99.9
+              },
+              "soldBy": "u-sales-2"
+            }
+          ],
+          "pricing": {
+            "subtotal": 4498.1,
+            "lineDiscountAmount": 299.9,
+            "discountType": "percentage",
+            "discountValue": 10,
+            "discountAmount": 449.81,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 202.42,
+            "total": 4250.71,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006900",
+                  "itemName": "Linen blazer",
+                  "taxCode": "620333",
+                  "taxableValue": 2340,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 58.5
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 58.5
+                    }
+                  ],
+                  "totalTax": 117,
+                  "taxRule": "in-apparel-62-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000006901",
+                  "itemName": "Cotton tee",
+                  "taxCode": "61091000",
+                  "taxableValue": 1708.29,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 42.71
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 42.71
+                    }
+                  ],
+                  "totalTax": 85.42,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 101.21,
+                "SGST": 101.21
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 4048.29,
+                  "components": {
+                    "CGST": 101.21,
+                    "SGST": 101.21
+                  },
+                  "total": 202.42
+                }
+              ],
+              "totalTax": 202.42,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 4250.71,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:clamped-to-line",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "m-tee",
+            "quantity": 1,
+            "basePrice": 999,
+            "discount": {
+              "type": "fixed",
+              "value": 5000
+            }
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 999,
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 5000,
+                "amount": 999
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 5000,
+                "amount": 999
+              }
+            }
+          ],
+          "pricing": {
+            "subtotal": 0,
+            "lineDiscountAmount": 999,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 0,
+            "taxAmount": 0,
+            "total": 0,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007000",
+                  "itemName": "Cotton tee",
+                  "taxCode": "61091000",
+                  "taxableValue": 0,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 0
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 0
+                    }
+                  ],
+                  "totalTax": 0,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 0,
+                "SGST": 0
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 0,
+                  "components": {
+                    "CGST": 0,
+                    "SGST": 0
+                  },
+                  "total": 0
+                }
+              ],
+              "totalTax": 0,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 0,
+          "paymentStatus": "paid"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:inter-state-igst",
+        "kit": "gstInter",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "m-jacket",
+            "quantity": 1,
+            "basePrice": 3200,
+            "discount": {
+              "type": "percentage",
+              "value": 25
+            }
+          },
+          {
+            "menuItemId": "m-tee",
+            "quantity": 1,
+            "basePrice": 999
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-jacket",
+              "name": "Wool jacket",
+              "quantity": 1,
+              "basePrice": 3200,
+              "modifierUnitPrice": 0,
+              "totalPrice": 3200,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 25,
+                "amount": 800
+              }
+            },
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 999
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-jacket",
+              "name": "Wool jacket",
+              "quantity": 1,
+              "basePrice": 3200,
+              "totalPrice": 3200,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 25,
+                "amount": 800
+              }
+            },
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000"
+            }
+          ],
+          "pricing": {
+            "subtotal": 3399,
+            "lineDiscountAmount": 800,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 169.95,
+            "total": 3568.95,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007100",
+                  "itemName": "Wool jacket",
+                  "taxCode": "6201",
+                  "taxableValue": 2400,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "IGST",
+                      "rate": 5,
+                      "amount": 120
+                    }
+                  ],
+                  "totalTax": 120,
+                  "taxRule": "in-apparel-62-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007101",
+                  "itemName": "Cotton tee",
+                  "taxCode": "61091000",
+                  "taxableValue": 999,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "IGST",
+                      "rate": 5,
+                      "amount": 49.95
+                    }
+                  ],
+                  "totalTax": 49.95,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "IGST": 169.95
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 3399,
+                  "components": {
+                    "IGST": 169.95
+                  },
+                  "total": 169.95
+                }
+              ],
+              "totalTax": 169.95,
+              "metadata": {
+                "isInterState": true,
+                "placeOfSupply": "29",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27",
+              "placeOfSupply": "29"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 3568.95,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:incl-crosses-down",
+        "kit": "gstIntraIncl",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "r-blazer",
+            "quantity": 1,
+            "basePrice": 3000,
+            "discount": {
+              "type": "percentage",
+              "value": 15
+            }
+          }
+        ],
+        "menu": "retail",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "r-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 3000,
+              "modifierUnitPrice": 0,
+              "totalPrice": 3000,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 450
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "r-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 3000,
+              "totalPrice": 3000,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "620333",
+              "taxInclusive": true,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 450
+              }
+            }
+          ],
+          "pricing": {
+            "subtotal": 2550,
+            "lineDiscountAmount": 450,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 121.42,
+            "total": 2550,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007200",
+                  "itemName": "Linen blazer",
+                  "taxCode": "620333",
+                  "taxableValue": 2428.58,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 60.71
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 60.71
+                    }
+                  ],
+                  "totalTax": 121.42,
+                  "taxRule": "in-apparel-62-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 60.71,
+                "SGST": 60.71
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 2428.58,
+                  "components": {
+                    "CGST": 60.71,
+                    "SGST": 60.71
+                  },
+                  "total": 121.42
+                }
+              ],
+              "totalTax": 121.42,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27",
+              "pricesIncludeTax": true
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            },
+            "taxInclusive": true,
+            "taxIncluded": 121.42
+          },
+          "balanceDue": 2550,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:incl-with-order-fixed",
+        "kit": "gstIntraIncl",
+        "orderType": "counter",
+        "discount": {
+          "type": "fixed",
+          "value": 300
+        },
+        "lines": [
+          {
+            "menuItemId": "r-blazer",
+            "quantity": 1,
+            "basePrice": 3000,
+            "discount": {
+              "type": "fixed",
+              "value": 100
+            }
+          },
+          {
+            "menuItemId": "r-tee",
+            "quantity": 2,
+            "basePrice": 999,
+            "discount": {
+              "type": "percentage",
+              "value": 10
+            }
+          },
+          {
+            "menuItemId": "r-odd",
+            "quantity": 1,
+            "basePrice": 1049.37
+          }
+        ],
+        "menu": "retail",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "r-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 3000,
+              "modifierUnitPrice": 0,
+              "totalPrice": 3000,
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 100,
+                "amount": 100
+              }
+            },
+            {
+              "menuItemId": "r-tee",
+              "name": "Cotton tee",
+              "quantity": 2,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1998,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 10,
+                "amount": 199.8
+              }
+            },
+            {
+              "menuItemId": "r-odd",
+              "name": "Scarf (rounding residual)",
+              "quantity": 1,
+              "basePrice": 1049.37,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1049.37
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "r-blazer",
+              "name": "Linen blazer",
+              "quantity": 1,
+              "basePrice": 3000,
+              "totalPrice": 3000,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "620333",
+              "taxInclusive": true,
+              "lineDiscount": {
+                "type": "fixed",
+                "value": 100,
+                "amount": 100
+              }
+            },
+            {
+              "menuItemId": "r-tee",
+              "name": "Cotton tee",
+              "quantity": 2,
+              "basePrice": 999,
+              "totalPrice": 1998,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000",
+              "taxInclusive": true,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 10,
+                "amount": 199.8
+              }
+            },
+            {
+              "menuItemId": "r-odd",
+              "name": "Scarf (rounding residual)",
+              "quantity": 1,
+              "basePrice": 1049.37,
+              "totalPrice": 1049.37,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6117",
+              "taxInclusive": true
+            }
+          ],
+          "pricing": {
+            "subtotal": 5747.57,
+            "lineDiscountAmount": 299.8,
+            "discountType": "fixed",
+            "discountValue": 300,
+            "discountAmount": 300,
+            "serviceCharge": 0,
+            "taxRate": 11.18,
+            "taxAmount": 547.8,
+            "total": 5447.57,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007300",
+                  "itemName": "Linen blazer",
+                  "taxCode": "620333",
+                  "taxableValue": 2329.35,
+                  "taxInclusive": true,
+                  "taxRate": 18,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 9,
+                      "amount": 209.64
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 9,
+                      "amount": 209.64
+                    }
+                  ],
+                  "totalTax": 419.28,
+                  "taxRule": "in-apparel-62-gt"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007301",
+                  "itemName": "Cotton tee",
+                  "taxCode": "61091000",
+                  "taxableValue": 1623.18,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 40.58
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 40.58
+                    }
+                  ],
+                  "totalTax": 81.16,
+                  "taxRule": "in-apparel-61-lte"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007302",
+                  "itemName": "Scarf (rounding residual)",
+                  "taxCode": "6117",
+                  "taxableValue": 947.24,
+                  "taxInclusive": true,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 23.68
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 23.68
+                    }
+                  ],
+                  "totalTax": 47.36,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 273.9,
+                "SGST": 273.9
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 2570.42,
+                  "components": {
+                    "CGST": 64.26,
+                    "SGST": 64.26
+                  },
+                  "total": 128.52
+                },
+                {
+                  "rate": 18,
+                  "taxableValue": 2329.35,
+                  "components": {
+                    "CGST": 209.64,
+                    "SGST": 209.64
+                  },
+                  "total": 419.28
+                }
+              ],
+              "totalTax": 547.8,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27",
+              "pricesIncludeTax": true
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            },
+            "taxInclusive": true,
+            "taxIncluded": 547.8
+          },
+          "balanceDue": 5447.57,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:variant-per-unit",
+        "kit": "gstIntra",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 2,
+            "variantId": "jkt-xxl",
+            "basePrice": 2800,
+            "discount": {
+              "type": "percentage",
+              "value": 10
+            }
+          },
+          {
+            "menuItemId": "v-jacket",
+            "quantity": 2,
+            "variantId": "jkt-xxl",
+            "basePrice": 2800,
+            "discount": {
+              "type": "percentage",
+              "value": 15
+            }
+          }
+        ],
+        "menu": "variants",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 5600,
+              "variant": {
+                "id": "jkt-xxl",
+                "label": "XXL"
+              },
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 10,
+                "amount": 560
+              }
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "modifierUnitPrice": 0,
+              "totalPrice": 5600,
+              "variant": {
+                "id": "jkt-xxl",
+                "label": "XXL"
+              },
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 840
+              }
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "totalPrice": 5600,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "variantId": "jkt-xxl",
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 10,
+                "amount": 560
+              }
+            },
+            {
+              "menuItemId": "v-jacket",
+              "name": "Wool jacket · XXL",
+              "quantity": 2,
+              "basePrice": 2800,
+              "totalPrice": 5600,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6201",
+              "variantId": "jkt-xxl",
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 15,
+                "amount": 840
+              }
+            }
+          ],
+          "pricing": {
+            "subtotal": 9800,
+            "lineDiscountAmount": 1400,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 11.69,
+            "taxAmount": 1145.2,
+            "total": 10945.2,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007400",
+                  "itemName": "Wool jacket · XXL",
+                  "taxCode": "6201",
+                  "taxableValue": 5040,
+                  "taxRate": 18,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 9,
+                      "amount": 453.6
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 9,
+                      "amount": 453.6
+                    }
+                  ],
+                  "totalTax": 907.2,
+                  "taxRule": "in-apparel-62-gt"
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000007401",
+                  "itemName": "Wool jacket · XXL",
+                  "taxCode": "6201",
+                  "taxableValue": 4760,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 119
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 119
+                    }
+                  ],
+                  "totalTax": 238,
+                  "taxRule": "in-apparel-62-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 572.6,
+                "SGST": 572.6
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 4760,
+                  "components": {
+                    "CGST": 119,
+                    "SGST": 119
+                  },
+                  "total": 238
+                },
+                {
+                  "rate": 18,
+                  "taxableValue": 5040,
+                  "components": {
+                    "CGST": 453.6,
+                    "SGST": 453.6
+                  },
+                  "total": 907.2
+                }
+              ],
+              "totalTax": 1145.2,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 10945.2,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "line-discount:hundred-percent-and-service-charge",
+        "kit": "flat5sc10",
+        "orderType": "dine_in",
+        "lines": [
+          {
+            "menuItemId": "m-cake",
+            "quantity": 3,
+            "basePrice": 33.33,
+            "discount": {
+              "type": "percentage",
+              "value": 100
+            }
+          },
+          {
+            "menuItemId": "m-burger",
+            "quantity": 1,
+            "basePrice": 180
+          }
+        ],
+        "menu": "contract",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-cake",
+              "name": "Brownie",
+              "quantity": 3,
+              "basePrice": 33.33,
+              "modifierUnitPrice": 0,
+              "totalPrice": 99.99,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 100,
+                "amount": 99.99
+              }
+            },
+            {
+              "menuItemId": "m-burger",
+              "name": "Veg burger",
+              "quantity": 1,
+              "basePrice": 180,
+              "modifierUnitPrice": 0,
+              "totalPrice": 180
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-cake",
+              "name": "Brownie",
+              "quantity": 3,
+              "basePrice": 33.33,
+              "totalPrice": 99.99,
+              "status": "pending",
+              "taxRate": 5,
+              "lineDiscount": {
+                "type": "percentage",
+                "value": 100,
+                "amount": 99.99
+              }
+            },
+            {
+              "menuItemId": "m-burger",
+              "name": "Veg burger",
+              "quantity": 1,
+              "basePrice": 180,
+              "totalPrice": 180,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 180,
+            "lineDiscountAmount": 99.99,
+            "discountAmount": 0,
+            "serviceCharge": 18,
+            "serviceChargeRate": 10,
+            "taxRate": 5,
+            "taxAmount": 9.9,
+            "total": 207.9,
+            "taxContext": {
+              "mode": "flat"
+            }
+          },
+          "balanceDue": 207.9,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
       }
     ]
   }

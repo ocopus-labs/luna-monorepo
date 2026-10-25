@@ -9,6 +9,11 @@ import {
 } from './pricing-tax-inclusive';
 import { ORDER_TYPES, fulfilmentOf } from './orders';
 import {
+  lineDiscountAmount,
+  normalizeLineDiscount,
+  type LineDiscount,
+} from './pricing-line-discount';
+import {
   currentTaxRuleSet,
   evaluateTaxRules,
   taxRuleSetFor,
@@ -22,7 +27,8 @@ import {
  * re-price (items added / removed / cancelled, discount, split, merge).
  *
  * Order of operations (GST: tax on the value actually charged):
- *   1. subtotal              = Σ line amounts
+ *   1. subtotal              = Σ line amounts (RX-20: each less its own
+ *                              line discount, `pricing-line-discount.ts`)
  *   2. discount              ≤ subtotal (percentage capped at 100)
  *   3. discounted subtotal   = subtotal − discount − points redeemed (the
  *                              loyalty redemption is a second discount line,
@@ -87,6 +93,12 @@ export interface PricingLine {
    * the tax context's `pricesIncludeTax`.
    */
   taxInclusive?: boolean;
+  /**
+   * RX-20: a discount on this line alone, taken off `amount` before the
+   * order discount, the points, the service charge and the tax
+   * (`pricing-line-discount.ts`). Absent = none.
+   */
+  lineDiscount?: LineDiscount;
 }
 
 export interface TaxContext {
@@ -176,7 +188,17 @@ export interface AppliedTaxRules {
 }
 
 export interface PricedOrder {
+  /**
+   * Σ line amounts. RX-20: net of the line discounts (Σ gross lines −
+   * `lineDiscountAmount`), so `total` = subtotal − discounts + service
+   * charge + tax still holds.
+   */
   subtotal: number;
+  /**
+   * RX-20: Σ line discounts (absent when no line has one). The gross
+   * subtotal is `subtotal + lineDiscountAmount`.
+   */
+  lineDiscountAmount?: number;
   discountType?: 'percentage' | 'fixed';
   discountValue?: number;
   discountAmount: number;
@@ -291,7 +313,14 @@ export function principalSupplyRate(
 
 export function priceOrder(input: PricingInput): PricedOrder {
   const lines = input.lines;
-  const amounts = lines.map((l) => round2(Math.max(0, l.amount)));
+  // RX-20: each line on its amount net of its own discount, so everything
+  // below (order discount, points, service charge, TAX-1 per-unit slab, TAX-2
+  // back-calculation) works on what the line is actually sold for.
+  const lineOff = lines.map((l) =>
+    l.lineDiscount ? lineDiscountAmount(round2(Math.max(0, l.amount)), l.lineDiscount) : 0,
+  );
+  const lineDiscountTotal = round2(lineOff.reduce((s, a) => s + a, 0));
+  const amounts = lines.map((l, i) => round2(Math.max(0, l.amount) - lineOff[i]!));
   const subtotal = round2(amounts.reduce((s, a) => s + a, 0));
 
   let discountAmount = 0;
@@ -508,6 +537,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
 
   return {
     subtotal,
+    ...(lineDiscountTotal > 0 && { lineDiscountAmount: lineDiscountTotal }),
     ...(input.discount && {
       discountType: input.discount.type,
       discountValue: input.discount.value,
@@ -678,6 +708,8 @@ export function toPricingLines(
     quantity?: number;
     taxCategory?: string;
     taxInclusive?: boolean;
+    /** RX-20: the line's discount (`{ type, value, amount }` as stored). */
+    lineDiscount?: { type?: unknown; value?: unknown } | null;
   }>,
   fallbackRate = 0,
 ): PricingLine[] {
@@ -691,6 +723,9 @@ export function toPricingLines(
     ...(i.taxCategory && { taxCategory: i.taxCategory }),
     ...(typeof i.taxInclusive === 'boolean' && {
       taxInclusive: i.taxInclusive,
+    }),
+    ...(normalizeLineDiscount(i.lineDiscount) && {
+      lineDiscount: normalizeLineDiscount(i.lineDiscount)!,
     }),
   }));
 }

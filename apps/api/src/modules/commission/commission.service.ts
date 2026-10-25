@@ -3,10 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
+import { readCategories } from 'src/modules/catalog';
 import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 import { moneyByCurrency } from 'src/lib/common/utils/money.util';
-import type { SetStaffCommissionDto } from './dto';
+import type { SetCategoryCommissionDto, SetStaffCommissionDto } from './dto';
 
 /**
  * Reading and configuring commission. The *earning* happens in the order
@@ -171,6 +172,10 @@ export class CommissionService {
         amount: Number(line.amount),
         currency: line.currency,
         source: line.source,
+        // RX-20: the order line earned on, and on a reversal (negative
+        // amount) the return that took it back.
+        orderLineId: line.orderLineId,
+        salesReturnId: line.salesReturnId,
         earnedAt: line.earnedAt.toISOString(),
       })),
       total: moneyByCurrency(lines),
@@ -253,6 +258,107 @@ export class CommissionService {
         updated.commissionValue == null
           ? null
           : Number(updated.commissionValue),
+    };
+  }
+
+  /**
+   * RX-20: this outlet's category rates (retail rules). Category ids only;
+   * the screen names them from the catalog it already holds.
+   */
+  async categoryRates(businessId: string) {
+    const rows = await this.prisma.commissionCategoryRate.findMany({
+      where: { businessId },
+      select: { categoryId: true, rateType: true, rateValue: true },
+      orderBy: { categoryId: 'asc' },
+    });
+    return {
+      categories: rows.map((r) => ({
+        categoryId: r.categoryId,
+        commissionType: r.rateType,
+        commissionValue: Number(r.rateValue),
+      })),
+    };
+  }
+
+  /**
+   * RX-20: set or clear a category's rate in this outlet. The category must
+   * be in this business's catalog (404 otherwise, never another tenant's).
+   * From the next sale only: rows already earned keep the rate they used.
+   */
+  async setCategoryRate(
+    businessId: string,
+    actorUserId: string,
+    categoryId: string,
+    dto: SetCategoryCommissionDto,
+  ) {
+    // The business's own categories, through the catalog's scope (a brand
+    // catalog's included): never a row of another tenant's catalog.
+    const categories = await readCategories(this.prisma, businessId);
+    if (!categories.some((c) => c.id === categoryId)) {
+      throw new NotFoundException('Category not found');
+    }
+
+    const type = dto.commissionType ?? null;
+    const value = dto.commissionValue ?? null;
+    if (
+      type !== null &&
+      (value === null ||
+        !Number.isFinite(value) ||
+        value < 0 ||
+        (type === 'percentage' && value > 100))
+    ) {
+      throw new BadRequestException({
+        code: 'COMMISSION_RATE_INVALID',
+        message:
+          value === null
+            ? 'A commission type needs a value. Send commissionType: null to remove it.'
+            : 'A percentage commission must be between 0 and 100.',
+      });
+    }
+
+    const before = await this.prisma.commissionCategoryRate.findUnique({
+      where: { businessId_categoryId: { businessId, categoryId } },
+      select: { rateType: true, rateValue: true },
+    });
+    const rate = type !== null && value !== null ? { type, value } : null;
+    if (!rate) {
+      await this.prisma.commissionCategoryRate.deleteMany({
+        where: { businessId, categoryId },
+      });
+    } else {
+      await this.prisma.commissionCategoryRate.upsert({
+        where: { businessId_categoryId: { businessId, categoryId } },
+        create: {
+          businessId,
+          categoryId,
+          rateType: rate.type,
+          rateValue: rate.value,
+          updatedBy: actorUserId,
+        },
+        update: {
+          rateType: rate.type,
+          rateValue: rate.value,
+          updatedBy: actorUserId,
+        },
+      });
+    }
+    await this.audit.create(
+      businessId,
+      actorUserId,
+      'commission.category_rate_changed',
+      'catalog_category',
+      categoryId,
+      {
+        from: before
+          ? { type: before.rateType, value: Number(before.rateValue) }
+          : null,
+        to: rate,
+      },
+    );
+    return {
+      categoryId,
+      commissionType: rate?.type ?? null,
+      commissionValue: rate?.value ?? null,
     };
   }
 }

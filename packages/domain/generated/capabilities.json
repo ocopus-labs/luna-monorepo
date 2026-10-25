@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 923,
+  "routeCount": 926,
   "routes": [
     {
       "method": "GET",
@@ -5781,7 +5781,63 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "appointments"
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/commissions/categories",
+      "routePath": "/business/:businessId/commissions/categories",
+      "controller": "CommissionController",
+      "handler": "categoryRates",
+      "file": "src/modules/commission/commission.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/commissions/categories/:categoryId/rate",
+      "routePath": "/business/:businessId/commissions/categories/:categoryId/rate",
+      "controller": "CommissionController",
+      "handler": "setCategoryRate",
+      "file": "src/modules/commission/commission.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
       ],
       "plan": null,
       "allowInactiveBusiness": false,
@@ -5810,7 +5866,7 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "appointments"
+        "team"
       ],
       "plan": null,
       "allowInactiveBusiness": false,
@@ -5837,7 +5893,7 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "appointments"
+        "team"
       ],
       "plan": null,
       "allowInactiveBusiness": false,
@@ -13518,6 +13574,34 @@
           "limit": 150
         }
       },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/orders/salespeople",
+      "routePath": "/business/:businessId/orders/salespeople",
+      "controller": "OrderController",
+      "handler": "getSalespeople",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

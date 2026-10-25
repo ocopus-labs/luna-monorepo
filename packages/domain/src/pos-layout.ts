@@ -35,6 +35,10 @@ export interface PosLayout {
   readonly invoiceBarcode: boolean;
   /** The till's rail offers Return (the return sheet, bill found by scan). */
   readonly returnsOnTill: boolean;
+  /** RX-20: each cart line can take its own discount (before the bill's). */
+  readonly lineDiscounts: boolean;
+  /** RX-20: the sale (and each line) can name its salesperson; commission follows. */
+  readonly salesperson: boolean;
 }
 
 const KITCHEN_LAYOUT: PosLayout = {
@@ -45,6 +49,8 @@ const KITCHEN_LAYOUT: PosLayout = {
   cartShowsSku: false,
   invoiceBarcode: false,
   returnsOnTill: false,
+  lineDiscounts: false,
+  salesperson: false,
 };
 
 const COUNTER_LAYOUT: PosLayout = {
@@ -55,6 +61,8 @@ const COUNTER_LAYOUT: PosLayout = {
   cartShowsSku: true,
   invoiceBarcode: true,
   returnsOnTill: true,
+  lineDiscounts: true,
+  salesperson: true,
 };
 
 /** Business types whose till is the shop counter. */

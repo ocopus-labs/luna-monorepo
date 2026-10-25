@@ -31,6 +31,8 @@ export interface QuoteLine {
   readonly unitMinor: bigint;
   readonly totalMinor: bigint;
   readonly taxRate: number;
+  /** RX-20: what the line's own discount takes off `totalMinor` (`0n` = none). */
+  readonly lineDiscountMinor: bigint;
 }
 
 /**
@@ -94,6 +96,7 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
       unitMinor: m(l.basePrice) + m(l.modifierUnitPrice),
       totalMinor: m(l.totalPrice),
       taxRate: l.taxRate,
+      lineDiscountMinor: m(l.lineDiscountAmount),
     })),
   };
 }
@@ -108,6 +111,8 @@ export interface ReceiptLine {
   readonly note: string | null;
   /** PR 4's multilingual menu name (`{ hi: { name } }`), when the server sends it: the bill's local line. */
   readonly translations?: unknown;
+  /** RX-20: what the line's own discount took off `totalMinor` (`0n` = none). */
+  readonly lineDiscountMinor?: bigint;
 }
 
 export interface ReceiptPayment {
@@ -168,6 +173,8 @@ export interface PosReceipt {
   readonly orderType: string;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
+  /** RX-20: the sale's salespeople by first name (empty = none). */
+  readonly salespeople?: readonly string[];
   readonly createdAt: string;
   readonly paymentStatus: string;
   readonly lines: readonly ReceiptLine[];
@@ -257,6 +264,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     orderType: r.order.orderType,
     tableNumber: r.order.tableNumber ?? null,
     staffName: r.order.staffName ?? null,
+    ...(r.order.salespeople?.length ? { salespeople: [...r.order.salespeople] } : {}),
     createdAt: r.order.createdAt,
     paymentStatus: r.order.paymentStatus,
     lines: r.lines.map((l) => ({
@@ -267,6 +275,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       // The bill's body stays English (i18n decision D1).
       details: [...l.modifiers, ...l.removals.map((x) => `No ${x}`)],
       note: l.specialInstructions || null,
+      ...(l.lineDiscount ? { lineDiscountMinor: m(l.lineDiscount) } : {}),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

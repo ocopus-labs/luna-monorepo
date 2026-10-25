@@ -17,7 +17,11 @@ import {
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CommissionService } from './commission.service';
-import { CommissionPeriodDto, SetStaffCommissionDto } from './dto';
+import {
+  CommissionPeriodDto,
+  SetCategoryCommissionDto,
+  SetStaffCommissionDto,
+} from './dto';
 
 /**
  * Payroll, so the floor is higher than the rest of the salon surface: STAFF is
@@ -46,7 +50,9 @@ const RATE_ROLES = [
 @Controller('business/:businessId/commissions')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
-@RequireBusinessFeature('appointments')
+// RX-20: commerce, not the salon pack: a shop's salespeople earn too, so the
+// gate is the team feature every business type has (was `appointments`).
+@RequireBusinessFeature('team')
 @BusinessRoles(...PAYROLL_ROLES)
 export class CommissionController {
   constructor(private readonly service: CommissionService) {}
@@ -96,6 +102,32 @@ export class CommissionController {
       businessId,
       session.user.id,
       businessUserId,
+      dto,
+    );
+  }
+
+  /** RX-20: this outlet's category rates (retail rules). */
+  @Get('categories')
+  categoryRates(@Param('businessId') businessId: string) {
+    return this.service.categoryRates(businessId);
+  }
+
+  /**
+   * RX-20: set or clear a category's rate in this outlet. `PUT` with
+   * `commissionType: null` removes it. Owner only, like a member's rate.
+   */
+  @Put('categories/:categoryId/rate')
+  @BusinessRoles(...RATE_ROLES)
+  setCategoryRate(
+    @Param('businessId') businessId: string,
+    @Param('categoryId') categoryId: string,
+    @Body() dto: SetCategoryCommissionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.service.setCategoryRate(
+      businessId,
+      session.user.id,
+      categoryId,
       dto,
     );
   }
