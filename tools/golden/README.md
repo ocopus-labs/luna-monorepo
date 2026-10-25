@@ -12,7 +12,7 @@ One happy path per vertical, end to end over real services and the real
 | salon | `apps/api/test/golden-salon.e2e-spec.ts` | `apps/web/tests/golden/salon.spec.ts` | live |
 | retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts` | live; till PRs (lane T) extend it |
 | erp | `apps/api/test/golden-erp.e2e-spec.ts` | — | live (RX-04: PO → approve → GRN by scan with landed cost → stock + WAC; direct GRN); RX-05..07 extend it |
-| hq | `apps/api/test/golden-hq.e2e-spec.ts` | — | live (RX-09: same-GSTIN challan transfer warehouse → store); lanes B, D and S extend it |
+| hq | `apps/api/test/golden-hq.e2e-spec.ts` | `apps/web/tests/golden/hq.spec.ts`, `apps/web/tests/golden/transfers.spec.ts` | live (RX-09: same-GSTIN challan transfer warehouse → store; RX-10 web: transfer created by scan, dispatched on a challan, received by scan with one line short, stock and in transit checked); lanes B, D and S extend it |
 
 ## Planned (retail-erp-plan §5)
 

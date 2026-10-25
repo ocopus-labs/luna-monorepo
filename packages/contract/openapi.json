@@ -44126,6 +44126,74 @@
         ],
         "type": "object"
       },
+      "StockElsewhereOutletDto": {
+        "properties": {
+          "baseUnit": {
+            "enum": [
+              "g",
+              "ml",
+              "pc"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "On hand there in base units (3 dp); null when that outlet has no stock\nitem for it (not linked, no item with the same SKU) or doesn't track it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "transferable": {
+            "description": "Stock can move between the two by delivery challan (same GSTIN).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "onHand",
+          "baseUnit",
+          "transferable"
+        ],
+        "type": "object"
+      },
+      "StockElsewhereResponseDto": {
+        "properties": {
+          "name": {
+            "description": "\"Linen kurta · M\", or the stock item's name.",
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/StockElsewhereOutletDto"
+            },
+            "type": "array"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sku",
+          "outlets"
+        ],
+        "type": "object"
+      },
       "StockMovementDto": {
         "properties": {
           "idempotencyKey": {
@@ -68822,6 +68890,64 @@
           }
         },
         "summary": "Outlets this one may move stock with by challan (names only).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/stock-elsewhere": {
+      "get": {
+        "operationId": "TransferController_stockElsewhere",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "catalogItemId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variantId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inventoryItemId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockElsewhereResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-10 \"Other branches\": one product's on-hand at the sibling outlets the\nserver picks (same entity, on coverage), quantities only. STAFF may ask\ntoo: no cost or value is in it.",
         "tags": [
           "Transfer"
         ]

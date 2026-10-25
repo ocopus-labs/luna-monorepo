@@ -183,6 +183,8 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   // RX-04: goods receipts carry costs, landed charges and supplier invoices.
   [['biz', '*', 'inventory', 'goods-receipts', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'goods-receipt', '**'], { class: 'C' }],
+  // RX-10: transfers carry values at cost (cost roles) and other outlets' names.
+  [['biz', '*', 'inventory', 'transfers', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

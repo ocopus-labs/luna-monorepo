@@ -284,3 +284,55 @@ export class TransferPartnerDto {
 export class TransferPartnersResponseDto {
   @ApiProperty({ type: [TransferPartnerDto] }) partners: TransferPartnerDto[];
 }
+
+// ── Stock elsewhere (RX-10) ───────────────────────────────────────────
+
+/**
+ * What to look up at the other outlets: a catalog product (and variant), or
+ * one of this outlet's stock items. Exactly one of `catalogItemId` /
+ * `inventoryItemId` (the service refuses both or neither).
+ */
+export class StockElsewhereQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  catalogItemId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  variantId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  inventoryItemId?: string;
+}
+
+export class StockElsewhereOutletDto {
+  @ApiProperty() id: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ['store', 'warehouse'] }) kind: string;
+  /**
+   * On hand there in base units (3 dp); null when that outlet has no stock
+   * item for it (not linked, no item with the same SKU) or doesn't track it.
+   */
+  @ApiProperty({ nullable: true, type: String }) onHand: string | null;
+  @ApiProperty({ nullable: true, enum: ['g', 'ml', 'pc'], type: String })
+  baseUnit: string | null;
+  /** Stock can move between the two by delivery challan (same GSTIN). */
+  @ApiProperty() transferable: boolean;
+}
+
+/**
+ * Quantities only: no cost, no value. Only the server-chosen siblings of the
+ * same entity on coverage; one on another GSTIN is listed with
+ * `transferable: false`.
+ */
+export class StockElsewhereResponseDto {
+  /** "Linen kurta · M", or the stock item's name. */
+  @ApiProperty() name: string;
+  @ApiProperty({ nullable: true, type: String }) sku: string | null;
+  @ApiProperty({ type: [StockElsewhereOutletDto] })
+  outlets: StockElsewhereOutletDto[];
+}

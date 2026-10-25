@@ -157,6 +157,7 @@ export * from './inventory/recipe-draft';
 export * from './inventory/display';
 export * from './inventory/counts';
 export * from './inventory/purchasing';
+export * from './inventory/transfers';
 export * from './pos/model';
 export * from './pos/documents';
 export * from './pos/choices';

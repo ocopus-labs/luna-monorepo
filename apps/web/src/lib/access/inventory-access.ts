@@ -22,6 +22,7 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
   const read = caps.result('inventory.list');
   const move = caps.result('inventory.move');
   const receive = allowed('inventory.purchaseOrders.receive');
+  const transfers = caps.result('inventory.transfers.list');
   return {
     read: read.allowed,
     // `inventory.list` names the plan when the tier can't grant it (explainPlan).
@@ -53,6 +54,11 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     receiptScan: allowed('inventory.goodsReceipts.lookup'),
     overrideReceiptCost: receive && canOverrideReceiptCost(context.role),
     closeShort: receive && canCloseLineShort(context.role),
+    transfers: transfers.allowed,
+    transfersReason: transfers.allowed ? null : transfers.reason,
+    manageTransfers: allowed('inventory.transfers.create'),
+    transferChallan: allowed('inventory.transfers.challan'),
+    stockElsewhere: allowed('inventory.transfers.elsewhere'),
     suppliers: allowed('inventory.suppliers.list'),
     manageSuppliers: allowed('inventory.suppliers.create'),
     exportSuppliers: allowed('inventory.suppliers.export'),

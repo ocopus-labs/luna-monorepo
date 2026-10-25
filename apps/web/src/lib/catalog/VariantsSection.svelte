@@ -30,6 +30,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import VariantGenerator from './VariantGenerator.svelte';
+  import StockElsewhere from '$lib/inventory/StockElsewhere.svelte';
   import {
     applyRow,
     cellAt,
@@ -320,6 +321,15 @@
                           <span class="tabular-nums" data-on-hand
                             >{m.catalog_grid_on_hand({ count: onHand(cell)! })}</span
                           >
+                        {/if}
+                        {#if catalog.stock?.stockElsewhere && cell.id}
+                          <StockElsewhere
+                            {client}
+                            businessId={catalog.businessId}
+                            target={{ catalogItemId: item.id, variantId: cell.id }}
+                            name={`${current.name} · ${label(cell)}`}
+                            compact
+                          />
                         {/if}
                       </div>
                     </div>

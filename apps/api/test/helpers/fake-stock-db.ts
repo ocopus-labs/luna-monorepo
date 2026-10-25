@@ -393,7 +393,15 @@ export function createFakeStockDb(seed: {
       }),
       findMany: jest.fn(async ({ where }: any) =>
         [...items.values()]
-          .filter((i) => i.businessId === where.businessId)
+          // A plain id, or `{ in: [...] }` (RX-10 reads several outlets).
+          .filter((i) =>
+            typeof where.businessId === 'string'
+              ? i.businessId === where.businessId
+              : matches(
+                  { businessId: i.businessId },
+                  { businessId: where.businessId },
+                ),
+          )
           .map((i) => itemRow(i.id))
           .filter((r) => matches(r, where)),
       ),

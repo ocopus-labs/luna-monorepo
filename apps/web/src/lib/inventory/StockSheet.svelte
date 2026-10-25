@@ -42,6 +42,7 @@
   import { daysLeftText, unitFamilyLabel } from './labels';
   import ItemForm from './ItemForm.svelte';
   import MovementDialog from './MovementDialog.svelte';
+  import StockElsewhere from './StockElsewhere.svelte';
 
   /**
    * One stock item (inventory-brief §5.1 item sheet): on hand big, quick
@@ -229,6 +230,15 @@
           {/if}
         </div>
         {#if status?.hint}<p class="text-sm text-destructive-soft-foreground">{status.hint}</p>{/if}
+        {#if access.stockElsewhere && it.trackStock}
+          <StockElsewhere
+            {client}
+            businessId={p.businessId}
+            target={{ inventoryItemId: it.id }}
+            name={it.name}
+            class="self-start"
+          />
+        {/if}
         {#if it.isActive && it.trackStock && (access.move || access.manage)}
           <div class="flex flex-wrap gap-2">
             {#if access.move}

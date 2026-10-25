@@ -11877,6 +11877,25 @@ export const zStockCountResponseDto = z.object({
     idempotentReplay: z.boolean().optional()
 });
 
+export const zStockElsewhereOutletDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    id: z.string(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string(),
+    onHand: z.string().nullable(),
+    transferable: z.boolean()
+});
+
+export const zStockElsewhereResponseDto = z.object({
+    name: z.string(),
+    outlets: z.array(zStockElsewhereOutletDto),
+    sku: z.string().nullable()
+});
+
 export const zStockMovementDto = z.object({
     idempotencyKey: z.string().max(100).optional(),
     kind: z.enum([
@@ -17884,6 +17903,18 @@ export const zTransferControllerPartnersPath = z.object({
 });
 
 export const zTransferControllerPartnersResponse = zTransferPartnersResponseDto;
+
+export const zTransferControllerStockElsewherePath = z.object({
+    businessId: z.string()
+});
+
+export const zTransferControllerStockElsewhereQuery = z.object({
+    catalogItemId: z.string().max(100).optional(),
+    variantId: z.string().max(100).optional(),
+    inventoryItemId: z.string().max(100).optional()
+});
+
+export const zTransferControllerStockElsewhereResponse = zStockElsewhereResponseDto;
 
 export const zTransferControllerGetPath = z.object({
     businessId: z.string(),

@@ -5087,6 +5087,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/transfers/stock-elsewhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-10 "Other branches": one product's on-hand at the sibling outlets the
+         *     server picks (same entity, on coverage), quantities only. STAFF may ask
+         *     too: no cost or value is in it.
+         */
+        get: operations["TransferController_stockElsewhere"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/transfers/{id}": {
         parameters: {
             query?: never;
@@ -26624,6 +26645,27 @@ export interface components {
             /** @description Cost roles only. */
             withinValue?: string;
         };
+        StockElsewhereOutletDto: {
+            /** @enum {string|null} */
+            baseUnit: "g" | "ml" | "pc" | null;
+            id: string;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+            /**
+             * @description On hand there in base units (3 dp); null when that outlet has no stock
+             *     item for it (not linked, no item with the same SKU) or doesn't track it.
+             */
+            onHand: string | null;
+            /** @description Stock can move between the two by delivery challan (same GSTIN). */
+            transferable: boolean;
+        };
+        StockElsewhereResponseDto: {
+            /** @description "Linen kurta · M", or the stock item's name. */
+            name: string;
+            outlets: components["schemas"]["StockElsewhereOutletDto"][];
+            sku: string | null;
+        };
         StockMovementDto: {
             /** @description A retry with the same key returns the first result and moves nothing. */
             idempotencyKey?: string;
@@ -38039,6 +38081,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferPartnersResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_stockElsewhere: {
+        parameters: {
+            query?: {
+                catalogItemId?: string;
+                variantId?: string;
+                inventoryItemId?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockElsewhereResponseDto"];
                 };
             };
         };

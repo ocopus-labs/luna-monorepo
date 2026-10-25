@@ -340,6 +340,17 @@ export const UI_CAPABILITIES = {
   'inventory.goodsReceipts.list': op('goods-receipts'),
   'inventory.goodsReceipts.create': op('goods-receipts', 'POST'),
   'inventory.goodsReceipts.lookup': op('goods-receipts/lookup'),
+  /**
+   * RX-10: stock transfers (`stock-transfers`, ENTERPRISE). The list and
+   * detail (MGR+ and ACCOUNTANT), create / approve / dispatch / receive
+   * (MGR+; the API also checks the side), and "Other branches" quantities
+   * (MGR+, ACCOUNTANT and STAFF).
+   */
+  'inventory.transfers.list': explain(op('inventory/transfers')),
+  'inventory.transfers.create': op('inventory/transfers', 'POST'),
+  'inventory.transfers.receive': op('inventory/transfers/:id/receive', 'POST'),
+  'inventory.transfers.challan': op('inventory/transfers/:id/challan.pdf'),
+  'inventory.transfers.elsewhere': op('inventory/transfers/stock-elsewhere'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

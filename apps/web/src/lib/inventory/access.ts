@@ -64,6 +64,16 @@ export interface InventoryAccess {
   readonly overrideReceiptCost: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
+  /** RX-10: stock transfers list and detail (MANAGER+ and ACCOUNTANT; `stock-transfers`). */
+  readonly transfers: boolean;
+  /** Why `transfers` is off (`plan` on a tier below Enterprise, `feature_disabled`, `role`…). */
+  readonly transfersReason: CapabilityReason | null;
+  /** RX-10: create, approve, dispatch, cancel and receive transfers (MANAGER+). */
+  readonly manageTransfers: boolean;
+  /** RX-10: print the delivery challan (MANAGER+ and ACCOUNTANT). */
+  readonly transferChallan: boolean;
+  /** RX-10: "Other branches" on-hand (MANAGER+, ACCOUNTANT and STAFF; quantities only). */
+  readonly stockElsewhere: boolean;
   /** Suppliers list and sheet (every member). */
   readonly suppliers: boolean;
   /** Create, edit, archive, delete suppliers (MANAGER+). */

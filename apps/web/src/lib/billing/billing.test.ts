@@ -501,10 +501,12 @@ describe('plans v2: tier feature lists from the registry', () => {
       ],
     });
     // Franchise comes from the registry now; the custom domain isn't built
-    // yet (`backed: false`), so no card lists it.
+    // yet (`backed: false`), so no card lists it. Stock transfers are backed
+    // since RX-10 (every Enterprise feature is listed on its card).
     expect(tierFeatures('ENTERPRISE', 'restaurant').lines).toEqual([
       'API keys and MCP',
       'Franchise and multi-outlet tools',
+      'Stock transfers',
     ]);
   });
 
