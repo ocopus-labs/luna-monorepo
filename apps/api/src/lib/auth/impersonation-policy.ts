@@ -66,6 +66,9 @@ const ALWAYS_BLOCKED: Rule[] = [
   },
   { pattern: new RegExp(`${B}/team/[^/]+/?$`), methods: 'delete' },
   { pattern: /^\/api\/v1\/franchises?(\/|$)/, methods: 'writes' },
+  // RX-35: an outlet's brand membership (join, leave, HQ access, ownership
+  // transfer) is the owner's own decision, never a support session's.
+  { pattern: new RegExp(`${B}/brand(/|$)`), methods: 'writes' },
   { pattern: /^\/api\/v1\/invitations(\/|$)/, methods: 'writes' },
   // The account itself: deletion, cancel-deletion, data export.
   { pattern: /^\/api\/v1\/users\/me\/?$/, methods: 'writes' },

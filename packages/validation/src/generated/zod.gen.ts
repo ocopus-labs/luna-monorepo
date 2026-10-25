@@ -2,8 +2,22 @@
 
 import * as z from 'zod';
 
+export const zAcceptJoinCodeDto = z.object({
+    businessId: z.string().max(64),
+    code: z.string(),
+    hqAccess: z.enum(['manager', 'console']),
+    twoFactorCode: z.string().optional()
+});
+
 export const zAcceptOrderDto = z.object({
     estimatedMinutes: z.number().gte(1).lte(240).optional()
+});
+
+export const zAcceptTransferDto = z.object({
+    code: z.string(),
+    hqAccess: z.enum(['manager', 'console']).optional(),
+    keepPreviousOwner: z.boolean().optional(),
+    twoFactorCode: z.string().optional()
 });
 
 export const zAccountMigrationNoticeDto = z.object({
@@ -1638,6 +1652,11 @@ export const zBrandPolicyResponseDto = z.object({
     outletsUpdated: z.number()
 });
 
+export const zBrandSummaryDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string()
+});
+
 export const zBreakdownOtherDto = z.object({
     quantity: z.number().nullable(),
     rows: z.number(),
@@ -2758,6 +2777,10 @@ export const zCreateGroupDto = z.object({
     itemIds: z.array(z.string()).max(500),
     name: z.string().max(100),
     sortOrder: z.number().optional()
+});
+
+export const zCreateJoinCodeDto = z.object({
+    hqAccess: z.enum(['manager', 'console']).optional()
 });
 
 export const zCreateLeaveRequestDto = z.object({
@@ -4717,6 +4740,7 @@ export const zFranchiseSettingsDto = z.object({
 export const zCreateFranchiseDto = z.object({
     branding: z.record(z.string(), z.unknown()).optional(),
     description: z.string().max(500).optional(),
+    draft: z.boolean().optional(),
     logo: z.string().optional(),
     name: z.string().min(2).max(100),
     settings: zFranchiseSettingsDto.optional()
@@ -5609,6 +5633,58 @@ export const zInviteTeamMemberDto = z.object({
         'manager',
         'accountant'
     ])
+});
+
+export const zJoinCodeCreatedDto = z.object({
+    code: z.string(),
+    expiresAt: z.iso.datetime(),
+    hqAccess: z.string(),
+    id: z.string()
+});
+
+export const zJoinCodePreviewDto = z.object({
+    code: z.string()
+});
+
+export const zJoinCodeResponseDto = z.object({
+    joinCode: zJoinCodeCreatedDto
+});
+
+export const zJoinCodeRowDto = z.object({
+    acceptedAt: z.iso.datetime().nullable(),
+    acceptedBusinessId: z.string().nullable(),
+    acceptedBusinessName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+    hqAccess: z.string().nullable(),
+    id: z.string(),
+    status: z.string()
+});
+
+export const zJoinCodeListResponseDto = z.object({
+    joinCodes: z.array(zJoinCodeRowDto)
+});
+
+export const zJoinableBusinessDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zJoinConsentDto = z.object({
+    brand: zBrandSummaryDto,
+    businesses: z.array(zJoinableBusinessDto),
+    expiresAt: z.iso.datetime(),
+    hqNeverSees: z.array(z.string()),
+    hqSees: z.array(z.string()),
+    relation: z.string(),
+    suggestedHqAccess: z.string(),
+    twoFactorRequired: z.boolean()
+});
+
+export const zJoinConsentResponseDto = z.object({
+    consent: zJoinConsentDto
 });
 
 export const zKioskExitApprovalDto = z.object({
@@ -7404,6 +7480,30 @@ export const zOrderingSettingsResponseDto = z.object({
     settings: zOrderingSettingsViewDto
 });
 
+export const zOutletBrandFranchiseDto = z.object({
+    id: z.string(),
+    logo: z.string().nullable(),
+    name: z.string(),
+    status: z.string()
+});
+
+export const zOutletJoinedDto = z.object({
+    businessId: z.string(),
+    franchiseId: z.string(),
+    hqAccess: z.string(),
+    joinedAt: z.iso.datetime(),
+    relation: z.string()
+});
+
+export const zOutletJoinedResponseDto = z.object({
+    outlet: zOutletJoinedDto
+});
+
+export const zOutletLeftResponseDto = z.object({
+    franchiseId: z.string(),
+    left: z.boolean()
+});
+
 export const zOutletTodayDto = z.object({
     bills: z.number().nullable(),
     businessId: z.string(),
@@ -7891,6 +7991,27 @@ export const zPaymentSummaryResponseDto = z.object({
 export const zPeakHourPointDto = z.object({
     hour: z.string(),
     orders: z.number()
+});
+
+export const zPendingTransferDto = z.object({
+    email: z.string(),
+    expiresAt: z.iso.datetime(),
+    id: z.string()
+});
+
+export const zOutletBrandDto = z.object({
+    franchise: zOutletBrandFranchiseDto.nullable(),
+    hqAccess: z.string().nullable(),
+    hqNeverSees: z.array(z.string()),
+    hqSees: z.array(z.string()),
+    isOwner: z.boolean(),
+    joinedAt: z.iso.datetime().nullable(),
+    pendingTransfer: zPendingTransferDto.nullable(),
+    relation: z.string().nullable()
+});
+
+export const zOutletBrandResponseDto = z.object({
+    brand: zOutletBrandDto
 });
 
 export const zPersonalDeviceListResponseDto = z.object({
@@ -10235,6 +10356,10 @@ export const zSetFranchiseUserOutletsDto = z.object({
     businessIds: z.array(z.uuid()).max(500)
 });
 
+export const zSetHqAccessDto = z.object({
+    hqAccess: z.enum(['manager', 'console'])
+});
+
 export const zSetItemModifierGroupsDto = z.object({
     modifierGroupIds: z.array(z.string()).max(50)
 });
@@ -10534,6 +10659,10 @@ export const zStartTableSessionDto = z.object({
     customerCount: z.number().gte(1).lte(50).optional(),
     orderId: z.string().optional(),
     orderNumber: z.string().optional()
+});
+
+export const zStartTransferDto = z.object({
+    email: z.email().max(254)
 });
 
 export const zStepUpDto = z.object({
@@ -12061,6 +12190,37 @@ export const zTrackerReviewStateDto = z.object({
     windowEndsAt: z.string()
 });
 
+export const zTransferAcceptedDto = z.object({
+    businessId: z.string(),
+    hqAccess: z.string(),
+    relation: z.string(),
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zTransferAcceptedResponseDto = z.object({
+    outlet: zTransferAcceptedDto
+});
+
+export const zTransferBusinessDto = z.object({
+    name: z.string(),
+    type: z.string()
+});
+
+export const zTransferConsentDto = z.object({
+    brand: zBrandSummaryDto,
+    business: zTransferBusinessDto,
+    expiresAt: z.iso.datetime(),
+    hqNeverSees: z.array(z.string()),
+    hqSees: z.array(z.string()),
+    relationAfter: z.string(),
+    twoFactorRequired: z.boolean()
+});
+
+export const zTransferConsentResponseDto = z.object({
+    consent: zTransferConsentDto
+});
+
 export const zTransferOrderDto = z.object({
     targetTableId: z.string()
 });
@@ -12068,6 +12228,20 @@ export const zTransferOrderDto = z.object({
 export const zTransferOwnershipDto = z.object({
     newOwnerId: z.string().min(1).max(64),
     reason: z.string().min(3).max(500)
+});
+
+export const zTransferPreviewDto = z.object({
+    code: z.string()
+});
+
+export const zTransferStartedDto = z.object({
+    code: z.string(),
+    expiresAt: z.iso.datetime(),
+    id: z.string()
+});
+
+export const zTransferStartedResponseDto = z.object({
+    transfer: zTransferStartedDto
 });
 
 export const zTrendValuesDto = z.object({
@@ -15226,6 +15400,38 @@ export const zBusinessBillingControllerUsageForPath = z.object({
 });
 
 export const zBusinessBillingControllerUsageForResponse = zBusinessUsageResponseDto;
+
+export const zOutletBrandControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerGetResponse = zOutletBrandResponseDto;
+
+export const zOutletBrandControllerSetHqAccessBody = zSetHqAccessDto;
+
+export const zOutletBrandControllerSetHqAccessPath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerSetHqAccessResponse = zOutletBrandResponseDto;
+
+export const zOutletBrandControllerLeavePath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerLeaveResponse = zOutletLeftResponseDto;
+
+export const zOutletBrandControllerCancelTransferPath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerStartTransferBody = zStartTransferDto;
+
+export const zOutletBrandControllerStartTransferPath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerStartTransferResponse = zTransferStartedResponseDto;
 
 export const zCampaignControllerFindAllPath = z.object({
     businessId: z.string()
@@ -19513,9 +19719,25 @@ export const zDisplayControllerGetDisplayQueueResponse = zDisplayQueueDto;
 
 export const zFranchiseControllerCreateBody = zCreateFranchiseDto;
 
+export const zOutletLifecycleControllerAcceptJoinBody = zAcceptJoinCodeDto;
+
+export const zOutletLifecycleControllerAcceptJoinResponse = zOutletJoinedResponseDto;
+
+export const zOutletLifecycleControllerPreviewJoinBody = zJoinCodePreviewDto;
+
+export const zOutletLifecycleControllerPreviewJoinResponse = zJoinConsentResponseDto;
+
 export const zFranchiseControllerGetBySlugPath = z.object({
     slug: z.string()
 });
+
+export const zOutletLifecycleControllerAcceptTransferBody = zAcceptTransferDto;
+
+export const zOutletLifecycleControllerAcceptTransferResponse = zTransferAcceptedResponseDto;
+
+export const zOutletLifecycleControllerPreviewTransferBody = zTransferPreviewDto;
+
+export const zOutletLifecycleControllerPreviewTransferResponse = zTransferConsentResponseDto;
 
 export const zBrandCatalogControllerGetPath = z.object({
     franchiseId: z.string()
@@ -19743,6 +19965,29 @@ export const zFranchiseControllerCreateBusinessPath = z.object({
 export const zFranchiseControllerRemoveBusinessPath = z.object({
     id: z.string(),
     businessId: z.string()
+});
+
+export const zFranchiseControllerCompletePath = z.object({
+    id: z.string()
+});
+
+export const zOutletLifecycleControllerListJoinCodesPath = z.object({
+    id: z.string()
+});
+
+export const zOutletLifecycleControllerListJoinCodesResponse = zJoinCodeListResponseDto;
+
+export const zOutletLifecycleControllerCreateJoinCodeBody = zCreateJoinCodeDto;
+
+export const zOutletLifecycleControllerCreateJoinCodePath = z.object({
+    id: z.string()
+});
+
+export const zOutletLifecycleControllerCreateJoinCodeResponse = zJoinCodeResponseDto;
+
+export const zOutletLifecycleControllerRevokeJoinCodePath = z.object({
+    id: z.string(),
+    inviteId: z.string()
 });
 
 export const zFranchiseControllerUpdateMenuTemplatePath = z.object({

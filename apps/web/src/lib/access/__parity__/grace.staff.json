@@ -795,6 +795,11 @@
         "reason": "role",
         "write": false
       },
+      "brand": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "billing": {
         "read": false,
         "reason": "role",

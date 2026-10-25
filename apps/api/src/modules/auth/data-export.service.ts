@@ -487,6 +487,8 @@ export class DataExportService implements OnModuleDestroy {
         expiresAt: true,
         acceptedAt: true,
         createdAt: true,
+        // RX-35: the outlet a transfer invite was for.
+        businessId: true,
         franchise: { select: { id: true, name: true } },
       },
       take: 1000,

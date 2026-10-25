@@ -15,3 +15,4 @@ export * from './grandfather-v3';
 export * from './grant-notices';
 export * from './guest-feature';
 export * from './device-limit';
+export * from './ownership-transfer';

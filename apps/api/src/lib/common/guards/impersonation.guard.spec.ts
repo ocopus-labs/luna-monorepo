@@ -320,6 +320,11 @@ describe('policy bypass attempts (tenant-isolation review)', () => {
     ['PATCH', `${B}/team/m-1/permissions`],
     ['DELETE', `${B}/team/m-1`],
     ['POST', '/api/v1/franchise'],
+    ['POST', '/api/v1/franchise/join'],
+    ['POST', '/api/v1/franchise/transfers/accept'],
+    ['POST', `${B}/brand/leave`],
+    ['PATCH', `${B}/brand/hq-access`],
+    ['POST', `${B}/brand/transfer`],
     ['POST', '/api/v1/invitations/accept'],
   ])(
     'write mode blocks access that outlives the session: %s %s',

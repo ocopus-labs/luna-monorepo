@@ -5,6 +5,7 @@ import {
   MinLength,
   MaxLength,
   IsObject,
+  IsBoolean,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -36,4 +37,13 @@ export class CreateFranchiseDto {
   @IsObject()
   @IsOptional()
   branding?: Record<string, unknown>;
+
+  /**
+   * RX-35: start the brand as a draft (`incomplete`), so the create wizard
+   * can resume; finish it with `POST /franchise/:id/complete` once it has an
+   * outlet.
+   */
+  @IsOptional()
+  @IsBoolean()
+  draft?: boolean;
 }

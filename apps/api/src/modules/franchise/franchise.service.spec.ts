@@ -272,6 +272,8 @@ describe('FranchiseService.createBusiness', () => {
     expect(businessService.create).toHaveBeenCalledWith(DTO, 'u-owner', {
       franchiseId: 'f-1',
       configSource: 'hybrid',
+      // RX-35: the franchise audit row commits with the outlet.
+      inTx: expect.any(Function),
     });
   });
 

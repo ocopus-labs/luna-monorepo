@@ -5687,10 +5687,12 @@ model AccountingOutbox {
 
 /// RX-34 (franchise-plan F2, §2.2/§4): an invitation into a franchise.
 /// `kind` = `outlet` (a join code an outlet owner redeems, stored only as
-/// `code_hash`, SHA-256; single use, expiring, throttled by `attempts`) or
-/// `member` (an HQ member invite to `email` with `role`). The flows land in
-/// RX-35/RX-42; this PR adds the table, its retention (90 days after it can
-/// no longer be accepted) and its erasure (`email` goes with the person).
+/// `code_hash`, a keyed HMAC (RX-35 `hashJoinCode`); single use, expiring,
+/// throttled by `attempts`), `member` (an HQ member invite to `email` with
+/// `role`, RX-42) or `transfer` (RX-35: a self-serve ownership transfer of
+/// outlet `businessId` to the account with `email`, accepted with a code).
+/// Retention: 90 days after it can no longer be accepted; erasure: `email`
+/// goes with the person.
 /// SQL CHECKs: `kind`, `status`, `role`, `relation`, `hq_access`, and the
 /// per-kind required columns.
 model FranchiseInvite {
@@ -5711,6 +5713,9 @@ model FranchiseInvite {
   acceptedAt         DateTime? @map("accepted_at")
   acceptedByUserId   String?   @map("accepted_by_user_id")
   acceptedBusinessId String?   @map("accepted_business_id")
+  /// RX-35: kind `transfer` only, the outlet whose ownership moves (no FK;
+  /// at most one pending transfer per outlet, a partial unique index).
+  businessId         String?   @map("business_id")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

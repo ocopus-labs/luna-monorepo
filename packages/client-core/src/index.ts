@@ -214,6 +214,7 @@ export * from './settings/daily-summary';
 export * from './settings/storefront';
 export * from './settings/logic';
 export * from './devices/api';
+export * from './brand/api';
 export * from './push/api';
 export * from './owner/api';
 export * from './push/native-registration';

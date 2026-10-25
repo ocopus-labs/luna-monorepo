@@ -62,7 +62,12 @@ function service(over: Record<string, any> = {}) {
       update: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn().mockResolvedValue({ email: 'Ravi@Example.test' }),
     },
-    business: { count: jest.fn().mockResolvedValue(0), update: jest.fn() },
+    business: {
+      count: jest.fn().mockResolvedValue(0),
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    franchiseInvite: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     subscription: {
       count: jest.fn().mockResolvedValue(0),
       update: jest.fn().mockResolvedValue({}),

@@ -196,7 +196,13 @@ describe('ownership transfer resets permission lists (M2)', () => {
       banned: false,
     });
     const tx = {
-      business: { update: jest.fn() },
+      business: {
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      franchiseInvite: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       businessUser: { upsert: jest.fn(), updateMany: jest.fn() },
       auditLog: { create: jest.fn() },
       platformAuditLog: { create: jest.fn() },

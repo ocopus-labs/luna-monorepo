@@ -33,6 +33,7 @@ import {
   isDodoRow,
   isGatewayBilled,
   isRazorpayRow,
+  transferBusinessOwnership,
 } from 'src/lib/billing';
 import {
   BILLING_GATEWAY,
@@ -2747,181 +2748,43 @@ export class AdminService {
     ctx: AdminContext,
     reason: string,
   ): Promise<any> {
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-      select: { id: true, ownerId: true },
-    });
-    if (!business) throw new NotFoundException('Business not found');
-
-    const newOwner = newOwnerId
-      ? await this.prisma.user.findUnique({
-          where: { id: newOwnerId },
-          select: {
-            id: true,
-            banned: true,
-            email: true,
-            deletionRequestedAt: true,
-            role: true,
-          },
-        })
-      : null;
-    if (
-      !newOwner ||
-      newOwner.banned ||
-      newOwner.deletionRequestedAt ||
-      newOwner.id === business.ownerId
-    ) {
-      throw new BadRequestException({
-        code: 'NEW_OWNER_INVALID',
-        message:
-          newOwner && newOwner.id === business.ownerId
-            ? 'That account already owns this business.'
-            : 'The new owner must be an existing, active account that is not banned or being deleted.',
-      });
-    }
-
-    const previousOwnerId = business.ownerId;
-
-    // §3.6, Dodo first: the old payer's paid plan is set to cancel at period
-    // end before anything moves. If Dodo refuses, nothing is transferred, so
-    // the old owner is never left paying for a business they don't own.
-    const live = await this.prisma.subscription.findFirst({
-      where: { businessId, status: { in: [...LIVE_STATUSES] } },
-      select: {
-        id: true,
-        source: true,
-        dodoSubscriptionId: true,
-        razorpaySubscriptionId: true,
-        billingUserId: true,
-        cancelAtPeriodEnd: true,
+    // RX-35: the one implementation shared with the self-serve franchise
+    // transfer (validation, §3.6 billing, membership rewrite, caches).
+    await transferBusinessOwnership(
+      {
+        prisma: this.prisma,
+        gateway: this.gateway,
+        cache: this.cacheManager,
+        events: this.events,
+        subscriptions: this.subscriptionService,
+        logger: this.logger,
       },
-    });
-    if (
-      isRazorpayRow(live) &&
-      live.billingUserId !== newOwnerId &&
-      !live.cancelAtPeriodEnd
-    ) {
-      // An AutoPay mandate can't be cancelled at period end and undone like
-      // Dodo's; the deferred cancel is phase C (BE-RZP-12). Never leave the
-      // old owner paying for a business they no longer own.
-      throw new ConflictException({
-        code: 'BILLING_CHANGE_UNAVAILABLE',
-        message:
-          "This business pays by AutoPay from the current owner's account. Cancel that plan first (support can do it), then transfer.",
-        details: { gateway: 'razorpay' },
-      });
-    }
-    const cancelOldPayer =
-      isDodoRow(live) &&
-      live.billingUserId !== newOwnerId &&
-      !live.cancelAtPeriodEnd;
-    if (cancelOldPayer) {
-      try {
-        await this.gateway.setCancelAtPeriodEnd(live.dodoSubscriptionId!, true);
-      } catch {
-        throw new BadGatewayException({
-          code: 'BILLING_PROVIDER_ERROR',
-          message:
-            "Dodo didn't accept cancelling the previous owner's plan. Nothing was transferred; try again in a minute.",
-        });
-      }
-    }
-
-    await this.prisma.$transaction(async (tx) => {
-      if (cancelOldPayer) {
-        await tx.subscription.update({
-          where: { id: live!.id },
-          data: { cancelAtPeriodEnd: true },
-        });
-      }
-      // Update business owner
-      await tx.business.update({
-        where: { id: businessId },
-        data: { ownerId: newOwnerId },
-      });
-
-      // Ensure new owner has a BusinessUser record with owner role
-      await tx.businessUser.upsert({
-        where: {
-          businessId_userId: { userId: newOwnerId, businessId },
-        },
-        create: {
-          userId: newOwnerId,
-          businessId,
-          role: 'restaurant_owner',
-          status: 'active',
-          permissions: [],
-        },
-        // `permissions: []` — an owner holds their full role; a list left
-        // over from a previous role (e.g. staff) must not cap them (M2).
-        update: {
-          role: 'restaurant_owner',
-          status: 'active',
-          permissions: [],
-        },
-      });
-
-      // Downgrade previous owner to manager (keep access, remove ownership)
-      if (previousOwnerId && previousOwnerId !== newOwnerId) {
-        await tx.businessUser.updateMany({
-          where: { userId: previousOwnerId, businessId },
-          // Owner permissions must not survive the demotion; [] is the
-          // manager role defaults.
-          data: {
-            role: 'manager',
-            permissions: [],
-            roleChangedAt: new Date(),
-            previousRole: 'restaurant_owner',
-          },
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          businessId,
+      {
+        businessId,
+        newOwnerId,
+        previousOwner: 'manager',
+        tenantAudit: {
           userId: ctx.adminId,
           action: 'admin.transfer_ownership',
-          resource: 'business',
-          resourceId: businessId,
-          details: { previousOwnerId, newOwnerId } as object,
           ipAddress: ctx.ipAddress || null,
           userAgent: ctx.userAgent || null,
         },
-      });
-      await this.audit(tx, ctx, {
-        action: 'admin.business.transfer_ownership',
-        targetType: 'business',
-        targetId: businessId,
-        businessId,
-        reason: reason ?? null,
-        before: { ownerId: previousOwnerId },
-        after: { ownerId: newOwnerId, oldPayerCancelScheduled: cancelOldPayer },
-      });
-    });
-
-    await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId);
-    // Both members' roles moved (BE-READ-05): their devices drop the saved
-    // copy of this business now instead of on the next reconcile.
-    emitMemberChanged(this.events, newOwnerId, businessId);
-    if (previousOwnerId && previousOwnerId !== newOwnerId) {
-      emitMemberChanged(this.events, previousOwnerId, businessId);
-    }
-
-    // Committed; the rest is local (a trial ends with the transfer; the
-    // Dodo cancel is already done above, so this never calls Dodo again).
-    try {
-      await this.subscriptionService.handleOwnershipTransfer(
-        businessId,
-        newOwnerId,
-      );
-    } catch (err) {
-      this.logger.warn(
-        `Ownership transfer of ${businessId}: billing follow-up failed: ${err instanceof Error ? err.message : err}`,
-      );
-    }
+        inTx: async (tx, { previousOwnerId, oldPayerCancelScheduled }) => {
+          await this.audit(tx, ctx, {
+            action: 'admin.business.transfer_ownership',
+            targetType: 'business',
+            targetId: businessId,
+            businessId,
+            reason: reason ?? null,
+            before: { ownerId: previousOwnerId },
+            after: { ownerId: newOwnerId, oldPayerCancelScheduled },
+          });
+        },
+      },
+    );
     // §3.6: the new owner is asked to choose a plan before a paid plan the
     // previous owner pays for ends (templated notice, MAIL_DELIVERY aware).
-    await this.notifyNewOwner(businessId, newOwner.id).catch((err) =>
+    await this.notifyNewOwner(businessId, newOwnerId).catch((err) =>
       this.logger.warn(
         `Ownership transfer of ${businessId}: new-owner notice failed: ${err instanceof Error ? err.message : err}`,
       ),
