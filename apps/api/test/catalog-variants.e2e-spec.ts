@@ -44,6 +44,7 @@ import {
 import { AuditLogService } from 'src/lib/common';
 import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
+import { ReturnsService } from 'src/modules/returns/returns.service';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
@@ -431,6 +432,99 @@ d('CAT-9 variants on pos_test', () => {
       select: { stockBase: true },
     });
     expect(Number(stock.stockBase)).toBe(4);
+  });
+
+  it('7. ORD-5 exchange of a variant line: the return line keeps the variant and restocks it; the new variant is paid with the credit', async () => {
+    const returns = new ReturnsService(prisma, s.payments);
+    await prisma.cashDrawerSession.create({
+      data: {
+        businessId,
+        openedById: ownerId,
+        status: 'open',
+        openingAmount: 1000,
+        openedAt: new Date(Date.now() - 3600_000),
+      },
+    });
+    const jacket = await s.menu.getItemById(businessId, 'm-jacket');
+    const xxl = jacket.variants!.find((v) => v.values.size === 'XXL')!;
+    const m = jacket.variants!.find((v) => v.values.size === 'M')!;
+    const stock = async () =>
+      Number(
+        (
+          await prisma.inventoryItem.findUniqueOrThrow({
+            where: { id: stockXxlId },
+            select: { stockBase: true },
+          })
+        ).stockBase,
+      );
+    const sold = (await s.orders.createOrder(
+      businessId,
+      ownerId,
+      'Owner',
+      {
+        orderType: 'counter',
+        idempotencyKey: `cat9-${run}-x1`,
+        items: [
+          {
+            menuItemId: 'm-jacket',
+            variantId: xxl.id,
+            name: 'Wool jacket',
+            quantity: 1,
+            basePrice: 2800,
+          },
+        ],
+        settle: { payments: [{ method: 'cash', amount: 3304 }] },
+      } as never,
+      { actorRole: 'restaurant_owner', quota },
+    )) as unknown as { order: { id: string; items: Array<{ id: string }> } };
+    const afterSale = await stock();
+    const line = sold.order.items[0];
+    const res = await returns.createReturn(businessId, ownerId, {
+      orderId: sold.order.id,
+      lines: [{ orderLineId: line.id, qty: 1, restock: true }],
+      refundMethod: 'exchange_credit',
+      idempotencyKey: `cat9-ret-${run}`,
+    } as never);
+    expect(await stock()).toBe(afterSale + 1);
+    const [returned] = await prisma.salesReturnLine.findMany({
+      where: { businessId, orderId: sold.order.id },
+      select: { variantId: true, restock: true },
+    });
+    expect(returned).toEqual({ variantId: xxl.id, restock: true });
+    const creditId = (res as { salesReturn: { id: string } }).salesReturn.id;
+    // The exchange sale: the M (2,400 + 5 % = 2,520) paid from the 3,304 credit.
+    const swap = (await s.orders.createOrder(
+      businessId,
+      ownerId,
+      'Owner',
+      {
+        orderType: 'counter',
+        idempotencyKey: `cat9-${run}-x2`,
+        items: [
+          {
+            menuItemId: 'm-jacket',
+            variantId: m.id,
+            name: 'Wool jacket',
+            quantity: 1,
+            basePrice: 2400,
+          },
+        ],
+        settle: {
+          payments: [
+            { method: 'return_credit', amount: 2520, returnCreditId: creditId },
+          ],
+        },
+      } as never,
+      { actorRole: 'restaurant_owner', quota },
+    )) as unknown as { order: { id: string } };
+    const row = await prisma.order.findUniqueOrThrow({
+      where: { id: swap.order.id },
+      select: { items: true, paymentStatus: true },
+    });
+    expect(row.paymentStatus).toBe('paid');
+    expect((row.items as Array<{ variantId?: string }>)[0].variantId).toBe(
+      m.id,
+    );
   });
 
   it('6. tenant isolation: another business item, variant and code stay out of reach', async () => {
