@@ -499,13 +499,8 @@ model FranchiseUser {
 /// (UNIQUE business_id), carrying the catalog revision, the menu version and
 /// the publish time. The catalog itself is the relational rows below.
 model CatalogHead {
-  id                String    @id @default(uuid())
-  businessId        String    @unique @map("business_id")
-  /// CAT-7a: the retired JSON menu copy (was `categories`). Never read or
-  /// written (an ESLint rule refuses SQL naming it outside migrations);
-  /// kept only for the rollback (`scripts/catalog-reproject.ts`) until
-  /// CAT-7b drops it.
-  categoriesRetired Json?     @map("categories_retired")
+  id            String    @id @default(uuid())
+  businessId    String    @unique @map("business_id")
   menuVersion   Decimal   @default(1.0) @map("menu_version") @db.Decimal(4, 2)
   /// Catalog revision (BE-READ-02): bumped with every catalog write, in the
   /// same transaction; `catalog:changed` and sync-state carry it.

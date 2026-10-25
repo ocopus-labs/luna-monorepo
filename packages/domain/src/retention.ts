@@ -108,7 +108,8 @@ export const RETENTION = {
    * `catalog_backfill_leftovers` (CAT-2): menu fields the move to the
    * relational catalog did not carry over (unknown keys, superseded fields,
    * duplicate copies). Audit only, no personal data. Deleted this long after
-   * the old menu JSON column is dropped (CAT-7b); the sweep ships with it.
+   * the old menu JSON column is dropped (CAT-7b, migration
+   * `CATALOG_JSON_DROP_MIGRATION`): the `catalog-leftovers` sweep.
    */
   catalogBackfillLeftoverDays: 30,
 } as const;
@@ -130,8 +131,16 @@ export const RETENTION_SWEEPS = [
   'delivery-feedback',
   'guest-push',
   'booking-trackers',
+  'catalog-leftovers',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
+
+/**
+ * The migration that dropped the old menu JSON column (CAT-7b). The
+ * `catalog-leftovers` sweep counts `catalogBackfillLeftoverDays` from the
+ * time it was recorded in `_prisma_migrations`.
+ */
+export const CATALOG_JSON_DROP_MIGRATION = '20261219100000_cat7b_drop_categories_retired';
 
 /**
  * Who enforces a row: one of the sweeps above, a job that predates them
@@ -283,10 +292,7 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     id: 'catalog-backfill-leftovers',
     data: 'Menu fields left over from the move to the new catalog storage (audit only)',
     rule: `Deleted ${retentionTerm(R.catalogBackfillLeftoverDays)} after the old menu storage is removed`,
-    enforcedBy: {
-      kind: 'none',
-      why: 'the old menu column is removed in CAT-7b; the deletion ships with that change',
-    },
+    enforcedBy: sweep('catalog-leftovers'),
   },
   {
     id: 'platform-invoices',

@@ -40,9 +40,8 @@ import {
  * price book is built from the same effective menu (`CatalogRepository`).
  *
  * **The rows are the only source (CAT-7a).** There is no JSON copy to fall
- * back to any more (the old `menu_items` JSON column is retired) and no
- * `CATALOG_READS` kill switch: a business with a head and no rows reads an
- * empty catalog. The head row (`CatalogHead`, table `menu_items`, one per
+ * back to (CAT-7b dropped the old `menu_items` JSON column) and no kill
+ * switch: a business with a head and no rows reads an empty catalog. The head row (`CatalogHead`, table `menu_items`, one per
  * business) carries only the revision, the menu version and the publish
  * time.
  */

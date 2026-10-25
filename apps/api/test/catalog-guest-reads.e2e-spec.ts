@@ -13,7 +13,7 @@
 // - a catalog write is visible on the very next guest menu;
 // - ticket translations, review names, search and the featured check read
 //   the rows; another business with the same ids reads none of it;
-// - nothing reads the retired JSON, whatever `CATALOG_READS` says.
+// - nothing reads the old menu JSON (dropped by CAT-7b).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -421,24 +421,17 @@ d('guest / storefront / lookup reads on rows (CAT-5) on pos_test', () => {
     ]);
   });
 
-  it('CAT-7a: the guest menu is the rows (CATALOG_READS is ignored) and projects exactly as its source menu', async () => {
-    process.env.CATALOG_READS = 'json';
-    try {
-      const read = await countQueries(() => loadGuestMenu(prisma, richBiz));
-      expect(read.count).toBe(1);
-      expect(read.statements[0]).toMatch(/catalog_scope/);
-      expect(read.statements[0]).not.toMatch(
-        /categories_retired|h\.categories/,
-      );
-      const source = menuResponseOf(RICH_MENU, { revision: 1, menuVersion: 1 });
-      expect(JSON.stringify(publicMenuCategories(read.result))).toBe(
-        JSON.stringify(publicMenuCategories(source)),
-      );
-      expect(JSON.stringify(qrMenuCategories(read.result))).toBe(
-        JSON.stringify(qrMenuCategories(source)),
-      );
-    } finally {
-      delete process.env.CATALOG_READS;
-    }
+  it('CAT-7a/7b: the guest menu is the rows and projects exactly as its source menu', async () => {
+    const read = await countQueries(() => loadGuestMenu(prisma, richBiz));
+    expect(read.count).toBe(1);
+    expect(read.statements[0]).toMatch(/catalog_scope/);
+    expect(read.statements[0]).not.toMatch(/h\.categories/);
+    const source = menuResponseOf(RICH_MENU, { revision: 1, menuVersion: 1 });
+    expect(JSON.stringify(publicMenuCategories(read.result))).toBe(
+      JSON.stringify(publicMenuCategories(source)),
+    );
+    expect(JSON.stringify(qrMenuCategories(read.result))).toBe(
+      JSON.stringify(qrMenuCategories(source)),
+    );
   });
 });

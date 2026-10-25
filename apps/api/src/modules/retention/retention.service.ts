@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { RETENTION_SWEEPS, type RetentionSweepId } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import { TenantContext } from 'src/lib/tenant';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { BusinessOffboardingService } from './business-offboarding.service';
 import { InactiveGuestService } from './inactive-guest.service';
 import {
@@ -22,6 +22,7 @@ import {
   sweepDepartedRecipients,
   sweepGuestPush,
   sweepBookingTrackers,
+  sweepCatalogLeftovers,
   sweepGuestReviews,
   sweepNotificationLogs,
   sweepOrderGuestContacts,
@@ -142,6 +143,8 @@ export class RetentionService implements OnModuleInit {
         return sweepGuestPush(db, now, opts);
       case 'booking-trackers':
         return sweepBookingTrackers(db, now, opts);
+      case 'catalog-leftovers':
+        return sweepCatalogLeftovers(db, now, opts);
     }
   }
 }

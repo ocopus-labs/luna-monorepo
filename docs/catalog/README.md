@@ -5,13 +5,12 @@ The catalog moved from one JSON document per business
 decisions and the PR sequence are in the foundations plan §3
 (`tmp-inv/foundations-plan.md`, CAT-1 … CAT-10; not in this repo).
 
-**Status: CAT-7a.** The rows are the **only** source of truth. Nothing
-writes or reads the JSON any more: the column is renamed
-`menu_items.categories_retired` (nullable, kept only for the rollback),
-the `CATALOG_READS=json` kill switch and the stale-rows fallback are gone,
-the backfill refuses to run and the parity tool is rows-only (below,
-"CAT-7a"). **CAT-7b** (drop the column) is a one-way door: it needs the
-user's OK after at least 2 weeks of soak with no rollback.
+**Status: CAT-7b.** The rows are the **only** source of truth. The JSON
+column is gone: CAT-7a renamed it `menu_items.categories_retired` and
+stopped every read and write (the `CATALOG_READS=json` kill switch and the
+stale-rows fallback went with it), and CAT-7b dropped it (below, "CAT-7b").
+The backfill and the rollback tool are deleted; the parity tool is
+rows-only. There is no way back to the JSON.
 
 HQ writes the brand catalog and outlets override it (below, "Brand catalog
 API"); HQ can adopt an outlet's own item into a brand item, outlets lay out
@@ -77,8 +76,8 @@ old franchise sync copied ids), so keys are composite. Money is
 price-book anchor) and gains `catalog_id` and `rows_revision` (the revision
 the rows reflect, §3.5). Since CAT-7a it is the Prisma model `CatalogHead`
 (`@@map("menu_items")`), one row per business (`UNIQUE(business_id)`,
-`menu_items_business_id_key`), and carries no menu: `categories_retired`
-is the retired JSON, never read or written.
+`menu_items_business_id_key`), and carries no menu (CAT-7b dropped the
+retired JSON column).
 
 Later PRs add variants (`catalog_variants`, `catalog_item_axes`,
 `catalog_variant_values`, CAT-9).
@@ -659,9 +658,9 @@ and an empty `posLayout` ≡ absent); entity arrays compared as sets by id
 `modifierGroupIds`/`itemIds` (G1 leftovers) compared de-duplicated; keys
 moved to leftovers dropped. Everything else is exact.
 
-**Backfill: retired by CAT-7a** (`catalog:backfill` prints why and exits 2;
-the rows are the truth, so nothing is rebuilt from the JSON, and purging
-would delete the catalog). What it did, for the record
+**Backfill: retired by CAT-7a, deleted by CAT-7b** (the script and its
+`catalog:backfill` entry are gone; there is no JSON to rebuild from, and
+purging would delete the catalog). What it did, for the record
 (`--apply|--purge`, `--business`, `--force`, `--json`): dry run by default (read-only transactions, gate report G1–G7 + counts per
 business). `--apply` writes one business per transaction behind the head-row
 lock, sets `menu_items.catalog_id` and `rows_revision = revision`, reads the
@@ -694,8 +693,7 @@ PgBouncer first). Both sides fail closed (500s, never a wrong price); expect
 a short outage of orders and menus. Before migrating a database, run the
 CAT-8b build's `catalog:parity` against it: that is the last check of the
 JSON against the rows (the CAT-7a parity is rows only), and the migration
-refuses stale heads anyway. CAT-7b drops the column after the soak, with
-the user's OK.
+refuses stale heads anyway. CAT-7b, below, is not rolling either.
 
 ## CAT-7a: the JSON copy retired
 
@@ -720,22 +718,38 @@ and every `source` option, the stale-rows JSON branch of every read
 paths (`getMenuFromJson`, the JSON items page), the backfill and purge runs.
 
 Guard: an ESLint rule (`apps/api/eslint.config.mjs`, `RETIRED_MENU_JSON`)
-fails on any SQL string naming `menu_items` together with `categories` /
-`categories_retired`, and on the identifier `categoriesRetired`, everywhere
-in `src`, `test`, `scripts` and `prisma/*.ts` except the rollback tool.
+fails on any SQL string naming `menu_items` together with `categories`,
+everywhere in `src`, `test`, `scripts` and `prisma/*.ts`.
 
-`scripts/catalog-reproject.ts` (`pnpm --filter api catalog:reproject --db
-<name> [--apply] [--business=…]`): rebuilds each head's JSON from its own
-rows exactly as the CAT-3 … CAT-8b writer kept it (own rows assembled,
-row versions included, no brand rows or overrides), into whichever column
-exists (`categories` after rollback, `categories_retired` otherwise). Dry
-run by default; `--apply` per business behind the head lock, reading the
-JSON back and comparing.
+CAT-7a shipped a rollback (`rollback.sql` plus `scripts/catalog-reproject.ts`,
+which rebuilt the JSON from the rows). Both are deleted by CAT-7b.
 
-CAT-7b (not started; needs the user's OK after ≥ 2 weeks with no
-rollback): archive the column with `pg_dump` (kept 30 days) and `DROP
-COLUMN categories_retired`, remove `categoriesRetired` from the model and
-retire `catalog-reproject`. One-way door.
+## CAT-7b: the column dropped (one-way)
+
+Migration `20261219100000_cat7b_drop_categories_retired`:
+`ALTER TABLE menu_items DROP COLUMN categories_retired`. There is no
+`rollback.sql`: the JSON had been stale since CAT-7a, and the rows are the
+truth. `categoriesRetired` left the Prisma model; `catalog:reproject`,
+`catalog:backfill` and the unused leftovers writer are deleted.
+
+Before it runs on a database, the apply script (for the dev DB
+`tmp-inv/cat7b/pos-apply.sh`, not in this repo) takes a full `pg_dump`
+**and** a separate dump of just the column
+(`menu_items_categories_archive`: `id`, `business_id`,
+`categories_retired`), both kept 30 days, then runs `catalog:parity` (rows
+only) with the build about to be deployed and stops if it fails.
+
+**Deploy is not rolling**: a pre-CAT-7b build selects the column through
+Prisma (`CatalogHead`) and fails once it is gone. Stop every API instance →
+migrate → start this build (or `RECONNECT` PgBouncer first).
+
+`catalog_backfill_leftovers` (audit only, no personal data) is deleted 30
+days after this migration by the `catalog-leftovers` retention sweep
+(`RETENTION.catalogBackfillLeftoverDays`, gated by `RETENTION_ENABLE` like
+every sweep). The anchor is the migration's `finished_at` in
+`_prisma_migrations`: before CAT-7b is recorded, or within 30 days of it,
+the sweep does nothing. The empty table itself stays until a later
+migration drops it.
 
 ## Rollback
 
@@ -751,23 +765,9 @@ columns are additive and unread by older builds.
 CAT-4 reads: revert the PR; nothing to migrate back. (The CAT-4
 `CATALOG_READS=json` switch no longer exists since CAT-7a.)
 
-CAT-7a (rehearsed on pos_test: apply → rollback → reproject → re-apply):
-
-1. stop the API;
-2. `pnpm exec prisma7 db execute --file
-   prisma/migrations/20261216100000_cat7a_retire_menu_json/rollback.sql`
-   (drops the unique index, recreates the plain one, gives heads created
-   since CAT-7a an empty JSON, `SET NOT NULL`, renames the column back to
-   `categories`, deletes the migration's `_prisma_migrations` row);
-3. `pnpm --filter api catalog:reproject --db <name> --apply` (from this
-   build: the JSON is stale since CAT-7a; this rebuilds it from the rows),
-   then a dry run must say `would write: 0`;
-4. deploy the previous build (CAT-8b, `72d7b4cf`) and start it (or
-   `RECONNECT` PgBouncer first). Its `catalog:parity` then checks the JSON
-   against the rows again.
-
-Rolling forward again is the migration once more (both its checks hold
-after a rollback: the CAT-8b build keeps the rows current).
+CAT-7a and CAT-7b: **no rollback** since CAT-7b dropped the column. To
+recover the old JSON for inspection, restore the archive dump
+(`menu_items_categories_archive`) taken just before the drop.
 
 CAT-8b: `20261215100000_cat8b_item_aliases/rollback.sql` drops
 `catalog_item_aliases` (reports stop grouping adopted items; the items

@@ -1,10 +1,10 @@
 // CAT-4 catalog read benchmark: a fixed request rate of the two catalog-read
 // hot paths, `GET …/menu` (the POS menu) and `POST …/orders` (priced from
 // the catalog), half each, against menus seeded with `seed.mjs --items 300`.
-// It was run twice on the same build and fixtures, once with the API started
-// with CATALOG_READS=json (the pre-CAT-4 compat-copy reads) and once without
-// (rows), comparing p95 per endpoint (docs/benchmarks/2026-10-24-catalog-rows.md).
-// CAT-7a retired that switch: a run now measures the rows path only.
+// It was first run twice on the same build and fixtures, once on the pre-CAT-4
+// compat-copy reads and once on the rows, comparing p95 per endpoint
+// (docs/benchmarks/2026-10-24-catalog-rows.md). The compat copy is gone
+// (CAT-7a/7b): a run now measures the rows path only.
 //
 //   k6 run -e RATE=100 -e DURATION=60s test/load/catalog.js
 import exec from 'k6/execution';

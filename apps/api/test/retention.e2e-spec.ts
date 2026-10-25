@@ -11,7 +11,7 @@
 //   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
 //     --config ./test/jest-e2e.json test/retention.e2e-spec.ts
 import { randomUUID } from 'crypto';
-import { RETENTION } from '@ocopus/domain';
+import { CATALOG_JSON_DROP_MIGRATION, RETENTION } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   InactiveGuestService,
@@ -795,6 +795,55 @@ d('compliance PR-3 retention sweeps on pos_test', () => {
       >`
         SELECT * FROM "audit_chain_verify"(${bizId})`;
       expect(verify.broken_reason ?? null).toBeNull();
+    });
+  });
+
+  describe('catalog backfill leftovers: 30 days after CAT-7b', () => {
+    it('deletes them only once the column drop is 30 days old', async () => {
+      const [mig] = await prisma.$queryRaw<{ finished_at: Date | null }[]>`
+        SELECT finished_at FROM "_prisma_migrations"
+        WHERE migration_name = ${CATALOG_JSON_DROP_MIGRATION}`;
+      // pos_test carries CAT-7b (migrations go to both dev DBs).
+      expect(mig?.finished_at).toBeInstanceOf(Date);
+      const dropped = mig.finished_at.getTime();
+      const path = `retention-e2e:${run}`;
+      await prisma.$executeRaw`
+        INSERT INTO catalog_backfill_leftovers (business_id, path, value)
+        VALUES (${bizId}, ${path}, '{"k":1}'::jsonb)`;
+      const mine = async () =>
+        Number(
+          (
+            await prisma.$queryRaw<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM catalog_backfill_leftovers
+              WHERE business_id = ${bizId} AND path = ${path}`
+          )[0].n,
+        );
+      const at = (days: number) => new Date(dropped + days * DAY);
+      const term = RETENTION.catalogBackfillLeftoverDays;
+
+      // Inside the term: nothing due, the row stays.
+      const [early] = await retention.run(at(term - 1), {
+        ...RUN,
+        only: ['catalog-leftovers'],
+      });
+      expect(early).toMatchObject({ sweep: 'catalog-leftovers', due: 0 });
+      expect(await mine()).toBe(1);
+
+      // Past it: a dry run counts and keeps; the real run deletes.
+      const [dry] = await retention.run(at(term + 1), {
+        ...RUN,
+        dryRun: true,
+        only: ['catalog-leftovers'],
+      });
+      expect(dry.due).toBeGreaterThanOrEqual(1);
+      expect(dry.affected).toBe(0);
+      expect(await mine()).toBe(1);
+      const [done] = await retention.run(at(term + 1), {
+        ...RUN,
+        only: ['catalog-leftovers'],
+      });
+      expect(done.affected).toBeGreaterThanOrEqual(1);
+      expect(await mine()).toBe(0);
     });
   });
 });

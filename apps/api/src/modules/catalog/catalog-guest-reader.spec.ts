@@ -184,7 +184,7 @@ describe('readCatalogItems (CAT-5 lookups)', () => {
     await readCatalogItems(d as never, BIZ, { ids: ['i-1'] });
     await readPricingMenu(d as never, BIZ, ['i-1'], 4);
     for (const sql of d.statements) {
-      expect(sql.sql).not.toMatch(/h\.categories|categories_retired/);
+      expect(sql.sql).not.toMatch(/h\.categories/);
       expect(sql.sql).not.toMatch(/ AS stale/);
     }
   });

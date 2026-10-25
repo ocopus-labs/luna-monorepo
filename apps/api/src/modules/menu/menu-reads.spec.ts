@@ -75,8 +75,7 @@ function setup() {
 }
 
 describe('MenuService reads (CAT-4)', () => {
-  it('reads from the rows, whatever CATALOG_READS says (the kill switch is gone)', async () => {
-    process.env.CATALOG_READS = 'json';
+  it('reads from the rows (the only source since CAT-7a)', async () => {
     const { service, prisma, reader } = setup();
     expect((await service.getMenu('b-1')).items[0].name).toBe('Rows item');
     await service.getPricingMenu('b-1', ['i-1']);
@@ -104,7 +103,6 @@ describe('MenuService reads (CAT-4)', () => {
     expect(page).toMatchObject({ total: 9, page: 2, hasMore: true });
     expect(prisma.catalogHead.findFirst).not.toHaveBeenCalled();
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
-    delete process.env.CATALOG_READS;
   });
 
   it('getItemsByIds keeps only the named items', async () => {

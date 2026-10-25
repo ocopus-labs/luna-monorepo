@@ -147,7 +147,7 @@ describe('CatalogReader (CAT-4)', () => {
     expect(d.$queryRaw).toHaveBeenCalledTimes(4);
     for (const call of d.$queryRaw.mock.calls) {
       const sql = (call[0] as Prisma.Sql).sql;
-      expect(sql).not.toMatch(/h\.categories|categories_retired|\bstale\b/);
+      expect(sql).not.toMatch(/h\.categories|\bstale\b/);
       // The head's catalog is the business's own, resolved in the statement.
       expect(sql).toMatch(
         /\(SELECT c\.id FROM catalogs c WHERE c\.business_id = \?\) AS "catalogId"/,
@@ -346,7 +346,7 @@ describe('CAT-6 reporting fragments and the admin count', () => {
       // Rows only (CAT-7a): no head, nothing; never the retired JSON.
       expect(rows).toMatch(/WHERE EXISTS \(SELECT 1 FROM catalog_rhead\)/);
       expect(rows).not.toMatch(/UNION ALL/);
-      expect(t).not.toMatch(/categories_retired|m\.categories/);
+      expect(t).not.toMatch(/m\.categories/);
       // Every bound value is the business (no other tenant can be named).
       expect(new Set(q.values)).toEqual(new Set([BIZ]));
     }
