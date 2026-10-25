@@ -165,10 +165,16 @@ describe('ReturnsService.createReturn', () => {
   it('prices a partial quantity from the stored pricing (after the discount, plus tax) and refunds that', async () => {
     const { service, port, created } = setup();
     // A client-supplied amount is not part of the contract and is ignored.
-    const res = await service.createReturn(BIZ, 'mgr-1', {
-      ...dto(),
-      amount: 1,
-    } as never);
+    const res = await service.createReturn(
+      BIZ,
+      'mgr-1',
+      {
+        ...dto(),
+        amount: 1,
+      } as never,
+      undefined,
+      { role: 'restaurant_owner' },
+    );
     // 1 of 3 shirts: 2700/3 taxable + 135/3 tax.
     expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
       businessId: BIZ,
@@ -200,7 +206,9 @@ describe('ReturnsService.createReturn', () => {
 
   it('takes the order lock before reading what was returned, and refunds before writing the return', async () => {
     const { service, calls } = setup();
-    await service.createReturn(BIZ, 'mgr-1', dto());
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
     expect(calls).toEqual([
       `lock:${BIZ}`,
       'order.findFirst',
@@ -230,6 +238,8 @@ describe('ReturnsService.createReturn', () => {
         BIZ,
         'mgr-1',
         dto({ lines: [{ orderLineId: 'l-shirt', qty: 2 }] }),
+        undefined,
+        { role: 'restaurant_owner' },
       ),
     ).rejects.toMatchObject({
       status: 422,
@@ -254,6 +264,8 @@ describe('ReturnsService.createReturn', () => {
         BIZ,
         'mgr-1',
         dto({ lines: [{ orderLineId: 'l-cap', qty: 1 }] }),
+        undefined,
+        { role: 'restaurant_owner' },
       ),
     ).rejects.toMatchObject({
       response: {
@@ -261,7 +273,9 @@ describe('ReturnsService.createReturn', () => {
         details: { returnableQty: 0 },
       },
     });
-    await service.createReturn(BIZ, 'mgr-1', dto());
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
     expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
       amount: 945,
       taxable: 900,
@@ -278,7 +292,9 @@ describe('ReturnsService.createReturn', () => {
         },
       ],
     });
-    await service.createReturn(BIZ, 'mgr-1', dto());
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
     expect(port.refundReturnTx.mock.calls[0][1].amount).toBe(945);
   });
 
@@ -296,7 +312,9 @@ describe('ReturnsService.createReturn', () => {
   ])('refuses %s with 422 RETURN_LINE_INVALID', async (_name, lines) => {
     const { service, port } = setup();
     await expect(
-      service.createReturn(BIZ, 'mgr-1', dto({ lines })),
+      service.createReturn(BIZ, 'mgr-1', dto({ lines }), undefined, {
+        role: 'restaurant_owner',
+      }),
     ).rejects.toMatchObject({ response: { code: 'RETURN_LINE_INVALID' } });
     expect(port.refundReturnTx).not.toHaveBeenCalled();
   });
@@ -314,7 +332,9 @@ describe('ReturnsService.createReturn', () => {
     async (_n, o) => {
       const { service, port } = setup({ order: pricedOrder(o) });
       await expect(
-        service.createReturn(BIZ, 'mgr-1', dto()),
+        service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+          role: 'restaurant_owner',
+        }),
       ).rejects.toMatchObject({
         status: 409,
         response: { code: 'RETURN_ORDER_NOT_RETURNABLE' },
@@ -326,7 +346,9 @@ describe('ReturnsService.createReturn', () => {
   it('another business’s order is a 404 (the lock is tenant-scoped) and nothing is refunded', async () => {
     const { service, port, tx } = setup({ locked: false });
     await expect(
-      service.createReturn(BIZ, 'mgr-1', dto()),
+      service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+        role: 'restaurant_owner',
+      }),
     ).rejects.toMatchObject({
       status: 404,
     });
@@ -340,6 +362,8 @@ describe('ReturnsService.createReturn', () => {
       BIZ,
       'mgr-1',
       dto({ reason: 'call me on +91 98765 43210 or a@b.co' }),
+      undefined,
+      { role: 'restaurant_owner' },
     );
     expect(created[0].reason).toBe('call me on [number] or [email]');
     expect(port.refundReturnTx.mock.calls[0][1].reason).toBe(
@@ -370,7 +394,9 @@ describe('ReturnsService.createReturn', () => {
       const { service, port } = setup({
         existing: existing(ReturnsService.fingerprint(dto())),
       });
-      const res = await service.createReturn(BIZ, 'mgr-1', dto());
+      const res = await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+        role: 'restaurant_owner',
+      });
       expect(res.idempotentReplay).toBe(true);
       expect(res.salesReturn.id).toBe('ret-1');
       expect(port.refundReturnTx).not.toHaveBeenCalled();
@@ -379,7 +405,9 @@ describe('ReturnsService.createReturn', () => {
     it('the same key with another body is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
       const { service } = setup({ existing: existing('other-hash') });
       await expect(
-        service.createReturn(BIZ, 'mgr-1', dto()),
+        service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+          role: 'restaurant_owner',
+        }),
       ).rejects.toMatchObject({
         response: { code: 'IDEMPOTENCY_KEY_REUSED' },
       });
@@ -397,7 +425,9 @@ describe('ReturnsService.createReturn', () => {
           clientVersion: 'test',
         }),
       );
-      const res = await service.createReturn(BIZ, 'mgr-1', dto());
+      const res = await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+        role: 'restaurant_owner',
+      });
       expect(res.idempotentReplay).toBe(true);
     });
   });
@@ -454,6 +484,8 @@ describe('ReturnsService exchange credit (ORD-5)', () => {
       BIZ,
       'mgr-1',
       dto({ refundMethod: 'exchange_credit' }),
+      undefined,
+      { role: 'restaurant_owner' },
     );
     expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
       refundMethod: 'exchange_credit',
@@ -479,7 +511,9 @@ describe('ReturnsService exchange credit (ORD-5)', () => {
 
   it('a money return carries no credit', async () => {
     const { service, created } = setup();
-    const res = await service.createReturn(BIZ, 'mgr-1', dto());
+    const res = await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
     expect(created[0].settlement).toBe('refund');
     expect(created[0].creditAmount).toBeUndefined();
     expect(res.salesReturn.creditBalance).toBeNull();
@@ -636,5 +670,208 @@ describe('ReturnsService.listReturns', () => {
       invoiceNumber: 'INV2627/000010',
       creditBalance: '945.00',
     });
+  });
+});
+
+describe('ReturnsService.createReturn: STAFF return limit (RX-19)', () => {
+  /** setup() with the business's settings readable in the transaction. */
+  function staffSetup(settings: unknown) {
+    const s = setup();
+    const findFirst = jest.fn(async ({ where }: any) => {
+      s.calls.push('business.settings');
+      expect(where).toEqual({ id: BIZ });
+      return { settings };
+    });
+    (s.tx as any).business = { findFirst };
+    return { ...s, findFirst };
+  }
+
+  it('a STAFF return within the limit goes through, the limit read under the lock after pricing', async () => {
+    const { service, calls, port } = staffSetup({ staffReturnLimit: 1000 });
+    const res = await service.createReturn(BIZ, 'staff-1', dto(), undefined, {
+      role: 'staff',
+    });
+    expect(res.salesReturn.totalValue).toBe('945.00');
+    expect(port.refundReturnTx).toHaveBeenCalledTimes(1);
+    expect(calls.slice(0, 6)).toEqual([
+      `lock:${BIZ}`,
+      'order.findFirst',
+      'returnedSoFar',
+      'legacyRestocked',
+      'business.settings',
+      'refundReturnTx',
+    ]);
+  });
+
+  it('exactly at the limit is allowed (whole paise)', async () => {
+    const { service } = staffSetup({ staffReturnLimit: 945 });
+    await expect(
+      service.createReturn(BIZ, 'staff-1', dto(), undefined, { role: 'staff' }),
+    ).resolves.toBeDefined();
+  });
+
+  it('over the limit: 403 on the server-priced value, nothing refunded or written', async () => {
+    const { service, port, created } = staffSetup({ staffReturnLimit: 944.99 });
+    await expect(
+      service.createReturn(
+        BIZ,
+        'staff-1',
+        // A client amount is never what is checked.
+        { ...dto(), amount: 1 } as never,
+        undefined,
+        { role: 'staff' },
+      ),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: {
+        code: 'RETAIL_TILL_STAFF_RETURN_LIMIT',
+        details: { value: 945, limit: 944.99 },
+      },
+    });
+    expect(port.refundReturnTx).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+  });
+
+  it('no limit set (or 0): STAFF make no returns', async () => {
+    for (const settings of [{}, { staffReturnLimit: 0 }, null]) {
+      const { service, port } = staffSetup(settings);
+      await expect(
+        service.createReturn(BIZ, 'staff-1', dto(), undefined, {
+          role: 'staff',
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'RETAIL_TILL_STAFF_RETURN_LIMIT' },
+      });
+      expect(port.refundReturnTx).not.toHaveBeenCalled();
+    }
+  });
+
+  it('per bill: earlier returns on it count toward the limit (no splitting a big return)', async () => {
+    const s = setup({
+      prior: [
+        {
+          orderLineId: 'l-shirt',
+          _sum: {
+            quantity: 1,
+            taxableValue: new Prisma.Decimal(900),
+            taxValue: new Prisma.Decimal(45),
+          },
+        },
+      ],
+    });
+    (s.tx as any).business = {
+      findFirst: jest.fn(async () => ({
+        settings: { staffReturnLimit: 1500 },
+      })),
+    };
+    // 945 already given back + 945 now = 1,890 > 1,500.
+    await expect(
+      s.service.createReturn(BIZ, 'staff-1', dto(), undefined, {
+        role: 'staff',
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: {
+        code: 'RETAIL_TILL_STAFF_RETURN_LIMIT',
+        details: { value: 945, returnedBefore: 945, limit: 1500 },
+      },
+    });
+    expect(s.port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it.each(['cash', 'other'])(
+    'STAFF may not refund by %s (only original or exchange credit)',
+    async (refundMethod) => {
+      const { service, port, findFirst } = staffSetup({
+        staffReturnLimit: 100000,
+      });
+      await expect(
+        service.createReturn(
+          BIZ,
+          'staff-1',
+          dto({ refundMethod } as never),
+          undefined,
+          { role: 'staff' },
+        ),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: {
+          code: 'RETAIL_TILL_STAFF_REFUND_METHOD',
+          details: { refundMethod },
+        },
+      });
+      expect(port.refundReturnTx).not.toHaveBeenCalled();
+      expect(findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('STAFF may give exchange credit within the limit', async () => {
+    const { service, port } = staffSetup({ staffReturnLimit: 1000 });
+    await service.createReturn(
+      BIZ,
+      'staff-1',
+      dto({ refundMethod: 'exchange_credit' } as never),
+      undefined,
+      { role: 'staff' },
+    );
+    expect(port.refundReturnTx.mock.calls[0][1]).toMatchObject({
+      amount: 945,
+      refundMethod: 'exchange_credit',
+    });
+  });
+
+  it('fails closed: a missing or unknown role is capped like STAFF', async () => {
+    for (const role of [undefined, null, 'accountant', 'weird']) {
+      const { service, port } = staffSetup({});
+      await expect(
+        service.createReturn(BIZ, 'u-1', dto(), undefined, { role }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'RETAIL_TILL_STAFF_RETURN_LIMIT' },
+      });
+      expect(port.refundReturnTx).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a STAFF replay of an existing key answers the stored return, no settings read, no refund', async () => {
+    const s = setup({
+      existing: {
+        id: 'sr-1',
+        businessId: BIZ,
+        orderId: 'o-1',
+        idempotencyHash: ReturnsService.fingerprint(dto()),
+        lines: [],
+        refundIds: [],
+        taxableValue: 900,
+        taxValue: 45,
+        totalValue: 945,
+        currency: 'INR',
+        settlement: 'refund',
+        createdAt: new Date(),
+      },
+    });
+    const findFirst = jest.fn();
+    (s.tx as any).business = { findFirst };
+    await s.service
+      .createReturn(BIZ, 'staff-1', dto(), undefined, { role: 'staff' })
+      .catch(() => undefined);
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(s.port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it('MANAGER+ are never capped (the settings are not even read)', async () => {
+    const { service, findFirst } = staffSetup({ staffReturnLimit: 1 });
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'manager',
+    });
+    await service.createReturn(
+      BIZ,
+      'own-1',
+      dto({ idempotencyKey: 'k2-000000' }),
+      undefined,
+      { role: 'restaurant_owner' },
+    );
+    expect(findFirst).not.toHaveBeenCalled();
   });
 });

@@ -152,5 +152,8 @@ export function receiptDataFromPosReceipt(
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
     ...(thanks && { localThanks: thanks }),
+    // RX-19: the server says when the invoice number prints as a barcode
+    // (retail); a split share is not the invoice, so it never does.
+    ...(r.invoiceBarcode && !r.splitOf && { invoiceBarcode: r.invoiceBarcode }),
   };
 }

@@ -51,6 +51,8 @@
     inCart: Readonly<Record<string, number>>;
     tab: string;
     query: string;
+    /** RX-19: the search also takes a SKU or a style code (the shop till). */
+    codeSearch?: boolean;
     layout: MenuLayout;
     /** Large category tiles (≥ 1280) instead of pills. */
     bigChips: boolean;
@@ -79,6 +81,7 @@
     inCart,
     tab,
     query,
+    codeSearch = false,
     layout,
     bigChips,
     canFavorite,
@@ -98,7 +101,7 @@
   const tabs = $derived(posTabs(menu, favorites));
   const current = $derived(tabs.find((t) => t.key === tab) ?? tabs[0]!);
   const searching = $derived(query.trim().length > 0);
-  const results = $derived(searchPosItems(menu, query));
+  const results = $derived(searchPosItems(menu, query, { codes: codeSearch }));
   const items = $derived(
     searching
       ? results

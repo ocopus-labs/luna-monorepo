@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -8,6 +9,8 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma';
+import { staffReturnLimitOf } from '@ocopus/domain';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
 // From their files, not the 'src/lib/common' barrel (specs stub it).
 import {
   assertSameRequest,
@@ -43,6 +46,20 @@ import type {
   QuoteReturnDto,
   SalesReturnDto,
 } from './dto';
+
+/** RX-19: roles whose returns are never capped at the staff limit. */
+const UNCAPPED_RETURN_ROLES: ReadonlySet<string> = new Set([
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  'business_owner',
+  USER_ROLES.MANAGER,
+]);
+/** RX-19: the refund methods a capped (STAFF) return may use. */
+const STAFF_REFUND_METHODS: ReadonlySet<string> = new Set([
+  'original',
+  'exchange_credit',
+]);
 
 /** Order payment states a return can be made from (money was taken). */
 const RETURNABLE_PAYMENT_STATUSES: readonly string[] = [
@@ -192,6 +209,58 @@ export class ReturnsService {
         createdAt: r.createdAt,
       })),
     };
+  }
+
+  /**
+   * RX-19: whether a caller's returns are capped at the staff limit. Fails
+   * closed: only the roles that could always make returns (MANAGER+) are
+   * uncapped; STAFF, a missing or an unknown role are capped.
+   */
+  static capsStaff(role: string | null | undefined): boolean {
+    return !UNCAPPED_RETURN_ROLES.has(role ?? '');
+  }
+
+  /**
+   * RX-19: 403 `RETAIL_TILL_STAFF_RETURN_LIMIT` when what this bill gives
+   * back, counting earlier returns on it (`returnedBefore`, server values),
+   * would pass `limit` (0 = STAFF make no returns). Per bill, so splitting a
+   * big return into small ones can't get round it. Whole paise: exactly at
+   * the limit is allowed.
+   */
+  static assertWithinStaffLimit(
+    value: number,
+    limit: number,
+    returnedBefore = 0,
+  ): void {
+    const total = roundMoney(value + returnedBefore);
+    if (limit > 0 && Math.round(total * 100) <= Math.round(limit * 100)) return;
+    throw new ForbiddenException({
+      code: 'RETAIL_TILL_STAFF_RETURN_LIMIT',
+      message:
+        limit > 0
+          ? `Staff can give back up to ${limit.toFixed(2)} on one bill. Ask a manager to make this return.`
+          : 'Returns are made by a manager here. Ask a manager to make this one.',
+      details: {
+        value: roundMoney(value),
+        returnedBefore: roundMoney(returnedBefore),
+        limit,
+      },
+    });
+  }
+
+  /**
+   * RX-19: STAFF hand money back only the way it came (`original`) or as
+   * exchange credit. Cash for a card or UPI bill, or "another way", needs a
+   * manager: 403 `RETAIL_TILL_STAFF_REFUND_METHOD`.
+   */
+  static assertStaffRefundMethod(method: string): void {
+    if (STAFF_REFUND_METHODS.has(method)) return;
+    throw new ForbiddenException({
+      code: 'RETAIL_TILL_STAFF_REFUND_METHOD',
+      message:
+        'Staff give money back to the original payment or as exchange credit. Ask a manager to refund another way.',
+      details: { refundMethod: method },
+    });
   }
 
   /** 409 when the order can't take a return at all. */
@@ -354,7 +423,8 @@ export class ReturnsService {
     businessId: string,
     staffId: string,
     dto: CreateReturnDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context: { ipAddress?: string; userAgent?: string } | undefined,
+    actor: { role: string | null | undefined },
   ): Promise<CreateReturnResponseDto> {
     const hash = ReturnsService.fingerprint(dto);
     const prior = await this.findByKey(businessId, dto.idempotencyKey);
@@ -380,11 +450,32 @@ export class ReturnsService {
         ReturnsService.assertReturnable(order);
 
         const values = orderLineValues(order.items, order.pricing);
-        const priced = ReturnsService.priceReturn(
-          dto,
+        const soFar = await ReturnsService.returnedSoFar(
+          tx,
+          businessId,
+          order.id,
           values,
-          await ReturnsService.returnedSoFar(tx, businessId, order.id, values),
         );
+        const priced = ReturnsService.priceReturn(dto, values, soFar);
+        // RX-19: a STAFF member's return is capped at the business's limit
+        // per bill (earlier returns on it included), on the values just
+        // priced under the lock (never a client amount).
+        if (ReturnsService.capsStaff(actor.role)) {
+          ReturnsService.assertStaffRefundMethod(refundMethod);
+          const business = await tx.business.findFirst({
+            where: { id: businessId },
+            select: { settings: true },
+          });
+          const before = [...soFar.values()].reduce(
+            (sum, r) => sum + r.taxable + r.tax,
+            0,
+          );
+          ReturnsService.assertWithinStaffLimit(
+            priced.total,
+            staffReturnLimitOf(business?.settings),
+            before,
+          );
+        }
         const returnId = randomUUID();
         const refunds = await this.refunds.refundReturnTx(tx, {
           businessId,

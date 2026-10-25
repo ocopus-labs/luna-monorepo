@@ -24,7 +24,9 @@
     getDependents,
     getFeatureBySlug,
     getFeatureTypeConfig,
+    offeredBusinessTypes,
   } from '@ocopus/domain/browser';
+  import { launchFlags } from '$lib/onboarding/essentials';
   import {
     Alert,
     Badge,
@@ -266,8 +268,9 @@
   // ── Business type ─────────────────────────────────────────────────────
   type LaunchType = (typeof LAUNCH_CONFIG.launchBusinessTypes)[number];
   const typeLabel = (t: LaunchType | string) => businessTypeLabel(t);
+  // RX-19: retail joins the list behind PUBLIC_LAUNCH_RETAIL.
   const typeOptions = $derived(
-    LAUNCH_CONFIG.launchBusinessTypes
+    offeredBusinessTypes(launchFlags())
       .filter((t) => t !== ws.type)
       .map((t) => ({ value: t, label: typeLabel(t) })),
   );

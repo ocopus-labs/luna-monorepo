@@ -62,6 +62,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   taxRate: "defaults",
   language: "defaults",
   defaultOrderType: "defaults",
+  staffReturnLimit: "defaults",
   businessHours: "hours",
   paymentMethods: "paymentMethods",
   serviceCharge: "serviceCharge",
@@ -125,6 +126,27 @@ export function defaultOrderTypeFor(
       ? "takeaway"
       : "dine_in")
   );
+}
+
+/**
+ * RX-19 (retail-plan §2.3, R6 follow-up): the most a STAFF member may give
+ * back on one bill (earlier returns on it included), in the business currency's major units
+ * (`settings.staffReturnLimit`). 0, unset or malformed = STAFF make no
+ * returns (MANAGER+ only, as before). The API checks the server-priced
+ * return value against it under the order lock; the till reads it only to
+ * offer Return and to warn before the server refuses.
+ */
+export const STAFF_RETURN_LIMIT_MAX = 10_000_000;
+
+export function staffReturnLimitOf(settings: unknown): number {
+  const v = (settings as { staffReturnLimit?: unknown } | null | undefined)
+    ?.staffReturnLimit;
+  return typeof v === "number" &&
+    Number.isFinite(v) &&
+    v > 0 &&
+    v <= STAFF_RETURN_LIMIT_MAX
+    ? Math.round(v * 100) / 100
+    : 0;
 }
 
 /** `settings.versions`: missing or malformed = 0 (never saved through a versioned write). */

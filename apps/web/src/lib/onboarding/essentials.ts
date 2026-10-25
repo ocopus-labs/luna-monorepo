@@ -4,10 +4,18 @@ import {
   RESTAURANT_SUBTYPES,
   findIndianState,
   isLaunchBusinessType,
+  offeredBusinessTypes,
   type BusinessType,
+  type LaunchFlags,
 } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import { businessTypeLabel as typeLabel } from '$lib/settings/feature-labels';
+import { publicEnv } from '$lib/env';
+
+/** RX-19: the rollout switches for the types offered (`PUBLIC_LAUNCH_RETAIL`). */
+export function launchFlags(): LaunchFlags {
+  return { retail: publicEnv().PUBLIC_LAUNCH_RETAIL === 'on' };
+}
 
 /** Plain-language type copy for the picker (labels stay the domain's, in the UI language). */
 const TYPE_BLURBS: Partial<Record<BusinessType, () => string>> = {
@@ -15,11 +23,12 @@ const TYPE_BLURBS: Partial<Record<BusinessType, () => string>> = {
   cafe: m.onboarding_type_blurb_cafe,
   bar: m.onboarding_type_blurb_bar,
   food_truck: m.onboarding_type_blurb_food_truck,
+  retail: m.onboarding_type_blurb_retail,
 };
 
 /** The launch types for the picker; call in markup or a `$derived` (i18n). */
-export function launchTypeOptions() {
-  return LAUNCH_CONFIG.launchBusinessTypes.map((type) => ({
+export function launchTypeOptions(flags: LaunchFlags = launchFlags()) {
+  return offeredBusinessTypes(flags).map((type) => ({
     value: type,
     label: typeLabel(type),
     description: TYPE_BLURBS[type]?.() ?? '',
@@ -86,7 +95,8 @@ export const rules = {
     return null;
   },
   // The schema's launch filter: a forged type outside the launch list is refused client-side.
-  type: (v: string) => (isLaunchBusinessType(v) ? null : m.onboarding_rule_type()),
+  type: (v: string) =>
+    isLaunchBusinessType(v, LAUNCH_CONFIG, launchFlags()) ? null : m.onboarding_rule_type(),
   description: (v: string) => (v.length > 500 ? m.onboarding_rule_max_500() : null),
   city: (v: string) => (v.trim() ? null : m.onboarding_rule_city()),
   state: (v: string) => (findIndianState(v) ? null : m.onboarding_rule_state()),

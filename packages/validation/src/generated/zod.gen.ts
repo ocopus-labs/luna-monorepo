@@ -5860,6 +5860,7 @@ export const zCatalogItem = z.object({
     requiresResource: z.boolean().optional(),
     sku: z.string().optional(),
     sortOrder: z.number(),
+    styleCode: z.string().optional(),
     taxCategory: z.string().optional(),
     taxCode: z.string().optional(),
     translations: zMenuTextTranslationsDto.optional(),
@@ -6870,6 +6871,7 @@ export const zOrderReceiptOrderDto = z.object({
     dailyNumber: z.number().nullable(),
     externalOrderId: z.string().nullish(),
     id: z.string(),
+    invoiceBarcode: z.string().optional(),
     invoiceNumber: z.string().nullable(),
     invoicedAt: z.iso.datetime().nullish(),
     orderNumber: z.string(),
@@ -12073,6 +12075,7 @@ export const zUpdateBusinessSettingsDto = z.object({
     ])).min(1).optional(),
     privacy: zPrivacySettingsDto.optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
+    staffReturnLimit: z.number().gte(0).nullish(),
     taxRate: z.string().optional(),
     timezone: z.string().optional()
 });

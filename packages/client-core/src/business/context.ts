@@ -3,6 +3,7 @@ import {
   staffLanguageOf,
   type StaffLanguage,
   defaultOrderTypeFor,
+  staffReturnLimitOf,
   type PosDefaultOrderType,
   LAUNCH_CONFIG,
   FEATURE_TIERS,
@@ -79,6 +80,13 @@ export interface BusinessView extends BusinessSummary {
    * takeaway). Optional: older stored contexts lack it.
    */
   readonly defaultOrderType?: PosDefaultOrderType;
+  /**
+   * RX-19: the most a STAFF member may give back on one bill (earlier returns on it included)
+   * (`settings.staffReturnLimit`, major units); 0 = STAFF make no returns.
+   * The API enforces it; the till only offers Return by it. Optional: older
+   * stored contexts lack it (read as 0).
+   */
+  readonly staffReturnLimit?: number;
   /**
    * CX6: the outlet's map pin (`address.coordinates`), which distance bands
    * are measured from and the delivery maps centre on. Null = not set.
@@ -161,6 +169,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     fyStartMonth: fyStartOf(b),
     staffLanguage: staffLanguageOf(b.settings),
     defaultOrderType: defaultOrderTypeFor(b.settings, b.type),
+    staffReturnLimit: staffReturnLimitOf(b.settings),
     palette: resolveBusinessPalette(b.settings?.palette),
     outlet: storefrontMapPoint(b.address),
   };

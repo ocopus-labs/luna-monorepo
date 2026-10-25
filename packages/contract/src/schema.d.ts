@@ -6441,7 +6441,9 @@ export interface paths {
         /**
          * ORD-4: find a bill by its tax invoice number (exact match within the
          *     business, e.g. `INV2627/000123`), to start a return. MANAGER+, like
-         *     returns and refunds. 404 when no order of this business has it.
+         *     returns and refunds; RX-19: STAFF too, who may make returns up to the
+         *     business's staff limit (the same order detail `by-number` gives them).
+         *     404 when no order of this business has it.
          */
         get: operations["OrderController_getOrderByInvoice"];
         put?: never;
@@ -15147,6 +15149,8 @@ export interface components {
             requiresResource?: boolean;
             sku?: string;
             sortOrder: number;
+            /** @description RX-19: the style code (one style, many variants); the till searches by it. */
+            styleCode?: string;
             taxCategory?: string;
             taxCode?: string;
             /** @description i18n PR 4: the name and description in Hindi / Marathi; absent = none. */
@@ -20866,6 +20870,12 @@ export interface components {
             externalOrderId?: string | null;
             id: string;
             /**
+             * @description RX-19: the tax invoice number to print as a Code 128 barcode at the foot
+             *     of the bill (a retail business's invoices), scanned back by the return
+             *     sheet. Absent otherwise.
+             */
+            invoiceBarcode?: string;
+            /**
              * @description Null on an app order under s.9(5): the operator issues the tax invoice,
              *     so the restaurant's series never numbers it.
              */
@@ -25423,6 +25433,14 @@ export interface components {
              *     placed keep the rate they were priced with (BE-05).
              */
             serviceCharge?: number | null;
+            /**
+             * @description RX-19: the most a STAFF member may give back on one bill (earlier returns on it included), in the
+             *     business currency (two decimals). 0 or `null` = STAFF make no returns
+             *     (MANAGER+ only). Owners only (403 ROLE_REQUIRED for a manager). The
+             *     return's value is priced by the server and checked against it under the
+             *     order lock (403 RETAIL_TILL_STAFF_RETURN_LIMIT).
+             */
+            staffReturnLimit?: number | null;
             /** @description Flat tax rate, percent as a decimal string (`"5"`, `"12.5"`), 0–100. */
             taxRate?: string;
             timezone?: string;

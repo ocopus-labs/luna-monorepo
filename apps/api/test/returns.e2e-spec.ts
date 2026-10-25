@@ -259,12 +259,18 @@ d('ORD-4 returns on pos_test', () => {
     lines: Array<{ orderLineId: string; qty: number; restock?: boolean }>,
     extra: Record<string, unknown> = {},
   ) =>
-    returns.createReturn(businessId, ownerId, {
-      orderId,
-      lines,
-      idempotencyKey: `ord4-ret-${randomUUID()}`,
-      ...extra,
-    });
+    returns.createReturn(
+      businessId,
+      ownerId,
+      {
+        orderId,
+        lines,
+        idempotencyKey: `ord4-ret-${randomUUID()}`,
+        ...extra,
+      },
+      undefined,
+      { role: 'restaurant_owner' },
+    );
 
   let billA: Awaited<ReturnType<typeof sell>>;
   const creditNotes: string[] = [];
@@ -578,11 +584,17 @@ d('ORD-4 returns on pos_test', () => {
       status: 404,
     });
     await expect(
-      returns.createReturn(otherBusinessId, ownerId, {
-        orderId: billA.id,
-        lines: [{ orderLineId: lineId(billA, 'm-cap'), qty: 1 }],
-        idempotencyKey: `ord4-x-${run}`,
-      }),
+      returns.createReturn(
+        otherBusinessId,
+        ownerId,
+        {
+          orderId: billA.id,
+          lines: [{ orderLineId: lineId(billA, 'm-cap'), qty: 1 }],
+          idempotencyKey: `ord4-x-${run}`,
+        },
+        undefined,
+        { role: 'restaurant_owner' },
+      ),
     ).rejects.toMatchObject({ status: 404 });
     expect(
       await prisma.salesReturn.count({

@@ -29,6 +29,7 @@ import {
   RETENTION,
   STAFF_LANGUAGES,
   POS_DEFAULT_ORDER_TYPES,
+  STAFF_RETURN_LIMIT_MAX,
   type PosDefaultOrderType,
   type BusinessPalette,
   type StaffLanguage,
@@ -166,6 +167,21 @@ export class UpdateBusinessSettingsDto {
   })
   @IsIn(POS_DEFAULT_ORDER_TYPES)
   defaultOrderType?: PosDefaultOrderType | null;
+
+  /**
+   * RX-19: the most a STAFF member may give back on one bill (earlier returns on it included), in the
+   * business currency (two decimals). 0 or `null` = STAFF make no returns
+   * (MANAGER+ only). Owners only (403 ROLE_REQUIRED for a manager). The
+   * return's value is priced by the server and checked against it under the
+   * order lock (403 RETAIL_TILL_STAFF_RETURN_LIMIT).
+   */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(STAFF_RETURN_LIMIT_MAX)
+  @ApiProperty({ nullable: true, required: false, type: Number })
+  staffReturnLimit?: number | null;
 
   /**
    * Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before

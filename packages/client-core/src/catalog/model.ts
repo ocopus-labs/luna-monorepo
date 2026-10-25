@@ -99,6 +99,8 @@ export interface CatalogItem {
   /** TAX-2: per-unit MRP; `null` = none. */
   readonly mrp: string | null;
   readonly sku: string | null;
+  /** RX-19: the style code a shop searches by (`DJ-24`); absent/null = none. */
+  readonly styleCode?: string | null;
   /** CAT-9: the variant axes, in order; empty = no variants. */
   readonly variantAxes: readonly CatalogVariantAxis[];
   /** CAT-9: the item's variants; non-empty = sold only by variant. */
@@ -281,6 +283,7 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
     foodCost: moneyFromApi(r.foodCost),
     mrp: moneyFromApi(r.mrp),
     sku: strOrNull(r.sku),
+    styleCode: strOrNull(r.styleCode),
     variantAxes: (Array.isArray(r.variantAxes) ? r.variantAxes : []).flatMap((a) =>
       isRecord(a) && typeof a.key === 'string'
         ? [{ key: a.key, label: typeof a.label === 'string' ? a.label : a.key }]

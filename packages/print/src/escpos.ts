@@ -1,6 +1,7 @@
 import ReceiptPrinterEncoder, {
   type ReceiptPrinterEncoderOptions,
 } from '@point-of-sale/receipt-printer-encoder';
+import { code128ModuleCount, isCode128B } from './code128';
 
 /**
  * The ESC/POS layer (TAURI-05, tauri-offline-brief §3.10): one layout
@@ -78,6 +79,12 @@ export type PrintOp =
   /** A label on the left and a value on the right of one line (a money row). */
   | { readonly op: 'pair'; readonly left: string; readonly right: string }
   | { readonly op: 'newline' }
+  /**
+   * RX-19: a Code 128 (code set B) barcode on its own line, centred, no
+   * human-readable text (the layout prints the value as a line too). Dropped
+   * when it can't fit the roll at 2-dot modules (`barcodeFits`).
+   */
+  | { readonly op: 'barcode'; readonly value: string }
   | { readonly op: 'cut' };
 
 export interface PrintDocument {
@@ -160,6 +167,12 @@ export class DocumentBuilder {
     return this;
   }
 
+  /** A Code 128 barcode line (see the `barcode` op); a value it can't carry is skipped. */
+  barcode(value: string): this {
+    if (isCode128B(value)) this.#ops.push({ op: 'barcode', value });
+    return this;
+  }
+
   cut(): this {
     this.#ops.push({ op: 'cut' });
     return this;
@@ -168,6 +181,27 @@ export class DocumentBuilder {
   build(): PrintDocument {
     return { columns: this.columns, ops: [...this.#ops] };
   }
+}
+
+/** Dots per Code 128 module: 2 (0.25 mm at 203 dpi), the narrowest most scanners read off thermal paper. */
+export const BARCODE_MODULE_DOTS = 2;
+/** Barcode bar height in dots (8 mm). */
+export const BARCODE_HEIGHT_DOTS = 64;
+
+/** The roll width in dots a document's column grid prints on (32 columns = 58 mm). */
+export function dotsForColumns(columns: number): number {
+  return RASTER_DOTS[columns <= 32 ? 58 : 80];
+}
+
+/**
+ * True when `value` fits the roll as Code 128 B at 2-dot modules with a
+ * 10-module quiet zone each side. A long value on 58 mm doesn't: the barcode
+ * is left out (the number is printed as text anyway) rather than printed
+ * too thin to scan or cut off at the edge.
+ */
+export function barcodeFits(value: string, columns: number): boolean {
+  if (!isCode128B(value)) return false;
+  return (code128ModuleCount(value) + 20) * BARCODE_MODULE_DOTS <= dotsForColumns(columns);
 }
 
 export function columnsFor(paperWidth: PaperWidth | undefined): number {
@@ -269,6 +303,19 @@ export function encodeOps(
         break;
       case 'newline':
         encoder = encoder.newline();
+        break;
+      case 'barcode':
+        if (barcodeFits(op.value, doc.columns)) {
+          encoder = encoder
+            .align('center')
+            .barcode(op.value, 'code128', {
+              height: BARCODE_HEIGHT_DOTS,
+              // The encoder's width 1–3 is `GS w` 2–4 (dots per module).
+              width: BARCODE_MODULE_DOTS - 1,
+              text: false,
+            })
+            .align(state.align);
+        }
         break;
       case 'cut':
         encoder = encoder.cut();

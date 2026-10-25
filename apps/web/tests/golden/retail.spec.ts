@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { test, type Response } from '@playwright/test';
 import type { Owner } from '../e2e/catalog-fixtures';
 import {
@@ -15,20 +14,19 @@ import {
 
 // E2E-1 retail golden flow, in the browser over the real API and a
 // production web build: a GST clothing shop ("prices include GST") sells a
-// denim jacket by size × colour. At the till the cashier scans two variant
-// barcodes (typed into the search box + Enter, as a USB scanner does), takes
-// cash with Pay now, and the sale is paid: one invoice, the customer pays
-// exactly the tags (₹2,625 at 5 % + ₹3,540 at 18 %, GST inside), the cash is
-// in the drawer. Then one variant comes back.
+// denim jacket by size × colour. RX-19: the shop till is the counter (no
+// order type to pick). The cashier scans one variant with the camera (the
+// browser's barcode detector, faked here), scans the style's own barcode
+// (typed into the search box + Enter, as a USB scanner does) and picks the
+// size × colour, sees each line's SKU, takes cash with Pay now, and the sale
+// is paid: one invoice, the customer pays exactly the tags (₹2,625 at 5 % +
+// ₹3,540 at 18 %, GST inside), the cash is in the drawer. Then one variant
+// comes back through the till's Return: the bill found by its invoice
+// number (what its receipt barcode scans to), the line picked, cash back.
 //
 // The API-level money path (slab per variant, credit notes, exchange with
-// return credit, sales_daily and GST report parity, e-invoice deadlines) is
-// frozen in apps/api/test/golden-retail.e2e-spec.ts.
-//
-// TODO(E2E-1 retail, returns web UI): the returns/exchange screens are being
-// built separately and aren't on `dev` yet, so step 4 records the return
-// through the real returns API. When the screens ship, drive the return (and
-// an exchange) in the browser here instead.
+// return credit, sales_daily and GST report parity, e-invoice deadlines, the
+// STAFF return limit) is frozen in apps/api/test/golden-retail.e2e-spec.ts.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -48,6 +46,8 @@ let host: Owner;
 const FLOAT = 1000;
 const paise = (n: number) => Math.round(n * 100);
 
+/** The style's own barcode (the item, not a variant): the till asks which one. */
+const STYLE_BARCODE = '8900000000099';
 const VARIANTS = [
   { size: 'M', colour: 'Indigo', price: 2625, barcode: '2900000000011' },
   { size: 'L', colour: 'Indigo', price: 2625, barcode: '2900000000028' },
@@ -69,7 +69,13 @@ test.beforeAll(async () => {
     pricesIncludeTax: true,
   });
   const ids = await seedCatalog(host, { name: 'Menswear' }, [
-    { name: 'Denim jacket', price: 2625, taxCode: '6201', customTaxRate: 5 },
+    {
+      name: 'Denim jacket',
+      price: 2625,
+      taxCode: '6201',
+      customTaxRate: 5,
+      barcode: STYLE_BARCODE,
+    },
   ]);
   const itemId = ids['Denim jacket'];
   const set = await host.call<{
@@ -101,9 +107,39 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.print = () => {};
   });
+  // RX-19: a camera and a barcode detector for the camera scan. The stream
+  // is a canvas (headless has no camera); the detector "sees" the code the
+  // test parks on window.__scanCode.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __scanCode?: string; BarcodeDetector?: unknown };
+    class FakeDetector {
+      static async getSupportedFormats() {
+        return ['ean_13', 'code_128', 'qr_code'];
+      }
+      async detect() {
+        return w.__scanCode ? [{ rawValue: w.__scanCode }] : [];
+      }
+    }
+    w.BarcodeDetector = FakeDetector;
+    const media = navigator.mediaDevices ?? ({} as MediaDevices);
+    Object.defineProperty(navigator, 'mediaDevices', { value: media, configurable: true });
+    media.getUserMedia = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d')!;
+      const paint = () => {
+        ctx.fillStyle = `hsl(${Date.now() % 360} 40% 50%)`;
+        ctx.fillRect(0, 0, 320, 240);
+        requestAnimationFrame(paint);
+      };
+      paint();
+      return canvas.captureStream(15);
+    };
+  });
 });
 
-test('retail: scan two variants, Pay now in cash, paid at the tags; one comes back', async ({
+test('retail: camera scan + style scan → variant, Pay now in cash, paid at the tags; one comes back at the till', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -112,22 +148,36 @@ test('retail: scan two variants, Pay now in cash, paid at the tags; one comes ba
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAs(page, host.email);
 
-  // 1. The till, as a counter sale.
+  // 1. The shop till: always a counter sale, so there is no order type to pick.
   await openPage(page, host, '/pos');
   // A retail till says "products" where a restaurant's says "the menu".
   const search = page.getByRole('searchbox', { name: 'Search products' });
   await expect(search).toBeVisible();
   const ticket = page.getByRole('complementary', { name: 'Order' });
-  await ticket.getByRole('button', { name: /^Order type:/ }).click();
-  await page.getByRole('menuitem', { name: 'Counter' }).click();
+  await expect(ticket.getByRole('button', { name: /^Order type:/ })).toHaveCount(0);
 
-  // 2. Scan: each code names its variant, so the line goes straight on.
-  for (const code of [VARIANTS[0].barcode, VARIANTS[2].barcode]) {
-    await search.fill(code);
-    await search.press('Enter');
-    await expect(search).toHaveValue('');
-  }
+  // 2a. Camera scan: the M / Indigo tag; its code names the variant, so the
+  //     line goes straight on and the sheet closes.
+  await page.locator('[data-camera-scan-open]').click();
+  await expect(page.locator('[data-camera-scan]')).toBeVisible();
+  // The tag comes into view of the camera.
+  await page.evaluate((code) => {
+    (window as unknown as { __scanCode?: string }).__scanCode = code;
+  }, VARIANTS[0].barcode);
+  await expect(page.locator('[data-camera-scan]')).toBeHidden({ timeout: 15_000 });
+  await expect(ticket.getByRole('button', { name: /Denim jacket/ })).toHaveCount(1);
+
+  // 2b. The style's own barcode (wedge scanner into the search box): the
+  //     till asks which size × colour.
+  await search.fill(STYLE_BARCODE);
+  await search.press('Enter');
+  await expect(search).toHaveValue('');
+  const choices = page.getByRole('region', { name: 'Choices for Denim jacket' });
+  await choices.getByRole('radio', { name: /^M \/ Black/ }).click();
+  await choices.getByRole('button', { name: /^Add · .*3,540/ }).click();
   await expect(ticket.getByRole('button', { name: /Denim jacket/ })).toHaveCount(2);
+  // Each line shows its SKU.
+  await expect(ticket.locator('[data-line-sku]')).toHaveText(['DJ-INDIGO-M', 'DJ-BLACK-M']);
   const total = ticket.locator('[data-quote-total]');
   await expect(total).toBeVisible();
   // Prices include GST: the bill is the two tags, nothing added.
@@ -175,11 +225,42 @@ test('retail: scan two variants, Pay now in cash, paid at the tags; one comes ba
   );
   expect(paise(drawer.session.expectedAmount)).toBe(paise(FLOAT + 6165));
 
-  // 4. The M / Indigo comes back for cash (through the API until the returns
-  //    screens ship; see the TODO above): a credit note for its own value,
-  //    the cash out of the drawer.
-  const indigo = order.items.find((i) => i.variantId === variantIds['MIndigo'])!;
-  const ret = await host.call<{
+  // The receipt carries the invoice number for its Code 128 barcode.
+  const receipt = await host.call<{ receipt: { order: { invoiceBarcode?: string } } }>(
+    'GET',
+    `${biz}/orders/${order.id}/receipt`,
+  );
+  expect(receipt.receipt.order.invoiceBarcode).toBe(order.invoiceNumber);
+
+  // 4. The M / Indigo comes back for cash at the till: Return finds the bill
+  //    by its invoice number (what the receipt barcode scans to), the line is
+  //    picked, cash back: a credit note for its own value, the cash out of
+  //    the drawer.
+  await page.getByRole('button', { name: 'New order' }).click();
+  await page.getByRole('button', { name: 'Return', exact: true }).first().click();
+  const sheet = page.locator('[data-return-sheet]');
+  await expect(sheet).toBeVisible();
+  const invoiceField = sheet.getByRole('textbox', { name: 'Invoice number' });
+  await invoiceField.fill(order.invoiceNumber!);
+  await invoiceField.press('Enter');
+  const indigoLine = sheet.locator('[data-return-line]', { hasText: 'M / Indigo' });
+  await indigoLine.getByRole('checkbox').click();
+  await expect(sheet.locator('[data-return-total]')).toContainText('2,625');
+  // Back on the shelf (the default, per line).
+  await expect(sheet.locator('[data-return-restock] [role="switch"]')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await sheet.getByRole('radio', { name: 'Cash', exact: true }).click();
+  await sheet.locator('[data-return-review]').click();
+  const posted = page.waitForResponse(
+    (r: Response) =>
+      r.request().method() === 'POST' && /\/returns$/.test(new URL(r.url()).pathname),
+  );
+  await sheet.locator('[data-return-confirm]').click();
+  const retRes = await posted;
+  expect(retRes.ok()).toBe(true);
+  const ret = (await retRes.json()) as {
     salesReturn: {
       totalValue: string;
       taxableValue: string;
@@ -187,13 +268,8 @@ test('retail: scan two variants, Pay now in cash, paid at the tags; one comes ba
       refunds: { amount: number; method: string; creditNoteNumber: string }[];
     };
     orderPaymentStatus: string;
-  }>('POST', `${biz}/returns`, {
-    orderId: order.id,
-    lines: [{ orderLineId: indigo.id, qty: 1, restock: true }],
-    refundMethod: 'cash',
-    reason: 'Size did not fit',
-    idempotencyKey: `golden-retail-${randomUUID()}`,
-  });
+  };
+  await expect(sheet.locator('[data-return-done]')).toBeVisible();
   expect(ret.salesReturn).toMatchObject({
     totalValue: '2625.00',
     taxableValue: '2500.00',

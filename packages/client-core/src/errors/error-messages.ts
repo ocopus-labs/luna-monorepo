@@ -355,6 +355,8 @@ export const ERROR_MESSAGES = {
   RETURN_LINE_INVALID: m.err_return_line_invalid,
   RETURN_EXCEEDS_REFUNDABLE: m.err_return_exceeds_refundable,
   RETURN_GATEWAY_REFUND_UNSUPPORTED: m.err_return_gateway_refund_unsupported,
+  RETAIL_TILL_STAFF_REFUND_METHOD: m.err_retail_till_staff_refund_method,
+  RETAIL_TILL_STAFF_RETURN_LIMIT: m.err_retail_till_staff_return_limit,
   RETURN_CREDIT_NOT_FOUND: m.err_return_credit_not_found,
   RETURN_CREDIT_INSUFFICIENT: m.err_return_credit_insufficient,
   RETURN_CREDIT_EXPIRED: m.err_return_credit_expired,

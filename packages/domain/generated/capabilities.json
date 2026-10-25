@@ -13000,7 +13000,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -15158,7 +15159,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -15246,7 +15248,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -15281,7 +15284,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,

@@ -216,3 +216,65 @@ describe('guest privacy settings (compliance PR-5)', () => {
     expect(businessService.updateSettings).toHaveBeenCalled();
   });
 });
+
+describe('staff return limit (RX-19)', () => {
+  const errors = async (v: unknown) =>
+    (
+      await validate(
+        plainToInstance(UpdateBusinessSettingsDto, { staffReturnLimit: v }),
+      )
+    ).map((e) => e.property);
+  const makeController = (role: string) => {
+    const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
+    return {
+      controller: new BusinessController(
+        businessService as never,
+        {} as never,
+        {} as never,
+      ),
+      businessService,
+      membership: { role } as never,
+    };
+  };
+  const session = { user: { id: 'u-1' } } as never;
+
+  it('takes an amount with two decimals, 0 and null; refuses negative, three decimals or a string', async () => {
+    expect(await errors(2000)).toEqual([]);
+    expect(await errors(1499.5)).toEqual([]);
+    expect(await errors(0)).toEqual([]);
+    expect(await errors(null)).toEqual([]);
+    expect(await errors(-1)).toEqual(['staffReturnLimit']);
+    expect(await errors(1.005)).toEqual(['staffReturnLimit']);
+    expect(await errors('500')).toEqual(['staffReturnLimit']);
+    expect(await errors(10_000_001)).toEqual(['staffReturnLimit']);
+  });
+
+  it('a manager setting it gets 403 ROLE_REQUIRED and nothing is saved', async () => {
+    const { controller, businessService, membership } =
+      makeController('manager');
+    const err = await controller
+      .updateSettings('b-1', { staffReturnLimit: 5000 }, session, membership)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toMatchObject({
+      code: 'ROLE_REQUIRED',
+    });
+    expect(businessService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('an owner sets it', async () => {
+    const { controller, businessService, membership } =
+      makeController('restaurant_owner');
+    await controller.updateSettings(
+      'b-1',
+      { staffReturnLimit: 2000 },
+      session,
+      membership,
+    );
+    expect(businessService.updateSettings).toHaveBeenCalledWith(
+      'b-1',
+      { staffReturnLimit: 2000 },
+      'u-1',
+    );
+  });
+});

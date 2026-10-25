@@ -3,6 +3,7 @@
   import { m } from '@ocopus/i18n/messages';
   import {
     ApiError,
+    formatMoney,
     saveBusinessSettings,
     saveIdentity,
     saveLogo,
@@ -26,6 +27,7 @@
     FileButton,
     Icon,
     Input,
+    MoneyInput,
     Select,
     Textarea,
     toast,
@@ -79,6 +81,10 @@
     /** QA P1-8: the till's starting order type; 'auto' = by business type (stored as null). */
     orderType: 'auto' | PosDefaultOrderType;
   }
+  /** RX-19: how much STAFF may give back on one bill (earlier returns on it included); '' or '0' = none (stored as null). */
+  interface Returns {
+    staffLimit: string;
+  }
   interface Privacy {
     contactEmail: string;
     contactPhone: string;
@@ -94,7 +100,10 @@
     city: b.address.city,
     state: b.address.state,
     postalCode: b.address.postalCode,
-    pin: b.address.lat !== null && b.address.lng !== null ? { lat: b.address.lat, lng: b.address.lng } : null,
+    pin:
+      b.address.lat !== null && b.address.lng !== null
+        ? { lat: b.address.lat, lng: b.address.lng }
+        : null,
     phone: b.phone,
     email: b.email,
     website: b.website,
@@ -273,6 +282,38 @@
     }),
   );
   const pe = $derived(privacy.visibleErrors);
+
+  // RX-19: the staff return limit. Owners only (the API answers
+  // ROLE_REQUIRED to a manager); it lives in the defaults section.
+  const toReturns = (b: SettingsBusiness): Returns => ({
+    staffLimit: b.staffReturnLimit > 0 ? String(b.staffReturnLimit) : '',
+  });
+  const returns = forms.add(
+    new SectionForm<Returns>({
+      label: m.settings_general_returns,
+      seed: () => (business.data ? toReturns(business.data) : null),
+      editable: () => access.defaultsWrite && access.isOwner,
+      validate: (d) => {
+        const v = d.staffLimit.trim();
+        const e: Record<string, string> = {};
+        if (v && !(/^\d{1,8}(\.\d{1,2})?$/.test(v) && Number(v) <= 10_000_000))
+          e.staffLimit = m.settings_general_err_staff_return_limit();
+        return e;
+      },
+      save: async (d) => {
+        const v = d.staffLimit.trim();
+        const saved = await saveBusinessSettings(ws.client, ws.businessId, {
+          staffReturnLimit: v && Number(v) > 0 ? Number(v) : null,
+          expectedVersions: { defaults: business.data?.versions.defaults ?? 0 },
+        });
+        accept(saved);
+        await ws.refreshContext();
+        return toReturns(saved);
+      },
+      refetch: () => business.refetch(),
+    }),
+  );
+  const re = $derived(returns.visibleErrors);
 
   const zones = $derived(timezoneOptions());
   const stateOptions = INDIAN_STATES.map((s) => ({ value: s.name, label: s.name }));
@@ -564,6 +605,37 @@
           disabled={!defaults.editable}
         />
         <Field.Description>{m.settings_general_order_type_hint()}</Field.Description>
+      </Field.Root>
+    {/if}
+  </SettingsBlock>
+
+  <SettingsBlock
+    id="returns"
+    title={m.settings_general_returns()}
+    description={m.settings_general_returns_desc()}
+  >
+    {#if !returns.loaded || !returns.draft}
+      <FormSkeleton rows={1} />
+    {:else if !returns.editable}
+      <ReadOnlyRow
+        label={m.settings_general_staff_return_limit()}
+        value={returns.draft.staffLimit
+          ? formatMoney(returns.draft.staffLimit, ws.currency)
+          : m.settings_general_staff_return_none()}
+      />
+      <ReadOnlyNote text={OWNERS_ONLY} />
+    {:else}
+      <ConflictAlert form={returns} />
+      <Field.Root invalid={!!re.staffLimit}>
+        <Field.Label>{m.settings_general_staff_return_limit()}</Field.Label>
+        <MoneyInput
+          bind:value={returns.draft.staffLimit}
+          currency={ws.currency}
+          class="max-w-xs"
+          data-staff-return-limit
+        />
+        <Field.Description>{m.settings_general_staff_return_hint()}</Field.Description>
+        <Field.Error message={re.staffLimit} />
       </Field.Root>
     {/if}
   </SettingsBlock>

@@ -1423,23 +1423,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/business/business.controller.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/business/business.module.ts",
     "to": "src/modules/capabilities/capabilities.module.ts",
     "unresolvedTo": "../capabilities/capabilities.module",

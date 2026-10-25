@@ -172,11 +172,14 @@
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
+  import CameraScanSheet from './scan/CameraScanSheet.svelte';
+  import ReturnSheet from '$lib/returns/ReturnSheet.svelte';
   import { clockLabel } from '$lib/settings/notifications/present';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     counterSaleRule,
+    posLayoutFor,
     offlineDiscountVerdict,
     orderUsesKitchen,
     type LocalOrder,
@@ -266,6 +269,15 @@
   const vertical = $derived(businessVertical());
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
+  /**
+   * RX-19: the shop counter (retail) or the food till. The counter fixes the
+   * order type (`access.orderTypes`), searches by SKU / style code, shows SKUs
+   * on the cart, offers the camera scan and Return, and never offers app
+   * orders or KOTs.
+   */
+  const posLayout = $derived(posLayoutFor(page.businessType));
+  let cameraOpen = $state(false);
+  let returnOpen = $state(false);
   const stock = usePosStock(
     () => businessId,
     () => stockOn,
@@ -395,7 +407,8 @@
   );
   /** "Online app" is offered while loading, when an app is on, or to a manager who can turn one on. */
   const offerApps = $derived(
-    access.sell &&
+    posLayout.kitchen &&
+      access.sell &&
       ((appChannels === null ? !onlineAppsQuery.isError : appChannels.length > 0) ||
         (onlineAppsQuery.data?.canEdit ?? false)),
   );
@@ -2368,6 +2381,13 @@
     const hit = menu ? findByCode(menu, code) : null;
     if (!hit) {
       toast.warning(m.pos_no_barcode({ code }));
+      // RX-19: the shop till opens the search with the code in it, so the
+      // cashier can find the piece by name or style instead.
+      if (posLayout.codeSearch) {
+        query = code;
+        if (panel !== 'menu' && panel !== 'success') closePanel();
+        queueMicrotask(() => searchRef?.focus());
+      }
       return;
     }
     pick(hit.item, hit.variantId);
@@ -2478,6 +2498,19 @@
             active: panel === 'held',
             disabled: !!paying,
             onSelect: () => openPanel('held'),
+          },
+        ]
+      : []),
+    // RX-19: the shop till's Return (online only: the server holds the bill).
+    ...(access.returns
+      ? [
+          {
+            id: 'return',
+            label: m.pos_rail_return(),
+            icon: 'refund' as const,
+            active: returnOpen,
+            disabled: !!paying || readOnly || sellOffline,
+            onSelect: () => (returnOpen = true),
           },
         ]
       : []),
@@ -2735,6 +2768,8 @@
       narrow={!xl.current}
       {showKeys}
       {variant}
+      showSku={posLayout.cartShowsSku}
+      kitchen={posLayout.kitchen}
       {notice}
       onDone={() => (sheetOpen = false)}
       onOrderType={(t) => register.setOrderType(t)}
@@ -2943,7 +2978,24 @@
 {/snippet}
 
 {#snippet searchBox(cls: string)}
-  <div class={cn('relative min-w-0', cls)}>
+  <div class={cn('flex min-w-0 items-center gap-2', cls)}>
+    {@render searchField()}
+    {#if posLayout.codeSearch && !readOnly}
+      <IconButton
+        label={m.pos_scan_camera_open()}
+        icon="barcode"
+        variant="outline"
+        size="touch"
+        class="shrink-0 rounded-full"
+        onclick={() => (cameraOpen = true)}
+        data-camera-scan-open
+      />
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet searchField()}
+  <div class="relative min-w-0 flex-1">
     <Icon
       name="search"
       class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
@@ -2963,7 +3015,9 @@
           e.preventDefault();
           // Any of the item's names, English or Hindi / Marathi (i18n PR 4).
           const first = query.trim()
-            ? searchPosItems(menu, query).find((i) => i.isAvailable)
+            ? searchPosItems(menu, query, { codes: posLayout.codeSearch }).find(
+                (i) => i.isAvailable,
+              )
             : null;
           const exact = findByCode(menu, query);
           if (exact) {
@@ -3212,6 +3266,7 @@
             {inCart}
             {tab}
             {query}
+            codeSearch={posLayout.codeSearch}
             {layout}
             bigChips={xl.current}
             canFavorite={access.favorites}
@@ -3327,6 +3382,27 @@
   </Sheet.Root>
 {/if}
 
+{#if posLayout.codeSearch}
+  <CameraScanSheet
+    open={cameraOpen}
+    onOpenChange={(o) => (cameraOpen = o)}
+    onCode={(code) => scanned(code)}
+  />
+{/if}
+{#if access.returns}
+  <ReturnSheet
+    bind:open={returnOpen}
+    {businessId}
+    businessName={page.businessName}
+    {client}
+    tenant={page.tenant}
+    timezone={page.timezone}
+    canSell={access.sell && access.pay}
+    limit={access.returnLimit}
+    canScan
+  />
+{/if}
+
 <TillNavSheet
   open={navOpen}
   businessName={page.businessName}
@@ -3367,6 +3443,16 @@
                 icon: 'hold' as const,
                 badge: register.parked.length,
                 onSelect: () => openPanel('held'),
+              },
+            ]
+          : []),
+        ...(access.returns && !readOnly && !sellOffline
+          ? [
+              {
+                id: 'return',
+                label: m.pos_rail_return(),
+                icon: 'refund' as const,
+                onSelect: () => (returnOpen = true),
               },
             ]
           : []),

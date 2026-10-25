@@ -2,6 +2,7 @@ import type { Schema } from '@ocopus/contract';
 import {
   staffLanguageOf,
   storedDefaultOrderTypeOf,
+  staffReturnLimitOf,
   storefrontMapPoint,
   deliverySettingsOf,
   type DeliverySettings,
@@ -94,6 +95,8 @@ export interface SettingsBusiness {
   readonly staffLanguage: StaffLanguage | null;
   /** QA P1-8: the owner's choice for the till's starting order type; null = by business type. */
   readonly defaultOrderType: PosDefaultOrderType | null;
+  /** RX-19: the most a STAFF member may give back on one bill (earlier returns on it included); 0 = none. */
+  readonly staffReturnLimit: number;
   readonly businessHours: Readonly<
     Record<string, { open: string; close: string; isClosed: boolean }>
   > | null;
@@ -141,6 +144,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     taxRate: typeof s.taxRate === 'number' ? String(s.taxRate) : str(s.taxRate, '0'),
     staffLanguage: staffLanguageOf(s),
     defaultOrderType: storedDefaultOrderTypeOf(s),
+    staffReturnLimit: staffReturnLimitOf(s),
     businessHours: hours
       ? Object.fromEntries(
           Object.entries(hours).flatMap(([day, v]) =>

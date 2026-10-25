@@ -1,6 +1,10 @@
 export {
+  BARCODE_HEIGHT_DOTS,
+  BARCODE_MODULE_DOTS,
   CODEPAGE_MAPPINGS,
   DocumentBuilder,
+  barcodeFits,
+  dotsForColumns,
   PAPER_COLUMNS,
   PAPER_WIDTHS,
   RASTER_DOTS,
@@ -57,3 +61,11 @@ export {
   type RasterContext,
   type RasterOptions,
 } from './raster';
+export {
+  CODE128_PATTERNS,
+  CODE128_STOP,
+  code128ModuleCount,
+  code128Symbols,
+  code128Widths,
+  isCode128B,
+} from './code128';

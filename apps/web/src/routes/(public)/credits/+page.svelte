@@ -87,6 +87,23 @@
         </dd>
         <!-- i18n-ignore-end -->
       </div>
+      <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_scanning()}</dt>
+        <!-- i18n-ignore-start -->
+        <dd class="text-sm leading-6 text-muted-foreground">
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://github.com/Sec-ant/zxing-wasm">zxing-wasm</a
+          >
+          by Ze-Zheng Wu under the MIT licence, wrapping
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://github.com/zxing-cpp/zxing-cpp">zxing-cpp</a
+          >
+          under the Apache License 2.0.
+        </dd>
+        <!-- i18n-ignore-end -->
+      </div>
     </dl>
     <p class="text-sm text-muted-foreground">
       {m.pwa_credits_by({ app: appName, company: BRAND.company })}

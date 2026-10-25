@@ -30,6 +30,11 @@
 //    flagged; a B2B sale (GSTIN buyer) is stamped pending and appears on the
 //    deadline list in the warning window.
 // 9. Query budgets of the instant sale with variants and of POST returns.
+// 10. RX-19 retail till: the receipt carries the invoice number for its
+//     Code 128 barcode (the return sheet scans it back); a STAFF member's
+//     return is refused while the business has no staff limit and over it,
+//     and goes through within it, priced by the server; per-line restock
+//     off keeps a damaged piece out of stock.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -125,6 +130,8 @@ d(
     let einvoice: EinvoiceDeadlineService;
     const run = randomUUID().slice(0, 8);
     const ownerId = randomUUID();
+    /** RX-19: a cashier (STAFF) who makes returns up to the staff limit. */
+    const staffId = randomUUID();
     const businessId = randomUUID();
     const drawerId = randomUUID();
     const OPENING = 2000;
@@ -155,6 +162,13 @@ d(
           id: ownerId,
           email: `golden-r-${run}@example.test`,
           name: 'Owner',
+        },
+      });
+      await prisma.user.create({
+        data: {
+          id: staffId,
+          email: `golden-r-staff-${run}@example.test`,
+          name: 'Cashier',
         },
       });
       await prisma.business.create({
@@ -219,7 +233,9 @@ d(
         `E2E-1 retail query counts: ${JSON.stringify(counted)}\n`,
       );
       await purgeBusinesses(prisma, [businessId]);
-      await prisma.user.deleteMany({ where: { id: ownerId } });
+      await prisma.user.deleteMany({
+        where: { id: { in: [ownerId, staffId] } },
+      });
       expect(await rowsLeft(prisma, [businessId])).toEqual({});
       await prisma.$disconnect();
     });
@@ -446,15 +462,21 @@ ${describeStatements(m.statements)}`,
       const drawerBefore = await drawer();
       const stockBefore = await stock('IND-M');
       const m = await countQueries(() =>
-        returns.createReturn(businessId, ownerId, {
-          orderId: bill.id,
-          lines: [
-            { orderLineId: lineFor(bill, 'IND-M'), qty: 1, restock: true },
-          ],
-          refundMethod: 'cash',
-          reason: 'Size did not fit',
-          idempotencyKey: `golden-r-ret-${randomUUID()}`,
-        } as never),
+        returns.createReturn(
+          businessId,
+          ownerId,
+          {
+            orderId: bill.id,
+            lines: [
+              { orderLineId: lineFor(bill, 'IND-M'), qty: 1, restock: true },
+            ],
+            refundMethod: 'cash',
+            reason: 'Size did not fit',
+            idempotencyKey: `golden-r-ret-${randomUUID()}`,
+          } as never,
+          undefined,
+          { role: 'restaurant_owner' },
+        ),
       );
       const res = m.result as any;
       // 42 before the variant-stock perf fix (one statement fewer to find
@@ -495,17 +517,26 @@ ${describeStatements(m.statements)}`,
     });
 
     let exchangeSale: Awaited<ReturnType<typeof sell>>;
+    let b2bSale: Awaited<ReturnType<typeof sell>>;
 
     it('4. exchange: the 18 % line comes back as credit (restocked), a different variant is sold for credit + cash top-up', async () => {
       const drawerBefore = await drawer();
       const blkBefore = await stock('BLK-M');
       const xlBefore = await stock('BLK-XL');
-      const res = await returns.createReturn(businessId, ownerId, {
-        orderId: bill.id,
-        lines: [{ orderLineId: lineFor(bill, 'BLK-M'), qty: 1, restock: true }],
-        refundMethod: 'exchange_credit',
-        idempotencyKey: `golden-r-ex-${randomUUID()}`,
-      } as never);
+      const res = await returns.createReturn(
+        businessId,
+        ownerId,
+        {
+          orderId: bill.id,
+          lines: [
+            { orderLineId: lineFor(bill, 'BLK-M'), qty: 1, restock: true },
+          ],
+          refundMethod: 'exchange_credit',
+          idempotencyKey: `golden-r-ex-${randomUUID()}`,
+        } as never,
+        undefined,
+        { role: 'restaurant_owner' },
+      );
       expect(res.salesReturn).toMatchObject({
         settlement: 'exchange_credit',
         taxableValue: '3000.00',
@@ -687,6 +718,7 @@ ${describeStatements(m.statements)}`,
       const b2b = await sell(['IND-L'], [{ method: 'upi', amount: 2625 }], {
         customerId: buyer.id,
       });
+      b2bSale = b2b;
       money += 2625;
       expect(b2b.invoiceNumber).toMatch(/^INV\d{4}\/000003$/);
       expect(await einvoice.classify(businessId, { since })).toEqual({
@@ -716,6 +748,70 @@ ${describeStatements(m.statements)}`,
           taxDate: today(),
         }),
       ]);
+    });
+
+    it('10. RX-19: the receipt carries the invoice barcode; STAFF returns only within the staff limit, per-line restock', async () => {
+      const bill2 = b2bSale;
+      const { receipt } = await s.orders.getOrderReceipt(businessId, bill2.id);
+      expect(receipt.order.invoiceBarcode).toBe(bill2.invoiceNumber);
+
+      const lineId = lineFor(bill2, 'IND-L');
+      const stockBefore = await stock('IND-L');
+      const attempt = (key: string) =>
+        returns.createReturn(
+          businessId,
+          staffId,
+          {
+            orderId: bill2.id,
+            // Damaged: not back on the shelf.
+            lines: [{ orderLineId: lineId, qty: 1, restock: false }],
+            refundMethod: 'original',
+            reason: 'Torn seam',
+            idempotencyKey: `golden-r-staff-${key}-${randomUUID()}`,
+          } as never,
+          undefined,
+          { role: 'staff' },
+        );
+      const setLimit = (limit: number | null) =>
+        prisma.$executeRaw`UPDATE businesses SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{staffReturnLimit}', ${limit === null ? 'null' : String(limit)}::jsonb) WHERE id = ${businessId}`;
+
+      // No staff limit set: STAFF make no returns.
+      await expect(attempt('none')).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'RETAIL_TILL_STAFF_RETURN_LIMIT' },
+      });
+      // Under the server-priced value (2,625): refused, nothing written.
+      await setLimit(2624.99);
+      await expect(attempt('under')).rejects.toMatchObject({
+        status: 403,
+        response: {
+          code: 'RETAIL_TILL_STAFF_RETURN_LIMIT',
+          details: { value: 2625, limit: 2624.99 },
+        },
+      });
+      expect(
+        await prisma.salesReturn.count({
+          where: { businessId, orderId: bill2.id },
+        }),
+      ).toBe(0);
+      // At the limit: through, refunded to the UPI it was paid with.
+      await setLimit(2625);
+      const res = (await attempt('ok')) as any;
+      money -= 2625;
+      expect(res.salesReturn).toMatchObject({
+        totalValue: '2625.00',
+        createdBy: staffId,
+      });
+      expect(res.salesReturn.refunds.map((r: any) => r.method)).toEqual([
+        'upi',
+      ]);
+      const [line] = await prisma.salesReturnLine.findMany({
+        where: { businessId, orderId: bill2.id },
+        select: { restock: true },
+      });
+      expect(line).toEqual({ restock: false });
+      expect(await stock('IND-L')).toBe(stockBefore);
+      await setLimit(null);
     });
   },
 );

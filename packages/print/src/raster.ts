@@ -1,5 +1,9 @@
+import { code128Widths } from './code128';
 import {
+  BARCODE_HEIGHT_DOTS,
+  BARCODE_MODULE_DOTS,
   RASTER_DOTS,
+  barcodeFits,
   needsRaster,
   padPair,
   type Alignment,
@@ -101,7 +105,7 @@ export function packRaster(image: PixelImage, threshold = 160): Uint8Array {
 }
 
 interface DrawnLine {
-  readonly kind: 'text' | 'pair';
+  readonly kind: 'text' | 'pair' | 'barcode';
   readonly text: string;
   readonly right: string;
   readonly align: Alignment;
@@ -139,7 +143,10 @@ function layoutLines(
     else if (op.op === 'bold') bold = op.value;
     else if (op.op === 'size') size = op.value;
     else if (op.op === 'newline') out.push({ ...text(''), blank: true });
-    else if (op.op === 'pair') {
+    else if (op.op === 'barcode') {
+      // RX-19: drawn bar by bar; left out where the text path leaves it out.
+      if (barcodeFits(op.value, doc.columns)) out.push({ ...text(op.value), kind: 'barcode', indic: false });
+    } else if (op.op === 'pair') {
       ctx.font = font(bold, size);
       const fits = ctx.measureText(`${op.left}  ${op.right}`).width <= dots;
       if (fits)
@@ -214,8 +221,10 @@ function metrics(columns: number, options: RasterOptions) {
    * hangs marks above the headline and below the baseline (ि ी ें, ु ू ृ), so
    * its lines get 1.5 em and start 0.15 em lower, or the marks clip.
    */
-  const lineHeight = (l: Pick<DrawnLine, 'size' | 'indic'>) =>
-    Math.ceil(base * l.size * (l.indic ? 1.5 : 1.25));
+  const lineHeight = (l: Pick<DrawnLine, 'size' | 'indic' | 'kind'>) =>
+    l.kind === 'barcode'
+      ? BARCODE_HEIGHT_DOTS + 8
+      : Math.ceil(base * l.size * (l.indic ? 1.5 : 1.25));
   const topPad = (l: Pick<DrawnLine, 'size' | 'indic'>) =>
     l.indic ? Math.round(base * l.size * 0.15) : 0;
   return { dots, font, lineHeight, topPad };
@@ -248,7 +257,9 @@ export function renderDocument(
     if (!l.blank) {
       ctx.font = font(l.bold, l.size);
       const top = y + topPad(l);
-      if (l.kind === 'pair') {
+      if (l.kind === 'barcode') {
+        drawBarcode(ctx, l.text, dots, y + 4);
+      } else if (l.kind === 'pair') {
         ctx.fillText(l.text, 0, top);
         ctx.fillText(l.right, dots - ctx.measureText(l.right).width, top);
       } else {
@@ -260,6 +271,18 @@ export function renderDocument(
     y += lineHeight(l);
   }
   return ctx.getImageData(0, 0, dots, height);
+}
+
+/** A Code 128 B barcode centred on the line, 2-dot modules, bars `BARCODE_HEIGHT_DOTS` tall. */
+function drawBarcode(ctx: RasterContext, value: string, dots: number, top: number): void {
+  const widths = code128Widths(value);
+  const total = widths.reduce((a, b) => a + b, 0) * BARCODE_MODULE_DOTS;
+  let x = Math.max(0, Math.floor((dots - total) / 2));
+  widths.forEach((w, i) => {
+    const px = w * BARCODE_MODULE_DOTS;
+    if (i % 2 === 0) ctx.fillRect(x, top, px, BARCODE_HEIGHT_DOTS);
+    x += px;
+  });
 }
 
 /**

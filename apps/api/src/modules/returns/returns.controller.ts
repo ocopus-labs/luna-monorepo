@@ -30,9 +30,19 @@ import {
 } from './dto';
 
 /**
- * ORD-4 line returns. MANAGER+ only, like refunds (a STAFF allowance up to
- * a configured value is retail-plan R6 follow-up work).
+ * ORD-4 line returns. MANAGER+, like refunds; RX-19: STAFF may also find a
+ * bill's returnable lines, quote and make a return worth up to the business's
+ * `settings.staffReturnLimit` (0 = none), checked by the service on the
+ * server-priced value under the order lock. The list and detail stay MANAGER+.
  */
+const STAFF_RETURN_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+];
+
 @Controller('business/:businessId/returns')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @BusinessRoles(
@@ -50,6 +60,7 @@ export class ReturnsController {
    * (largest first), one GST credit note per payment touched.
    */
   @Post()
+  @BusinessRoles(...STAFF_RETURN_ROLES)
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: CreateReturnResponseDto })
   @Throttle({
@@ -60,15 +71,26 @@ export class ReturnsController {
     @Param('businessId') businessId: string,
     @Body() dto: CreateReturnDto,
     @Session() session: UserSession,
-    @Req() req: { ip?: string; headers: Record<string, unknown> },
+    @Req()
+    req: {
+      ip?: string;
+      headers: Record<string, unknown>;
+      businessUser?: { role?: string };
+    },
   ) {
-    return this.returns.createReturn(businessId, session.user.id, dto, {
-      ipAddress: req.ip,
-      userAgent:
-        typeof req.headers['user-agent'] === 'string'
-          ? req.headers['user-agent']
-          : undefined,
-    });
+    return this.returns.createReturn(
+      businessId,
+      session.user.id,
+      dto,
+      {
+        ipAddress: req.ip,
+        userAgent:
+          typeof req.headers['user-agent'] === 'string'
+            ? req.headers['user-agent']
+            : undefined,
+      },
+      { role: req.businessUser?.role },
+    );
   }
 
   /**
@@ -77,6 +99,7 @@ export class ReturnsController {
    * preview. The return is priced again under the order lock.
    */
   @Post('quote')
+  @BusinessRoles(...STAFF_RETURN_ROLES)
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ReturnQuoteResponseDto })
   @Throttle({
@@ -101,6 +124,7 @@ export class ReturnsController {
 
   /** The order's lines with what can still come back, valued by the server. */
   @Get('returnable/:orderId')
+  @BusinessRoles(...STAFF_RETURN_ROLES)
   @ApiOkResponse({ type: ReturnableOrderResponseDto })
   getReturnable(
     @Param('businessId') businessId: string,

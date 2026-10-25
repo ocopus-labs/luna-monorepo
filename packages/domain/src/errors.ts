@@ -2011,6 +2011,18 @@ export const ERROR_CODES = {
     description:
       "ORD-4: part of the bill was paid through an online gateway (Razorpay / Stripe), which a return can't refund in its transaction. Return with `refundMethod: cash` or `other`, or refund that payment on its own. `details`: `paymentId`, `paidBy`.",
   },
+  RETAIL_TILL_STAFF_RETURN_LIMIT: {
+    httpStatus: 403,
+    area: "refunds",
+    description:
+      "RX-19: a STAFF member's return would take what the bill has given back past the business's staff return limit (`settings.staffReturnLimit`, Settings › General; per bill, earlier returns on it included; 0 = STAFF make no returns). Priced by the server under the order lock. A manager or owner makes it instead. `details`: `value`, `returnedBefore`, `limit`.",
+  },
+  RETAIL_TILL_STAFF_REFUND_METHOD: {
+    httpStatus: 403,
+    area: "refunds",
+    description:
+      "RX-19: a STAFF member's return may give money back only to the original payment or as exchange credit; `cash` and `other` need a manager. `details`: `refundMethod`.",
+  },
   RETURN_CREDIT_NOT_FOUND: {
     httpStatus: 404,
     area: "refunds",

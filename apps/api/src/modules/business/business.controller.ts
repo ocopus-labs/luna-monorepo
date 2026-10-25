@@ -61,7 +61,7 @@ import {
 } from 'src/lib/common';
 import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
@@ -349,6 +349,18 @@ export class BusinessController {
       throw new ForbiddenException({
         code: 'ROLE_REQUIRED',
         message: 'Only an owner can change the colour palette.',
+        details: { requiredRoles: PALETTE_ROLES },
+      });
+    }
+    // RX-19: how much STAFF may hand back on a return is a money control
+    // over the managers' own team, so it is the owner's to set.
+    if (
+      dto.staffReturnLimit !== undefined &&
+      !PALETTE_ROLES.includes(membership.role)
+    ) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can change the staff return limit.',
         details: { requiredRoles: PALETTE_ROLES },
       });
     }

@@ -248,12 +248,18 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
       (l) => l.menuItemId === menuItemId,
     ).id;
   const exchange = (orderId: string, orderLineId: string, qty = 1) =>
-    returns.createReturn(businessId, ownerId, {
-      orderId,
-      lines: [{ orderLineId, qty }],
-      refundMethod: 'exchange_credit',
-      idempotencyKey: `ord5-ret-${randomUUID()}`,
-    });
+    returns.createReturn(
+      businessId,
+      ownerId,
+      {
+        orderId,
+        lines: [{ orderLineId, qty }],
+        refundMethod: 'exchange_credit',
+        idempotencyKey: `ord5-ret-${randomUUID()}`,
+      },
+      undefined,
+      { role: 'restaurant_owner' },
+    );
   const drawer = async () =>
     drawerTotals(
       (await prisma.cashDrawerSession.findUniqueOrThrow({
@@ -343,7 +349,11 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     const credit = await returns.getCredit(businessId, creditA);
     expect(credit).toMatchObject({ creditBalance: 0, usable: false });
     expect(credit.redemptions).toEqual([
-      expect.objectContaining({ orderId: sale.id, amount: 1050, balanceAfter: 0 }),
+      expect.objectContaining({
+        orderId: sale.id,
+        amount: 1050,
+        balanceAfter: 0,
+      }),
     ]);
     // STAFF (the controller passes withRedemptions: false) see the balance only.
     expect(
@@ -352,7 +362,10 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     ).toEqual([]);
     // Spent: refused.
     await expect(
-      sell([CAP], [{ method: 'return_credit', amount: 525, returnCreditId: creditA }]),
+      sell(
+        [CAP],
+        [{ method: 'return_credit', amount: 525, returnCreditId: creditA }],
+      ),
     ).rejects.toMatchObject({
       response: { code: 'RETURN_CREDIT_INSUFFICIENT' },
     });
@@ -384,7 +397,9 @@ d('ORD-5 exchanges and return credit on pos_test', () => {
     );
     counted['POST payments return_credit'] = count;
     expect(paid.orderPaymentStatus).toBe('paid');
-    expect((paid as { drawerRecorded?: boolean }).drawerRecorded).toBeUndefined();
+    expect(
+      (paid as { drawerRecorded?: boolean }).drawerRecorded,
+    ).toBeUndefined();
     expect(await balanceOf(creditB)).toBe(0);
   });
 

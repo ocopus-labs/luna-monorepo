@@ -9418,6 +9418,10 @@
           "sortOrder": {
             "type": "number"
           },
+          "styleCode": {
+            "description": "RX-19: the style code (one style, many variants); the till searches by it.",
+            "type": "string"
+          },
           "taxCategory": {
             "type": "string"
           },
@@ -28270,6 +28274,10 @@
           "id": {
             "type": "string"
           },
+          "invoiceBarcode": {
+            "description": "RX-19: the tax invoice number to print as a Code 128 barcode at the foot\nof the bill (a retail business's invoices), scanned back by the return\nsheet. Absent otherwise.",
+            "type": "string"
+          },
           "invoiceNumber": {
             "description": "Null on an app order under s.9(5): the operator issues the tax invoice,\nso the restaurant's series never numbers it.",
             "nullable": true,
@@ -43714,6 +43722,12 @@
           "serviceCharge": {
             "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
             "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "staffReturnLimit": {
+            "description": "RX-19: the most a STAFF member may give back on one bill (earlier returns on it included), in the\nbusiness currency (two decimals). 0 or `null` = STAFF make no returns\n(MANAGER+ only). Owners only (403 ROLE_REQUIRED for a manager). The\nreturn's value is priced by the server and checked against it under the\norder lock (403 RETAIL_TILL_STAFF_RETURN_LIMIT).",
             "minimum": 0,
             "nullable": true,
             "type": "number"
@@ -67813,7 +67827,7 @@
             "description": ""
           }
         },
-        "summary": "ORD-4: find a bill by its tax invoice number (exact match within the\nbusiness, e.g. `INV2627/000123`), to start a return. MANAGER+, like\nreturns and refunds. 404 when no order of this business has it.",
+        "summary": "ORD-4: find a bill by its tax invoice number (exact match within the\nbusiness, e.g. `INV2627/000123`), to start a return. MANAGER+, like\nreturns and refunds; RX-19: STAFF too, who may make returns up to the\nbusiness's staff limit (the same order detail `by-number` gives them).\n404 when no order of this business has it.",
         "tags": [
           "Order"
         ]

@@ -1,6 +1,7 @@
 import { ORDERS_API, POS_API, type BusinessContext } from '@ocopus/client-core';
 import { canSeeRevenue, uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
 import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
+import { returnsAccess } from './returns-access';
 
 /**
  * What the caller may do in Orders and on the KDS (PRD 04 §2), read from the
@@ -22,6 +23,7 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
   const allowed = caps.allowed;
   const read = caps.result('orders.list');
   const role = context.role;
+  const ret = returnsAccess(context, allowed('orders.returns.create'));
 
   return {
     read: read.allowed,
@@ -55,7 +57,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     refund: allowed('orders.refund'),
     restock: allowed('orders.restock'),
     voidPayment: allowed('orders.voidPayment'),
-    returns: allowed('orders.returns.create'),
+    returns: ret.allowed,
+    returnLimit: ret.limit,
     returnsRead: allowed('orders.returns.read'),
     tillSale: allowed('pos.sell') && allowed('pos.quote') && allowed('pos.pay'),
     einvoiceRead: allowed('orders.einvoice.read'),

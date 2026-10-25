@@ -32,8 +32,13 @@ export interface OrdersAccess {
   /** "Return to stock" on a refund: inventory on and MANAGER+ (BE-INV-19). */
   readonly restock: boolean;
   readonly voidPayment: boolean;
-  /** ORD-4/5: return lines of a paid bill, or exchange them for credit (MANAGER+). */
+  /**
+   * ORD-4/5: return lines of a paid bill, or exchange them for credit
+   * (MANAGER+; RX-19: STAFF too when the business set a staff return limit).
+   */
   readonly returns: boolean;
+  /** RX-19: the most this caller may give back on one bill (earlier returns on it included); null = no cap. */
+  readonly returnLimit: number | null;
   /** Orders › Returns: the list and a return's detail (MANAGER+). */
   readonly returnsRead: boolean;
   /** The caller can ring up a sale on the till ("Start exchange sale"). */

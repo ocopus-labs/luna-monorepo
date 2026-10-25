@@ -13,6 +13,11 @@
  * PR 4: session replay's recorder (`$lib/analytics/replay.ts`) must exist as
  * a lazy chunk of its own, outside every first-render closure; the build
  * fails if no chunk carries it (the guard would then prove nothing).
+ *
+ * RX-19: the same for the camera scan's wasm decoder (zxing-wasm, loaded by
+ * `$lib/pos/scan/camera-scan.ts` only when the native BarcodeDetector is
+ * missing): never in a first-render chunk (the till included), and present
+ * as a lazy chunk.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,6 +36,8 @@ export const LAZY_VENDOR_MARKERS = [
 ];
 /** Only the replay chunk (posthog-js's lazy recorder) contains this. */
 const RECORDER_MARKER = 'initSessionRecording';
+/** Only zxing-wasm's reader glue contains this (its wasm file name). */
+export const ZXING_MARKER = 'zxing_reader.wasm';
 
 const closures = firstRenderClosures(kitDir);
 if (!closures) {
@@ -38,6 +45,7 @@ if (!closures) {
   process.exit(1);
 }
 const hits = [];
+const zxingHits = [];
 const missing = [];
 let checked = 0;
 const firstRender = new Set();
@@ -56,6 +64,7 @@ for (const { label, files } of closures.routes) {
     for (const marker of LAZY_VENDOR_MARKERS) {
       if (text.includes(marker)) hits.push(`${label}: ${f}: ${marker}`);
     }
+    if (text.includes(ZXING_MARKER)) zxingHits.push(`${label}: ${f}`);
   }
 }
 if (missing.length) {
@@ -91,6 +100,21 @@ if (eager.length) {
   );
   process.exit(1);
 }
+if (zxingHits.length) {
+  console.error('lazy-vendors: the camera scan decoder (zxing-wasm) reached a first-render chunk:');
+  for (const hit of zxingHits) console.error(`  ${hit}`);
+  console.error('zxing-wasm loads only through camera-scan.ts (dynamic import); never import it statically.');
+  process.exit(1);
+}
+const zxing = existsSync(chunksDir)
+  ? readdirSync(chunksDir).filter(
+      (f) => f.endsWith('.js') && readFileSync(join(chunksDir, f), 'utf8').includes(ZXING_MARKER),
+    )
+  : [];
+if (!zxing.length) {
+  console.error('lazy-vendors: no camera scan decoder chunk in this build ($lib/pos/scan/zxing-reader.ts)');
+  process.exit(1);
+}
 console.log(
-  `lazy-vendors: ${checked} first-render files, no posthog-js or rrweb; replay recorder lazy (${recorder.join(', ')})`,
+  `lazy-vendors: ${checked} first-render files, no posthog-js, rrweb or zxing-wasm; replay recorder lazy (${recorder.join(', ')}); camera decoder lazy (${zxing.join(', ')})`,
 );

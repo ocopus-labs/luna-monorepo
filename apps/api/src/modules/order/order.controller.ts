@@ -472,7 +472,9 @@ export class OrderController {
   /**
    * ORD-4: find a bill by its tax invoice number (exact match within the
    * business, e.g. `INV2627/000123`), to start a return. MANAGER+, like
-   * returns and refunds. 404 when no order of this business has it.
+   * returns and refunds; RX-19: STAFF too, who may make returns up to the
+   * business's staff limit (the same order detail `by-number` gives them).
+   * 404 when no order of this business has it.
    */
   @Get('by-invoice')
   @ApiOkResponse({ type: OrderDetailResponseDto })
@@ -481,6 +483,7 @@ export class OrderController {
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
   )
   async getOrderByInvoice(
     @Param('businessId') businessId: string,
