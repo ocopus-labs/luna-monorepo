@@ -336,7 +336,8 @@ export class HqTeamService {
       invite.attempts >= JOIN_CODE_MAX_ATTEMPTS ||
       !invite.role ||
       (invite.email ?? '') !== user.email.trim().toLowerCase() ||
-      invite.franchise.status !== 'active'
+      invite.franchise.status !== 'active' ||
+      invite.franchise.incomplete
     ) {
       throw INVITE_INVALID();
     }
@@ -402,56 +403,94 @@ export class HqTeamService {
       });
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const used = await tx.franchiseInvite.updateMany({
-        where: { id: invite.id, status: 'pending', expiresAt: { gt: now } },
-        data: { status: 'accepted', acceptedAt: now, acceptedByUserId: userId },
+    const alreadyMember = () =>
+      new ConflictException({
+        code: 'FRANCHISE_ALREADY_MEMBER',
+        message: "You're already in this brand's HQ.",
       });
-      if (used.count !== 1) throw INVITE_INVALID();
-      // An owner invite is still the founder's: if the person who sent it no
-      // longer founds the brand (or left it), the invite is dead.
-      if (role === USER_ROLES.FRANCHISE_OWNER) {
-        const f = await tx.franchise.findUnique({
-          where: { id: franchiseId },
-          select: { ownerId: true },
+    await this.prisma
+      .$transaction(async (tx) => {
+        const used = await tx.franchiseInvite.updateMany({
+          where: { id: invite.id, status: 'pending', expiresAt: { gt: now } },
+          data: {
+            status: 'accepted',
+            acceptedAt: now,
+            acceptedByUserId: userId,
+          },
         });
-        if (!f || f.ownerId !== invite.invitedByUserId) throw INVITE_INVALID();
-      }
-      // Outlets that left since the invite are dropped, not refused; the
-      // rest are share-locked against a concurrent leave.
-      let scope: string[] = [];
-      if (role === 'area_manager' && invite.businessIds.length) {
-        const live = await tx.$queryRaw<Array<{ id: string }>>`
+        if (used.count !== 1) throw INVITE_INVALID();
+        // An invite is only as good as the owner who sent it: they must
+        // still be an active owner of the brand (share-locked against a
+        // concurrent removal), and an owner invite still the founder's.
+        const sender = invite.invitedByUserId
+          ? await tx.$queryRaw<Array<{ role: string }>>`
+            SELECT role FROM franchise_users
+             WHERE franchise_id = ${franchiseId}
+               AND user_id = ${invite.invitedByUserId}
+               AND status = 'active'
+             FOR SHARE`
+          : [];
+        if (sender[0]?.role !== USER_ROLES.FRANCHISE_OWNER)
+          throw INVITE_INVALID();
+        if (role === USER_ROLES.FRANCHISE_OWNER) {
+          const f = await tx.franchise.findUnique({
+            where: { id: franchiseId },
+            select: { ownerId: true },
+          });
+          if (!f || f.ownerId !== invite.invitedByUserId)
+            throw INVITE_INVALID();
+        }
+        // Outlets that left since the invite are dropped, not refused; the
+        // rest are share-locked against a concurrent leave.
+        let scope: string[] = [];
+        if (role === 'area_manager' && invite.businessIds.length) {
+          const live = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM businesses
            WHERE id = ANY(${invite.businessIds}::text[])
              AND franchise_id = ${franchiseId}
              AND status <> 'deleted'
            FOR SHARE`;
-        scope = live.map((r) => r.id).sort();
-      }
-      const fu = await tx.franchiseUser.create({
-        data: { franchiseId, userId, role, status: 'active', permissions: [] },
-        select: { id: true },
-      });
-      if (scope.length) {
-        await tx.franchiseUserOutlet.createMany({
-          data: scope.map((businessId) => ({
+          scope = live.map((r) => r.id).sort();
+        }
+        const fu = await tx.franchiseUser.create({
+          data: {
             franchiseId,
-            franchiseUserId: fu.id,
-            businessId,
-          })),
-          skipDuplicates: true,
+            userId,
+            role,
+            status: 'active',
+            permissions: [],
+          },
+          select: { id: true },
         });
-      }
-      await recordFranchiseAudit(tx, {
-        franchiseId,
-        actorUserId: userId,
-        action: 'franchise.member_added',
-        targetType: 'member',
-        targetId: userId,
-        details: { role, outlets: scope, inviteId: invite.id, via: 'invite' },
+        if (scope.length) {
+          await tx.franchiseUserOutlet.createMany({
+            data: scope.map((businessId) => ({
+              franchiseId,
+              franchiseUserId: fu.id,
+              businessId,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        await recordFranchiseAudit(tx, {
+          franchiseId,
+          actorUserId: userId,
+          action: 'franchise.member_added',
+          targetType: 'member',
+          targetId: userId,
+          details: { role, outlets: scope, inviteId: invite.id, via: 'invite' },
+        });
+      })
+      .catch((e: unknown) => {
+        // Two invites for the same person accepted at once: one wins.
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          e.code === 'P2002'
+        ) {
+          throw alreadyMember();
+        }
+        throw e;
       });
-    });
 
     await invalidateFranchiseAccess(this.cache, this.prisma, franchiseId, {
       userIds: [userId],

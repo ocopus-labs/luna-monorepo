@@ -60,7 +60,8 @@
   }
 </script>
 
-<svelte:head><title>{m.account_brand_invite_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
+<svelte:head><title>{m.account_brand_invite_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head
+>
 
 <PageHeader title={m.account_brand_invite_title()} lead={m.account_brand_invite_lead()} />
 

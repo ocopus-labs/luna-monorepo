@@ -83,7 +83,11 @@ export class FranchiseController {
       session.user.id,
       role,
     );
-    return { franchise, userRole: role, coverage };
+    return {
+      franchise: this.franchiseService.forRole(franchise, role),
+      userRole: role,
+      coverage,
+    };
   }
 
   @Get('slug/:slug')
@@ -106,7 +110,11 @@ export class FranchiseController {
       session.user.id,
       role,
     );
-    return { franchise, userRole: role, coverage };
+    return {
+      franchise: this.franchiseService.forRole(franchise, role),
+      userRole: role,
+      coverage,
+    };
   }
 
   @Patch(':id')

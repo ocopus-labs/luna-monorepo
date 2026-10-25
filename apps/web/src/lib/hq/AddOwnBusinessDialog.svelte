@@ -2,14 +2,19 @@
   import {
     addOwnedOutlet,
     fetchBusinesses,
+    hqAdminKeys,
     ownedOutletCandidates,
+    toSectionState,
     type BusinessSummary,
   } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Dialog, Skeleton, toast } from '@ocopus/ui';
+  import { Alert, Button, Dialog, toast } from '@ocopus/ui';
+  import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import HqPlanNotice from './HqPlanNotice.svelte';
+  import HqRowsSkeleton from './HqRowsSkeleton.svelte';
   import { hqWriteFailure, type HqWriteFailure } from './admin';
 
   /**
@@ -29,19 +34,19 @@
   let { open = $bindable(false), brandId, userId, owner, onAdded }: Props = $props();
   const client = browserStaffClient();
 
-  let candidates = $state<BusinessSummary[] | null>(null);
-  let loadFailed = $state(false);
+  const candidates = createQuery(() => ({
+    queryKey: hqAdminKeys.candidates(brandId),
+    queryFn: async () => ownedOutletCandidates(await fetchBusinesses(client), userId),
+    enabled: open,
+    gcTime: 0,
+  }));
+  const section = $derived(toSectionState(candidates, { isEmpty: (d) => d.length === 0 }));
+
   let adding = $state<string | null>(null);
   let failure = $state<HqWriteFailure | null>(null);
 
   $effect(() => {
-    if (!open) return;
-    candidates = null;
-    loadFailed = false;
-    failure = null;
-    fetchBusinesses(client)
-      .then((list) => (candidates = ownedOutletCandidates(list, userId)))
-      .catch(() => (loadFailed = true));
+    if (open) failure = null;
   });
 
   async function add(b: BusinessSummary) {
@@ -73,37 +78,36 @@
         >{/if}
     {/if}
 
-    {#if loadFailed}
-      <p class="text-sm text-muted-foreground">{m.hq_wizard_candidates_failed()}</p>
-    {:else if candidates === null}
-      <ul class="flex flex-col divide-y border-y" aria-hidden="true">
-        {#each [0, 1] as i (i)}
-          <li class="flex min-h-14 items-center gap-3 py-2">
-            <Skeleton class="size-8 rounded-full" />
-            <Skeleton class="h-4 w-40" />
-          </li>
-        {/each}
-      </ul>
-    {:else if candidates.length === 0}
-      <p class="text-sm text-muted-foreground">{m.hq_wizard_no_candidates()}</p>
-    {:else}
-      <ul class="flex flex-col divide-y border-y" data-testid="hq-add-candidates">
-        {#each candidates as b (b.id)}
-          <li class="flex min-h-14 items-center gap-3 py-2">
-            <BusinessMark name={b.name} logo={b.logo} size="sm" />
-            <span class="min-w-0 flex-1 truncate text-sm">{b.name}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              loading={adding === b.id}
-              disabled={adding !== null && adding !== b.id}
-              onclick={() => add(b)}
-              aria-label={m.hq_wizard_add_named({ name: b.name })}>{m.hq_wizard_add()}</Button
-            >
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <SectionView
+      state={section}
+      noun={m.hq_noun_outlets()}
+      level={3}
+      onRetry={() => candidates.refetch()}
+      retrying={candidates.isFetching}
+    >
+      {#snippet loading()}<HqRowsSkeleton rows={2} />{/snippet}
+      {#snippet empty()}
+        <p class="text-sm text-muted-foreground">{m.hq_wizard_no_candidates()}</p>
+      {/snippet}
+      {#snippet data(list)}
+        <ul class="flex flex-col divide-y border-y" data-testid="hq-add-candidates">
+          {#each list as b (b.id)}
+            <li class="flex min-h-14 items-center gap-3 py-2">
+              <BusinessMark name={b.name} logo={b.logo} size="sm" />
+              <span class="min-w-0 flex-1 truncate text-sm">{b.name}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={adding === b.id}
+                disabled={adding !== null && adding !== b.id}
+                onclick={() => add(b)}
+                aria-label={m.hq_wizard_add_named({ name: b.name })}>{m.hq_wizard_add()}</Button
+              >
+            </li>
+          {/each}
+        </ul>
+      {/snippet}
+    </SectionView>
 
     <Dialog.Footer>
       <Button variant="outline" onclick={() => (open = false)}>{m.common_close()}</Button>

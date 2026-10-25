@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    HQ_ACTIVITY_MAX_PAGE,
     HQ_ACTIVITY_PAGE,
     fetchHqActivity,
     formatDateTime,
@@ -18,6 +19,7 @@
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
+  import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import { activityLabel } from '$lib/hq/admin';
   import { roleLabel } from '$lib/hq/format';
@@ -36,10 +38,16 @@
   let { data }: PageProps = $props();
   const brand = $derived(data.outcome === 'ok' ? data.brand : null);
   const owner = $derived(!!brand && isBrandOwner(brand.role));
+  const coverage = $derived(data.outcome === 'ok' ? data.coverage : null);
   const client = browserStaffClient();
   const env = publicEnv();
 
-  const pageNo = $derived(Math.max(0, Math.trunc(Number(page.url.searchParams.get('page')) || 0)));
+  const pageNo = $derived(
+    Math.min(
+      HQ_ACTIVITY_MAX_PAGE,
+      Math.max(0, Math.trunc(Number(page.url.searchParams.get('page')) || 0)),
+    ),
+  );
   const activity = createQuery(() => ({
     queryKey: hqAdminKeys.activity(brand?.id ?? '', pageNo),
     queryFn: () => fetchHqActivity(client, brand!.id, pageNo),
@@ -48,7 +56,12 @@
   }));
   const section = $derived(toSectionState(activity, { isEmpty: (d) => d.logs.length === 0 }));
   const pages = $derived(
-    activity.data ? Math.max(1, Math.ceil(activity.data.total / HQ_ACTIVITY_PAGE)) : 1,
+    activity.data
+      ? Math.min(
+          HQ_ACTIVITY_MAX_PAGE + 1,
+          Math.max(1, Math.ceil(activity.data.total / HQ_ACTIVITY_PAGE)),
+        )
+      : 1,
   );
 
   let chain = $state<HqChainStatus | null>(null);
@@ -71,7 +84,7 @@
     const url = new URL(page.url);
     if (next > 0) url.searchParams.set('page', String(next));
     else url.searchParams.delete('page');
-    void goto(url, { keepFocus: true, noScroll: false });
+    void goto(url, { keepFocus: false, noScroll: false });
   }
 
   function detail(e: HqActivityEntry): string | null {
@@ -102,6 +115,8 @@
     {/snippet}
   </PageHeader>
 
+  {#if coverage}<CoverageHeader {coverage} {owner} />{/if}
+
   {#if chain}
     <Alert
       tone={chain.ok ? 'success' : 'destructive'}
@@ -126,6 +141,11 @@
     {#snippet loading()}<HqRowsSkeleton rows={6} plain />{/snippet}
     {#snippet empty()}
       <EmptyState align="start" icon="history" title={m.hq_activity_empty()} />
+      {#if pageNo > 0}
+        <Button variant="outline" size="sm" class="self-start" onclick={() => go(0)}
+          ><Icon name="chevron-left" /> {m.hq_activity_newer()}</Button
+        >
+      {/if}
     {/snippet}
     {#snippet data(d)}
       <ol class="flex flex-col divide-y border-y" data-testid="hq-activity">
@@ -147,7 +167,10 @@
         {/each}
       </ol>
       {#if pages > 1}
-        <nav class="flex items-center justify-between gap-3 pt-2" aria-label={m.hq_activity_pages()}>
+        <nav
+          class="flex items-center justify-between gap-3 pt-2"
+          aria-label={m.hq_activity_pages()}
+        >
           <Button variant="outline" size="sm" disabled={pageNo === 0} onclick={() => go(pageNo - 1)}
             ><Icon name="chevron-left" /> {m.hq_activity_newer()}</Button
           >
@@ -158,7 +181,8 @@
             variant="outline"
             size="sm"
             disabled={pageNo + 1 >= pages}
-            onclick={() => go(pageNo + 1)}>{m.hq_activity_older()} <Icon name="chevron-right" /></Button
+            onclick={() => go(pageNo + 1)}
+            >{m.hq_activity_older()} <Icon name="chevron-right" /></Button
           >
         </nav>
       {/if}

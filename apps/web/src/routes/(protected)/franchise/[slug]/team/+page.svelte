@@ -97,10 +97,17 @@
     ]);
   }
 
-  /** The founder and the caller's own row aren't managed here. */
-  const manageable = (mb: HqMember) => owner && !mb.you && !mb.founder;
+  /**
+   * The founder and the caller's own row aren't managed here, and only the
+   * founder manages other owners (the server says FOUNDING_OWNER_REQUIRED).
+   */
+  const manageable = (mb: HqMember) =>
+    owner && !mb.you && !mb.founder && (founder || mb.role !== 'franchise_owner');
+  let restoring = $state<string | null>(null);
 
   async function restore(mb: HqMember) {
+    if (restoring) return;
+    restoring = mb.userId;
     failure = null;
     try {
       await updateHqMember(client, brand!.id, mb.userId, { status: 'active' });
@@ -108,6 +115,8 @@
       await refresh();
     } catch (e) {
       failure = hqWriteFailure(e);
+    } finally {
+      restoring = null;
     }
   }
 
@@ -186,7 +195,7 @@
     onRetry={() => team.refetch()}
     retrying={team.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton />{/snippet}
+    {#snippet loading()}<HqRowsSkeleton mark="round" />{/snippet}
     {#snippet empty()}<EmptyState align="start" icon="team" title={m.hq_team_empty()} />{/snippet}
     {#snippet data(list)}
       <ul class="flex flex-col divide-y border-y" data-testid="hq-team">
@@ -198,7 +207,8 @@
                 <span class="truncate text-sm font-medium text-foreground">{mb.name}</span>
                 {#if mb.you}<Badge tone="outline">{m.hq_team_you()}</Badge>{/if}
                 {#if mb.founder}<Badge tone="primary">{m.hq_team_founder()}</Badge>{/if}
-                {#if mb.status !== 'active'}<Badge tone="warning">{m.hq_team_suspended_badge()}</Badge
+                {#if mb.status !== 'active'}<Badge tone="warning"
+                    >{m.hq_team_suspended_badge()}</Badge
                   >{/if}
               </span>
               <span class="text-xs text-muted-foreground">
@@ -241,13 +251,15 @@
                       }}><Icon name="suspend" size={16} />{m.hq_team_suspend()}</DropdownMenu.Item
                     >
                   {:else}
-                    <DropdownMenu.Item onSelect={() => void restore(mb)}
+                    <DropdownMenu.Item
+                      disabled={restoring !== null}
+                      onSelect={() => void restore(mb)}
                       ><Icon name="reactivate" size={16} />{m.hq_team_restore()}</DropdownMenu.Item
                     >
                   {/if}
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item
-                    class="text-destructive"
+                    variant="destructive"
                     onSelect={() => {
                       confirming = { member: mb, kind: 'remove' };
                       confirmOpen = true;
@@ -320,9 +332,7 @@
     title={confirming?.kind === 'remove'
       ? m.hq_team_remove_title({ name: confirming?.member.name ?? '' })
       : m.hq_team_suspend_title({ name: confirming?.member.name ?? '' })}
-    description={confirming?.kind === 'remove'
-      ? m.hq_team_remove_body()
-      : m.hq_team_suspend_body()}
+    description={confirming?.kind === 'remove' ? m.hq_team_remove_body() : m.hq_team_suspend_body()}
     confirmLabel={confirming?.kind === 'remove' ? m.hq_team_remove() : m.hq_team_suspend()}
     {busy}
     onConfirm={confirm}

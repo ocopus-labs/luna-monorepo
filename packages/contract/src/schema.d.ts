@@ -21916,7 +21916,7 @@ export interface components {
         MemberInviteCreatedDto: {
             /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
             code: string;
-            /** @description The address, masked (`r***@e***.com`). */
+            /** @description The address, masked (`r•••@example.com`). */
             email: string;
             /** Format: date-time */
             expiresAt: string;
@@ -21934,7 +21934,7 @@ export interface components {
             acceptedAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** @description Masked (`r***@e***.com`): the full address stays on the invite row. */
+            /** @description Masked (`r•••@example.com`): the full address stays on the invite row. */
             email: string;
             /** Format: date-time */
             expiresAt: string;

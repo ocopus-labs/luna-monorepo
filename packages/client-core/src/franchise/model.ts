@@ -155,7 +155,16 @@ export function parseBrandOutlets(raw: unknown): BrandOutlet[] {
               b.franchiseRelation === 'company' || b.franchiseRelation === 'franchisee'
                 ? b.franchiseRelation
                 : null,
-            hqAccess: b.hqAccess === 'console' || b.hqAccess === 'manager' ? b.hqAccess : null,
+            // As the server reads it: a missing value is `manager` at a
+            // company outlet and `console` at a franchisee's.
+            hqAccess:
+              b.hqAccess === 'console' || b.hqAccess === 'manager'
+                ? b.hqAccess
+                : b.franchiseRelation === 'company'
+                  ? 'manager'
+                  : b.franchiseRelation === 'franchisee'
+                    ? 'console'
+                    : null,
             joinedAt: strOrNull(b.franchiseJoinedAt),
             coverage: coverageOf(b.coverage),
             graceUntil: strOrNull(b.coverageGraceUntil),

@@ -49,6 +49,8 @@ export interface HqStockQuery {
  */
 export const hqKeys = {
   all: (franchiseId: string) => ['franchise', franchiseId] as const,
+  /** Every HQ report of the brand (invalidate after an outlet joins or leaves). */
+  reports: (franchiseId: string) => ['franchise', franchiseId, 'hq'] as const,
   today: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'today'] as const,
   compare: (franchiseId: string, period: HqPeriod) =>
     ['franchise', franchiseId, 'hq', 'compare', period] as const,
@@ -173,6 +175,8 @@ export type JoinCodeRow = Schema<'JoinCodeRowDto'>;
 export const hqAdminKeys = {
   outlets: (franchiseId: string) => ['franchise', franchiseId, 'outlets'] as const,
   joinCodes: (franchiseId: string) => ['franchise', franchiseId, 'join-codes'] as const,
+  /** Businesses the caller owns that could join (the add-outlet dialog). */
+  candidates: (franchiseId: string) => ['franchise', franchiseId, 'candidates'] as const,
   team: (franchiseId: string) => ['franchise', franchiseId, 'team'] as const,
   invites: (franchiseId: string) => ['franchise', franchiseId, 'invites'] as const,
   activity: (franchiseId: string, page: number) =>
@@ -181,6 +185,8 @@ export const hqAdminKeys = {
 
 /** Rows per Activity page. */
 export const HQ_ACTIVITY_PAGE = 50;
+/** The API reads at most offset 10 000: the last page HQ can open. */
+export const HQ_ACTIVITY_MAX_PAGE = Math.floor(10_000 / HQ_ACTIVITY_PAGE);
 
 /** Create an outlet linked to the brand: the setup wizard in franchise mode. */
 export function createOutletHref(brandId: string): string {
@@ -323,7 +329,7 @@ export async function fetchHqActivity(
   id: string,
   page: number,
 ): Promise<HqActivity> {
-  const offset = Math.max(0, page) * HQ_ACTIVITY_PAGE;
+  const offset = Math.min(Math.max(0, page), HQ_ACTIVITY_MAX_PAGE) * HQ_ACTIVITY_PAGE;
   return unwrap(
     client.api.GET('/api/v1/franchise/{id}/activity', {
       params: { path: { id }, query: { limit: HQ_ACTIVITY_PAGE, offset } },

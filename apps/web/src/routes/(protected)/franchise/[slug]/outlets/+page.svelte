@@ -4,6 +4,7 @@
     fetchBrandOutlets,
     formatDate,
     hqAdminKeys,
+    hqKeys,
     isBrandOwner,
     removeBrandOutlet,
     toSectionState,
@@ -60,7 +61,7 @@
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: hqAdminKeys.outlets(brand!.id) }),
-      queryClient.invalidateQueries({ queryKey: ['franchise', brand!.id, 'hq'] }),
+      queryClient.invalidateQueries({ queryKey: hqKeys.reports(brand!.id) }),
       invalidate(`app:brand:${brand!.slug}`),
     ]);
   }
@@ -83,7 +84,10 @@
     }
   }
 
-  function coverageBadge(o: BrandOutlet): { tone: 'success' | 'warning' | 'neutral'; text: string } {
+  function coverageBadge(o: BrandOutlet): {
+    tone: 'success' | 'warning' | 'neutral';
+    text: string;
+  } {
     if (o.coverage === 'covered') return { tone: 'success', text: m.hq_on_enterprise() };
     if (o.coverage === 'grace') {
       return {

@@ -75,7 +75,7 @@ export class MemberInviteCreatedDto {
   id: string;
   /** Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
   code: string;
-  /** The address, masked (`r***@e***.com`). */
+  /** The address, masked (`r•••@example.com`). */
   email: string;
   role: string;
   expiresAt: Date;
@@ -87,7 +87,7 @@ export class MemberInviteCreatedResponseDto {
 
 export class MemberInviteRowDto {
   id: string;
-  /** Masked (`r***@e***.com`): the full address stays on the invite row. */
+  /** Masked (`r•••@example.com`): the full address stays on the invite row. */
   email: string;
   role: string;
   /** `pending` | `accepted` | `revoked` | `expired`. */

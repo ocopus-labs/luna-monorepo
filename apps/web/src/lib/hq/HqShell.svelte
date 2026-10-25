@@ -15,8 +15,8 @@
    * The Brand HQ shell (franchise-plan §5, RX-38): the same planes as the
    * account and tenant shells, with the brand in the rail's switcher, the HQ
    * nav (Today · Outlets · Compare · Stock · Team · Activity · Settings;
-   * Menu comes with RX-40). Each page shows the coverage line under its
-   * title.
+   * Menu comes with RX-40). Each report and admin page shows the coverage
+   * line under its title (Settings doesn't: deleting is never gated).
    * Below `md` the bottom bar holds Today · Outlets · Compare and More opens
    * the brand switcher and the rest of the nav.
    */

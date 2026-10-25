@@ -69,7 +69,12 @@ export function visibleRoster(
   const owner = isOwner(role);
   const myScope =
     role === 'area_manager'
-      ? new Set(me.outlets.map((o) => o.businessId))
+      ? // Live outlets only (a deleted one keeps its scope rows; hqScope drops it).
+        new Set(
+          me.outlets
+            .map((o) => o.businessId)
+            .filter((id) => outletNames.has(id)),
+        )
       : null;
 
   const shown = rows.filter((r) => {

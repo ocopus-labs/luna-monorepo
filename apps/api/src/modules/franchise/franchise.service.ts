@@ -135,6 +135,21 @@ function featureUnavailable(feature: string): ConflictException {
   });
 }
 
+/**
+ * RX-42: a member's open HQ member invites, revoked when they leave or stop
+ * being an owner (an invite is only as good as the owner who sent it).
+ */
+async function revokeInvitesBy(
+  tx: Prisma.TransactionClient,
+  franchiseId: string,
+  invitedByUserId: string,
+): Promise<void> {
+  await tx.franchiseInvite.updateMany({
+    where: { franchiseId, kind: 'member', status: 'pending', invitedByUserId },
+    data: { status: 'revoked' },
+  });
+}
+
 /** RX-08: a warehouse belongs to the brand it supplies. */
 export function warehouseStaysInBrand(): ConflictException {
   return new ConflictException({
@@ -536,6 +551,20 @@ export class FranchiseService {
         _count: { select: { businesses: true, staff: true } },
       },
     });
+  }
+
+  /**
+   * RX-42: the brand row as a member may read it. The brand-wide counts
+   * (`_count`) are the owners' only, as on `GET /franchise`: an area
+   * manager's HQ scope is smaller, so it never learns how many outlets or
+   * members the brand has.
+   */
+  forRole<T extends { _count?: unknown }>(franchise: T, role: string) {
+    if (readFranchiseRole(role) === USER_ROLES.FRANCHISE_OWNER)
+      return franchise;
+    const { _count: _hidden, ...rest } = franchise;
+    void _hidden;
+    return rest;
   }
 
   async getUserFranchises(userId: string) {
@@ -1190,7 +1219,9 @@ export class FranchiseService {
     });
 
     if (!user) {
-      throw new NotFoundException(`User with email ${dto.email} not found`);
+      // RX-42: never echo the address back (the invite flow, `POST
+      // :id/invites`, is the one that says nothing about accounts).
+      throw new NotFoundException('No Luna account uses that address.');
     }
 
     const existing = await this.prisma.franchiseUser.findUnique({
@@ -1357,6 +1388,14 @@ export class FranchiseService {
           where: { franchiseId, franchiseUserId: franchiseUser.id },
         });
       }
+      // RX-42: an owner who stops being one (demoted or suspended) takes
+      // their open HQ invites with them.
+      if (
+        franchiseUser.role === USER_ROLES.FRANCHISE_OWNER &&
+        (demotes || deactivates)
+      ) {
+        await revokeInvitesBy(tx, franchiseId, targetUserId);
+      }
       await recordFranchiseAudit(tx, {
         franchiseId,
         actorUserId: userId,
@@ -1412,6 +1451,8 @@ export class FranchiseService {
       await tx.franchiseUser.delete({
         where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
       });
+      // RX-42: and so do the open HQ invites they sent.
+      await revokeInvitesBy(tx, franchiseId, targetUserId);
       await recordFranchiseAudit(tx, {
         franchiseId,
         actorUserId: userId,

@@ -55,7 +55,7 @@ const outlet = (id: string, name: string): BrandOutlet => ({
 
 describe('RoleOutletFields', () => {
   it('offers the owner role to the founder only', async () => {
-    const co = render(RoleOutletFields as Component<Record<string, unknown>>, {
+    const co = render(RoleOutletFields as unknown as Component<Record<string, unknown>>, {
       role: 'viewer',
       businessIds: [],
       outlets: [],
@@ -66,7 +66,7 @@ describe('RoleOutletFields', () => {
     unmount(app!);
     app = null;
     document.body.innerHTML = '';
-    const founder = render(RoleOutletFields as Component<Record<string, unknown>>, {
+    const founder = render(RoleOutletFields as unknown as Component<Record<string, unknown>>, {
       role: 'viewer',
       businessIds: [],
       outlets: [],
@@ -76,7 +76,7 @@ describe('RoleOutletFields', () => {
   });
 
   it('lists outlets to pick only for an area manager', async () => {
-    const root = render(RoleOutletFields as Component<Record<string, unknown>>, {
+    const root = render(RoleOutletFields as unknown as Component<Record<string, unknown>>, {
       role: 'area_manager',
       businessIds: ['b1'],
       outlets: [outlet('b1', 'Andheri'), outlet('b2', 'Bandra')],

@@ -54,9 +54,11 @@
     if (!member) return;
     busy = true;
     failure = null;
+    let roleChanged = false;
     try {
       if (role !== member.role) {
         await updateHqMember(client, brandId, member.userId, { role });
+        roleChanged = true;
       }
       if (role === 'area_manager') {
         await setHqMemberOutlets(client, brandId, member.userId, businessIds);
@@ -66,6 +68,8 @@
       await onSaved();
     } catch (e) {
       failure = hqWriteFailure(e);
+      // The role went through but the outlets didn't: show the list as it is.
+      if (roleChanged) await onSaved();
     } finally {
       busy = false;
     }

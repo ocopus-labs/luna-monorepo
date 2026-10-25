@@ -114,6 +114,8 @@ describe('RX-42 factsOf (activity allowlist)', () => {
 // ── Service ─────────────────────────────────────────────────────────────
 
 function makeTeam(opts: {
+  /** The inviter's live row at accept (default: an active owner). */
+  senderRole?: string | null;
   callerRole?: string;
   invite?: Record<string, unknown> | null;
   user?: { email: string; emailVerified: boolean };
@@ -147,7 +149,13 @@ function makeTeam(opts: {
         async () => opts.user ?? { email: 'n@x.test', emailVerified: true },
       ),
     },
-    $queryRaw: jest.fn(async () => [{ id: 'b-1' }]),
+    $queryRaw: jest.fn(async (strings: TemplateStringsArray) =>
+      strings.join('?').includes('FROM franchise_users')
+        ? opts.senderRole === null
+          ? []
+          : [{ role: opts.senderRole ?? 'franchise_owner' }]
+        : [{ id: 'b-1' }],
+    ),
   };
   prisma.$transaction = jest.fn(async (fn: any) => fn(prisma));
   const franchises: any = {
@@ -182,7 +190,11 @@ describe('RX-42 member invites', () => {
     const out = await service.createInvite(
       F,
       FOUNDER,
-      { email: ' Priya@Example.com ', role: 'area_manager', businessIds: ['b-1'] },
+      {
+        email: ' Priya@Example.com ',
+        role: 'area_manager',
+        businessIds: ['b-1'],
+      },
       NOW,
     );
     expect(out.code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
@@ -228,7 +240,12 @@ describe('RX-42 member invites', () => {
     const { service, prisma } = makeTeam({});
     prisma.franchiseInvite.findMany.mockResolvedValue([{ email: 'x@x.test' }]);
     await expect(
-      service.createInvite(F, FOUNDER, { email: 'X@x.test', role: 'viewer' }, NOW),
+      service.createInvite(
+        F,
+        FOUNDER,
+        { email: 'X@x.test', role: 'viewer' },
+        NOW,
+      ),
     ).rejects.toMatchObject({
       response: { code: 'FRANCHISE_INVITE_EXISTS' },
     });
@@ -284,9 +301,9 @@ describe('RX-42 member invites', () => {
       role: 'area_manager',
       permissions: [],
     });
-    expect(
-      prisma.franchiseUserOutlet.createMany.mock.calls[0][0].data,
-    ).toEqual([{ franchiseId: F, franchiseUserId: 'fu-new', businessId: 'b-1' }]);
+    expect(prisma.franchiseUserOutlet.createMany.mock.calls[0][0].data).toEqual(
+      [{ franchiseId: F, franchiseUserId: 'fu-new', businessId: 'b-1' }],
+    );
   });
 
   it.each([
@@ -294,7 +311,10 @@ describe('RX-42 member invites', () => {
     ['an expired invite', { invite: invite({ expiresAt: NOW }) }],
     ['a revoked invite', { invite: invite({ status: 'revoked' }) }],
     ['a join code', { invite: invite({ kind: 'outlet' }) }],
-    ['a suspended brand', { invite: invite({ franchise: { status: 'suspended' } }) }],
+    [
+      'a suspended brand',
+      { invite: invite({ franchise: { status: 'suspended' } }) },
+    ],
     ['an unknown code', { invite: null }],
   ])('one answer for %s', async (_label, o) => {
     const { service, prisma } = makeTeam(o);
@@ -336,5 +356,48 @@ describe('RX-42 member invites', () => {
       service.acceptInvite('u-new', 'abcd-efgh', NOW),
     ).rejects.toMatchObject({ response: { code: 'FRANCHISE_INVITE_INVALID' } });
     expect(prisma.franchiseUser.create).not.toHaveBeenCalled();
+  });
+
+  it('an invite dies with its sender: removed, suspended or no longer an owner', async () => {
+    for (const senderRole of [null, 'viewer']) {
+      const { service, prisma } = makeTeam({ invite: invite(), senderRole });
+      await expect(
+        service.acceptInvite('u-new', 'abcd-efgh', NOW),
+      ).rejects.toMatchObject({
+        response: { code: 'FRANCHISE_INVITE_INVALID' },
+      });
+      expect(prisma.franchiseUser.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a draft brand takes no members by invite', async () => {
+    const { service } = makeTeam({
+      invite: invite({
+        franchise: {
+          name: 'C',
+          logo: null,
+          slug: 'c',
+          status: 'active',
+          incomplete: true,
+        },
+      }),
+    });
+    await expect(
+      service.previewInvite('u-new', 'abcd-efgh', NOW),
+    ).rejects.toMatchObject({ response: { code: 'FRANCHISE_INVITE_INVALID' } });
+  });
+
+  it('two invites for one person accepted at once: the loser is told it is a member', async () => {
+    const { service, prisma } = makeTeam({ invite: invite() });
+    const { Prisma } = jest.requireActual('@prisma/client');
+    prisma.franchiseUser.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'x',
+      }),
+    );
+    await expect(
+      service.acceptInvite('u-new', 'abcd-efgh', NOW),
+    ).rejects.toMatchObject({ response: { code: 'FRANCHISE_ALREADY_MEMBER' } });
   });
 });

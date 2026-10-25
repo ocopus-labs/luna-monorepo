@@ -38,11 +38,14 @@
   let busy = $state(false);
   let failure = $state<HqWriteFailure | null>(null);
   const validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
+  let emailTouched = $state(false);
+  const emailInvalid = $derived(emailTouched && email.trim().length > 0 && !validEmail);
   const ready = $derived(validEmail && (role !== 'area_manager' || businessIds.length > 0));
 
   $effect(() => {
     if (open) {
       email = '';
+      emailTouched = false;
       role = 'area_manager';
       businessIds = [];
       created = null;
@@ -104,7 +107,7 @@
           if (ready) void submit();
         }}
       >
-        <Field.Root>
+        <Field.Root invalid={emailInvalid} required>
           <Field.Label>{m.hq_team_email_label()}</Field.Label>
           <Input
             data-private
@@ -113,8 +116,13 @@
             autocomplete="off"
             maxlength={254}
             data-testid="hq-invite-email"
+            onblur={() => (emailTouched = true)}
           />
-          <Field.Description>{m.hq_team_email_hint()}</Field.Description>
+          {#if emailInvalid}
+            <Field.Error message={m.team_invite_err_email_invalid()} />
+          {:else}
+            <Field.Description>{m.hq_team_email_hint()}</Field.Description>
+          {/if}
         </Field.Root>
         <RoleOutletFields bind:role bind:businessIds {outlets} {founder} />
         {#if failure}
@@ -124,7 +132,8 @@
         {/if}
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-          <Button type="submit" loading={busy} disabled={!ready}>{m.hq_team_invite_create()}</Button>
+          <Button type="submit" loading={busy} disabled={!ready}>{m.hq_team_invite_create()}</Button
+          >
         </Dialog.Footer>
       </form>
     {/if}

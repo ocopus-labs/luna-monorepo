@@ -28410,7 +28410,7 @@
             "type": "string"
           },
           "email": {
-            "description": "The address, masked (`r***@e***.com`).",
+            "description": "The address, masked (`r•••@example.com`).",
             "type": "string"
           },
           "expiresAt": {
@@ -28470,7 +28470,7 @@
             "type": "string"
           },
           "email": {
-            "description": "Masked (`r***@e***.com`): the full address stays on the invite row.",
+            "description": "Masked (`r•••@example.com`): the full address stays on the invite row.",
             "type": "string"
           },
           "expiresAt": {

@@ -61,7 +61,9 @@ export class HqTeamController {
     @Body() dto: MemberInviteCodeDto,
     @Session() session: UserSession,
   ): Promise<MemberInviteConsentResponseDto> {
-    return { consent: await this.team.previewInvite(session.user.id, dto.code) };
+    return {
+      consent: await this.team.previewInvite(session.user.id, dto.code),
+    };
   }
 
   /** Join the brand's HQ in the invited role. */

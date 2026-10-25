@@ -78,9 +78,19 @@ export function activityLabel(action: string, kind?: string): string {
     case 'franchise.member_scope_changed':
       return m.hq_act_member_scope();
     case 'franchise.invite_created':
-      return kind === 'outlet' ? m.hq_act_join_code_created() : m.hq_act_invite_created();
+      return kind === 'outlet'
+        ? m.hq_act_join_code_created()
+        : kind === 'member'
+          ? m.hq_act_invite_created()
+          : m.hq_act_outlet_transfer();
     case 'franchise.invite_revoked':
-      return kind === 'outlet' ? m.hq_act_join_code_revoked() : m.hq_act_invite_revoked();
+      return kind === 'outlet'
+        ? m.hq_act_join_code_revoked()
+        : kind === 'member'
+          ? m.hq_act_invite_revoked()
+          : m.hq_act_outlet_transfer();
+    case 'franchise.brand_linked':
+      return m.hq_act_brand_linked();
     default:
       return action.startsWith('franchise.brand_') ? m.hq_act_brand_catalog() : m.hq_act_other();
   }
