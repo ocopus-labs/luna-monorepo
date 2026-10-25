@@ -20,7 +20,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   BUSINESS_PALETTES,
   MAX_READY_WINDOW_MINUTES,
@@ -30,6 +30,9 @@ import {
   STAFF_LANGUAGES,
   POS_DEFAULT_ORDER_TYPES,
   STAFF_RETURN_LIMIT_MAX,
+  LABEL_MAKER_ROLES,
+  LABEL_SETTINGS_LIMITS,
+  type LabelMakerRole,
   type PosDefaultOrderType,
   type BusinessPalette,
   type StaffLanguage,
@@ -50,6 +53,7 @@ export class ExpectedSettingsVersionsDto {
   @IsOptional() @IsInt() @Min(0) appearance?: number;
   @IsOptional() @IsInt() @Min(0) display?: number;
   @IsOptional() @IsInt() @Min(0) privacy?: number;
+  @IsOptional() @IsInt() @Min(0) labels?: number;
 }
 
 /**
@@ -95,6 +99,81 @@ export class PrivacySettingsDto {
   @IsInt()
   @IsIn([...RETENTION.inactiveGuest.allowedYears])
   inactiveGuestEraseYears?: number | null;
+}
+
+/**
+ * RX-14: the price-tag legal-metrology lines (`settings.labels`, see
+ * `@ocopus/domain` `LabelSettings` for the rule each field serves). Merged
+ * key by key; `null` clears a text field (the tag then reads the business's
+ * own name, address or contact). `sizeChart` is replaced whole.
+ */
+export class LabelSettingsDto {
+  @IsOptional()
+  @IsIn(LABEL_MAKER_ROLES)
+  @ApiProperty({ enum: LABEL_MAKER_ROLES, required: false })
+  makerRole?: LabelMakerRole;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MaxLength(LABEL_SETTINGS_LIMITS.name)
+  makerName?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MaxLength(LABEL_SETTINGS_LIMITS.address)
+  makerAddress?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsEmail()
+  @MaxLength(LABEL_SETTINGS_LIMITS.email)
+  careEmail?: string | null;
+
+  /** Digits with an optional leading +, spaces or dashes (7–20 chars). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @Matches(/^\+?[0-9][0-9 -]{5,18}[0-9]$/, {
+    message: 'carePhone must be a phone number',
+  })
+  carePhone?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MaxLength(LABEL_SETTINGS_LIMITS.country)
+  countryOfOrigin?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  printMaker?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  packaged?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(LABEL_SETTINGS_LIMITS.netQuantity)
+  netQuantity?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  showPrice?: boolean;
+
+  /**
+   * Size value → its measurement in cm/m (`{ "M": "Chest 102 cm" }`), at
+   * most 60 entries; keys ≤ 20 and values ≤ 40 characters (400
+   * LABEL_SIZE_CHART_INVALID otherwise).
+   */
+  @IsOptional()
+  @IsObject()
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+  })
+  sizeChart?: Record<string, string>;
 }
 
 /**
@@ -236,6 +315,12 @@ export class UpdateBusinessSettingsDto {
   @ValidateNested()
   @Type(() => PrivacySettingsDto)
   privacy?: PrivacySettingsDto;
+
+  /** RX-14: price-tag legal-metrology lines (MANAGER+). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LabelSettingsDto)
+  labels?: LabelSettingsDto;
 
   /** Optimistic concurrency per section this save touches (BE-SET-02). */
   @IsOptional()

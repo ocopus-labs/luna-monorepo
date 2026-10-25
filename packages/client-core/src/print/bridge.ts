@@ -1,5 +1,12 @@
 import type { LunaLocale } from '@ocopus/i18n';
-import { drawerKick, type CodepageMapping, type PaperWidth } from '@ocopus/print';
+import {
+  drawerKick,
+  type CodepageMapping,
+  type LabelDpi,
+  type LabelLanguage,
+  type LabelPresetId,
+  type PaperWidth,
+} from '@ocopus/print';
 
 /**
  * Printing in the native shells (TAURI-05 / NAT-05; tauri-offline-brief
@@ -97,6 +104,19 @@ export interface NativePrintTransport {
 /** Text (ESC/POS code pages) or a bitmap of the same layout (Indic scripts, mangled code pages). */
 export type PrintMode = 'text' | 'raster';
 
+/**
+ * RX-14: the printer's command language. Receipt printers speak ESC/POS;
+ * label printers TSPL (TSC and most Indian desktop label printers) or ZPL
+ * (Zebra). The transports move any of them unchanged.
+ */
+export type PrinterProtocol = 'escpos' | LabelLanguage;
+
+/** RX-14: a label printer's roll and resolution. */
+export interface LabelPrinterSetup {
+  readonly preset: LabelPresetId;
+  readonly dpi: LabelDpi;
+}
+
 export interface ConfiguredPrinter {
   readonly id: string;
   readonly name: string;
@@ -110,6 +130,15 @@ export interface ConfiguredPrinter {
    * printer, the bill's local line). Absent = this device's language.
    */
   readonly language?: LunaLocale;
+  /** RX-14: absent = `escpos` (a receipt/kitchen printer). */
+  readonly protocol?: PrinterProtocol;
+  /** RX-14: the roll and dpi, for a `tspl`/`zpl` printer only. */
+  readonly label?: LabelPrinterSetup;
+}
+
+/** RX-14: prints labels (TSPL or ZPL), not receipts or kitchen tickets. */
+export function isLabelPrinter(p: Pick<ConfiguredPrinter, 'protocol'>): boolean {
+  return p.protocol === 'tspl' || p.protocol === 'zpl';
 }
 
 /** The brief's interface (native-apps-brief §4.5), by configured printer id. */

@@ -160,6 +160,7 @@ describe('RX-01 error-code lane blocks', () => {
         "B:OUTLET_NOT_IN_FRANCHISE",
         "B:OUTLET_OWNER_REQUIRED",
         "B:OUTLET_TRANSFER_INVALID",
+        "C:LABEL_SIZE_CHART_INVALID",
         "C:VARIANT_GEN_AXES_CHANGED",
         "C:VARIANT_GEN_AXES_INVALID",
         "C:VARIANT_GEN_BARCODES_EXHAUSTED",

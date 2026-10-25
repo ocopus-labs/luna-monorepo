@@ -24,6 +24,7 @@ export type SettingsSectionId =
   | 'online-apps'
   | 'kitchen-stations'
   | 'order-board'
+  | 'price-tags'
   | 'loyalty'
   | 'inventory'
   | 'devices'
@@ -297,6 +298,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'order-board',
         get description() {
           return m.settings_rail_order_board_desc();
+        },
+      },
+      {
+        id: 'price-tags',
+        get label() {
+          return m.settings_rail_price_tags();
+        },
+        path: '/price-tags',
+        icon: 'barcode',
+        get description() {
+          return m.settings_rail_price_tags_desc();
         },
       },
       {

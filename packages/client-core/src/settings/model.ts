@@ -23,6 +23,8 @@ import {
   type EinvoiceAatoBand,
   resolveDisplaySettings,
   privacySettingsOf,
+  labelSettingsOf,
+  type LabelSettings,
   type BusinessPrivacySettings,
   type DisplaySettings,
   type BusinessGateway,
@@ -108,6 +110,8 @@ export interface SettingsBusiness {
   readonly display: DisplaySettings;
   /** Guest privacy contact and notice URL (`settings.privacy`, compliance PR-5). */
   readonly privacy: BusinessPrivacySettings;
+  /** RX-14: the price-tag legal-metrology lines (`settings.labels`). */
+  readonly labels: LabelSettings;
   readonly versions: Readonly<Record<SettingsSection, number>>;
 }
 
@@ -159,6 +163,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     palette: str(s.palette, DEFAULT_BUSINESS_PALETTE),
     display: resolveDisplaySettings(s),
     privacy: privacySettingsOf(s),
+    labels: labelSettingsOf(s),
     versions: parseSectionVersions(s),
   };
 }

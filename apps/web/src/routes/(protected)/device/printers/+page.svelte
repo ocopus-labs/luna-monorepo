@@ -2,6 +2,7 @@
   import {
     describeTarget,
     findSamePrinter,
+    isLabelPrinter,
     removePrinter,
     upsertPrinter,
     type ConfiguredPrinter,
@@ -56,7 +57,11 @@
   devicePrinting.load();
   const cfg = $derived(devicePrinting.config);
   const stationNames = $derived(new Map(data.stations.map((s) => [s.id, s.name])));
-  const printerOptions = $derived(cfg.printers.map((p) => ({ value: p.id, label: p.name })));
+  // RX-14: receipt printers take receipts, KOTs and stations; label printers take tags.
+  const printerOptions = $derived(
+    cfg.printers.filter((p) => !isLabelPrinter(p)).map((p) => ({ value: p.id, label: p.name })),
+  );
+  const labelPrinters = $derived(cfg.printers.filter(isLabelPrinter));
 
   let transport = $state.raw<NativePrintTransport | null>(null);
   let availability = $state.raw<TransportAvailability | null>(null);
@@ -177,6 +182,7 @@
   const setKot = (v: string) => save({ ...cfg, kotPrinterId: v || null });
   const setDrawer = (on: boolean) => save({ ...cfg, cashDrawer: on });
   const setBillLocal = (on: boolean) => save({ ...cfg, billLocalLine: on });
+  const setLabel = (v: string) => save({ ...cfg, labelPrinterId: v || null });
 
   const NONE = '';
   const receiptOptions = $derived([
@@ -186,6 +192,10 @@
   const kotOptions = $derived([
     { value: NONE, label: m.device_printers_print_dialog() },
     ...printerOptions,
+  ]);
+  const labelOptions = $derived([
+    { value: NONE, label: m.device_printers_tags_sheet() },
+    ...labelPrinters.map((p) => ({ value: p.id, label: p.name })),
   ]);
   const stationOptions = $derived([
     { value: NONE, label: m.device_printers_same_as_kitchen() },
@@ -361,6 +371,19 @@
           />
         </Field.Root>
 
+        {#if labelPrinters.length > 0}
+          <Field.Root>
+            <Field.Label>{m.device_printers_tags()}</Field.Label>
+            <Field.Description>{m.device_printers_tags_hint()}</Field.Description>
+            <Select
+              value={cfg.labelPrinterId ?? NONE}
+              options={labelOptions}
+              onValueChange={setLabel}
+              class="h-12"
+            />
+          </Field.Root>
+        {/if}
+
         {#if data.stationsError}
           <Alert tone="destructive">
             {m.device_printers_stations_failed({ error: data.stationsError })}
@@ -456,7 +479,6 @@
         : m.device_printers_remove_title_generic()}
       description={m.device_printers_remove_body()}
       confirmLabel={m.device_printers_remove_confirm()}
-
       tone="destructive"
       onConfirm={confirmRemove}
       onCancel={() => (removing = null)}

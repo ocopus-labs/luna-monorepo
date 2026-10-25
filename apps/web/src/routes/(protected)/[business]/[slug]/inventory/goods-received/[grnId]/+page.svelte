@@ -12,6 +12,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
+  import ReceivedTagsButton from '$lib/labels/ReceivedTagsButton.svelte';
   import { trimQty, verdictLabel, VERDICT_TONE } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -115,6 +116,19 @@
                 >{m.inv_grn_against_po({ number: r.orderNumber })}</Button
               >
             {/if}
+            <!-- RX-14: tags for what arrived undamaged. -->
+            <div class="mt-2">
+              <ReceivedTagsButton
+                businessId={p.businessId}
+                timezone={p.timezone}
+                subject={r.grnNumber}
+                lines={r.lines.map((l) => ({
+                  catalogItemId: l.catalogItemId,
+                  variantId: l.variantId,
+                  qty: Number(l.qty) - Number(l.damagedQty),
+                }))}
+              />
+            </div>
           </header>
 
           <dl class="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">

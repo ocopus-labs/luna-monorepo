@@ -4,6 +4,7 @@
     fetchVariantStock,
     invalidateCatalog,
     isCatalogVersionConflict,
+    priceTagRows,
     setItemVariants,
     toPresentedError,
     type CatalogItem,
@@ -14,6 +15,7 @@
   import {
     Button,
     Field,
+    Icon,
     IconButton,
     Input,
     MoneyInput,
@@ -24,6 +26,7 @@
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import PrintTagsDialog from '$lib/labels/PrintTagsDialog.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import VariantGenerator from './VariantGenerator.svelte';
@@ -65,6 +68,7 @@
   let saving = $state(false);
   let failure = $state<string | null>(null);
   let bulk = $state<Record<string, { price: string; mrp: string }>>({});
+  let tagging = $state(false);
 
   const axes = $derived(current.variantAxes);
   const layout = $derived(layoutOf(axes, cells));
@@ -331,6 +335,22 @@
 
   {#if failure}
     <p class="text-sm font-medium text-destructive" role="alert">{failure}</p>
+  {/if}
+
+  <!-- RX-14: tags print what is saved (one per variant by default). -->
+  {#if current.variants.length > 0}
+    <div class="flex flex-wrap gap-3">
+      <Button type="button" variant="outline" onclick={() => (tagging = true)} data-print-tags-open
+        ><Icon name="printer" size={20} />{m.catalog_tags_open()}</Button
+      >
+    </div>
+    <PrintTagsDialog
+      open={tagging}
+      businessId={catalog.businessId}
+      rows={priceTagRows(current)}
+      subject={current.name}
+      onOpenChange={(o) => (tagging = o)}
+    />
   {/if}
 
   {#if !readOnly}

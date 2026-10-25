@@ -3,11 +3,14 @@ export {
   PrinterError,
   createPrinterBridge,
   describeTarget,
+  isLabelPrinter,
   parseLanAddress,
   parseTarget,
   targetKey,
   type ConfiguredPrinter,
   type DiscoveredPrinter,
+  type LabelPrinterSetup,
+  type PrinterProtocol,
   type NativePrintTransport,
   type PrintMode,
   type PrintResult,
@@ -50,6 +53,19 @@ export {
   type TillPrinterOptions,
 } from './printing';
 export { tauriPrintTransport, type TauriInvoke } from './tauri';
+export {
+  hasMrp,
+  priceTagContent,
+  priceTagRowForVariant,
+  priceTagRows,
+  priceTagRowsForLines,
+  tagAmount,
+  type PriceTagBusiness,
+  type PriceTagOptions,
+  type PriceTagResolution,
+  type PriceTagRow,
+  type PriceTagSourceLine,
+} from './price-tags';
 // The layout itself (TAURI-05): shared with the API's PrintService.
 export {
   CODEPAGE_MAPPINGS,
@@ -72,3 +88,25 @@ export { receiptInvoiceDates } from '@ocopus/print';
 
 /** RX-19: Code 128 B bars, for the browser receipt's invoice barcode. */
 export { code128Widths, isCode128B } from '@ocopus/print';
+
+/** RX-14: label presets and the A4 sticker sheet, for the web's tag dialog. */
+export {
+  LABEL_DPIS,
+  LABEL_LANGUAGES,
+  LABEL_MAX_COPIES,
+  LABEL_PRESETS,
+  LABEL_PRESET_IDS,
+  SHEET_LAYOUTS,
+  SHEET_LAYOUT_IDS,
+  isSheetLayoutId,
+  labelPreviewSvg,
+  labelSheetSvg,
+  layoutLabel,
+  sheetCapacity,
+  type LabelContent,
+  type LabelField,
+  type LabelDpi,
+  type LabelLanguage,
+  type LabelPresetId,
+  type SheetLayoutId,
+} from '@ocopus/print';

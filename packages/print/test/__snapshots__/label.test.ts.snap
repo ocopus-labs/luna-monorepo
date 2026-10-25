@@ -1,0 +1,5 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`A4 sheet > snapshot of one 40-up page (layout regression) 1`] = `"dadbf81994df429831cf3c0ee2771e5eadb81070f051d91d1789f3490d7f0b78"`;
+
+exports[`A4 sheet > snapshot of one 40-up page (layout regression) 2`] = `"<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297"><svg x="9.7" y="21.5" width="45.7" height="25.4" viewBox="0 0 365 203" overflow="hidden"><text x="182.5" y="32" font-size="24" font-family="system-ui, &quot;DejaVu Sans Mono&quot;, &quot;Noto Sans Mono&quot;, &quot;Roboto Mono&quot;, monospace, &quot;Noto Sans Devanagari Variable&quot;, &quot;Noto Sans Devan"`;

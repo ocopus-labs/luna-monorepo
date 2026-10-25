@@ -576,6 +576,11 @@
         "reason": "role",
         "write": false
       },
+      "price-tags": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "loyalty": {
         "read": false,
         "reason": "role",

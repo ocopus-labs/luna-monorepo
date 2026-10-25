@@ -4630,6 +4630,7 @@ export const zExpectedSettingsVersionsDto = z.object({
     defaults: z.number().gte(0).optional(),
     display: z.number().gte(0).optional(),
     hours: z.number().gte(0).optional(),
+    labels: z.number().gte(0).optional(),
     paymentMethods: z.number().gte(0).optional(),
     privacy: z.number().gte(0).optional(),
     serviceCharge: z.number().gte(0).optional()
@@ -6357,6 +6358,26 @@ export const zJoinConsentResponseDto = z.object({
 export const zKioskExitApprovalDto = z.object({
     approverMemberId: z.string(),
     pin: z.string().regex(/^\d{4,8}$/)
+});
+
+export const zLabelSettingsDto = z.object({
+    careEmail: z.email().nullish(),
+    carePhone: z.string().regex(/^\+?[0-9][0-9 -]{5,18}[0-9]$/).nullish(),
+    countryOfOrigin: z.string().nullish(),
+    makerAddress: z.string().nullish(),
+    makerName: z.string().nullish(),
+    makerRole: z.enum([
+        'manufacturer',
+        'marketer',
+        'packer',
+        'importer',
+        'brand_owner'
+    ]).optional(),
+    netQuantity: z.string().optional(),
+    packaged: z.boolean().optional(),
+    printMaker: z.boolean().optional(),
+    showPrice: z.boolean().optional(),
+    sizeChart: z.record(z.string(), z.string()).optional()
 });
 
 export const zLateCashDto = z.object({
@@ -13414,6 +13435,7 @@ export const zUpdateBusinessSettingsDto = z.object({
     defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     display: zDisplaySettingsDto.optional(),
     expectedVersions: zExpectedSettingsVersionsDto.optional(),
+    labels: zLabelSettingsDto.optional(),
     language: z.enum([
         'en',
         'hi',

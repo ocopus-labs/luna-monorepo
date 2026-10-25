@@ -9,15 +9,21 @@ import {
   encodeRaster,
   kotDocument,
   receiptDocument,
+  LABEL_PRESETS,
+  encodeLabels,
+  labelsNeedRaster,
   type CreateCanvas,
+  type LabelDoc,
   type PrintDocument,
   type ReceiptData,
 } from '@ocopus/print';
 import type { KitchenStation } from '../orders/model';
 import type { PosKot, PosReceipt } from '../pos/documents';
+import type { LabelSettings } from '@ocopus/domain/browser';
 import {
   PrinterError,
   describeTarget,
+  isLabelPrinter,
   type ConfiguredPrinter,
   type NativePrintTransport,
   type PrintResult,
@@ -26,6 +32,12 @@ import type { DevicePrinterConfig } from './config';
 import { kotDataFromPosKot, receiptDataFromPosReceipt } from './documents';
 import { kotLabels, localThanks } from './labels';
 import { routeKot, type KotLine } from './routing';
+import {
+  priceTagContent,
+  type PriceTagBusiness,
+  type PriceTagOptions,
+  type PriceTagRow,
+} from './price-tags';
 
 /**
  * The till's printing, over a native transport and this device's config:
@@ -95,7 +107,21 @@ export interface TillPrinter {
   printBill(data: ReceiptData): Promise<PrintResult | null>;
   /** Pulse the receipt printer's drawer; false when there's no receipt printer. */
   kickDrawer(): Promise<boolean>;
-  /** A short test page on one printer. */
+  /** RX-14: this device's label printer, or null (tags go on an A4 sheet). */
+  labelPrinter(): ConfiguredPrinter | null;
+  /**
+   * RX-14: price tags on the label printer, `qty` of each row, the name in
+   * the printer's language. Null = no label printer here.
+   */
+  printLabels(
+    rows: readonly PriceTagRow[],
+    context: {
+      readonly settings: LabelSettings;
+      readonly business: PriceTagBusiness;
+      readonly manufactured?: PriceTagOptions['manufactured'];
+    },
+  ): Promise<PrintResult | null>;
+  /** A short test page on one printer (a sample tag on a label printer). */
   testPrint(printer: ConfiguredPrinter, deviceName?: string): Promise<PrintResult>;
   /** Drawer pulse on one printer (setup screen). */
   testDrawer(printer: ConfiguredPrinter): Promise<PrintResult>;
@@ -153,6 +179,29 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
   const pulse = async (printer: ConfiguredPrinter): Promise<void> => {
     if (transport.openDrawer) await transport.openDrawer(printer.target);
     else await transport.write(printer.target, drawerKick());
+  };
+
+  const labelDoc = (
+    printer: ConfiguredPrinter,
+    content: LabelDoc['content'],
+    copies: number,
+  ): LabelDoc => ({
+    stock: LABEL_PRESETS[printer.label?.preset ?? '50x25'],
+    dpi: printer.label?.dpi ?? 203,
+    content,
+    copies,
+  });
+  /** TSPL/ZPL; Devanagari names as bitmaps once the font can draw. */
+  const encodeLabelJob = async (
+    printer: ConfiguredPrinter,
+    docs: readonly LabelDoc[],
+  ): Promise<Uint8Array> => {
+    const language = printer.protocol === 'zpl' ? 'zpl' : 'tspl';
+    if (options.createCanvas && labelsNeedRaster(docs)) {
+      await fontsReady();
+      return encodeLabels(docs, language, { createCanvas: options.createCanvas });
+    }
+    return encodeLabels(docs, language);
   };
 
   return {
@@ -225,7 +274,47 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
       return true;
     },
 
+    labelPrinter: () => {
+      const p = byId(config().labelPrinterId);
+      return p && isLabelPrinter(p) ? p : null;
+    },
+
+    async printLabels(rows, context) {
+      const p = byId(config().labelPrinterId);
+      if (!p || !isLabelPrinter(p)) return null;
+      const locale = languageOf(p);
+      const docs = rows
+        .filter((r) => r.qty > 0)
+        .map((r) =>
+          labelDoc(
+            p,
+            priceTagContent(r, context.settings, context.business, {
+              locale,
+              manufactured: context.manufactured ?? null,
+            }),
+            r.qty,
+          ),
+        );
+      if (docs.length === 0) return { bytes: 0, ms: 0 };
+      return transport.write(p.target, await encodeLabelJob(p, docs));
+    },
+
     async testPrint(printer, deviceName) {
+      if (isLabelPrinter(printer)) {
+        const doc = labelDoc(
+          printer,
+          {
+            name: 'Printer test',
+            detail: `${printer.name} · ${printer.label?.preset ?? '50x25'} mm`,
+            barcode: { format: 'ean13', data: '2000000000015' },
+            mrp: 'MRP Rs. 1,299.00',
+            mrpNote: '(Incl. of all taxes)',
+            notes: deviceName ? [`From: ${deviceName}`] : [],
+          },
+          1,
+        );
+        return transport.write(printer.target, await encodeLabelJob(printer, [doc]));
+      }
       const locale = languageOf(printer);
       const builder = new DocumentBuilder(columnsFor(printer.paperWidth))
         .align('center')

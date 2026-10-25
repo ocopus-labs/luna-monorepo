@@ -64,6 +64,12 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     // The public order board (BE-PUB-01): settings.display through the same
     // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).
     'order-board': general,
+    // RX-14: the price-tag legal lines, through the same PATCH (MANAGER+);
+    // listed for a shop only (restaurants don't print price tags).
+    'price-tags':
+      context.business.type === 'retail'
+        ? general
+        : { read: false, reason: 'feature_unavailable_for_type', write: false },
     loyalty: section('settings.loyalty.read', 'settings.loyalty.write'),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
     inventory: section('settings.inventory'),

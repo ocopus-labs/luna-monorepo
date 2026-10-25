@@ -104,6 +104,7 @@ describe('tauriPrintTransport (Rust commands)', () => {
         stationPrinters: {},
         cashDrawer: true,
         billLocalLine: true,
+        labelPrinterId: null,
       }),
       formatTimestamp: () => 'now',
     });

@@ -426,6 +426,7 @@ export const ERROR_MESSAGES = {
   VARIANT_GEN_BARCODES_EXHAUSTED: m.err_variant_gen_barcodes_exhausted,
   VARIANT_GEN_INVENTORY_OFF: m.err_variant_gen_inventory_off,
   VARIANT_GEN_STOCK_SKU_TAKEN: m.err_variant_gen_stock_sku_taken,
+  LABEL_SIZE_CHART_INVALID: m.err_label_size_chart_invalid,
   EWAY_BILL_NO_GSTIN: m.err_eway_bill_no_gstin,
   EWAY_BILL_RANGE_INVALID: m.err_eway_bill_range_invalid,
   EWAY_BILL_NOTHING_TO_EXPORT: m.err_eway_bill_nothing_to_export,
