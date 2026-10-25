@@ -525,12 +525,14 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Purchasing' },
     description: 'Purchase orders, goods received, supplier bills and payables',
     icon: 'Truck',
-    routes: [],
+    routes: ['/inventory/goods-received'],
     sidebarGroup: 'management',
     minimumTier: 'GROWTH',
     dependsOn: ['inventory'],
     coveredBy: ['inventory'],
-    backed: false,
+    // RX-04 shipped goods receipts (`…/goods-receipts`, Inventory › Goods
+    // received), gated on this slug; PO routes stay on `inventory`.
+    backed: true,
   },
   {
     // Lane S (RX-08..12): branch and warehouse transfers, challans. Same tier

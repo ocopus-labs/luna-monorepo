@@ -7,6 +7,8 @@
  */
 import type {
   BaseUnit,
+  GoodsReceiptKind,
+  LandedCostBasis,
   PurchaseOrderSource,
   PurchaseOrderStatus,
   ReceiveVerdict,
@@ -70,10 +72,12 @@ export class PurchaseOrderLineDto {
 
 export class PurchaseReceiptLineDto {
   id: string;
-  purchaseOrderItemId: string;
+  /** Null on a direct receipt's line (RX-04). */
+  purchaseOrderItemId: string | null;
   inventoryItemId: string;
   name: string;
   unit: string;
+  /** Good quantity received, in the line's purchase unit. */
   qty: string;
   qtyBase: string;
   receivedTotalBase: string;
@@ -81,8 +85,24 @@ export class PurchaseReceiptLineDto {
   verdict: ReceiveVerdict;
   reasonCode: string | null;
   note: string | null;
+  /** Per purchase unit as billed, before charges; null for STAFF. */
   unitCost: string | null;
+  /** qty × unitCost; null for STAFF. */
   value: string | null;
+  // ── RX-04 ──
+  catalogItemId: string | null;
+  variantId: string | null;
+  /** "Linen kurta · Navy / M". */
+  description: string | null;
+  /** This line's share of the freight and other charges; null for STAFF. */
+  landedCost: string | null;
+  /** (value + landedCost) per purchase unit: what stock is valued at; null for STAFF. */
+  landedUnitCost: string | null;
+  /** Arrived damaged (not stocked), in the purchase unit. */
+  damagedQty: string;
+  damagedValue: string | null;
+  /** (received − ordered) at the PO price when this receive closed the line; null for STAFF. */
+  varianceValue: string | null;
 }
 
 export class PurchaseReceiptDto {
@@ -90,9 +110,64 @@ export class PurchaseReceiptDto {
   receivedAt: string;
   receivedBy: string;
   note: string | null;
-  /** Σ line values (as billed), null for STAFF. */
+  /** Σ line values (as billed, before charges), null for STAFF. */
   value: string | null;
   lines: PurchaseReceiptLineDto[];
+  // ── RX-04 ──
+  /** `GRN-0001`. */
+  grnNumber: string;
+  number: number;
+  kind: GoodsReceiptKind;
+  purchaseOrderId: string | null;
+  /** The PO's number, for a PO receipt. */
+  orderNumber: string | null;
+  supplier: { id: string; name: string } | null;
+  supplierInvoiceNo: string | null;
+  /** The supplier invoice's date, `YYYY-MM-DD`. */
+  supplierInvoiceDate: string | null;
+  freightAmount: string | null;
+  otherCharges: string | null;
+  landedBasis: LandedCostBasis;
+  /** value + freight + other: what went into stock value; null for STAFF. */
+  landedValue: string | null;
+  damagedValue: string | null;
+  /** An owner accepted a price above the approved PO price. */
+  costOverride: { by: string; note: string | null } | null;
+}
+
+/** RX-04: one goods receipt (PO or direct). */
+export class GoodsReceiptResponseDto {
+  receipt: PurchaseReceiptDto;
+  /** A retry with the same idempotency key returned the first result. */
+  idempotentReplay?: boolean;
+}
+
+export class GoodsReceiptListResponseDto {
+  receipts: PurchaseReceiptDto[];
+  total: number;
+}
+
+/** RX-04: what a scanned barcode or SKU receives into. */
+export class GoodsReceiptLookupResponseDto {
+  code: string;
+  inventoryItemId: string;
+  /** The stock item's name. */
+  name: string;
+  sku: string | null;
+  baseUnit: BaseUnit;
+  displayUnit: string;
+  /** The unit a delivery of it is entered in (its purchase default, else display). */
+  unit: string;
+  /** Base units in one `unit`. */
+  factorBase: string;
+  catalogItemId: string | null;
+  variantId: string | null;
+  /** "Linen kurta · Navy / M" for a catalog code. */
+  description: string | null;
+  /** The current average per `unit`, null for STAFF (a starting price for a direct receipt). */
+  lastUnitCost: string | null;
+  /** With `purchaseOrderId`: the open PO line it receives into, or null when it isn't on the order. */
+  purchaseOrderItemId: string | null;
 }
 
 export class PurchaseOrderApprovalDto {

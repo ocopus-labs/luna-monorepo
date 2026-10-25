@@ -4957,10 +4957,10 @@
           "by": {
             "enum": [
               "category",
-              "item",
-              "staff",
               "source",
-              "method"
+              "staff",
+              "method",
+              "item"
             ],
             "type": "string"
           },
@@ -7513,8 +7513,8 @@
           "status": {
             "enum": [
               "pending",
-              "preparing",
               "ready",
+              "preparing",
               "served"
             ],
             "type": "string"
@@ -11932,9 +11932,9 @@
           "paymentMethod": {
             "enum": [
               "other",
-              "cash",
               "upi",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -11960,8 +11960,8 @@
             "enum": [
               "monthly",
               "yearly",
-              "daily",
-              "weekly"
+              "weekly",
+              "daily"
             ],
             "type": "string"
           },
@@ -12191,6 +12191,56 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CreateGoodsReceiptDto": {
+        "properties": {
+          "freightAmount": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first receipt without receiving twice.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "landedBasis": {
+            "enum": [
+              "value",
+              "qty"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DirectReceiptLineDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "otherCharges": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "supplierId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "supplierInvoiceDate": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "lines"
         ],
         "type": "object"
       },
@@ -12857,8 +12907,8 @@
           },
           "priority": {
             "enum": [
-              "low",
               "normal",
+              "low",
               "high",
               "urgent"
             ],
@@ -12997,10 +13047,10 @@
           "method": {
             "enum": [
               "other",
-              "cash",
               "razorpay",
               "upi",
               "card",
+              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -13364,8 +13414,8 @@
           "status": {
             "description": "`sent` saves and sends in one call (Q23). Default `draft`.",
             "enum": [
-              "draft",
-              "sent"
+              "sent",
+              "draft"
             ],
             "type": "string"
           },
@@ -16880,6 +16930,53 @@
         ],
         "type": "object"
       },
+      "DirectReceiptLineDto": {
+        "properties": {
+          "catalogItemId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "damagedQuantity": {
+            "description": "Arrived damaged, in `unit`: recorded and valued, not stocked.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "inventoryItemId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Good quantity received, in `unit` (3 dp). 0 only with damaged > 0.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "unit": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "unitCost": {
+            "description": "Price per `unit` before GST, as the supplier billed it.",
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "variantId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "unitCost"
+        ],
+        "type": "object"
+      },
       "DiscountDto": {
         "properties": {
           "code": {
@@ -19845,8 +19942,8 @@
           "outcome": {
             "description": "`hidden` when expenses use it (soft delete), `deleted` otherwise.",
             "enum": [
-              "hidden",
-              "deleted"
+              "deleted",
+              "hidden"
             ],
             "type": "string"
           }
@@ -20213,9 +20310,9 @@
           "paymentMethod": {
             "enum": [
               "other",
-              "cash",
               "upi",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -20246,8 +20343,8 @@
             "enum": [
               "monthly",
               "yearly",
-              "daily",
-              "weekly"
+              "weekly",
+              "daily"
             ],
             "nullable": true,
             "type": "string"
@@ -21910,6 +22007,115 @@
           "item",
           "addedIds",
           "stockLinked"
+        ],
+        "type": "object"
+      },
+      "GoodsReceiptListResponseDto": {
+        "properties": {
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReceiptDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "receipts",
+          "total"
+        ],
+        "type": "object"
+      },
+      "GoodsReceiptLookupResponseDto": {
+        "properties": {
+          "baseUnit": {
+            "enum": [
+              "g",
+              "ml",
+              "pc"
+            ],
+            "type": "string"
+          },
+          "catalogItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "description": "\"Linen kurta · Navy / M\" for a catalog code.",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "factorBase": {
+            "description": "Base units in one `unit`.",
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "lastUnitCost": {
+            "description": "The current average per `unit`, null for STAFF (a starting price for a direct receipt).",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The stock item's name.",
+            "type": "string"
+          },
+          "purchaseOrderItemId": {
+            "description": "With `purchaseOrderId`: the open PO line it receives into, or null when it isn't on the order.",
+            "nullable": true,
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "unit": {
+            "description": "The unit a delivery of it is entered in (its purchase default, else display).",
+            "type": "string"
+          },
+          "variantId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "inventoryItemId",
+          "name",
+          "sku",
+          "baseUnit",
+          "displayUnit",
+          "unit",
+          "factorBase",
+          "catalogItemId",
+          "variantId",
+          "description",
+          "lastUnitCost",
+          "purchaseOrderItemId"
+        ],
+        "type": "object"
+      },
+      "GoodsReceiptResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "description": "A retry with the same idempotency key returned the first result.",
+            "type": "boolean"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/PurchaseReceiptDto"
+          }
+        },
+        "required": [
+          "receipt"
         ],
         "type": "object"
       },
@@ -24650,10 +24856,10 @@
           "method": {
             "enum": [
               "other",
-              "cash",
               "razorpay",
               "upi",
               "card",
+              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -25062,6 +25268,10 @@
           "prepYieldTolerancePct": {
             "type": "number"
           },
+          "receiptCostTolerancePct": {
+            "description": "RX-04: % a receipt may bill above an owner-approved PO price without an owner's override.",
+            "type": "number"
+          },
           "receivingOverMaxPct": {
             "type": "number"
           },
@@ -25103,6 +25313,7 @@
           "varianceTargetPct",
           "ownerNotifyValue",
           "poApprovalThreshold",
+          "receiptCostTolerancePct",
           "tolerances",
           "version"
         ],
@@ -29687,9 +29898,9 @@
             "description": "CAT-9: `variant` = a variant's stock link.",
             "enum": [
               "size",
-              "variant",
               "spiceLevel",
-              "addOn"
+              "addOn",
+              "variant"
             ],
             "type": "string"
           },
@@ -29981,8 +30192,8 @@
           },
           "priority": {
             "enum": [
-              "low",
               "normal",
+              "low",
               "high",
               "urgent"
             ],
@@ -30037,8 +30248,8 @@
               "active",
               "cancelled",
               "completed",
-              "preparing",
               "ready",
+              "preparing",
               "serving",
               "refunded",
               "pending_approval"
@@ -30228,8 +30439,8 @@
           },
           "priority": {
             "enum": [
-              "low",
               "normal",
+              "low",
               "high",
               "urgent"
             ],
@@ -30264,8 +30475,8 @@
               "active",
               "cancelled",
               "completed",
-              "preparing",
               "ready",
+              "preparing",
               "serving",
               "refunded",
               "pending_approval"
@@ -32499,10 +32710,10 @@
           "method": {
             "enum": [
               "other",
-              "cash",
               "razorpay",
               "upi",
               "card",
+              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -34371,10 +34582,10 @@
           "refundMethod": {
             "enum": [
               "other",
-              "cash",
               "razorpay",
               "upi",
               "card",
+              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -35032,11 +35243,11 @@
           "status": {
             "enum": [
               "cancelled",
-              "pending_approval",
-              "draft",
-              "sent",
+              "partially_received",
               "received",
-              "partially_received"
+              "sent",
+              "pending_approval",
+              "draft"
             ],
             "type": "string"
           },
@@ -35346,7 +35557,53 @@
       },
       "PurchaseReceiptDto": {
         "properties": {
+          "costOverride": {
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "note": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "by",
+              "note"
+            ],
+            "type": "object"
+          },
+          "damagedValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "freightAmount": {
+            "nullable": true,
+            "type": "string"
+          },
+          "grnNumber": {
+            "type": "string"
+          },
           "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "direct",
+              "po"
+            ],
+            "type": "string"
+          },
+          "landedBasis": {
+            "enum": [
+              "value",
+              "qty"
+            ],
+            "type": "string"
+          },
+          "landedValue": {
+            "description": "value + freight + other: what went into stock value; null for STAFF.",
+            "nullable": true,
             "type": "string"
           },
           "lines": {
@@ -35359,14 +35616,54 @@
             "nullable": true,
             "type": "string"
           },
+          "number": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "description": "The PO's number, for a PO receipt.",
+            "nullable": true,
+            "type": "string"
+          },
+          "otherCharges": {
+            "nullable": true,
+            "type": "string"
+          },
+          "purchaseOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
           "receivedAt": {
             "type": "string"
           },
           "receivedBy": {
             "type": "string"
           },
+          "supplier": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "supplierInvoiceDate": {
+            "description": "The supplier invoice's date, `YYYY-MM-DD`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "nullable": true,
+            "type": "string"
+          },
           "value": {
-            "description": "Σ line values (as billed), null for STAFF.",
+            "description": "Σ line values (as billed, before charges), null for STAFF.",
             "nullable": true,
             "type": "string"
           }
@@ -35377,16 +35674,57 @@
           "receivedBy",
           "note",
           "value",
-          "lines"
+          "lines",
+          "grnNumber",
+          "number",
+          "kind",
+          "purchaseOrderId",
+          "orderNumber",
+          "supplier",
+          "supplierInvoiceNo",
+          "supplierInvoiceDate",
+          "freightAmount",
+          "otherCharges",
+          "landedBasis",
+          "landedValue",
+          "damagedValue",
+          "costOverride"
         ],
         "type": "object"
       },
       "PurchaseReceiptLineDto": {
         "properties": {
+          "catalogItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "damagedQty": {
+            "description": "Arrived damaged (not stocked), in the purchase unit.",
+            "type": "string"
+          },
+          "damagedValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "\"Linen kurta · Navy / M\".",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "inventoryItemId": {
+            "type": "string"
+          },
+          "landedCost": {
+            "description": "This line's share of the freight and other charges; null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "landedUnitCost": {
+            "description": "(value + landedCost) per purchase unit: what stock is valued at; null for STAFF.",
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -35397,9 +35735,12 @@
             "type": "string"
           },
           "purchaseOrderItemId": {
+            "description": "Null on a direct receipt's line (RX-04).",
+            "nullable": true,
             "type": "string"
           },
           "qty": {
+            "description": "Good quantity received, in the line's purchase unit.",
             "type": "string"
           },
           "qtyBase": {
@@ -35416,14 +35757,25 @@
             "type": "string"
           },
           "unitCost": {
+            "description": "Per purchase unit as billed, before charges; null for STAFF.",
             "nullable": true,
             "type": "string"
           },
           "value": {
+            "description": "qty × unitCost; null for STAFF.",
             "nullable": true,
             "type": "string"
           },
           "variancePct": {
+            "type": "string"
+          },
+          "varianceValue": {
+            "description": "(received − ordered) at the PO price when this receive closed the line; null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variantId": {
+            "nullable": true,
             "type": "string"
           },
           "verdict": {
@@ -35450,7 +35802,15 @@
           "reasonCode",
           "note",
           "unitCost",
-          "value"
+          "value",
+          "catalogItemId",
+          "variantId",
+          "description",
+          "landedCost",
+          "landedUnitCost",
+          "damagedQty",
+          "damagedValue",
+          "varianceValue"
         ],
         "type": "object"
       },
@@ -36143,6 +36503,12 @@
             "description": "Close the line even though it is short beyond tolerance (MGR+, needs a reason).",
             "type": "boolean"
           },
+          "damagedQuantity": {
+            "description": "RX-04: arrived damaged, in the line's purchase unit: recorded and valued\nat the line's price, never stocked, and not counted as received (the\nline stays open for a replacement unless closed short).",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
           "note": {
             "maxLength": 500,
             "type": "string"
@@ -36176,6 +36542,19 @@
       },
       "ReceiveItemsDto": {
         "properties": {
+          "costOverride": {
+            "description": "An owner accepts prices above the approved PO price (plus the receipt\ntolerance) on this receipt. Owners only; needs `costOverrideNote`.",
+            "type": "boolean"
+          },
+          "costOverrideNote": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "freightAmount": {
+            "description": "Freight on this delivery, ₹ (cost roles), spread into the lines' cost.",
+            "minimum": 0,
+            "type": "number"
+          },
           "idempotencyKey": {
             "description": "A retry with the same key returns the first result without receiving twice (BE-INV-01).",
             "maxLength": 100,
@@ -36188,9 +36567,29 @@
             "minItems": 1,
             "type": "array"
           },
+          "landedBasis": {
+            "description": "How the charges are spread: by line value (default) or quantity.",
+            "enum": [
+              "value",
+              "qty"
+            ],
+            "type": "string"
+          },
           "note": {
             "description": "Delivery note (\"Invoice 4471, van 2\").",
             "maxLength": 500,
+            "type": "string"
+          },
+          "otherCharges": {
+            "description": "Other charges (loading, packing, octroi), ₹ (cost roles).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "supplierInvoiceDate": {
+            "description": "The supplier invoice's date (`YYYY-MM-DD`, not in the future).",
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
             "type": "string"
           }
         },
@@ -37036,8 +37435,8 @@
           },
           "status": {
             "enum": [
-              "denied",
-              "approved"
+              "approved",
+              "denied"
             ],
             "type": "string"
           }
@@ -37254,8 +37653,8 @@
               "pending",
               "cancelled",
               "expired",
-              "denied",
-              "approved"
+              "approved",
+              "denied"
             ],
             "type": "string"
           }
@@ -37442,8 +37841,8 @@
             "description": "`item` dimensions take item metrics only.",
             "enum": [
               "order",
-              "item",
-              "time"
+              "time",
+              "item"
             ],
             "type": "string"
           },
@@ -37626,8 +38025,8 @@
           "view": {
             "description": "`full` for MANAGER and above; `summary` for ACCOUNTANT (D9).",
             "enum": [
-              "summary",
-              "full"
+              "full",
+              "summary"
             ],
             "type": "string"
           }
@@ -39012,8 +39411,8 @@
           },
           "method": {
             "enum": [
-              "cash",
-              "upi"
+              "upi",
+              "cash"
             ],
             "type": "string"
           }
@@ -41357,8 +41756,8 @@
           "status": {
             "enum": [
               "pending",
-              "preparing",
               "ready",
+              "preparing",
               "served"
             ],
             "type": "string"
@@ -41741,10 +42140,10 @@
           "method": {
             "enum": [
               "other",
-              "cash",
               "razorpay",
               "upi",
               "card",
+              "cash",
               "aggregator",
               "stripe",
               "wallet",
@@ -47706,9 +48105,9 @@
             "description": "POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one.",
             "items": {
               "enum": [
-                "cash",
                 "upi",
                 "card",
+                "cash",
                 "digital"
               ],
               "type": "string"
@@ -48152,9 +48551,9 @@
           "paymentMethod": {
             "enum": [
               "other",
-              "cash",
               "upi",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -48180,8 +48579,8 @@
             "enum": [
               "monthly",
               "yearly",
-              "daily",
-              "weekly"
+              "weekly",
+              "daily"
             ],
             "type": "string"
           },
@@ -48613,6 +49012,12 @@
           "prepYieldTolerancePct": {
             "description": "± % of planned yield a prep batch may land without a note (0–50).",
             "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          },
+          "receiptCostTolerancePct": {
+            "description": "RX-04: on an owner-approved PO, a receipt may bill each line at most\nthis % above the approved price; above it only an owner can accept it.",
+            "maximum": 100,
             "minimum": 0,
             "type": "number"
           },
@@ -49219,9 +49624,9 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
-                "cash",
+                "card",
                 "online",
-                "card"
+                "cash"
               ],
               "type": "string"
             },
@@ -49291,8 +49696,8 @@
               "active",
               "cancelled",
               "completed",
-              "preparing",
               "ready",
+              "preparing",
               "serving",
               "refunded"
             ],
@@ -55296,8 +55701,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "open",
                 "completed",
+                "open",
                 "rejected",
                 "pending_verification",
                 "in_progress",
@@ -56251,10 +56656,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "free",
                 "dodo",
                 "razorpay",
                 "comp",
+                "free",
                 "trial",
                 "admin"
               ],
@@ -56417,10 +56822,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "free",
                 "dodo",
                 "razorpay",
                 "comp",
+                "free",
                 "trial",
                 "admin"
               ],
@@ -58647,10 +59052,10 @@
             "schema": {
               "enum": [
                 "category",
-                "item",
-                "staff",
                 "source",
-                "method"
+                "staff",
+                "method",
+                "item"
               ],
               "type": "string"
             }
@@ -62216,8 +62621,8 @@
               "enum": [
                 "active",
                 "expired",
-                "archived",
                 "inactive",
+                "archived",
                 "scheduled"
               ],
               "type": "string"
@@ -65885,6 +66290,214 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/goods-receipts": {
+      "get": {
+        "operationId": "GoodsReceiptController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purchaseOrderId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "GRN number, supplier invoice number or supplier name (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GoodsReceipt"
+        ]
+      },
+      "post": {
+        "operationId": "GoodsReceiptController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGoodsReceiptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GoodsReceipt"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/goods-receipts/lookup": {
+      "get": {
+        "operationId": "GoodsReceiptController_lookup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A scanned barcode or a typed SKU.",
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Find the open line of this PO it receives into.",
+            "in": "query",
+            "name": "purchaseOrderId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptLookupResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GoodsReceipt"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/goods-receipts/{id}": {
+      "get": {
+        "operationId": "GoodsReceiptController_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GoodsReceipt"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/home": {
       "get": {
         "operationId": "HomeController_getHome",
@@ -66961,11 +67574,11 @@
             "schema": {
               "enum": [
                 "cancelled",
-                "received",
                 "requested",
                 "approved",
                 "in_transit",
-                "partially_received"
+                "partially_received",
+                "received"
               ],
               "type": "string"
             }
@@ -72312,8 +72925,8 @@
                 "active",
                 "cancelled",
                 "completed",
-                "preparing",
                 "ready",
+                "preparing",
                 "serving",
                 "refunded",
                 "pending_approval"
@@ -72955,8 +73568,8 @@
                 "active",
                 "cancelled",
                 "completed",
-                "preparing",
                 "ready",
+                "preparing",
                 "serving",
                 "refunded",
                 "pending_approval"
@@ -74454,10 +75067,10 @@
             "schema": {
               "enum": [
                 "other",
-                "cash",
                 "razorpay",
                 "upi",
                 "card",
+                "cash",
                 "aggregator",
                 "stripe",
                 "wallet",
@@ -74607,10 +75220,10 @@
             "schema": {
               "enum": [
                 "other",
-                "cash",
                 "razorpay",
                 "upi",
                 "card",
+                "cash",
                 "aggregator",
                 "stripe",
                 "wallet",
@@ -75461,8 +76074,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "open",
                 "completed",
+                "open",
                 "rejected",
                 "pending_verification",
                 "in_progress",

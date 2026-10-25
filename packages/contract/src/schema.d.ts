@@ -4661,6 +4661,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/goods-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GoodsReceiptController_list"];
+        put?: never;
+        post: operations["GoodsReceiptController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/goods-receipts/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GoodsReceiptController_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/goods-receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GoodsReceiptController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/home": {
         parameters: {
             query?: never;
@@ -14613,7 +14661,7 @@ export interface components {
         AnalyticsBreakdownResponseDto: {
             asOf: string;
             /** @enum {string} */
-            by: "category" | "item" | "staff" | "source" | "method";
+            by: "category" | "source" | "staff" | "method" | "item";
             currency: string;
             excluded: components["schemas"]["AnalyticsExcludedDto"] | null;
             /** @enum {string} */
@@ -15337,7 +15385,7 @@ export interface components {
         BulkSetItemStatusDto: {
             itemIds: string[];
             /** @enum {string} */
-            status: "pending" | "preparing" | "ready" | "served";
+            status: "pending" | "ready" | "preparing" | "served";
         };
         BulkShiftErrorDto: {
             code: string;
@@ -16742,7 +16790,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -16755,7 +16803,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
+            recurringFrequency?: "monthly" | "yearly" | "weekly" | "daily";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -16823,6 +16871,19 @@ export interface components {
             name: string;
             /** @description Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
             settings?: components["schemas"]["FranchiseSettingsDto"];
+        };
+        CreateGoodsReceiptDto: {
+            freightAmount?: number;
+            /** @description A retry with the same key returns the first receipt without receiving twice. */
+            idempotencyKey?: string;
+            /** @enum {string} */
+            landedBasis?: "value" | "qty";
+            lines: components["schemas"]["DirectReceiptLineDto"][];
+            note?: string;
+            otherCharges?: number;
+            supplierId: string;
+            supplierInvoiceDate?: string;
+            supplierInvoiceNo?: string;
         };
         CreateGroupDto: {
             /** @description `#rgb` or `#rrggbb`. */
@@ -17078,7 +17139,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
-            priority?: "low" | "normal" | "high" | "urgent";
+            priority?: "normal" | "low" | "high" | "urgent";
             /**
              * @description RX-20: the sale's salesperson, a team member's **user id** (an active
              *     member of this business, else 400 `SALESPERSON_INVALID`; a sale synced
@@ -17155,7 +17216,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -17297,7 +17358,7 @@ export interface components {
              * @description `sent` saves and sends in one call (Q23). Default `draft`.
              * @enum {string}
              */
-            status?: "draft" | "sent";
+            status?: "sent" | "draft";
             /** @description An active supplier of this business. Required to send. */
             supplierId?: string;
         };
@@ -18356,6 +18417,19 @@ export interface components {
             name: string | null;
             userId: string;
         };
+        DirectReceiptLineDto: {
+            catalogItemId?: string;
+            /** @description Arrived damaged, in `unit`: recorded and valued, not stocked. */
+            damagedQuantity?: number;
+            inventoryItemId?: string;
+            note?: string;
+            /** @description Good quantity received, in `unit` (3 dp). 0 only with damaged > 0. */
+            quantity: number;
+            unit?: string;
+            /** @description Price per `unit` before GST, as the supplier billed it. */
+            unitCost: number;
+            variantId?: string;
+        };
         DiscountDto: {
             code?: string;
             reason?: string;
@@ -19210,7 +19284,7 @@ export interface components {
              * @description `hidden` when expenses use it (soft delete), `deleted` otherwise.
              * @enum {string}
              */
-            outcome: "hidden" | "deleted";
+            outcome: "deleted" | "hidden";
         };
         ExpenseCategoryListResponseDto: {
             categories: components["schemas"]["ExpenseCategoryRowDto"][];
@@ -19315,7 +19389,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -19326,7 +19400,7 @@ export interface components {
             receiptUrl: string | null;
             recurringEndDate: string | null;
             /** @enum {string|null} */
-            recurringFrequency: "monthly" | "yearly" | "daily" | "weekly" | null;
+            recurringFrequency: "monthly" | "yearly" | "weekly" | "daily" | null;
             /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
             recurringSourceId: string | null;
             rejectionReason: string | null;
@@ -19796,6 +19870,37 @@ export interface components {
             message: string;
             /** @description Variants given a stock item + link by this call. */
             stockLinked: number;
+        };
+        GoodsReceiptListResponseDto: {
+            receipts: components["schemas"]["PurchaseReceiptDto"][];
+            total: number;
+        };
+        GoodsReceiptLookupResponseDto: {
+            /** @enum {string} */
+            baseUnit: "g" | "ml" | "pc";
+            catalogItemId: string | null;
+            code: string;
+            /** @description "Linen kurta · Navy / M" for a catalog code. */
+            description: string | null;
+            displayUnit: string;
+            /** @description Base units in one `unit`. */
+            factorBase: string;
+            inventoryItemId: string;
+            /** @description The current average per `unit`, null for STAFF (a starting price for a direct receipt). */
+            lastUnitCost: string | null;
+            /** @description The stock item's name. */
+            name: string;
+            /** @description With `purchaseOrderId`: the open PO line it receives into, or null when it isn't on the order. */
+            purchaseOrderItemId: string | null;
+            sku: string | null;
+            /** @description The unit a delivery of it is entered in (its purchase default, else display). */
+            unit: string;
+            variantId: string | null;
+        };
+        GoodsReceiptResponseDto: {
+            /** @description A retry with the same idempotency key returned the first result. */
+            idempotentReplay?: boolean;
+            receipt: components["schemas"]["PurchaseReceiptDto"];
         };
         GroupRecipesResponseDto: {
             groupId: string;
@@ -20569,7 +20674,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -20694,6 +20799,8 @@ export interface components {
             /** @description RX-03: owner approval above this PO total; 0 = off. */
             poApprovalThreshold: number;
             prepYieldTolerancePct: number;
+            /** @description RX-04: % a receipt may bill above an owner-approved PO price without an owner's override. */
+            receiptCostTolerancePct: number;
             receivingOverMaxPct: number;
             receivingToleranceEnforced: boolean;
             receivingTolerancePct: number;
@@ -22061,7 +22168,7 @@ export interface components {
              * @description CAT-9: `variant` = a variant's stock link.
              * @enum {string}
              */
-            slot?: "size" | "variant" | "spiceLevel" | "addOn";
+            slot?: "size" | "spiceLevel" | "addOn" | "variant";
             updatedAt: string;
             version: number;
         };
@@ -22165,7 +22272,7 @@ export interface components {
             payments: Record<string, never>[];
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
-            priority: "low" | "normal" | "high" | "urgent";
+            priority: "normal" | "low" | "high" | "urgent";
             /** @deprecated */
             restaurantId: string;
             /**
@@ -22184,7 +22291,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "ready" | "preparing" | "serving" | "refunded" | "pending_approval";
             table?: components["schemas"]["OrderTableDto"] | null;
             tableId?: string | null;
             tableNumber?: string | null;
@@ -22250,7 +22357,7 @@ export interface components {
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
-            priority: "low" | "normal" | "high" | "urgent";
+            priority: "normal" | "low" | "high" | "urgent";
             /** @deprecated */
             restaurantId: string;
             /**
@@ -22264,7 +22371,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "ready" | "preparing" | "serving" | "refunded" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /**
@@ -22999,7 +23106,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -23562,7 +23669,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -23747,7 +23854,7 @@ export interface components {
             /** @enum {string} */
             source: "manual" | "auto_reorder";
             /** @enum {string} */
-            status: "cancelled" | "pending_approval" | "draft" | "sent" | "received" | "partially_received";
+            status: "cancelled" | "partially_received" | "received" | "sent" | "pending_approval" | "draft";
             supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
             /** @description The supplier's state code the split was decided on. */
             supplierStateCode: string | null;
@@ -23829,28 +23936,70 @@ export interface components {
             taxId?: string | null;
         };
         PurchaseReceiptDto: {
+            costOverride: {
+                by: string;
+                note: string | null;
+            };
+            damagedValue: string | null;
+            freightAmount: string | null;
+            grnNumber: string;
             id: string;
+            /** @enum {string} */
+            kind: "direct" | "po";
+            /** @enum {string} */
+            landedBasis: "value" | "qty";
+            /** @description value + freight + other: what went into stock value; null for STAFF. */
+            landedValue: string | null;
             lines: components["schemas"]["PurchaseReceiptLineDto"][];
             note: string | null;
+            number: number;
+            /** @description The PO's number, for a PO receipt. */
+            orderNumber: string | null;
+            otherCharges: string | null;
+            purchaseOrderId: string | null;
             receivedAt: string;
             receivedBy: string;
-            /** @description Σ line values (as billed), null for STAFF. */
+            supplier: {
+                id: string;
+                name: string;
+            };
+            /** @description The supplier invoice's date, `YYYY-MM-DD`. */
+            supplierInvoiceDate: string | null;
+            supplierInvoiceNo: string | null;
+            /** @description Σ line values (as billed, before charges), null for STAFF. */
             value: string | null;
         };
         PurchaseReceiptLineDto: {
+            catalogItemId: string | null;
+            /** @description Arrived damaged (not stocked), in the purchase unit. */
+            damagedQty: string;
+            damagedValue: string | null;
+            /** @description "Linen kurta · Navy / M". */
+            description: string | null;
             id: string;
             inventoryItemId: string;
+            /** @description This line's share of the freight and other charges; null for STAFF. */
+            landedCost: string | null;
+            /** @description (value + landedCost) per purchase unit: what stock is valued at; null for STAFF. */
+            landedUnitCost: string | null;
             name: string;
             note: string | null;
-            purchaseOrderItemId: string;
+            /** @description Null on a direct receipt's line (RX-04). */
+            purchaseOrderItemId: string | null;
+            /** @description Good quantity received, in the line's purchase unit. */
             qty: string;
             qtyBase: string;
             reasonCode: string | null;
             receivedTotalBase: string;
             unit: string;
+            /** @description Per purchase unit as billed, before charges; null for STAFF. */
             unitCost: string | null;
+            /** @description qty × unitCost; null for STAFF. */
             value: string | null;
             variancePct: string;
+            /** @description (received − ordered) at the PO price when this receive closed the line; null for STAFF. */
+            varianceValue: string | null;
+            variantId: string | null;
             /** @enum {string} */
             verdict: "over" | "within" | "short_open" | "short_closed";
         };
@@ -24092,6 +24241,12 @@ export interface components {
         ReceiveItemDto: {
             /** @description Close the line even though it is short beyond tolerance (MGR+, needs a reason). */
             closeShort?: boolean;
+            /**
+             * @description RX-04: arrived damaged, in the line's purchase unit: recorded and valued
+             *     at the line's price, never stocked, and not counted as received (the
+             *     line stays open for a replacement unless closed short).
+             */
+            damagedQuantity?: number;
             note?: string;
             purchaseOrderItemId: string;
             /** @description Over-delivery or close-short reason (`RECEIVE_OVER_REASONS` / `RECEIVE_SHORT_REASONS`). */
@@ -24108,11 +24263,29 @@ export interface components {
             unitCost?: number;
         };
         ReceiveItemsDto: {
+            /**
+             * @description An owner accepts prices above the approved PO price (plus the receipt
+             *     tolerance) on this receipt. Owners only; needs `costOverrideNote`.
+             */
+            costOverride?: boolean;
+            costOverrideNote?: string;
+            /** @description Freight on this delivery, ₹ (cost roles), spread into the lines' cost. */
+            freightAmount?: number;
             /** @description A retry with the same key returns the first result without receiving twice (BE-INV-01). */
             idempotencyKey?: string;
             items: components["schemas"]["ReceiveItemDto"][];
+            /**
+             * @description How the charges are spread: by line value (default) or quantity.
+             * @enum {string}
+             */
+            landedBasis?: "value" | "qty";
             /** @description Delivery note ("Invoice 4471, van 2"). */
             note?: string;
+            /** @description Other charges (loading, packing, octroi), ₹ (cost roles). */
+            otherCharges?: number;
+            /** @description The supplier invoice's date (`YYYY-MM-DD`, not in the future). */
+            supplierInvoiceDate?: string;
+            supplierInvoiceNo?: string;
         };
         ReceivePurchaseOrderResponseDto: {
             idempotentReplay?: boolean;
@@ -24386,7 +24559,7 @@ export interface components {
             decidedAt: string | null;
             id: string;
             /** @enum {string} */
-            status: "denied" | "approved";
+            status: "approved" | "denied";
         };
         RemoteApprovalDecisionDto: {
             reauth?: components["schemas"]["RemoteApprovalReauthDto"];
@@ -24460,7 +24633,7 @@ export interface components {
             expiresAt: string;
             id: string;
             /** @enum {string} */
-            status: "pending" | "cancelled" | "expired" | "denied" | "approved";
+            status: "pending" | "cancelled" | "expired" | "approved" | "denied";
         };
         RemoveDeviceTokenDto: {
             token: string;
@@ -24509,7 +24682,7 @@ export interface components {
              * @description `item` dimensions take item metrics only.
              * @enum {string}
              */
-            family: "order" | "item" | "time";
+            family: "order" | "time" | "item";
             key: string;
             label: string;
         };
@@ -24554,7 +24727,7 @@ export interface components {
              * @description `full` for MANAGER and above; `summary` for ACCOUNTANT (D9).
              * @enum {string}
              */
-            view: "summary" | "full";
+            view: "full" | "summary";
         };
         ReportItemRowDto: {
             categoryId: string | null;
@@ -24922,7 +25095,7 @@ export interface components {
             /** @description One per collection, minted by the rider page (UUID). */
             idempotencyKey: string;
             /** @enum {string} */
-            method: "cash" | "upi";
+            method: "upi" | "cash";
         };
         RiderDropoffDto: {
             address: string;
@@ -25588,7 +25761,7 @@ export interface components {
         };
         SetItemStatusDto: {
             /** @enum {string} */
-            status: "pending" | "preparing" | "ready" | "served";
+            status: "pending" | "ready" | "preparing" | "served";
         };
         SetItemVariantsDto: {
             axes: components["schemas"]["VariantAxisDto"][];
@@ -25703,7 +25876,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -27430,7 +27603,7 @@ export interface components {
              */
             palette?: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
-            paymentMethods?: ("cash" | "upi" | "card" | "digital")[];
+            paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
             /** @description Guest privacy contact and notice URL (compliance PR-5). */
             privacy?: components["schemas"]["PrivacySettingsDto"];
             /**
@@ -27582,7 +27755,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "cash" | "upi" | "card" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -27595,7 +27768,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
+            recurringFrequency?: "monthly" | "yearly" | "weekly" | "daily";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -27735,6 +27908,11 @@ export interface components {
             poApprovalThreshold?: number;
             /** @description ± % of planned yield a prep batch may land without a note (0–50). */
             prepYieldTolerancePct?: number;
+            /**
+             * @description RX-04: on an owner-approved PO, a receipt may bill each line at most
+             *     this % above the approved price; above it only an owner can accept it.
+             */
+            receiptCostTolerancePct?: number;
             /** @description Most a PO line may be over-delivered, % (0–100). */
             receivingOverMaxPct?: number;
             receivingToleranceEnforced?: boolean;
@@ -27947,7 +28125,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("cash" | "online" | "card")[];
+            acceptedPaymentMethods?: ("card" | "online" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -27984,7 +28162,7 @@ export interface components {
             managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
-            status: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded";
+            status: "active" | "cancelled" | "completed" | "ready" | "preparing" | "serving" | "refunded";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -30672,7 +30850,7 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
+                status?: "completed" | "open" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
@@ -31133,7 +31311,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
+                source?: "dodo" | "razorpay" | "comp" | "free" | "trial" | "admin";
                 businessId?: string;
                 page?: number;
                 /**
@@ -31191,7 +31369,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "free" | "dodo" | "razorpay" | "comp" | "trial" | "admin";
+                source?: "dodo" | "razorpay" | "comp" | "free" | "trial" | "admin";
                 businessId?: string;
                 page?: number;
                 /**
@@ -32459,7 +32637,7 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                by: "category" | "item" | "staff" | "source" | "method";
+                by: "category" | "source" | "staff" | "method" | "item";
                 /** @description Rows to list before "Other" (1–50, default 10). Ignored for `method`. */
                 limit?: string;
                 /** @description Items and categories: rank by `quantity` (items' default) or `value`. */
@@ -34545,7 +34723,7 @@ export interface operations {
     CouponController_list: {
         parameters: {
             query?: {
-                status?: "active" | "expired" | "archived" | "inactive" | "scheduled";
+                status?: "active" | "expired" | "inactive" | "archived" | "scheduled";
             };
             header?: never;
             path: {
@@ -36591,6 +36769,108 @@ export interface operations {
             };
         };
     };
+    GoodsReceiptController_list: {
+        parameters: {
+            query?: {
+                supplierId?: string;
+                purchaseOrderId?: string;
+                kind?: string;
+                /** @description GRN number, supplier invoice number or supplier name (contains). */
+                q?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoodsReceiptListResponseDto"];
+                };
+            };
+        };
+    };
+    GoodsReceiptController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGoodsReceiptDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoodsReceiptResponseDto"];
+                };
+            };
+        };
+    };
+    GoodsReceiptController_lookup: {
+        parameters: {
+            query: {
+                /** @description A scanned barcode or a typed SKU. */
+                code: string;
+                /** @description Find the open line of this PO it receives into. */
+                purchaseOrderId?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoodsReceiptLookupResponseDto"];
+                };
+            };
+        };
+    };
+    GoodsReceiptController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoodsReceiptResponseDto"];
+                };
+            };
+        };
+    };
     HomeController_getHome: {
         parameters: {
             query?: {
@@ -37171,7 +37451,7 @@ export interface operations {
     TransferController_list: {
         parameters: {
             query?: {
-                status?: "cancelled" | "received" | "requested" | "approved" | "in_transit" | "partially_received";
+                status?: "cancelled" | "requested" | "approved" | "in_transit" | "partially_received" | "received";
                 /** @description `out` = this outlet sends, `in` = it receives; default both. */
                 direction?: "in" | "out";
                 limit?: number;
@@ -40300,7 +40580,7 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "ready" | "preparing" | "serving" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
@@ -40649,7 +40929,7 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "completed" | "preparing" | "ready" | "serving" | "refunded" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "ready" | "preparing" | "serving" | "refunded" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
@@ -41484,7 +41764,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -41545,7 +41825,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "cash" | "razorpay" | "upi" | "card" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -41993,7 +42273,7 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "open" | "completed" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
+                status?: "completed" | "open" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
                 kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";

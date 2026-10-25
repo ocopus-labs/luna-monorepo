@@ -2691,6 +2691,49 @@ export const ERROR_CODES = {
     description:
       "The purchase order could not be emailed just now (the mail provider refused or is paused). Try again, or download the PDF and send it yourself.",
   },
+  // ── Lane A: GRN v2 (RX-04) ──
+  GRN_COST_ABOVE_PO: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "A receipt line on an owner-approved purchase order is billed above the approved price plus the receipt-cost tolerance. Only an owner can accept it, with costOverride and a note (details: purchaseOrderItemId, poPrice, maxPrice).",
+  },
+  GRN_OVERRIDE_NOTE_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "An owner accepting a receipt price above the approved PO price must say why (costOverrideNote).",
+  },
+  GRN_LANDED_NO_LINES: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "Freight or other charges were entered on a receipt where nothing is received into stock to carry them.",
+  },
+  GRN_CODE_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description:
+      "A scanned barcode or SKU matches no catalog item, variant or stock item of this outlet (details: code).",
+  },
+  GRN_LINE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "A direct goods-receipt line names neither or both of a stock item and a catalog product, an unknown or inactive stock item, the same item twice, or receives nothing (details: index, reason).",
+  },
+  GRN_APPROVAL_REQUIRED: {
+    httpStatus: 403,
+    area: "inventory",
+    description:
+      "A direct goods receipt (no purchase order) whose value with charges is above the PO approval threshold needs an owner (details: threshold).",
+  },
+  GRN_INVOICE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "The supplier invoice date is not a calendar date or is in the future (details: field).",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

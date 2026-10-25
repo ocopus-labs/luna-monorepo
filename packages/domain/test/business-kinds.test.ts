@@ -181,6 +181,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   'devices',
   'expenses',
   'features',
+  // RX-04: the warehouse is where central purchasing receives goods.
+  'goods-receipts',
   'inventory',
   'logo',
   'manager-approvals',

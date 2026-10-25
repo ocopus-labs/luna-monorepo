@@ -152,6 +152,13 @@
     }
   }
   const day = (key: string | null) => (key ? formatDateKey(key) : '—');
+  /** "Invoice 4471 · 20 Oct 2026" (RX-04). */
+  const grnInvoice = (r: PurchaseOrder['receipts'][number]) =>
+    r.supplierInvoiceNo && r.supplierInvoiceDate
+      ? m.inv_grn_invoice_dated({ number: r.supplierInvoiceNo, date: day(r.supplierInvoiceDate) })
+      : r.supplierInvoiceNo
+        ? m.inv_grn_invoice({ number: r.supplierInvoiceNo })
+        : m.inv_grn_invoice_dated({ number: '—', date: day(r.supplierInvoiceDate) });
   const when = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
   const money = (v: string | null | undefined) => (v ? formatMoney(v, p!.currency) : '—');
 
@@ -583,13 +590,41 @@
                 {#each d.receipts as r (r.id)}
                   <li class="flex flex-col gap-3 py-4">
                     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                      <span class="text-sm font-medium text-foreground"
-                        >{when(r.receivedAt)} · {r.receivedBy}</span
+                      <span class="text-sm font-medium text-foreground">
+                        {#if access.goodsReceipts}
+                          <Button
+                            variant="link"
+                            class="h-auto min-h-11 p-0 font-medium tabular-nums"
+                            href={`${p.tenant}/inventory/goods-received/${r.id}`}
+                            >{r.grnNumber}</Button
+                          >
+                        {:else}
+                          <span class="tabular-nums">{r.grnNumber}</span>
+                        {/if}
+                        · {when(r.receivedAt)} · {r.receivedBy}</span
                       >
-                      {#if access.seeCost && r.value}
-                        <span class="text-sm text-foreground tabular-nums">{money(r.value)}</span>
+                      {#if access.seeCost && r.landedValue}
+                        <span class="text-sm text-foreground tabular-nums"
+                          >{money(r.landedValue)}</span
+                        >
                       {/if}
                     </div>
+                    {#if r.supplierInvoiceNo || r.supplierInvoiceDate}
+                      <p class="text-sm text-muted-foreground tabular-nums">
+                        {grnInvoice(r)}
+                      </p>
+                    {/if}
+                    {#if access.seeCost && r.landedValue && r.value && r.landedValue !== r.value}
+                      <p class="text-sm text-muted-foreground tabular-nums">
+                        {m.inv_grn_landed_breakdown({
+                          goods: money(r.value),
+                          charges: m.inv_grn_charges_split({
+                            freight: money(r.freightAmount),
+                            other: money(r.otherCharges),
+                          }),
+                        })}
+                      </p>
+                    {/if}
                     {#if r.note}<p class="text-sm text-muted-foreground">{r.note}</p>{/if}
                     <ul class="flex flex-col gap-2">
                       {#each r.lines as rl (rl.id)}
@@ -602,6 +637,10 @@
                             {line ? poUnit(line) : rl.unit}
                             {#if access.seeCost && rl.unitCost}<span class="text-muted-foreground">
                                 {m.inv_at_price({ amount: money(rl.unitCost) })}</span
+                              >{/if}{#if Number(rl.damagedQty) > 0}<span
+                                class="text-warning-soft-foreground"
+                              >
+                                · {m.inv_grn_damaged_count({ qty: trimQty(rl.damagedQty) })}</span
                               >{/if}</span
                           >
                           <span class="flex items-center gap-2">

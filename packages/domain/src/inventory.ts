@@ -272,6 +272,13 @@ export interface InventorySettings {
    */
   poApprovalThreshold: number;
   /**
+   * RX-04: on a purchase order an owner approved (above
+   * {@link poApprovalThreshold}), a receipt may bill each line at most this %
+   * above the approved price. Above it only an owner can accept the price,
+   * with a note (`costOverride`). 0–100.
+   */
+  receiptCostTolerancePct: number;
+  /**
    * Per-business tolerance bands by group (§9.2). A group left out uses
    * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
    */
@@ -300,6 +307,7 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   varianceTargetPct: 3,
   ownerNotifyValue: 2000,
   poApprovalThreshold: 0,
+  receiptCostTolerancePct: 2,
   tolerances: {},
 };
 
@@ -337,6 +345,7 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     varianceTargetPct: num(s.varianceTargetPct, d.varianceTargetPct, 0.1, 100),
     ownerNotifyValue: num(s.ownerNotifyValue, d.ownerNotifyValue, 0, 10_000_000),
     poApprovalThreshold: num(s.poApprovalThreshold, d.poApprovalThreshold, 0, 1_000_000_000),
+    receiptCostTolerancePct: num(s.receiptCostTolerancePct, d.receiptCostTolerancePct, 0, 100),
     tolerances: tolerancesOf(s.tolerances),
   };
 }
@@ -722,6 +731,49 @@ export function purchaseOrderNeedsApproval(
 /** `PO-0001`: the number a business sees (per-business counter, BE-INV-31). */
 export function formatPurchaseOrderNumber(n: number): string {
   return `PO-${String(n).padStart(4, '0')}`;
+}
+
+// ── Goods received (RX-04) ─────────────────────────────────────────────
+
+/** `GRN-0001`: a goods receipt's number (per-business counter). */
+export function formatGoodsReceiptNumber(n: number): string {
+  return `GRN-${String(n).padStart(4, '0')}`;
+}
+
+/** A goods receipt against a purchase order, or a direct one without. */
+export const GOODS_RECEIPT_KINDS = ['po', 'direct'] as const;
+export type GoodsReceiptKind = (typeof GOODS_RECEIPT_KINDS)[number];
+
+/**
+ * How freight and other charges on a receipt are spread over its lines
+ * before the weighted average learns the cost: by each line's value (the
+ * default) or by its quantity in the unit it was received in.
+ */
+export const LANDED_COST_BASES = ['value', 'qty'] as const;
+export type LandedCostBasis = (typeof LANDED_COST_BASES)[number];
+
+/** Freight or other charges on one receipt, ₹ (the column is 14,2). */
+export const GOODS_RECEIPT_CHARGE_MAX = 100_000_000;
+
+/** A supplier's invoice number as printed (GST Rule 46: up to 16 characters; some print more). */
+export const SUPPLIER_INVOICE_NO_MAX = 40;
+
+/**
+ * Accept a receipt price above the owner-approved PO price (RX-04): owners
+ * only, with a note. The approval capped the document; this caps the spend.
+ */
+export function canOverrideReceiptCost(role: string | null | undefined): boolean {
+  return !!role && isOwnerRole(role);
+}
+
+/**
+ * The most a receipt may bill per unit on a line of an owner-approved PO
+ * without an owner's override: the approved price plus `tolerancePct`, to
+ * 4 dp (the price scale). Numbers for the client preview; the API judges
+ * again in Decimal.
+ */
+export function receiptCostCeiling(poPrice: number, tolerancePct: number): number {
+  return Math.round(poPrice * (1 + tolerancePct / 100) * 10_000) / 10_000;
 }
 
 /**

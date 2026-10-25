@@ -180,6 +180,9 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   // RX-02: suppliers carry the opening payable and the bank last 4.
   [['biz', '*', 'inventory', 'suppliers', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'supplier', '**'], { class: 'C' }],
+  // RX-04: goods receipts carry costs, landed charges and supplier invoices.
+  [['biz', '*', 'inventory', 'goods-receipts', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'goods-receipt', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

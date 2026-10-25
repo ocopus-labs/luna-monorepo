@@ -15,7 +15,7 @@ import {
   supplierNameKey,
 } from './supplier.service';
 
-function setup(seed: { pos?: number; rules?: number } = {}) {
+function setup(seed: { pos?: number; rules?: number; receipts?: number } = {}) {
   const rows: Array<Record<string, any>> = [
     {
       id: 's-1',
@@ -92,6 +92,7 @@ function setup(seed: { pos?: number; rules?: number } = {}) {
     },
     purchaseOrder: { count: jest.fn(async () => seed.pos ?? 0) },
     autoReorderRule: { count: jest.fn(async () => seed.rules ?? 0) },
+    purchaseReceipt: { count: jest.fn(async () => seed.receipts ?? 0) },
     auditLog: {
       create: jest.fn(async ({ data }: any) => {
         audits.push(data);
@@ -222,6 +223,16 @@ describe('SupplierService', () => {
     const t = setup({ rules: 1 });
     await expect(t.service.remove('r-A', 's-1', actor)).rejects.toMatchObject({
       response: { code: 'SUPPLIER_HAS_PURCHASE_ORDERS' },
+    });
+  });
+
+  it('RX-04: delete with a direct goods receipt is refused too', async () => {
+    const t = setup({ receipts: 1 });
+    await expect(t.service.remove('r-A', 's-1', actor)).rejects.toMatchObject({
+      response: {
+        code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
+        details: { goodsReceipts: 1 },
+      },
     });
   });
 

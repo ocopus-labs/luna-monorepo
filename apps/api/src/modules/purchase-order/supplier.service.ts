@@ -708,17 +708,20 @@ export class SupplierService {
         select: { id: true, name: true },
       });
       if (!row) throw new NotFoundException('Supplier not found');
-      const [pos, rules] = await Promise.all([
+      // RX-04: a direct goods receipt names the supplier too.
+      const [pos, rules, receipts] = await Promise.all([
         tx.purchaseOrder.count({ where: { businessId, supplierId: id } }),
         tx.autoReorderRule.count({ where: { businessId, supplierId: id } }),
+        tx.purchaseReceipt.count({ where: { businessId, supplierId: id } }),
       ]);
-      if (pos + rules > 0) {
+      if (pos + rules + receipts > 0) {
         throw new ConflictException({
           code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
-          message: `${row.name} is on ${pos} purchase order${pos === 1 ? '' : 's'}${rules ? ' or a reorder rule' : ''}. Archive it instead.`,
+          message: `${row.name} is on ${pos} purchase order${pos === 1 ? '' : 's'}${rules ? ' or a reorder rule' : ''}${receipts ? ` and ${receipts} goods receipt${receipts === 1 ? '' : 's'}` : ''}. Archive it instead.`,
           details: {
             purchaseOrders: pos,
             reorderRules: rules,
+            goodsReceipts: receipts,
             supplier: row.name,
           },
         });

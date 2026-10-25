@@ -181,28 +181,68 @@ export function createFakePoDb(seed: {
         )
         .slice()
         .reverse();
-      out.receipts = await Promise.all(
-        own.map(async (r) => ({
-          ...r,
-          lines: await Promise.all(
-            receiptLines
-              .filter((l) => l.receiptId === r.id)
-              .map(async (l) => {
-                const line = lines.find((x) => x.id === l.purchaseOrderItemId)!;
-                const item = await itemOf(po.businessId, line.inventoryItemId);
-                return {
-                  ...l,
-                  purchaseOrderItem: {
-                    unit: line.unit,
-                    inventoryItem: { name: item?.name ?? line.inventoryItemId },
-                  },
-                };
-              }),
-          ),
-        })),
-      );
+      out.receipts = await Promise.all(own.map((r) => shapeReceipt(r)));
     }
     return out;
+  };
+
+  /** A receipt as RECEIPT_INCLUDE reads it (RX-04). */
+  const shapeReceipt = async (r: Record<string, any>) => {
+    const s = supplierOf(r.businessId, r.supplierId ?? null);
+    const po = r.purchaseOrderId
+      ? pos.find((p) => p.id === r.purchaseOrderId)
+      : null;
+    return {
+      kind: 'po',
+      number: 1,
+      supplierId: null,
+      supplierInvoiceNo: null,
+      supplierInvoiceDate: null,
+      freightAmount: D(0),
+      otherCharges: D(0),
+      landedBasis: 'value',
+      goodsValue: D(0),
+      landedValue: D(0),
+      damagedValue: D(0),
+      costOverrideBy: null,
+      costOverrideNote: null,
+      ...r,
+      supplier: s ? { id: s.id, name: s.name } : null,
+      purchaseOrder: po ? { orderNumber: po.orderNumber } : null,
+      lines: await Promise.all(
+        receiptLines
+          .filter((l) => l.receiptId === r.id)
+          .map(async (l) => {
+            const line = l.purchaseOrderItemId
+              ? lines.find((x) => x.id === l.purchaseOrderItemId)
+              : null;
+            const item = await itemOf(r.businessId, l.inventoryItemId);
+            return {
+              landedCost: D(0),
+              damagedQty: D(0),
+              damagedValue: D(0),
+              varianceValue: D(0),
+              catalogItemId: null,
+              variantId: null,
+              description: null,
+              unit: null,
+              ...l,
+              inventoryItem: {
+                name: item?.name ?? l.inventoryItemId,
+                displayUnit: item?.displayUnit ?? 'pc',
+              },
+              purchaseOrderItem: line
+                ? {
+                    unit: line.unit,
+                    catalogItemId: line.catalogItemId ?? null,
+                    variantId: line.variantId ?? null,
+                    description: line.description ?? null,
+                  }
+                : null,
+            };
+          }),
+      ),
+    };
   };
 
   const poWhere = (where: Record<string, any>) => {
@@ -305,9 +345,28 @@ export function createFakePoDb(seed: {
     }),
   };
 
+  const receiptWhere = (where: Record<string, any>) => {
+    const { OR: _or, supplier: _s, purchaseOrder: _p, ...rest } = where ?? {};
+    return rest;
+  };
   c.purchaseReceipt = {
-    findFirst: jest.fn(
-      async ({ where }: any) => receipts.find((r) => matches(r, where)) ?? null,
+    findFirst: jest.fn(async ({ where, include }: any) => {
+      const r = receipts.find((x) => matches(x, receiptWhere(where)));
+      if (!r) return null;
+      return include ? shapeReceipt(r) : r;
+    }),
+    findMany: jest.fn(async ({ where }: any) =>
+      Promise.all(
+        receipts
+          .filter((x) => matches(x, receiptWhere(where)))
+          .slice()
+          .reverse()
+          .map((r) => shapeReceipt(r)),
+      ),
+    ),
+    count: jest.fn(
+      async ({ where }: any) =>
+        receipts.filter((x) => matches(x, receiptWhere(where))).length,
     ),
     create: jest.fn(async ({ data }: any) => {
       if (
@@ -372,6 +431,16 @@ export function createFakePoDb(seed: {
           .reduce((s, l) => s.add(D(l.value)), D(0));
         return { po_id: poId, value };
       });
+    }
+    if (
+      sql.includes('FROM "purchase_receipts"') &&
+      sql.includes('max("number")')
+    ) {
+      const rid = values[0];
+      const max = receipts
+        .filter((r) => r.businessId === rid)
+        .reduce((m, r) => Math.max(m, Number(r.number) || 0), 0);
+      return [{ next: max + 1 }];
     }
     if (sql.includes('FROM "purchase_orders"')) {
       if (sql.includes('max("number")')) {

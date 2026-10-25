@@ -13,6 +13,7 @@
     TOLERANCE_DEFAULTS,
     TOLERANCE_GROUPS,
     type ToleranceGroup,
+    canOverrideReceiptCost,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { toleranceGroupLabel } from '$lib/inventory/labels';
@@ -64,6 +65,7 @@
     receivingOverMaxPct: string;
     prepYieldTolerancePct: string;
     poApprovalThreshold: string;
+    receiptCostTolerancePct: string;
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -82,6 +84,7 @@
     receivingOverMaxPct: String(s.receivingOverMaxPct),
     prepYieldTolerancePct: String(s.prepYieldTolerancePct),
     poApprovalThreshold: String(s.poApprovalThreshold ?? 0),
+    receiptCostTolerancePct: String(s.receiptCostTolerancePct ?? 2),
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -102,6 +105,8 @@
 
   const INT = /^\d+$/;
   const editable = $derived(ws.access.sections.inventory.write && !ws.access.graceReadOnly);
+  /** RX-04: the approval threshold and receipt tolerance are the owner's (the API refuses others). */
+  const ownerControls = $derived(canOverrideReceiptCost(ws.role));
   const forms = new PageForms();
   const form = forms.add(
     new SectionForm<Draft>({
@@ -128,6 +133,9 @@
         const pa = d.poApprovalThreshold.trim();
         if (!/^\d+$/.test(pa) || Number(pa) > 1_000_000_000)
           e.poApprovalThreshold = m.inv_settings_err_po_approval();
+        const rc = d.receiptCostTolerancePct.trim();
+        if (!/^\d+(\.\d{1,2})?$/.test(rc) || Number(rc) > 100)
+          e.receiptCostTolerancePct = m.inv_err_0_to_100();
         for (const g of TOLERANCE_GROUPS) {
           const t = d.tolerances[g];
           if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50)
@@ -158,6 +166,7 @@
           prepYieldTolerancePct: Number(d.prepYieldTolerancePct),
           // Whole rupees; 0 = off.
           poApprovalThreshold: Number(d.poApprovalThreshold),
+          receiptCostTolerancePct: Number(d.receiptCostTolerancePct),
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -523,9 +532,29 @@
               bind:value={form.draft.poApprovalThreshold}
               currency={ws.currency}
               decimals={0}
+              disabled={!ownerControls}
             />
-            <Field.Description>{m.inv_settings_po_approval_help()}</Field.Description>
+            <Field.Description
+              >{m.inv_settings_po_approval_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
             <Field.Error message={errors.poApprovalThreshold} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.receiptCostTolerancePct}>
+            <Field.Label>{m.inv_settings_receipt_cost()}</Field.Label>
+            <Input
+              bind:value={form.draft.receiptCostTolerancePct}
+              inputmode="decimal"
+              class="tabular-nums"
+              disabled={!ownerControls}
+            />
+            <Field.Description
+              >{m.inv_settings_receipt_cost_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
+            <Field.Error message={errors.receiptCostTolerancePct} />
           </Field.Root>
         </div>
       </div>
