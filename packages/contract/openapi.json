@@ -22351,6 +22351,360 @@
         ],
         "type": "object"
       },
+      "Gstr1CountedHeadsDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "taxableValue",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "Gstr1DocumentRowDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "docNum": {
+            "description": "GSTR-1 Table 13 nature code (1 invoices, 4 debit notes, 5 credit notes, 12 challans).",
+            "type": "number"
+          },
+          "docTyp": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "Numbers in the range never found (counted in `cancelled`).",
+            "type": "number"
+          },
+          "netIssued": {
+            "type": "number"
+          },
+          "series": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "docNum",
+          "docTyp",
+          "series",
+          "from",
+          "to",
+          "total",
+          "cancelled",
+          "missing",
+          "netIssued"
+        ],
+        "type": "object"
+      },
+      "Gstr1HeadsDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxableValue",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "Gstr1OutletDto": {
+        "properties": {
+          "creditNoteCount": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceCount": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "invoiceCount",
+          "creditNoteCount"
+        ],
+        "type": "object"
+      },
+      "Gstr1ProblemDto": {
+        "properties": {
+          "blocking": {
+            "description": "The portal would refuse the file: fix before filing.",
+            "type": "boolean"
+          },
+          "code": {
+            "enum": [
+              "hsn_missing",
+              "hsn_too_short",
+              "number_missing",
+              "number_too_long",
+              "place_of_supply_unknown",
+              "igst_same_state",
+              "operator_gstin_missing",
+              "number_duplicate",
+              "invoice_date_outside_period",
+              "tax_split_derived",
+              "reconciliation_mismatch"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Distinct documents, items, codes or apps affected.",
+            "type": "number"
+          },
+          "examples": {
+            "description": "Up to five document numbers, HSN codes or item names.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "blocking",
+          "count",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "Gstr1ReconciliationDto": {
+        "properties": {
+          "gstr1": {
+            "$ref": "#/components/schemas/Gstr1HeadsDto"
+          },
+          "matches": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Gstr1HeadsDto"
+          }
+        },
+        "required": [
+          "summary",
+          "gstr1",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "Gstr1SectionDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "count": {
+            "description": "Invoices or notes (B2CS and HSN: rows).",
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "section": {
+            "enum": [
+              "b2b",
+              "b2cl",
+              "b2cs",
+              "cdnr",
+              "cdnur",
+              "hsn_b2b",
+              "hsn_b2c"
+            ],
+            "type": "string"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "section",
+          "count",
+          "taxableValue",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "Gstr1SummaryDto": {
+        "properties": {
+          "creditNotes": {
+            "$ref": "#/components/schemas/Gstr1CountedHeadsDto"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr1DocumentRowDto"
+            },
+            "type": "array"
+          },
+          "ecoNetValue": {
+            "description": "Table 14(b): app orders whose GST the operator pays, net value.",
+            "type": "number"
+          },
+          "fileVersion": {
+            "description": "The file's `version` header (`GST3.2.4`, the offline tool's).",
+            "type": "string"
+          },
+          "fp": {
+            "description": "`MMYYYY`.",
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "hsnMinDigits": {
+            "enum": [
+              4,
+              6
+            ],
+            "type": "number"
+          },
+          "invoices": {
+            "$ref": "#/components/schemas/Gstr1CountedHeadsDto"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Gstr1HeadsDto"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr1OutletDto"
+            },
+            "type": "array"
+          },
+          "outletsNotIncluded": {
+            "description": "Outlets on this GSTIN the caller can't read, left out of the file.",
+            "type": "number"
+          },
+          "period": {
+            "description": "`YYYY-MM`.",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr1ProblemDto"
+            },
+            "type": "array"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/Gstr1ReconciliationDto"
+          },
+          "schemaVersion": {
+            "description": "GSTN save schema the file follows (`v4.1`).",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr1SectionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hsnMinDigits",
+          "gstin",
+          "period",
+          "fp",
+          "schemaVersion",
+          "fileVersion",
+          "outlets",
+          "outletsNotIncluded",
+          "sections",
+          "invoices",
+          "creditNotes",
+          "net",
+          "ecoNetValue",
+          "documents",
+          "problems",
+          "reconciliation"
+        ],
+        "type": "object"
+      },
+      "Gstr1SummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Gstr1SummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
       "GuestBillDto": {
         "properties": {
           "balanceDue": {
@@ -80815,6 +81169,88 @@
         "summary": "The month's (or any range's) GST return in brief (finance-brief §5.4):\ninvoices dated by when they were fully paid, credit notes by when they\nwere refunded, net liability. Accountants read it without tax settings\n(FIN-FR-47). 409 `GST_NOT_ENABLED` for a business not on GST.",
         "tags": [
           "Tax"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr1": {
+      "get": {
+        "operationId": "Gstr1Controller_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gstr1SummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Totals per section, Table 13, problems and the summary check. No buyers.",
+        "tags": [
+          "Gstr1"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr1/file": {
+      "get": {
+        "operationId": "Gstr1Controller_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The GSTR-1 offline-tool JSON file (attachment)."
+          }
+        },
+        "summary": "The GSTR-1 JSON as the GST offline tool writes it (schema v4.1), to\nupload on the portal. Carries buyers' GSTINs: never cached; each\ndownload leaves an audit row.",
+        "tags": [
+          "Gstr1"
         ]
       }
     },

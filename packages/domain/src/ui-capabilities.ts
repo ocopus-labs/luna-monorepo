@@ -257,6 +257,8 @@ export const UI_CAPABILITIES = {
   'expenses.export': op('expenses/export'),
   'gst.summary': gate('tax/gst-summary'),
   'gst.export': gate('tax/export'),
+  // RX-26: GSTR-1 per GSTIN (never feature- or plan-gated).
+  'gst.gstr1': gate('tax/gstr1'),
   'gst.settings': op('tax/settings', 'PUT'),
   /** RX-24: e-invoice by manual bulk upload (Finance › GST › E-invoice). */
   'gst.einvoice.read': op('tax/einvoice/bulk/documents', 'GET', ['einvoice']),

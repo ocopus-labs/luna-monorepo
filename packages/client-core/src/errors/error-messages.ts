@@ -404,6 +404,8 @@ export const ERROR_MESSAGES = {
   EINVOICE_IRN_INVALID: m.err_einvoice_irn_invalid,
   EINVOICE_NOT_B2B_INVOICE: m.err_einvoice_not_b2b_invoice,
   EINVOICE_NO_GSTIN: m.err_einvoice_no_gstin,
+  GSTR1_NO_GSTIN: m.err_gstr1_no_gstin,
+  GSTR1_PERIOD_INVALID: m.err_gstr1_period_invalid,
   EINVOICE_RANGE_INVALID: m.err_einvoice_range_invalid,
   EINVOICE_NOTHING_TO_EXPORT: m.err_einvoice_nothing_to_export,
   EINVOICE_IMPORT_UNREADABLE: m.err_einvoice_import_unreadable,

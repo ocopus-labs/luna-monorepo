@@ -125,6 +125,8 @@
   const einvoiceHref = $derived(p && access?.einvoice.read ? `${p.tenant}/gst/einvoice` : null);
   // RX-25: the e-way bill screen (MANAGER+, `einvoice` feature on).
   const ewayBillHref = $derived(p && access?.ewayBill.read ? `${p.tenant}/gst/eway-bill` : null);
+  // RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated).
+  const gstr1Href = $derived(p && access?.gstr1 ? `${p.tenant}/gst/gstr1` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -199,6 +201,11 @@
             size="icon"
             aria-label={m.finance_tax_settings()}
             class="sm:hidden"><Icon name="settings" size={16} /></Button
+          >
+        {/if}
+        {#if gstr1Href}
+          <Button href={gstr1Href} variant="ghost"
+            ><Icon name="exports" size={16} />{m.finance_gstr1_open()}</Button
           >
         {/if}
         {#if einvoiceHref}

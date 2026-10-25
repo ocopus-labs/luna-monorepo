@@ -15,7 +15,9 @@ export type FinanceExportKind =
   /** The reports hub as CSV (analytics/report/export). */
   | 'sales_report'
   /** A report-builder result as CSV. */
-  | 'report_builder';
+  | 'report_builder'
+  /** RX-26: the GSTR-1 offline-tool JSON for one GSTIN and month. */
+  | 'gstr1';
 
 export interface FinanceExportAudit {
   businessId: string;

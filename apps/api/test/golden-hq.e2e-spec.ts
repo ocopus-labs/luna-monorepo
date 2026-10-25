@@ -49,6 +49,7 @@ import {
 } from 'src/modules/inventory';
 import { assertSeriesPrefixFree } from 'src/modules/tax';
 import { financialYearFor } from 'src/modules/tax';
+import { Gstr1Service, TaxService } from 'src/modules/tax';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { coverOutlets } from './helpers/franchise-coverage';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
@@ -550,6 +551,43 @@ d(
       });
       expect(src.consigner.gstin).toBe(GSTIN);
       expect(src.lines).toHaveLength(2);
+    });
+
+    it('5b. RX-26: GSTR-1 for the GSTIN takes both outlets and lists the challan in Table 13', async () => {
+      const month = new Intl.DateTimeFormat('en-CA', { timeZone: TZ })
+        .format(new Date())
+        .slice(0, 7);
+      const gstr1 = new Gstr1Service(prisma, new TaxService(prisma));
+      const out = await gstr1.file(wh, ownerId, month);
+      expect(out.summary.outlets.map((o) => o.id).sort()).toEqual(
+        [wh, st].sort(),
+      );
+      expect(out.summary.outletsNotIncluded).toBe(0);
+      const fy = financialYearFor(4, new Date(), TZ).replace(
+        /^(\d{2})(\d{2})-(\d{2})$/,
+        '$2$3',
+      );
+      expect(out.file.doc_issue?.doc_det).toEqual([
+        {
+          doc_num: 12,
+          doc_typ:
+            'Delivery Challan in cases other than by way of supply (excluding at S no. 9 to 11)',
+          docs: [
+            {
+              num: 1,
+              from: `WH${fy}/T000001`,
+              to: `WH${fy}/T000001`,
+              totnum: 1,
+              cancel: 0,
+              net_issue: 1,
+            },
+          ],
+        },
+      ]);
+      // A transfer is not a supply: nothing in the sales sections.
+      expect(out.file.b2b).toBeUndefined();
+      expect(out.file.b2cs).toBeUndefined();
+      expect(out.summary.net.taxableValue).toBe(0);
     });
 
     it.each([
