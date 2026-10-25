@@ -100,8 +100,8 @@ function asOrder(raw: unknown): GuestOrderRef | null {
 // ── Places ──
 
 /** The places this browser opened, newest first. */
-export function readGuestPlaces(areas: StorageAreas): GuestPlace[] {
-  const raw = readStored<unknown[]>(areas, STORAGE_KEYS.guestPlaces);
+export function readGuestPlaces(areas: StorageAreas, now: number = Date.now()): GuestPlace[] {
+  const raw = readStored<unknown[]>(areas, STORAGE_KEYS.guestPlaces, undefined, now);
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: GuestPlace[] = [];
@@ -121,8 +121,8 @@ export function rememberGuestPlace(
   now: number = Date.now(),
 ): GuestPlace[] {
   const next = asPlace({ ...place, visitedAt: now });
-  if (!next) return readGuestPlaces(areas);
-  const list = [next, ...readGuestPlaces(areas).filter((p) => p.slug !== next.slug)].slice(
+  if (!next) return readGuestPlaces(areas, now);
+  const list = [next, ...readGuestPlaces(areas, now).filter((p) => p.slug !== next.slug)].slice(
     0,
     MAX_GUEST_PLACES,
   );
@@ -131,9 +131,13 @@ export function rememberGuestPlace(
 }
 
 /** Remove one place from this browser's list. */
-export function forgetGuestPlace(areas: StorageAreas, slug: string): GuestPlace[] {
-  const list = readGuestPlaces(areas).filter((p) => p.slug !== slug);
-  if (list.length) writeStored(areas, STORAGE_KEYS.guestPlaces, list);
+export function forgetGuestPlace(
+  areas: StorageAreas,
+  slug: string,
+  now: number = Date.now(),
+): GuestPlace[] {
+  const list = readGuestPlaces(areas, now).filter((p) => p.slug !== slug);
+  if (list.length) writeStored(areas, STORAGE_KEYS.guestPlaces, list, undefined, now);
   else removeStored(areas, STORAGE_KEYS.guestPlaces);
   return list;
 }
@@ -178,9 +182,13 @@ export function rememberGuestOrder(
 }
 
 /** Stop following one order on this browser. */
-export function forgetGuestOrder(areas: StorageAreas, token: string): GuestOrderRef[] {
-  const list = readGuestOrders(areas).filter((o) => o.token !== token);
-  if (list.length) writeStored(areas, STORAGE_KEYS.guestOrders, list);
+export function forgetGuestOrder(
+  areas: StorageAreas,
+  token: string,
+  now: number = Date.now(),
+): GuestOrderRef[] {
+  const list = readGuestOrders(areas, now).filter((o) => o.token !== token);
+  if (list.length) writeStored(areas, STORAGE_KEYS.guestOrders, list, undefined, now);
   else removeStored(areas, STORAGE_KEYS.guestOrders);
   return list;
 }

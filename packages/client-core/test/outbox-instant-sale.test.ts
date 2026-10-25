@@ -47,7 +47,7 @@ const counterSale = (
     },
     actorUserId: ACTOR,
     grantId,
-  }) as CaptureInput;
+  }) as unknown as CaptureInput; // tenders may be deliberately malformed
 
 describe('offline instant sale capture', () => {
   it('one signed command: settle in the payload, one minted payment id per tender, the sale closed locally', async () => {

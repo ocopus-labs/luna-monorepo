@@ -64,7 +64,7 @@ describe('guest places', () => {
       { slug: 'apla-adda', name: 'Apla Adda', logo: 'https://res.cloudinary.com/x/l.png' },
       NOW - 1000,
     );
-    expect(readGuestPlaces(a)).toEqual([
+    expect(readGuestPlaces(a, NOW)).toEqual([
       { slug: 'apla-adda', name: 'Apla Adda', logo: 'https://res.cloudinary.com/x/l.png', visitedAt: NOW - 1000 },
       { slug: 'rasoi', name: 'Rasoi', logo: null, visitedAt: NOW - 2000 },
     ]);
@@ -73,7 +73,7 @@ describe('guest places', () => {
   it(`keeps at most ${MAX_GUEST_PLACES}`, () => {
     const a = areas();
     for (let i = 0; i < 20; i++) rememberGuestPlace(a, { slug: `p-${i}`, name: `P ${i}`, logo: null }, NOW + i);
-    const list = readGuestPlaces(a);
+    const list = readGuestPlaces(a, NOW);
     expect(list).toHaveLength(MAX_GUEST_PLACES);
     expect(list[0].slug).toBe('p-19');
   });
@@ -82,10 +82,10 @@ describe('guest places', () => {
     const a = areas();
     rememberGuestPlace(a, { slug: 'a', name: 'A', logo: null }, NOW);
     rememberGuestPlace(a, { slug: 'b', name: 'B', logo: null }, NOW + 1);
-    expect(forgetGuestPlace(a, 'b').map((p) => p.slug)).toEqual(['a']);
+    expect(forgetGuestPlace(a, 'b', NOW).map((p) => p.slug)).toEqual(['a']);
     rememberGuestOrder(a, ref(), NOW);
     clearGuestHistory(a);
-    expect(readGuestPlaces(a)).toEqual([]);
+    expect(readGuestPlaces(a, NOW)).toEqual([]);
     expect(readGuestOrders(a, NOW)).toEqual([]);
   });
 
@@ -103,7 +103,7 @@ describe('guest places', () => {
         at: NOW,
       }),
     );
-    expect(readGuestPlaces(a)).toEqual([{ slug: 'ok', name: 'Ok', logo: null, visitedAt: 2 }]);
+    expect(readGuestPlaces(a, NOW)).toEqual([{ slug: 'ok', name: 'Ok', logo: null, visitedAt: 2 }]);
   });
 
   it('is a no-op without storage (server, private mode)', () => {
@@ -136,7 +136,7 @@ describe('guest orders', () => {
     rememberGuestOrder(a, ref(), NOW);
     forgetFollowedOrders(a);
     expect(readGuestOrders(a, NOW)).toEqual([]);
-    expect(readGuestPlaces(a)).toHaveLength(1);
+    expect(readGuestPlaces(a, NOW)).toHaveLength(1);
   });
 
   it('refuses malformed tokens and forgets one on request', () => {
@@ -145,7 +145,7 @@ describe('guest orders', () => {
     expect(readGuestOrders(a, NOW)).toEqual([]);
     rememberGuestOrder(a, ref({ token: 'tok_bbbbbbbb2' }), NOW);
     rememberGuestOrder(a, ref({ token: 'tok_cccccccc3', placedAt: NOW - 1000 }), NOW);
-    expect(forgetGuestOrder(a, 'tok_cccccccc3').map((o) => o.token)).toEqual(['tok_bbbbbbbb2']);
+    expect(forgetGuestOrder(a, 'tok_cccccccc3', NOW).map((o) => o.token)).toEqual(['tok_bbbbbbbb2']);
   });
 });
 

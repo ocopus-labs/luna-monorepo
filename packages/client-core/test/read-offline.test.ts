@@ -73,6 +73,7 @@ const context: BusinessContext = {
     grants: [],
     grantedTier: null,
     grantsValidUntil: null,
+    endingGrants: [],
   },
 } as BusinessContext;
 
