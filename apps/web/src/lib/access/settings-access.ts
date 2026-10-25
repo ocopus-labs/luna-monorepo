@@ -71,6 +71,8 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
         ? general
         : { read: false, reason: 'feature_unavailable_for_type', write: false },
     loyalty: section('settings.loyalty.read', 'settings.loyalty.write'),
+    // RX-21: automatic schemes, `promotions` on (GROWTH); managers up.
+    promotions: section('settings.promotions.read', 'settings.promotions.write'),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
     inventory: section('settings.inventory'),
     // AG-05: Swiggy/Zomato. Every member reads it (the POS sheet); MANAGER+ edits.

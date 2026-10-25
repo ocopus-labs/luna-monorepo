@@ -588,7 +588,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     routes: [],
     sidebarGroup: 'management',
     minimumTier: 'GROWTH',
-    backed: false,
+    // RX-21 shipped the engine and Settings › Promotions.
+    backed: true,
   },
   {
     // Lane T (RX-49, M2): alteration tickets on an order line.

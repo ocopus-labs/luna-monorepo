@@ -440,6 +440,9 @@ export const UI_CAPABILITIES = {
   'settings.kitchen.write': op('kitchen-stations', 'POST'),
   'settings.loyalty.read': op('loyalty/settings'),
   'settings.loyalty.write': op('loyalty/settings', 'PUT'),
+  // RX-21: Settings › Promotions (managers up read; owners and managers write).
+  'settings.promotions.read': op('promotions'),
+  'settings.promotions.write': op('promotions', 'POST'),
   /** MANAGER+: the read route admits every member, so the write route is the gate. */
   'settings.inventory': op('inventory/settings', 'PUT'),
   'settings.onlineApps': op('settings/aggregators', 'PUT'),

@@ -14,6 +14,15 @@ import {
   type LineDiscount,
 } from './pricing-line-discount';
 import {
+  promotionSnapshot,
+  resolvePromotions,
+  withLinePromotions,
+  type AppliedPromotion,
+  type PromotedLine,
+  type LinePromotion,
+  type PromotionRule,
+} from './pricing-promotions';
+import {
   currentTaxRuleSet,
   evaluateTaxRules,
   taxRuleSetFor,
@@ -27,8 +36,10 @@ import {
  * re-price (items added / removed / cancelled, discount, split, merge).
  *
  * Order of operations (GST: tax on the value actually charged):
- *   1. subtotal              = Σ line amounts (RX-20: each less its own
- *                              line discount, `pricing-line-discount.ts`)
+ *   1. subtotal              = Σ line amounts (RX-21: each less what the
+ *                              schemes took off it, `pricing-promotions.ts`;
+ *                              RX-20: then less its own line discount,
+ *                              `pricing-line-discount.ts`)
  *   2. discount              ≤ subtotal (percentage capped at 100)
  *   3. discounted subtotal   = subtotal − discount − points redeemed (the
  *                              loyalty redemption is a second discount line,
@@ -99,6 +110,13 @@ export interface PricingLine {
    * (`pricing-line-discount.ts`). Absent = none.
    */
   lineDiscount?: LineDiscount;
+  /**
+   * RX-21: what a scheme matches the line by (`pricing-promotions.ts`).
+   * Never priced on their own.
+   */
+  menuItemId?: string;
+  categoryId?: string;
+  variantId?: string;
 }
 
 export interface TaxContext {
@@ -176,6 +194,13 @@ export interface PricingInput {
    * capture time). Ignored when the context is stamped.
    */
   supplyAt?: string;
+  /**
+   * RX-21: the schemes to apply (`resolvePromotions`): at creation the ones
+   * running at the sale, on a re-price the ones the order applied
+   * (`PricedOrder.promotions`). They come off each line before its own
+   * discount and everything after it. Absent/empty = none.
+   */
+  promotions?: readonly PromotionRule[] | null;
   tax: TaxContext;
 }
 
@@ -199,6 +224,22 @@ export interface PricedOrder {
    * subtotal is `subtotal + lineDiscountAmount`.
    */
   lineDiscountAmount?: number;
+  /**
+   * RX-21: Σ what schemes took off (absent when none). The gross subtotal is
+   * `subtotal + lineDiscountAmount + promotionAmount`.
+   */
+  promotionAmount?: number;
+  /** RX-21: the schemes that applied (rule + amount). */
+  promotions?: AppliedPromotion[];
+  /**
+   * RX-21: every scheme the order is priced under (the ones running when it
+   * was rung up, windows dropped), present whenever any was: what every
+   * re-price applies again, so a line added later or a set made whole again
+   * gets its scheme, and a set broken by a void loses it.
+   */
+  promotionRules?: PromotionRule[];
+  /** RX-21: by line id, what schemes took off that line. */
+  promotionLines?: Record<string, LinePromotion>;
   discountType?: 'percentage' | 'fixed';
   discountValue?: number;
   discountAmount: number;
@@ -313,14 +354,36 @@ export function principalSupplyRate(
 
 export function priceOrder(input: PricingInput): PricedOrder {
   const lines = input.lines;
-  // RX-20: each line on its amount net of its own discount, so everything
-  // below (order discount, points, service charge, TAX-1 per-unit slab, TAX-2
-  // back-calculation) works on what the line is actually sold for.
-  const lineOff = lines.map((l) =>
-    l.lineDiscount ? lineDiscountAmount(round2(Math.max(0, l.amount)), l.lineDiscount) : 0,
+  // RX-21: schemes first (price rules), on the gross lines.
+  const schemes = input.promotions?.length
+    ? resolvePromotions(
+        lines.map((l) => ({
+          id: l.id,
+          amount: l.amount,
+          ...(typeof l.quantity === 'number' && { quantity: l.quantity }),
+          ...(l.menuItemId && { menuItemId: l.menuItemId }),
+          ...(l.categoryId && { categoryId: l.categoryId }),
+          ...(l.variantId && { variantId: l.variantId }),
+        })),
+        input.promotions,
+      )
+    : null;
+  const schemeOff = lines.map((_, i) => schemes?.lines[i]?.amount ?? 0);
+  // RX-20: each line on its amount net of its own discount (RX-21: taken on
+  // what the schemes left), so everything below (order discount, points,
+  // service charge, TAX-1 per-unit slab, TAX-2 back-calculation) works on
+  // what the line is actually sold for.
+  const lineOff = lines.map((l, i) =>
+    l.lineDiscount
+      ? lineDiscountAmount(round2(Math.max(0, l.amount) - schemeOff[i]!), l.lineDiscount)
+      : 0,
   );
   const lineDiscountTotal = round2(lineOff.reduce((s, a) => s + a, 0));
-  const amounts = lines.map((l, i) => round2(Math.max(0, l.amount) - lineOff[i]!));
+  const amounts = lines.map((l, i) =>
+    schemeOff[i]! > 0
+      ? round2(Math.max(0, l.amount) - schemeOff[i]! - lineOff[i]!)
+      : round2(Math.max(0, l.amount) - lineOff[i]!),
+  );
   const subtotal = round2(amounts.reduce((s, a) => s + a, 0));
 
   let discountAmount = 0;
@@ -538,6 +601,17 @@ export function priceOrder(input: PricingInput): PricedOrder {
   return {
     subtotal,
     ...(lineDiscountTotal > 0 && { lineDiscountAmount: lineDiscountTotal }),
+    ...(input.promotions?.length && {
+      promotionRules: input.promotions.map(promotionSnapshot),
+    }),
+    ...(schemes &&
+      schemes.total > 0 && {
+        promotionAmount: schemes.total,
+        promotions: schemes.applied,
+        promotionLines: Object.fromEntries(
+          lines.flatMap((l, i) => (schemes.lines[i] ? [[l.id, schemes.lines[i]!]] : [])),
+        ),
+      }),
     ...(input.discount && {
       discountType: input.discount.type,
       discountValue: input.discount.value,
@@ -697,6 +771,44 @@ export function carryPriceInclusion<T extends { taxInclusive?: boolean }>(
   );
 }
 
+/**
+ * RX-21: the schemes an order is priced under, from its stored pricing: the
+ * rules it was rung up with, else (an order priced before `promotionRules`)
+ * the ones that applied. Empty = none.
+ */
+export function pricingPromotionRules(
+  pricing: Pick<PricedOrder, 'promotionRules' | 'promotions'> | null | undefined,
+): PromotionRule[] {
+  return pricing?.promotionRules ?? pricing?.promotions ?? [];
+}
+
+/**
+ * RX-21: order lines with what `rules` take off each (`promotionId`,
+ * `promotions`), worked out exactly as `priceOrder` will (live lines only;
+ * cancelled lines lose the fields). Without rules the lines come back as
+ * they are.
+ */
+export function itemsWithPromotions<
+  T extends Parameters<typeof toPricingLines>[0][number] & PromotedLine & { status?: string },
+>(items: readonly T[], rules: readonly PromotionRule[] | null | undefined): T[] {
+  if (!rules?.length) return [...items];
+  const live = items.filter((i) => i.status !== 'cancelled');
+  const lines = toPricingLines(live);
+  const r = resolvePromotions(
+    lines.map((l) => ({
+      id: l.id,
+      amount: l.amount,
+      ...(typeof l.quantity === 'number' && { quantity: l.quantity }),
+      ...(l.menuItemId && { menuItemId: l.menuItemId }),
+      ...(l.categoryId && { categoryId: l.categoryId }),
+      ...(l.variantId && { variantId: l.variantId }),
+    })),
+    rules,
+  );
+  const byLine = Object.fromEntries(lines.flatMap((l, i) => (r.lines[i] ? [[l.id, r.lines[i]!]] : [])));
+  return withLinePromotions(items, byLine);
+}
+
 /** Order item JSON → pricing lines (cancelled lines must be filtered first). */
 export function toPricingLines(
   items: Array<{
@@ -710,6 +822,10 @@ export function toPricingLines(
     taxInclusive?: boolean;
     /** RX-20: the line's discount (`{ type, value, amount }` as stored). */
     lineDiscount?: { type?: unknown; value?: unknown } | null;
+    /** RX-21: what schemes match the line by. */
+    menuItemId?: string;
+    categoryId?: string;
+    variantId?: string;
   }>,
   fallbackRate = 0,
 ): PricingLine[] {
@@ -727,6 +843,9 @@ export function toPricingLines(
     ...(normalizeLineDiscount(i.lineDiscount) && {
       lineDiscount: normalizeLineDiscount(i.lineDiscount)!,
     }),
+    ...(typeof i.menuItemId === 'string' && i.menuItemId && { menuItemId: i.menuItemId }),
+    ...(typeof i.categoryId === 'string' && i.categoryId && { categoryId: i.categoryId }),
+    ...(typeof i.variantId === 'string' && i.variantId && { variantId: i.variantId }),
   }));
 }
 

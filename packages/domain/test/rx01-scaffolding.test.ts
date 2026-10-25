@@ -233,6 +233,10 @@ describe('RX-01 error-code lane blocks', () => {
         "T:COMMISSION_RATE_INVALID",
         "T:LINE_DISCOUNT_CREATE_ONLY",
         "T:LINE_DISCOUNT_INVALID",
+        "T:PROMOTION_BRAND_OWNED",
+        "T:PROMOTION_INVALID",
+        "T:PROMOTION_LIMIT_REACHED",
+        "T:PROMOTION_NOT_FOUND",
         "T:RETAIL_TILL_STAFF_REFUND_METHOD",
         "T:RETAIL_TILL_STAFF_RETURN_LIMIT",
         "T:SALESPERSON_INVALID",
@@ -250,8 +254,8 @@ describe('RX-01 registry slugs', () => {
     promotions: 'GROWTH',
     alterations: 'GROWTH',
   } as const;
-  /** Slugs whose screen has shipped (RX-24: `einvoice`; RX-04: `purchasing`). */
-  const BACKED: ReadonlySet<string> = new Set(['einvoice', 'purchasing', 'stock-transfers']);
+  /** Slugs whose screen has shipped (RX-24: `einvoice`; RX-04: `purchasing`; RX-21: `promotions`). */
+  const BACKED: ReadonlySet<string> = new Set(['einvoice', 'purchasing', 'stock-transfers', 'promotions']);
 
   it('are registered at the §8 Q8 tiers, offered to retail, unbacked until built', () => {
     for (const [slug, tier] of Object.entries(RX01)) {

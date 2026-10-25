@@ -1,4 +1,8 @@
-import type { MenuNameTranslations, SplitShare } from '@ocopus/domain';
+import {
+  linePromotionAmount,
+  type MenuNameTranslations,
+  type SplitShare,
+} from '@ocopus/domain';
 import { isCode128B } from '@ocopus/print';
 import {
   inclusiveTaxSummary,
@@ -55,6 +59,10 @@ export interface OrderReceiptLine {
    * line); `pricing.subtotal` is net of it. Absent = none.
    */
   lineDiscount?: number;
+  /** RX-21: the scheme on the line (the one that took the most off). */
+  promotionName?: string;
+  /** RX-21: what schemes took off `totalPrice`. Absent = none. */
+  promotionAmount?: number;
 }
 
 export interface OrderReceiptPayment {
@@ -131,6 +139,8 @@ export interface OrderReceipt {
     subtotal: number;
     /** RX-20: Σ line discounts (0 when none). */
     lineDiscountAmount?: number;
+    /** RX-21: Σ what schemes took off (absent when none). */
+    promotionAmount?: number;
     discountAmount: number;
     /** Points redeemed on the bill, in money (its own receipt line). */
     pointsDiscount: number;
@@ -351,6 +361,12 @@ export function buildOrderReceipt(
         ...(i.lineDiscount?.amount && {
           lineDiscount: roundMoney(Number(i.lineDiscount.amount) || 0),
         }),
+        ...(i.promotions?.length && {
+          promotionName:
+            i.promotions.find((p) => p.id === i.promotionId)?.name ??
+            i.promotions[0].name,
+          promotionAmount: linePromotionAmount(i),
+        }),
       };
     }),
     discounts: ((order.discountsApplied ?? []) as OrderDiscount[]).map((d) => ({
@@ -364,6 +380,9 @@ export function buildOrderReceipt(
       subtotal: roundMoney(Number(pricing.subtotal) || 0),
       ...(Number(pricing.lineDiscountAmount) > 0 && {
         lineDiscountAmount: roundMoney(Number(pricing.lineDiscountAmount)),
+      }),
+      ...(Number(pricing.promotionAmount) > 0 && {
+        promotionAmount: roundMoney(Number(pricing.promotionAmount)),
       }),
       discountAmount: roundMoney(Number(pricing.discountAmount) || 0),
       pointsDiscount: roundMoney(Number(pricing.pointsDiscount) || 0),

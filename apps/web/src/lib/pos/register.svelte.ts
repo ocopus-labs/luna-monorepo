@@ -55,8 +55,12 @@ export const discountKey = (d: CartDiscount | null) => (d ? `${d.type}:${Number(
  * bill's own, or with line discounts one fixed figure for all of them
  * (`cartApprovalDiscount`, the server's `billDiscountForApproval`).
  */
-export const approvalDiscountOf = (cart: PosCart, menu: PosMenu | null): CartDiscount | null =>
-  cartApprovalDiscount(cart, menu)?.discount ?? null;
+export const approvalDiscountOf = (
+  cart: PosCart,
+  menu: PosMenu | null,
+  /** RX-21: the last quote's scheme amounts per cart line (see `cartApprovalDiscount`). */
+  promotionMinor?: ReadonlyArray<bigint> | null,
+): CartDiscount | null => cartApprovalDiscount(cart, menu, promotionMinor)?.discount ?? null;
 
 /**
  * The order being built on this till: the cart (persisted per user +

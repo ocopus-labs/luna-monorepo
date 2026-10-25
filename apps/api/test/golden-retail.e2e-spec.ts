@@ -47,6 +47,12 @@
 //     the GST back-calculated on the net), the salesperson's commission on
 //     the line's net taxable value, the return valued after the line
 //     discount and reversing the commission in its transaction.
+// 16. RX-21: Promotions on, a buy-1-get-1 on the jacket and a stackable 5%
+//     bill tier from ₹5,000: three jackets at the till; the free unit's
+//     saving shared by its set, the tier on what is left, GST back-calculated
+//     per line on the value after the schemes; the "free" jacket returned
+//     refunds its own share (not 0, not the tag); the plain sale's statement
+//     count is unchanged.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -87,6 +93,7 @@ import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { PromotionService } from 'src/modules/promotion';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -1415,6 +1422,129 @@ ${describeStatements(m.statements)}`,
         apply: true,
       });
       expect(again).toMatchObject({ posted: 0, reversed: 0 });
+    });
+
+    it('16. RX-21: buy 1 get 1 + a bill tier at the till, GST on the value after them, the free jacket returned for its share', async () => {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { enabledFeatures: { push: 'promotions' } },
+      });
+      const schemes = new PromotionService(
+        prisma,
+        new AuditLogService(prisma),
+        {} as never,
+      );
+      const b1g1 = await schemes.createForBusiness(
+        businessId,
+        {
+          name: 'Jacket buy 1 get 1',
+          kind: 'buy_x_get_y',
+          buyQty: 1,
+          getQty: 1,
+          target: { menuItemIds: ['m-jacket'] },
+        },
+        ownerId,
+      );
+      const tier = await schemes.createForBusiness(
+        businessId,
+        {
+          name: 'Spend ₹5,000, 5% off',
+          kind: 'bill_tier',
+          tiers: [{ minSubtotal: 5000, type: 'percentage', value: 5 }],
+          stackable: true,
+        },
+        ownerId,
+      );
+      // Not running yet: never applied.
+      await schemes.createForBusiness(
+        businessId,
+        {
+          name: 'Next year',
+          kind: 'percent_off',
+          value: 50,
+          startsOn: '2099-01-01',
+        },
+        ownerId,
+      );
+      expect((await schemes.listForBusiness(businessId)).length).toBe(3);
+
+      const codes: VariantCode[] = ['BLK-M', 'IND-M', 'IND-L'];
+      const quote = await s.orders.quoteOrder(
+        businessId,
+        { orderType: 'counter', items: codes.map(lineOf) } as never,
+        { role: 'restaurant_owner', userId: ownerId },
+      );
+      // Dearest first: 3,540 + 2,625 is the set, the 2,625 free (shared
+      // 1,507.30 / 1,117.70); the tier: 5% of what is left (6,165) = 308.25.
+      expect(quote.pricing).toMatchObject({
+        promotionAmount: 2933.25,
+        subtotal: 5856.75,
+        total: 5856.75,
+      });
+      expect(quote.lines.map((l) => l.promotionId)).toEqual([
+        b1g1.id,
+        b1g1.id,
+        tier.id,
+      ]);
+
+      const total = 5856.75;
+      const sale = await sell(codes, [
+        { method: 'cash', amount: total, cashReceived: total },
+      ]);
+      withinBudget('instant sale with schemes', 50, last);
+      cash += total;
+      money += total;
+      const pricing = sale.pricing as any;
+      expect(pricing).toMatchObject({ promotionAmount: 2933.25, total });
+      expect(pricing.promotions.map((p: any) => [p.id, p.amount])).toEqual([
+        [b1g1.id, 2625],
+        [tier.id, 308.25],
+      ]);
+      const items = sale.items as any[];
+      const shares = items.map(
+        (i) =>
+          Math.round(
+            i.promotions.reduce((s: number, p: any) => s + p.amount, 0) * 100,
+          ) / 100,
+      );
+      expect(Math.round(shares.reduce((a, b) => a + b, 0) * 100) / 100).toBe(
+        2933.25,
+      );
+      // GST per line on its value after the schemes (tag prices include it):
+      // each line's taxable + tax is exactly what it sold for.
+      const breakdown = pricing.taxBreakdown.items as any[];
+      items.forEach((item, i) => {
+        const b = breakdown.find((x) => x.itemId === item.id);
+        expect(Math.round((b.taxableValue + b.totalTax) * 100) / 100).toBe(
+          Math.round((item.totalPrice - shares[i]) * 100) / 100,
+        );
+        // Every piece now sells under ₹2,500 taxable: 5%.
+        expect(b.taxRate).toBe(5);
+      });
+
+      // The "free" indigo jacket comes back: it refunds its own share of
+      // what was paid, not nothing and not the tag.
+      const freeLine = items.find((i) => i.variantId === v['IND-M'].id);
+      const freeIndex = items.indexOf(freeLine);
+      const expected =
+        Math.round((freeLine.totalPrice - shares[freeIndex]) * 100) / 100;
+      expect(expected).toBeGreaterThan(0);
+      expect(expected).toBeLessThan(2625);
+      const back = (await returns.createReturn(
+        businessId,
+        ownerId,
+        {
+          orderId: sale.id,
+          lines: [{ orderLineId: freeLine.id, qty: 1, restock: true }],
+          refundMethod: 'cash',
+          idempotencyKey: `golden-r-rx21-ret-${randomUUID()}`,
+        } as never,
+        undefined,
+        { role: 'restaurant_owner' },
+      )) as any;
+      cash -= expected;
+      money -= expected;
+      expect(Number(back.salesReturn.totalValue)).toBe(expected);
     });
   },
 );

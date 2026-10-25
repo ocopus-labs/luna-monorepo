@@ -330,14 +330,22 @@ export function hasCartLineDiscounts(cart: PosCart): boolean {
 export function cartApprovalDiscount(
   cart: PosCart,
   menu: PosMenu | null,
+  /**
+   * RX-21: what schemes take off each cart line (by index, the last quote's
+   * `promotionMinor`), so the figure matches the server's, which judges
+   * discounts on the bill after schemes. Absent = none.
+   */
+  promotionMinor?: ReadonlyArray<bigint> | null,
 ): { discount: CartDiscount; subtotal: number } | null {
   const own = cart.discount && Number(cart.discount.value) > 0 ? cart.discount : null;
-  const lines = cart.lines.map((l) => {
+  const lines = cart.lines.map((l, i) => {
     const view = lineView(l, menu);
+    const promo = menu && promotionMinor?.[i] ? toApiAmount(promotionMinor[i]!, menu.currency) : 0;
     return {
       totalPrice:
         view.menuAmountMinor === null || !menu ? 0 : toApiAmount(view.menuAmountMinor, menu.currency),
       lineDiscount: l.discount ? { type: l.discount.type, value: Number(l.discount.value) } : null,
+      ...(promo > 0 && { promotions: [{ amount: promo }] }),
     };
   });
   const bill = billDiscountForApproval(

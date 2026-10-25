@@ -33,6 +33,10 @@ export interface QuoteLine {
   readonly taxRate: number;
   /** RX-20: what the line's own discount takes off `totalMinor` (`0n` = none). */
   readonly lineDiscountMinor: bigint;
+  /** RX-21: the scheme on the line (the one that took the most off), or null. */
+  readonly promotion: { readonly id: string; readonly name: string } | null;
+  /** RX-21: what schemes take off `totalMinor`, before the line discount (`0n` = none). */
+  readonly promotionMinor: bigint;
 }
 
 /**
@@ -97,6 +101,8 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
       totalMinor: m(l.totalPrice),
       taxRate: l.taxRate,
       lineDiscountMinor: m(l.lineDiscountAmount),
+      promotion: l.promotionId ? { id: l.promotionId, name: l.promotionName ?? '' } : null,
+      promotionMinor: m(l.promotionAmount),
     })),
   };
 }
@@ -113,6 +119,9 @@ export interface ReceiptLine {
   readonly translations?: unknown;
   /** RX-20: what the line's own discount took off `totalMinor` (`0n` = none). */
   readonly lineDiscountMinor?: bigint;
+  /** RX-21: the scheme on the line and what schemes took off `totalMinor`. */
+  readonly promotionName?: string;
+  readonly promotionMinor?: bigint;
 }
 
 export interface ReceiptPayment {
@@ -276,6 +285,9 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       details: [...l.modifiers, ...l.removals.map((x) => `No ${x}`)],
       note: l.specialInstructions || null,
       ...(l.lineDiscount ? { lineDiscountMinor: m(l.lineDiscount) } : {}),
+      ...(l.promotionAmount
+        ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
+        : {}),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

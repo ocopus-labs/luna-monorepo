@@ -81,6 +81,7 @@ import { ReceiptDeliveryModule } from './modules/receipt';
 import { StaffScheduleModule } from './modules/schedule';
 import { AppointmentModule } from './modules/appointment';
 import { CommissionModule } from './modules/commission';
+import { PromotionModule } from './modules/promotion';
 import { ResourceModule } from './modules/resource';
 import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
@@ -215,6 +216,7 @@ import { importsForPacks, type PackName } from './app-packs';
     StaffScheduleModule,
     AppointmentModule,
     CommissionModule,
+    PromotionModule,
     ResourceModule,
     DeliveryModule,
     WaitlistModule,

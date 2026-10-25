@@ -15,3 +15,4 @@ export * from './pricing-modifier-groups';
 export * from './pricing-order-modifier-validation';
 export * from './pricing-order-line-pricing';
 export * from './pricing-line-discount';
+export * from './pricing-promotions';

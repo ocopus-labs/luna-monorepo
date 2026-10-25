@@ -129,6 +129,8 @@ export function receiptDataFromPosReceipt(
         ...(l.details.length > 0 && { modifiers: l.details.join(', ') }),
         ...(localName && localName !== l.name && { localName }),
         ...(l.lineDiscountMinor && l.lineDiscountMinor > 0n && { lineDiscount: m(l.lineDiscountMinor) }),
+        ...(l.promotionMinor &&
+          l.promotionMinor > 0n && { promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) } }),
       };
     }),
     subtotal: m(r.subtotalMinor),

@@ -86,6 +86,7 @@ const LAYERS = {
     'menu', // the catalog; still menu-shaped until CAT-*
     'offline', // offline grants and settings for selling while offline
     'order',
+    'promotion', // RX-21: schemes (outlet + brand HQ)
     'payment',
     'payment-credentials',
     'purchase-order',

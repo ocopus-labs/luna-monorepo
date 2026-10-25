@@ -57,6 +57,11 @@ export interface ReceiptData {
      * line), printed under it; the subtotal is net of it.
      */
     lineDiscount?: number;
+    /**
+     * RX-21: the scheme on the line and what schemes took off `lineTotal`,
+     * printed under it (before the line discount); the subtotal is net of it.
+     */
+    promotion?: { name: string; amount: number };
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -195,6 +200,9 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     doc.pair(`${item.quantity}x ${item.name}`, total);
     if (item.localName && item.localName !== item.name) doc.line(`   ${item.localName}`);
     if (item.modifiers) doc.line(`   ${item.modifiers}`);
+    if (item.promotion && item.promotion.amount > 0) {
+      doc.pair(`   ${item.promotion.name || 'Offer'}`, `-${money(item.promotion.amount)}`);
+    }
     if (item.lineDiscount && item.lineDiscount > 0) doc.pair('   Line discount', `-${money(item.lineDiscount)}`);
   }
   doc.rule();

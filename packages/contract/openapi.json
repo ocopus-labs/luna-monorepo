@@ -5830,6 +5830,73 @@
         ],
         "type": "object"
       },
+      "AppliedPromotionDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleQty": {
+            "type": "number"
+          },
+          "buyQty": {
+            "type": "number"
+          },
+          "getPercent": {
+            "description": "Percent off the \"get\" units (100 = free).",
+            "type": "number"
+          },
+          "getQty": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher first on a tie.",
+            "type": "number"
+          },
+          "stackable": {
+            "description": "Combines with other schemes.",
+            "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PromotionTargetDto"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionTierDto"
+            },
+            "type": "array"
+          },
+          "value": {
+            "description": "`percent_off`: percent; `amount_off`: amount off each unit.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "amount",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "ApplyDiscountDto": {
         "properties": {
           "code": {
@@ -13943,6 +14010,119 @@
         "required": [
           "salesReturn",
           "orderPaymentStatus"
+        ],
+        "type": "object"
+      },
+      "CreateSchemeDto": {
+        "properties": {
+          "active": {
+            "description": "Switched on (default) or paused.",
+            "type": "boolean"
+          },
+          "bundlePrice": {
+            "description": "`n_for_price`: the set's price.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "bundleQty": {
+            "description": "`n_for_price`: units in a set.",
+            "maximum": 100,
+            "minimum": 2,
+            "type": "number"
+          },
+          "buyQty": {
+            "description": "`buy_x_get_y`: units to buy.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "days": {
+            "description": "Days it runs, 0 = Sunday … 6 = Saturday; empty = every day.",
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
+          "endsOn": {
+            "description": "`YYYY-MM-DD`, inclusive; null = no end.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fromTime": {
+            "description": "`HH:MM`; null = all day.",
+            "nullable": true,
+            "type": "string"
+          },
+          "getPercent": {
+            "description": "`buy_x_get_y`: percent off the \"get\" units (default 100 = free).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "getQty": {
+            "description": "`buy_x_get_y`: units at `getPercent` off.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher wins a tie (default 0).",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "stackable": {
+            "description": "Combines with other schemes (default: no).",
+            "type": "boolean"
+          },
+          "startsOn": {
+            "description": "`YYYY-MM-DD`, inclusive; null = from now on.",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SchemeTargetInputDto"
+          },
+          "tiers": {
+            "description": "`bill_tier`: up to ten tiers.",
+            "items": {
+              "$ref": "#/components/schemas/SchemeTierInputDto"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "toTime": {
+            "description": "`HH:MM`, exclusive; before `fromTime` = past midnight.",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "`percent_off`: percent (≤ 100); `amount_off`: amount off each unit.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
         ],
         "type": "object"
       },
@@ -30762,6 +30942,13 @@
             "description": "TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none.",
             "type": "object"
           },
+          "promotions": {
+            "description": "RX-21: the business's schemes with their validity windows (Promotions on); the device applies the ones running at each capture. Absent = none.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledPromotionRuleDto"
+            },
+            "type": "array"
+          },
           "regimeDefaultRate": {
             "description": "The regime's default rate, percent.",
             "type": "number"
@@ -30782,6 +30969,10 @@
             "description": "OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured.",
             "nullable": true,
             "type": "string"
+          },
+          "utcOffsetMinutes": {
+            "description": "RX-21: the business's UTC offset now, in minutes (IST = 330): the zone the scheme windows are read in.",
+            "type": "number"
           }
         },
         "required": [
@@ -32345,6 +32536,24 @@
             "description": "Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6).",
             "type": "number"
           },
+          "promotionAmount": {
+            "description": "RX-21: Σ what schemes took off, before line discounts (absent when\nnone). Gross = subtotal + lineDiscountAmount + this.",
+            "type": "number"
+          },
+          "promotionRules": {
+            "description": "RX-21: the schemes the order is priced under (every re-price applies them).",
+            "items": {
+              "$ref": "#/components/schemas/PromotionRuleDto"
+            },
+            "type": "array"
+          },
+          "promotions": {
+            "description": "RX-21: the schemes that applied, with what each took off.",
+            "items": {
+              "$ref": "#/components/schemas/AppliedPromotionDto"
+            },
+            "type": "array"
+          },
           "serviceCharge": {
             "type": "number"
           },
@@ -32444,6 +32653,18 @@
           },
           "name": {
             "description": "The menu's name for the item.",
+            "type": "string"
+          },
+          "promotionAmount": {
+            "description": "RX-21: what schemes took off `totalPrice`, before the line discount.",
+            "type": "number"
+          },
+          "promotionId": {
+            "description": "RX-21: the scheme that took the most off the line (absent = none).",
+            "type": "string"
+          },
+          "promotionName": {
+            "description": "RX-21: its name, as the till shows it.",
             "type": "string"
           },
           "quantity": {
@@ -32762,6 +32983,14 @@
           "name": {
             "type": "string"
           },
+          "promotionAmount": {
+            "description": "RX-21: what schemes took off `totalPrice`.",
+            "type": "number"
+          },
+          "promotionName": {
+            "description": "RX-21: the scheme on the line (the one that took the most off).",
+            "type": "string"
+          },
           "quantity": {
             "type": "number"
           },
@@ -32983,6 +33212,10 @@
           },
           "pointsRedeemed": {
             "description": "Points redeemed (0 when none).",
+            "type": "number"
+          },
+          "promotionAmount": {
+            "description": "RX-21: Σ what schemes took off (absent when none).",
             "type": "number"
           },
           "serviceCharge": {
@@ -36711,6 +36944,117 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "PromotionRuleDto": {
+        "properties": {
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleQty": {
+            "type": "number"
+          },
+          "buyQty": {
+            "type": "number"
+          },
+          "getPercent": {
+            "description": "Percent off the \"get\" units (100 = free).",
+            "type": "number"
+          },
+          "getQty": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher first on a tie.",
+            "type": "number"
+          },
+          "stackable": {
+            "description": "Combines with other schemes.",
+            "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PromotionTargetDto"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionTierDto"
+            },
+            "type": "array"
+          },
+          "value": {
+            "description": "`percent_off`: percent; `amount_off`: amount off each unit.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PromotionTargetDto": {
+        "properties": {
+          "categoryIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "menuItemIds": {
+            "description": "Items (a clothing style is an item with variants).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "variantIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PromotionTierDto": {
+        "properties": {
+          "minSubtotal": {
+            "description": "The value of the covered lines (after item schemes) from which it applies.",
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "percentage",
+              "fixed"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "minSubtotal",
+          "value"
+        ],
         "type": "object"
       },
       "PublicAnnouncementDto": {
@@ -43489,6 +43833,292 @@
         "required": [
           "message",
           "shift"
+        ],
+        "type": "object"
+      },
+      "ScheduledPromotionRuleDto": {
+        "properties": {
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleQty": {
+            "type": "number"
+          },
+          "buyQty": {
+            "type": "number"
+          },
+          "days": {
+            "description": "0 = Sunday … 6 = Saturday; absent = every day.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "endsOn": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fromTime": {
+            "description": "`HH:MM`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "getPercent": {
+            "description": "Percent off the \"get\" units (100 = free).",
+            "type": "number"
+          },
+          "getQty": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher first on a tie.",
+            "type": "number"
+          },
+          "stackable": {
+            "description": "Combines with other schemes.",
+            "type": "boolean"
+          },
+          "startsOn": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PromotionTargetDto"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionTierDto"
+            },
+            "type": "array"
+          },
+          "toTime": {
+            "description": "`HH:MM`, exclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "`percent_off`: percent; `amount_off`: amount off each unit.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SchemeDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleQty": {
+            "type": "number"
+          },
+          "buyQty": {
+            "type": "number"
+          },
+          "days": {
+            "description": "0 = Sunday … 6 = Saturday; absent = every day.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "editable": {
+            "description": "The caller may change it here (outlet schemes at the outlet; brand schemes at HQ).",
+            "type": "boolean"
+          },
+          "endsOn": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fromTime": {
+            "description": "`HH:MM`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "getPercent": {
+            "description": "Percent off the \"get\" units (100 = free).",
+            "type": "number"
+          },
+          "getQty": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher first on a tie.",
+            "type": "number"
+          },
+          "scope": {
+            "description": "`outlet`: this business's own; `brand`: set by franchise HQ.",
+            "enum": [
+              "outlet",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "stackable": {
+            "description": "Combines with other schemes.",
+            "type": "boolean"
+          },
+          "startsOn": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PromotionTargetDto"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionTierDto"
+            },
+            "type": "array"
+          },
+          "toTime": {
+            "description": "`HH:MM`, exclusive.",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "value": {
+            "description": "`percent_off`: percent; `amount_off`: amount off each unit.",
+            "type": "number"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "scope",
+          "editable",
+          "active",
+          "version",
+          "updatedAt",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SchemeListResponseDto": {
+        "properties": {
+          "promotions": {
+            "items": {
+              "$ref": "#/components/schemas/SchemeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "promotions"
+        ],
+        "type": "object"
+      },
+      "SchemeResponseDto": {
+        "properties": {
+          "promotion": {
+            "$ref": "#/components/schemas/SchemeDto"
+          }
+        },
+        "required": [
+          "promotion"
+        ],
+        "type": "object"
+      },
+      "SchemeTargetInputDto": {
+        "properties": {
+          "categoryIds": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "menuItemIds": {
+            "description": "Items (a clothing style is an item with variants).",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "variantIds": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SchemeTierInputDto": {
+        "properties": {
+          "minSubtotal": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "minSubtotal",
+          "type",
+          "value"
         ],
         "type": "object"
       },
@@ -52813,6 +53443,115 @@
               "room"
             ],
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateSchemeDto": {
+        "properties": {
+          "active": {
+            "description": "Switched on (default) or paused.",
+            "type": "boolean"
+          },
+          "bundlePrice": {
+            "description": "`n_for_price`: the set's price.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "bundleQty": {
+            "description": "`n_for_price`: units in a set.",
+            "maximum": 100,
+            "minimum": 2,
+            "type": "number"
+          },
+          "buyQty": {
+            "description": "`buy_x_get_y`: units to buy.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "days": {
+            "description": "Days it runs, 0 = Sunday … 6 = Saturday; empty = every day.",
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
+          "endsOn": {
+            "description": "`YYYY-MM-DD`, inclusive; null = no end.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fromTime": {
+            "description": "`HH:MM`; null = all day.",
+            "nullable": true,
+            "type": "string"
+          },
+          "getPercent": {
+            "description": "`buy_x_get_y`: percent off the \"get\" units (default 100 = free).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "getQty": {
+            "description": "`buy_x_get_y`: units at `getPercent` off.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off",
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "priority": {
+            "description": "Higher wins a tie (default 0).",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "stackable": {
+            "description": "Combines with other schemes (default: no).",
+            "type": "boolean"
+          },
+          "startsOn": {
+            "description": "`YYYY-MM-DD`, inclusive; null = from now on.",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SchemeTargetInputDto"
+          },
+          "tiers": {
+            "description": "`bill_tier`: up to ten tiers.",
+            "items": {
+              "$ref": "#/components/schemas/SchemeTierInputDto"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "toTime": {
+            "description": "`HH:MM`, exclusive; before `fromTime` = past midnight.",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "`percent_off`: percent (≤ 100); `amount_off`: amount off each unit.",
+            "minimum": 0,
+            "type": "number"
           }
         },
         "type": "object"
@@ -79532,6 +80271,152 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/promotions": {
+      "get": {
+        "operationId": "PromotionController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Promotion"
+        ]
+      },
+      "post": {
+        "operationId": "PromotionController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSchemeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Promotion"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/promotions/{id}": {
+      "delete": {
+        "operationId": "PromotionController_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Archive (gone for good; past orders keep what they were charged).",
+        "tags": [
+          "Promotion"
+        ]
+      },
+      "patch": {
+        "operationId": "PromotionController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSchemeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Promotion"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/purchase-bills": {
       "get": {
         "operationId": "PurchaseBillController_list",
@@ -89283,6 +90168,151 @@
         "summary": "Publish to outlets (all in scope, or `businessIds`; the web sends one at\na time for its progress list): each outlet's revision moves and, at a\nretail outlet with Inventory, brand sizes get their stock item. One\ntransaction per outlet, audited; idempotent. Franchise owner, RX-36\nwrite gate.",
         "tags": [
           "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/promotions": {
+      "get": {
+        "operationId": "BrandPromotionController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandPromotion"
+        ]
+      },
+      "post": {
+        "operationId": "BrandPromotionController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSchemeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandPromotion"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/promotions/{id}": {
+      "delete": {
+        "operationId": "BrandPromotionController_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandPromotion"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandPromotionController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSchemeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandPromotion"
         ]
       }
     },

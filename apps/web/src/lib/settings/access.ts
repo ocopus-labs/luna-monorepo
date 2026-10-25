@@ -26,6 +26,7 @@ export type SettingsSectionId =
   | 'order-board'
   | 'price-tags'
   | 'loyalty'
+  | 'promotions'
   | 'inventory'
   | 'devices'
   | 'offline'
@@ -213,6 +214,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'percent',
         get description() {
           return m.settings_rail_tax_desc();
+        },
+      },
+      {
+        id: 'promotions',
+        get label() {
+          return m.settings_rail_promotions();
+        },
+        path: '/promotions',
+        icon: 'tag',
+        get description() {
+          return m.settings_rail_promotions_desc();
         },
       },
     ],

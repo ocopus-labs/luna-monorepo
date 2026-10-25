@@ -66,7 +66,15 @@
     quote: QuoteView;
     /** The quote's own lines (by index) when it is for this cart. */
     serverLines:
-      readonly { totalMinor: bigint; unitMinor: bigint; lineDiscountMinor?: bigint }[] | null;
+      | readonly {
+          totalMinor: bigint;
+          unitMinor: bigint;
+          lineDiscountMinor?: bigint;
+          /** RX-21: the scheme on the line and what schemes take off it. */
+          promotion?: { readonly id: string; readonly name: string } | null;
+          promotionMinor?: bigint;
+        }[]
+      | null;
     selected: string | null;
     justAdded: string | null;
     /** Waiting for a keyed create to resolve (POS-FR-32), or the cart's order already exists. */
@@ -763,6 +771,22 @@
                     >
                   {/if}
                 {/if}
+                {#if serverLine?.promotion && serverLine.promotionMinor}
+                  <!-- RX-21: the scheme the server (or offline, the shared
+                       pricing) applied to this line. -->
+                  <span
+                    class="flex min-w-0 items-center gap-1 text-[0.8125rem] leading-[1.125rem] text-success tabular-nums"
+                    data-line-promotion
+                  >
+                    <Icon name="tag" size={16} class="shrink-0" />
+                    {#if serverLine.promotion.name}<span class="min-w-0 truncate"
+                        >{serverLine.promotion.name}</span
+                      ><span aria-hidden="true">·</span>{/if}
+                    <span class="shrink-0"
+                      >{m.pos_line_discount_amount({ amount: fmt(serverLine.promotionMinor) })}</span
+                    >
+                  </span>
+                {/if}
                 {#if line.discount}
                   <!-- RX-20: the line's own discount; the amount is the quote's. -->
                   <span
@@ -1002,6 +1026,15 @@
               quote.status === 'updating' && 'opacity-60',
             )}
           >
+            {#if pricing.promotionMinor > 0n}
+              <!-- RX-21: what schemes took off, already off the subtotal below. -->
+              <div class="flex justify-between gap-3" data-bill-promotions>
+                <dt class="text-muted-foreground">{m.pos_bill_promotions()}</dt>
+                <dd class="font-semibold text-success tabular-nums">
+                  −{fmt(pricing.promotionMinor)}
+                </dd>
+              </div>
+            {/if}
             {#if pricing.lineDiscountMinor > 0n}
               <!-- RX-20: the line discounts, already off the subtotal below. -->
               <div class="flex justify-between gap-3" data-bill-line-discounts>

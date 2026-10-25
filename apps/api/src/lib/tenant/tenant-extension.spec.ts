@@ -329,6 +329,9 @@ describe('relational catalog models (CAT-1)', () => {
     'CatalogGroup',
     'CatalogGroupItem',
     'CatalogCode',
+    // RX-21: brand schemes are shared by the brand's outlets (read through
+    // src/lib/promotions, which names the business explicitly).
+    'Promotion',
   ];
 
   it.each(OUTLET_OWNED)('%s is a tenant model', (model) => {

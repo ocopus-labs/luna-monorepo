@@ -162,6 +162,8 @@ model Business {
   appointments            Appointment[]
   staffCommissions        StaffCommission[]
   commissionCategoryRates CommissionCategoryRate[]
+  /// RX-21: the outlet's own schemes.
+  promotions              Promotion[]
   resources               Resource[]
   summaryRecipients       NotificationRecipient[]
   summaryDeliveries       DailySummaryDelivery[]
@@ -489,6 +491,8 @@ model Franchise {
   catalog      Catalog?
   invites      FranchiseInvite[]
   userOutlets  FranchiseUserOutlet[]
+  /// RX-21: brand schemes (every outlet on the brand catalog).
+  promotions   Promotion[]
 
   @@index([ownerId])
   @@index([slug])
@@ -2892,6 +2896,45 @@ model CommissionCategoryRate {
 
   @@unique([businessId, categoryId])
   @@map("commission_category_rates")
+}
+
+/// RX-21: a scheme (automatic promotion). Owned by one outlet (business_id)
+/// or one brand (franchise_id); SQL CHECK num_nonnulls = 1. Not a tenant
+/// model (brand rows are shared by the brand's outlets): read through
+/// `src/lib/promotions` (outlet rows by business_id, brand rows through the
+/// outlet's catalog head). Delete = archive.
+model Promotion {
+  id          String     @id @default(uuid())
+  businessId  String?    @map("business_id")
+  franchiseId String?    @map("franchise_id")
+  name        String
+  /// percent_off | amount_off | buy_x_get_y | n_for_price | bill_tier
+  kind        String
+  /// The kind's figures and the target (`PromotionRule` minus id/name/kind/window).
+  rule        Json       @default("{}")
+  stackable   Boolean    @default(false)
+  priority    Int        @default(0)
+  /// Local dates in the business's zone, inclusive.
+  startsOn    DateTime?  @map("starts_on") @db.Date
+  endsOn      DateTime?  @map("ends_on") @db.Date
+  /// 0 = Sunday … 6 = Saturday; empty = every day.
+  days        Int[]      @default([]) @db.SmallInt
+  /// `HH:MM` local.
+  fromTime    String?    @map("from_time")
+  toTime      String?    @map("to_time")
+  active      Boolean    @default(true)
+  version     Int        @default(1)
+  archivedAt  DateTime?  @map("archived_at")
+  createdBy   String?    @map("created_by")
+  updatedBy   String?    @map("updated_by")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  business    Business?  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  franchise   Franchise? @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([franchiseId])
+  @@map("promotions")
 }
 
 model AnalyticsDaily {
