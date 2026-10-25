@@ -539,7 +539,9 @@
     "tillSale": true,
     "einvoiceRead": true,
     "einvoiceWrite": true,
-    "ewayBillWrite": true,
+    "ewayBillWrite": false,
+    "ewayBillRead": true,
+    "ewayBillFiles": false,
     "einvoiceFiles": false,
     "reprintKot": true,
     "sendReceipt": false,
@@ -669,6 +671,13 @@
       "read": false,
       "export": false,
       "import": false,
+      "cancel": false
+    },
+    "ewayBill": {
+      "read": false,
+      "export": false,
+      "import": false,
+      "transport": false,
       "cancel": false
     }
   },

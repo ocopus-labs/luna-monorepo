@@ -48,6 +48,8 @@ export const TENANT_MODELS = new Set<string>([
   'AccountingOutbox',
   // RX-24: e-invoice documents (IRN, signed QR) per outlet.
   'EinvoiceDocument',
+  // RX-25: e-way bill documents (number, transport) per outlet.
+  'EwayBillDocument',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

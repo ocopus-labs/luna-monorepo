@@ -311,6 +311,8 @@
     "einvoiceRead": true,
     "einvoiceWrite": true,
     "ewayBillWrite": true,
+    "ewayBillRead": true,
+    "ewayBillFiles": true,
     "einvoiceFiles": true,
     "reprintKot": false,
     "sendReceipt": false,
@@ -438,6 +440,13 @@
       "read": true,
       "export": true,
       "import": true,
+      "cancel": true
+    },
+    "ewayBill": {
+      "read": true,
+      "export": true,
+      "import": true,
+      "transport": true,
       "cancel": true
     }
   },

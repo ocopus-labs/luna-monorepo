@@ -20,7 +20,6 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { EinvoiceService } from './einvoice.service';
 import { EinvoiceDeadlineService } from './einvoice-deadline.service';
 import {
   EINVOICE_BULK_ROLES,
@@ -64,7 +63,6 @@ const EINVOICE_DEADLINE_ROLES = [
 @UsePipes(new ValidationPipe({ transform: true }))
 export class EinvoiceController {
   constructor(
-    private readonly einvoiceService: EinvoiceService,
     private readonly deadlineService: EinvoiceDeadlineService,
     private readonly documents: EinvoiceDocumentsService,
   ) {}
@@ -203,28 +201,6 @@ export class EinvoiceController {
       documentId,
       dto,
     );
-  }
-
-  /**
-   * Generate an e-way bill for a delivery order above Rs 50,000.
-   * Requires MANAGER+ role.
-   */
-  @Post('eway-bill/:orderId')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async generateEwayBill(
-    @Param('businessId') businessId: string,
-    @Param('orderId') orderId: string,
-  ) {
-    const result = await this.einvoiceService.generateEwayBill(
-      businessId,
-      orderId,
-    );
-    return { einvoice: result };
   }
 
   /** The e-invoice state of one order: IRN, acknowledgement, cancel window. */

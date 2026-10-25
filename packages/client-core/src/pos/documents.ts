@@ -223,6 +223,12 @@ export interface PosReceipt {
     readonly ackDate: string | null;
     readonly signedQrCode: string | null;
   } | null;
+  /** RX-25: the e-way bill (number, date, validity); null until the portal issues it. */
+  readonly ewayBill?: {
+    readonly number: string;
+    readonly date: string | null;
+    readonly validUntil: string | null;
+  } | null;
 }
 
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
@@ -332,6 +338,13 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
           ackNo: r.einvoice.ackNo ?? null,
           ackDate: r.einvoice.ackDate ?? null,
           signedQrCode: r.einvoice.signedQrCode ?? null,
+        }
+      : null,
+    ewayBill: r.ewayBill?.number
+      ? {
+          number: r.ewayBill.number,
+          date: r.ewayBill.date ?? null,
+          validUntil: r.ewayBill.validUntil ?? null,
         }
       : null,
   };

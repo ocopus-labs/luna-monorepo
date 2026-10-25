@@ -40,5 +40,5 @@ User decision 2026-10-25 (retail-erp-plan, approved): **no GSP for now**. Luna w
 
 - GSP/ASP live registration (the provider interface is the seam).
 - NIC signature verification of imported signed QR / invoice.
-- Per-item UQC (catalog unit), batch/serial details, e-way bill part (RX-25).
+- Per-item UQC (catalog unit), batch/serial details. The e-way bill part (`EwbDtls`) is written by RX-25 when the invoice has saved transport details (`docs/tax/eway-bill-bulk.md`).
 - A QR in the full-raster print path (`encodeRaster`): the IRN still prints as text; the normal and hybrid paths print the QR with the printer's QR command.

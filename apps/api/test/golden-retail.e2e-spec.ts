@@ -38,6 +38,11 @@
 // 11. RX-24: the B2B sale goes in the IRP bulk file (once the seller's and
 //    buyer's addresses are complete), a portal response imported back makes
 //    it `generated` (TAX-3 clears), and the invoice prints the signed QR.
+// 12. RX-25: with e-invoicing off (a shop under ₹5 crore), a B2B sale of
+//    30 premium jackets (₹1,16,820, over Maharashtra's ₹1 lakh) needs an
+//    e-way bill: transport added, the portal's bulk JSON (vendored schema)
+//    equals the invoice to the paisa, the portal's result imported back sets
+//    the number, and the invoice prints it.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -65,6 +70,9 @@ import { ReturnsService } from 'src/modules/returns/returns.service';
 import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
 import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
+import { EwayBillService } from 'src/modules/tax/eway-bill/eway-bill.service';
+import { nicEwbBulkSchema } from 'src/modules/tax/eway-bill/ewb/schema/ewb-schema';
+import Ajv from 'ajv';
 import { PrintService } from 'src/lib/common/services/print.service';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
@@ -985,6 +993,145 @@ ${describeStatements(m.statements)}`,
       expect(thermal.includes(Buffer.from(qr, 'latin1'))).toBe(true);
       expect(thermal.toString('latin1')).toContain(irn.slice(0, 32));
       expect(thermal.toString('latin1')).toContain('Ack No: 112610000000777');
+    });
+
+    it('12. RX-25: a B2B sale over the state limit gets its e-way bill from the bulk file, and the invoice prints it', async () => {
+      // A shop under ₹5 crore AATO: no e-invoicing, so the e-way bill goes
+      // through the e-way bill portal's bulk file.
+      const biz = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+      });
+      const st = biz.settings as { tax: Record<string, unknown> };
+      await prisma.business.update({
+        where: { id: businessId },
+        data: {
+          settings: {
+            ...st,
+            tax: { ...st.tax, gstConfig: { eInvoiceEnabled: false } },
+          } as object,
+        },
+      });
+      await prisma.inventoryItem.update({
+        where: { id: v['BLK-XL'].stockId },
+        data: { stockBase: { increment: 40 } },
+      });
+      const res = (await s.orders.createOrder(
+        businessId,
+        ownerId,
+        'Owner',
+        {
+          orderType: 'counter',
+          idempotencyKey: `golden-r-${run}-ewb`,
+          items: [{ ...lineOf('BLK-XL'), quantity: 30 }],
+          customerId: b2bBuyerId,
+          settle: { payments: [{ method: 'upi', amount: 116820 }] },
+        } as never,
+        { actorRole: 'restaurant_owner', quota },
+      )) as any;
+      const sale = await prisma.order.findFirstOrThrow({
+        where: { id: res.order.id, businessId },
+      });
+      money += 116820;
+      expect((sale.pricing as any).total).toBe(116820);
+
+      const ewb = new EwayBillService(prisma, s.tax);
+      const range = { from: today(), to: today() };
+      const view = await ewb.documents(businessId, ownerId, range);
+      // Only this sale: the ₹2,625 B2B sale is under the ₹1 lakh limit.
+      expect(view.documents).toHaveLength(1);
+      expect(view.documents[0]).toMatchObject({
+        orderId: sale.id,
+        required: true,
+        interState: false,
+        threshold: 100_000,
+        consignmentValue: 116820,
+        channel: 'ewb_portal',
+        status: 'pending',
+      });
+      await ewb.saveTransport(businessId, ownerId, 'order', sale.id, {
+        distanceKm: 12,
+        mode: '1',
+        vehicleNo: 'MH12GR2026',
+        vehicleType: 'R',
+      });
+      const out = await ewb.exportBulk(businessId, ownerId, range);
+      const validate = new Ajv({
+        strict: false,
+        allErrors: true,
+        unicodeRegExp: false,
+        multipleOfPrecision: 8,
+      }).compile(nicEwbBulkSchema());
+      if (!validate(out.file)) {
+        throw new Error(JSON.stringify(validate.errors, null, 2));
+      }
+      const bill = out.file.billLists[0] as any;
+      // TAX-1/TAX-2: ₹3,894 is ₹3,300 + 18 % (over the ₹2,500 slab edge),
+      // inside the tag price; the bill is the invoice to the paisa.
+      expect(bill).toMatchObject({
+        docNo: sale.invoiceNumber,
+        fromGstin: '27AAPFU0939F1ZV',
+        toGstin: B2B_GSTIN,
+        fromStateCode: 27,
+        toStateCode: 27,
+        totalValue: 99000,
+        cgstValue: 8910,
+        sgstValue: 8910,
+        totInvValue: 116820,
+        vehicleNo: 'MH12GR2026',
+        transDistance: 12,
+        mainHsnCode: '6201',
+      });
+      expect(
+        Math.round(
+          (bill.totalValue + bill.cgstValue + bill.sgstValue + bill.OthValue) *
+            100,
+        ),
+      ).toBe(11682000);
+      expect(bill.itemList).toEqual([
+        expect.objectContaining({
+          hsnCode: '6201',
+          quantity: 30,
+          qtyUnit: 'NOS',
+          taxableAmount: 99000,
+          cgstRate: 9,
+          sgstRate: 9,
+        }),
+      ]);
+
+      // The portal's result, as it comes back.
+      const imported = await ewb.importResponse(businessId, ownerId, {
+        buffer: Buffer.from(
+          JSON.stringify([
+            {
+              docNo: sale.invoiceNumber,
+              ewayBillNo: 271008682026,
+              ewayBillDate: '25/10/2026  10:30:00 AM',
+              validUpto: '26/10/2026  11:59:00 PM',
+              totInvValue: 116820,
+            },
+          ]),
+        ),
+        originalname: 'ewb-result.json',
+      });
+      expect(imported.counts).toMatchObject({ generated: 1, error: 0 });
+      const after = await prisma.order.findFirstOrThrow({
+        where: { id: sale.id, businessId },
+      });
+      expect(after.ewayBillNumber).toBe('271008682026');
+
+      // The invoice prints the e-way bill number and its validity.
+      const receipt = (await s.orders.getOrderReceipt(businessId, sale.id))
+        .receipt;
+      expect(receipt.ewayBill).toEqual({
+        number: '271008682026',
+        date: '25-10-2026 10:30',
+        validUntil: '26-10-2026 23:59',
+      });
+      const thermal = await s.orders.getThermalReceiptData(businessId, sale.id);
+      expect(thermal.toString('latin1')).toContain('E-way bill: 271008682026');
+      expect(thermal.toString('latin1')).toContain(
+        'Valid until: 26-10-2026 23:59',
+      );
     });
   },
 );

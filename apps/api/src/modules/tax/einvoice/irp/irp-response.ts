@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { xlsxWithinLimits } from '../../utils/xlsx-guard';
 import { isEinvoiceIrn, type EinvoiceDocType } from '@ocopus/domain';
 
 /**
@@ -48,16 +49,25 @@ export interface IrpResponseRow {
   error: string | null;
   /** `TotInvVal` the IRN was issued for (from the signed QR / invoice). */
   value: number | null;
+  /** RX-25: the e-way bill the IRP made with the IRN (`EwbNo`), if any. */
+  ewbNo: string | null;
+  ewbDate: Date | null;
+  ewbValidUntil: Date | null;
 }
 
 export class IrpResponseUnreadable extends Error {}
 
 const MAX_ROWS = 2000;
 
-type Field = keyof Omit<IrpResponseRow, 'row' | 'value'> | 'value';
+type Field = keyof Omit<IrpResponseRow, 'row'>;
 
 /** Normalised header → field. */
-const HEADER_ALIASES: Record<string, Field> = {};
+// Null-prototype maps: a header or key named `constructor` or `__proto__`
+// is no field (RX-25).
+const HEADER_ALIASES: Record<string, Field> = Object.create(null) as Record<
+  string,
+  Field
+>;
 const alias = (field: Field, ...names: string[]) => {
   for (const n of names) HEADER_ALIASES[n] = field;
 };
@@ -117,6 +127,15 @@ alias(
 );
 alias('error', 'error', 'errors', 'errormessage', 'errordetails', 'errordesc');
 alias('value', 'totinvval', 'invoicevalue', 'totalinvoicevalue');
+alias('ewbNo', 'ewbno', 'ewaybillno', 'ewaybillnumber', 'ewbnumber');
+alias('ewbDate', 'ewbdt', 'ewbdate', 'ewaybilldate');
+alias(
+  'ewbValidUntil',
+  'ewbvalidtill',
+  'ewbvalidupto',
+  'validupto',
+  'validtill',
+);
 
 const norm = (h: unknown) =>
   String(h ?? '')
@@ -262,6 +281,9 @@ function emptyRow(row: number): IrpResponseRow {
     cancelDate: null,
     error: null,
     value: null,
+    ewbNo: null,
+    ewbDate: null,
+    ewbValidUntil: null,
   };
 }
 
@@ -273,6 +295,17 @@ function setField(out: IrpResponseRow, field: Field, raw: unknown): void {
     case 'cancelDate':
       out.cancelDate = parseIrpDateTime(raw);
       return;
+    case 'ewbDate':
+      out.ewbDate = parseIrpDateTime(raw);
+      return;
+    case 'ewbValidUntil':
+      out.ewbValidUntil = parseIrpDateTime(raw);
+      return;
+    case 'ewbNo': {
+      const no = str(raw)?.replace(/\s+/g, '') ?? null;
+      out.ewbNo = no && /^\d{12}$/.test(no) ? no : null;
+      return;
+    }
     case 'docDate':
       out.docDate = parseIrpDay(raw);
       return;
@@ -347,7 +380,7 @@ function completeFromJwt(out: IrpResponseRow): IrpResponseRow {
   return out;
 }
 
-const JSON_KEYS: Record<string, Field> = {
+const JSON_KEYS: Record<string, Field> = Object.assign(Object.create(null), {
   Irn: 'irn',
   AckNo: 'ackNo',
   AckDt: 'ackDate',
@@ -364,7 +397,10 @@ const JSON_KEYS: Record<string, Field> = {
   DocDt: 'docDate',
   SellerGstin: 'sellerGstin',
   TotInvVal: 'value',
-};
+  EwbNo: 'ewbNo',
+  EwbDt: 'ewbDate',
+  EwbValidTill: 'ewbValidUntil',
+}) as Record<string, Field>;
 
 function rowFromObject(
   o: Record<string, unknown>,
@@ -529,6 +565,9 @@ function rowsFromTable(table: unknown[][]): IrpResponseRow[] {
 }
 
 async function parseXlsx(buffer: Buffer): Promise<IrpResponseRow[]> {
+  // A zip that inflates past the cap is refused before ExcelJS opens it.
+  if (!xlsxWithinLimits(buffer))
+    throw new IrpResponseUnreadable('xlsx too big');
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buffer as unknown as ArrayBuffer);

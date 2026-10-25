@@ -180,7 +180,7 @@ import {
   resolvePlaceOfSupply,
   resolveTaxSettings,
 } from 'src/modules/tax';
-import { einvoicePrintFor } from 'src/lib/einvoice';
+import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
   businessPricingSettings,
   lineTaxInfo,
@@ -8169,6 +8169,8 @@ export class OrderService {
     );
     // RX-24: the IRP's IRN and signed QR, once issued (tenant-scoped).
     const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
+    // RX-25: the e-way bill number the portal issued (tenant-scoped).
+    const ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
     return {
       receipt: {
         ...buildOrderReceipt(
@@ -8183,6 +8185,7 @@ export class OrderService {
           order.business,
         ),
         einvoice,
+        ewayBill,
       },
     };
   }
@@ -8559,6 +8562,8 @@ export class OrderService {
     const change = summary.payments.reduce((s, p) => s + (p.change ?? 0), 0);
     // RX-24: the IRP's signed QR and IRN on a B2B tax invoice.
     const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
+    // RX-25: the e-way bill number, date and validity.
+    const ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
 
     const receiptData: ReceiptData = {
       businessName: order.business.name,
@@ -8636,6 +8641,7 @@ export class OrderService {
       amountPaid,
       ...(change > 0 && { change: roundMoney(change) }),
       ...(einvoice && { einvoice }),
+      ...(ewayBill && { ewayBill }),
       timestamp: order.createdAt,
       // RX-19: a retail invoice prints its number as a barcode (return lookup).
       ...(summary.order.invoiceBarcode && {

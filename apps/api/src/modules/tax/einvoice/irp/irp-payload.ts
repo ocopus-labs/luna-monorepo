@@ -103,6 +103,8 @@ export type IrpDocument = {
     TotInvVal: number;
   };
   RefDtls?: { PrecDocDtls: Array<{ InvNo: string; InvDt: string }> };
+  /** RX-25: the e-way bill's transport details, so the IRP makes it with the IRN. */
+  EwbDtls?: Record<string, string | number>;
 };
 
 export interface IrpBuildResult {

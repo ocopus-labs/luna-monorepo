@@ -36,6 +36,7 @@ const makeService = (
     payment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    ewayBillDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $executeRaw: jest.fn().mockResolvedValue(1),
     endCustomerAddress: {

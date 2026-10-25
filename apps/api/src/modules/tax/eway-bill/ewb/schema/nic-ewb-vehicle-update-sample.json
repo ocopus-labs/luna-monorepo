@@ -1,0 +1,20 @@
+{
+"version":"1.0.0123",
+"userGstin":"29AAACG0569P1Z3",
+
+"vehicleUpdts":[{
+                    "ewbno":121232123212,
+                    "transMode":1,
+                    "vehicleType":"",
+                    "vehicleNo":"KA12KA1234",
+                    "docNo":"",
+                    "docDate":"",
+                    "fromPlace":"bangalore",
+                    "fromState":29,
+                    "reason":1,
+                    "remark":""
+                    }
+
+                    ]
+
+}

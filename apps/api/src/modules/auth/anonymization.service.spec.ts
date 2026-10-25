@@ -621,7 +621,12 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
       },
       payment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      einvoiceDocument: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      ewayBillDocument: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       receiptDelivery: {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },

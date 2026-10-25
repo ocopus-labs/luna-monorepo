@@ -2910,7 +2910,7 @@ export const zCreatePurchaseOrderDto = z.object({
     items: z.array(zCreatePurchaseOrderItemDto).min(1),
     notes: z.string().optional(),
     orderDate: z.string().max(40).optional(),
-    status: z.enum(['sent', 'draft']).optional(),
+    status: z.enum(['draft', 'sent']).optional(),
     supplierId: z.string().optional()
 });
 
@@ -4301,6 +4301,305 @@ export const zEraseResultResponseDto = z.object({
     reservations: z.number(),
     statutoryInvoicesKept: z.number(),
     waitlist: z.number()
+});
+
+export const zEwayBillCancelBodyDto = z.object({
+    cancelRmrk: z.string(),
+    cancelRsnCode: z.number(),
+    ewbNo: z.number()
+});
+
+export const zEwayBillCancelDto = z.object({
+    reason: z.enum([
+        '1',
+        '2',
+        '3',
+        '4'
+    ]),
+    remark: z.string().max(50).optional()
+});
+
+export const zEwayBillCancelListDocumentDto = z.object({
+    cancellableUntil: z.string().nullable(),
+    docNumber: z.string(),
+    docType: z.enum([
+        'INV',
+        'BIL',
+        'CHL',
+        'OTH'
+    ]),
+    ewbNo: z.string(),
+    id: z.string(),
+    outletId: z.string(),
+    stillCancellable: z.boolean()
+});
+
+export const zEwayBillCancelListResponseDto = z.object({
+    documents: z.array(zEwayBillCancelListDocumentDto),
+    file: z.array(zEwayBillCancelBodyDto),
+    gstin: z.string()
+});
+
+export const zEwayBillCancelResponseDto = z.object({
+    cancellableUntil: z.string(),
+    id: z.string(),
+    status: z.enum(['cancel_requested'])
+});
+
+export const zEwayBillCancelledResponseDto = z.object({
+    id: z.string(),
+    status: z.enum(['cancelled'])
+});
+
+export const zEwayBillDocumentCountsDto = z.object({
+    blocked: z.number(),
+    cancel_requested: z.number(),
+    cancelled: z.number(),
+    draft: z.number(),
+    exported: z.number(),
+    failed: z.number(),
+    generated: z.number(),
+    partB: z.number(),
+    pending: z.number(),
+    ready: z.number()
+});
+
+export const zEwayBillExportDto = z.object({
+    from: z.string(),
+    includeExported: z.boolean().optional(),
+    to: z.string()
+});
+
+export const zEwayBillExportResponseDto = z.object({
+    blocked: z.number(),
+    documentCount: z.number(),
+    documentIds: z.array(z.string()),
+    file: z.record(z.string(), z.unknown()),
+    fileName: z.string(),
+    remaining: z.number()
+});
+
+export const zEwayBillImportCountsDto = z.object({
+    cancelled: z.number(),
+    error: z.number(),
+    failed: z.number(),
+    generated: z.number(),
+    unchanged: z.number(),
+    updated: z.number()
+});
+
+export const zEwayBillImportFileDto = z.object({
+    file: z.string()
+});
+
+export const zEwayBillImportRowDto = z.object({
+    docNumber: z.string().nullable(),
+    docType: z.enum([
+        'INV',
+        'BIL',
+        'CHL',
+        'OTH'
+    ]),
+    documentId: z.string().nullable(),
+    error: z.enum([
+        'not_found',
+        'gstin_mismatch',
+        'ewb_invalid',
+        'ewb_conflict',
+        'ambiguous',
+        'missing_fields',
+        'value_mismatch'
+    ]),
+    outcome: z.enum([
+        'generated',
+        'updated',
+        'unchanged',
+        'cancelled',
+        'failed',
+        'error'
+    ]),
+    row: z.number()
+});
+
+export const zEwayBillImportResponseDto = z.object({
+    counts: zEwayBillImportCountsDto,
+    results: z.array(zEwayBillImportRowDto),
+    rows: z.number()
+});
+
+export const zEwayBillManualDto = z.object({
+    ewbDate: z.string().nullish(),
+    ewbNo: z.string().max(20),
+    validUntil: z.string().nullish()
+});
+
+export const zEwayBillManualResponseDto = z.object({
+    ewbNo: z.string(),
+    id: z.string(),
+    status: z.enum(['generated'])
+});
+
+export const zEwayBillOrderDocumentDto = z.object({
+    cancellable: z.boolean(),
+    channel: z.enum(['ewb_portal', 'irp']),
+    distanceKm: z.number().nullable(),
+    ewbDate: z.iso.datetime().nullable(),
+    ewbNo: z.string().nullable(),
+    id: z.string(),
+    lastError: z.string().nullable(),
+    partBPending: z.boolean(),
+    status: z.enum([
+        'draft',
+        'exported',
+        'generated',
+        'failed',
+        'cancel_requested',
+        'cancelled'
+    ]),
+    validUntil: z.iso.datetime().nullable()
+});
+
+export const zEwayBillOrderStatusDto = z.object({
+    document: zEwayBillOrderDocumentDto.nullable(),
+    ewayBillNumber: z.string().nullable(),
+    id: z.string()
+});
+
+export const zEwayBillOrderStatusResponseDto = z.object({
+    ewayBill: zEwayBillOrderStatusDto
+});
+
+export const zEwayBillOutletDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zEwayBillPartBExportResponseDto = z.object({
+    documentCount: z.number(),
+    documentIds: z.array(z.string()),
+    file: z.record(z.string(), z.unknown()),
+    fileName: z.string()
+});
+
+export const zEwayBillTransportDto = z.object({
+    distanceKm: z.number().gte(0),
+    mode: z.enum([
+        '1',
+        '2',
+        '3',
+        '4'
+    ]),
+    partBReason: z.enum([
+        '1',
+        '2',
+        '3',
+        '4'
+    ]).optional(),
+    transDocDate: z.string().nullish(),
+    transDocNo: z.string().max(16).nullish(),
+    transporterId: z.string().max(15).nullish(),
+    transporterName: z.string().max(100).nullish(),
+    vehicleNo: z.string().max(20).nullish(),
+    vehicleType: z.enum(['R', 'O']).optional()
+});
+
+export const zEwayBillTransportResponseDto = z.object({
+    id: z.string(),
+    partBPending: z.boolean(),
+    status: z.enum([
+        'draft',
+        'exported',
+        'generated',
+        'failed',
+        'cancel_requested',
+        'cancelled'
+    ])
+});
+
+export const zEwayBillTransportViewDto = z.object({
+    mode: z.enum([
+        '1',
+        '2',
+        '3',
+        '4'
+    ]),
+    transDocDate: z.string().nullish(),
+    transDocNo: z.string().nullish(),
+    transporterId: z.string().nullish(),
+    transporterName: z.string().nullish(),
+    vehicleNo: z.string().nullish(),
+    vehicleType: z.enum(['R', 'O']).optional()
+});
+
+export const zEwayBillDocumentDto = z.object({
+    byIrn: z.boolean(),
+    cancellable: z.boolean(),
+    channel: z.enum(['ewb_portal', 'irp']),
+    checkNotifiedGoods: z.boolean(),
+    consignmentValue: z.number(),
+    distanceKm: z.number().nullable(),
+    docDate: z.string(),
+    docNumber: z.string(),
+    docType: z.enum([
+        'INV',
+        'BIL',
+        'CHL',
+        'OTH'
+    ]),
+    documentId: z.string().nullable(),
+    ewbDate: z.iso.datetime().nullable(),
+    ewbNo: z.string().nullable(),
+    interState: z.boolean(),
+    lastError: z.string().nullable(),
+    orderCancelled: z.boolean(),
+    orderId: z.string().nullable(),
+    outletId: z.string(),
+    outletName: z.string(),
+    partBPending: z.boolean(),
+    partBReason: z.string().nullable(),
+    problems: z.array(z.enum([
+        'seller_pin',
+        'buyer_pin',
+        'doc_number_format',
+        'hsn_missing',
+        'no_goods',
+        'too_many_items',
+        'totals_mismatch',
+        'state_mismatch',
+        'distance_missing',
+        'distance_too_far',
+        'transport_missing',
+        'vehicle_invalid',
+        'transporter_invalid',
+        'trans_doc_missing'
+    ])),
+    required: z.boolean(),
+    ruleNote: z.string().nullable(),
+    sourceId: z.string(),
+    sourceKind: z.enum(['order', 'transfer']),
+    status: z.enum([
+        'pending',
+        'draft',
+        'exported',
+        'generated',
+        'failed',
+        'cancel_requested',
+        'cancelled'
+    ]),
+    threshold: z.number().nullable(),
+    transport: zEwayBillTransportViewDto.nullable(),
+    validUntil: z.iso.datetime().nullable(),
+    value: z.number()
+});
+
+export const zEwayBillDocumentsResponseDto = z.object({
+    counts: zEwayBillDocumentCountsDto,
+    documents: z.array(zEwayBillDocumentDto),
+    einvoicing: z.boolean(),
+    from: z.string(),
+    gstin: z.string(),
+    outlets: z.array(zEwayBillOutletDto),
+    to: z.string()
 });
 
 export const zExpectedSettingsVersionsDto = z.object({
@@ -7198,6 +7497,12 @@ export const zOrderReceiptEinvoiceDto = z.object({
     signedQrCode: z.string().nullable()
 });
 
+export const zOrderReceiptEwayBillDto = z.object({
+    date: z.string().nullable(),
+    number: z.string(),
+    validUntil: z.string().nullable()
+});
+
 export const zOrderReceiptLineDto = z.object({
     modifiers: z.array(z.string()),
     name: z.string(),
@@ -7287,6 +7592,7 @@ export const zOrderReceiptDto = z.object({
     business: zOrderReceiptBusinessDto,
     discounts: z.array(zOrderReceiptDiscountDto),
     einvoice: zOrderReceiptEinvoiceDto.nullish(),
+    ewayBill: zOrderReceiptEwayBillDto.nullish(),
     lines: z.array(zOrderReceiptLineDto),
     order: zOrderReceiptOrderDto,
     payments: z.array(zOrderReceiptPaymentDto),
@@ -8649,10 +8955,10 @@ export const zPurchaseOrderDto = z.object({
     status: z.enum([
         'cancelled',
         'pending_approval',
+        'draft',
         'sent',
         'received',
-        'partially_received',
-        'draft'
+        'partially_received'
     ]),
     supplier: zPurchaseOrderSupplierDto.nullable(),
     supplierStateCode: z.string().nullable(),
@@ -19662,11 +19968,6 @@ export const zEinvoiceControllerCancelPath = z.object({
 
 export const zEinvoiceControllerCancelResponse = zEinvoiceCancelResponseDto;
 
-export const zEinvoiceControllerGenerateEwayBillPath = z.object({
-    businessId: z.string(),
-    orderId: z.string()
-});
-
 export const zEinvoiceControllerRecordIrnBody = zRecordIrnDto;
 
 export const zEinvoiceControllerRecordIrnPath = z.object({
@@ -19682,6 +19983,89 @@ export const zEinvoiceControllerGetStatusPath = z.object({
 });
 
 export const zEinvoiceControllerGetStatusResponse = zEinvoiceOrderStatusResponseDto;
+
+export const zEwayBillControllerCancelListPath = z.object({
+    businessId: z.string()
+});
+
+export const zEwayBillControllerCancelListResponse = zEwayBillCancelListResponseDto;
+
+export const zEwayBillControllerDocumentsPath = z.object({
+    businessId: z.string()
+});
+
+export const zEwayBillControllerDocumentsQuery = z.object({
+    all: z.boolean().optional(),
+    from: z.string(),
+    to: z.string()
+});
+
+export const zEwayBillControllerDocumentsResponse = zEwayBillDocumentsResponseDto;
+
+export const zEwayBillControllerExportBulkBody = zEwayBillExportDto;
+
+export const zEwayBillControllerExportBulkPath = z.object({
+    businessId: z.string()
+});
+
+export const zEwayBillControllerExportBulkResponse = zEwayBillExportResponseDto;
+
+export const zEwayBillControllerImportResponseBody = zEwayBillImportFileDto;
+
+export const zEwayBillControllerImportResponsePath = z.object({
+    businessId: z.string()
+});
+
+export const zEwayBillControllerImportResponseResponse = zEwayBillImportResponseDto;
+
+export const zEwayBillControllerExportPartBPath = z.object({
+    businessId: z.string()
+});
+
+export const zEwayBillControllerExportPartBResponse = zEwayBillPartBExportResponseDto;
+
+export const zEwayBillControllerCancelBody = zEwayBillCancelDto;
+
+export const zEwayBillControllerCancelPath = z.object({
+    businessId: z.string(),
+    documentId: z.string()
+});
+
+export const zEwayBillControllerCancelResponse = zEwayBillCancelResponseDto;
+
+export const zEwayBillControllerConfirmCancelledPath = z.object({
+    businessId: z.string(),
+    documentId: z.string()
+});
+
+export const zEwayBillControllerConfirmCancelledResponse = zEwayBillCancelledResponseDto;
+
+export const zEwayBillControllerSaveTransportBody = zEwayBillTransportDto;
+
+export const zEwayBillControllerSaveTransportPath = z.object({
+    businessId: z.string(),
+    sourceKind: z.string(),
+    sourceId: z.string()
+});
+
+export const zEwayBillControllerSaveTransportResponse = zEwayBillTransportResponseDto;
+
+export const zEwayBillControllerRecordManualBody = zEwayBillManualDto;
+
+export const zEwayBillControllerRecordManualPath = z.object({
+    businessId: z.string(),
+    sourceKind: z.string(),
+    sourceId: z.string()
+});
+
+export const zEwayBillControllerRecordManualResponse = zEwayBillManualResponseDto;
+
+export const zEwayBillControllerStatusPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zEwayBillControllerStatusResponse = zEwayBillOrderStatusResponseDto;
 
 export const zTaxControllerExportReportPath = z.object({
     businessId: z.string()

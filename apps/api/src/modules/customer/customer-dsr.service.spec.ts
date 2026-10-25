@@ -117,14 +117,13 @@ function makeMocks(
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     order: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([{ id: 'o-1', businessId: 'r-1' }]),
+      findMany: jest.fn().mockResolvedValue([{ id: 'o-1', businessId: 'r-1' }]),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     payment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    ewayBillDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // CX8: the guest's reviews on these orders.
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -196,6 +195,7 @@ function makeMocks(
       ]),
     },
     einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    ewayBillDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     receiptDelivery: {
       findMany: jest.fn().mockResolvedValue([
         {

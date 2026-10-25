@@ -11,6 +11,7 @@ export {
   EinvoiceDocumentsService,
 } from './einvoice';
 export type { EinvoiceStatus, EinvoiceStatusResponse } from './einvoice';
+export { EwayBillService, EwayBillController } from './eway-bill';
 export {
   assignInvoiceNumberInTx,
   financialYearFor,

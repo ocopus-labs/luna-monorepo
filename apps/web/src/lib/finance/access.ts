@@ -71,6 +71,18 @@ export interface GstAccess {
     readonly import: boolean;
     readonly cancel: boolean;
   };
+  /**
+   * RX-25: e-way bill by manual bulk upload (MANAGER+, the `einvoice`
+   * feature on): list, transport details, download the bulk and Part-B
+   * files, import the result, cancel.
+   */
+  readonly ewayBill: {
+    readonly read: boolean;
+    readonly export: boolean;
+    readonly import: boolean;
+    readonly transport: boolean;
+    readonly cancel: boolean;
+  };
 }
 
 /** Exports (finance-brief §5.5): one flag per section. */

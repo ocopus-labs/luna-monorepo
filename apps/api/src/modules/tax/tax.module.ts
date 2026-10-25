@@ -7,12 +7,14 @@ import { EinvoiceService } from './einvoice/einvoice.service';
 import { EinvoiceDeadlineService } from './einvoice/einvoice-deadline.service';
 import { EinvoiceDocumentsService } from './einvoice/einvoice-documents.service';
 import { EinvoiceDeadlineScheduler } from './einvoice/einvoice-deadline.scheduler';
+import { EwayBillController } from './eway-bill/eway-bill.controller';
+import { EwayBillService } from './eway-bill/eway-bill.service';
 import { PrismaModule } from 'src/modules/prisma';
 import { MailModule } from 'src/modules/mail';
 
 @Module({
   imports: [PrismaModule, MailModule],
-  controllers: [TaxController, EinvoiceController],
+  controllers: [TaxController, EinvoiceController, EwayBillController],
   providers: [
     TaxService,
     TaxExportService,
@@ -20,6 +22,7 @@ import { MailModule } from 'src/modules/mail';
     EinvoiceDeadlineService,
     EinvoiceDocumentsService,
     EinvoiceDeadlineScheduler,
+    EwayBillService,
   ],
   exports: [
     TaxService,
@@ -27,6 +30,7 @@ import { MailModule } from 'src/modules/mail';
     EinvoiceService,
     EinvoiceDeadlineService,
     EinvoiceDocumentsService,
+    EwayBillService,
   ],
 })
 export class TaxModule {}

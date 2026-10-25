@@ -8721,7 +8721,6 @@
   "orders_detail_couldnt_cancel": "ऑर्डर रद्द नहीं हो सका",
   "orders_detail_couldnt_delete": "ऑर्डर डिलीट नहीं हो सका",
   "orders_detail_couldnt_discount": "डिस्काउंट नहीं लग सका",
-  "orders_detail_couldnt_generate": "नहीं बन सका",
   "orders_detail_couldnt_open_payment": "पेमेंट नहीं खुल सका",
   "orders_detail_couldnt_reprint": "KOT दोबारा प्रिंट नहीं हो सका",
   "orders_detail_couldnt_update": "ऑर्डर अपडेट नहीं हो सका",
@@ -8729,7 +8728,6 @@
   "orders_detail_deleted_toast": "ऑर्डर {number} डिलीट किया",
   "orders_detail_discount_applied": "डिस्काउंट लगाया",
   "orders_detail_discount_approved_by": "{name} ने डिस्काउंट मंज़ूर किया",
-  "orders_detail_eway_generated": "ई-वे बिल बन गया",
   "orders_detail_items": "आइटम",
   "orders_detail_kot_sent": "KOT किचन प्रिंटर पर भेजा",
   "orders_detail_load_failed": "ऑर्डर लोड नहीं हो सका",
@@ -8748,7 +8746,6 @@
   "orders_einvoice_ack": "पावती सं.",
   "orders_einvoice_copy_irn": "IRN कॉपी करें",
   "orders_einvoice_eway": "ई-वे बिल",
-  "orders_einvoice_generate_eway": "ई-वे बिल बनाएँ",
   "orders_einvoice_invoice": "इनवॉइस",
   "orders_einvoice_load_failed": "ई-इनवॉइस लोड नहीं हो सका",
   "orders_einvoice_not_generated": "नहीं बना",
@@ -15720,5 +15717,215 @@
   "ui_ticket_priority_high": "जल्दी",
   "ui_ticket_priority_urgent": "अर्जेंट",
   "ui_toast_dismiss": "बंद करें",
-  "ui_toaster_label": "सूचनाएँ"
+  "ui_toaster_label": "सूचनाएँ",
+  "finance_eway_page_title": "ई-वे बिल",
+  "finance_eway_page_lead": "राज्य सीमा से ऊपर माल भेजने वाले इनवॉइस के लिए एक साथ ई-वे बिल बनाएँ। Luna अपलोड फ़ाइल बनाता है; आप उसे ई-वे बिल पोर्टल पर अपलोड करके उसका नतीजा यहाँ वापस लाते हैं।",
+  "finance_eway_open_files": "ई-वे बिल",
+  "finance_eway_irp_note": "यह GSTIN ई-इनवॉइसिंग पर है, इसलिए B2B ई-वे बिल IRN के साथ बनते हैं: यहाँ परिवहन विवरण जोड़ें, फिर ई-इनवॉइस फ़ाइल डाउनलोड करें। ई-वे बिल नंबर IRN के साथ वापस आता है।",
+  "finance_eway_step1_title": "1. परिवहन जोड़ें, डाउनलोड करें",
+  "finance_eway_step1_body": "हर बिल में दूरी और वाहन (या ट्रांसपोर्टर) जोड़ें, फिर बल्क फ़ाइल डाउनलोड करें।",
+  "finance_eway_step2_title": "2. पोर्टल पर अपलोड करें",
+  "finance_eway_step2_body": "ewaybillgst.gov.in पर e-Waybill › Generate Bulk खोलें और फ़ाइल अपलोड करें।",
+  "finance_eway_step3_title": "3. नतीजा यहाँ अपलोड करें",
+  "finance_eway_step3_body": "पोर्टल का नतीजा अपलोड करें। फिर हर इनवॉइस पर उसका ई-वे बिल नंबर छपता है।",
+  "finance_eway_file_title": "बल्क फ़ाइल",
+  "finance_eway_count_blocked": "विवरण चाहिए",
+  "finance_eway_count_generated": "नंबर मिला",
+  "finance_eway_count_partb": "वाहन बदलाव",
+  "finance_eway_download": "बल्क फ़ाइल डाउनलोड करें",
+  "finance_eway_download_partb": "Part-B फ़ाइल डाउनलोड करें",
+  "finance_eway_upload": "पोर्टल का नतीजा अपलोड करें",
+  "finance_eway_show_all": "सीमा से नीचे के B2B इनवॉइस भी दिखाएँ",
+  "finance_eway_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "फ़ाइल में {count} बिल",
+        "countPlural=other": "फ़ाइल में {count} बिल"
+      }
+    }
+  ],
+  "finance_eway_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} और अगली फ़ाइल के लिए तैयार है।",
+        "countPlural=other": "{count} और अगली फ़ाइल के लिए तैयार हैं।"
+      }
+    }
+  ],
+  "finance_eway_partb_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Part-B फ़ाइल में {count} वाहन बदलाव",
+        "countPlural=other": "Part-B फ़ाइल में {count} वाहन बदलाव"
+      }
+    }
+  ],
+  "finance_eway_export_failed": "फ़ाइल नहीं बन सकी",
+  "finance_eway_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ई-वे बिल दर्ज हुआ",
+        "countPlural=other": "{count} ई-वे बिल दर्ज हुए"
+      }
+    }
+  ],
+  "finance_eway_import_failed": "फ़ाइल नहीं पढ़ी जा सकी",
+  "finance_eway_import_summary": "{generated} को नंबर मिला, {updated} अपडेट, {unchanged} बिना बदलाव, {cancelled} रद्द, {failed} अस्वीकार, {errors} मेल नहीं खाए।",
+  "finance_eway_cancel_list_title": "पोर्टल पर रद्द करने हैं",
+  "finance_eway_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "पोर्टल पर {count} ई-वे बिल रद्द करना है, बनने के 24 घंटे के भीतर। हो जाने पर यहाँ रद्द चिह्नित करें।",
+        "countPlural=other": "पोर्टल पर {count} ई-वे बिल रद्द करने हैं, हर एक बनने के 24 घंटे के भीतर। हो जाने पर यहाँ रद्द चिह्नित करें।"
+      }
+    }
+  ],
+  "finance_eway_cancel_confirm": "पोर्टल पर रद्द हो गया",
+  "finance_eway_cancel_confirmed": "रद्द चिह्नित किया",
+  "finance_eway_cancel_confirm_failed": "रद्द चिह्नित नहीं हो सका",
+  "finance_eway_documents_title": "माल भेजने वाले इनवॉइस",
+  "finance_eway_load_failed": "ई-वे बिल लोड नहीं हो सके",
+  "finance_eway_empty": "किसी को ई-वे बिल नहीं चाहिए",
+  "finance_eway_empty_body": "इन तारीखों में कोई B2B इनवॉइस राज्य सीमा से ऊपर माल नहीं भेजता।",
+  "finance_eway_forbidden": "ई-वे बिल आपके लिए खुले नहीं हैं",
+  "finance_eway_forbidden_body": "किसी मालिक या मैनेजर से कहें, या Settings › Features में E-invoice and e-way bill चालू करें।",
+  "finance_eway_inter_state": "अंतर-राज्यीय",
+  "finance_eway_intra_state": "राज्य के भीतर",
+  "finance_eway_below_threshold": "राज्य सीमा से नीचे: वैकल्पिक",
+  "finance_eway_check_notified": "यहाँ केवल अधिसूचित माल के लिए ({rule})। छोड़ने से पहले जाँचें।",
+  "finance_eway_km": "{km} किमी",
+  "finance_eway_by_irn": "IRN मिल चुका है: पोर्टल पर IRN से ई-वे बिल बनाएँ, फिर इनवॉइस पर नंबर दर्ज करें।",
+  "finance_eway_with_einvoice": "अगली ई-इनवॉइस फ़ाइल के साथ जाएगा",
+  "finance_eway_number_line": "EWB {number}",
+  "finance_eway_valid_until": "{at} तक मान्य",
+  "finance_eway_part_a_only": "केवल Part-A, अभी वाहन नहीं",
+  "finance_eway_partb_waiting": "वाहन बदलाव Part-B फ़ाइल की प्रतीक्षा में",
+  "finance_eway_transport_action": "परिवहन",
+  "finance_eway_change_vehicle": "वाहन बदलें",
+  "finance_eway_cancel_action": "रद्द करें",
+  "finance_eway_status_pending": "परिवहन चाहिए",
+  "finance_eway_status_draft": "तैयार",
+  "finance_eway_status_exported": "फ़ाइल में",
+  "finance_eway_status_generated": "बन गया",
+  "finance_eway_status_failed": "अस्वीकार",
+  "finance_eway_status_cancel_requested": "रद्द हो रहा है",
+  "finance_eway_status_cancelled": "रद्द",
+  "finance_eway_problem_seller_pin": "आपका PIN कोड (Settings › Business)",
+  "finance_eway_problem_buyer_pin": "ग्राहक का PIN कोड",
+  "finance_eway_problem_doc_number": "ऐसा इनवॉइस नंबर जिसे पोर्टल नहीं लेता",
+  "finance_eway_problem_hsn": "बिना HSN कोड वाला आइटम",
+  "finance_eway_problem_no_goods": "इसमें कोई माल नहीं (केवल सेवाएँ)",
+  "finance_eway_problem_too_many_items": "250 से ज़्यादा आइटम",
+  "finance_eway_problem_totals": "जोड़ जो मेल नहीं खाते",
+  "finance_eway_problem_distance": "दूरी",
+  "finance_eway_problem_distance_far": "4,000 किमी से ज़्यादा दूरी",
+  "finance_eway_problem_transport": "वाहन या ट्रांसपोर्टर",
+  "finance_eway_problem_vehicle": "सही वाहन नंबर",
+  "finance_eway_problem_transporter": "सही ट्रांसपोर्टर GSTIN या TRANSIN",
+  "finance_eway_problem_state": "दूसरे राज्य में पंजीकृत खरीदार से CGST + SGST लिया गया",
+  "finance_eway_order_cancelled": "ऑर्डर रद्द: यह ई-वे बिल बनने के 24 घंटे के भीतर पोर्टल पर रद्द करें।",
+  "finance_eway_problem_trans_doc": "परिवहन दस्तावेज़ का नंबर और तारीख",
+  "finance_eway_import_error_not_found": "इस GSTIN के किसी इनवॉइस का यह नंबर नहीं",
+  "finance_eway_import_error_gstin": "किसी दूसरे GSTIN का बिल",
+  "finance_eway_import_error_number": "12 अंकों का ई-वे बिल नंबर नहीं",
+  "finance_eway_import_error_conflict": "कोई दूसरा ई-वे बिल नंबर पहले से दर्ज है",
+  "finance_eway_import_error_ambiguous": "एक से ज़्यादा इनवॉइस मेल खाते हैं",
+  "finance_eway_import_error_missing": "इस पंक्ति में न ई-वे बिल नंबर है न कारण",
+  "finance_eway_import_error_value": "इनवॉइस से अलग राशि",
+  "finance_eway_transport_title": "परिवहन विवरण",
+  "finance_eway_transport_desc": "{document} के लिए। ये अगली बल्क फ़ाइल में जाएँगे।",
+  "finance_eway_transport_desc_partb": "{document} के लिए। नया वाहन Part-B फ़ाइल में पोर्टल पर जाता है।",
+  "finance_eway_distance": "दूरी (किमी)",
+  "finance_eway_distance_hint": "0 डालने पर पोर्टल PIN कोड से दूरी निकालता है।",
+  "finance_eway_mode": "माध्यम",
+  "finance_eway_mode_road": "सड़क",
+  "finance_eway_mode_rail": "रेल",
+  "finance_eway_mode_air": "हवाई",
+  "finance_eway_mode_ship": "जहाज़",
+  "finance_eway_vehicle_no": "वाहन नंबर",
+  "finance_eway_vehicle_type": "वाहन प्रकार",
+  "finance_eway_vehicle_regular": "सामान्य",
+  "finance_eway_vehicle_odc": "ओवर-डाइमेंशनल कार्गो",
+  "finance_eway_transporter_id": "ट्रांसपोर्टर GSTIN या TRANSIN",
+  "finance_eway_transporter_name": "ट्रांसपोर्टर का नाम",
+  "finance_eway_trans_doc_no": "LR / RR / एयरवे बिल नंबर",
+  "finance_eway_trans_doc_date": "परिवहन दस्तावेज़ की तारीख",
+  "finance_eway_reason": "वाहन क्यों बदला",
+  "finance_eway_reason_breakdown": "ख़राबी",
+  "finance_eway_reason_transhipment": "ट्रांसशिपमेंट",
+  "finance_eway_reason_others": "अन्य",
+  "finance_eway_reason_first_time": "पहला वाहन",
+  "finance_eway_transport_saved": "परिवहन सहेजा गया",
+  "finance_eway_transport_saved_partb": "सहेजा गया। भेजने के लिए Part-B फ़ाइल डाउनलोड करें।",
+  "finance_eway_save": "सहेजें",
+  "finance_eway_saving": "सहेजा जा रहा है…",
+  "finance_eway_cancel_title": "यह ई-वे बिल रद्द करें",
+  "finance_eway_cancel_desc": "ई-वे बिल {number}। पोर्टल इसे बनने के 24 घंटे के भीतर ही रद्द करता है।",
+  "finance_eway_cancel_reason": "कारण",
+  "finance_eway_cancel_reason_duplicate": "डुप्लिकेट",
+  "finance_eway_cancel_reason_order": "ऑर्डर रद्द",
+  "finance_eway_cancel_reason_mistake": "डेटा एंट्री की गलती",
+  "finance_eway_cancel_reason_other": "अन्य",
+  "finance_eway_cancel_remark": "टिप्पणी",
+  "finance_eway_cancel_remark_hint": "पोर्टल के लिए छोटी। फ़ोन नंबर या ईमेल नहीं।",
+  "finance_eway_cancel_submit": "रद्द करने के लिए चिह्नित करें",
+  "finance_eway_cancel_saved": "चिह्नित किया। पोर्टल पर रद्द करें, फिर यहाँ रद्द चिह्नित करें।",
+  "finance_eway_record_title": "ई-वे बिल दर्ज करें",
+  "finance_eway_record_desc": "{invoice} के लिए ई-वे बिल पोर्टल ने जो नंबर दिया।",
+  "finance_eway_number": "ई-वे बिल नंबर",
+  "finance_eway_number_hint": "12 अंक, पोर्टल से।",
+  "finance_eway_number_error": "ई-वे बिल नंबर 12 अंकों का होता है।",
+  "finance_eway_recorded": "ई-वे बिल दर्ज हुआ",
+  "orders_eway_load_failed": "ई-वे बिल लोड नहीं हो सका",
+  "orders_eway_none": "अभी नहीं",
+  "orders_eway_valid_until": "मान्य तक",
+  "orders_eway_open_files": "ई-वे बिल खोलें",
+  "orders_eway_record": "ई-वे बिल दर्ज करें",
+  "err_eway_bill_no_gstin": "ई-वे बिल फ़ाइलों के लिए Settings › Tax में सही GSTIN के साथ GST चालू होना चाहिए।",
+  "err_eway_bill_range_invalid": "92 दिनों तक की अवधि चुनें।",
+  "err_eway_bill_nothing_to_export": "फ़ाइल के लिए कुछ तैयार नहीं। पहले परिवहन विवरण जोड़ें।",
+  "err_eway_bill_import_unreadable": "Luna इस फ़ाइल से ई-वे बिल नंबर नहीं पढ़ सका। पोर्टल का JSON, CSV या Excel नतीजा अपलोड करें।",
+  "err_eway_bill_import_too_large": "यह फ़ाइल बहुत बड़ी है। अधिकतम 5 MB।",
+  "err_eway_bill_document_not_found": "यह ई-वे बिल दस्तावेज़ नहीं मिला।",
+  "err_eway_bill_transport_invalid": "दूरी, वाहन नंबर या ट्रांसपोर्टर, और परिवहन दस्तावेज़ जाँचें।",
+  "err_eway_bill_locked": "यह ई-वे बिल अभी बदला नहीं जा सकता।",
+  "err_eway_bill_number_invalid": "ई-वे बिल नंबर 12 अंकों का होता है।",
+  "err_eway_bill_number_taken": "यह ई-वे बिल नंबर पहले से दर्ज है, या इनवॉइस पर दूसरा नंबर है।",
+  "err_eway_bill_not_cancellable": "केवल नंबर वाला ई-वे बिल रद्द हो सकता है।",
+  "err_eway_bill_cancel_window_closed": "पोर्टल ई-वे बिल बनने के 24 घंटे के भीतर ही रद्द करता है।"
 }

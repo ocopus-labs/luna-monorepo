@@ -6,3 +6,4 @@ export * from './tax-settings-response.dto';
 export * from './gst-summary.dto';
 export * from './einvoice-deadline.dto';
 export * from './einvoice-bulk.dto';
+export * from './eway-bill.dto';
