@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks of the fake stock db are read loosely */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks of the fake stock db are read loosely */
 // Auto-86 restate scope (perf: variant stock queries). A stock movement
 // restates only the catalog rows it can change: a variant's stock link (an
 // item-own option recipe, CAT-9) restates that variant's row, never its
@@ -329,6 +329,139 @@ describe('StockAvailabilityService.recompute: reusing the pinned recipes', () =>
       ['m-pizza', '', 'out'],
       ['m-pizza', 'o-large', 'out'],
     ]);
+  });
+
+  it('a recipe deleted since the pin: loads afresh and drops its row', async () => {
+    const t = await seeded({ mozz: '0' });
+    expect(t.row('m-pizza', 'o-cheese')).toMatchObject({ state: 'out' });
+    const known = {
+      menuItemIds: ['m-pizza'],
+      optionIds: [] as string[],
+      recipes: await loadStockRecipes(t.db.client as never, B, {
+        menuItemIds: ['m-pizza'],
+        optionIds: [],
+      }),
+    };
+    // The add-on's recipe is removed meanwhile; then the base's dough moves
+    // (the whole pizza is in scope).
+    t.db.recipes.splice(
+      t.db.recipes.findIndex((r) => r.id === 'rec-cheese'),
+      1,
+    );
+    jest.clearAllMocks();
+    t.db.setStock('dough', '900');
+    const changes = await t.restate({ inventoryItemIds: ['dough'] }, known);
+    expect(t.fullLoads()).toBe(1);
+    expect(changes).toEqual([
+      {
+        menuItemId: 'm-pizza',
+        optionId: 'o-cheese',
+        state: 'ok',
+        portions: null,
+      },
+    ]);
+    expect(t.row('m-pizza', 'o-cheese')).toBeUndefined();
+  });
+
+  it('a version bump with the same updated_at still loads afresh', async () => {
+    const t = await seeded();
+    const known = await knownFor(t);
+    t.db.recipes.find((r) => r.id === 'rec-a')!.version = 2;
+    jest.clearAllMocks();
+    await t.restate({ inventoryItemIds: ['s-a'] }, known);
+    expect(t.fullLoads()).toBe(1);
+  });
+
+  it("an ingredient's flags changed since the pin come from the fresh read", async () => {
+    const t = await seeded({ a: '0' });
+    const known = await knownFor(t);
+    // A no longer gates availability: never out.
+    t.db.setItem('s-a', { gatesAvailability: false });
+    jest.clearAllMocks();
+    const changes = await t.restate({ inventoryItemIds: ['s-a'] }, known);
+    expect(t.fullLoads()).toBe(0);
+    expect(changes).toEqual([
+      { menuItemId: 'm-jacket', optionId: 'v-a', state: 'ok', portions: null },
+    ]);
+    expect(t.row('m-jacket', 'v-a')).toBeUndefined();
+  });
+});
+
+describe('StockAvailabilityService.recompute: library options and shared ingredients', () => {
+  it("a library option's ingredient restates only that option", async () => {
+    const t = setup();
+    t.db.recipes.push({
+      id: 'rec-extra',
+      businessId: B,
+      ownerType: 'catalog_option',
+      menuItemId: null,
+      optionId: 'g-extra-cheese',
+      mode: 'add',
+      lines: [{ inventoryItemId: 'mozzarella', qtyBase: '30' }],
+    });
+    await t.restate({ all: true });
+    jest.clearAllMocks();
+    t.db.setStock('mozzarella', '25');
+    const changes = await t.restate({ inventoryItemIds: ['mozzarella'] });
+    // The item-own add-on (20 g) and the library one (30 g): only rows with
+    // the cheese, never the pizza base or its size.
+    expect(changes).toEqual([
+      { menuItemId: '', optionId: 'g-extra-cheese', state: 'out', portions: 0 },
+      {
+        menuItemId: 'm-pizza',
+        optionId: 'o-cheese',
+        state: 'low',
+        portions: 1,
+      },
+    ]);
+    expect(t.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it('one ingredient on the base and an own option restates the whole item once', async () => {
+    const t = setup();
+    t.db.recipes.find((r) => r.id === 'rec-cheese')!.lines = [
+      { inventoryItemId: 'dough', qtyBase: '50' },
+    ];
+    await t.restate({ all: true });
+    jest.clearAllMocks();
+    t.db.setStock('dough', '120');
+    const changes = await t.restate({ inventoryItemIds: ['dough'] });
+    expect(changes.map((c) => [c.optionId, c.state])).toEqual([
+      ['', 'low'],
+      ['o-cheese', 'low'],
+      ['o-large', 'out'],
+    ]);
+    // One state read for the item.
+    expect(
+      (t.db.client as any).catalogStockState.findMany,
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it('every query carries the business', async () => {
+    const t = await seeded();
+    const known = {
+      menuItemIds: ['m-jacket'],
+      optionIds: [] as string[],
+      recipes: await loadStockRecipes(t.db.client as never, B, {
+        menuItemIds: ['m-jacket'],
+        optionIds: [],
+      }),
+    };
+    jest.clearAllMocks();
+    t.db.setStock('s-a', '0');
+    t.db.setStock('dough', '0');
+    await t.restate({ inventoryItemIds: ['s-a'] }, known);
+    await t.restate({ inventoryItemIds: ['dough'] });
+    const c = t.db.client as any;
+    const calls = [
+      ...c.recipe.findMany.mock.calls,
+      ...c.inventoryItem.findMany.mock.calls,
+      ...c.catalogStockState.findMany.mock.calls,
+    ];
+    expect(calls.length).toBeGreaterThan(4);
+    for (const [args] of calls) expect(args.where.businessId).toBe(B);
+    for (const [args] of c.catalogStockState.upsert.mock.calls)
+      expect(args.where.businessId_menuItemId_optionId.businessId).toBe(B);
   });
 });
 

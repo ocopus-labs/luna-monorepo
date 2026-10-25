@@ -614,6 +614,10 @@ export function createFakeStockDb(seed: {
     setStock: (id: string, v: string) => {
       items.get(id)!.stockBase = v;
     },
+    /** Change an ingredient's flags (track stock, active, gates availability). */
+    setItem: (id: string, patch: Partial<FakeInventoryItem>) => {
+      Object.assign(items.get(id)!, patch);
+    },
     order: (id: string) => orders.find((o) => o.id === id)!,
     recipes,
     lastCostOf: (id: string) => items.get(id)!.lastCostBase,

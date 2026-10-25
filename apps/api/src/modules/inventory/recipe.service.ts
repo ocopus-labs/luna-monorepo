@@ -617,6 +617,10 @@ export class RecipeService {
     ) {
       return existing;
     }
+    // Every line change goes with this recipe update (version + updated_at):
+    // the auto-86 restate trusts recipes it read earlier in a sale's
+    // transaction only while both are unchanged (StockAvailabilityService
+    // .recompute). Never write recipe_lines without updating the recipe.
     const recipe = existing
       ? await tx.recipe.update({
           where: { id: existing.id },

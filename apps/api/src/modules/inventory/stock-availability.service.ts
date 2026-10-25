@@ -318,12 +318,17 @@ export class StockAvailabilityService {
     const mine = known.recipes.filter((r) => inCatalogRecipeScope(r, scope));
     const now = await tx.recipe.findMany({
       where: catalogRecipeWhere(businessId, scope),
-      select: { id: true, updatedAt: true },
+      select: { id: true, updatedAt: true, version: true },
     });
-    const savedAt = new Map(mine.map((r) => [r.id, r.updatedAt.getTime()]));
+    // `version` moves on every line change, `updated_at` on every save.
+    const saved = new Map(
+      mine.map((r) => [r.id, `${r.version}@${r.updatedAt.getTime()}`]),
+    );
     if (
       now.length !== mine.length ||
-      now.some((r) => savedAt.get(r.id) !== r.updatedAt.getTime())
+      now.some(
+        (r) => saved.get(r.id) !== `${r.version}@${r.updatedAt.getTime()}`,
+      )
     )
       return null;
     const ids = [
