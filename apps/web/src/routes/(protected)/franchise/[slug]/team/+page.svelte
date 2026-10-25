@@ -212,8 +212,9 @@
                   >{/if}
               </span>
               <span class="text-xs text-muted-foreground">
-                {roleLabel(mb.role)}{#if mb.email}
-                  · <span data-private>{mb.email}</span>{/if}
+                {roleLabel(mb.role)}{#if mb.email}<span aria-hidden="true">&nbsp;·&nbsp;</span><span
+                    data-private>{mb.email}</span
+                  >{/if}
               </span>
               {#if mb.role === 'area_manager'}
                 <span class="text-xs text-muted-foreground">
@@ -285,9 +286,11 @@
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="text-sm text-foreground" data-private>{inv.email}</span>
               <span class="text-xs text-muted-foreground">
-                {roleLabel(inv.role)}{#if inv.outlets.length}
-                  · {inv.outlets.map((o) => o.name).join(', ')}{/if}
-                · {m.hq_codes_expires({ date: formatDate(inv.expiresAt) })}
+                {[
+                  roleLabel(inv.role),
+                  ...(inv.outlets.length ? [inv.outlets.map((o) => o.name).join(', ')] : []),
+                  m.hq_codes_expires({ date: formatDate(inv.expiresAt) }),
+                ].join(' · ')}
               </span>
             </div>
             <div class="flex items-center gap-2">
