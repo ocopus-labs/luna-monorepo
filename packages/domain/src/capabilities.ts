@@ -56,6 +56,13 @@ export interface RouteCapability {
   readonly actorThrottle?: {
     readonly scope: string;
     readonly limits: Readonly<Record<string, ThrottleLimit>>;
+    /** Who is counted: the signed-in user (default) or the verified device. */
+    readonly by?: 'actor' | 'device';
+    /**
+     * Name of the predicate that decides which requests count (e.g.
+     * `carriesSettle`: only an order create that settles). Absent = all.
+     */
+    readonly when?: string;
   };
   readonly cacheTtlSeconds: number | null;
 }

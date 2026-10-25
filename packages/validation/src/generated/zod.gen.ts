@@ -2697,6 +2697,7 @@ export const zCreateFloorFixtureDto = z.object({
         'success',
         'warning',
         'destructive',
+        'chart-8',
         'foreground',
         'primary',
         'chart-1',
@@ -2705,8 +2706,7 @@ export const zCreateFloorFixtureDto = z.object({
         'chart-4',
         'chart-5',
         'chart-6',
-        'chart-7',
-        'chart-8'
+        'chart-7'
     ]).optional(),
     height: z.number().optional(),
     kind: z.enum([
@@ -4244,6 +4244,7 @@ export const zFloorFixtureResponseDto = z.object({
         'success',
         'warning',
         'destructive',
+        'chart-8',
         'foreground',
         'primary',
         'chart-1',
@@ -4252,8 +4253,7 @@ export const zFloorFixtureResponseDto = z.object({
         'chart-4',
         'chart-5',
         'chart-6',
-        'chart-7',
-        'chart-8'
+        'chart-7'
     ]),
     createdAt: z.iso.datetime(),
     height: z.number(),
@@ -4327,6 +4327,7 @@ export const zFloorLayoutFixtureDto = z.object({
         'success',
         'warning',
         'destructive',
+        'chart-8',
         'foreground',
         'primary',
         'chart-1',
@@ -4335,8 +4336,7 @@ export const zFloorLayoutFixtureDto = z.object({
         'chart-4',
         'chart-5',
         'chart-6',
-        'chart-7',
-        'chart-8'
+        'chart-7'
     ]).optional(),
     height: z.number(),
     id: z.string().optional(),
@@ -12120,6 +12120,7 @@ export const zUpdateFloorFixtureDto = z.object({
         'success',
         'warning',
         'destructive',
+        'chart-8',
         'foreground',
         'primary',
         'chart-1',
@@ -12128,8 +12129,7 @@ export const zUpdateFloorFixtureDto = z.object({
         'chart-4',
         'chart-5',
         'chart-6',
-        'chart-7',
-        'chart-8'
+        'chart-7'
     ]).optional(),
     height: z.number().optional(),
     kind: z.enum([
@@ -12690,9 +12690,9 @@ export const zUpdateTableStatusDto = z.object({
     notes: z.string().max(500).optional(),
     status: z.enum([
         'available',
-        'maintenance',
         'occupied',
         'reserved',
+        'maintenance',
         'out_of_service'
     ])
 });

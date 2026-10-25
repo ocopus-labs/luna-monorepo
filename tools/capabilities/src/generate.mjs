@@ -76,6 +76,16 @@ function evaluate(node) {
   if (Node.isObjectLiteralExpression(node)) {
     const obj = {};
     for (const prop of node.getProperties()) {
+      // `{ ...PAYMENT_WRITE_THROTTLE, when: carriesSettle }`: merge the
+      // spread object's members in source order, as the runtime does.
+      if (Node.isSpreadAssignment(prop)) {
+        const spread = evaluate(prop.getExpression());
+        if (typeof spread !== 'object' || spread === null || Array.isArray(spread)) {
+          fail(prop, `spread of a non-object in ${prop.getText()}`);
+        }
+        Object.assign(obj, spread);
+        continue;
+      }
       if (!Node.isPropertyAssignment(prop)) fail(prop, 'unsupported object member');
       obj[prop.getName().replace(/^['"]|['"]$/g, '')] = evaluate(prop.getInitializerOrThrow());
     }
@@ -102,6 +112,9 @@ function evaluate(node) {
       return evaluate(decl.getInitializerOrThrow());
     }
     if (decl && Node.isPropertyAssignment(decl)) return evaluate(decl.getInitializerOrThrow());
+    // A reference to a named function (e.g. an `@ActorThrottle` `when`
+    // predicate): code can't go in JSON, so the manifest records its name.
+    if (decl && Node.isFunctionDeclaration(decl) && decl.getName()) return decl.getName();
   }
   // A call whose value depends on the environment (e.g. an e2e-only throttle
   // override): the function documents its production value with
