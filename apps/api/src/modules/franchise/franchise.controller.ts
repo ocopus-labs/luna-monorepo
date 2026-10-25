@@ -120,6 +120,15 @@ export class FranchiseController {
     return { message: 'Franchise deleted successfully', unlinked };
   }
 
+  /** RX-35: finish a draft brand (needs an outlet; owners only). */
+  @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Finish a draft brand' })
+  async complete(@Param('id') id: string, @Session() session: UserSession) {
+    const franchise = await this.franchiseService.complete(id, session.user.id);
+    return { franchise };
+  }
+
   // ==================== Business Management ====================
 
   @Get(':id/businesses')

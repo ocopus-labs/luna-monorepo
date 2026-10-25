@@ -71,19 +71,11 @@ import {
   readFranchiseRole,
   recordFranchiseAudit,
   recordFranchiseAudits,
+  assertOutletEligible,
   type HqOutlet,
 } from 'src/lib/franchise';
 
-/**
- * LOC-1 (franchise-plan F2 subset): what a business's franchise columns are
- * set to when it joins as a company outlet (the HQ owns it: manager access,
- * joined now) and cleared to when it leaves.
- */
-const COMPANY_OUTLET = () => ({
-  franchiseRelation: 'company',
-  hqAccess: 'manager',
-  franchiseJoinedAt: new Date(),
-});
+/** LOC-1: what a leaving outlet's franchise columns are cleared to. */
 const NOT_IN_FRANCHISE = {
   franchiseRelation: null,
   hqAccess: null,
@@ -262,7 +254,7 @@ export class FranchiseService {
    * LOC-1: tell the outlets whose effective catalog moved (after commit):
    * `catalog:changed` with every scope, so tills and screens refetch.
    */
-  private emitMembershipCatalogChanged(
+  emitMembershipCatalogChanged(
     bumps: ReadonlyArray<{ businessId: string; revision: number | undefined }>,
   ): void {
     for (const b of bumps) {
@@ -418,6 +410,8 @@ export class FranchiseService {
           // B3: the allowlisted keys only, never raw JSON.
           settings: franchiseSettingsOf(dto.settings),
           branding: dto.branding as Prisma.InputJsonValue | undefined,
+          // RX-35: the create wizard's server-side draft.
+          incomplete: dto.draft === true,
         },
       });
 
@@ -445,6 +439,7 @@ export class FranchiseService {
         action: 'franchise.created',
         targetType: 'franchise',
         targetId: f.id,
+        details: { draft: dto.draft === true },
       });
 
       return f;
@@ -454,6 +449,46 @@ export class FranchiseService {
       `Franchise created: ${franchise.name} (${franchise.id}) by user ${ownerId}`,
     );
     return franchise;
+  }
+
+  /**
+   * RX-35: finish a draft brand (franchise-plan §2.2 step 1). Owners only;
+   * needs at least one live outlet (`FRANCHISE_NO_OUTLETS`). Finishing an
+   * already finished brand is a no-op.
+   */
+  async complete(id: string, userId: string) {
+    await this.validateFranchiseAccess(userId, id, FRANCHISE_ROLES.OWNER);
+    return this.prisma.$transaction(async (tx) => {
+      const current = await tx.franchise.findUniqueOrThrow({
+        where: { id },
+        select: { incomplete: true },
+      });
+      if (!current.incomplete) {
+        return tx.franchise.findUniqueOrThrow({ where: { id } });
+      }
+      const outlets = await tx.business.count({
+        where: { franchiseId: id, status: { not: 'deleted' } },
+      });
+      if (outlets === 0) {
+        throw new ConflictException({
+          code: 'FRANCHISE_NO_OUTLETS',
+          message: 'Add at least one outlet before finishing the brand.',
+        });
+      }
+      const row = await tx.franchise.update({
+        where: { id },
+        data: { incomplete: false },
+      });
+      await recordFranchiseAudit(tx, {
+        franchiseId: id,
+        actorUserId: userId,
+        action: 'franchise.completed',
+        targetType: 'franchise',
+        targetId: id,
+        details: { outlets },
+      });
+      return row;
+    });
   }
 
   async findById(id: string) {
@@ -682,7 +717,10 @@ export class FranchiseService {
     }
 
     if (business.franchiseId) {
-      throw new ConflictException('Business is already part of a franchise');
+      throw new ConflictException({
+        code: 'OUTLET_IN_FRANCHISE',
+        message: 'Business is already part of a franchise',
+      });
     }
 
     // Verify the user owns the business
@@ -691,63 +729,26 @@ export class FranchiseService {
         'You can only add businesses you own to a franchise',
       );
     }
+    // RX-35: a deleted, closing or suspended business can't join.
+    assertOutletEligible(business);
 
     // LOC-1: the join and the outlet's catalog revision bump commit
     // together (the brand catalog joins its effective catalog), brand
     // catalog locked first.
-    const { updated, revision } = await this.prisma.$transaction(async (tx) => {
-      await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
-      // Conditional on "still in no franchise" inside the transaction: a
-      // concurrent join elsewhere can't be silently overwritten.
-      const moved = await tx.business.updateMany({
-        where: { id: dto.businessId, franchiseId: null },
-        data: {
+    const { row: updated, revision } = await this.prisma.$transaction(
+      (tx) =>
+        this.linkOutletInTx(tx, {
           franchiseId,
-          configSource: dto.configSource || 'hybrid',
-          ...COMPANY_OUTLET(),
-        },
-      });
-      if (moved.count !== 1) {
-        throw new ConflictException('Business is already part of a franchise');
-      }
-      // RX-34: an outlet (re)joins with no area scope; any row left from an
-      // earlier membership never comes back to life.
-      await tx.franchiseUserOutlet.deleteMany({
-        where: { businessId: dto.businessId },
-      });
-      const row = await tx.business.findUniqueOrThrow({
-        where: { id: dto.businessId },
-      });
-      // RX-34: audited on both sides (franchise-plan §2.2 step 2, §4).
-      await recordFranchiseAudit(tx, {
-        franchiseId,
-        actorUserId: userId,
-        action: 'franchise.outlet_added',
-        targetType: 'outlet',
-        targetId: dto.businessId,
-        businessId: dto.businessId,
-        details: {
-          relation: row.franchiseRelation,
-          hqAccess: row.hqAccess,
-          configSource: row.configSource,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
           businessId: dto.businessId,
-          userId,
-          action: 'franchise.outlet_linked',
-          resource: 'business',
-          resourceId: dto.businessId,
-          details: { franchiseId, relation: row.franchiseRelation },
-        },
-        select: { id: true },
-      });
-      return {
-        updated: row,
-        revision: await this.catalog?.bumpRevisionInTx(tx, dto.businessId),
-      };
-    }, MEMBERSHIP_TX);
+          actorUserId: userId,
+          relation: 'company',
+          hqAccess: 'manager',
+          configSource: dto.configSource || 'hybrid',
+          franchiseAction: 'franchise.outlet_added',
+          expectedOwnerId: userId,
+        }),
+      MEMBERSHIP_TX,
+    );
     this.emitMembershipCatalogChanged([
       { businessId: dto.businessId, revision },
     ]);
@@ -791,29 +792,26 @@ export class FranchiseService {
       USER_ROLES.FRANCHISE_OWNER,
     ]);
 
+    // RX-35 (franchise-plan §2.2 step 4, CAT-8): the outlet is created
+    // linked to the brand, never copied from another outlet, so nothing on
+    // the never-copy list (GSTIN and tax registration, invoice series and FY
+    // counters, gateway credentials, team, customers, devices, orders) can
+    // reach it from a sibling: it starts with what the DTO says and nothing
+    // else. The franchise audit row commits with it.
     const business = await this.businessService.create(dto, userId, {
       franchiseId,
       configSource: 'hybrid',
+      inTx: (tx, biz) =>
+        recordFranchiseAudit(tx, {
+          franchiseId,
+          actorUserId: userId,
+          action: 'franchise.outlet_created',
+          targetType: 'outlet',
+          targetId: biz.id,
+          businessId: biz.id,
+          details: { relation: 'company', hqAccess: 'manager' },
+        }),
     });
-    // RX-34: BusinessService.create commits the outlet (and its own tenant
-    // audit row) in its transaction; the franchise row follows. A failure
-    // here must not fail the call (a retry would create a second outlet),
-    // so it is logged loudly instead.
-    try {
-      await recordFranchiseAudit(this.prisma, {
-        franchiseId,
-        actorUserId: userId,
-        action: 'franchise.outlet_created',
-        targetType: 'outlet',
-        targetId: business.id,
-        businessId: business.id,
-        details: { relation: 'company', hqAccess: 'manager' },
-      });
-    } catch (e) {
-      this.logger.error(
-        `Franchise audit row for new outlet ${business.id} failed: ${(e as Error).message}`,
-      );
-    }
     // LOC-1: the new outlet's catalog head (empty) at a revision whose price
     // book carries the brand catalog, so it sells brand items at once.
     // The business already exists: a failed bump must not fail the call
@@ -857,43 +855,17 @@ export class FranchiseService {
 
     // LOC-1: the brand catalog leaves the outlet's effective catalog; the
     // unlink and the revision bump commit together.
-    const revision = await this.prisma.$transaction(async (tx) => {
-      await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
-      // Conditional on "still in this franchise" inside the transaction: an
-      // owner of franchise X can never unlink an outlet that moved to Y.
-      const left = await tx.business.updateMany({
-        where: { id: businessId, franchiseId },
-        data: { franchiseId: null, configSource: 'local', ...NOT_IN_FRANCHISE },
-      });
-      if (left.count !== 1) {
-        throw new NotFoundException('Business not found in this franchise');
-      }
-      // RX-34: no area manager keeps a scope on an outlet that left.
-      await tx.franchiseUserOutlet.deleteMany({
-        where: { franchiseId, businessId },
-      });
-      await recordFranchiseAudit(tx, {
-        franchiseId,
-        actorUserId: userId,
-        action: 'franchise.outlet_removed',
-        targetType: 'outlet',
-        targetId: businessId,
-        businessId,
-      });
-      await tx.auditLog.create({
-        data: {
+    const revision = await this.prisma.$transaction(
+      (tx) =>
+        this.unlinkOutletInTx(tx, {
+          franchiseId,
           businessId,
-          userId,
-          action: 'franchise.outlet_unlinked',
-          resource: 'business',
-          resourceId: businessId,
-          details: { franchiseId, reason: 'removed_by_hq' },
-        },
-        select: { id: true },
-      });
-      await this.catalog?.clearBrandOverridesInTx(tx, businessId, franchiseId);
-      return this.catalog?.bumpRevisionInTx(tx, businessId);
-    }, MEMBERSHIP_TX);
+          actorUserId: userId,
+          franchiseAction: 'franchise.outlet_removed',
+          reason: 'removed_by_hq',
+        }),
+      MEMBERSHIP_TX,
+    );
     this.emitMembershipCatalogChanged([{ businessId, revision }]);
 
     // The franchise's members lose fallback access to this location. The
@@ -905,6 +877,178 @@ export class FranchiseService {
     this.logger.log(
       `Business ${businessId} removed from franchise ${franchiseId}`,
     );
+  }
+
+  /**
+   * RX-35: an outlet joins the franchise, inside the caller's transaction
+   * (shared by "add my business" and a franchisee's join code). Brand catalog
+   * locked first (LOC-1 lock order); the join is conditional on "still in no
+   * franchise", so a concurrent join elsewhere is never overwritten
+   * (`OUTLET_IN_FRANCHISE`); an earlier membership's area scope never comes
+   * back; audited on both sides; the outlet's catalog revision is bumped (the
+   * brand catalog enters its effective catalog). The caller drops the access
+   * cache and emits `catalog:changed` after commit.
+   */
+  async linkOutletInTx(
+    tx: Prisma.TransactionClient,
+    input: {
+      franchiseId: string;
+      businessId: string;
+      actorUserId: string;
+      relation: 'company' | 'franchisee';
+      hqAccess: 'manager' | 'console';
+      configSource: string;
+      franchiseAction: string;
+      /** The owner the caller checked; the join is refused if it moved. */
+      expectedOwnerId: string;
+      targetId?: string;
+      details?: Record<string, unknown>;
+    },
+  ) {
+    const { franchiseId, businessId } = input;
+    await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
+    // After the catalog lock (franchise delete's order): a brand being
+    // deleted takes these locks first and unlinks every outlet it finds, so
+    // a join waiting behind it sees `deleted` here and is refused.
+    const brand = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT status FROM franchises WHERE id = ${franchiseId} FOR SHARE`;
+    if (brand[0]?.status !== 'active') {
+      throw new ForbiddenException({
+        code: 'FRANCHISE_INACTIVE',
+        message: 'This franchise is not active.',
+      });
+    }
+    // Re-checked at write time: still the owner the caller checked, still a
+    // live business, still in no franchise.
+    const moved = await tx.business.updateMany({
+      where: {
+        id: businessId,
+        franchiseId: null,
+        ownerId: input.expectedOwnerId,
+        status: { notIn: ['deleted', 'suspended'] },
+        closingRequestedAt: null,
+      },
+      data: {
+        franchiseId,
+        configSource: input.configSource,
+        franchiseRelation: input.relation,
+        hqAccess: input.hqAccess,
+        franchiseJoinedAt: new Date(),
+      },
+    });
+    if (moved.count !== 1) {
+      throw new ConflictException({
+        code: 'OUTLET_IN_FRANCHISE',
+        message: 'Business is already part of a franchise',
+      });
+    }
+    // RX-34: an outlet (re)joins with no area scope; any row left from an
+    // earlier membership never comes back to life.
+    await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });
+    const row = await tx.business.findUniqueOrThrow({
+      where: { id: businessId },
+    });
+    // RX-34: audited on both sides (franchise-plan §2.2 step 2, §4).
+    await recordFranchiseAudit(tx, {
+      franchiseId,
+      actorUserId: input.actorUserId,
+      action: input.franchiseAction,
+      targetType: 'outlet',
+      targetId: input.targetId ?? businessId,
+      businessId,
+      details: {
+        relation: row.franchiseRelation,
+        hqAccess: row.hqAccess,
+        configSource: row.configSource,
+        ...(input.details ?? {}),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: input.actorUserId,
+        action: 'franchise.outlet_linked',
+        resource: 'business',
+        resourceId: businessId,
+        details: {
+          franchiseId,
+          relation: row.franchiseRelation,
+          hqAccess: row.hqAccess,
+        },
+      },
+      select: { id: true },
+    });
+    return {
+      row,
+      revision: await this.catalog?.bumpRevisionInTx(tx, businessId),
+    };
+  }
+
+  /**
+   * RX-35: an outlet leaves the franchise, inside the caller's transaction
+   * (HQ "remove" and the outlet owner's "leave"). Conditional on "still in
+   * this franchise", so an owner of franchise X can never unlink an outlet
+   * that moved to Y; its area scopes and any pending transfer go; audited on
+   * both sides; the brand catalog (and the outlet's overrides of it) leaves
+   * its effective catalog with a revision bump. The caller drops the access
+   * cache (naming the franchise, which the row no longer points at).
+   */
+  async unlinkOutletInTx(
+    tx: Prisma.TransactionClient,
+    input: {
+      franchiseId: string;
+      businessId: string;
+      actorUserId: string;
+      franchiseAction: string;
+      reason: 'removed_by_hq' | 'left';
+      /** An outlet-side leave: refused if the owner moved meanwhile. */
+      expectedOwnerId?: string;
+    },
+  ): Promise<number | undefined> {
+    const { franchiseId, businessId } = input;
+    await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
+    const left = await tx.business.updateMany({
+      where: {
+        id: businessId,
+        franchiseId,
+        ...(input.expectedOwnerId ? { ownerId: input.expectedOwnerId } : {}),
+      },
+      data: { franchiseId: null, configSource: 'local', ...NOT_IN_FRANCHISE },
+    });
+    if (left.count !== 1) {
+      throw new NotFoundException('Business not found in this franchise');
+    }
+    // RX-34: no area manager keeps a scope on an outlet that left.
+    await tx.franchiseUserOutlet.deleteMany({
+      where: { franchiseId, businessId },
+    });
+    // RX-35: nor can a transfer started inside the brand still be accepted.
+    await tx.franchiseInvite.updateMany({
+      where: { franchiseId, businessId, kind: 'transfer', status: 'pending' },
+      data: { status: 'revoked' },
+    });
+    await recordFranchiseAudit(tx, {
+      franchiseId,
+      actorUserId: input.actorUserId,
+      action: input.franchiseAction,
+      targetType: 'outlet',
+      targetId: businessId,
+      businessId,
+      details: { reason: input.reason },
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: input.actorUserId,
+        action: 'franchise.outlet_unlinked',
+        resource: 'business',
+        resourceId: businessId,
+        details: { franchiseId, reason: input.reason },
+      },
+      select: { id: true },
+    });
+    await this.catalog?.clearBrandOverridesInTx(tx, businessId, franchiseId);
+    return this.catalog?.bumpRevisionInTx(tx, businessId);
   }
 
   /** LOC-1: brand catalog locked, then the outlet's revision bumped. */

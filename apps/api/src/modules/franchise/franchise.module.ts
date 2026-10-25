@@ -1,15 +1,20 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { FranchiseController } from './franchise.controller';
 import { FranchiseService } from './franchise.service';
-import { PrismaModule } from '../prisma/prisma.module';
-import { BusinessModule } from '../business/business.module';
-import { SubscriptionModule } from '../subscription/subscription.module';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
+import { SubscriptionModule } from 'src/modules/subscription';
 import { UploadModule } from 'src/lib/common/upload';
 import { CatalogModule } from 'src/modules/catalog';
 import { MenuModule } from 'src/modules/menu';
 import { InventoryModule } from 'src/modules/inventory';
 import { BrandCatalogController } from './brand-catalog.controller';
 import { BrandCatalogService } from './brand-catalog.service';
+import {
+  OutletBrandController,
+  OutletLifecycleController,
+} from './outlet-lifecycle.controller';
+import { OutletLifecycleService } from './outlet-lifecycle.service';
 
 @Module({
   // BusinessModule so franchise location creation reuses the single, complete
@@ -29,8 +34,15 @@ import { BrandCatalogService } from './brand-catalog.service';
     InventoryModule,
     forwardRef(() => SubscriptionModule),
   ],
-  controllers: [FranchiseController, BrandCatalogController],
-  providers: [FranchiseService, BrandCatalogService],
+  // RX-35: OutletLifecycleController is listed first so its literal
+  // `join` / `transfers` routes are matched before `:id` ones.
+  controllers: [
+    OutletLifecycleController,
+    FranchiseController,
+    BrandCatalogController,
+    OutletBrandController,
+  ],
+  providers: [FranchiseService, BrandCatalogService, OutletLifecycleService],
   exports: [FranchiseService],
 })
 export class FranchiseModule {}

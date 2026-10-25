@@ -3027,6 +3027,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The outlet's brand membership */
+        get: operations["OutletBrandController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/brand/hq-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what HQ gets at this (franchisee) outlet */
+        patch: operations["OutletBrandController_setHqAccess"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/brand/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the brand */
+        post: operations["OutletBrandController_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/brand/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start an ownership transfer of this outlet */
+        post: operations["OutletBrandController_startTransfer"];
+        /** Cancel the pending ownership transfer */
+        delete: operations["OutletBrandController_cancelTransfer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/campaigns": {
         parameters: {
             query?: never;
@@ -10242,6 +10311,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join a brand with a code */
+        post: operations["OutletLifecycleController_acceptJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/join/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview a brand join code (consent) */
+        post: operations["OutletLifecycleController_previewJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/slug/{slug}": {
         parameters: {
             query?: never;
@@ -10252,6 +10355,40 @@ export interface paths {
         get: operations["FranchiseController_getBySlug"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/transfers/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an outlet ownership transfer */
+        post: operations["OutletLifecycleController_acceptTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/transfers/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview an outlet ownership transfer */
+        post: operations["OutletLifecycleController_previewTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10605,6 +10742,58 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["FranchiseController_removeBusiness"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish a draft brand */
+        post: operations["FranchiseController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/join-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The brand's join codes */
+        get: operations["OutletLifecycleController_listJoinCodes"];
+        put?: never;
+        /** Create a join code for a franchisee */
+        post: operations["OutletLifecycleController_createJoinCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/join-codes/{inviteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a join code */
+        delete: operations["OutletLifecycleController_revokeJoinCode"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12445,12 +12634,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptJoinCodeDto: {
+            /** @description The business joining; the caller must be its own owner. */
+            businessId: string;
+            code: string;
+            /**
+             * @description What HQ gets at this outlet: the console only, or manager access.
+             * @enum {string}
+             */
+            hqAccess: "manager" | "console";
+            /** @description Required when the caller has two-step verification on. */
+            twoFactorCode?: string;
+        };
         AcceptOrderDto: {
             /**
              * @description QA P2-12: "ready in N minutes" (1–240). Sets the order's
              *     `estimatedCompletionTime`; the guest tracker shows "Ready by 8:40 pm".
              */
             estimatedMinutes?: number;
+        };
+        AcceptTransferDto: {
+            code: string;
+            /**
+             * @description HQ's access after the transfer, when the outlet becomes a franchisee's
+             *     (ignored when the new owner is a brand owner: a company outlet is always
+             *     manager). Default `console`.
+             * @enum {string}
+             */
+            hqAccess?: "manager" | "console";
+            /** @description Keep the previous owner on the team as a manager. Default false. */
+            keepPreviousOwner?: boolean;
+            twoFactorCode?: string;
         };
         AccountBillingResponseDto: {
             businesses: components["schemas"]["AccountBillingRowDto"][];
@@ -14516,6 +14730,10 @@ export interface components {
             /** @description Outlets whose overrides the new policy cleared (their revision moved). */
             outletsUpdated: number;
         };
+        BrandSummaryDto: {
+            logo: string | null;
+            name: string;
+        };
         BreakdownOtherDto: {
             quantity: number | null;
             /** @description How many rows are folded into "Other". */
@@ -16031,6 +16249,12 @@ export interface components {
                 [key: string]: unknown;
             };
             description?: string;
+            /**
+             * @description RX-35: start the brand as a draft (`incomplete`), so the create wizard
+             *     can resume; finish it with `POST /franchise/:id/complete` once it has an
+             *     outlet.
+             */
+            draft?: boolean;
             logo?: string;
             name: string;
             /** @description Brand defaults: the allowlist in `FranchiseSettingsDto` only (B3). */
@@ -16089,6 +16313,14 @@ export interface components {
             units?: components["schemas"]["InventoryUnitInputDto"][];
             /** @description Usable share after trim/peel, 1–100 (default 100). */
             yieldPct?: number;
+        };
+        CreateJoinCodeDto: {
+            /**
+             * @description The HQ access HQ asks for. Only a suggestion: the outlet owner picks on
+             *     the consent screen. Default `console`.
+             * @enum {string}
+             */
+            hqAccess?: "manager" | "console";
         };
         CreateLeaveRequestDto: {
             /** @description Date key, on or after `startDate`. */
@@ -19546,6 +19778,63 @@ export interface components {
             options: components["schemas"]["OptionRecipeDto"][];
             stopWhenOut: boolean;
         };
+        JoinCodeCreatedDto: {
+            /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
+            hqAccess: string;
+            id: string;
+        };
+        JoinCodeListResponseDto: {
+            joinCodes: components["schemas"]["JoinCodeRowDto"][];
+        };
+        JoinCodePreviewDto: {
+            code: string;
+        };
+        JoinCodeResponseDto: {
+            joinCode: components["schemas"]["JoinCodeCreatedDto"];
+        };
+        JoinCodeRowDto: {
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** @description The outlet that joined with it, while it is still in this brand. */
+            acceptedBusinessId: string | null;
+            acceptedBusinessName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            hqAccess: string | null;
+            id: string;
+            /** @description `pending` | `accepted` | `revoked` | `expired` (a pending code past its expiry reads as `expired`). */
+            status: string;
+        };
+        JoinConsentDto: {
+            brand: components["schemas"]["BrandSummaryDto"];
+            /** @description The caller's own businesses that can join (not in a brand, live). */
+            businesses: components["schemas"]["JoinableBusinessDto"][];
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description What HQ never gets, whatever the access level. */
+            hqNeverSees: string[];
+            /** @description What HQ reads, from the moment of joining (never before). */
+            hqSees: string[];
+            /** @description Always `franchisee`: a business joining by code stays its owner's. */
+            relation: string;
+            suggestedHqAccess: string;
+            /** @description The accept call needs `twoFactorCode`. */
+            twoFactorRequired: boolean;
+        };
+        JoinConsentResponseDto: {
+            consent: components["schemas"]["JoinConsentDto"];
+        };
+        JoinableBusinessDto: {
+            id: string;
+            name: string;
+            slug: string;
+            type: string;
+        };
         KioskExitApprovalDto: {
             /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
             approverMemberId: string;
@@ -21302,6 +21591,44 @@ export interface components {
              */
             version: number;
         };
+        OutletBrandDto: {
+            /** @description Null when the business isn't in a brand. */
+            franchise: components["schemas"]["OutletBrandFranchiseDto"] | null;
+            hqAccess: string | null;
+            hqNeverSees: string[];
+            hqSees: string[];
+            /** @description The caller is the business's own owner (join, leave, access, transfer). */
+            isOwner: boolean;
+            /** Format: date-time */
+            joinedAt: string | null;
+            /** @description Owner only. */
+            pendingTransfer: components["schemas"]["PendingTransferDto"] | null;
+            relation: string | null;
+        };
+        OutletBrandFranchiseDto: {
+            id: string;
+            logo: string | null;
+            name: string;
+            status: string;
+        };
+        OutletBrandResponseDto: {
+            brand: components["schemas"]["OutletBrandDto"];
+        };
+        OutletJoinedDto: {
+            businessId: string;
+            franchiseId: string;
+            hqAccess: string;
+            /** Format: date-time */
+            joinedAt: string;
+            relation: string;
+        };
+        OutletJoinedResponseDto: {
+            outlet: components["schemas"]["OutletJoinedDto"];
+        };
+        OutletLeftResponseDto: {
+            franchiseId: string;
+            left: boolean;
+        };
         OutletTodayDto: {
             /** @description Bills today (M8); null without a revenue role. */
             bills: number | null;
@@ -21741,6 +22068,13 @@ export interface components {
         PeakHourPointDto: {
             hour: string;
             orders: number;
+        };
+        PendingTransferDto: {
+            /** @description Masked (`r***@example.in`). */
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
         };
         PersonalDeviceListResponseDto: {
             devices: components["schemas"]["DeviceDto"][];
@@ -23982,6 +24316,10 @@ export interface components {
         SetFranchiseUserOutletsDto: {
             businessIds: string[];
         };
+        SetHqAccessDto: {
+            /** @enum {string} */
+            hqAccess: "manager" | "console";
+        };
         SetItemModifierGroupsDto: {
             modifierGroupIds: string[];
         };
@@ -24175,6 +24513,13 @@ export interface components {
             customerCount?: number;
             orderId?: string;
             orderNumber?: string;
+        };
+        StartTransferDto: {
+            /**
+             * Format: email
+             * @description The account that will own the outlet (it accepts with the code).
+             */
+            email: string;
         };
         StepUpDto: {
             /** @description A 6-digit authenticator code or a backup code. */
@@ -25484,6 +25829,34 @@ export interface components {
             review: components["schemas"]["OwnReviewDto"] | null;
             windowEndsAt: string;
         };
+        TransferAcceptedDto: {
+            businessId: string;
+            hqAccess: string;
+            relation: string;
+            slug: string;
+            type: string;
+        };
+        TransferAcceptedResponseDto: {
+            outlet: components["schemas"]["TransferAcceptedDto"];
+        };
+        TransferBusinessDto: {
+            name: string;
+            type: string;
+        };
+        TransferConsentDto: {
+            brand: components["schemas"]["BrandSummaryDto"];
+            business: components["schemas"]["TransferBusinessDto"];
+            /** Format: date-time */
+            expiresAt: string;
+            hqNeverSees: string[];
+            hqSees: string[];
+            /** @description `company` when the new owner is a brand owner, else `franchisee`. */
+            relationAfter: string;
+            twoFactorRequired: boolean;
+        };
+        TransferConsentResponseDto: {
+            consent: components["schemas"]["TransferConsentDto"];
+        };
         TransferOrderDto: {
             targetTableId: string;
         };
@@ -25492,6 +25865,19 @@ export interface components {
             newOwnerId: string;
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
+        };
+        TransferPreviewDto: {
+            code: string;
+        };
+        TransferStartedDto: {
+            /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+        };
+        TransferStartedResponseDto: {
+            transfer: components["schemas"]["TransferStartedDto"];
         };
         TrendPointDto: {
             bills: number;
@@ -31933,6 +32319,117 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BusinessUsageResponseDto"];
                 };
+            };
+        };
+    };
+    OutletBrandController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBrandResponseDto"];
+                };
+            };
+        };
+    };
+    OutletBrandController_setHqAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHqAccessDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBrandResponseDto"];
+                };
+            };
+        };
+    };
+    OutletBrandController_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletLeftResponseDto"];
+                };
+            };
+        };
+    };
+    OutletBrandController_startTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTransferDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferStartedResponseDto"];
+                };
+            };
+        };
+    };
+    OutletBrandController_cancelTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -44273,6 +44770,52 @@ export interface operations {
             };
         };
     };
+    OutletLifecycleController_acceptJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptJoinCodeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletJoinedResponseDto"];
+                };
+            };
+        };
+    };
+    OutletLifecycleController_previewJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinCodePreviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinConsentResponseDto"];
+                };
+            };
+        };
+    };
     FranchiseController_getBySlug: {
         parameters: {
             query?: never;
@@ -44289,6 +44832,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OutletLifecycleController_acceptTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferAcceptedResponseDto"];
+                };
+            };
+        };
+    };
+    OutletLifecycleController_previewTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPreviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferConsentResponseDto"];
+                };
             };
         };
     };
@@ -44984,6 +45573,91 @@ export interface operations {
             path: {
                 id: string;
                 businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FranchiseController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutletLifecycleController_listJoinCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCodeListResponseDto"];
+                };
+            };
+        };
+    };
+    OutletLifecycleController_createJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJoinCodeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCodeResponseDto"];
+                };
+            };
+        };
+    };
+    OutletLifecycleController_revokeJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                inviteId: string;
             };
             cookie?: never;
         };

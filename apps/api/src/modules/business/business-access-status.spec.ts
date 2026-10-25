@@ -83,6 +83,7 @@ const makeService = (opts: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     user: { findUnique: jest.fn().mockResolvedValue({ banned: false }) },
+    franchiseInvite: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     franchise: {
       findUnique: jest.fn().mockResolvedValue({ status: 'active' }),
     },

@@ -35,3 +35,4 @@ export {
   AdoptResponseDto,
   BrandLinkResponseDto,
 } from './brand-catalog.dto';
+export * from './outlet-lifecycle.dto';

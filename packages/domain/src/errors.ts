@@ -582,7 +582,7 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: "auth",
     description:
-      "The action needs a 2FA code entered in the last 15 minutes (step-up, D15): `POST /admin/step-up`, then retry.",
+      "The action needs a 2FA code entered in the last 15 minutes (step-up, D15): `POST /admin/step-up`, then retry. RX-35: joining a brand or accepting an outlet transfer takes the code in its own body (`twoFactorCode`) when the caller has 2FA on.",
   },
   STEP_UP_INVALID: {
     httpStatus: 400,
@@ -3307,6 +3307,61 @@ export const ERROR_CODES = {
     area: "finance",
     description:
       "RX-24: the IRP lets an IRN be cancelled only within 24 hours of its acknowledgement; past that, issue a credit note. `details` = {ackDate}.",
+  },
+
+  // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
+  FRANCHISE_JOIN_CODE_INVALID: {
+    httpStatus: 400,
+    area: "franchise",
+    description:
+      "RX-35: the join code is wrong, already used, expired, revoked or burned after too many looks, or its brand isn't active. Deliberately one answer for all, so a guess learns nothing.",
+  },
+  FRANCHISE_JOIN_CODES_LIMIT: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-35: the brand already has the most open join codes allowed (50); revoke one or wait for one to expire.",
+  },
+  FRANCHISE_NO_OUTLETS: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-35: a draft brand can only be finished once it has at least one outlet.",
+  },
+  OUTLET_OWNER_REQUIRED: {
+    httpStatus: 403,
+    area: "franchise",
+    description:
+      "RX-35: only the outlet's own owner (the business's owner, not a franchise owner reaching it through the brand) may join a brand with it, leave, change HQ access or transfer it.",
+  },
+  OUTLET_IN_FRANCHISE: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-35: the business already belongs to a brand; it has to leave that one first.",
+  },
+  OUTLET_NOT_IN_FRANCHISE: {
+    httpStatus: 409,
+    area: "franchise",
+    description: "RX-35: the business doesn't belong to a brand.",
+  },
+  OUTLET_NOT_ELIGIBLE: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-35: a deleted, closing or suspended business can't join a brand or change owner.",
+  },
+  OUTLET_HQ_ACCESS_FIXED: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-35: a company outlet's HQ access is always manager; only a franchisee chooses console or manager.",
+  },
+  OUTLET_TRANSFER_INVALID: {
+    httpStatus: 400,
+    area: "franchise",
+    description:
+      "RX-35: the transfer code is wrong, already used, expired or cancelled, was issued to another account, or the outlet has left the brand since. Deliberately one answer for all.",
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

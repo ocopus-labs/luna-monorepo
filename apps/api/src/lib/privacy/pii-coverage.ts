@@ -42,7 +42,8 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     User: [r(STAFF_EXPORT)],
     ConsentRecord: [r(STAFF_EXPORT)],
     TeamInvitation: [r(STAFF_EXPORT)],
-    // RX-34: HQ member invites to the person's address.
+    // RX-34: HQ member invites to the person's address; RX-35: outlet
+    // ownership transfers named to it.
     FranchiseInvite: [r(STAFF_EXPORT)],
     // RX-34: what they did in a franchise HQ (ids only). Append-only, kept
     // a year (DPDP Rule 8(3)) like audit_logs; the actor id points at the

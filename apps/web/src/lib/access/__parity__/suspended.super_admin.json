@@ -520,6 +520,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "brand": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "billing": {
         "read": false,
         "reason": "role",

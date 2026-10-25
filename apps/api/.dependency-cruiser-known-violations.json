@@ -2460,48 +2460,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/franchise/franchise.module.ts",
-    "to": "src/modules/business/business.module.ts",
-    "unresolvedTo": "../business/business.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/franchise/franchise.module.ts",
-    "to": "src/modules/prisma/prisma.module.ts",
-    "unresolvedTo": "../prisma/prisma.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/franchise/franchise.module.ts",
-    "to": "src/modules/subscription/subscription.module.ts",
-    "unresolvedTo": "../subscription/subscription.module",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/guest-notify/guest-notify-prefs.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",

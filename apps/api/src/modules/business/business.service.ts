@@ -157,7 +157,18 @@ export class BusinessService {
   async create(
     dto: CreateBusinessDto,
     ownerId: string,
-    franchiseContext?: { franchiseId: string; configSource?: string },
+    franchiseContext?: {
+      franchiseId: string;
+      configSource?: string;
+      /**
+       * RX-35: writes that must commit with the new outlet (the franchise
+       * audit row), run last inside the create transaction.
+       */
+      inTx?: (
+        tx: Prisma.TransactionClient,
+        business: Business,
+      ) => Promise<void>;
+    },
   ): Promise<Business> {
     // No location limit (D6): every business pays for its own plan. The
     // abuse cap is the once-per-owner trial (startBusinessPlan below).
@@ -374,6 +385,8 @@ export class BusinessService {
           ...cat,
         })),
       });
+
+      await franchiseContext?.inTx?.(tx, biz);
 
       return biz;
     });
@@ -821,6 +834,12 @@ export class BusinessService {
         closingSource: 'owner',
         closingPurgeAfter,
       },
+    });
+    // RX-35: a pending ownership transfer dies with the closure (a restore
+    // doesn't bring the old code back).
+    await this.prisma.franchiseInvite.updateMany({
+      where: { businessId: id, kind: 'transfer', status: 'pending' },
+      data: { status: 'revoked' },
     });
 
     await this.auditLogService.create(

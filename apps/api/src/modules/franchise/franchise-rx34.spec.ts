@@ -121,6 +121,9 @@ function makeService(opts: {
         return { count: data.length };
       }),
     },
+    franchiseInvite: {
+      updateMany: jest.fn(async () => ({ count: 0 })),
+    },
     franchiseAuditLog: {
       create: jest.fn(async () => ({ id: 'fa' })),
       createMany: jest.fn(async () => ({ count: 1 })),
@@ -165,6 +168,10 @@ function makeService(opts: {
               b.status !== 'deleted',
           )
           .map((b) => ({ id: b.id }));
+      }
+      // RX-35: linkOutletInTx re-checks the brand is active.
+      if (sql.includes('FROM franchises') && sql.includes('FOR SHARE')) {
+        return [{ status: 'active' }];
       }
       if (sql.includes('FROM franchise_users') && sql.includes('FOR SHARE')) {
         const m = members.find((x) => x.id === v[0]);

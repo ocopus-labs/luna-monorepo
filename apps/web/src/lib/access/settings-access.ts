@@ -82,6 +82,9 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     // Guests' privacy requests (compliance PR-4): owners and managers, who
     // answer them with the customer export and erase.
     'privacy-requests': section('settings.privacyRequests.read', 'settings.privacyRequests.write'),
+    // RX-35: the brand this business belongs to (managers read; the owner
+    // joins, changes HQ access, transfers or leaves).
+    brand: section('settings.brand.read', 'settings.brand.write'),
     // Owners and managers read the plan; only owners change it (platform-admin §8).
     billing: section('settings.billing.read', 'settings.billing.write'),
   };

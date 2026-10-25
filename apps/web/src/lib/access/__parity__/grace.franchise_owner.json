@@ -937,6 +937,11 @@
         "reason": null,
         "write": true
       },
+      "brand": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "billing": {
         "read": true,
         "reason": null,

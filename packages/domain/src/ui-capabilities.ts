@@ -405,6 +405,13 @@ export const UI_CAPABILITIES = {
   /** Guests' privacy requests (compliance PR-4): owners and managers answer them. */
   'settings.privacyRequests.read': op('privacy-requests'),
   'settings.privacyRequests.write': op('privacy-requests/:id', 'PATCH'),
+  /**
+   * RX-35: the outlet's brand membership. Managers up read it; the leave
+   * route admits owner-level roles and the API then requires the business's
+   * own owner, so `write` is "may try" (the page also reads `isOwner`).
+   */
+  'settings.brand.read': op('brand'),
+  'settings.brand.write': op('brand/leave', 'POST'),
   'settings.billing.read': op('billing/subscription'),
   'settings.billing.write': op('billing/checkout', 'POST'),
   'settings.billing.invoices': op('billing/invoices'),

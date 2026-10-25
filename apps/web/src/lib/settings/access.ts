@@ -32,6 +32,7 @@ export type SettingsSectionId =
   | 'api-keys'
   | 'assistant-usage'
   | 'privacy-requests'
+  | 'brand'
   | 'billing';
 
 export interface SectionAccess {
@@ -148,6 +149,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'privacy',
         get description() {
           return m.settings_rail_privacy_requests_desc();
+        },
+      },
+      {
+        id: 'brand',
+        get label() {
+          return m.settings_rail_brand();
+        },
+        path: '/brand',
+        icon: 'businesses',
+        get description() {
+          return m.settings_rail_brand_desc();
         },
       },
     ],

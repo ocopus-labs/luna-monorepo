@@ -60,3 +60,7 @@ DROP INDEX "accounting_outbox_pending_idx";
 -- Unsealed franchise audit rows only, for the sealer (rx34_franchise_hq_core).
 -- Prisma 7 has no syntax for a partial index.
 DROP INDEX "franchise_audit_logs_unsealed_idx";
+
+-- At most one pending ownership transfer per outlet (rx35_outlet_lifecycle).
+-- Prisma 7 has no syntax for a partial unique index.
+DROP INDEX "franchise_invites_one_pending_transfer";

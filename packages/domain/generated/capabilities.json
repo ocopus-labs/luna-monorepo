@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 886,
+  "routeCount": 899,
   "routes": [
     {
       "method": "GET",
@@ -4932,6 +4932,133 @@
       "allowInactiveBusiness": true,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/brand",
+      "routePath": "/business/:businessId/brand",
+      "controller": "OutletBrandController",
+      "handler": "get",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/brand/hq-access",
+      "routePath": "/business/:businessId/brand/hq-access",
+      "controller": "OutletBrandController",
+      "handler": "setHqAccess",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/brand/leave",
+      "routePath": "/business/:businessId/brand/leave",
+      "controller": "OutletBrandController",
+      "handler": "leave",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/brand/transfer",
+      "routePath": "/business/:businessId/brand/transfer",
+      "controller": "OutletBrandController",
+      "handler": "cancelTransfer",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/brand/transfer",
+      "routePath": "/business/:businessId/brand/transfer",
+      "controller": "OutletBrandController",
+      "handler": "startTransfer",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -19949,6 +20076,90 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/franchise/:id/complete",
+      "routePath": "/franchise/:id/complete",
+      "controller": "FranchiseController",
+      "handler": "complete",
+      "file": "src/modules/franchise/franchise.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/franchise/:id/join-codes",
+      "routePath": "/franchise/:id/join-codes",
+      "controller": "OutletLifecycleController",
+      "handler": "listJoinCodes",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/:id/join-codes",
+      "routePath": "/franchise/:id/join-codes",
+      "controller": "OutletLifecycleController",
+      "handler": "createJoinCode",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/franchise/:id/join-codes/:inviteId",
+      "routePath": "/franchise/:id/join-codes/:inviteId",
+      "controller": "OutletLifecycleController",
+      "handler": "revokeJoinCode",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/franchise/:id/menu-template",
       "routePath": "/franchise/:id/menu-template",
@@ -20138,6 +20349,84 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/franchise/join",
+      "routePath": "/franchise/join",
+      "controller": "OutletLifecycleController",
+      "handler": "acceptJoin",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/join/preview",
+      "routePath": "/franchise/join/preview",
+      "controller": "OutletLifecycleController",
+      "handler": "previewJoin",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/franchise/slug/:slug",
       "routePath": "/franchise/slug/:slug",
@@ -20156,6 +20445,84 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/transfers/accept",
+      "routePath": "/franchise/transfers/accept",
+      "controller": "OutletLifecycleController",
+      "handler": "acceptTransfer",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/franchise/transfers/preview",
+      "routePath": "/franchise/transfers/preview",
+      "controller": "OutletLifecycleController",
+      "handler": "previewTransfer",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "franchise-code",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 10
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 40
+          }
+        }
+      },
       "cacheTtlSeconds": null
     },
     {

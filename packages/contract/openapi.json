@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AcceptJoinCodeDto": {
+        "properties": {
+          "businessId": {
+            "description": "The business joining; the caller must be its own owner.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "hqAccess": {
+            "description": "What HQ gets at this outlet: the console only, or manager access.",
+            "enum": [
+              "manager",
+              "console"
+            ],
+            "type": "string"
+          },
+          "twoFactorCode": {
+            "description": "Required when the caller has two-step verification on.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "businessId",
+          "hqAccess"
+        ],
+        "type": "object"
+      },
       "AcceptOrderDto": {
         "properties": {
           "estimatedMinutes": {
@@ -10,6 +40,32 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "AcceptTransferDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "hqAccess": {
+            "description": "HQ's access after the transfer, when the outlet becomes a franchisee's\n(ignored when the new owner is a brand owner: a company outlet is always\nmanager). Default `console`.",
+            "enum": [
+              "manager",
+              "console"
+            ],
+            "type": "string"
+          },
+          "keepPreviousOwner": {
+            "description": "Keep the previous owner on the team as a manager. Default false.",
+            "type": "boolean"
+          },
+          "twoFactorCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
         "type": "object"
       },
       "AccountBillingResponseDto": {
@@ -7220,6 +7276,22 @@
         ],
         "type": "object"
       },
+      "BrandSummaryDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logo"
+        ],
+        "type": "object"
+      },
       "BreakdownOtherDto": {
         "properties": {
           "quantity": {
@@ -12065,6 +12137,10 @@
             "maxLength": 500,
             "type": "string"
           },
+          "draft": {
+            "description": "RX-35: start the brand as a draft (`incomplete`), so the create wizard\ncan resume; finish it with `POST /franchise/:id/complete` once it has an\noutlet.",
+            "type": "boolean"
+          },
           "logo": {
             "type": "string"
           },
@@ -12270,6 +12346,19 @@
           "name",
           "category"
         ],
+        "type": "object"
+      },
+      "CreateJoinCodeDto": {
+        "properties": {
+          "hqAccess": {
+            "description": "The HQ access HQ asks for. Only a suggestion: the outlet owner picks on\nthe consent screen. Default `console`.",
+            "enum": [
+              "manager",
+              "console"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CreateLeaveRequestDto": {
@@ -23811,6 +23900,203 @@
         ],
         "type": "object"
       },
+      "JoinCodeCreatedDto": {
+        "properties": {
+          "code": {
+            "description": "Shown once, as `ABCD-EFGH`; only its keyed hash is stored.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hqAccess": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "hqAccess",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "JoinCodeListResponseDto": {
+        "properties": {
+          "joinCodes": {
+            "items": {
+              "$ref": "#/components/schemas/JoinCodeRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "joinCodes"
+        ],
+        "type": "object"
+      },
+      "JoinCodePreviewDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "JoinCodeResponseDto": {
+        "properties": {
+          "joinCode": {
+            "$ref": "#/components/schemas/JoinCodeCreatedDto"
+          }
+        },
+        "required": [
+          "joinCode"
+        ],
+        "type": "object"
+      },
+      "JoinCodeRowDto": {
+        "properties": {
+          "acceptedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "acceptedBusinessId": {
+            "description": "The outlet that joined with it, while it is still in this brand.",
+            "nullable": true,
+            "type": "string"
+          },
+          "acceptedBusinessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hqAccess": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`pending` | `accepted` | `revoked` | `expired` (a pending code past its expiry reads as `expired`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "hqAccess",
+          "expiresAt",
+          "createdAt",
+          "acceptedAt",
+          "acceptedBusinessId",
+          "acceptedBusinessName"
+        ],
+        "type": "object"
+      },
+      "JoinConsentDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/BrandSummaryDto"
+          },
+          "businesses": {
+            "description": "The caller's own businesses that can join (not in a brand, live).",
+            "items": {
+              "$ref": "#/components/schemas/JoinableBusinessDto"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hqNeverSees": {
+            "description": "What HQ never gets, whatever the access level.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hqSees": {
+            "description": "What HQ reads, from the moment of joining (never before).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "relation": {
+            "description": "Always `franchisee`: a business joining by code stays its owner's.",
+            "type": "string"
+          },
+          "suggestedHqAccess": {
+            "type": "string"
+          },
+          "twoFactorRequired": {
+            "description": "The accept call needs `twoFactorCode`.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "brand",
+          "relation",
+          "suggestedHqAccess",
+          "expiresAt",
+          "hqSees",
+          "hqNeverSees",
+          "businesses",
+          "twoFactorRequired"
+        ],
+        "type": "object"
+      },
+      "JoinConsentResponseDto": {
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/JoinConsentDto"
+          }
+        },
+        "required": [
+          "consent"
+        ],
+        "type": "object"
+      },
+      "JoinableBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type"
+        ],
+        "type": "object"
+      },
       "KioskExitApprovalDto": {
         "properties": {
           "approverMemberId": {
@@ -29383,6 +29669,159 @@
         ],
         "type": "object"
       },
+      "OutletBrandDto": {
+        "properties": {
+          "franchise": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutletBrandFranchiseDto"
+              }
+            ],
+            "description": "Null when the business isn't in a brand.",
+            "nullable": true,
+            "type": "object"
+          },
+          "hqAccess": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hqNeverSees": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hqSees": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "isOwner": {
+            "description": "The caller is the business's own owner (join, leave, access, transfer).",
+            "type": "boolean"
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pendingTransfer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PendingTransferDto"
+              }
+            ],
+            "description": "Owner only.",
+            "nullable": true,
+            "type": "object"
+          },
+          "relation": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "franchise",
+          "relation",
+          "hqAccess",
+          "joinedAt",
+          "isOwner",
+          "pendingTransfer",
+          "hqSees",
+          "hqNeverSees"
+        ],
+        "type": "object"
+      },
+      "OutletBrandFranchiseDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "logo",
+          "status"
+        ],
+        "type": "object"
+      },
+      "OutletBrandResponseDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/OutletBrandDto"
+          }
+        },
+        "required": [
+          "brand"
+        ],
+        "type": "object"
+      },
+      "OutletJoinedDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "franchiseId": {
+            "type": "string"
+          },
+          "hqAccess": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "franchiseId",
+          "relation",
+          "hqAccess",
+          "joinedAt"
+        ],
+        "type": "object"
+      },
+      "OutletJoinedResponseDto": {
+        "properties": {
+          "outlet": {
+            "$ref": "#/components/schemas/OutletJoinedDto"
+          }
+        },
+        "required": [
+          "outlet"
+        ],
+        "type": "object"
+      },
+      "OutletLeftResponseDto": {
+        "properties": {
+          "franchiseId": {
+            "type": "string"
+          },
+          "left": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "franchiseId"
+        ],
+        "type": "object"
+      },
       "OutletTodayDto": {
         "properties": {
           "bills": {
@@ -30872,6 +31311,27 @@
         "required": [
           "hour",
           "orders"
+        ],
+        "type": "object"
+      },
+      "PendingTransferDto": {
+        "properties": {
+          "email": {
+            "description": "Masked (`r***@example.in`).",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -38575,6 +39035,21 @@
         ],
         "type": "object"
       },
+      "SetHqAccessDto": {
+        "properties": {
+          "hqAccess": {
+            "enum": [
+              "manager",
+              "console"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "hqAccess"
+        ],
+        "type": "object"
+      },
       "SetItemModifierGroupsDto": {
         "properties": {
           "modifierGroupIds": {
@@ -39261,6 +39736,20 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "StartTransferDto": {
+        "properties": {
+          "email": {
+            "description": "The account that will own the outlet (it accepts with the code).",
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
         "type": "object"
       },
       "StepUpDto": {
@@ -43753,6 +44242,113 @@
         ],
         "type": "object"
       },
+      "TransferAcceptedDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "hqAccess": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "slug",
+          "type",
+          "relation",
+          "hqAccess"
+        ],
+        "type": "object"
+      },
+      "TransferAcceptedResponseDto": {
+        "properties": {
+          "outlet": {
+            "$ref": "#/components/schemas/TransferAcceptedDto"
+          }
+        },
+        "required": [
+          "outlet"
+        ],
+        "type": "object"
+      },
+      "TransferBusinessDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "TransferConsentDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/BrandSummaryDto"
+          },
+          "business": {
+            "$ref": "#/components/schemas/TransferBusinessDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hqNeverSees": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hqSees": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "relationAfter": {
+            "description": "`company` when the new owner is a brand owner, else `franchisee`.",
+            "type": "string"
+          },
+          "twoFactorRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "business",
+          "brand",
+          "relationAfter",
+          "expiresAt",
+          "hqSees",
+          "hqNeverSees",
+          "twoFactorRequired"
+        ],
+        "type": "object"
+      },
+      "TransferConsentResponseDto": {
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/TransferConsentDto"
+          }
+        },
+        "required": [
+          "consent"
+        ],
+        "type": "object"
+      },
       "TransferOrderDto": {
         "properties": {
           "targetTableId": {
@@ -43782,6 +44378,49 @@
         "required": [
           "reason",
           "newOwnerId"
+        ],
+        "type": "object"
+      },
+      "TransferPreviewDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "TransferStartedDto": {
+        "properties": {
+          "code": {
+            "description": "Shown once, as `ABCD-EFGH`; only its keyed hash is stored.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "TransferStartedResponseDto": {
+        "properties": {
+          "transfer": {
+            "$ref": "#/components/schemas/TransferStartedDto"
+          }
+        },
+        "required": [
+          "transfer"
         ],
         "type": "object"
       },
@@ -57439,6 +58078,172 @@
         "summary": "Team seats and orders this IST month against the plan.",
         "tags": [
           "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/brand": {
+      "get": {
+        "operationId": "OutletBrandController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletBrandResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The outlet's brand membership",
+        "tags": [
+          "OutletBrand"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/brand/hq-access": {
+      "patch": {
+        "operationId": "OutletBrandController_setHqAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHqAccessDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletBrandResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Change what HQ gets at this (franchisee) outlet",
+        "tags": [
+          "OutletBrand"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/brand/leave": {
+      "post": {
+        "operationId": "OutletBrandController_leave",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletLeftResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Leave the brand",
+        "tags": [
+          "OutletBrand"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/brand/transfer": {
+      "delete": {
+        "operationId": "OutletBrandController_cancelTransfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Cancel the pending ownership transfer",
+        "tags": [
+          "OutletBrand"
+        ]
+      },
+      "post": {
+        "operationId": "OutletBrandController_startTransfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferStartedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Start an ownership transfer of this outlet",
+        "tags": [
+          "OutletBrand"
         ]
       }
     },
@@ -78902,6 +79707,70 @@
         ]
       }
     },
+    "/api/v1/franchise/join": {
+      "post": {
+        "operationId": "OutletLifecycleController_acceptJoin",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptJoinCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletJoinedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Join a brand with a code",
+        "tags": [
+          "OutletLifecycle"
+        ]
+      }
+    },
+    "/api/v1/franchise/join/preview": {
+      "post": {
+        "operationId": "OutletLifecycleController_previewJoin",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinCodePreviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinConsentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Preview a brand join code (consent)",
+        "tags": [
+          "OutletLifecycle"
+        ]
+      }
+    },
     "/api/v1/franchise/slug/{slug}": {
       "get": {
         "operationId": "FranchiseController_getBySlug",
@@ -78922,6 +79791,70 @@
         },
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/transfers/accept": {
+      "post": {
+        "operationId": "OutletLifecycleController_acceptTransfer",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferAcceptedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Accept an outlet ownership transfer",
+        "tags": [
+          "OutletLifecycle"
+        ]
+      }
+    },
+    "/api/v1/franchise/transfers/preview": {
+      "post": {
+        "operationId": "OutletLifecycleController_previewTransfer",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferPreviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferConsentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Preview an outlet ownership transfer",
+        "tags": [
+          "OutletLifecycle"
         ]
       }
     },
@@ -80126,6 +81059,132 @@
         },
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/complete": {
+      "post": {
+        "operationId": "FranchiseController_complete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Finish a draft brand",
+        "tags": [
+          "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/join-codes": {
+      "get": {
+        "operationId": "OutletLifecycleController_listJoinCodes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinCodeListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The brand's join codes",
+        "tags": [
+          "OutletLifecycle"
+        ]
+      },
+      "post": {
+        "operationId": "OutletLifecycleController_createJoinCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJoinCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinCodeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Create a join code for a franchisee",
+        "tags": [
+          "OutletLifecycle"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/join-codes/{inviteId}": {
+      "delete": {
+        "operationId": "OutletLifecycleController_revokeJoinCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inviteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Revoke a join code",
+        "tags": [
+          "OutletLifecycle"
         ]
       }
     },
