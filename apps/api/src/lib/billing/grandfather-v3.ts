@@ -495,13 +495,6 @@ export interface ApplyResult {
   enabled: string[];
 }
 
-/**
- * Apply one business's plan in one transaction under its billing lock (the
- * lock the admin grants API takes). Re-checks every row inside the lock, so
- * a concurrent run or admin grant never makes a duplicate: what already
- * exists is left alone. The caller drops the business's cached access state
- * after commit (`invalidateBusinessBilling`).
- */
 export interface ApplyMeta {
   /** `created_by` / `byJob` marker. */
   actor: string;
@@ -517,6 +510,13 @@ const PRICING_V3_META: ApplyMeta = {
       : `Pricing v3: ${GRANDFATHER_DAYS}-day grandfather grant`,
 };
 
+/**
+ * Apply one business's plan in one transaction under its billing lock (the
+ * lock the admin grants API takes). Re-checks every row inside the lock, so
+ * a concurrent run or admin grant never makes a duplicate: what already
+ * exists is left alone. The caller drops the business's cached access state
+ * after commit (`invalidateBusinessBilling`).
+ */
 export async function applyBusinessPlan(
   prisma: GrandfatherPrisma,
   plan: Pick<BusinessPlan, 'businessId' | 'grants' | 'enable'>,
@@ -598,7 +598,7 @@ export async function applyBusinessPlan(
             action: 'business.feature_enabled',
             resource: 'business',
             resourceId: businessId,
-            details: { enabled: toEnable, byJob: GRANDFATHER_ACTOR },
+            details: { enabled: toEnable, byJob: meta.actor },
           },
         });
         result.enabled = toEnable;

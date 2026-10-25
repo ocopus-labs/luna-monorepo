@@ -17,6 +17,7 @@ import {
   getFeatureTypeConfig,
   FREE_PICK_SLUGS,
   PLAN_FEATURE_SLUGS,
+  TIER_ORDER,
   tierRank,
   tierWithGrants,
   type FeatureTier,
@@ -774,12 +775,12 @@ export class SubscriptionService implements OnModuleInit {
       take: 50,
     });
     for (const b of owned) {
-      // RX-36: the `franchise` feature, so a `franchise` grant (comp,
-      // grandfather) counts as well as an Enterprise plan or tier grant.
-      const { tier, grants } = await this.getEntitlement(b.id);
-      if (featureGranted(tier, 'franchise', undefined, grants)) {
-        return { allowed: true };
-      }
+      // An Enterprise plan or a `tier:ENTERPRISE` grant (the tier already
+      // folds it in). RX-36: a bare `franchise` grant (the grandfather and
+      // design-partner coverage grants) keeps an outlet covered in its
+      // brand but never lets its owner found new brands.
+      const { tier } = await this.getEntitlement(b.id);
+      if (TIER_ORDER[tier] >= TIER_ORDER.ENTERPRISE) return { allowed: true };
     }
     return {
       allowed: false,

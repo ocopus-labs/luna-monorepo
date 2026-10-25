@@ -161,6 +161,11 @@ describe('runCoverageGrants', () => {
     });
     expect(prisma.businessFeatureGrant.create).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
+    // Only live outlets of live, finished brands are read.
+    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({
+      status: 'active',
+      franchise: { status: 'active', incomplete: false },
+    });
   });
 
   it('apply writes one grant per uncovered outlet, audited, and drops the cache', async () => {

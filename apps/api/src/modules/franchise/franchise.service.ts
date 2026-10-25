@@ -451,14 +451,16 @@ export class FranchiseService {
   }
 
   /**
-   * The brand's outlets (not deleted) and each one's coverage; `adding` is
+   * The brand's active outlets and each one's coverage; `adding` is
    * an outlet about to join, whose coverage is read too. Cross-tenant: the
    * caller has already checked HQ membership.
    */
   private brandCoverage(franchiseId: string, now: Date, adding?: string) {
     return TenantContext.runCrossTenant(async () => {
       const outlets = await this.prisma.business.findMany({
-        where: { franchiseId, status: { not: 'deleted' } },
+        // Active outlets only, as HQ reports: a suspended or closing outlet
+        // keeps its plan but never makes HQ writable (RX-36 review M2).
+        where: { franchiseId, status: 'active' },
         select: { id: true, name: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
@@ -484,7 +486,7 @@ export class FranchiseService {
     // write gate (`writable`) is brand-wide either way.
     if (role !== 'franchise_owner') {
       const [scope, brand] = await Promise.all([
-        hqScope(this.prisma, franchiseId, userId, { now }),
+        hqScope(this.prisma, franchiseId, userId, { now, activeOnly: true }),
         this.brandCoverage(franchiseId, now),
       ]);
       return {

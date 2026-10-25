@@ -25,6 +25,7 @@ jest.mock('src/lib/reporting', () => {
 
 import { FranchiseService } from './franchise.service';
 import { BrandCatalogService } from './brand-catalog.service';
+import { OutletLifecycleService } from './outlet-lifecycle.service';
 import { rollupPlan, rolledSalesFigures } from 'src/lib/reporting';
 import { DAY_MS } from 'src/lib/billing';
 
@@ -102,7 +103,7 @@ const SUBS = [
 
 function makeService(
   opts: {
-    outlets?: Array<{ id: string; name: string }>;
+    outlets?: Array<{ id: string; name: string; status?: string }>;
     subs?: any[];
     grants?: any[];
     multiLocation?: boolean;
@@ -419,6 +420,48 @@ describe('RX-36 HQ writes need a covered outlet', () => {
     await expect(refusal(service.complete(F, FOUNDER))).resolves.toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
     });
+  });
+
+  it('a suspended Enterprise outlet never makes HQ writable', async () => {
+    const { service } = makeService({
+      outlets: [
+        { id: 'b-ent', name: 'Andheri', status: 'suspended' },
+        { id: 'b-pro', name: 'Colaba' },
+      ],
+    });
+    const body = await refusal(
+      service.assertHqWritable(F, FOUNDER, { now: NOW }),
+    );
+    expect(body).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { outlets: [{ businessId: 'b-pro', coverage: 'uncovered' }] },
+    });
+  });
+
+  it('linking outlets to the brand is gated before any catalog work', async () => {
+    const { service } = makeService(graceOnly);
+    await expect(
+      refusal(service.linkOutletsToBrand(F, FOUNDER)),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('a new join code is gated; nothing is written', async () => {
+    const prisma: any = {
+      franchiseInvite: { count: jest.fn(), create: jest.fn() },
+    };
+    const franchises = {
+      validateFranchiseAccess: jest.fn(async () => 'franchise_owner'),
+      assertHqWritable: jest.fn(async () => {
+        throw new Error('gated');
+      }),
+    };
+    const svc = new OutletLifecycleService(
+      prisma,
+      franchises as never,
+      {} as never,
+    );
+    await expect(svc.createJoinCode(F, FOUNDER)).rejects.toThrow('gated');
+    expect(prisma.franchiseInvite.create).not.toHaveBeenCalled();
   });
 
   it('the brand catalog writes go through the same gate', async () => {

@@ -21,7 +21,8 @@ import {
  * environment before deploying the gate (`pnpm --filter api
  * franchise:coverage-grants`, dry run unless `--apply`).
  *
- * For every outlet of a franchise (not deleted) that isn't covered yet:
+ * For every active outlet of an active, finished franchise that isn't
+ * covered yet:
  * - a **pilot** franchise (`pilotFranchiseIds`): a `tier:ENTERPRISE` comp
  *   for `pilotMonths` (the chain is Enterprise: HQ, transfers, everything);
  * - a design partner (a live `tier:PRO` comp, the pricing-v3 6-month comp):
@@ -130,7 +131,10 @@ export async function loadCoverageSnapshots(
       franchiseId: onlyFranchiseIds?.length
         ? { in: [...onlyFranchiseIds] }
         : { not: null },
-      status: { not: 'deleted' },
+      // Live outlets of live, finished brands only: a suspended or draft
+      // brand, or a suspended / closing outlet, gets nothing.
+      status: 'active',
+      franchise: { status: 'active', incomplete: false },
     },
     select: { id: true, franchiseId: true },
     orderBy: { id: 'asc' },
