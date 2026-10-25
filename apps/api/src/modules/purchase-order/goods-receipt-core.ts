@@ -21,6 +21,10 @@ import {
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { readPricingMenu } from 'src/modules/catalog';
 import {
+  ensureBrandVariantStock,
+  refsWithoutLink,
+} from 'src/modules/inventory';
+import {
   resolveCatalogLines,
   type CatalogLineRef,
   type PoCatalogItem,
@@ -274,39 +278,59 @@ export function postedUnitCostBase(
   return roundCost(unitCost.div(factor));
 }
 
-type CatalogDb = Pick<Prisma.TransactionClient, 'recipe' | '$queryRaw'>;
+type CatalogDb = Prisma.TransactionClient;
 
 /**
  * Catalog lines → their stock items (RX-03): the items as the outlet's
  * menu serves them (archived and hidden are absent) and their stock-link
- * recipes, both scoped to the business.
+ * recipes, both scoped to the business. RX-39: a brand variant without a
+ * stock link here gets its stock item + recipe first (this receipt or PO
+ * line is its first stock touch at the outlet), in the caller's
+ * transaction or its own.
  */
 export async function loadCatalogLines(
   db: CatalogDb,
   businessId: string,
   refs: ReadonlyArray<CatalogLineRef & { index: number }>,
+  /**
+   * `link: false`: read only (the scan lookup, a GET STAFF may call, never
+   * creates stock items; the receipt or PO write links).
+   */
+  opts: { link?: boolean; userId?: string | null } = {},
 ): Promise<Map<number, ResolvedCatalogLine>> {
   const itemIds = [...new Set(refs.map((r) => r.catalogItemId))];
   const variantIds = [
     ...new Set(refs.flatMap((r) => (r.variantId ? [r.variantId] : []))),
   ];
   const menu = await readPricingMenu(db, businessId, itemIds, 0);
-  const recipes = await db.recipe.findMany({
-    where: {
+  const readRecipes = () =>
+    db.recipe.findMany({
+      where: {
+        businessId,
+        menuItemId: { in: itemIds },
+        OR: [
+          { ownerType: 'catalog_option', optionId: { in: variantIds } },
+          { ownerType: 'catalog_item', optionId: null },
+        ],
+      },
+      select: {
+        ownerType: true,
+        menuItemId: true,
+        optionId: true,
+        lines: { select: { inventoryItemId: true } },
+      },
+    });
+  let recipes = await readRecipes();
+  const unlinked = opts.link === false ? [] : refsWithoutLink(refs, recipes);
+  if (unlinked.length) {
+    const made = await ensureBrandVariantStock(
+      db,
       businessId,
-      menuItemId: { in: itemIds },
-      OR: [
-        { ownerType: 'catalog_option', optionId: { in: variantIds } },
-        { ownerType: 'catalog_item', optionId: null },
-      ],
-    },
-    select: {
-      ownerType: true,
-      menuItemId: true,
-      optionId: true,
-      lines: { select: { inventoryItemId: true } },
-    },
-  });
+      unlinked,
+      opts.userId ?? null,
+    );
+    if (made.linked) recipes = await readRecipes();
+  }
   const items = new Map<string, PoCatalogItem>(
     menu.items.map((i) => [i.id, i as unknown as PoCatalogItem]),
   );

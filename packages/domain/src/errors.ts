@@ -1500,6 +1500,12 @@ export const ERROR_CODES = {
     description:
       "CAT-8: an outlet override price is outside the brand's price band (± `price_band_pct` % of the brand price, edges allowed). Nothing was written. `details` = `{ brandPrice, bandPct, min, max }` (decimal strings).",
   },
+  CATALOG_PRICE_ABOVE_MRP: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-39: an outlet override price is above the brand item's or variant's MRP (an MRP is a ceiling, TAX-2: the till would refuse every sale at it). Nothing was written. `details` = `{ mrp }` (decimal string).",
+  },
   CATALOG_ADOPT_REFUSED: {
     httpStatus: 409,
     area: "catalog",

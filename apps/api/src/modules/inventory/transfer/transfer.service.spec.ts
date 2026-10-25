@@ -10,6 +10,9 @@ import { canManageTransfers } from '@ocopus/domain';
 import { TransferController, TRANSFER_MANAGERS } from './transfer.controller';
 
 jest.mock('src/modules/catalog', () => ({
+  withCatalogScope: jest.requireActual<{ withCatalogScope: unknown }>(
+    'src/modules/catalog',
+  ).withCatalogScope,
   readPricingMenu: jest.fn(async () => ({ items: [] })),
 }));
 jest.mock('src/modules/tax', () => ({
@@ -660,6 +663,54 @@ describe('TransferService (RX-09)', () => {
         variantId: 'v-m',
         fromItemId: 'w-kurta-m',
       });
+    });
+
+    it('RX-39: an unlinked brand variant is linked only when the source creates the transfer', async () => {
+      const kurta = {
+        items: [
+          {
+            id: 'kurta',
+            name: 'Kurta',
+            variantAxes: [{ key: 'size', label: 'Size' }],
+            variants: [{ id: 'v-l', values: { size: 'L' } }],
+          },
+        ],
+      };
+      const probes = (env: ReturnType<typeof setup>) =>
+        (env.client.$queryRaw as jest.Mock).mock.calls.filter(([q]) =>
+          String((q as { sql?: string }).sql ?? '').includes(
+            'FROM catalog_variants v',
+          ),
+        );
+      const body = {
+        fromBusinessId: 'wh',
+        toBusinessId: 'st',
+        lines: [{ catalogItemId: 'kurta', variantId: 'v-l', qty: 1 }],
+        idempotencyKey: 'k',
+      };
+      // The destination asks: nothing is written at the source; the line
+      // is refused as unlinked there.
+      const dest = setup();
+      catalog.readPricingMenu.mockResolvedValueOnce(kurta);
+      await expect(
+        dest.service.create('st', body, manager('u-store')),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_LINE_NO_STOCK_LINK' },
+      });
+      expect(probes(dest)).toHaveLength(0);
+      // The source creates it: the source's brand variants are probed (the
+      // fake holds no brand catalog, so the line stays unlinked).
+      const src = setup();
+      catalog.readPricingMenu.mockResolvedValueOnce(kurta);
+      await expect(
+        src.service.create('wh', body, manager()),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_LINE_NO_STOCK_LINK' },
+      });
+      expect(probes(src)).toHaveLength(1);
+      expect((probes(src)[0][0] as { values: unknown[] }).values).toContain(
+        'wh',
+      );
     });
 
     it('a destination asks (requested); only the source approves and dispatches', async () => {

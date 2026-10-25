@@ -86520,6 +86520,204 @@
         ]
       }
     },
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants": {
+      "put": {
+        "operationId": "BrandCatalogController_setItemVariants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemVariantsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants/generate": {
+      "post": {
+        "operationId": "BrandCatalogController_generateVariants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateVariantsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateVariantsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-13's generator on a brand item: every missing combination, SKUs from\na pattern, internal EAN-13s. `stockLink` is refused (400): each outlet\ngets a variant's stock item on its first stock touch.",
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants/{variantId}": {
+      "delete": {
+        "operationId": "BrandCatalogController_deleteVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Leaves every outlet's menu; order history and stock keep its id.",
+        "tags": [
+          "BrandCatalog"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandCatalogController_updateVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVariantDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandCatalog"
+        ]
+      }
+    },
     "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
       "post": {
         "operationId": "BrandCatalogController_createModifierGroup",

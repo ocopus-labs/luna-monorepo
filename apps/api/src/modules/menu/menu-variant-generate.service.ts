@@ -1,30 +1,37 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
-import { catalogScopesForSections, variantLabel } from '@ocopus/domain';
+import { catalogScopesForSections } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
-import { ZERO } from 'src/lib/inventory';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import {
+  BrandCatalogRepository,
   CatalogReader,
   CatalogRepository,
   catalogWriteError,
+  isBrandOwner,
+  withCatalogScope,
+  type BrandWriteOwner,
 } from 'src/modules/catalog';
+import { TenantContext } from 'src/lib/tenant';
 import {
-  InventoryService,
   StockAvailabilityService,
+  linkVariantStockInTx,
   loadInventoryFlags,
 } from 'src/modules/inventory';
 import { PrismaService } from 'src/modules/prisma';
 import type { GenerateVariantsDto, VariantStockDto } from './dto';
 import type { MenuItem } from './interfaces';
-import { skuToken, withGeneratedVariants } from './menu-variant-generate';
+import { withGeneratedVariants } from './menu-variant-generate';
+import { auditBrandMembers } from './menu-brand-audit';
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
 
@@ -68,6 +75,9 @@ export class MenuVariantGenerateService {
     private readonly reader: CatalogReader,
     private readonly availability: StockAvailabilityService,
     private readonly eventEmitter: EventEmitter2,
+    // RX-39: brand (HQ) generation. Optional only so hand-built specs can
+    // omit it.
+    @Optional() private readonly brand?: BrandCatalogRepository,
   ) {}
 
   async generate(
@@ -96,12 +106,25 @@ export class MenuVariantGenerateService {
     try {
       out = await this.prisma.$transaction(async (tx) => {
         let category = '';
-        // Internal codes a removed variant's stock item still carries.
-        const [used] = await tx.$queryRaw<{ seq: bigint | null }[]>`
-          SELECT max(substring(barcode from 3 for 10)::bigint) AS seq
-            FROM inventory_items
-           WHERE business_id = ${businessId}
-             AND barcode ~ '^20[0-9]{11}$'`;
+        // Internal codes a removed variant's stock item still carries, and
+        // (RX-39) the brand catalog's: its codes share this outlet's code
+        // space, so the outlet continues after them instead of clashing.
+        const [used] = await tx.$queryRaw<{ seq: bigint | null }[]>(
+          withCatalogScope(
+            businessId,
+            Prisma.sql`SELECT GREATEST(
+               (SELECT max(substring(barcode from 3 for 10)::bigint)
+                  FROM inventory_items
+                 WHERE business_id = ${businessId}
+                   AND barcode ~ '^20[0-9]{11}$'),
+               (SELECT max(substring(k.code from 3 for 10)::bigint)
+                  FROM catalog_codes k
+                  JOIN catalog_scope s ON s.id = k.catalog_id
+                  JOIN catalogs c ON c.id = k.catalog_id AND c.franchise_id IS NOT NULL
+                 WHERE k.kind = 'barcode' AND k.code ~ '^20[0-9]{11}$')
+             ) AS seq`,
+          ),
+        );
         const usedSequence = Number(used?.seq ?? 0);
         const write = await this.catalog.writeInExistingTx(
           tx,
@@ -214,6 +237,136 @@ export class MenuVariantGenerateService {
   }
 
   /**
+   * RX-39: the generator on a **brand** item (franchise HQ; the caller has
+   * checked HQ write access). One brand write (`BrandCatalogRepository.
+   * writeBrand`: the brand row locked, row versions, `f:` codes, the policy
+   * re-applied, every member outlet bumped with its price book). No stock
+   * here: a brand variant gets its stock item at each outlet on the first
+   * stock touch there (`ensureBrandVariantStockInTx`), so `stockLink` is
+   * refused.
+   *
+   * Codes: a brand code may not be one a member outlet's own item or variant
+   * carries (the member check under the outlet locks refuses the write; it
+   * is mapped to `VARIANT_GEN_CODE_CLASH`), and internal EAN-13s continue
+   * after the highest one any member outlet uses (catalog codes or stock
+   * items), so the brand never hands out an outlet's code.
+   */
+  async generateBrand(
+    owner: BrandWriteOwner,
+    itemId: string,
+    dto: GenerateVariantsDto,
+    userId: string,
+    context?: AuditContext,
+  ): Promise<GenerateVariantsResult & { members: number }> {
+    if (!this.brand) throw new Error('brand variant writes are not wired');
+    // Only the HQ service builds a brand owner (after its access and
+    // coverage checks); a plain id never reaches the brand write.
+    if (!isBrandOwner(owner)) throw new Error('not a brand write owner');
+    const franchiseId = owner.franchiseId;
+    if (dto.stockLink) {
+      throw new BadRequestException(
+        'Brand variants get their own stock item at each outlet automatically. Generate without stockLink.',
+      );
+    }
+    const usedSequence =
+      dto.barcode === 'internal'
+        ? await this.memberInternalSequence(franchiseId)
+        : 0;
+    let out: Awaited<ReturnType<BrandCatalogRepository['writeBrand']>>;
+    try {
+      out = await this.brand.writeBrand<string[]>(
+        franchiseId,
+        (draft) => {
+          const index = draft.items.findIndex((i) => i.id === itemId);
+          if (index === -1) {
+            throw new NotFoundException(
+              `Menu item with ID ${itemId} not found`,
+            );
+          }
+          const gen = withGeneratedVariants(
+            draft.items[index],
+            dto,
+            () => uuidv4(),
+            draft.items,
+            { usedSequence },
+          );
+          draft.items[index] = {
+            ...gen.item,
+            updatedAt: new Date().toISOString(),
+          };
+          return gen.addedIds;
+        },
+        {
+          expect: [{ kind: 'item', id: itemId, version: dto.expectedVersion }],
+        },
+      );
+    } catch (e) {
+      throw brandCodeClash(e);
+    }
+    const item = out.menu.items.find((i) => i.id === itemId);
+    if (!item) {
+      throw new NotFoundException(`Menu item with ID ${itemId} not found`);
+    }
+    if (out.written) {
+      const scopes = catalogScopesForSections(['items']);
+      for (const m of out.members) {
+        emitCatalogChanged(this.eventEmitter, m.businessId, m.revision, scopes);
+      }
+    }
+    const addedIds = out.written ? ((out.result as string[]) ?? []) : [];
+    if (out.written) {
+      await auditBrandMembers(
+        this.prisma,
+        franchiseId,
+        userId,
+        'UPDATE',
+        'menu_item',
+        itemId,
+        {
+          itemId,
+          action: 'variants.generate',
+          axes: dto.axes.map((a) => a.key),
+          added: addedIds.length,
+          variants: item.variants?.length ?? 0,
+          barcode: dto.barcode,
+        },
+        context,
+      );
+    }
+    this.logger.log(
+      `Brand variants generated for item ${itemId} of franchise ${franchiseId}: +${addedIds.length}, ${out.members.length} outlets bumped`,
+    );
+    return { item, addedIds, stockLinked: 0, members: out.members.length };
+  }
+
+  /**
+   * The highest internal (`20…`) sequence any member outlet of the
+   * franchise uses, in its own catalog codes or its stock items. Read by
+   * franchise id only, after the HQ route checked access; one number
+   * leaves, nothing else.
+   */
+  private async memberInternalSequence(franchiseId: string): Promise<number> {
+    const [row] = await TenantContext.runCrossTenant(
+      () =>
+        this.prisma.$queryRaw<{ seq: bigint | null }[]>`
+        SELECT GREATEST(
+          (SELECT max(substring(k.code from 3 for 10)::bigint)
+             FROM catalog_codes k
+             JOIN catalogs c ON c.id = k.catalog_id
+             JOIN businesses b ON b.id = c.business_id
+            WHERE b.franchise_id = ${franchiseId}
+              AND k.kind = 'barcode' AND k.code ~ '^20[0-9]{11}$'),
+          (SELECT max(substring(ii.barcode from 3 for 10)::bigint)
+             FROM inventory_items ii
+             JOIN businesses b ON b.id = ii.business_id
+            WHERE b.franchise_id = ${franchiseId}
+              AND ii.barcode ~ '^20[0-9]{11}$')
+        ) AS seq`,
+    );
+    return Number(row?.seq ?? 0);
+  }
+
+  /**
    * Give every variant of `item` without a stock link its own stock item and
    * a 1 pc `replace` recipe. Set-based: one read of the links, one of the
    * SKUs, then `createMany` for items, recipes and lines (a 200-variant
@@ -226,127 +379,14 @@ export class MenuVariantGenerateService {
     category: string,
     userId: string,
   ): Promise<number> {
-    const variants = item.variants ?? [];
-    if (!variants.length) return 0;
-    const linked = await tx.recipe.findMany({
-      where: {
-        businessId,
-        ownerType: 'catalog_option',
-        menuItemId: item.id,
-        optionId: { in: variants.map((v) => v.id) },
-      },
-      select: { optionId: true },
-    });
-    const has = new Set(linked.map((r) => r.optionId));
-    const todo = variants.filter((v) => !has.has(v.id));
-    if (!todo.length) return 0;
-
-    const prefix = skuToken(item.styleCode ?? '') || 'VAR';
-    const skuOf = (v: (typeof todo)[number]) =>
-      v.sku ?? `${prefix}-${v.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`;
-    const skus = todo.map(skuOf);
-    const found = await tx.inventoryItem.findMany({
-      where: { businessId, sku: { in: skus } },
-      select: {
-        id: true,
-        sku: true,
-        isActive: true,
-        baseUnit: true,
-        kind: true,
-      },
-    });
-    const bySku = new Map(found.map((f) => [f.sku, f]));
-    // Only an active, piece-counted retail item can be a variant's stock.
-    const unusable = found.filter(
-      (f) => !f.isActive || f.baseUnit !== 'pc' || f.kind !== 'retail',
+    const out = await linkVariantStockInTx(
+      tx,
+      businessId,
+      [{ item, variants: item.variants ?? [], category }],
+      userId,
+      { unusable: 'throw' },
     );
-    if (unusable.length) {
-      throw new ConflictException({
-        code: 'VARIANT_GEN_STOCK_SKU_TAKEN',
-        message: `A stock item that is archived, not counted in pieces or not a retail item already has the SKU ${unusable
-          .slice(0, 3)
-          .map((u) => u.sku)
-          .join(', ')}. Rename it in Inventory, or change the variant’s SKU.`,
-        details: { skus: unusable.slice(0, 20).map((u) => u.sku) },
-      });
-    }
-
-    const legacy = InventoryService.legacyColumns({
-      stockBase: ZERO,
-      parBase: ZERO,
-      avgCostBase: ZERO,
-      displayUnit: 'piece',
-      isActive: true,
-    });
-    const axes = item.variantAxes ?? [];
-    const created: Prisma.InventoryItemCreateManyInput[] = [];
-    const links = todo.map((v, i) => {
-      const sku = skus[i];
-      let inventoryItemId = bySku.get(sku)?.id;
-      if (!inventoryItemId) {
-        inventoryItemId = uuidv4();
-        created.push({
-          id: inventoryItemId,
-          businessId,
-          name: `${item.name} · ${variantLabel({ variantAxes: axes }, v)}`.slice(
-            0,
-            200,
-          ),
-          sku,
-          barcode: v.barcode ?? null,
-          barcodeFormat: v.barcode ? (v.barcodeFormat ?? null) : null,
-          category: category || 'Retail',
-          kind: 'retail',
-          baseUnit: 'pc',
-          displayUnit: 'piece',
-          stockBase: '0',
-          parBase: '0',
-          avgCostBase: '0',
-          trackStock: true,
-          gatesAvailability: true,
-          restockOnReturn: true,
-          isActive: true,
-          ...legacy,
-          transactions: [],
-          linkedMenuItems: [],
-          alerts: [],
-        });
-        bySku.set(sku, {
-          id: inventoryItemId,
-          sku,
-          isActive: true,
-          baseUnit: 'pc',
-          kind: 'retail',
-        });
-      }
-      return { variantId: v.id, recipeId: uuidv4(), inventoryItemId };
-    });
-    if (created.length) {
-      await tx.inventoryItem.createMany({ data: created });
-    }
-    await tx.recipe.createMany({
-      data: links.map((l) => ({
-        id: l.recipeId,
-        businessId,
-        ownerType: 'catalog_option',
-        menuItemId: item.id,
-        optionId: l.variantId,
-        mode: 'replace',
-        updatedBy: userId,
-      })),
-    });
-    await tx.recipeLine.createMany({
-      data: links.map((l) => ({
-        businessId,
-        recipeId: l.recipeId,
-        inventoryItemId: l.inventoryItemId,
-        qty: '1.000',
-        unit: 'pc',
-        qtyBase: '1.000',
-        sortOrder: 0,
-      })),
-    });
-    return links.length;
+    return out.linked;
   }
 
   /**
@@ -397,4 +437,25 @@ export class MenuVariantGenerateService {
         : [],
     );
   }
+}
+
+/**
+ * RX-39: a brand write refused because a member outlet's own item or
+ * variant already carries one of its codes is, for the generator, a
+ * `VARIANT_GEN_CODE_CLASH` (nothing was written).
+ */
+export function brandCodeClash(e: unknown): unknown {
+  if (!(e instanceof ConflictException)) return e;
+  const body = e.getResponse() as {
+    code?: string;
+    details?: { codes?: string[] };
+  };
+  const codes = body?.details?.codes;
+  if (body?.code !== 'CATALOG_ID_COLLISION' || !codes?.length) return e;
+  const one = codes.length === 1;
+  return new ConflictException({
+    code: 'VARIANT_GEN_CODE_CLASH',
+    message: `${one ? 'A code' : `${codes.length} codes`} the generator makes ${one ? 'is' : 'are'} already used by an item of one of your outlets: ${codes.slice(0, 5).join(', ')}. Change the pattern or the style code.`,
+    details: { codes: codes.slice(0, 20) },
+  });
 }

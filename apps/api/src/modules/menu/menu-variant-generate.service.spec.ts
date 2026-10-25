@@ -40,7 +40,10 @@ function setup(
   const tx = {
     recipe: {
       findMany: jest.fn(async () =>
-        (opts.linkedVariantIds ?? []).map((optionId) => ({ optionId })),
+        (opts.linkedVariantIds ?? []).map((optionId) => ({
+          menuItemId: 'dj',
+          optionId,
+        })),
       ),
       createMany: jest.fn(
         async () => (calls.push('recipe.createMany'), { count: 1 }),
@@ -276,7 +279,7 @@ describe('MenuVariantGenerateService (RX-13)', () => {
     expect(first.stockLinked).toBe(0);
     expect(s.tx.recipe.createMany).not.toHaveBeenCalled();
     s.tx.recipe.findMany.mockResolvedValueOnce([
-      { optionId: first.addedIds[0] },
+      { menuItemId: 'dj', optionId: first.addedIds[0] },
     ]);
     const second = await s.service.generate(
       'b1',

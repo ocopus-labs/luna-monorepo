@@ -27,7 +27,12 @@ import {
 import { PrismaService } from 'src/modules/prisma';
 import {
   MenuService,
+  MenuVariantGenerateService,
+  MenuVariantService,
   type CreateCategoryDto,
+  type GenerateVariantsDto,
+  type SetItemVariantsDto,
+  type UpdateVariantDto,
   type CreateGroupDto,
   type CreateMenuItemDto,
   type CreateModifierGroupDto,
@@ -78,6 +83,9 @@ export class BrandCatalogService {
     @Optional() private readonly catalog?: CatalogRepository,
     @Optional() private readonly adopter?: CatalogAdoptRepository,
     @Optional() private readonly availability?: StockAvailabilityService,
+    // RX-39: brand variants. Optional only so hand-built specs can omit them.
+    @Optional() private readonly variants?: MenuVariantService,
+    @Optional() private readonly generator?: MenuVariantGenerateService,
   ) {}
 
   /** HQ write access, then the brand write owner. */
@@ -381,6 +389,103 @@ export class BrandCatalogService {
       'franchise.brand_delete_group',
       groupId,
       (o) => this.menu.deleteGroup(o, groupId, userId),
+    );
+  }
+
+  // ── RX-39: brand variants (size × colour of a brand item) ─────────────
+
+  private variantWriters() {
+    if (!this.variants || !this.generator) {
+      throw new Error('brand variant writes are not wired');
+    }
+    return { variants: this.variants, generator: this.generator };
+  }
+
+  /**
+   * Replace a brand item's variant set (axes + variants), exactly as at an
+   * outlet (`PUT …/menu/items/:itemId/variants`): ids kept, `expectedVersion`
+   * per item / variant, codes unique in the brand catalog and against every
+   * member outlet's own items and variants (409). Every member outlet is
+   * bumped in the same transaction; the outlets' overrides are re-checked
+   * against the policy (a brand price change can clear an out-of-band one).
+   */
+  async setItemVariants(
+    franchiseId: string,
+    itemId: string,
+    dto: SetItemVariantsDto,
+    userId: string,
+    ctx?: AuditContext,
+  ) {
+    const { variants } = this.variantWriters();
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_set_variants',
+      itemId,
+      (o) => variants.setItemVariants(o, itemId, dto, userId, ctx),
+      { variants: dto.variants.length },
+    );
+  }
+
+  async updateVariant(
+    franchiseId: string,
+    itemId: string,
+    variantId: string,
+    dto: UpdateVariantDto,
+    userId: string,
+    ctx?: AuditContext,
+  ) {
+    const { variants } = this.variantWriters();
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_update_variant',
+      itemId,
+      (o) => variants.updateVariant(o, itemId, variantId, dto, userId, ctx),
+      { variantId },
+    );
+  }
+
+  /** The variant leaves every outlet's menu; order history keeps its id. */
+  async deleteVariant(
+    franchiseId: string,
+    itemId: string,
+    variantId: string,
+    userId: string,
+    ctx?: AuditContext,
+  ) {
+    const { variants } = this.variantWriters();
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_delete_variant',
+      itemId,
+      (o) => variants.deleteVariant(o, itemId, variantId, userId, ctx),
+      { variantId },
+    );
+  }
+
+  /**
+   * RX-13's generator on a brand item: every missing size × colour, SKUs
+   * from a pattern, internal EAN-13s after the highest any member outlet
+   * uses. No stock at HQ: each outlet gets a variant's stock item on its
+   * first stock touch (sale, receipt, transfer) or publish.
+   */
+  async generateVariants(
+    franchiseId: string,
+    itemId: string,
+    dto: GenerateVariantsDto,
+    userId: string,
+    ctx?: AuditContext,
+  ) {
+    const { generator } = this.variantWriters();
+    return this.audited(
+      franchiseId,
+      userId,
+      'franchise.brand_generate_variants',
+      itemId,
+      (o) => generator.generateBrand(o, itemId, dto, userId, ctx),
+      { axes: dto.axes.map((a) => a.key), barcode: dto.barcode },
     );
   }
 

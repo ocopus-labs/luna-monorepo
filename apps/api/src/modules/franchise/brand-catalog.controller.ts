@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   UsePipes,
   ValidationPipe,
@@ -25,15 +26,19 @@ import {
   CreateGroupDto,
   CreateMenuItemDto,
   CreateModifierGroupDto,
+  GenerateVariantsDto,
+  GenerateVariantsResponseDto,
   MenuItemBulkResponseDto,
   MenuItemMutationResponseDto,
   ModifierGroupMutationResponseDto,
   QuickGroupMutationResponseDto,
   ReorderCategoriesDto,
+  SetItemVariantsDto,
   UpdateCategoryDto,
   UpdateGroupDto,
   UpdateMenuItemDto,
   UpdateModifierGroupDto,
+  UpdateVariantDto,
 } from 'src/modules/menu';
 import { BrandCatalogService } from './brand-catalog.service';
 import {
@@ -294,6 +299,104 @@ export class BrandCatalogController {
       BrandCatalogController.ctx(req),
     );
     return { message: 'Menu item deleted successfully' };
+  }
+
+  // ── RX-39: brand variants ──
+
+  /**
+   * A brand item's whole variant set (as `PUT …/menu/items/:itemId/variants`
+   * at an outlet). 409 `CATALOG_VERSION_CONFLICT` on a stale
+   * `expectedVersion`; 409 when a code is taken in the brand catalog or by a
+   * member outlet's own item or variant.
+   */
+  @Put('items/:itemId/variants')
+  @ApiOkResponse({ type: MenuItemMutationResponseDto })
+  async setItemVariants(
+    @Param('franchiseId') franchiseId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: SetItemVariantsDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const item = await this.brand.setItemVariants(
+      franchiseId,
+      itemId,
+      dto,
+      session.user.id,
+      BrandCatalogController.ctx(req),
+    );
+    return { message: 'Variants saved', item };
+  }
+
+  /**
+   * RX-13's generator on a brand item: every missing combination, SKUs from
+   * a pattern, internal EAN-13s. `stockLink` is refused (400): each outlet
+   * gets a variant's stock item on its first stock touch.
+   */
+  @Post('items/:itemId/variants/generate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: GenerateVariantsResponseDto })
+  async generateVariants(
+    @Param('franchiseId') franchiseId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: GenerateVariantsDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const out = await this.brand.generateVariants(
+      franchiseId,
+      itemId,
+      dto,
+      session.user.id,
+      BrandCatalogController.ctx(req),
+    );
+    return {
+      message: 'Variants generated',
+      item: out.item,
+      addedIds: out.addedIds,
+      stockLinked: out.stockLinked,
+    };
+  }
+
+  @Patch('items/:itemId/variants/:variantId')
+  @ApiOkResponse({ type: MenuItemMutationResponseDto })
+  async updateVariant(
+    @Param('franchiseId') franchiseId: string,
+    @Param('itemId') itemId: string,
+    @Param('variantId') variantId: string,
+    @Body() dto: UpdateVariantDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const item = await this.brand.updateVariant(
+      franchiseId,
+      itemId,
+      variantId,
+      dto,
+      session.user.id,
+      BrandCatalogController.ctx(req),
+    );
+    return { message: 'Variant updated', item };
+  }
+
+  /** Leaves every outlet's menu; order history and stock keep its id. */
+  @Delete('items/:itemId/variants/:variantId')
+  @ApiOkResponse({ type: MenuItemMutationResponseDto })
+  async deleteVariant(
+    @Param('franchiseId') franchiseId: string,
+    @Param('itemId') itemId: string,
+    @Param('variantId') variantId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const item = await this.brand.deleteVariant(
+      franchiseId,
+      itemId,
+      variantId,
+      session.user.id,
+      BrandCatalogController.ctx(req),
+    );
+    return { message: 'Variant removed', item };
   }
 
   // ── Modifier groups (and their options) ──
