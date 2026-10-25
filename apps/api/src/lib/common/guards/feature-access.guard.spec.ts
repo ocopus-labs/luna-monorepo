@@ -65,6 +65,40 @@ describe('FeatureAccessGuard', () => {
     await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
   });
 
+  describe('coveredBy alias (RX-01: inventory covers purchasing)', () => {
+    const req = (enabledFeatures: string[], tier: string) => ({
+      method: 'POST',
+      businessUser: {
+        business: { enabledFeatures, tier, featureGraceExpiresAt: null },
+      },
+    });
+
+    it('opens purchasing for a business that only has inventory on', async () => {
+      const guard = guardRequiring('purchasing');
+      await expect(
+        guard.canActivate(makeCtx(req(['pos', 'inventory'], 'GROWTH'))),
+      ).resolves.toBe(true);
+    });
+
+    it("still checks purchasing's own tier", async () => {
+      const guard = guardRequiring('purchasing');
+      await expect(
+        guard.canActivate(makeCtx(req(['pos', 'inventory'], 'STARTER'))),
+      ).rejects.toMatchObject({
+        response: { code: 'FEATURE_NOT_IN_PLAN', feature: 'purchasing' },
+      });
+    });
+
+    it('is FEATURE_DISABLED with neither toggle on', async () => {
+      const guard = guardRequiring('purchasing');
+      await expect(
+        guard.canActivate(makeCtx(req(['pos'], 'GROWTH'))),
+      ).rejects.toMatchObject({
+        response: { code: 'FEATURE_DISABLED', feature: 'purchasing' },
+      });
+    });
+  });
+
   it('403s FEATURE_DISABLED when the feature is not enabled', async () => {
     const guard = guardRequiring('inventory');
     const req = {

@@ -24002,7 +24002,7 @@ export interface components {
         StockMovementRowDto: {
             id: string;
             /** @enum {string} */
-            kind: "remove" | "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "receive" | "production_in" | "production_out";
+            kind: "remove" | "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "receive" | "production_in" | "production_out" | "transfer_out" | "transfer_in" | "purchase_return";
             /** @description Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
             lineCount: number;
             note: string | null;
@@ -33940,7 +33940,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations";
                 };
             };
         };
@@ -33966,7 +33966,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations";
                 };
             };
         };

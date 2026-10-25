@@ -10551,7 +10551,10 @@ export const zStockMovementRowDto = z.object({
         'adjust',
         'receive',
         'production_in',
-        'production_out'
+        'production_out',
+        'transfer_out',
+        'transfer_in',
+        'purchase_return'
     ]),
     lineCount: z.number(),
     note: z.string().nullable(),
@@ -15814,7 +15817,13 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'scheduling',
         'kds',
         'ai-assistant',
-        'api'
+        'api',
+        'purchasing',
+        'stock-transfers',
+        'accounting-ledgers',
+        'einvoice',
+        'promotions',
+        'alterations'
     ])
 });
 
@@ -15849,7 +15858,13 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'scheduling',
         'kds',
         'ai-assistant',
-        'api'
+        'api',
+        'purchasing',
+        'stock-transfers',
+        'accounting-ledgers',
+        'einvoice',
+        'promotions',
+        'alterations'
     ])
 });
 

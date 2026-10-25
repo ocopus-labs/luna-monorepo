@@ -68,6 +68,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   salesReturns sales_returns [not null]
   salesReturnLines sales_return_lines [not null]
   orderRounds order_rounds [not null]
+  accountingOutbox accounting_outbox [not null]
   returnCreditRedemptions return_credit_redemptions [not null]
   stockTransactions stock_transactions [not null]
   recipes recipes [not null]
@@ -4455,6 +4456,32 @@ link expires (DATA_EXPORT_LINK_HOURS), downloadable only by its owner
 with the link\'s token.'
 }
 
+Table accounting_outbox {
+  id String [pk]
+  businessId String [not null]
+  docType String [not null]
+  docId String [not null]
+  version Int [not null, default: 1]
+  createdAt DateTime [default: `now()`, not null]
+  projectedAt DateTime
+  business businesses [not null]
+
+  indexes {
+    (businessId, docType, docId, version) [unique]
+  }
+
+  Note: 'RX-01: every money document that moves the books enqueues one row here
+inside its own transaction (`enqueueAccounting`, `src/lib/accounting`).
+Lane E\'s projector (RX-28) reads pending rows (`projected_at IS NULL`, via
+the partial index `accounting_outbox_pending_idx`, SQL only: Prisma
+cannot express partial indexes) and writes the balanced journal entry,
+idempotent on (doc_type, doc_id, version); an edited document enqueues
+version + 1 and the projector reverses the previous entry. SQL CHECKs on
+`doc_type` (`ACCOUNTING_DOC_TYPES` in @ocopus/domain) and `version >= 1`.
+Ids only, no personal data; removed with the business (cascade) in the
+offboarding purge, so no retention sweep of its own.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -5049,3 +5076,5 @@ Ref: data_subject_requests.businessId > businesses.id [delete: Set Null]
 Ref: privacy_request_intakes.requestId - data_subject_requests.id [delete: Cascade]
 
 Ref: data_export_jobs.userId > users.id [delete: Cascade]
+
+Ref: accounting_outbox.businessId > businesses.id [delete: Cascade]

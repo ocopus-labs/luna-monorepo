@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import {
   featureGranted,
+  featureSwitchedOn,
   getFeatureBySlug,
   type FeatureTier,
 } from '@ocopus/domain';
@@ -65,9 +66,11 @@ export class FeatureAccessGuard implements CanActivate {
     const grants: string[] = restaurant.grants ?? [];
     const granted = (slug: string) =>
       featureGranted(tier, slug, enabledFeatures, grants);
-    // No toggle: the plan alone switches a plan-only feature on.
+    // No toggle: the plan alone switches a plan-only feature on. A
+    // `coveredBy` alias counts as the toggle (`inventory` → `purchasing`).
     const enabled = (slug: string) =>
-      !!getFeatureBySlug(slug)?.planOnly || enabledFeatures.includes(slug);
+      !!getFeatureBySlug(slug)?.planOnly ||
+      featureSwitchedOn(slug, enabledFeatures);
 
     const requiredFeature =
       requiredFeatures.find((f) => enabled(f) && granted(f)) ??

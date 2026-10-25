@@ -179,6 +179,14 @@ export const UNCLAIMED: Readonly<Record<string, string>> = {
     'The outlet hub keeps tills selling without the internet; the site still says billing needs a connection, so offline is claimed nowhere until that copy is rewritten as one change.',
   'inventory-automation': 'Auto-reorder rules and suggestions have no screen in the web app yet.',
   api: 'API keys are on Enterprise, but no launch business type offers the module yet, so the Enterprise row says “priced with you” instead.',
+  // Retail + ERP slugs reserved by RX-01 (retail-erp-plan §6): registered,
+  // unbacked, retail only. Each lane moves its slug when the screen ships.
+  purchasing: 'Purchasing v2 (bills, debit notes, payables) is reserved for the retail ERP build and has no screen yet.',
+  'stock-transfers': 'Branch and warehouse stock transfers are reserved for the retail ERP build and have no screen yet.',
+  'accounting-ledgers': 'In-app books (day book, ledgers, trial balance, P&L) are reserved for the retail ERP build and not built yet.',
+  einvoice: 'E-invoice and e-way bill upload files are reserved for the retail ERP build and not built yet.',
+  promotions: 'Automatic retail schemes (buy one get one, season sales) are reserved for the retail build and not built yet.',
+  alterations: 'Alteration tickets for clothing stores are reserved for the retail build (M2) and not built yet.',
 };
 
 /** Phrases that would claim something not built (case-insensitive). */

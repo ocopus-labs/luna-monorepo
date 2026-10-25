@@ -1,0 +1,32 @@
+# Golden flows
+
+One happy path per vertical, end to end over real services and the real
+`pos_test` database. Run them with `tools/golden/run-golden.sh [api|web|all]`
+(see the script header for the environment it needs).
+
+| Golden | API spec | Web spec | Status |
+|---|---|---|---|
+| restaurant | `apps/api/test/golden-restaurant.e2e-spec.ts` | `apps/web/tests/golden/restaurant.spec.ts` | live |
+| counter | `apps/api/test/golden-counter.e2e-spec.ts` | — | live |
+| tables | `apps/api/test/golden-tables.e2e-spec.ts` | — | live |
+| salon | `apps/api/test/golden-salon.e2e-spec.ts` | `apps/web/tests/golden/salon.spec.ts` | live |
+| retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts` | live; till PRs (lane T) extend it |
+| **erp** | `apps/api/test/golden-erp.e2e-spec.ts` | — | planned, created by RX-04 |
+| **hq** | `apps/api/test/golden-hq.e2e-spec.ts` | — | planned, created by RX-09 |
+
+## Planned (retail-erp-plan §5)
+
+- **golden-erp** (lane A creates it in RX-04; lanes A, D and E extend it):
+  PO → GRN with landed cost → purchase bill → debit note → vendor payment;
+  then the trial balance balances and payables for the supplier are zero.
+  Every money document in the flow must have enqueued its
+  `accounting_outbox` row (`enqueueAccounting`, `apps/api/src/lib/accounting`).
+- **golden-hq** (lane S creates it in RX-09; lanes B, D and S extend it):
+  two outlets on one GSTIN transfer stock by delivery challan; an
+  inter-GSTIN transfer invoice whose destination books the purchase bill with
+  ITC; HQ "today" matches each outlet's own figures; GSTR-1 per GSTIN
+  aggregates both outlets.
+
+Name a new golden `golden-<name>.e2e-spec.ts`, add it to the spec list in
+`run-golden.sh` (the `api` mode names each spec),
+refuse any database but `pos_test`, and add its row above.

@@ -3219,6 +3219,115 @@ export const ERROR_CODES = {
 
 export type ErrorCode = keyof typeof ERROR_CODES;
 
+/**
+ * Reserved error-code blocks for the retail + ERP lanes (retail-erp-plan §6,
+ * RX-01). Codes here are names, not numbers, so a "block" is a set of name
+ * prefixes: a lane adds its codes to `ERROR_CODES` above, in its own section
+ * (header `// ── Lane X: … (RX-nn) ──`), and every new code it adds starts
+ * with one of its prefixes. That keeps parallel PRs from colliding on a name
+ * or a section. `test/rx01-scaffolding.test.ts` checks no prefix belongs to two
+ * lanes. Some prefixes already have codes from earlier work (`SUPPLIER_`,
+ * `PO_`, `EINVOICE_`, `ACCOUNTING_`, `FRANCHISE_`); the owning lane extends
+ * them. Shared codes (`FEATURE_*`, `INVALID_*`, `ROLE_REQUIRED`) stay
+ * shared.
+ */
+export interface ErrorCodeLaneBlock {
+  readonly lane: "A" | "S" | "C" | "T" | "D" | "E" | "B";
+  readonly title: string;
+  /** The `ErrorArea` new codes in this block use. */
+  readonly area: ErrorArea;
+  readonly prefixes: readonly string[];
+}
+
+export const ERROR_CODE_LANE_BLOCKS: readonly ErrorCodeLaneBlock[] = [
+  {
+    // RX-02..07, RX-51: suppliers, POs, GRN, bills, debit notes, payables.
+    lane: "A",
+    title: "Purchasing and payables",
+    area: "inventory",
+    prefixes: [
+      "SUPPLIER_",
+      "PO_",
+      "GRN_",
+      "PURCHASE_BILL_",
+      "PURCHASE_RETURN_",
+      "DEBIT_NOTE_",
+      "VENDOR_PAYMENT_",
+      "PAYABLE_",
+    ],
+  },
+  {
+    // RX-08..12, RX-47: warehouse kind, transfers, challans, scan audits, replenishment.
+    lane: "S",
+    title: "Stock movement and multi-location",
+    area: "inventory",
+    prefixes: ["TRANSFER_", "CHALLAN_", "WAREHOUSE_", "STOCK_AUDIT_", "REPLENISH_"],
+  },
+  {
+    // RX-13..18: variant generator, labels, seed, Vasy import, delta catalog.
+    lane: "C",
+    title: "Catalog, labels and import",
+    area: "catalog",
+    prefixes: ["VARIANT_GEN_", "LABEL_", "IMPORT_", "CATALOG_DELTA_"],
+  },
+  {
+    // RX-19..22, RX-48/49: retail till, line discounts, salesperson,
+    // commission, schemes, wallet, alterations.
+    lane: "T",
+    title: "Retail till and pricing",
+    area: "orders",
+    prefixes: [
+      "RETAIL_TILL_",
+      "LINE_DISCOUNT_",
+      "SALESPERSON_",
+      "COMMISSION_",
+      "PROMOTION_",
+      "WALLET_",
+      "VOUCHER_",
+      "ALTERATION_",
+    ],
+  },
+  {
+    // RX-23..27, RX-50: GSTIN registry and series guard, e-invoice and
+    // e-way bill uploads, GSTR-1/3B, GSTR-2B.
+    lane: "D",
+    title: "Tax and compliance",
+    area: "finance",
+    prefixes: ["GSTIN_", "SERIES_", "EINVOICE_", "EWAY_BILL_", "GSTR_", "ITC_"],
+  },
+  {
+    // RX-28..33, RX-44..46: ledger, journal, books, receivables, Tally, reports.
+    lane: "E",
+    title: "Books, receivables and reports",
+    area: "finance",
+    prefixes: [
+      "LEDGER_",
+      "JOURNAL_",
+      "PERIOD_",
+      "ON_ACCOUNT_",
+      "RECEIVABLE_",
+      "CUSTOMER_RECEIPT_",
+      "TALLY_",
+      "ACCOUNTING_",
+    ],
+  },
+  {
+    // RX-34..40, RX-42/43, RX-52: franchise HQ, invites, outlets, brand catalog web.
+    lane: "B",
+    title: "Franchise HQ",
+    area: "franchise",
+    prefixes: ["HQ_", "FRANCHISE_", "OUTLET_", "BRAND_"],
+  },
+];
+
+/** The lane that owns `code`'s prefix, or null for a shared or older code. */
+export function errorCodeLane(code: string): ErrorCodeLaneBlock["lane"] | null {
+  for (const block of ERROR_CODE_LANE_BLOCKS) {
+    if (block.prefixes.some((p) => code.startsWith(p))) return block.lane;
+  }
+  return null;
+}
+
 export const ERROR_CODE_LIST = Object.keys(ERROR_CODES) as ErrorCode[];
 
 export function isErrorCode(value: unknown): value is ErrorCode {

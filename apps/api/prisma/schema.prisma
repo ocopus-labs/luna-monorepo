@@ -94,6 +94,7 @@ model Business {
   salesReturns            SalesReturn[]
   salesReturnLines        SalesReturnLine[]
   orderRounds             OrderRound[]
+  accountingOutbox        AccountingOutbox[]
   returnCreditRedemptions ReturnCreditRedemption[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
@@ -5619,4 +5620,31 @@ model DataExportJob {
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, expiresAt])
   @@map("data_export_jobs")
+}
+
+// ==================== RETAIL + ERP (retail-erp-plan §6) ====================
+// Lanes append their models below in their own section (RX-01 reserves this).
+
+/// RX-01: every money document that moves the books enqueues one row here
+/// inside its own transaction (`enqueueAccounting`, `src/lib/accounting`).
+/// Lane E's projector (RX-28) reads pending rows (`projected_at IS NULL`, via
+/// the partial index `accounting_outbox_pending_idx`, SQL only: Prisma
+/// cannot express partial indexes) and writes the balanced journal entry,
+/// idempotent on (doc_type, doc_id, version); an edited document enqueues
+/// version + 1 and the projector reverses the previous entry. SQL CHECKs on
+/// `doc_type` (`ACCOUNTING_DOC_TYPES` in @ocopus/domain) and `version >= 1`.
+/// Ids only, no personal data; removed with the business (cascade) in the
+/// offboarding purge, so no retention sweep of its own.
+model AccountingOutbox {
+  id          String    @id @default(uuid())
+  businessId  String    @map("business_id")
+  docType     String    @map("doc_type")
+  docId       String    @map("doc_id")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  projectedAt DateTime? @map("projected_at")
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, docType, docId, version])
+  @@map("accounting_outbox")
 }

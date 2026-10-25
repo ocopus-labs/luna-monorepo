@@ -44,6 +44,8 @@ export const TENANT_MODELS = new Set<string>([
   'CatalogBackfillLeftover',
   // CAT-8b: an outlet's adopted-item aliases (old local id → brand item).
   'CatalogItemAlias',
+  // RX-01: the accounting outbox (lane E's projector input).
+  'AccountingOutbox',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

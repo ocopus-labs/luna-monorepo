@@ -3,7 +3,7 @@ import {
   type HttpMethod,
   type RouteCapability,
 } from './capabilities';
-import { getFeatureBySlug, getFeatureTypeConfig } from './feature-registry';
+import { featureSwitchedOn, getFeatureBySlug, getFeatureTypeConfig } from './feature-registry';
 import { LAUNCH_CONFIG, type LaunchConfig } from './launch-config';
 
 /**
@@ -146,10 +146,14 @@ export function can(
     if (getFeatureBySlug(feature)?.planOnly) {
       return ctx.planFeatures?.[feature] ? undefined : deny('plan', feature);
     }
-    if (!offered.has(feature))
+    // A `coveredBy` alias (`inventory` → `purchasing`) switches it on even
+    // where the type doesn't offer the new slug as its own toggle, as the
+    // API guard does.
+    const switchedOn = featureSwitchedOn(feature, ctx.enabledFeatures);
+    const byAlias = switchedOn && !ctx.enabledFeatures.includes(feature);
+    if (!offered.has(feature) && !byAlias)
       return deny('feature_unavailable_for_type', feature);
-    if (!ctx.enabledFeatures.includes(feature))
-      return deny('feature_disabled', feature);
+    if (!switchedOn) return deny('feature_disabled', feature);
     // While the business's feature grace is open the API still serves reads
     // of a switched-on feature the plan dropped (FEATURE_GRACE_READONLY on
     // writes, below); outside it, FEATURE_NOT_IN_PLAN.

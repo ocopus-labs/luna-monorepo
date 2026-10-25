@@ -98,6 +98,9 @@ const MOVEMENT: Words = {
   production_in: m.inv_move_production_in,
   production_out: m.inv_move_production_out,
   return_restock: m.inv_move_return_restock,
+  transfer_out: m.inv_move_transfer_out,
+  transfer_in: m.inv_move_transfer_in,
+  purchase_return: m.inv_move_purchase_return,
 };
 export const movementKindLabel = (k: string) => look(MOVEMENT, k, STOCK_MOVEMENT_LABELS);
 

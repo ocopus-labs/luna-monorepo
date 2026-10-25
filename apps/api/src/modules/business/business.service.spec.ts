@@ -11,6 +11,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => {
     AllowAnonymous: noopDecorator,
     OptionalAuth: noopDecorator,
     Session: noopDecorator,
+    Roles: noopDecorator,
     AuthGuard: class {},
     AuthService: class {},
     AuthModule: class {},
