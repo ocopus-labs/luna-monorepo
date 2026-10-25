@@ -31,7 +31,7 @@ describe('scripts/spa-routes.mjs', () => {
   it('copies the staff tree without (public), (store) and the web endpoints', () => {
     const { source, target } = tree({
       '+layout.svelte': '',
-      '(public)/+page.svelte': '',
+      '(public)/+server.ts': '',
       '(public)/display/[slug]/+page.server.ts': '',
       '(public)/maintenance/+page.ts': '',
       '(public)/maintenance/+page.svelte': '',
@@ -55,13 +55,13 @@ describe('scripts/spa-routes.mjs', () => {
     // NAT-04: invitations and device pairing open inside the app.
     expect(has('(public)/invite/[token]/+page.svelte')).toBe(true);
     expect(has('(device)/pair/[[code]]/+page.svelte')).toBe(true);
-    expect(has('(public)/+page.svelte')).toBe(false);
+    expect(has('(public)/+server.ts')).toBe(false);
     expect(has('(public)/display')).toBe(false);
     expect(has('(store)')).toBe(false);
     expect(has('launch')).toBe(false);
     expect(has('sw.js')).toBe(false);
     expect(has('(auth)/forget-password/+server.ts')).toBe(false);
-    // The SPA's `/` (the web's is the public landing page).
+    // The SPA's `/` (the web's is a server redirect to `/launch`).
     expect(readFileSync(join(target, '+page.ts'), 'utf8')).toContain("redirect(307, '/start')");
   });
 
