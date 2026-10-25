@@ -7611,6 +7611,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/purchase-orders/catalog/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-03: products to order by variant (MGR+). */
+        get: operations["PurchaseOrderController_catalogItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-orders/catalog/items/{itemId}/grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-03: one product's size × colour grid with each variant's stock link. */
+        get: operations["PurchaseOrderController_catalogGrid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders/{id}": {
         parameters: {
             query?: never;
@@ -7625,6 +7659,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["PurchaseOrderController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** RX-03: an owner approves a PO waiting for approval (→ sent). */
+        patch: operations["PurchaseOrderController_approve"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/purchase-orders/{id}/cancel": {
@@ -7643,6 +7694,40 @@ export interface paths {
         patch: operations["PurchaseOrderController_cancel"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** RX-03: email the PO PDF to the supplier (sent POs only). */
+        post: operations["PurchaseOrderController_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-03: the PO as a PDF (prices: cost roles only; never bank details). */
+        get: operations["PurchaseOrderController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders/{id}/receive": {
         parameters: {
             query?: never;
@@ -7657,6 +7742,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** RX-03: an owner sends it back to draft with a reason. */
+        patch: operations["PurchaseOrderController_reject"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/purchase-orders/{id}/send": {
@@ -16719,7 +16821,25 @@ export interface components {
             supplierId?: string;
         };
         CreatePurchaseOrderItemDto: {
-            inventoryItemId: string;
+            /**
+             * @description RX-03: a catalog item (style). The line goes to the stock item its
+             *     variant (or, without variants, the item) is linked to; not linked to
+             *     exactly one = 422 `PO_VARIANT_NO_STOCK_LINK`.
+             */
+            catalogItemId?: string;
+            /**
+             * @description RX-03: GST rate in percent (one of `PURCHASE_GST_RATES`). Default: the
+             *     catalog item's rate under the rate rules on the order date (TAX-1), 0
+             *     for a stock-item line. Only on a business on GST.
+             */
+            gstRate?: number;
+            /** @description RX-03: HSN, 4, 6 or 8 digits. Default: the catalog item's. */
+            hsnCode?: string;
+            /**
+             * @description A stock item of this business. Give this, or `catalogItemId` (+
+             *     `variantId`) for a catalog line (RX-03): exactly one of the two.
+             */
+            inventoryItemId?: string;
             /** @description In `unit` (the purchase unit): 4 (bags), 10 (kg). 3 dp. */
             quantity: number;
             /**
@@ -16733,6 +16853,8 @@ export interface components {
              *     Totals are always the server's (quantity × price, half-up to the paisa).
              */
             unitPrice?: number;
+            /** @description RX-03: the variant of `catalogItemId` (required when the item has variants). */
+            variantId?: string;
         };
         CreateRemoteApprovalDto: {
             /** @description The exact discount to approve; the token issued later is valid for it only. */
@@ -18219,6 +18341,15 @@ export interface components {
         EligibleRecipientMembersResponseDto: {
             members: components["schemas"]["EligibleRecipientMemberDto"][];
         };
+        EmailPurchaseOrderDto: {
+            /** @description A short note above the order in the email. */
+            message?: string;
+            /**
+             * Format: email
+             * @description Default: the supplier's email on file.
+             */
+            to?: string;
+        };
         EndCustomerNoticeDto: {
             adult: boolean;
             /** @description `END_CUSTOMER_NOTICE_VERSION` the screen showed. */
@@ -19629,6 +19760,8 @@ export interface components {
             foodCostTargetPct: number;
             lowPortionThreshold: number;
             ownerNotifyValue: number;
+            /** @description RX-03: owner approval above this PO total; 0 = off. */
+            poApprovalThreshold: number;
             prepYieldTolerancePct: number;
             receivingOverMaxPct: number;
             receivingToleranceEnforced: boolean;
@@ -22162,6 +22295,50 @@ export interface components {
             taxablePaise: number;
             totalPaise: number;
         };
+        PoCatalogGridResponseDto: {
+            axes: components["schemas"]["PoGridAxisDto"][];
+            item: components["schemas"]["PoCatalogItemDto"];
+            variants: components["schemas"]["PoGridVariantDto"][];
+        };
+        PoCatalogItemDto: {
+            hsnCode: string | null;
+            id: string;
+            name: string;
+            sku: string | null;
+            styleCode: string | null;
+            variantCount: number;
+        };
+        PoCatalogItemListResponseDto: {
+            items: components["schemas"]["PoCatalogItemDto"][];
+        };
+        PoEmailResponseDto: {
+            message: string;
+            /** @description The address, masked (`r***@example.com`). */
+            sentTo: string;
+        };
+        PoGridAxisDto: {
+            key: string;
+            label: string;
+        };
+        PoGridStockDto: {
+            /** @description Average cost per `unit`, null for STAFF. */
+            avgCost: string | null;
+            inventoryItemId: string;
+            name: string;
+            /** @description The unit a PO line orders it in by default. */
+            unit: string;
+        };
+        PoGridVariantDto: {
+            /** @description Null for an item without variants (the item itself). */
+            id: string | null;
+            label: string;
+            sku: string | null;
+            /** @description Null = not linked to exactly one stock item: can't be ordered. */
+            stock: components["schemas"]["PoGridStockDto"] | null;
+            values: {
+                [key: string]: string;
+            };
+        };
         PosLayoutResponseDto: {
             /** @description `null` until a layout is saved: the POS shows categories in order. */
             posLayout: components["schemas"]["CatalogPosLayout"] | null;
@@ -22537,13 +22714,26 @@ export interface components {
             languages: components["schemas"]["StorefrontLanguagesDto"];
             theme: components["schemas"]["PublicStorefrontThemeDto"];
         };
+        PurchaseOrderApprovalDto: {
+            approvedAt: string | null;
+            approvedBy: string | null;
+            rejectedAt: string | null;
+            rejectedBy: string | null;
+            rejectionNote: string | null;
+            requestedAt: string | null;
+            requestedBy: string | null;
+        };
         PurchaseOrderDto: {
+            /** @description RX-03 owner approval (sent above the threshold). */
+            approval: components["schemas"]["PurchaseOrderApprovalDto"];
             cancelledAt: string | null;
+            cgstAmount: string | null;
             closedLineCount: number;
             createdAt: string;
             createdBy: string;
             expectedDate: string | null;
             id: string;
+            igstAmount: string | null;
             lineCount: number;
             lines: components["schemas"]["PurchaseOrderLineDto"][];
             notes: string | null;
@@ -22551,33 +22741,55 @@ export interface components {
             orderDate: string;
             /** @description As printed: `PO-0001` (older POs keep their original number). */
             orderNumber: string;
+            /** @description The outlet's GST state code (goods are supplied where delivered). */
+            placeOfSupply: string | null;
             /** @description Detail only (newest first); empty on the list. */
             receipts: components["schemas"]["PurchaseReceiptDto"][];
             /** @description Σ received value (receipts, as billed), null for STAFF. */
             receivedValue: string | null;
             sentAt: string | null;
+            sgstAmount: string | null;
             /** @enum {string} */
             source: "manual" | "auto_reorder";
             /** @enum {string} */
-            status: "cancelled" | "sent" | "received" | "partially_received" | "draft";
+            status: "cancelled" | "pending_approval" | "sent" | "received" | "partially_received" | "draft";
             supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
-            /** @description Σ ordered line totals, null for STAFF. */
+            /** @description The supplier's state code the split was decided on. */
+            supplierStateCode: string | null;
+            /**
+             * @description intra = CGST + SGST, inter = IGST; null = no GST. Decided by the server.
+             * @enum {string}
+             */
+            supplyType: "intra" | "inter";
+            /** @description RX-03: Σ line taxable values and the GST heads, null for STAFF. */
+            taxableAmount: string | null;
+            /** @description Σ taxable values + GST, null for STAFF. */
             totalAmount: string | null;
             updatedAt: string;
         };
         PurchaseOrderLineDto: {
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
+            /** @description RX-03: the catalog item and variant ordered; null on a stock-item line. */
+            catalogItemId: string | null;
+            cgstAmount: string | null;
             closeNote: string | null;
             closeReason: string | null;
             closed: boolean;
             closedShort: boolean;
+            /** @description "Linen kurta · Navy / M" as ordered; null on a stock-item line. */
+            description: string | null;
             displayUnit: string;
             /** @description Base units in one `unit`. */
             factorBase: string;
+            /** @description Percent, 2 dp. */
+            gstRate: string;
+            hsnCode: string | null;
             id: string;
+            igstAmount: string | null;
             inventoryItemId: string;
             itemActive: boolean;
+            /** @description quantity × unitPrice (the taxable value), null for STAFF. */
             lineTotal: string | null;
             name: string;
             qtyBase: string;
@@ -22586,7 +22798,10 @@ export interface components {
             receivedQuantity: string;
             /** @description max(ordered − received, 0), base units. */
             remainingBase: string;
+            sgstAmount: string | null;
             sku: string;
+            /** @description Null for STAFF. */
+            taxableValue: string | null;
             trackStock: boolean;
             /** @description The purchase unit the line was ordered in ("Bag", "kg"). */
             unit: string;
@@ -22594,6 +22809,7 @@ export interface components {
             unitPrice: string | null;
             /** @description (received − ordered) ÷ ordered × 100, 2 dp; null before anything arrives. */
             variancePct: string | null;
+            variantId: string | null;
         };
         PurchaseOrderListResponseDto: {
             orders: components["schemas"]["PurchaseOrderDto"][];
@@ -22606,10 +22822,16 @@ export interface components {
             purchaseOrder: components["schemas"]["PurchaseOrderDto"];
         };
         PurchaseOrderSupplierDto: {
+            /** @description RX-03: for sharing the PO (email, WhatsApp). Business data (BE-21). */
+            email?: string | null;
             id: string;
             name: string;
+            phone?: string | null;
+            /** @description RX-02 GST state code; decides CGST + SGST vs IGST. */
+            stateCode?: string | null;
             /** @enum {string} */
             status: "active" | "inactive";
+            taxId?: string | null;
         };
         PurchaseReceiptDto: {
             id: string;
@@ -23102,6 +23324,9 @@ export interface components {
              *     QR ordering on the table is now paused (`table.qrPausedAt`).
              */
             tableQrPaused?: boolean;
+        };
+        RejectPurchaseOrderDto: {
+            reason: string;
         };
         RejectReservationDto: {
             reason?: string;
@@ -24724,7 +24949,7 @@ export interface components {
             reasonCode?: string;
             reference?: string;
             /** @enum {string} */
-            type: "remove" | "add" | "waste" | "adjust" | "transfer";
+            type: "remove" | "transfer" | "add" | "waste" | "adjust";
         };
         StopImpersonationResponseDto: {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
@@ -26362,6 +26587,11 @@ export interface components {
             lowPortionThreshold?: number;
             /** @description Owners are told when a posted count's |total variance| reaches this. */
             ownerNotifyValue?: number;
+            /**
+             * @description RX-03: a purchase order above this total (with GST) waits for an
+             *     owner's approval when a non-owner sends it. 0 = off.
+             */
+            poApprovalThreshold?: number;
             /** @description ± % of planned yield a prep batch may land without a note (0–50). */
             prepYieldTolerancePct?: number;
             /** @description Most a PO line may be over-delivered, % (0–100). */
@@ -30392,7 +30622,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Default `createdAt` (newest first). */
-                sortBy?: "createdAt" | "processedAt" | "attempts";
+                sortBy?: "createdAt" | "attempts" | "processedAt";
                 provider?: "dodo" | "razorpay" | "stripe";
                 status?: "failed" | "needs_attention" | "processed" | "processing" | "ignored" | "stale";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
@@ -40448,6 +40678,51 @@ export interface operations {
             };
         };
     };
+    PurchaseOrderController_catalogItems: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoCatalogItemListResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseOrderController_catalogGrid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoCatalogGridResponseDto"];
+                };
+            };
+        };
+    };
     PurchaseOrderController_findById: {
         parameters: {
             query?: never;
@@ -40496,6 +40771,28 @@ export interface operations {
             };
         };
     };
+    PurchaseOrderController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
     PurchaseOrderController_cancel: {
         parameters: {
             query?: never;
@@ -40514,6 +40811,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseOrderController_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailPurchaseOrderDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoEmailResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseOrderController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };
@@ -40540,6 +40885,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivePurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseOrderController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectPurchaseOrderDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
                 };
             };
         };

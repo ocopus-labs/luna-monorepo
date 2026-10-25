@@ -15,11 +15,15 @@ import {
   businessFeatureGranted,
   loadGuestFeatureState,
 } from 'src/lib/billing';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
+  canApprovePurchaseOrder,
   canCloseLineShort,
   canSeeStockCost,
   formatPurchaseOrderNumber,
+  isPurchaseGstRate,
+  PURCHASE_HSN_PATTERN,
+  purchaseOrderNeedsApproval,
   PURCHASE_ORDER_STATUSES,
   RECEIVE_OVER_REASONS,
   RECEIVE_SHORT_REASONS,
@@ -50,16 +54,42 @@ import {
   isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
-import { loadInventoryFlags } from 'src/modules/inventory/inventory-flags';
-import { postMovements } from 'src/modules/inventory/stock-ledger';
-import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import {
+  loadInventoryFlags,
+  postMovements,
+  StockAvailabilityService,
+} from 'src/modules/inventory';
+import { readItemsPage, readPricingMenu } from 'src/modules/catalog';
 import { SupplierService } from './supplier.service';
+import {
+  catalogLineDescription,
+  findStockRecipe,
+  hsnOf,
+  resolveCatalogLines,
+  stockLinkOf,
+  type CatalogLineRef,
+  type PoCatalogItem,
+  type ResolvedCatalogLine,
+} from './po-catalog-lines';
+import {
+  defaultPurchaseGstRate,
+  lineGstHeads,
+  purchaseSupplyType,
+  purchaseTaxContextOf,
+  purchaseTotals,
+  type PurchaseSupplyType,
+  type PurchaseTaxContext,
+  type PurchaseTotals,
+} from './purchase-tax';
 import {
   DATE_KEY,
   type AutoReorderRuleDto,
   type CreateAutoReorderRuleDto,
   type CreatePurchaseOrderDto,
   type CreatePurchaseOrderItemDto,
+  type PoCatalogGridResponseDto,
+  type PoCatalogItemDto,
+  type PoGridStockDto,
   type PurchaseOrderDto,
   type PurchaseOrderLineDto,
   type PurchaseReceiptDto,
@@ -69,6 +99,13 @@ import {
 
 const PO_STATUSES = PURCHASE_ORDER_STATUSES;
 const OPEN_FOR_RECEIVE = [PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED];
+/** Statuses a PO can be cancelled from. */
+const CANCELLABLE = [
+  PO_STATUSES.DRAFT,
+  PO_STATUSES.PENDING_APPROVAL,
+  PO_STATUSES.SENT,
+  PO_STATUSES.PARTIALLY_RECEIVED,
+];
 
 export interface PurchaseActor {
   userId: string;
@@ -81,7 +118,17 @@ export interface PurchaseActor {
 }
 
 const PO_INCLUDE = {
-  supplier: { select: { id: true, name: true, status: true } },
+  supplier: {
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      email: true,
+      phone: true,
+      stateCode: true,
+      taxId: true,
+    },
+  },
   items: {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     include: {
@@ -148,6 +195,42 @@ const MAX_PO_TOTAL = '999999999999.99';
 const dateKey = (d: Date | null): string | null =>
   d ? d.toISOString().slice(0, 10) : null;
 
+const money = (v: unknown, canSeeCost: boolean): string | null =>
+  canSeeCost ? dec((v ?? 0) as string).toFixed(2) : null;
+
+/** The PO columns of a set of totals (strings for Prisma). */
+const amountsOf = (t: PurchaseTotals) => ({
+  totalAmount: t.total.toFixed(2),
+  taxableAmount: t.taxable.toFixed(2),
+  cgstAmount: t.cgst.toFixed(2),
+  sgstAmount: t.sgst.toFixed(2),
+  igstAmount: t.igst.toFixed(2),
+});
+
+const tooLarge = () =>
+  new UnprocessableEntityException({
+    code: 'INVENTORY_ITEM_INVALID',
+    message: 'This order is too large for one purchase order. Split it.',
+    details: { field: 'items' },
+  });
+
+const taxInvalid = (index: number, field: string, message: string) =>
+  new UnprocessableEntityException({
+    code: 'PO_TAX_INVALID',
+    message,
+    details: { index, field },
+  });
+
+/** What a line's tax is worked out against (RX-03). */
+interface LinePricing {
+  tax: PurchaseTaxContext;
+  supply: PurchaseSupplyType | null;
+  /** The order date (business-tz calendar date at UTC midnight). */
+  orderDate: Date;
+}
+
+type CatalogDb = Pick<Prisma.TransactionClient, 'recipe' | '$queryRaw'>;
+
 /**
  * Purchase orders and receiving (inventory-brief §5.7, PRD 09 §5.3,
  * BE-INV-01, -02, -14..18, -31). Every query is scoped by `businessId`;
@@ -204,6 +287,18 @@ export class PurchaseOrderService {
       lineTotal: canSeeCost
         ? roundMoney(dec(l.quantity).mul(dec(l.unitPrice))).toFixed(2)
         : null,
+      catalogItemId: l.catalogItemId ?? null,
+      variantId: l.variantId ?? null,
+      description: l.description ?? null,
+      hsnCode: l.hsnCode ?? null,
+      gstRate: dec(l.gstRate ?? 0).toFixed(2),
+      taxableValue: money(
+        l.taxableValue ?? roundMoney(dec(l.quantity).mul(dec(l.unitPrice))),
+        canSeeCost,
+      ),
+      cgstAmount: money(l.cgstAmount, canSeeCost),
+      sgstAmount: money(l.sgstAmount, canSeeCost),
+      igstAmount: money(l.igstAmount, canSeeCost),
     };
   }
 
@@ -258,12 +353,35 @@ export class PurchaseOrderService {
             id: po.supplier.id,
             name: po.supplier.name,
             status: po.supplier.status === 'inactive' ? 'inactive' : 'active',
+            email: po.supplier.email ?? null,
+            phone: po.supplier.phone ?? null,
+            stateCode: po.supplier.stateCode ?? null,
+            taxId: po.supplier.taxId ?? null,
           }
         : null,
       orderDate: dateKey(po.orderDate)!,
       expectedDate: dateKey(po.expectedDate),
       notes: po.notes,
       totalAmount: canSeeCost ? dec(po.totalAmount).toFixed(2) : null,
+      taxableAmount: money(po.taxableAmount ?? po.totalAmount, canSeeCost),
+      cgstAmount: money(po.cgstAmount, canSeeCost),
+      sgstAmount: money(po.sgstAmount, canSeeCost),
+      igstAmount: money(po.igstAmount, canSeeCost),
+      supplyType:
+        po.supplyType === 'inter' || po.supplyType === 'intra'
+          ? po.supplyType
+          : null,
+      placeOfSupply: po.placeOfSupply ?? null,
+      supplierStateCode: po.supplierStateCode ?? null,
+      approval: {
+        requestedAt: po.approvalRequestedAt?.toISOString() ?? null,
+        requestedBy: po.approvalRequestedBy ?? null,
+        approvedAt: po.approvedAt?.toISOString() ?? null,
+        approvedBy: po.approvedBy ?? null,
+        rejectedAt: po.rejectedAt?.toISOString() ?? null,
+        rejectedBy: po.rejectedBy ?? null,
+        rejectionNote: po.rejectionNote ?? null,
+      },
       receivedValue:
         canSeeCost && receivedValue ? receivedValue.toFixed(2) : null,
       lineCount: lines.length,
@@ -282,14 +400,70 @@ export class PurchaseOrderService {
 
   // ── Helpers ──────────────────────────────────────────────────────────
 
-  private async timeZoneOf(businessId: string): Promise<string> {
+  /** The business's time zone and purchase tax context (RX-03), one read. */
+  private async contextOf(
+    businessId: string,
+  ): Promise<{ timeZone: string; tax: PurchaseTaxContext }> {
     const row = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: { timezone: true },
+      select: { timezone: true, settings: true },
     });
-    return row?.timezone && isValidTimeZone(row.timezone)
-      ? row.timezone
-      : 'UTC';
+    return {
+      timeZone:
+        row?.timezone && isValidTimeZone(row.timezone) ? row.timezone : 'UTC',
+      tax: purchaseTaxContextOf(row?.settings),
+    };
+  }
+
+  /** The supplier's GST state code (RX-02), scoped to the business. */
+  private async supplierStateOf(
+    db: Pick<Prisma.TransactionClient, 'supplier'>,
+    businessId: string,
+    supplierId: string | null | undefined,
+  ): Promise<string | null> {
+    if (!supplierId) return null;
+    const s = await db.supplier.findFirst({
+      where: { id: supplierId, businessId },
+      select: { stateCode: true },
+    });
+    return s?.stateCode ?? null;
+  }
+
+  /**
+   * Catalog lines -> their stock items (RX-03): the items as the outlet's
+   * menu serves them (archived and hidden are absent) and their stock-link
+   * recipes, both scoped to the business.
+   */
+  protected async catalogLinesOf(
+    db: CatalogDb,
+    businessId: string,
+    refs: ReadonlyArray<CatalogLineRef & { index: number }>,
+  ): Promise<Map<number, ResolvedCatalogLine>> {
+    const itemIds = [...new Set(refs.map((r) => r.catalogItemId))];
+    const variantIds = [
+      ...new Set(refs.flatMap((r) => (r.variantId ? [r.variantId] : []))),
+    ];
+    const menu = await readPricingMenu(db, businessId, itemIds, 0);
+    const recipes = await db.recipe.findMany({
+      where: {
+        businessId,
+        menuItemId: { in: itemIds },
+        OR: [
+          { ownerType: 'catalog_option', optionId: { in: variantIds } },
+          { ownerType: 'catalog_item', optionId: null },
+        ],
+      },
+      select: {
+        ownerType: true,
+        menuItemId: true,
+        optionId: true,
+        lines: { select: { inventoryItemId: true } },
+      },
+    });
+    const items = new Map<string, PoCatalogItem>(
+      menu.items.map((i) => [i.id, i as unknown as PoCatalogItem]),
+    );
+    return resolveCatalogLines(refs, items, recipes);
   }
 
   /**
@@ -331,11 +505,41 @@ export class PurchaseOrderService {
    * unit and price, and compute the server's totals.
    */
   private async resolveLines(
-    db: Pick<Prisma.TransactionClient, 'inventoryItem'>,
+    db: Pick<Prisma.TransactionClient, 'inventoryItem'> & Partial<CatalogDb>,
     businessId: string,
     items: readonly PoLineInput[],
+    pricing: LinePricing,
   ) {
-    const ids = [...new Set(items.map((i) => i.inventoryItemId))];
+    const refs: Array<CatalogLineRef & { index: number }> = [];
+    items.forEach((it, index) => {
+      if (!!it.inventoryItemId === !!it.catalogItemId) {
+        throw new UnprocessableEntityException({
+          code: 'PO_CATALOG_ITEM_INVALID',
+          message: 'Each line orders one stock item or one catalog product.',
+          details: { index, reason: 'one_of' },
+        });
+      }
+      if (it.variantId && !it.catalogItemId) {
+        throw new UnprocessableEntityException({
+          code: 'PO_CATALOG_ITEM_INVALID',
+          message: 'A variant needs its product. Pick it again.',
+          details: { index, reason: 'variant_without_item' },
+        });
+      }
+      if (it.catalogItemId) {
+        refs.push({
+          index,
+          catalogItemId: it.catalogItemId,
+          variantId: it.variantId ?? null,
+        });
+      }
+    });
+    const catalog = refs.length
+      ? await this.catalogLinesOf(db as CatalogDb, businessId, refs)
+      : new Map<number, ResolvedCatalogLine>();
+    const stockId = (it: PoLineInput, index: number): string =>
+      it.inventoryItemId ?? catalog.get(index)!.inventoryItemId;
+    const ids = [...new Set(items.map((it, i) => stockId(it, i)))];
     const found = await db.inventoryItem.findMany({
       where: { id: { in: ids }, businessId, isActive: true },
       select: {
@@ -350,9 +554,13 @@ export class PurchaseOrderService {
     });
     const byId = new Map(found.map((f) => [f.id, f]));
     const seen = new Set<string>();
-    let total = ZERO;
+    const priced: Array<
+      { taxable: Decimal } & ReturnType<typeof lineGstHeads>
+    > = [];
     const lines = items.map((it, index) => {
-      const item = byId.get(it.inventoryItemId);
+      const cat = catalog.get(index) ?? null;
+      const inventoryItemId = stockId(it, index);
+      const item = byId.get(inventoryItemId);
       if (!item) {
         throw new UnprocessableEntityException({
           code: 'INVENTORY_ITEM_INVALID',
@@ -361,14 +569,14 @@ export class PurchaseOrderService {
           details: { index },
         });
       }
-      if (seen.has(it.inventoryItemId)) {
+      if (seen.has(inventoryItemId)) {
         throw new UnprocessableEntityException({
           code: 'INVENTORY_ITEM_INVALID',
           message: 'The same item is on this order twice. Combine the lines.',
           details: { index, reason: 'duplicate' },
         });
       }
-      seen.add(it.inventoryItemId);
+      seen.add(inventoryItemId);
       const baseUnit = item.baseUnit as BaseUnit;
       const purchaseDefault = item.units.find((u) => u.isPurchaseDefault);
       const unit = (
@@ -399,10 +607,69 @@ export class PurchaseOrderService {
         it.unitPrice != null
           ? roundPrice(dec(it.unitPrice))
           : roundPrice(dec(item.avgCostBase).mul(factor));
-      total = total.add(roundMoney(qty.mul(price)));
+      const qtyBase = roundQty(qty.mul(factor));
+      const taxable = roundMoney(qty.mul(price));
+
+      // HSN: as given (validated), else the catalog item's.
+      let hsn: string | null = cat?.hsn ?? null;
+      if (it.hsnCode != null && it.hsnCode.trim() !== '') {
+        const h = it.hsnCode.replace(/\s/g, '');
+        if (!PURCHASE_HSN_PATTERN.test(h)) {
+          throw taxInvalid(
+            index,
+            'hsnCode',
+            'An HSN code is 4, 6 or 8 digits.',
+          );
+        }
+        hsn = h;
+      }
+      // GST rate: as given (a GST rate, on a GST business), else the catalog
+      // item's under the rate rules; a stock-item line defaults to none.
+      let rate: Decimal = ZERO;
+      if (it.gstRate != null) {
+        if (!isPurchaseGstRate(Number(it.gstRate))) {
+          throw taxInvalid(index, 'gstRate', 'Pick a GST rate (0, 5, 18 … %).');
+        }
+        if (Number(it.gstRate) > 0 && !pricing.tax.gst) {
+          throw taxInvalid(
+            index,
+            'gstRate',
+            'This business isn’t on GST. Leave the GST rate empty.',
+          );
+        }
+        rate = dec(it.gstRate);
+      } else if (cat) {
+        rate = dec(
+          defaultPurchaseGstRate(
+            pricing.tax,
+            {
+              hsn,
+              taxCategory: cat.taxCategory,
+              customTaxRate: cat.customTaxRate,
+              // The slab is per piece: base units for a counted item.
+              quantity: baseUnit === 'pc' ? qtyBase : qty,
+              taxable,
+            },
+            pricing.orderDate,
+          ),
+        );
+      }
+      // Split on the rate as stored (2 dp), so a re-split at send matches.
+      rate = rate.toDecimalPlaces(2);
+      const heads = lineGstHeads(taxable, rate, pricing.supply);
+      priced.push({ taxable, ...heads });
       return {
         businessId,
         inventoryItemId: item.id,
+        catalogItemId: cat?.catalogItemId ?? null,
+        variantId: cat?.variantId ?? null,
+        description: cat?.description ?? null,
+        hsnCode: hsn,
+        gstRate: rate.toFixed(2),
+        taxableValue: taxable.toFixed(2),
+        cgstAmount: heads.cgst.toFixed(2),
+        sgstAmount: heads.sgst.toFixed(2),
+        igstAmount: heads.igst.toFixed(2),
         quantity: qty.toFixed(3),
         unitPrice: price.toFixed(4),
         receivedQuantity: '0',
@@ -412,18 +679,125 @@ export class PurchaseOrderService {
             ? unit.toLowerCase()
             : unit,
         factorBase: factor.toFixed(6),
-        qtyBase: roundQty(qty.mul(factor)).toFixed(3),
+        qtyBase: qtyBase.toFixed(3),
         sortOrder: index,
       };
     });
-    if (total.gt(MAX_PO_TOTAL)) {
-      throw new UnprocessableEntityException({
-        code: 'INVENTORY_ITEM_INVALID',
-        message: 'This order is too large for one purchase order. Split it.',
-        details: { field: 'items' },
+    const totals = purchaseTotals(priced);
+    if (totals.total.gt(MAX_PO_TOTAL)) throw tooLarge();
+    return { lines, totals, amounts: amountsOf(totals) };
+  }
+
+  /**
+   * Re-split the stored lines' GST for the PO's supplier (RX-03): after the
+   * supplier changes, and when it is sent (the supplier's state may have
+   * changed since the draft). Taxable values and rates stay as stored; only
+   * the heads move. Returns the PO columns to write.
+   */
+  private async retax(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    poId: string,
+    tax: PurchaseTaxContext,
+    supplierId: string | null,
+  ) {
+    const supplierStateCode = await this.supplierStateOf(
+      tx,
+      businessId,
+      supplierId,
+    );
+    const supply = purchaseSupplyType(tax, supplierStateCode);
+    const lines = await tx.purchaseOrderItem.findMany({
+      where: { purchaseOrderId: poId, businessId },
+      select: {
+        id: true,
+        taxableValue: true,
+        gstRate: true,
+        cgstAmount: true,
+        sgstAmount: true,
+        igstAmount: true,
+      },
+    });
+    const priced = lines.map((l) => {
+      const taxable = dec(l.taxableValue);
+      const heads = lineGstHeads(taxable, dec(l.gstRate), supply);
+      return {
+        id: l.id,
+        taxable,
+        ...heads,
+        changed:
+          !heads.cgst.eq(dec(l.cgstAmount)) ||
+          !heads.sgst.eq(dec(l.sgstAmount)) ||
+          !heads.igst.eq(dec(l.igstAmount)),
+      };
+    });
+    for (const l of priced.filter((x) => x.changed)) {
+      const moved = await tx.purchaseOrderItem.updateMany({
+        where: { id: l.id, purchaseOrderId: poId, businessId },
+        data: {
+          cgstAmount: l.cgst.toFixed(2),
+          sgstAmount: l.sgst.toFixed(2),
+          igstAmount: l.igst.toFixed(2),
+        },
       });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'PO_STATUS_CHANGED',
+          message: 'This purchase order changed. Reload it.',
+        });
+      }
     }
-    return { lines, totalAmount: roundMoney(total).toFixed(2) };
+    const totals = purchaseTotals(priced);
+    if (totals.total.gt(MAX_PO_TOTAL)) throw tooLarge();
+    return {
+      total: totals.total,
+      data: {
+        ...amountsOf(totals),
+        supplyType: supply,
+        placeOfSupply: tax.placeOfSupply,
+        supplierStateCode,
+      },
+    };
+  }
+
+  /**
+   * What sending writes (RX-03): `sent`, or `pending_approval` when the total
+   * is above the owner-approval threshold and the sender isn't an owner. An
+   * owner's send above it records them as the approver.
+   */
+  private static sendData(
+    total: Decimal,
+    tax: PurchaseTaxContext,
+    actor: PurchaseActor,
+    now: Date,
+  ) {
+    const needs = purchaseOrderNeedsApproval(
+      total.toNumber(),
+      tax.approvalThreshold,
+      actor.role,
+    );
+    const cleared = { rejectedAt: null, rejectedBy: null, rejectionNote: null };
+    if (needs) {
+      return {
+        status: PO_STATUSES.PENDING_APPROVAL as PurchaseOrderStatus,
+        data: {
+          ...cleared,
+          approvalRequestedAt: now,
+          approvalRequestedBy: actor.userId,
+        },
+      };
+    }
+    const above =
+      tax.approvalThreshold > 0 && total.gt(dec(tax.approvalThreshold));
+    return {
+      status: PO_STATUSES.SENT as PurchaseOrderStatus,
+      data: {
+        ...cleared,
+        sentAt: now,
+        sentBy: actor.userId,
+        ...(above && { approvedAt: now, approvedBy: actor.userId }),
+      },
+    };
   }
 
   private async load(
@@ -462,6 +836,7 @@ export class PurchaseOrderService {
             status: {
               in: [
                 PO_STATUSES.DRAFT,
+                PO_STATUSES.PENDING_APPROVAL,
                 PO_STATUSES.SENT,
                 PO_STATUSES.PARTIALLY_RECEIVED,
               ],
@@ -588,7 +963,7 @@ export class PurchaseOrderService {
         details: { field: 'supplierId' },
       });
     }
-    const timeZone = await this.timeZoneOf(businessId);
+    const { timeZone, tax } = await this.contextOf(businessId);
     const orderDate = dto.orderDate
       ? PurchaseOrderService.dateOf(dto.orderDate, timeZone, 'orderDate')
       : new Date(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`);
@@ -603,16 +978,26 @@ export class PurchaseOrderService {
         if (dto.supplierId) {
           await this.suppliers.assertUsable(tx, businessId, dto.supplierId);
         }
-        const { lines, totalAmount } = await this.resolveLines(
+        const supplierStateCode = await this.supplierStateOf(
+          tx,
+          businessId,
+          dto.supplierId,
+        );
+        const supply = purchaseSupplyType(tax, supplierStateCode);
+        const { lines, totals, amounts } = await this.resolveLines(
           tx,
           businessId,
           dto.items,
+          { tax, supply, orderDate },
         );
+        const totalAmount = amounts.totalAmount;
+        const sending = send
+          ? PurchaseOrderService.sendData(totals.total, tax, actor, new Date())
+          : null;
         const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
           SELECT coalesce(max("number"), 0)::int + 1 AS next
           FROM "purchase_orders" WHERE "business_id" = ${businessId}`;
         const orderNumber = formatPurchaseOrderNumber(next);
-        const now = new Date();
         const po = await tx.purchaseOrder.create({
           data: {
             businessId,
@@ -620,15 +1005,18 @@ export class PurchaseOrderService {
             source: 'manual',
             number: next,
             orderNumber,
-            status: send ? PO_STATUSES.SENT : PO_STATUSES.DRAFT,
+            status: sending ? sending.status : PO_STATUSES.DRAFT,
             orderDate,
             expectedDate,
-            totalAmount,
+            ...amounts,
+            supplyType: supply,
+            placeOfSupply: tax.placeOfSupply,
+            supplierStateCode,
             notes: dto.notes?.trim() || null,
             createdBy: actor.userId,
             idempotencyKey: dto.idempotencyKey ?? null,
             requestHash: dto.idempotencyKey ? requestHash : null,
-            ...(send && { sentAt: now, sentBy: actor.userId }),
+            ...(sending?.data ?? {}),
             items: { create: lines.map(nested) },
           },
           select: { id: true },
@@ -645,7 +1033,10 @@ export class PurchaseOrderService {
               totalAmount,
               itemCount: lines.length,
               supplierId: dto.supplierId ?? null,
-              sent: send,
+              sent: sending?.status === PO_STATUSES.SENT,
+              ...(sending?.status === PO_STATUSES.PENDING_APPROVAL && {
+                approvalRequested: true,
+              }),
             } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
@@ -716,7 +1107,7 @@ export class PurchaseOrderService {
     dto: UpdatePurchaseOrderDto,
     actor: PurchaseActor,
   ): Promise<PurchaseOrderDto> {
-    const timeZone = await this.timeZoneOf(businessId);
+    const { timeZone, tax } = await this.contextOf(businessId);
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
@@ -749,16 +1140,40 @@ export class PurchaseOrderService {
               )
             : po.expectedDate;
       PurchaseOrderService.assertDates(orderDate, expectedDate);
+      const supplierId =
+        dto.supplierId !== undefined ? dto.supplierId : po.supplierId;
       let totalAmount: string | undefined;
+      let taxData: Record<string, unknown> = {};
       if (dto.items) {
-        const resolved = await this.resolveLines(tx, businessId, dto.items);
-        totalAmount = resolved.totalAmount;
+        const supplierStateCode = await this.supplierStateOf(
+          tx,
+          businessId,
+          supplierId,
+        );
+        const supply = purchaseSupplyType(tax, supplierStateCode);
+        const resolved = await this.resolveLines(tx, businessId, dto.items, {
+          tax,
+          supply,
+          orderDate,
+        });
+        totalAmount = resolved.amounts.totalAmount;
+        taxData = {
+          ...resolved.amounts,
+          supplyType: supply,
+          placeOfSupply: tax.placeOfSupply,
+          supplierStateCode,
+        };
         await tx.purchaseOrderItem.deleteMany({
           where: { purchaseOrderId: poId, businessId },
         });
         await tx.purchaseOrderItem.createMany({
           data: resolved.lines.map((l) => ({ ...l, purchaseOrderId: poId })),
         });
+      } else if (supplierId !== po.supplierId) {
+        // Another supplier may be in another state: re-split the GST.
+        const retaxed = await this.retax(tx, businessId, poId, tax, supplierId);
+        totalAmount = retaxed.data.totalAmount;
+        taxData = retaxed.data;
       }
       const moved = await tx.purchaseOrder.updateMany({
         where: {
@@ -771,7 +1186,7 @@ export class PurchaseOrderService {
           orderDate,
           expectedDate,
           ...(dto.notes !== undefined && { notes: dto.notes?.trim() || null }),
-          ...(totalAmount !== undefined && { totalAmount }),
+          ...taxData,
         },
       });
       if (moved.count !== 1) {
@@ -815,7 +1230,12 @@ export class PurchaseOrderService {
     actor: PurchaseActor,
     supplierId?: string,
   ): Promise<PurchaseOrderDto> {
+    const { tax } = await this.contextOf(businessId);
+    let status: PurchaseOrderStatus = PO_STATUSES.SENT;
     await this.prisma.$transaction(async (tx) => {
+      // RX-03: send now writes the totals and decides approval from the
+      // lines, so it holds the row lock a concurrent draft edit takes.
+      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
       const po = await tx.purchaseOrder.findFirst({
         where: { id: poId, businessId },
         select: { status: true, supplierId: true, orderNumber: true },
@@ -837,6 +1257,15 @@ export class PurchaseOrderService {
         });
       }
       await this.suppliers.assertUsable(tx, businessId, target);
+      // The split is fixed at send, for the supplier it goes to.
+      const retaxed = await this.retax(tx, businessId, poId, tax, target);
+      const sending = PurchaseOrderService.sendData(
+        retaxed.total,
+        tax,
+        actor,
+        new Date(),
+      );
+      status = sending.status;
       const sent = await tx.purchaseOrder.updateMany({
         where: {
           id: poId,
@@ -844,10 +1273,10 @@ export class PurchaseOrderService {
           status: PO_STATUSES.DRAFT,
         },
         data: {
-          status: PO_STATUSES.SENT,
+          status: sending.status,
           supplierId: target,
-          sentAt: new Date(),
-          sentBy: actor.userId,
+          ...retaxed.data,
+          ...sending.data,
         },
       });
       if (sent.count !== 1) {
@@ -865,9 +1294,13 @@ export class PurchaseOrderService {
           resource: 'purchase_order',
           resourceId: poId,
           details: {
-            action: 'mark_sent',
+            action:
+              status === PO_STATUSES.PENDING_APPROVAL
+                ? 'request_approval'
+                : 'mark_sent',
             orderNumber: po.orderNumber,
             supplierId: target,
+            totalAmount: retaxed.data.totalAmount,
           } as object,
           ipAddress: actor.context?.ipAddress,
           userAgent: actor.context?.userAgent,
@@ -997,7 +1430,9 @@ export class PurchaseOrderService {
             message:
               po.status === PO_STATUSES.DRAFT
                 ? 'Send this purchase order before receiving it.'
-                : `This purchase order is ${po.status.replace('_', ' ')}. Nothing more can be received.`,
+                : po.status === PO_STATUSES.PENDING_APPROVAL
+                  ? 'This purchase order is waiting for an owner’s approval.'
+                  : `This purchase order is ${po.status.replace('_', ' ')}. Nothing more can be received.`,
             details: { status: po.status },
           });
         }
@@ -1266,13 +1701,7 @@ export class PurchaseOrderService {
         where: {
           id: poId,
           businessId,
-          status: {
-            in: [
-              PO_STATUSES.DRAFT,
-              PO_STATUSES.SENT,
-              PO_STATUSES.PARTIALLY_RECEIVED,
-            ],
-          },
+          status: { in: CANCELLABLE },
         },
         data: {
           status: PO_STATUSES.CANCELLED,
@@ -1308,6 +1737,291 @@ export class PurchaseOrderService {
       });
     });
     return this.findById(businessId, poId, seesCost(actor));
+  }
+
+  // ── Approval (RX-03) ─────────────────────────────────────────────────
+
+  /**
+   * An owner approves a PO waiting for approval: it goes to the supplier
+   * (`sent`). Conditional on the locked row's status (409 otherwise); the
+   * supplier must still be usable. The totals stay as they were sent for
+   * approval: what the owner saw is what is sent.
+   */
+  async approve(
+    businessId: string,
+    poId: string,
+    actor: PurchaseActor,
+  ): Promise<PurchaseOrderDto> {
+    PurchaseOrderService.assertApprover(actor);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
+      const po = await tx.purchaseOrder.findFirst({
+        where: { id: poId, businessId },
+        select: {
+          status: true,
+          supplierId: true,
+          orderNumber: true,
+          totalAmount: true,
+        },
+      });
+      if (!po) throw new NotFoundException('Purchase order not found');
+      if (po.status !== PO_STATUSES.PENDING_APPROVAL || !po.supplierId) {
+        throw new ConflictException({
+          code: 'PO_STATUS_CHANGED',
+          message: 'This purchase order isn’t waiting for approval. Reload it.',
+          details: { status: po.status },
+        });
+      }
+      await this.suppliers.assertUsable(tx, businessId, po.supplierId);
+      const now = new Date();
+      const moved = await tx.purchaseOrder.updateMany({
+        where: { id: poId, businessId, status: PO_STATUSES.PENDING_APPROVAL },
+        data: {
+          status: PO_STATUSES.SENT,
+          sentAt: now,
+          sentBy: actor.userId,
+          approvedAt: now,
+          approvedBy: actor.userId,
+        },
+      });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'PO_STATUS_CHANGED',
+          message:
+            'This purchase order changed while you were approving it. Reload it.',
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'UPDATE',
+          resource: 'purchase_order',
+          resourceId: poId,
+          details: {
+            action: 'approve',
+            orderNumber: po.orderNumber,
+            totalAmount: dec(po.totalAmount).toFixed(2),
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+    });
+    return this.findById(businessId, poId, seesCost(actor));
+  }
+
+  /** An owner sends a PO waiting for approval back to draft, saying why. */
+  async reject(
+    businessId: string,
+    poId: string,
+    reason: string,
+    actor: PurchaseActor,
+  ): Promise<PurchaseOrderDto> {
+    PurchaseOrderService.assertApprover(actor);
+    const note = reason.trim();
+    if (!note) {
+      throw new UnprocessableEntityException({
+        code: 'REASON_REQUIRED',
+        message: 'Say why it goes back, so the sender can fix it.',
+        details: { field: 'reason' },
+      });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "business_id" = ${businessId} FOR UPDATE`;
+      const po = await tx.purchaseOrder.findFirst({
+        where: { id: poId, businessId },
+        select: { status: true, orderNumber: true },
+      });
+      if (!po) throw new NotFoundException('Purchase order not found');
+      const moved = await tx.purchaseOrder.updateMany({
+        where: { id: poId, businessId, status: PO_STATUSES.PENDING_APPROVAL },
+        data: {
+          status: PO_STATUSES.DRAFT,
+          rejectedAt: new Date(),
+          rejectedBy: actor.userId,
+          rejectionNote: note.slice(0, 500),
+          approvalRequestedAt: null,
+          approvalRequestedBy: null,
+        },
+      });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'PO_STATUS_CHANGED',
+          message: 'This purchase order isn’t waiting for approval. Reload it.',
+          details: { status: po.status },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'UPDATE',
+          resource: 'purchase_order',
+          resourceId: poId,
+          details: {
+            action: 'reject',
+            orderNumber: po.orderNumber,
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+    });
+    return this.findById(businessId, poId, seesCost(actor));
+  }
+
+  /** Owners only (the controller's roles say the same). */
+  private static assertApprover(actor: PurchaseActor) {
+    if (!canApprovePurchaseOrder(actor.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can approve or reject a purchase order.',
+      });
+    }
+  }
+
+  // ── Catalog entry (RX-03) ────────────────────────────────────────────
+
+  /** Products to order by variant: live catalog items matching `q` (25). */
+  async catalogItems(
+    businessId: string,
+    q: string | undefined,
+  ): Promise<PoCatalogItemDto[]> {
+    const text = q?.trim();
+    const { items } = await readItemsPage(this.prisma, businessId, {
+      ...(text && { pattern: `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%` }),
+      limit: 25,
+      offset: 0,
+    });
+    return items.map((i) => PurchaseOrderService.catalogItemView(i));
+  }
+
+  private static catalogItemView(i: {
+    id: string;
+    name: string;
+    styleCode?: string;
+    sku?: string;
+    taxCode?: string;
+    variants?: unknown[];
+  }): PoCatalogItemDto {
+    return {
+      id: i.id,
+      name: i.name,
+      styleCode: i.styleCode ?? null,
+      sku: i.sku ?? null,
+      hsnCode: hsnOf(i.taxCode),
+      variantCount: i.variants?.length ?? 0,
+    };
+  }
+
+  /**
+   * The size × colour grid of one product: each variant with the stock item
+   * it is linked to here (null = can't be ordered until it is linked), its
+   * default purchase unit and (for cost roles) average cost per that unit.
+   */
+  async catalogGrid(
+    businessId: string,
+    itemId: string,
+    canSeeCost: boolean,
+  ): Promise<PoCatalogGridResponseDto> {
+    const menu = await readPricingMenu(this.prisma, businessId, [itemId], 0);
+    const item = menu.items.find((i) => i.id === itemId) as
+      (PoCatalogItem & { sku?: string; styleCode?: string }) | undefined;
+    if (!item) throw new NotFoundException('Product not found');
+    const variants = item.variants ?? [];
+    const recipes = await this.prisma.recipe.findMany({
+      where: {
+        businessId,
+        menuItemId: itemId,
+        OR: [
+          {
+            ownerType: 'catalog_option',
+            optionId: { in: variants.map((v) => v.id) },
+          },
+          { ownerType: 'catalog_item', optionId: null },
+        ],
+      },
+      select: {
+        ownerType: true,
+        menuItemId: true,
+        optionId: true,
+        lines: { select: { inventoryItemId: true } },
+      },
+    });
+    const rows: Array<{
+      id: string | null;
+      values: Record<string, string>;
+      sku: string | null;
+      stockId: string | null;
+    }> = variants.length
+      ? variants.map((v) => ({
+          id: v.id,
+          values: v.values ?? {},
+          sku: v.sku ?? null,
+          stockId: stockLinkOf(findStockRecipe(recipes, itemId, v.id)),
+        }))
+      : [
+          {
+            id: null,
+            values: {},
+            sku: item.sku ?? null,
+            stockId: stockLinkOf(findStockRecipe(recipes, itemId, null)),
+          },
+        ];
+    const stockIds = [
+      ...new Set(rows.flatMap((r) => (r.stockId ? [r.stockId] : []))),
+    ];
+    const stock = stockIds.length
+      ? await this.prisma.inventoryItem.findMany({
+          where: { id: { in: stockIds }, businessId, isActive: true },
+          select: {
+            id: true,
+            name: true,
+            baseUnit: true,
+            displayUnit: true,
+            avgCostBase: true,
+            units: {
+              select: { name: true, factorBase: true, isPurchaseDefault: true },
+            },
+          },
+        })
+      : [];
+    const byId = new Map(stock.map((s) => [s.id, s]));
+    return {
+      item: PurchaseOrderService.catalogItemView(item),
+      axes: (item.variantAxes ?? []).map((a) => ({
+        key: a.key,
+        label: a.label,
+      })),
+      variants: rows.map((r) => {
+        const s = r.stockId ? byId.get(r.stockId) : undefined;
+        let stockView: PoGridStockDto | null = null;
+        if (s) {
+          const unit =
+            s.units.find((u) => u.isPurchaseDefault)?.name ?? s.displayUnit;
+          const factor = unitFactor(unit, s.baseUnit as BaseUnit, s.units);
+          stockView = {
+            inventoryItemId: s.id,
+            name: s.name,
+            unit,
+            avgCost:
+              canSeeCost && factor
+                ? roundPrice(dec(s.avgCostBase).mul(factor)).toFixed(4)
+                : null,
+          };
+        }
+        return {
+          id: r.id,
+          values: r.values,
+          label: r.id
+            ? catalogLineDescription(item, { id: r.id, values: r.values })
+            : item.name,
+          sku: r.sku,
+          stock: stockView,
+        };
+      }),
+    };
   }
 
   // ─── Auto-Reorder Rules (INV-FR-31, BE-INV-17) ───────────────────────
@@ -1503,6 +2217,7 @@ export class PurchaseOrderService {
             status: {
               in: [
                 PO_STATUSES.DRAFT,
+                PO_STATUSES.PENDING_APPROVAL,
                 PO_STATUSES.SENT,
                 PO_STATUSES.PARTIALLY_RECEIVED,
               ],
@@ -1570,13 +2285,28 @@ export class PurchaseOrderService {
     supplierId: string | null,
     items: PoLineInput[],
   ) {
-    const timeZone = await this.timeZoneOf(businessId);
+    const { timeZone, tax } = await this.contextOf(businessId);
+    const orderDate = new Date(
+      `${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`,
+    );
     await this.prisma.$transaction(async (tx) => {
-      const { lines, totalAmount } = await this.resolveLines(
+      const supplierStateCode = await this.supplierStateOf(
+        tx,
+        businessId,
+        supplierId,
+      );
+      const supply = purchaseSupplyType(tax, supplierStateCode);
+      const { lines, amounts } = await this.resolveLines(
         tx,
         businessId,
         items,
+        {
+          tax,
+          supply,
+          orderDate,
+        },
       );
+      const totalAmount = amounts.totalAmount;
       const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
         SELECT coalesce(max("number"), 0)::int + 1 AS next
         FROM "purchase_orders" WHERE "business_id" = ${businessId}`;
@@ -1589,10 +2319,11 @@ export class PurchaseOrderService {
           number: next,
           orderNumber,
           status: PO_STATUSES.DRAFT,
-          orderDate: new Date(
-            `${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`,
-          ),
-          totalAmount,
+          orderDate,
+          ...amounts,
+          supplyType: supply,
+          placeOfSupply: tax.placeOfSupply,
+          supplierStateCode,
           notes: 'Auto-generated by reorder rules',
           createdBy: 'system',
           items: { create: lines.map(nested) },

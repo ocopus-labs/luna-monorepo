@@ -123,10 +123,16 @@ describe('RX-01 error-code lane blocks', () => {
       .sort();
     expect(owned).toMatchInlineSnapshot(`
       [
+        "A:PO_CATALOG_ITEM_INVALID",
         "A:PO_DATES_INVALID",
+        "A:PO_EMAIL_FAILED",
+        "A:PO_EMAIL_REQUIRED",
         "A:PO_NOT_RECEIVABLE",
+        "A:PO_NOT_SHAREABLE",
         "A:PO_STATUS_CHANGED",
         "A:PO_SUPPLIER_REQUIRED",
+        "A:PO_TAX_INVALID",
+        "A:PO_VARIANT_NO_STOCK_LINK",
         "A:SUPPLIER_CODE_TAKEN",
         "A:SUPPLIER_HAS_PURCHASE_ORDERS",
         "A:SUPPLIER_INVALID",

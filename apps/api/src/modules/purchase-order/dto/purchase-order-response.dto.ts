@@ -16,6 +16,12 @@ export class PurchaseOrderSupplierDto {
   id: string;
   name: string;
   status: 'active' | 'inactive';
+  /** RX-03: for sharing the PO (email, WhatsApp). Business data (BE-21). */
+  email?: string | null;
+  phone?: string | null;
+  /** RX-02 GST state code; decides CGST + SGST vs IGST. */
+  stateCode?: string | null;
+  taxId?: string | null;
 }
 
 export class PurchaseOrderLineDto {
@@ -45,7 +51,21 @@ export class PurchaseOrderLineDto {
   closeNote: string | null;
   /** Per `unit`. */
   unitPrice: string | null;
+  /** quantity × unitPrice (the taxable value), null for STAFF. */
   lineTotal: string | null;
+  /** RX-03: the catalog item and variant ordered; null on a stock-item line. */
+  catalogItemId: string | null;
+  variantId: string | null;
+  /** "Linen kurta · Navy / M" as ordered; null on a stock-item line. */
+  description: string | null;
+  hsnCode: string | null;
+  /** Percent, 2 dp. */
+  gstRate: string;
+  /** Null for STAFF. */
+  taxableValue: string | null;
+  cgstAmount: string | null;
+  sgstAmount: string | null;
+  igstAmount: string | null;
 }
 
 export class PurchaseReceiptLineDto {
@@ -75,6 +95,16 @@ export class PurchaseReceiptDto {
   lines: PurchaseReceiptLineDto[];
 }
 
+export class PurchaseOrderApprovalDto {
+  requestedAt: string | null;
+  requestedBy: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
+  rejectionNote: string | null;
+}
+
 export class PurchaseOrderDto {
   id: string;
   number: number;
@@ -86,8 +116,21 @@ export class PurchaseOrderDto {
   orderDate: string;
   expectedDate: string | null;
   notes: string | null;
-  /** Σ ordered line totals, null for STAFF. */
+  /** Σ taxable values + GST, null for STAFF. */
   totalAmount: string | null;
+  /** RX-03: Σ line taxable values and the GST heads, null for STAFF. */
+  taxableAmount: string | null;
+  cgstAmount: string | null;
+  sgstAmount: string | null;
+  igstAmount: string | null;
+  /** intra = CGST + SGST, inter = IGST; null = no GST. Decided by the server. */
+  supplyType: 'intra' | 'inter' | null;
+  /** The outlet's GST state code (goods are supplied where delivered). */
+  placeOfSupply: string | null;
+  /** The supplier's state code the split was decided on. */
+  supplierStateCode: string | null;
+  /** RX-03 owner approval (sent above the threshold). */
+  approval: PurchaseOrderApprovalDto;
   /** Σ received value (receipts, as billed), null for STAFF. */
   receivedValue: string | null;
   lineCount: number;
@@ -143,4 +186,56 @@ export class AutoReorderRuleListResponseDto {
 export class AutoReorderRuleResponseDto {
   message: string;
   rule: AutoReorderRuleDto;
+}
+
+/** RX-03: a product to order by variant (`GET …/purchase-orders/catalog/items`). */
+export class PoCatalogItemDto {
+  id: string;
+  name: string;
+  styleCode: string | null;
+  sku: string | null;
+  hsnCode: string | null;
+  variantCount: number;
+}
+
+export class PoCatalogItemListResponseDto {
+  items: PoCatalogItemDto[];
+}
+
+export class PoGridAxisDto {
+  key: string;
+  label: string;
+}
+
+/** The stock item a variant is linked to. */
+export class PoGridStockDto {
+  inventoryItemId: string;
+  name: string;
+  /** The unit a PO line orders it in by default. */
+  unit: string;
+  /** Average cost per `unit`, null for STAFF. */
+  avgCost: string | null;
+}
+
+export class PoGridVariantDto {
+  /** Null for an item without variants (the item itself). */
+  id: string | null;
+  values: Record<string, string>;
+  label: string;
+  sku: string | null;
+  /** Null = not linked to exactly one stock item: can't be ordered. */
+  stock: PoGridStockDto | null;
+}
+
+/** RX-03: the size × colour grid of one product (`…/catalog/items/:itemId/grid`). */
+export class PoCatalogGridResponseDto {
+  item: PoCatalogItemDto;
+  axes: PoGridAxisDto[];
+  variants: PoGridVariantDto[];
+}
+
+export class PoEmailResponseDto {
+  message: string;
+  /** The address, masked (`r***@example.com`). */
+  sentTo: string;
 }

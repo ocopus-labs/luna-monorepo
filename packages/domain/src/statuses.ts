@@ -139,6 +139,8 @@ export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number];
 
 export const PURCHASE_ORDER_STATUSES = {
   DRAFT: 'draft',
+  /** RX-03: sent above the approval threshold by a non-owner; an owner approves (→ sent) or rejects (→ draft). */
+  PENDING_APPROVAL: 'pending_approval',
   SENT: 'sent',
   PARTIALLY_RECEIVED: 'partially_received',
   RECEIVED: 'received',

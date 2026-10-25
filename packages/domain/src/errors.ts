@@ -2630,6 +2630,43 @@ export const ERROR_CODES = {
     description:
       "Only a sent or partly received purchase order can be received (details: status).",
   },
+  // ── Lane A: PO v2 (RX-03) ──
+  PO_CATALOG_ITEM_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "A purchase-order line names a catalog item or variant that is unknown, archived or another business's, or an item with variants without naming one (details: index, reason).",
+  },
+  PO_VARIANT_NO_STOCK_LINK: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "A purchase-order line names a catalog variant (or item) that is not linked to exactly one stock item of this outlet. Link it in the item's stock settings first (details: index, catalogItemId, variantId).",
+  },
+  PO_TAX_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "A purchase-order line's GST rate is not a GST rate, its HSN is not 4, 6 or 8 digits, or GST was given for a business that is not on GST (details: index, field).",
+  },
+  PO_NOT_SHAREABLE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "Only a sent, partly received or received purchase order can be shared with the supplier (details: status).",
+  },
+  PO_EMAIL_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "Emailing a purchase order needs an address: the supplier has none on file and none was given.",
+  },
+  PO_EMAIL_FAILED: {
+    httpStatus: 502,
+    area: "inventory",
+    description:
+      "The purchase order could not be emailed just now (the mail provider refused or is paused). Try again, or download the PDF and send it yourself.",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

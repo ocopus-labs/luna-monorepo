@@ -23,7 +23,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
           .string()
           .optional()
           .describe(
-            'Filter by status: draft, sent, partially_received, received, cancelled',
+            'Filter by status: draft, pending_approval, sent, partially_received, received, cancelled',
           ),
         limit: z
           .number()

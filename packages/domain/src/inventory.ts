@@ -9,7 +9,7 @@
  * them straight to `Prisma.Decimal` without a float round-trip.
  */
 
-import { canSeeRevenue, getRoleRank, USER_ROLES } from './roles';
+import { canSeeRevenue, getRoleRank, isOwnerRole, USER_ROLES } from './roles';
 import { findIndianState, GSTIN_PATTERN } from './onboarding';
 
 // ── Units ──────────────────────────────────────────────────────────────
@@ -266,6 +266,12 @@ export interface InventorySettings {
   /** Owners are told when a posted count's |Σ variance| reaches this (₹). */
   ownerNotifyValue: number;
   /**
+   * RX-03: a purchase order whose total (with GST) is above this needs an
+   * owner's approval before it goes to the supplier, when a non-owner sends
+   * it. 0 = off.
+   */
+  poApprovalThreshold: number;
+  /**
    * Per-business tolerance bands by group (§9.2). A group left out uses
    * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
    */
@@ -293,6 +299,7 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   prepYieldTolerancePct: 5,
   varianceTargetPct: 3,
   ownerNotifyValue: 2000,
+  poApprovalThreshold: 0,
   tolerances: {},
 };
 
@@ -329,6 +336,7 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     prepYieldTolerancePct: num(s.prepYieldTolerancePct, d.prepYieldTolerancePct, 0, 50),
     varianceTargetPct: num(s.varianceTargetPct, d.varianceTargetPct, 0.1, 100),
     ownerNotifyValue: num(s.ownerNotifyValue, d.ownerNotifyValue, 0, 10_000_000),
+    poApprovalThreshold: num(s.poApprovalThreshold, d.poApprovalThreshold, 0, 1_000_000_000),
     tolerances: tolerancesOf(s.tolerances),
   };
 }
@@ -661,6 +669,7 @@ export type PurchaseOrderSource = (typeof PURCHASE_ORDER_SOURCES)[number];
 
 export const PURCHASE_ORDER_STATUS_LABELS: Readonly<Record<string, string>> = {
   draft: 'Draft',
+  pending_approval: 'Waiting for approval',
   sent: 'Sent',
   partially_received: 'Partly received',
   received: 'Received',
@@ -671,6 +680,44 @@ export const PURCHASE_ORDER_STATUS_LABELS: Readonly<Record<string, string>> = {
 export const MAX_PURCHASE_ORDER_LINES = 200;
 /** Notes on a purchase order. */
 export const PURCHASE_ORDER_NOTES_MAX = 1000;
+
+/**
+ * GST rates a purchase-order line may carry (RX-03), percent: every rate in
+ * the GST schedules after 22 Sep 2025 (0, 0.1 % merchant exports, 0.25 %
+ * rough stones, 1.5 % / 3 % jewellery and gold, 5, 18, 40) plus the older
+ * 12 % and 28 % a supplier may still bill on goods not yet moved, and 6 / 7.5
+ * for the concessional entries. The server refuses anything else.
+ */
+export const PURCHASE_GST_RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40] as const;
+
+export function isPurchaseGstRate(rate: number): boolean {
+  return (PURCHASE_GST_RATES as readonly number[]).includes(rate);
+}
+
+/** An HSN code on a purchase-order line: 4, 6 or 8 digits (Notification 78/2020-CT). */
+export const PURCHASE_HSN_PATTERN = /^(\d{4}|\d{6}|\d{8})$/;
+
+/**
+ * Approve or reject a purchase order waiting for approval (RX-03): owners
+ * only. A MANAGER who sends one above the threshold waits for an owner.
+ */
+export function canApprovePurchaseOrder(role: string | null | undefined): boolean {
+  return !!role && isOwnerRole(role);
+}
+
+/**
+ * Whether sending a PO of `total` needs an owner's approval (RX-03):
+ * the threshold is on (> 0), the total is above it, and the sender is not an
+ * owner. No role (an assistant agent) is not an owner: it waits too.
+ */
+export function purchaseOrderNeedsApproval(
+  total: number,
+  threshold: number,
+  role: string | null | undefined,
+): boolean {
+  if (!(threshold > 0) || !(total > threshold)) return false;
+  return !(role && isOwnerRole(role));
+}
 
 /** `PO-0001`: the number a business sees (per-business counter, BE-INV-31). */
 export function formatPurchaseOrderNumber(n: number): string {

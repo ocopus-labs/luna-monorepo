@@ -48,6 +48,12 @@ export interface InventoryAccess {
   readonly managePurchasing: boolean;
   /** Receive a sent PO (MANAGER+ and STAFF, D14). */
   readonly receive: boolean;
+  /** Approve or send back a PO waiting for approval (owners; RX-03). */
+  readonly approvePurchaseOrders: boolean;
+  /** Download the PO PDF (cost roles; RX-03). */
+  readonly poPdf: boolean;
+  /** Email the PO to the supplier (MANAGER+; RX-03). */
+  readonly poEmail: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
   /** Suppliers list and sheet (every member). */

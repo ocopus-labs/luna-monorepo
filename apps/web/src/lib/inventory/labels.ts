@@ -151,6 +151,7 @@ export const countVarianceReasonLabel = (code: string) =>
 
 const PO_STATUS: Words = {
   draft: m.inv_po_status_draft,
+  pending_approval: m.inv_po_status_pending_approval,
   sent: m.inv_po_status_sent,
   partially_received: m.inv_po_status_partially_received,
   received: m.inv_po_status_received,

@@ -305,6 +305,11 @@ export const UI_CAPABILITIES = {
   'inventory.purchaseOrders.list': op('purchase-orders'),
   'inventory.purchaseOrders.create': op('purchase-orders', 'POST'),
   'inventory.purchaseOrders.receive': op('purchase-orders/:id/receive', 'POST'),
+  /** RX-03: approve or reject a PO waiting for approval (owners). */
+  'inventory.purchaseOrders.approve': op('purchase-orders/:id/approve', 'PATCH'),
+  /** RX-03: the PO PDF (cost roles) and emailing it to the supplier (MGR+). */
+  'inventory.purchaseOrders.pdf': op('purchase-orders/:id/pdf'),
+  'inventory.purchaseOrders.email': op('purchase-orders/:id/email', 'POST'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),
