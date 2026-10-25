@@ -92,14 +92,23 @@ describe('orderLineValues', () => {
   });
 
   it('CAT-9: a variant line keeps its variant id (the return line records it)', () => {
-    const withVariant = [{ ...live[0], variantId: 'v-shirt-m' }, live[1]];
+    const withVariant = [
+      {
+        ...live[0],
+        variantId: 'v-shirt-m',
+        variant: { id: 'v-shirt-m', label: 'M / Blue' },
+      },
+      live[1],
+    ];
     const pricing = priceOrder({
       lines: toPricingLines(withVariant),
       tax: { mode: 'regime', regime: 'gst_india', regionCode: '27' },
     });
     const values = orderLineValues(withVariant, pricing);
     expect(values.get('l-shirt')?.variantId).toBe('v-shirt-m');
+    expect(values.get('l-shirt')?.variantLabel).toBe('M / Blue');
     expect(values.get('l-cap')).not.toHaveProperty('variantId');
+    expect(values.get('l-cap')).not.toHaveProperty('variantLabel');
   });
 
   it('leaves the delivery fee and its tax out of every line', () => {

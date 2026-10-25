@@ -36,5 +36,7 @@ export function tenderOptions(tenders: readonly ManualTender[]): TenderOption[] 
 export function tenderLabel(t: TenderChoice | string): string {
   if (t === 'aggregator') return m.pos_tender_paid_to_app();
   if (t === 'split') return m.pos_tender_split();
+  // ORD-5: a payment made with, or a refund given as, return credit.
+  if (t === 'return_credit' || t === 'exchange_credit') return m.pos_tender_return_credit();
   return TENDER_WORDS[t as ManualTender]?.() ?? t;
 }

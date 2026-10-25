@@ -39,6 +39,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { untrack } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';
+  import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
   import { money } from './money';
   import { tenderLabel, tenderOptions, type TenderChoice } from './tenders';
 
@@ -86,13 +87,26 @@
     onStartNext?: () => void;
     tenant: string;
     showKeys: boolean;
-    onSubmit: (rows: SaleTenderDraft[], opts: { lateCash: boolean }) => void;
+    /**
+     * ORD-5: offer "Return credit" (online only). The credit is sent with
+     * the sale as its own tender; the rest is paid as usual.
+     */
+    returnCredit?: boolean;
+    /** Opened from an exchange: this credit is looked up straight away. */
+    initialCreditId?: string | null;
+    onSubmit: (
+      rows: SaleTenderDraft[],
+      opts: {
+        lateCash: boolean;
+        credit: { creditId: string; amountMinor: bigint } | null;
+      },
+    ) => void;
     onBack: () => void;
     onPayLater: () => void;
   }
 
   let {
-    totalMinor,
+    totalMinor: billMinor,
     currency,
     tenders,
     initialTender,
@@ -114,7 +128,22 @@
     onSubmit,
     onBack,
     onPayLater,
+    returnCredit = false,
+    initialCreditId = null,
   }: Props = $props();
+
+  // ── Return credit (ORD-5) ──────────────────────────────────────────────
+  let credit = $state.raw<{ creditId: string; balanceMinor: bigint } | null>(null);
+  /** What the credit pays: its balance, at most the bill (re-clamped when the bill changes). */
+  const creditMinor = $derived(
+    credit ? (credit.balanceMinor < billMinor ? credit.balanceMinor : billMinor) : 0n,
+  );
+  /** The credit is a tender of its own: one part fewer for a split. */
+  const maxParts = $derived(
+    creditMinor > 0n ? INSTANT_SALE_MAX_TENDERS - 1 : INSTANT_SALE_MAX_TENDERS,
+  );
+  /** What is left to pay with the other tenders. */
+  const totalMinor = $derived(billMinor - creditMinor);
 
   const client = browserStaffClient();
   const fmt = (minor: bigint) => money(minor, currency);
@@ -205,6 +234,8 @@
 
   /** What would be sent, as the tender drafts client-core checks. */
   const drafts = $derived.by((): SaleTenderDraft[] => {
+    // The credit covers the whole bill: nothing else is tendered.
+    if (credit && totalMinor === 0n) return [];
     if (method === 'split') {
       return rows.map((r) => ({
         method: r.method,
@@ -327,7 +358,8 @@
   }
 
   function pay(opts: { lateCash?: boolean } = {}) {
-    if (busy || wentThrough || tenders.length === 0) return;
+    const creditCovers = !!credit && totalMinor === 0n;
+    if (busy || wentThrough || (tenders.length === 0 && !creditCovers)) return;
     if (method === 'cash' && tenderedMinor !== null && tenderedMinor < totalMinor) {
       localError = m.pay_cash_short({ amount: fmt(totalMinor) });
       return;
@@ -337,8 +369,16 @@
       return;
     }
     if (blockedByCap) return;
+    if (drafts.length > maxParts) {
+      localError = m.pay_counter_max_parts({ max: maxParts });
+      return;
+    }
     localError = null;
-    onSubmit(drafts, { lateCash: opts.lateCash === true });
+    onSubmit(drafts, {
+      lateCash: opts.lateCash === true,
+      credit:
+        credit && creditMinor > 0n ? { creditId: credit.creditId, amountMinor: creditMinor } : null,
+    });
   }
 
   function isText(el: EventTarget | null) {
@@ -387,17 +427,19 @@
 
   const shownError = $derived(localError ?? error);
   const primaryLabel = $derived(
-    mismatch
-      ? m.pay_counter_confirm({ amount: fmt(totalMinor) })
-      : method === 'split'
-        ? m.pay_record_split({ amount: fmt(totalMinor) })
-        : method === 'upi'
-          ? m.pay_record_upi({ amount: fmt(totalMinor) })
-          : method === 'card'
-            ? m.pay_record_card({ amount: fmt(totalMinor) })
-            : method === 'cash'
-              ? m.pay_record_cash({ amount: fmt(totalMinor) })
-              : m.pay_record({ amount: fmt(totalMinor) }),
+    credit && totalMinor === 0n
+      ? m.pay_credit_record({ amount: fmt(billMinor) })
+      : mismatch
+        ? m.pay_counter_confirm({ amount: fmt(totalMinor) })
+        : method === 'split'
+          ? m.pay_record_split({ amount: fmt(totalMinor) })
+          : method === 'upi'
+            ? m.pay_record_upi({ amount: fmt(totalMinor) })
+            : method === 'card'
+              ? m.pay_record_card({ amount: fmt(totalMinor) })
+              : method === 'cash'
+                ? m.pay_record_cash({ amount: fmt(totalMinor) })
+                : m.pay_record({ amount: fmt(totalMinor) }),
   );
   const pad4 = $derived((4 - (quick.length % 4)) % 4);
   const pad3 = $derived((3 - (quick.length % 3)) % 3);
@@ -441,6 +483,11 @@
           >
             {fmt(totalMinor)}
           </span>
+          {#if creditMinor > 0n}
+            <span class="text-sm text-muted-foreground tabular-nums"
+              >{m.pay_credit_bill_less({ bill: fmt(billMinor), credit: fmt(creditMinor) })}</span
+            >
+          {/if}
         </div>
 
         {#if mismatch}
@@ -454,7 +501,26 @@
           </div>
         {/if}
 
-        {#if tenders.length === 0}
+        {#if returnCredit}
+          <ReturnCreditTender
+            {businessId}
+            {currency}
+            dueMinor={totalMinor}
+            offline={mode === 'offline'}
+            {initialCreditId}
+            applied={credit ? { creditId: credit.creditId, amountMinor: creditMinor } : null}
+            disabled={locked}
+            onApply={(c) => {
+              credit = { creditId: c.creditId, balanceMinor: c.balanceMinor };
+              localError = null;
+            }}
+            onRemove={() => (credit = null)}
+          />
+        {/if}
+
+        {#if credit && totalMinor === 0n}
+          <p class="text-sm text-muted-foreground" data-credit-covers>{m.pay_credit_covers()}</p>
+        {:else if tenders.length === 0}
           <Alert tone="warning" role="status"
             >{mode === 'offline' ? m.offline_pay_none_body() : m.pay_no_methods()}</Alert
           >
@@ -743,7 +809,7 @@
                 <Button
                   variant="outline"
                   class="h-12"
-                  disabled={locked || rows.length >= INSTANT_SALE_MAX_TENDERS}
+                  disabled={locked || rows.length >= maxParts}
                   onclick={() =>
                     (rows = [
                       ...rows,
@@ -799,7 +865,7 @@
         {/if}
       </div>
 
-      {#if tenders.length > 0 && method === 'cash'}
+      {#if tenders.length > 0 && method === 'cash' && totalMinor > 0n}
         <div
           class="flex flex-col gap-3 @[42rem]:self-start @[42rem]:rounded-3xl @[42rem]:bg-muted/50 @[42rem]:p-4"
         >
@@ -855,7 +921,9 @@
         {/if}
         <Button
           class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
-          disabled={busy || tenders.length === 0 || blockedByCap}
+          disabled={busy ||
+            (tenders.length === 0 && !(credit && totalMinor === 0n)) ||
+            blockedByCap}
           onclick={() => pay()}
           aria-keyshortcuts="Enter"
           data-counter-pay-submit

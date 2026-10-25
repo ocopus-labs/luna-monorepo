@@ -15,7 +15,9 @@
     outcomeUnknown,
     quickCashAmounts,
     recordPayment,
+    recordReturnCreditPayment,
     recordSplitPayment,
+    toApiAmount,
     callNumber,
     splitEvenly,
     splitProblems,
@@ -58,6 +60,8 @@
   import { money } from '$lib/pos/money';
   import { tenderLabel, tenderOptions, type TenderChoice } from '$lib/pos/tenders';
   import { track } from '$lib/analytics/gate';
+  import { offlineState } from '$lib/offline/status.svelte';
+  import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always
@@ -88,6 +92,12 @@
      * this device's receipt printer (tauri-offline-brief §3.10).
      */
     onCashTendered?: () => void;
+    /** ORD-5: offer "Return credit" as a payment (online only). */
+    returnCredit?: boolean;
+    /** Opened from an exchange: this credit is looked up straight away. */
+    initialCreditId?: string | null;
+    /** A return credit paid part or all of the bill. */
+    onReturnCreditUsed?: () => void;
   }
 
   let {
@@ -105,6 +115,9 @@
     onPaid,
     onPayLater,
     onCashTendered,
+    returnCredit = false,
+    initialCreditId = null,
+    onReturnCreditUsed,
   }: Props = $props();
 
   const client = browserStaffClient();
@@ -437,6 +450,30 @@
     });
   }
 
+  /**
+   * ORD-5: a return credit as its own payment on this bill, up to what is
+   * due; the server checks the balance again under its lock and what is
+   * left stays on the credit. One key per attempt, resent on a retry.
+   */
+  /** Bumped after a credit payment: the tender starts afresh (its balance is spent). */
+  let creditRound = $state(0);
+  async function payWithCredit(c: { creditId: string; amountMinor: bigint }) {
+    if (busy || countdown.active || blocked) return;
+    const k = key(`credit|${order.id}|${c.creditId}|${c.amountMinor}`);
+    await settle(async () => {
+      await recordReturnCreditPayment(client, businessId, {
+        orderId: order.id,
+        creditId: c.creditId,
+        amount: toApiAmount(c.amountMinor, currency),
+        idempotencyKey: k,
+      });
+      track('pos_payment_completed', { method: 'return_credit' });
+      onReturnCreditUsed?.();
+      creditRound += 1;
+      finish(await fetchPosOrder(client, businessId, order.id), null);
+    });
+  }
+
   function payLater() {
     if (busy) return;
     countdown.stop();
@@ -601,6 +638,19 @@
         {:else if tenders.length === 0}
           <Alert tone="warning" role="status">{m.pay_no_methods()}</Alert>
         {:else}
+          {#if returnCredit && !splitOpen && method !== 'split'}
+            {#key creditRound}
+              <ReturnCreditTender
+                {businessId}
+                {currency}
+                dueMinor={balance}
+                offline={offlineState.active}
+                {initialCreditId}
+                {busy}
+                onApply={(c) => void payWithCredit(c)}
+              />
+            {/key}
+          {/if}
           {#if order.orderType === 'dine_in' || order.payments.length > 0 || splitOpen}
             <Button
               variant={splitOpen ? 'secondary' : 'outline'}

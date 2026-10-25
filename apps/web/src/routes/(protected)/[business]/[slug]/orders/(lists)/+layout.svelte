@@ -96,6 +96,16 @@
       label: m.orders_tab_completed(),
       current: path === `${base}/completed`,
     },
+    // ORD-4/5: returns and exchanges (MANAGER+).
+    ...(orders.access.returnsRead
+      ? [
+          {
+            href: `${base}/returns`,
+            label: m.orders_tab_returns(),
+            current: path === `${base}/returns`,
+          },
+        ]
+      : []),
     // OFF-04: orders the tills took offline that need a manager's look.
     ...(orders.access.offlineReview
       ? [

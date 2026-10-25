@@ -497,3 +497,144 @@ describe('ReturnsService exchange credit (ORD-5)', () => {
     );
   });
 });
+
+describe('ReturnsService.quoteReturn (return sheet preview)', () => {
+  function quoteSetup(order: Record<string, unknown> | null = pricedOrder()) {
+    const prisma = {
+      order: {
+        findFirst: jest.fn(async ({ where }: any) => {
+          expect(where.businessId).toBe(BIZ);
+          return order;
+        }),
+      },
+      salesReturnLine: {
+        groupBy: jest.fn(async () => [
+          {
+            orderLineId: 'l-shirt',
+            _sum: { quantity: 1, taxableValue: 900, taxValue: 45 },
+          },
+        ]),
+      },
+      refund: { findMany: jest.fn(async () => []) },
+      $transaction: jest.fn(),
+      salesReturn: { create: jest.fn() },
+    };
+    const port = { refundReturnTx: jest.fn(), afterReturn: jest.fn() };
+    return {
+      service: new ReturnsService(prisma as never, port),
+      prisma,
+      port,
+    };
+  }
+
+  it('prices the lines exactly as a return would, the last units taking the remainder, writing nothing', async () => {
+    const { service, prisma, port } = quoteSetup();
+    const q = await service.quoteReturn(BIZ, {
+      orderId: 'o-1',
+      lines: [
+        { orderLineId: 'l-shirt', qty: 2 },
+        { orderLineId: 'l-cap', qty: 1 },
+      ],
+    });
+    // 1 shirt returned earlier: the last 2 get 2700 − 900 and 135 − 45.
+    expect(q.lines[0]).toMatchObject({
+      orderLineId: 'l-shirt',
+      qty: 2,
+      taxableValue: 1800,
+      taxValue: 90,
+      totalValue: 1890,
+    });
+    expect(q.lines[1].totalValue).toBe(531);
+    expect(q.totalValue).toBe(2421);
+    expect(q.currency).toBe('INR');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.salesReturn.create).not.toHaveBeenCalled();
+    expect(port.refundReturnTx).not.toHaveBeenCalled();
+  });
+
+  it('refuses more than is left to return (RETURN_LINE_INVALID)', async () => {
+    const { service } = quoteSetup();
+    await expect(
+      service.quoteReturn(BIZ, {
+        orderId: 'o-1',
+        lines: [{ orderLineId: 'l-shirt', qty: 3 }],
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'RETURN_LINE_INVALID' },
+    });
+  });
+
+  it('an open bill is refused like the return itself; another business’s order is a 404', async () => {
+    await expect(
+      quoteSetup(pricedOrder({ status: 'served' })).service.quoteReturn(BIZ, {
+        orderId: 'o-1',
+        lines: [{ orderLineId: 'l-cap', qty: 1 }],
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'RETURN_ORDER_NOT_RETURNABLE' },
+    });
+    await expect(
+      quoteSetup(null).service.quoteReturn(BIZ, {
+        orderId: 'o-1',
+        lines: [{ orderLineId: 'l-cap', qty: 1 }],
+      }),
+    ).rejects.toThrow('Order not found');
+  });
+});
+
+describe('ReturnsService.listReturns', () => {
+  it('filters by settlement in this business and adds the bill numbers', async () => {
+    const row = {
+      id: 'r-1',
+      businessId: BIZ,
+      orderId: 'o-1',
+      settlement: 'exchange_credit',
+      currency: 'INR',
+      taxableValue: 900,
+      taxValue: 45,
+      totalValue: 945,
+      refundIds: [],
+      creditAmount: 945,
+      creditBalance: 945,
+      creditExpiresAt: null,
+      reason: null,
+      createdBy: 'mgr-1',
+      createdAt: new Date('2026-10-21T10:00:00Z'),
+      lines: [],
+    };
+    const prisma = {
+      salesReturn: {
+        findMany: jest.fn(async ({ where }: any) => {
+          expect(where).toEqual({
+            businessId: BIZ,
+            settlement: 'exchange_credit',
+          });
+          return [row];
+        }),
+      },
+      order: {
+        findMany: jest.fn(async ({ where }: any) => {
+          expect(where).toEqual({ businessId: BIZ, id: { in: ['o-1'] } });
+          return [
+            {
+              id: 'o-1',
+              orderNumber: 'ORD-1',
+              invoiceNumber: 'INV2627/000010',
+            },
+          ];
+        }),
+      },
+      refund: { findMany: jest.fn(async () => []) },
+    };
+    const service = new ReturnsService(prisma as never, {} as never);
+    const res = await service.listReturns(BIZ, {
+      settlement: 'exchange_credit',
+    });
+    expect(res.returns[0]).toMatchObject({
+      id: 'r-1',
+      orderNumber: 'ORD-1',
+      invoiceNumber: 'INV2627/000010',
+      creditBalance: '945.00',
+    });
+  });
+});

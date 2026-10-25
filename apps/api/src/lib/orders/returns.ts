@@ -24,6 +24,8 @@ export interface OrderLineValue {
   menuItemId: string | null;
   /** CAT-9: the variant the line sold (absent = none). */
   variantId?: string;
+  /** CAT-9: the variant as sold (`M / Navy`), for screens and slips. */
+  variantLabel?: string;
   /** Units on the line. */
   quantity: number;
   /** The rate the line was charged at, percent. */
@@ -41,6 +43,7 @@ interface LineJson {
   name?: unknown;
   menuItemId?: unknown;
   variantId?: unknown;
+  variant?: { label?: unknown } | null;
   quantity?: unknown;
   totalPrice?: unknown;
   taxRate?: unknown;
@@ -125,6 +128,9 @@ export function orderLineValues(
     name: typeof l.name === 'string' ? l.name : 'Item',
     menuItemId: typeof l.menuItemId === 'string' ? l.menuItemId : null,
     ...(typeof l.variantId === 'string' && { variantId: l.variantId }),
+    ...(typeof l.variant?.label === 'string' && {
+      variantLabel: l.variant.label,
+    }),
     quantity: Math.max(0, Math.floor(num(l.quantity))),
   });
 

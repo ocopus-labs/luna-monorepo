@@ -16,6 +16,10 @@ export type CreateReturnResult = Schema<'CreateReturnResponseDto'>;
 export type ReturnRefundMethod = NonNullable<Schema<'CreateReturnDto'>['refundMethod']>;
 /** ORD-5: a return credit (the exchange return's id is the credit id). */
 export type ReturnCredit = Schema<'ReturnCreditResponseDto'>;
+/** The server's value for lines about to be returned (the return sheet's preview). */
+export type ReturnQuote = Schema<'ReturnQuoteResponseDto'>;
+/** How a return was settled: money back, return credit, or both. */
+export type ReturnSettlement = 'refund' | 'exchange_credit' | 'mixed';
 
 export interface ReturnLineInput {
   readonly orderLineId: string;
@@ -37,8 +41,10 @@ export const returnsKeys = {
   all: (businessId: string) => ['biz', businessId, 'returns'] as const,
   returnable: (businessId: string, orderId: string) =>
     ['biz', businessId, 'returns', 'returnable', orderId] as const,
-  list: (businessId: string, orderId?: string) =>
-    ['biz', businessId, 'returns', 'list', orderId ?? null] as const,
+  list: (businessId: string, orderId?: string, settlement?: ReturnSettlement | null) =>
+    ['biz', businessId, 'returns', 'list', orderId ?? null, settlement ?? null] as const,
+  detail: (businessId: string, returnId: string) =>
+    ['biz', businessId, 'returns', 'detail', returnId] as const,
   credit: (businessId: string, creditId: string) =>
     ['biz', businessId, 'returns', 'credit', creditId] as const,
 };
@@ -70,17 +76,60 @@ export async function fetchReturnable(
   );
 }
 
+/** Recent returns, newest first (at most `limit`, server cap 100). */
 export async function fetchReturns(
   client: PolicyClient,
   businessId: string,
   orderId?: string,
+  filters: { readonly settlement?: ReturnSettlement | null; readonly limit?: number } = {},
 ): Promise<SalesReturn[]> {
   const res = await unwrap(
     client.api.GET('/api/v1/business/{businessId}/returns', {
-      params: { path: { businessId }, query: orderId ? { orderId } : {} },
+      params: {
+        path: { businessId },
+        query: {
+          ...(orderId ? { orderId } : {}),
+          ...(filters.settlement ? { settlement: filters.settlement } : {}),
+          ...(filters.limit ? { limit: filters.limit } : {}),
+        },
+      },
     }),
   );
   return res.returns;
+}
+
+/** One return with its lines and credit notes. */
+export async function fetchReturn(
+  client: PolicyClient,
+  businessId: string,
+  returnId: string,
+): Promise<SalesReturn> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/returns/{returnId}', {
+      params: { path: { businessId, returnId } },
+    }),
+  );
+}
+
+/**
+ * `POST …/returns/quote`: what these lines are worth if returned now, priced
+ * by the server exactly as the return will be. Nothing is written; the
+ * return is priced again under the order lock when it is made.
+ */
+export async function quoteReturn(
+  client: PolicyClient,
+  businessId: string,
+  input: { readonly orderId: string; readonly lines: readonly ReturnLineInput[] },
+): Promise<ReturnQuote> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/returns/quote', {
+      params: { path: { businessId } },
+      body: {
+        orderId: input.orderId,
+        lines: input.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+      },
+    }),
+  );
 }
 
 /** Body for `POST …/returns`: lines and quantities only, never an amount. */

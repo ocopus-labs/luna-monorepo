@@ -43,6 +43,11 @@ export interface PosAccess {
   readonly toggleAvailability: boolean;
   /** Link to the POS tab editor (MANAGER+, POS-FR-09). */
   readonly editLayout: boolean;
+  /**
+   * ORD-5: take a return credit as a payment (read its balance, STAFF+).
+   * Online only: the server holds the credit.
+   */
+  readonly returnCredit: boolean;
   /** UPI QR from `POST …/qr/payment`. */
   readonly upiQr: boolean;
   /** The open-orders list (`GET …/orders/active`). */

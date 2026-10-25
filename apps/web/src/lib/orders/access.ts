@@ -32,6 +32,12 @@ export interface OrdersAccess {
   /** "Return to stock" on a refund: inventory on and MANAGER+ (BE-INV-19). */
   readonly restock: boolean;
   readonly voidPayment: boolean;
+  /** ORD-4/5: return lines of a paid bill, or exchange them for credit (MANAGER+). */
+  readonly returns: boolean;
+  /** Orders › Returns: the list and a return's detail (MANAGER+). */
+  readonly returnsRead: boolean;
+  /** The caller can ring up a sale on the till ("Start exchange sale"). */
+  readonly tillSale: boolean;
   readonly einvoiceRead: boolean;
   readonly einvoiceWrite: boolean;
   readonly reprintKot: boolean;

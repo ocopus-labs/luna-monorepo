@@ -39,6 +39,8 @@ import type {
   CreateReturnDto,
   CreateReturnResponseDto,
   ReturnableOrderResponseDto,
+  ReturnQuoteResponseDto,
+  QuoteReturnDto,
   SalesReturnDto,
 } from './dto';
 
@@ -548,6 +550,7 @@ export class ReturnsService {
         name: line.name,
         menuItemId: line.menuItemId,
         ...(line.variantId && { variantId: line.variantId }),
+        ...(line.variantLabel && { variantLabel: line.variantLabel }),
         quantity: line.quantity,
         returnedQty: before.quantity,
         returnableQty,
@@ -579,27 +582,83 @@ export class ReturnsService {
     };
   }
 
+  /**
+   * `POST …/returns/quote`: what these lines are worth if returned now,
+   * priced exactly as `createReturn` prices them (stored pricing, the same
+   * cumulative cap), with nothing written and no lock taken. The return
+   * itself is priced again under the order lock, so a preview can only be
+   * stale, never trusted.
+   */
+  async quoteReturn(
+    businessId: string,
+    dto: QuoteReturnDto,
+  ): Promise<ReturnQuoteResponseDto> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, businessId, deletedAt: null },
+      select: ORDER_FOR_RETURN_SELECT,
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    ReturnsService.assertReturnable(order);
+    const values = orderLineValues(order.items, order.pricing);
+    const priced = ReturnsService.priceReturn(
+      dto,
+      values,
+      await ReturnsService.returnedSoFar(
+        this.prisma,
+        businessId,
+        order.id,
+        values,
+      ),
+    );
+    return {
+      orderId: order.id,
+      currency: order.currency,
+      lines: priced.lines.map((l) => ({
+        orderLineId: l.line.lineId,
+        name: l.line.name,
+        qty: l.qty,
+        taxableValue: l.taxable,
+        taxValue: l.tax,
+        totalValue: l.total,
+      })),
+      taxableValue: priced.taxable,
+      taxValue: priced.tax,
+      totalValue: priced.total,
+    };
+  }
+
   async listReturns(
     businessId: string,
-    q: { orderId?: string; limit?: number },
+    q: { orderId?: string; settlement?: string; limit?: number },
   ): Promise<{ returns: SalesReturnDto[] }> {
     const rows = await this.prisma.salesReturn.findMany({
-      where: { businessId, ...(q.orderId && { orderId: q.orderId }) },
+      where: {
+        businessId,
+        ...(q.orderId && { orderId: q.orderId }),
+        ...(q.settlement && { settlement: q.settlement }),
+      },
       include: { lines: true },
       orderBy: { createdAt: 'desc' },
       take: Math.min(100, Math.max(1, q.limit ?? 50)),
     });
-    const refunds = await this.refundRecords(
-      businessId,
-      rows.flatMap((r) => r.refundIds),
-    );
+    const [refunds, orders] = await Promise.all([
+      this.refundRecords(
+        businessId,
+        rows.flatMap((r) => r.refundIds),
+      ),
+      this.orderNumbers(
+        businessId,
+        rows.map((r) => r.orderId),
+      ),
+    ]);
     return {
-      returns: rows.map((r) =>
-        ReturnsService.present(
+      returns: rows.map((r) => ({
+        ...ReturnsService.present(
           r,
           r.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
         ),
-      ),
+        ...ReturnsService.numbersOf(orders.get(r.orderId)),
+      })),
     };
   }
 
@@ -609,11 +668,46 @@ export class ReturnsService {
       include: { lines: true },
     });
     if (!row) throw new NotFoundException('Return not found');
-    const refunds = await this.refundRecords(businessId, row.refundIds);
-    return ReturnsService.present(
-      row,
-      row.refundIds.map((rid) => refunds.get(rid)).filter((x) => !!x),
+    const [refunds, orders] = await Promise.all([
+      this.refundRecords(businessId, row.refundIds),
+      this.orderNumbers(businessId, [row.orderId]),
+    ]);
+    return {
+      ...ReturnsService.present(
+        row,
+        row.refundIds.map((rid) => refunds.get(rid)).filter((x) => !!x),
+      ),
+      ...ReturnsService.numbersOf(orders.get(row.orderId)),
+    };
+  }
+
+  /** The bills' order and invoice numbers, this business only. */
+  private async orderNumbers(businessId: string, ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    if (!unique.length)
+      return new Map<
+        string,
+        { orderNumber: string; invoiceNumber: string | null }
+      >();
+    const rows = await this.prisma.order.findMany({
+      where: { businessId, id: { in: unique } },
+      select: { id: true, orderNumber: true, invoiceNumber: true },
+    });
+    return new Map(
+      rows.map((o) => [
+        o.id,
+        { orderNumber: o.orderNumber, invoiceNumber: o.invoiceNumber },
+      ]),
     );
+  }
+
+  private static numbersOf(
+    o: { orderNumber: string; invoiceNumber: string | null } | undefined,
+  ): { orderNumber: string | null; invoiceNumber: string | null } {
+    return {
+      orderNumber: o?.orderNumber ?? null,
+      invoiceNumber: o?.invoiceNumber ?? null,
+    };
   }
 
   private findByKey(businessId: string, key: string) {

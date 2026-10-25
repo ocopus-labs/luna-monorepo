@@ -19,6 +19,7 @@
     instantSale,
     instantSaleExpectedTotal,
     instantSaleSettle,
+    returnCreditTender,
     offlineSaleTenders,
     saleChangeMinor,
     currencyMinorDigits,
@@ -235,6 +236,8 @@
      * offers no Pay action, which would point at a till that's gone.
      */
     leavesAfterSend?: boolean;
+    /** ORD-5 `?credit=<id>`: an exchange; the payment panels offer this return credit. */
+    initialCreditId?: string | null;
   }
 
   let {
@@ -249,7 +252,16 @@
     stockOn = false,
     onSent,
     leavesAfterSend = false,
+    initialCreditId = null,
   }: Props = $props();
+  /** The exchange's return credit, offered at payment until a sale spends it. */
+  // svelte-ignore state_referenced_locally
+  let exchangeCredit = $state<string | null>(
+    initialCreditId && page.access.returnCredit ? initialCreditId : null,
+  );
+  onMount(() => {
+    if (exchangeCredit) toast.info(m.pay_credit_exchange_ready());
+  });
   const vertical = $derived(businessVertical());
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
@@ -1391,7 +1403,10 @@
    * sale's idempotency key, kept across a retry whose outcome was unknown,
    * so a lost response never charges twice.
    */
-  async function submitCounterSale(rows: SaleTenderDraft[], opts: { lateCash: boolean }) {
+  async function submitCounterSale(
+    rows: SaleTenderDraft[],
+    opts: { lateCash: boolean; credit?: { creditId: string; amountMinor: bigint } | null },
+  ) {
     const sale = counterPay;
     if (!menu || !sale || counterBusy || counterWentThrough) return;
     if (sale.mode === 'offline') return void offlineCounterSale(rows);
@@ -1408,7 +1423,10 @@
         buildOrderItems(cart, menu!);
         return {
           ...createBody(cart, menu!, k, { tableNumber: null, managerApprovalToken: approvalToken }),
-          settle: instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+          settle: withReturnCredit(
+            instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+            opts.credit ?? null,
+          ),
         };
       });
       pendingCounterSale = request;
@@ -1443,6 +1461,7 @@
       }
       if (hasCash) void cashTendered();
       if (result.drawerWarning) toast.warning(result.drawerWarning);
+      if (sent.some((p) => p.method === 'return_credit')) exchangeCredit = null;
       counterPay = null;
       payingFromCart = true;
       paid(result.order, hasCash ? minorFromApi(result.change, currency) : null);
@@ -1457,6 +1476,7 @@
         // The key already holds this sale: it was recorded on an earlier try.
         counterWentThrough = true;
         counterUnknown = false;
+        if (sent.some((p) => p.method === 'return_credit')) exchangeCredit = null;
         counterError = m.pay_counter_went_through();
         refreshRoom();
         return;
@@ -1512,6 +1532,21 @@
     } finally {
       counterBusy = false;
     }
+  }
+
+  /** ORD-5: the return credit goes first, as its own tender; the server re-checks its balance. */
+  function withReturnCredit(
+    settle: InstantSaleBody['settle'],
+    credit: { creditId: string; amountMinor: bigint } | null,
+  ): InstantSaleBody['settle'] {
+    if (!credit || credit.amountMinor <= 0n) return settle;
+    return {
+      ...settle,
+      payments: [
+        returnCreditTender(credit.creditId, toApiAmount(credit.amountMinor, currency)),
+        ...settle.payments,
+      ],
+    };
   }
 
   /** The sale went through on an earlier try: clear the till for the next one. */
@@ -2638,6 +2673,9 @@
         onCashTendered={cashTendered}
         onPaid={paid}
         onPayLater={payLater}
+        returnCredit={access.returnCredit}
+        initialCreditId={exchangeCredit}
+        onReturnCreditUsed={() => (exchangeCredit = null)}
       />
     {/key}
   {:else if panel === 'counter-pay' && counterPay}
@@ -2669,6 +2707,8 @@
       onStartNext={counterStartNext}
       tenant={page.tenant}
       {showKeys}
+      returnCredit={access.returnCredit}
+      initialCreditId={exchangeCredit}
       onSubmit={(rows, opts) => void submitCounterSale(rows, opts)}
       onBack={closeCounterPay}
       onPayLater={() => void counterPayLater()}

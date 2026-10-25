@@ -8399,6 +8399,11 @@ export const zQuoteOrderDto = z.object({
     ]).optional()
 });
 
+export const zQuoteReturnDto = z.object({
+    lines: z.array(zCreateReturnLineDto).min(1).max(200),
+    orderId: z.string().max(64)
+});
+
 export const zRazorpayCheckoutStateDto = z.object({
     firstChargeAt: z.iso.datetime().nullable(),
     interval: z.enum(['month', 'year']),
@@ -9247,6 +9252,24 @@ export const zReturnDrawerWarningDto = z.object({
     message: z.string()
 });
 
+export const zReturnQuoteLineDto = z.object({
+    name: z.string(),
+    orderLineId: z.string(),
+    qty: z.number(),
+    taxValue: z.number(),
+    taxableValue: z.number(),
+    totalValue: z.number()
+});
+
+export const zReturnQuoteResponseDto = z.object({
+    currency: z.string(),
+    lines: z.array(zReturnQuoteLineDto),
+    orderId: z.string(),
+    taxValue: z.number(),
+    taxableValue: z.number(),
+    totalValue: z.number()
+});
+
 export const zReturnRefundWarningDto = z.object({
     code: z.enum(['REFUND_CASH_FOR_NON_CASH']),
     message: z.string(),
@@ -9265,7 +9288,8 @@ export const zReturnableLineDto = z.object({
     taxValue: z.number(),
     taxableValue: z.number(),
     totalValue: z.number(),
-    variantId: z.string().optional()
+    variantId: z.string().optional(),
+    variantLabel: z.string().optional()
 });
 
 export const zReturnablePaymentDto = z.object({
@@ -9605,8 +9629,10 @@ export const zSalesReturnDto = z.object({
     creditExpiresAt: z.iso.datetime().nullable(),
     currency: z.string(),
     id: z.string(),
+    invoiceNumber: z.string().nullish(),
     lines: z.array(zSalesReturnLineDto),
     orderId: z.string(),
+    orderNumber: z.string().nullish(),
     reason: z.string().nullable(),
     refundIds: z.array(z.string()),
     refunds: z.array(zSalesReturnRefundDto),
@@ -18110,6 +18136,11 @@ export const zReturnsControllerListReturnsPath = z.object({
 
 export const zReturnsControllerListReturnsQuery = z.object({
     orderId: z.string().max(64).optional(),
+    settlement: z.enum([
+        'refund',
+        'exchange_credit',
+        'mixed'
+    ]).optional(),
     limit: z.number().gte(1).lte(100).optional()
 });
 
@@ -18129,6 +18160,14 @@ export const zReturnsControllerGetCreditPath = z.object({
 });
 
 export const zReturnsControllerGetCreditResponse = zReturnCreditResponseDto;
+
+export const zReturnsControllerQuoteReturnBody = zQuoteReturnDto;
+
+export const zReturnsControllerQuoteReturnPath = z.object({
+    businessId: z.string()
+});
+
+export const zReturnsControllerQuoteReturnResponse = zReturnQuoteResponseDto;
 
 export const zReturnsControllerGetReturnablePath = z.object({
     businessId: z.string(),

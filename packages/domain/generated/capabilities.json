@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 878,
+  "routeCount": 879,
   "routes": [
     {
       "method": "GET",
@@ -15229,6 +15229,41 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/returns/quote",
+      "routePath": "/business/:businessId/returns/quote",
+      "controller": "ReturnsController",
+      "handler": "quoteReturn",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 5
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 30
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

@@ -8053,6 +8053,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/returns/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What these lines would be worth if returned now, priced as `POST
+         *     …/returns` prices them, with nothing written: the return sheet's
+         *     preview. The return is priced again under the order lock.
+         */
+        post: operations["ReturnsController_quoteReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/returns/returnable/{orderId}": {
         parameters: {
             query?: never;
@@ -22079,6 +22100,10 @@ export interface components {
             /** @enum {string} */
             orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
         };
+        QuoteReturnDto: {
+            lines: components["schemas"]["CreateReturnLineDto"][];
+            orderId: string;
+        };
         RazorpayBillingStateDto: {
             checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
             /** @description e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card. */
@@ -22825,6 +22850,22 @@ export interface components {
             code: "CASH_NOT_IN_DRAWER";
             message: string;
         };
+        ReturnQuoteLineDto: {
+            name: string;
+            orderLineId: string;
+            qty: number;
+            taxValue: number;
+            taxableValue: number;
+            totalValue: number;
+        };
+        ReturnQuoteResponseDto: {
+            currency: string;
+            lines: components["schemas"]["ReturnQuoteLineDto"][];
+            orderId: string;
+            taxValue: number;
+            taxableValue: number;
+            totalValue: number;
+        };
         ReturnRefundWarningDto: {
             /** @enum {string} */
             code: "REFUND_CASH_FOR_NON_CASH";
@@ -22851,6 +22892,8 @@ export interface components {
             totalValue: number;
             /** @description CAT-9: the variant the line sold; absent = none. */
             variantId?: string;
+            /** @description CAT-9: the variant as sold (`M / Navy`); the name already carries it. */
+            variantLabel?: string;
         };
         ReturnableOrderResponseDto: {
             currency: string;
@@ -23170,8 +23213,11 @@ export interface components {
             creditExpiresAt: string | null;
             currency: string;
             id: string;
+            invoiceNumber?: string | null;
             lines: components["schemas"]["SalesReturnLineDto"][];
             orderId: string;
+            /** @description The bill's order number and tax invoice number, for lists. */
+            orderNumber?: string | null;
             reason: string | null;
             refundIds: string[];
             refunds: components["schemas"]["SalesReturnRefundDto"][];
@@ -40322,6 +40368,8 @@ export interface operations {
         parameters: {
             query?: {
                 orderId?: string;
+                /** @description Only returns settled this way (money back, credit, or both). */
+                settlement?: "refund" | "exchange_credit" | "mixed";
                 limit?: number;
             };
             header?: never;
@@ -40385,6 +40433,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnCreditResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_quoteReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteReturnDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnQuoteResponseDto"];
                 };
             };
         };

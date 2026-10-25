@@ -112,6 +112,8 @@ export const UI_CAPABILITIES = {
   /** A manager's audited "Open drawer" with no sale (tauri-offline-brief §3.10). */
   'pos.openDrawer': op('cash-drawer/no-sale', 'POST', POS),
   'pos.sendReceipt': op('orders/:orderId/send-receipt', 'POST', POS),
+  /** ORD-5: read a return credit's balance to take it as a payment (STAFF+). */
+  'pos.returnCredit': op('returns/credits/:creditId'),
   /** The till may record sales through the offline outbox (OFF-04, offline-write-brief §3.6). */
   'pos.offlineSync': op('sync/commands', 'POST', POS),
   /** Stock states on tiles and menus (D24). */
@@ -150,6 +152,9 @@ export const UI_CAPABILITIES = {
   'orders.refund': op('payments/:paymentId/refund', 'POST'),
   'orders.restock': op('inventory/orders/:orderId/restock'),
   'orders.voidPayment': op('payments/:paymentId', 'DELETE'),
+  /** ORD-4/5: line returns and exchanges (MANAGER+), and the returns list. */
+  'orders.returns.create': op('returns', 'POST'),
+  'orders.returns.read': op('returns'),
   'orders.einvoice.read': op('tax/einvoice/status/:orderId'),
   'orders.einvoice.write': op('tax/einvoice/generate/:orderId', 'POST'),
   'orders.reprintKot': op('orders/:orderId/reprint-kot', 'POST', ORD),
