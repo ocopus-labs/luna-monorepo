@@ -21,6 +21,8 @@ export const queryKeys = {
     notice: () => ['account', 'consent', 'notice'] as const,
     assistantConsents: () => ['account', 'consent', 'assistant'] as const,
     franchises: () => ['account', 'franchises'] as const,
+    /** RX-38: the caller's brands (HQ list and the switcher's Brands group). */
+    brands: () => ['account', 'brands'] as const,
     subscription: () => ['account', 'subscription'] as const,
     plans: () => ['account', 'plans'] as const,
     usage: () => ['account', 'usage'] as const,

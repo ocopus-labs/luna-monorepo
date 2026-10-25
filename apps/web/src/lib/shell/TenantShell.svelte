@@ -2,6 +2,10 @@
   import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
+  import { fetchBrands, isManagerRole, queryKeys } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import { offlineState } from '$lib/offline/status.svelte';
   import { BottomNav, IconButton } from '@ocopus/ui';
   import AssistantPanel from '$lib/assistant/AssistantPanel.svelte';
   import { assistantPanel, panelAllowedOn } from '$lib/assistant/panel.svelte';
@@ -117,9 +121,25 @@
     const key = planBanner?.dismissKey;
     if (!key) return;
     hiddenGrantBanners = new Set(
-      bannerStorage ? rememberDismissedGrantBanner(bannerStorage, key) : [...hiddenGrantBanners, key],
+      bannerStorage
+        ? rememberDismissedGrantBanner(bannerStorage, key)
+        : [...hiddenGrantBanners, key],
     );
   }
+
+  // RX-38: the switcher's Brands group. Read after the shell is up (never
+  // in the layout's critical path), only for MANAGER and above here (a
+  // brand member is FRANCHISE_OWNER or MANAGER at its outlets; STAFF never
+  // belong to an HQ), and not offline.
+  const brandsQuery = createQuery(() => ({
+    queryKey: queryKeys.account.brands(),
+    queryFn: () => fetchBrands(browserStaffClient()),
+    enabled: browser && isManagerRole(context.role) && !offlineState.active,
+    staleTime: 5 * 60_000,
+  }));
+  // The list is the account's, cached across businesses: shown only where
+  // the role here is MANAGER+ too.
+  const brands = $derived(isManagerRole(context.role) ? (brandsQuery.data ?? null) : null);
 
   const business = $derived({
     id: context.business.id,
@@ -219,7 +239,7 @@
     >
       {#snippet railHeader()}
         <div class="flex flex-col gap-4 pt-2">
-          <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
+          <BusinessSwitcher current={business} {roleLabel} {businesses} {brands} side="bottom" />
           {#if clock?.enabled}
             {#key context.business.id}
               <ClockControl
@@ -298,6 +318,7 @@
       {roleLabel}
       {business}
       {businesses}
+      {brands}
       groups={nav.groups}
       activeHref={currentHref}
       onItem={onMoreItem}

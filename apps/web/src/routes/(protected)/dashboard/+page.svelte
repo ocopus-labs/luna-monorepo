@@ -17,6 +17,7 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { tenantBase } from '$lib/tenant/paths';
+  import { roleLabel as brandRoleLabel } from '$lib/hq/format';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -65,6 +66,17 @@
       }));
     return [...extra, ...listed].sort((a, b) => Number(!!b.setup) - Number(!!a.setup));
   });
+
+  // RX-38: Brand HQ. Members see their brands; an owner of a business
+  // without one gets a quiet way to start a brand.
+  const brands = $derived(data.brands.ok ? data.brands.data : null);
+  const ownsBusiness = $derived((businesses ?? []).some((b) => b.ownerId === data.user.id));
+  // A draft resumes in the wizard for its owners; anyone else sees the
+  // brand's "not ready yet" screen.
+  const brandHref = (b: { slug: string; incomplete: boolean; role: string }) =>
+    b.incomplete && b.role === 'franchise_owner'
+      ? `/franchise/new?brand=${encodeURIComponent(b.slug)}`
+      : `/franchise/${encodeURIComponent(b.slug)}`;
 
   async function retry() {
     retrying = true;
@@ -178,7 +190,8 @@
                     <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
                     <p class="truncate text-sm text-muted-foreground">
                       {typeLabel(row.type)}<span class="px-1" aria-hidden="true">·</span><span
-                        class="text-warning-soft-foreground">{m.account_home_setup_in_progress()}</span
+                        class="text-warning-soft-foreground"
+                        >{m.account_home_setup_in_progress()}</span
                       >{#if summary.skippedLabels.length}<span class="px-1" aria-hidden="true"
                           >·</span
                         >{m.account_home_skipped({ steps: summary.skippedLabels.join(', ') })}{/if}
@@ -222,7 +235,8 @@
                   class="justify-self-start sm:justify-self-end"
                   href="/business/setup?resume={encodeURIComponent(row.id)}"
                 >
-                  {m.account_home_continue_setup()} <Icon name="arrow-right" />
+                  {m.account_home_continue_setup()}
+                  <Icon name="arrow-right" />
                 </Button>
               </div>
             {:else}
@@ -249,5 +263,47 @@
         {/each}
       </ul>
     </section>
+  {/if}
+  {#if brands && brands.length > 0}
+    <section aria-labelledby="brands-heading" class="flex flex-col gap-3" data-testid="home-brands">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="brands-heading" class="text-sm font-medium text-muted-foreground">
+          {m.hq_home_brands()}
+        </h2>
+        <Button href="/franchise" variant="ghost" size="sm">{m.hq_all_brands()}</Button>
+      </div>
+      <ul class="flex flex-col divide-y border-y">
+        {#each brands as brand (brand.id)}
+          <li>
+            <a
+              href={brandHref(brand)}
+              class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <BusinessMark name={brand.name} logo={brand.logo} size="lg" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium text-foreground">{brand.name}</span>
+                <span class="block truncate text-sm text-muted-foreground"
+                  >{m.hq_brand_hq()}<span class="px-1" aria-hidden="true">·</span>{brandRoleLabel(
+                    brand.role,
+                  )}</span
+                >
+              </span>
+              {#if brand.incomplete}<Badge tone="warning">{m.hq_badge_draft()}</Badge>
+              {:else if brand.status !== 'active'}<Badge tone="warning"
+                  >{m.hq_badge_suspended()}</Badge
+                >{/if}
+              <Icon name="chevron-right" class="text-muted-foreground" />
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {:else if brands && ownsBusiness}
+    <p class="text-sm text-muted-foreground">
+      {m.hq_home_start_prompt()}
+      <a href="/franchise/new" class="font-medium text-foreground underline underline-offset-4"
+        >{m.hq_home_start_link()}</a
+      >
+    </p>
   {/if}
 </div>

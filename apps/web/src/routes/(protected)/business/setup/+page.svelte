@@ -45,7 +45,7 @@
           </div>
           <Button
             href={gate.franchiseSlug
-              ? `/franchise/${encodeURIComponent(gate.franchiseSlug)}/locations`
+              ? `/franchise/${encodeURIComponent(gate.franchiseSlug)}`
               : '/dashboard'}
             variant="outline"
           >

@@ -1,11 +1,13 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
   ApiError,
+  fetchBrands,
   fetchBusinesses,
   fetchIncompleteOnboarding,
   loginUrl,
   returnToFromUrl,
   toPresentedError,
+  type BrandSummary,
   type BusinessSummary,
   type IncompleteOnboarding,
 } from '@ocopus/client-core';
@@ -23,9 +25,12 @@ type Settled<T> = { ok: true; data: T } | { ok: false; message: string };
 export const load: PageLoad = async (event) => {
   event.depends('account:businesses');
   const api = loadApi(event).staff;
-  const [businesses, incomplete] = await Promise.allSettled([
+  const [businesses, incomplete, brands] = await Promise.allSettled([
     fetchBusinesses(api),
     fetchIncompleteOnboarding(api),
+    // RX-38: the brands whose HQ this user belongs to. A failure hides the
+    // section and the start prompt (the brand list page says it in full).
+    fetchBrands(api),
   ]);
 
   for (const result of [businesses, incomplete]) {
@@ -51,5 +56,6 @@ export const load: PageLoad = async (event) => {
   return {
     businesses: settle<BusinessSummary[]>(businesses),
     incomplete: settle<IncompleteOnboarding[]>(incomplete),
+    brands: settle<BrandSummary[]>(brands),
   };
 };
