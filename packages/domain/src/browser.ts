@@ -58,6 +58,7 @@ export * from './display';
 export * from './assistant';
 export * from './api-keys';
 export * from './invoice-number';
+export * from './accounting';
 export * from './aggregators';
 export * from './service-requests';
 export * from './daily-summary';

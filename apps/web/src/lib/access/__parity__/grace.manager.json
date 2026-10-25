@@ -461,7 +461,13 @@
         "scheduling",
         "kds",
         "ai-assistant",
-        "api"
+        "api",
+        "purchasing",
+        "stock-transfers",
+        "accounting-ledgers",
+        "einvoice",
+        "promotions",
+        "alterations"
       ]
     }
   },
@@ -952,7 +958,13 @@
       "scheduling",
       "kds",
       "ai-assistant",
-      "api"
+      "api",
+      "purchasing",
+      "stock-transfers",
+      "accounting-ledgers",
+      "einvoice",
+      "promotions",
+      "alterations"
     ]
   },
   "team": {

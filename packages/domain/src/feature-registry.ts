@@ -41,6 +41,14 @@ export interface FeatureDefinition {
    * Settings › Features don't list it. Absent = backed.
    */
   backed?: boolean;
+  /**
+   * Older toggles that already switch this feature on (RX-01, retail-ERP
+   * plan §6). `purchasing` split out of `inventory`: a business that had
+   * `inventory` on keeps purchase orders without a migration or a second
+   * toggle. Read through `featureSwitchedOn`, by FeatureAccessGuard and
+   * `can()` alike. The plan check still uses this feature's own tier.
+   */
+  coveredBy?: string[];
 }
 
 export const FEATURE_REGISTRY: FeatureDefinition[] = [
@@ -500,6 +508,91 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     planOnly: true,
     backed: false,
   },
+
+  // Retail + ERP (retail-erp-plan §6 RX-01, tiers per §8 Q8). Reserved here so
+  // the parallel lanes don't fight over this file. All `backed: false` until
+  // the lane PR that builds the screen and endpoints flips it: an unbuilt
+  // toggle is never listed or switched on. Offered to retail now; the ERP
+  // modules live in the commerce pack, so other types can be offered them
+  // later without a registry change.
+  {
+    // Lane A (RX-02..07): suppliers v2, PO v2, GRN, purchase bills, debit
+    // notes, vendor payments and payables. `inventory` covers it, so the
+    // purchase orders every inventory business has today stay reachable.
+    slug: 'purchasing',
+    labels: { default: 'Purchasing' },
+    description: 'Purchase orders, goods received, supplier bills and payables',
+    icon: 'Truck',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'GROWTH',
+    dependsOn: ['inventory'],
+    coveredBy: ['inventory'],
+    backed: false,
+  },
+  {
+    // Lane S (RX-08..12): branch and warehouse transfers, challans. Same tier
+    // as `franchise`; the lane also requires the outlet to be covered by the
+    // franchise plan (RX-36 `franchiseCoverage`), checked in the service,
+    // since `franchise` is plan-only and can't be a toggle dependency.
+    slug: 'stock-transfers',
+    labels: { default: 'Stock transfers' },
+    description: 'Move stock between branches and the warehouse, with challans',
+    icon: 'ArrowLeftRight',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'ENTERPRISE',
+    dependsOn: ['inventory'],
+    backed: false,
+  },
+  {
+    // Lane E (RX-28..33): chart of accounts, journal, day book, trial
+    // balance, P&L, receivables, deep Tally export.
+    slug: 'accounting-ledgers',
+    labels: { default: 'Books' },
+    description: 'Day book, ledgers, trial balance, profit and loss, receivables',
+    icon: 'BookOpen',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'PRO',
+    backed: false,
+  },
+  {
+    // Lane D (RX-24/25): e-invoice IRN and e-way bill by manual bulk upload
+    // (the approved plan: no GSP for now; usage billing later). GST
+    // invoices, credit notes and GSTR exports are never gated.
+    slug: 'einvoice',
+    labels: { default: 'E-invoice and e-way bill' },
+    description: 'IRP and e-way bill upload files, with IRN and signed QR imported back',
+    icon: 'FileCheck',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'PRO',
+    backed: false,
+  },
+  {
+    // Lane T (RX-21/22): automatic schemes (BxGy, % off, N for X, bill
+    // tiers), priced on the till and offline.
+    slug: 'promotions',
+    labels: { default: 'Promotions' },
+    description: 'Automatic offers such as buy one get one and season sales',
+    icon: 'Tag',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'GROWTH',
+    backed: false,
+  },
+  {
+    // Lane T (RX-49, M2): alteration tickets on an order line.
+    slug: 'alterations',
+    labels: { default: 'Alterations' },
+    description: 'Tailoring tickets with a tailor, due date and status',
+    icon: 'Ruler',
+    routes: [],
+    sidebarGroup: 'operations',
+    minimumTier: 'GROWTH',
+    backed: false,
+  },
 ];
 
 // ── Business Type Configs ──────────────────────────────────────────────
@@ -737,6 +830,13 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // Retail + ERP (RX-01); unbacked until each lane ships.
+      'purchasing',
+      'stock-transfers',
+      'accounting-ledgers',
+      'einvoice',
+      'promotions',
+      'alterations',
     ],
     defaultExtras: ['inventory', 'menu'],
     freeExtraSlots: 2,
@@ -1069,13 +1169,29 @@ export function getAvailableFeatures(
 
   // What the tier can switch on: its own features, the picks on FREE, and
   // the features granted to this business (pricing v3 §2.2).
+  // An unbuilt feature (`backed: false`) is never offered as a toggle.
   return FEATURE_REGISTRY.filter(
     (f) =>
       allSlugs.has(f.slug) &&
+      f.backed !== false &&
       (tierAtLeast(effective, f.minimumTier) ||
         (free && !!f.freePick) ||
         grants.includes(f.slug)),
   );
+}
+
+/**
+ * Whether the business's toggles switch `slug` on: its own slug, or one of
+ * its `coveredBy` aliases (`inventory` covers `purchasing`). Toggle only:
+ * plan-only features and the plan check are the caller's.
+ */
+export function featureSwitchedOn(
+  slug: string,
+  enabledFeatures: readonly string[],
+): boolean {
+  if (enabledFeatures.includes(slug)) return true;
+  const def = getFeatureBySlug(slug);
+  return !!def?.coveredBy?.some((alias) => enabledFeatures.includes(alias));
 }
 
 export function isValidFeature(slug: string): boolean {

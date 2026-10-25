@@ -39193,7 +39193,10 @@
               "adjust",
               "receive",
               "production_in",
-              "production_out"
+              "production_out",
+              "transfer_out",
+              "transfer_in",
+              "purchase_return"
             ],
             "type": "string"
           },
@@ -60750,7 +60753,13 @@
                       "scheduling",
                       "kds",
                       "ai-assistant",
-                      "api"
+                      "api",
+                      "purchasing",
+                      "stock-transfers",
+                      "accounting-ledgers",
+                      "einvoice",
+                      "promotions",
+                      "alterations"
                     ],
                     "type": "string"
                   }
@@ -60820,7 +60829,13 @@
                       "scheduling",
                       "kds",
                       "ai-assistant",
-                      "api"
+                      "api",
+                      "purchasing",
+                      "stock-transfers",
+                      "accounting-ledgers",
+                      "einvoice",
+                      "promotions",
+                      "alterations"
                     ],
                     "type": "string"
                   }

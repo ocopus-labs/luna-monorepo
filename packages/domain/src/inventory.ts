@@ -96,6 +96,12 @@ export const STOCK_MOVEMENT_KINDS = [
   'production_in',
   'production_out',
   'return_restock',
+  // Reserved by RX-01 (retail-erp-plan §6). Lane S: a branch transfer leaves
+  // the source at its WAC and arrives at the destination (RX-09). Lane A:
+  // return to vendor at the bill's unit cost (RX-06).
+  'transfer_out',
+  'transfer_in',
+  'purchase_return',
 ] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 
@@ -110,6 +116,11 @@ export const STOCK_SOURCE_TYPES = [
   'count_line',
   'production',
   'manual',
+  // Reserved by RX-01: transfer lines (lane S, RX-09), purchase return lines
+  // (lane A, RX-06), opening stock from a bulk import (lane C, RX-16).
+  'transfer_line',
+  'purchase_return_line',
+  'import',
 ] as const;
 export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number];
 
@@ -178,6 +189,9 @@ export const STOCK_MOVEMENT_LABELS: Readonly<Record<StockMovementKind, string>> 
   production_in: 'Produced',
   production_out: 'Used in prep',
   return_restock: 'Refund restock',
+  transfer_out: 'Sent to branch',
+  transfer_in: 'Received from branch',
+  purchase_return: 'Returned to supplier',
 };
 
 // ── States ─────────────────────────────────────────────────────────────

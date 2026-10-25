@@ -28,7 +28,7 @@ import {
 import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { CloudinaryService } from 'src/lib/common/upload';
 import {
   CreateBusinessDto,
@@ -73,8 +73,8 @@ import {
   type SettingsSection,
 } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
-import { initialOnboardingState } from 'src/modules/onboarding/interfaces';
-import { SubscriptionService } from 'src/modules/subscription/subscription.service';
+import { initialOnboardingState } from 'src/modules/onboarding';
+import { SubscriptionService } from 'src/modules/subscription';
 import { loadEndingGrants, resolveEntitlement } from 'src/lib/billing';
 import {
   AuditLogService,
@@ -1408,7 +1408,12 @@ export class BusinessService {
       ...typeConfig.coreFeatures,
       ...typeConfig.availableFeatures,
     ];
-    if (!allTypeFeatures.includes(featureSlug)) {
+    // An unbuilt feature (`backed: false`, e.g. the RX-01 retail-ERP slugs
+    // before their lane ships) can't be switched on: nothing answers it yet.
+    if (
+      !allTypeFeatures.includes(featureSlug) ||
+      getFeatureBySlug(featureSlug)?.backed === false
+    ) {
       throw new BadRequestException({
         code: 'FEATURE_UNAVAILABLE_FOR_TYPE',
         message: `Feature "${featureSlug}" is not available for ${business.type} businesses`,

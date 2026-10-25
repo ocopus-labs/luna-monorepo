@@ -99,6 +99,9 @@ const LEGACY_TYPE: Record<StockMovementKind, string> = {
   production_in: 'add',
   production_out: 'remove',
   return_restock: 'add',
+  transfer_out: 'remove',
+  transfer_in: 'add',
+  purchase_return: 'remove',
 };
 
 /** `display_unit` → base-per-display factor, as a SQL CASE (standard units only). */

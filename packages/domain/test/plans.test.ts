@@ -64,6 +64,13 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   api: 'ENTERPRISE',
   franchise: 'ENTERPRISE',
   'custom-domain': 'ENTERPRISE',
+  // RX-01 retail-ERP slugs (retail-erp-plan §8 Q8).
+  purchasing: 'GROWTH',
+  'stock-transfers': 'ENTERPRISE',
+  'accounting-ledgers': 'PRO',
+  einvoice: 'PRO',
+  promotions: 'GROWTH',
+  alterations: 'GROWTH',
 };
 
 describe('tier ordering', () => {
@@ -248,9 +255,15 @@ describe('pricing v3 registry (P1)', () => {
     ]);
   });
 
-  it('only custom-domain is unbacked', () => {
+  it('only custom-domain and the RX-01 retail-ERP slugs are unbacked', () => {
     expect(FEATURE_REGISTRY.filter((f) => f.backed === false).map((f) => f.slug)).toEqual([
       'custom-domain',
+      'purchasing',
+      'stock-transfers',
+      'accounting-ledgers',
+      'einvoice',
+      'promotions',
+      'alterations',
     ]);
   });
 

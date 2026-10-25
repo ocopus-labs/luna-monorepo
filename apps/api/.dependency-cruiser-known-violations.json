@@ -1567,57 +1567,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/business/business.service.ts",
-    "to": "src/modules/onboarding/interfaces/index.ts",
-    "unresolvedTo": "src/modules/onboarding/interfaces",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/business/business.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/business/business.service.ts",
-    "to": "src/modules/subscription/subscription.service.ts",
-    "unresolvedTo": "src/modules/subscription/subscription.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/business/dto/business-response.dto.ts",
     "to": "src/modules/capabilities/dto/ui-capabilities.dto.ts",
     "unresolvedTo": "src/modules/capabilities/dto/ui-capabilities.dto",
