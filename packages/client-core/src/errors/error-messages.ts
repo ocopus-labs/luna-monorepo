@@ -327,6 +327,7 @@ export const ERROR_MESSAGES = {
   BUSINESS_HOURS_INVALID: m.err_business_hours_invalid,
   TAX_REGISTRATION_INVALID: m.err_tax_registration_invalid,
   INVOICE_PREFIX_INVALID: m.err_invoice_prefix_invalid,
+  SERIES_PREFIX_TAKEN: m.err_series_prefix_taken,
   ONLINE_ORDERING_INVALID: m.err_online_ordering_invalid,
   PAYMENT_NOT_APPLIED: m.err_payment_not_applied,
   PAYMENTS_UNAVAILABLE: m.err_payments_unavailable,
@@ -560,6 +561,7 @@ export interface NamedErrorMessage {
 
 /** Per code, the named sentences to try in order; the first that fits wins. */
 export const NAMED_ERROR_MESSAGES: Readonly<Record<string, readonly NamedErrorMessage[]>> = {
+  SERIES_PREFIX_TAKEN: [{ params: ['outlet', 'prefix'], message: m.err_series_prefix_taken_named }],
   ITEM_OUT_OF_STOCK: [
     { params: ['option', 'item'], message: m.err_item_out_of_stock_option },
     { params: ['item'], message: m.err_item_out_of_stock_named },

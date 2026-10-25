@@ -319,3 +319,108 @@ describe('TaxService.updateSettings: tax-inclusive prices (TAX-2)', () => {
     expect(tx.business.update).not.toHaveBeenCalled();
   });
 });
+
+describe('TaxService.updateSettings series guard (RX-23)', () => {
+  const OTHER_GSTIN_SIBLING = {
+    id: 'r-2',
+    name: 'Bandra',
+    ownerId: 'u-1',
+    settings: {
+      tax: {
+        regime: 'gst_india',
+        registrationNumber: VALID_GSTIN,
+        invoicePrefix: 'BAN',
+      },
+    },
+  };
+  const guardMocks = (
+    stored: Record<string, unknown>,
+    siblings: unknown[] = [OTHER_GSTIN_SIBLING],
+  ) => {
+    const m = makeMocks({ tax: stored });
+    const tx = m.tx as Record<string, any>;
+    tx.business.findUnique = jest.fn().mockResolvedValue({
+      settings: { tax: stored },
+      ownerId: 'u-1',
+      franchiseId: null,
+      franchiseRelation: null,
+      currency: 'INR',
+      address: { country: 'India' },
+      timezone: 'Asia/Kolkata',
+    });
+    tx.business.findMany = jest.fn().mockResolvedValue(siblings);
+    tx.businessUser = { findFirst: jest.fn().mockResolvedValue(null) };
+    tx.$executeRaw = jest.fn().mockResolvedValue(1);
+    tx.$queryRaw = jest.fn().mockResolvedValue([]);
+    return { ...m, tx };
+  };
+  const gst = {
+    enabled: true,
+    regime: 'gst_india',
+    registrationNumber: VALID_GSTIN,
+    invoicePrefix: 'AND',
+  };
+
+  it('refuses a sibling’s prefix with 409 SERIES_PREFIX_TAKEN and writes nothing', async () => {
+    const { service, tx } = guardMocks(gst);
+    const err = await service
+      .updateSettings('r-1', { invoicePrefix: 'ban' }, 'u-1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'SERIES_PREFIX_TAKEN',
+      details: { prefix: 'BAN', outlet: 'Bandra' },
+    });
+    expect(tx.business.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('checks turning tax on and changing the GSTIN too', async () => {
+    for (const updates of [
+      { enabled: true },
+      { registrationNumber: VALID_GSTIN.toLowerCase() },
+      { regime: 'gst_india' as const },
+    ]) {
+      const { service } = guardMocks({ ...gst, invoicePrefix: 'BAN' });
+      const err = await service
+        .updateSettings('r-1', updates, 'u-1')
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+    }
+  });
+
+  it('does not run on a save that leaves the series alone', async () => {
+    const { service, tx } = guardMocks({ ...gst, invoicePrefix: 'BAN' });
+    await service.updateSettings('r-1', { pricesIncludeTax: true }, 'u-1');
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(tx.business.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run with tax off or outside GST', async () => {
+    for (const stored of [
+      { ...gst, enabled: false },
+      { ...gst, regime: 'vat_eu', registrationNumber: 'DE123456789' },
+    ]) {
+      const { service, tx } = guardMocks(stored);
+      await service.updateSettings('r-1', { invoicePrefix: 'BAN' }, 'u-1');
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
+    }
+  });
+
+  it('saves a free prefix and stores the GSTIN normalised', async () => {
+    const { service, tx } = guardMocks(gst, []);
+    const saved = await service.updateSettings(
+      'r-1',
+      {
+        invoicePrefix: 'NEW',
+        registrationNumber: ` ${VALID_GSTIN.slice(0, 7)}-${VALID_GSTIN.slice(7)} `,
+      },
+      'u-1',
+    );
+    expect(saved).toMatchObject({
+      invoicePrefix: 'NEW',
+      registrationNumber: VALID_GSTIN,
+    });
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+  });
+});

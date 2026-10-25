@@ -4747,6 +4747,8 @@
   "err_invitation_not_found": "यह इनवाइट लिंक सही नहीं है। नया लिंक माँगें।",
   "err_invitation_not_pending": "यह इनवाइट अब बाकी नहीं है।",
   "err_invoice_prefix_invalid": "इनवॉइस प्रीफ़िक्स 1 से 4 अक्षर या अंक होना चाहिए, और 0 से शुरू नहीं होना चाहिए।",
+  "err_series_prefix_taken": "इस GSTIN पर किसी दूसरे आउटलेट ने इस वित्त वर्ष में यही इनवॉइस प्रीफ़िक्स पहले से लिया है। कोई दूसरा प्रीफ़िक्स चुनें।",
+  "err_series_prefix_taken_named": "{outlet} इस वित्त वर्ष में इस GSTIN पर इनवॉइस प्रीफ़िक्स {prefix} पहले से इस्तेमाल कर रहा है। कोई दूसरा प्रीफ़िक्स चुनें।",
   "err_item_out_of_stock": "यह आइटम स्टॉक में खत्म है।",
   "err_item_out_of_stock_named": "{item} का स्टॉक खत्म है।",
   "err_item_out_of_stock_option": "{item} में {option} का स्टॉक खत्म है।",

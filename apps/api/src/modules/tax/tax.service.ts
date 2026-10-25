@@ -18,7 +18,9 @@ import {
   defaultHsnFor,
   INVOICE_PREFIX_MAX_LENGTH,
   INVOICE_PREFIX_PATTERN,
+  isValidGstin,
   isValidInvoicePrefix,
+  normalizeGstin,
   settingsVersionOf,
 } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
@@ -30,6 +32,7 @@ import {
 } from './utils/tax-settings';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
+import { assertSeriesPrefixFree } from './utils/gstin-registry';
 import { isItemPriceInclusion } from './dto/update-tax-settings.dto';
 import {
   assignInvoiceNumberInTx,
@@ -178,11 +181,12 @@ export class TaxService {
         assertSettingsVersion(existingSettings, 'tax', expectedVersion);
         const locale = await tx.business.findUnique({
           where: { id: businessId },
-          select: { currency: true, address: true },
+          select: { currency: true, address: true, timezone: true },
         });
         const storedTax = (existingSettings?.tax ?? {}) as Partial<TaxSettings>;
         const currentTax = resolveTaxSettings({
-          ...locale,
+          currency: locale?.currency,
+          address: locale?.address,
           settings: existingSettings,
         });
         // An FY start the business never chose follows the merged regime and
@@ -192,7 +196,8 @@ export class TaxService {
         const financialYearStart =
           updates.financialYearStart ??
           resolveTaxSettings({
-            ...locale,
+            currency: locale?.currency,
+            address: locale?.address,
             settings: {
               ...existingSettings,
               tax: { ...storedTax, ...updates },
@@ -229,6 +234,13 @@ export class TaxService {
           }),
         };
 
+        // RX-23: a GSTIN is stored normalised (no spaces, dashes or dots),
+        // and that is what is validated.
+        if (newTax.regime === 'gst_india' && newTax.registrationNumber) {
+          newTax.registrationNumber =
+            normalizeGstin(newTax.registrationNumber) ?? '';
+        }
+
         // A registration number is checked on save, not only by Validate:
         // an invalid GSTIN would print on every invoice (BE-SET-06).
         if (
@@ -247,6 +259,32 @@ export class TaxService {
               details: { error: check.error ?? null },
             });
           }
+        }
+
+        // RX-23: outlets on one GSTIN share its series, so this business may
+        // not take a prefix another outlet on the GSTIN (same owner or
+        // company) uses this FY. Only checked when a field that decides the
+        // series changes, so an older clash doesn't block unrelated saves.
+        if (
+          newTax.enabled &&
+          newTax.regime === 'gst_india' &&
+          isValidGstin(newTax.registrationNumber) &&
+          (updates.registrationNumber !== undefined ||
+            updates.regime !== undefined ||
+            updates.invoicePrefix !== undefined ||
+            updates.enabled !== undefined)
+        ) {
+          await assertSeriesPrefixFree(tx, {
+            businessId,
+            userId,
+            gstin: newTax.registrationNumber,
+            prefix: newTax.invoicePrefix,
+            financialYear: financialYearFor(
+              newTax.financialYearStart,
+              new Date(),
+              locale?.timezone ?? undefined,
+            ),
+          });
         }
 
         const nextSettings = bumpSettingsVersions(

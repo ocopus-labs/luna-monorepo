@@ -3203,6 +3203,14 @@ export const ERROR_CODES = {
       "Too many app sign-in attempts from this device. Wait a minute and try again.",
   },
 
+  // ── Lane D: tax and compliance (RX-23) ──────────────────────────────
+  SERIES_PREFIX_TAKEN: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-23: another outlet on the same GSTIN (same owner, or the same franchise company) already uses this invoice prefix this financial year, as its current prefix or on a number it issued, so invoice, credit note, debit note and challan numbers would repeat across the registration. `details` = {prefix, financialYear, outlet?}; `outlet` is named only to a caller who owns or belongs to it. Another owner's outlets are never compared.",
+  },
+
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,

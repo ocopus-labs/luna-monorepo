@@ -4747,6 +4747,8 @@
   "err_invitation_not_found": "This invitation link isn't valid. Ask for a new one.",
   "err_invitation_not_pending": "This invitation is no longer pending.",
   "err_invoice_prefix_invalid": "The invoice prefix must be 1 to 4 letters or digits, not starting with 0.",
+  "err_series_prefix_taken": "Another outlet on this GSTIN already uses this invoice prefix this financial year. Pick a different prefix.",
+  "err_series_prefix_taken_named": "{outlet} already uses the invoice prefix {prefix} on this GSTIN this financial year. Pick a different prefix.",
   "err_item_out_of_stock": "This item is out of stock.",
   "err_item_out_of_stock_named": "{item} is out of stock.",
   "err_item_out_of_stock_option": "{option} on {item} is out of stock.",
