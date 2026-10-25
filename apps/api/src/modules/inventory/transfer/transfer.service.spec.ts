@@ -1291,4 +1291,124 @@ describe('TransferService (RX-09)', () => {
       expect(list.map((p) => p.id)).toEqual(['st']);
     });
   });
+
+  describe('stock elsewhere (RX-10)', () => {
+    const kurta = {
+      id: 'kurta',
+      name: 'Kurta',
+      variantAxes: [{ key: 'size', label: 'Size' }],
+      variants: [{ id: 'v-m', values: { size: 'M' } }],
+    };
+
+    it('reads a variant at the siblings: same entity only, quantities, the other GSTIN listed but not transferable', async () => {
+      const env = setup();
+      catalog.readPricingMenu.mockResolvedValueOnce({ items: [kurta] });
+      const r = await env.service.stockElsewhere('wh', {
+        catalogItemId: 'kurta',
+        variantId: 'v-m',
+      });
+      expect(r.name).toBe('Kurta · M');
+      // Never the franchisee (a separate business) or another brand.
+      expect(r.outlets.map((o) => o.id)).toEqual(['st', 'gj']);
+      const st = r.outlets.find((o) => o.id === 'st');
+      expect(st).toEqual({
+        id: 'st',
+        name: 'ST',
+        kind: 'store',
+        onHand: '2.000',
+        baseUnit: 'pc',
+        transferable: true,
+      });
+      const gj = r.outlets.find((o) => o.id === 'gj');
+      expect(gj).toMatchObject({ onHand: null, transferable: false });
+      // Quantities only: nothing that looks like money.
+      expect(JSON.stringify(r)).not.toMatch(/cost|value|avg/i);
+    });
+
+    it('places a stock item by its SKU when it is not linked to the catalog', async () => {
+      const env = setup();
+      const r = await env.service.stockElsewhere('st', {
+        inventoryItemId: 's-kurta-m',
+      });
+      expect(r.sku).toBe('s-kurta-m');
+      // The warehouse holds no item with that SKU.
+      expect(r.outlets.find((o) => o.id === 'wh')).toMatchObject({
+        kind: 'warehouse',
+        onHand: null,
+      });
+    });
+
+    it('leaves out an outlet that is not on Enterprise coverage', async () => {
+      const env = setup();
+      billing.outletCoverage.mockImplementation(
+        async (_p: unknown, ids: string[]) =>
+          new Map(
+            ids.map((i) => [
+              i,
+              {
+                businessId: i,
+                state: i === 'gj' ? 'uncovered' : 'covered',
+                graceUntil: null,
+              },
+            ]),
+          ),
+      );
+      catalog.readPricingMenu.mockResolvedValueOnce({ items: [kurta] });
+      const r = await env.service.stockElsewhere('wh', {
+        catalogItemId: 'kurta',
+        variantId: 'v-m',
+      });
+      expect(r.outlets.map((o) => o.id)).toEqual(['st']);
+    });
+
+    it('a franchisee sees no company outlet, and a closing outlet reads no one', async () => {
+      const env = setup();
+      // Every sibling of the franchisee by brand is company-side (a sale): none listed.
+      catalog.readPricingMenu.mockResolvedValueOnce({ items: [kurta] });
+      const fz = await env.service.stockElsewhere('fz', {
+        catalogItemId: 'kurta',
+        variantId: 'v-m',
+      });
+      expect(fz.outlets).toEqual([]);
+      const st = OUTLETS.find((o) => o.id === 'st')!;
+      (st as { closingRequestedAt: Date | null }).closingRequestedAt =
+        new Date();
+      try {
+        const r = await env.service.stockElsewhere('st', {
+          inventoryItemId: 's-kurta-m',
+        });
+        expect(r.outlets).toEqual([]);
+      } finally {
+        (st as { closingRequestedAt: Date | null }).closingRequestedAt = null;
+      }
+    });
+
+    it("refuses another outlet's stock item, and a query naming both or neither", async () => {
+      const env = setup();
+      await expect(
+        env.service.stockElsewhere('wh', { inventoryItemId: 's-kurta-m' }),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(env.service.stockElsewhere('wh', {})).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(
+        env.service.stockElsewhere('wh', {
+          catalogItemId: 'kurta',
+          inventoryItemId: 'w-kurta-m',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        env.service.stockElsewhere('wh', { variantId: 'v-m' } as never),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('is open to STAFF (no money in it) but not to anyone outside the business roles', () => {
+      const roles = Reflect.getMetadata(
+        BUSINESS_ROLES_KEY,
+        TransferController.prototype.stockElsewhere,
+      ) as string[];
+      expect(roles).toEqual(expect.arrayContaining(['staff', 'accountant']));
+      expect(roles).toEqual(expect.arrayContaining([...TRANSFER_MANAGERS]));
+    });
+  });
 });

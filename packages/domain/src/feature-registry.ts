@@ -543,11 +543,13 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Stock transfers' },
     description: 'Move stock between branches and the warehouse, with challans',
     icon: 'ArrowLeftRight',
-    routes: [],
+    routes: ['/inventory/transfers'],
     sidebarGroup: 'management',
     minimumTier: 'ENTERPRISE',
     dependsOn: ['inventory'],
-    backed: false,
+    // RX-09 shipped the API, RX-10 the screens (Inventory › Transfers and
+    // the "Other branches" stock popover).
+    backed: true,
   },
   {
     // Lane E (RX-28..33): chart of accounts, journal, day book, trial

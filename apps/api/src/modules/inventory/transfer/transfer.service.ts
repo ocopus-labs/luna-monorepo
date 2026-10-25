@@ -16,6 +16,7 @@ import {
   STOCK_TRANSFER_CANCELLABLE,
   STOCK_TRANSFER_RECEIVABLE,
   transferPartnerRefusal,
+  variantLabel,
   type StockTransferSide,
   type StockTransferStatus,
   type TransferPartyFacts,
@@ -46,6 +47,7 @@ import type {
   CreateTransferDto,
   DispatchTransferDto,
   ReceiveTransferDto,
+  StockElsewhereResponseDto,
   StockTransferDto,
   TransferActionDto,
   TransferLineDto,
@@ -58,11 +60,18 @@ import {
   sumMoney,
 } from './transfer-math';
 import {
+  findStockRecipe,
   placeAtDestination,
   resolveCatalogLines,
+  stockLinkOf,
   type ResolvedCatalogLine,
   type TransferCatalogItem,
 } from './transfer-lines';
+import {
+  elsewhereOutlets,
+  onHandElsewhere,
+  type ElsewhereProduct,
+} from './stock-elsewhere';
 import {
   addressPartsOf,
   transferChallanPdfDoc,
@@ -447,10 +456,22 @@ export class TransferService {
       businessId,
     );
     if (!acting) throw new NotFoundException('Business not found');
+    const siblings = await this.siblings(acting);
+    return siblings
+      .filter((o) => !transferPartnerRefusal(acting, o))
+      .map((o) => ({ id: o.id, name: o.name, kind: o.kind }));
+  }
+
+  /**
+   * The acting outlet's active, not-closing siblings: same brand or same
+   * owner (one cross-tenant read, names and facts only). Callers apply the
+   * partner rule; nothing here is a caller-supplied id.
+   */
+  private async siblings(acting: Outlet): Promise<Outlet[]> {
     const rows = await TenantContext.runCrossTenant(() =>
       this.prisma.business.findMany({
         where: {
-          id: { not: businessId },
+          id: { not: acting.id },
           status: 'active',
           closingRequestedAt: null,
           OR: [
@@ -469,10 +490,215 @@ export class TransferService {
       this.prisma,
       rows.map((r) => r.id),
     );
-    return rows
-      .map((r) => map.get(r.id))
-      .filter((o): o is Outlet => !!o && !transferPartnerRefusal(acting, o))
-      .map((o) => ({ id: o.id, name: o.name, kind: o.kind }));
+    return rows.map((r) => map.get(r.id)).filter((o): o is Outlet => !!o);
+  }
+
+  /**
+   * "Other branches" (RX-10): one product's on-hand at this outlet's
+   * siblings (`elsewhereOutlets`: the same entity, active, on Enterprise
+   * coverage or in grace), quantities only. The product is resolved here
+   * first (a catalog variant's stock link and SKU, or this outlet's stock
+   * item), then placed at each sibling the way a transfer receive would
+   * (its own variant link, else the same SKU). The sibling set is the
+   * server's; the caller names only its own product.
+   */
+  async stockElsewhere(
+    businessId: string,
+    q: { catalogItemId?: string; variantId?: string; inventoryItemId?: string },
+  ): Promise<StockElsewhereResponseDto> {
+    if (
+      !!q.catalogItemId === !!q.inventoryItemId ||
+      (q.variantId && !q.catalogItemId)
+    ) {
+      throw new BadRequestException({
+        code: 'TRANSFER_LINE_INVALID',
+        message: 'Ask about one product or one stock item.',
+        details: { reason: 'target' },
+      });
+    }
+    const acting = (await this.outlets(this.prisma, [businessId])).get(
+      businessId,
+    );
+    if (!acting) throw new NotFoundException('Business not found');
+    const { product, name } = await this.productHere(businessId, q);
+    // A closed or closing outlet reads no one else's stock.
+    if (acting.status !== 'active' || acting.closingRequestedAt) {
+      return { name, sku: product.sku, outlets: [] };
+    }
+
+    const siblings = await this.siblings(acting);
+    const coverage = siblings.length
+      ? await TenantContext.runCrossTenant(() =>
+          outletCoverage(
+            this.prisma,
+            siblings.map((o) => o.id),
+          ),
+        )
+      : new Map<string, { state: string }>();
+    const listed = elsewhereOutlets(acting, siblings, (id) => {
+      const state = coverage.get(id)?.state;
+      return state === 'covered' || state === 'grace';
+    });
+    if (!listed.length) return { name, sku: product.sku, outlets: [] };
+
+    const ids = listed.map((o) => o.id);
+    const { recipes, items } = await TenantContext.runCrossTenant(async () => {
+      const recipes = product.catalogItemId
+        ? await this.prisma.recipe.findMany({
+            where: {
+              businessId: { in: ids },
+              menuItemId: product.catalogItemId,
+              ...(product.variantId
+                ? { ownerType: 'catalog_option', optionId: product.variantId }
+                : { ownerType: 'catalog_item', optionId: null }),
+            },
+            select: {
+              businessId: true,
+              ownerType: true,
+              menuItemId: true,
+              optionId: true,
+              lines: { select: { inventoryItemId: true } },
+            },
+            take: ids.length * 4,
+          })
+        : [];
+      const linked = [
+        ...new Set(
+          recipes.flatMap((r) => r.lines.map((l) => l.inventoryItemId)),
+        ),
+      ];
+      const or: Prisma.InventoryItemWhereInput[] = [
+        ...(linked.length ? [{ id: { in: linked } }] : []),
+        ...(product.sku
+          ? [{ sku: { equals: product.sku, mode: 'insensitive' as const } }]
+          : []),
+      ];
+      const items = or.length
+        ? await this.prisma.inventoryItem.findMany({
+            where: { businessId: { in: ids }, OR: or },
+            select: {
+              id: true,
+              businessId: true,
+              sku: true,
+              baseUnit: true,
+              isActive: true,
+              trackStock: true,
+              stockBase: true,
+            },
+            orderBy: [{ businessId: 'asc' }, { id: 'asc' }],
+            take: ids.length * 4,
+          })
+        : [];
+      return { recipes, items };
+    });
+    const onHand = onHandElsewhere(
+      ids,
+      product,
+      recipes,
+      items.map((i) => ({ ...i, stockBase: i.stockBase.toFixed(3) })),
+    );
+    return {
+      name,
+      sku: product.sku,
+      outlets: listed.map((o) => {
+        const held = onHand.get(o.id) ?? null;
+        return {
+          id: o.id,
+          name: o.name,
+          kind: o.kind,
+          onHand: held?.onHand ?? null,
+          baseUnit: held?.baseUnit ?? null,
+          transferable: o.transferable,
+        };
+      }),
+    };
+  }
+
+  /** The product as this outlet knows it: catalog ids (when linked) and SKU. */
+  private async productHere(
+    businessId: string,
+    q: { catalogItemId?: string; variantId?: string; inventoryItemId?: string },
+  ): Promise<{ product: ElsewhereProduct; name: string }> {
+    const select = {
+      ownerType: true,
+      menuItemId: true,
+      optionId: true,
+      lines: { select: { inventoryItemId: true } },
+    } as const;
+    if (q.inventoryItemId) {
+      const item = await this.prisma.inventoryItem.findFirst({
+        where: { id: q.inventoryItemId, businessId },
+        select: { id: true, name: true, sku: true },
+      });
+      if (!item) throw new NotFoundException('Stock item not found');
+      const links = await this.prisma.recipe.findMany({
+        where: {
+          businessId,
+          ownerType: { in: ['catalog_option', 'catalog_item'] },
+          lines: { some: { inventoryItemId: item.id } },
+        },
+        select,
+        orderBy: { id: 'asc' },
+        take: 20,
+      });
+      const link = links.find(
+        (r) => r.menuItemId && stockLinkOf(r) === item.id,
+      );
+      return {
+        product: {
+          catalogItemId: link?.menuItemId ?? null,
+          variantId:
+            link?.ownerType === 'catalog_option'
+              ? (link.optionId ?? null)
+              : null,
+          sku: item.sku || null,
+        },
+        name: item.name,
+      };
+    }
+    const catalogItemId = q.catalogItemId ?? '';
+    const menu = await readPricingMenu(
+      this.prisma,
+      businessId,
+      [catalogItemId],
+      0,
+    );
+    const cat = menu.items.find((i) => i.id === catalogItemId) as unknown as
+      (TransferCatalogItem & { sku?: string }) | undefined;
+    if (!cat) throw new NotFoundException('Product not found');
+    const variant = q.variantId
+      ? (cat.variants ?? []).find((v) => v.id === q.variantId)
+      : undefined;
+    if (q.variantId && !variant) {
+      throw new NotFoundException('Variant not found');
+    }
+    const recipes = await this.prisma.recipe.findMany({
+      where: {
+        businessId,
+        menuItemId: cat.id,
+        ...(variant
+          ? { ownerType: 'catalog_option', optionId: variant.id }
+          : { ownerType: 'catalog_item', optionId: null }),
+      },
+      select,
+    });
+    const linked = stockLinkOf(
+      findStockRecipe(recipes, cat.id, variant?.id ?? null),
+    );
+    const stock = linked
+      ? await this.prisma.inventoryItem.findFirst({
+          where: { id: linked, businessId },
+          select: { sku: true },
+        })
+      : null;
+    return {
+      product: {
+        catalogItemId: cat.id,
+        variantId: variant?.id ?? null,
+        sku: stock?.sku || variant?.sku || cat.sku || null,
+      },
+      name: variant ? `${cat.name} · ${variantLabel(cat, variant)}` : cat.name,
+    };
   }
 
   // ── Create ─────────────────────────────────────────────────────────

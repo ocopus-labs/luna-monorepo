@@ -29,6 +29,8 @@ import {
   CreateTransferDto,
   DispatchTransferDto,
   ReceiveTransferDto,
+  StockElsewhereQueryDto,
+  StockElsewhereResponseDto,
   StockTransferListResponseDto,
   StockTransferResponseDto,
   TransferActionDto,
@@ -49,6 +51,12 @@ export const TRANSFER_MANAGERS = [
 export const TRANSFER_READERS = [
   ...TRANSFER_MANAGERS,
   USER_ROLES.ACCOUNTANT,
+] as const;
+
+/** "Other branches" quantities: the readers and STAFF (no cost or value in it). */
+export const STOCK_ELSEWHERE_READERS = [
+  ...TRANSFER_READERS,
+  USER_ROLES.STAFF,
 ] as const;
 
 interface PdfResponse {
@@ -110,6 +118,21 @@ export class TransferController {
     @Param('businessId') businessId: string,
   ): Promise<TransferPartnersResponseDto> {
     return { partners: await this.transfers.partnersOf(businessId) };
+  }
+
+  /**
+   * RX-10 "Other branches": one product's on-hand at the sibling outlets the
+   * server picks (same entity, on coverage), quantities only. STAFF may ask
+   * too: no cost or value is in it.
+   */
+  @Get('stock-elsewhere')
+  @ApiOkResponse({ type: StockElsewhereResponseDto })
+  @BusinessRoles(...STOCK_ELSEWHERE_READERS)
+  stockElsewhere(
+    @Param('businessId') businessId: string,
+    @Query() query: StockElsewhereQueryDto,
+  ): Promise<StockElsewhereResponseDto> {
+    return this.transfers.stockElsewhere(businessId, query);
   }
 
   @Post()
