@@ -64,6 +64,10 @@ export function IsMoneyPrecision(options?: ValidationOptions) {
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
+/** Trimmed; blank is `null` (cleared), so a code is never stored as ''. */
+const trimToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() || null : value;
+
 /** Present = validate (so `null` is refused); absent = skip. */
 const present = (_: object, value: unknown) => value !== undefined;
 
@@ -307,6 +311,29 @@ export class MenuItemOptionalFieldsDto {
   @IsOptional()
   @MaxLength(50)
   barcodeFormat?: string | null;
+
+  /**
+   * RX-13: the item's own SKU (retail). Unique among the business's items
+   * and variants (`catalog_codes`; 409 on a duplicate). Blank clears it.
+   */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @Transform(trimToNull)
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  sku?: string | null;
+
+  /**
+   * RX-13: the style code one style's variants share (`DJ-24`): the till
+   * searches by it and the variant generator's `{style}` token uses it.
+   * Not a scan code (not unique). Blank clears it.
+   */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @Transform(trimToNull)
+  @IsString()
+  @IsOptional()
+  @MaxLength(40)
+  styleCode?: string | null;
 
   // ── Service fields (salon, spa, clinic; deferred at launch) ──────────
   // Upper bounds are sanity limits, not policy: a single booking longer than a

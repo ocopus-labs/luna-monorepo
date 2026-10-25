@@ -171,6 +171,25 @@ describe('menu variants (CAT-9)', () => {
     ).not.toThrow();
   });
 
+  it('RX-13: an MRP of 0 is the item’s (it never lifts the item’s ceiling)', () => {
+    const out = withVariantSet(
+      item(),
+      { axes: [axes[0]], variants: [{ values: { size: 'M' }, mrp: 0 }] },
+      ids,
+    );
+    expect(out.variants?.[0].mrp).toBeUndefined();
+    expect(() =>
+      withVariantSet(
+        item(),
+        {
+          axes: [axes[0]],
+          variants: [{ values: { size: 'M' }, price: 1500, mrp: 0 }],
+        },
+        ids,
+      ),
+    ).toThrow(BadRequestException);
+  });
+
   it('an empty set makes the item plain again', () => {
     const base = item({
       variantAxes: axes,

@@ -100,6 +100,10 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const access = $derived(catalog.access);
+  /** RX-13: SKU and style code fields: shops, or an item that already has them. */
+  const showRetailCodes = $derived(
+    catalog.businessType === 'retail' || !!item?.sku || !!item?.styleCode,
+  );
   const readOnly = $derived(!access.editItems);
   const d = $derived(form.draft);
   const errors = $derived(form.errors);
@@ -321,7 +325,9 @@
         return;
       }
       const presented = toPresentedError(failure);
-      if (presented.status === 409 && /barcode/i.test(presented.message)) {
+      if (presented.status === 409 && /^SKU /.test(presented.message)) {
+        form.setServerError('sku', presented.message);
+      } else if (presented.status === 409 && /barcode/i.test(presented.message)) {
         form.setServerError('barcode', presented.message);
       } else {
         form.formError = presented.message;
@@ -792,6 +798,38 @@
           />
           {#if errors.barcode}<Field.Error>{errors.barcode}</Field.Error>{/if}
         </Field.Root>
+        {#if showRetailCodes}
+          <!-- RX-13: the item's own SKU and the style code its variants share. -->
+          <Field.Root invalid={!!errors.sku} data-field="sku">
+            <Field.Label
+              >{m.catalog_item_sku()}
+              <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+              ></Field.Label
+            >
+            <Input
+              bind:value={() => d.sku ?? '', (v) => (d.sku = v)}
+              maxlength={64}
+              autocomplete="off"
+              class="font-mono"
+            />
+            {#if errors.sku}<Field.Error>{errors.sku}</Field.Error>{/if}
+          </Field.Root>
+          <Field.Root invalid={!!errors.styleCode} data-field="styleCode">
+            <Field.Label
+              >{m.catalog_item_style()}
+              <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+              ></Field.Label
+            >
+            <Input
+              bind:value={() => d.styleCode ?? '', (v) => (d.styleCode = v)}
+              maxlength={40}
+              autocomplete="off"
+              class="font-mono"
+            />
+            <Field.Description>{m.catalog_gen_style_hint()}</Field.Description>
+            {#if errors.styleCode}<Field.Error>{errors.styleCode}</Field.Error>{/if}
+          </Field.Root>
+        {/if}
       </div>
     </SettingsSection>
 

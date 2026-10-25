@@ -6152,6 +6152,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-13: add every missing size × colour combination, with SKUs from a
+         *     pattern, internal EAN-13s and (optionally) a stock item + link each.
+         *     Existing variants are kept as they are. 409 `VARIANT_GEN_CODE_CLASH`
+         *     when a generated SKU is taken.
+         */
+        post: operations["MenuVariantController_generateVariants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-13: each stock-linked variant's on-hand (the matrix grid, read-only). */
+        get: operations["MenuVariantController_variantStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}": {
         parameters: {
             query?: never;
@@ -16923,8 +16962,19 @@ export interface components {
              *     its first one.
              */
             requiresResource?: boolean | null;
+            /**
+             * @description RX-13: the item's own SKU (retail). Unique among the business's items
+             *     and variants (`catalog_codes`; 409 on a duplicate). Blank clears it.
+             */
+            sku?: string | null;
             /** @description Defaults to the end of the category. */
             sortOrder?: number;
+            /**
+             * @description RX-13: the style code one style's variants share (`DJ-24`): the till
+             *     searches by it and the variant generator's `{style}` token uses it.
+             *     Not a scan code (not unique). Blank clears it.
+             */
+            styleCode?: string | null;
             taxCategory?: string | null;
             /** @description HSN/SAC code at launch. */
             taxCode?: string | null;
@@ -19692,6 +19742,11 @@ export interface components {
              */
             source: "business" | "none";
         };
+        GenerateAxisDto: {
+            key: string;
+            label: string;
+            values: string[];
+        };
         GenerateCustomerPaymentQrDto: {
             /**
              * @description Only without `trackingToken`: with one, the amount is the order's balance
@@ -19705,6 +19760,42 @@ export interface components {
         GeneratePaymentQrDto: {
             amount: number;
             transactionNote?: string;
+        };
+        GenerateVariantsDto: {
+            axes: components["schemas"]["GenerateAxisDto"][];
+            /**
+             * @description `internal` = in-store EAN-13 (`20…` + check digit); `none` = no barcodes.
+             * @enum {string}
+             */
+            barcode: "internal" | "none";
+            /** @description The item `version` the editor loaded (409 when it moved). */
+            expectedVersion?: number;
+            /** @description Each new variant's MRP; absent, `null` or 0 = the item's. */
+            mrp?: number | null;
+            /** @description Each new variant's price; absent/`null` = the item's. */
+            price?: number | null;
+            /**
+             * @description SKU pattern: `{style}` and `{<axis key>}` tokens plus literal text
+             *     (`{style}-{colour}-{size}`). Absent = the style, then each axis, joined
+             *     by `-`; `null` = no SKUs.
+             */
+            skuPattern?: string | null;
+            /**
+             * @description Give each new variant (and any variant without one) its own stock item
+             *     (`kind: retail`, counted in pieces, SKU = the variant's) and a stock
+             *     link (1 pc), in the same transaction. Needs the `inventory` feature.
+             */
+            stockLink?: boolean;
+            /** @description The style code; also saved on the item. Absent/`null` = the item's; '' clears it. */
+            styleCode?: string | null;
+        };
+        GenerateVariantsResponseDto: {
+            /** @description Ids of the variants this call added (combinations the item lacked). */
+            addedIds: string[];
+            item: components["schemas"]["CatalogItem"];
+            message: string;
+            /** @description Variants given a stock item + link by this call. */
+            stockLinked: number;
         };
         GroupRecipesResponseDto: {
             groupId: string;
@@ -27757,7 +27848,18 @@ export interface components {
              *     its first one.
              */
             requiresResource?: boolean | null;
+            /**
+             * @description RX-13: the item's own SKU (retail). Unique among the business's items
+             *     and variants (`catalog_codes`; 409 on a duplicate). Blank clears it.
+             */
+            sku?: string | null;
             sortOrder?: number;
+            /**
+             * @description RX-13: the style code one style's variants share (`DJ-24`): the till
+             *     searches by it and the variant generator's `{style}` token uses it.
+             *     Not a scan code (not unique). Blank clears it.
+             */
+            styleCode?: string | null;
             taxCategory?: string | null;
             /** @description HSN/SAC code at launch. */
             taxCode?: string | null;
@@ -28319,7 +28421,7 @@ export interface components {
             barcodeFormat?: string | null;
             expectedVersion?: number;
             isAvailable?: boolean | null;
-            /** @description Per-unit MRP; `null` = the item's MRP. */
+            /** @description Per-unit MRP; `null` or 0 = the item's MRP (0 never lifts its ceiling). */
             mrp?: number | null;
             /** @description Absolute unit price; `null` = the item's price. */
             price?: number | null;
@@ -28640,7 +28742,7 @@ export interface components {
             /** @description An existing variant's id (kept); absent = a new variant. */
             id?: string;
             isAvailable?: boolean | null;
-            /** @description Per-unit MRP; `null` = the item's MRP. */
+            /** @description Per-unit MRP; `null` or 0 = the item's MRP (0 never lifts its ceiling). */
             mrp?: number | null;
             /** @description Absolute unit price; `null` = the item's price. */
             price?: number | null;
@@ -28650,6 +28752,18 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+        };
+        VariantStockDto: {
+            inventoryItemId: string;
+            /** @description On hand in the stock item's base unit (pieces), as a decimal string. */
+            onHand: string;
+            /** @description The stock item's display unit (`piece`). */
+            unit: string;
+            variantId: string;
+        };
+        VariantStockResponseDto: {
+            /** @description Linked variants only; a variant without a stock link is absent. */
+            variants: components["schemas"]["VariantStockDto"][];
         };
         VatConfigDto: {
             ossRegistered?: boolean;
@@ -39209,6 +39323,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuVariantController_generateVariants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateVariantsResponseDto"];
+                };
+            };
+        };
+    };
+    MenuVariantController_variantStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantStockResponseDto"];
                 };
             };
         };

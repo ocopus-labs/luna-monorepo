@@ -3399,6 +3399,74 @@ export const ERROR_CODES = {
       "RX-09: the destination's stock item counts in another base unit (g/ml/pc) than the source's, so the quantity can't be carried over. `details` = {lineId, sourceUnit, destinationUnit}.",
   },
 
+  // ── Lane C: catalog, labels and import (RX-13) ──────────────────────
+  VARIANT_GEN_AXES_INVALID: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the variant generator needs 1–3 distinct axes, each with 1–40 values of 1–60 characters (duplicates ignored).",
+  },
+  VARIANT_GEN_AXES_CHANGED: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the item already has variants told apart by other axes. The generator only adds values to the same axes; change the axes in the variants list (`PUT …/variants`). `details` = {axes}.",
+  },
+  VARIANT_GEN_TOO_MANY: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the item would have more than 200 variants. `details` = {total, max}.",
+  },
+  VARIANT_GEN_PRICE_ABOVE_MRP: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the generator's price is above its MRP (an MRP is a ceiling, TAX-2). `details` = {price, mrp}.",
+  },
+  VARIANT_GEN_STYLE_REQUIRED: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the SKU pattern uses {style} but neither the body nor the item has a style code.",
+  },
+  VARIANT_GEN_SKU_PATTERN: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the SKU pattern names a token that isn't {style} or an axis key, has a stray brace, or gives an empty or over-64-character SKU. `details` = {token?}.",
+  },
+  VARIANT_GEN_SKU_NOT_UNIQUE: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the SKU pattern gives two combinations the same SKU (it leaves an axis out). `details` = {sku}.",
+  },
+  VARIANT_GEN_CODE_CLASH: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-13: a SKU the generator makes is already a barcode or SKU of another item or variant of the catalog (`catalog_codes` namespace). Nothing was written. `details` = {codes}.",
+  },
+  VARIANT_GEN_BARCODES_EXHAUSTED: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-13: the catalog's in-store EAN-13 sequence (`20` + 10 digits) is used up.",
+  },
+  VARIANT_GEN_INVENTORY_OFF: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-13: `stockLink` asks for a stock item per variant but the `inventory` feature is off for this business. Nothing was written.",
+  },
+  VARIANT_GEN_STOCK_SKU_TAKEN: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-13: a variant's SKU is already used by a stock item that is archived, not counted in pieces or not `kind: retail`, so it can't be its stock link. Nothing was written. `details` = {skus}.",
+  },
+
   // ── Lane D: tax and compliance (RX-23) ──────────────────────────────
   SERIES_PREFIX_TAKEN: {
     httpStatus: 409,

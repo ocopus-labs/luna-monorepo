@@ -5161,6 +5161,12 @@ export const zGatewayReadinessDto = z.object({
     source: z.enum(['business', 'none'])
 });
 
+export const zGenerateAxisDto = z.object({
+    key: z.string(),
+    label: z.string().max(40),
+    values: z.array(z.string()).min(1).max(40)
+});
+
 export const zGenerateCustomerPaymentQrDto = z.object({
     amount: z.number().gte(0.01).lte(500000).optional(),
     note: z.string().max(255).optional(),
@@ -5170,6 +5176,17 @@ export const zGenerateCustomerPaymentQrDto = z.object({
 export const zGeneratePaymentQrDto = z.object({
     amount: z.number().gte(0.01),
     transactionNote: z.string().optional()
+});
+
+export const zGenerateVariantsDto = z.object({
+    axes: z.array(zGenerateAxisDto).min(1),
+    barcode: z.enum(['internal', 'none']),
+    expectedVersion: z.number().gte(1).optional(),
+    mrp: z.number().gte(0).nullish(),
+    price: z.number().gte(0).nullish(),
+    skuPattern: z.string().max(80).nullish(),
+    stockLink: z.boolean().optional(),
+    styleCode: z.string().max(40).nullish()
 });
 
 export const zGrowthCountDto = z.object({
@@ -6680,10 +6697,19 @@ export const zCreateMenuItemDto = z.object({
     price: z.number().gte(0),
     requiresKitchen: z.boolean().nullish(),
     requiresResource: z.boolean().nullish(),
+    sku: z.string().max(64).nullish(),
     sortOrder: z.number().optional(),
+    styleCode: z.string().max(40).nullish(),
     taxCategory: z.string().max(50).nullish(),
     taxCode: z.string().max(20).nullish(),
     translations: zMenuTextTranslationsDto.nullish()
+});
+
+export const zGenerateVariantsResponseDto = z.object({
+    addedIds: z.array(z.string()),
+    item: zCatalogItem,
+    message: z.string(),
+    stockLinked: z.number()
 });
 
 export const zItemModifierGroupsDto = z.object({
@@ -13549,7 +13575,9 @@ export const zUpdateMenuItemDto = z.object({
     price: z.number().gte(0).optional(),
     requiresKitchen: z.boolean().nullish(),
     requiresResource: z.boolean().nullish(),
+    sku: z.string().max(64).nullish(),
     sortOrder: z.number().optional(),
+    styleCode: z.string().max(40).nullish(),
     taxCategory: z.string().max(50).nullish(),
     taxCode: z.string().max(20).nullish(),
     translations: zMenuTextTranslationsDto.nullish()
@@ -14275,6 +14303,17 @@ export const zSetItemVariantsDto = z.object({
     axes: z.array(zVariantAxisDto),
     expectedVersion: z.number().gte(1).optional(),
     variants: z.array(zVariantInputDto)
+});
+
+export const zVariantStockDto = z.object({
+    inventoryItemId: z.string(),
+    onHand: z.string(),
+    unit: z.string(),
+    variantId: z.string()
+});
+
+export const zVariantStockResponseDto = z.object({
+    variants: z.array(zVariantStockDto)
 });
 
 export const zVatConfigDto = z.object({
@@ -18131,6 +18170,22 @@ export const zMenuVariantControllerSetItemVariantsPath = z.object({
 });
 
 export const zMenuVariantControllerSetItemVariantsResponse = zMenuItemMutationResponseDto;
+
+export const zMenuVariantControllerGenerateVariantsBody = zGenerateVariantsDto;
+
+export const zMenuVariantControllerGenerateVariantsPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuVariantControllerGenerateVariantsResponse = zGenerateVariantsResponseDto;
+
+export const zMenuVariantControllerVariantStockPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuVariantControllerVariantStockResponse = zVariantStockResponseDto;
 
 export const zMenuVariantControllerDeleteVariantPath = z.object({
     businessId: z.string(),

@@ -1,26 +1,50 @@
 <script lang="ts">
   import {
+    catalogKeys,
+    fetchVariantStock,
     invalidateCatalog,
     isCatalogVersionConflict,
     setItemVariants,
     toPresentedError,
     type CatalogItem,
+    type GenerateVariantsResult,
     type SetItemVariantsRequest,
   } from '@ocopus/client-core';
-  import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, Field, IconButton, Input, MoneyInput, Switch, toast } from '@ocopus/ui';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import {
+    Button,
+    Field,
+    IconButton,
+    Input,
+    MoneyInput,
+    Popover,
+    Switch,
+    Table,
+    toast,
+  } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
+  import VariantGenerator from './VariantGenerator.svelte';
+  import {
+    applyRow,
+    cellAt,
+    cellLabel,
+    cellsOf,
+    firstAboveMrp,
+    layoutOf,
+    type MatrixCell,
+  } from './variant-matrix';
 
   /**
-   * CAT-9: an item's variants (sizes, colours: a SKU each with its own price,
-   * MRP, SKU, barcode and availability). Saved on its own (`PUT …/variants`,
-   * the whole set at once) so the item form above is untouched. The axes are
-   * typed as a comma-separated list; each row takes one value per axis. A
-   * blank price or MRP means the item's own. Version conflicts (409) say so
-   * and keep the edits on screen.
+   * CAT-9 + RX-13: an item's variants as a colour × size grid. The last axis
+   * runs across (sizes), the others down (colours). Each cell is one SKU:
+   * its price and MRP (blank = the item's), availability, codes (behind a
+   * popover) and, with Inventory on, its on-hand (read-only). A row's first
+   * column sets price/MRP for the whole row. The grid saves the whole set at
+   * once (`PUT …/variants`); a version conflict (409) says so and keeps the
+   * edits. New sizes and colours come from the generator.
    */
   interface Props {
     catalog: CatalogPage;
@@ -32,77 +56,49 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
-  interface Row {
-    key: string;
-    id?: string;
-    version?: number;
-    values: Record<string, string>;
-    price: string;
-    mrp: string;
-    sku: string;
-    barcode: string;
-    isAvailable: boolean;
-  }
-
-  const slug = (label: string) =>
-    label
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .replace(/^(\d)/, 'a_$1')
-      .slice(0, 32);
-
-  let seq = 0;
-  const fromItem = (i: CatalogItem): Row[] =>
-    i.variants.map((v) => ({
-      key: v.id,
-      id: v.id,
-      version: v.version,
-      values: { ...v.values },
-      price: v.price ?? '',
-      mrp: v.mrp ?? '',
-      sku: v.sku ?? '',
-      barcode: v.barcode ?? '',
-      isAvailable: v.isAvailable,
-    }));
-
   // svelte-ignore state_referenced_locally
-  let axesText = $state(item.variantAxes.map((a) => a.label).join(', '));
+  let current = $state<CatalogItem>(item);
   // svelte-ignore state_referenced_locally
-  let rows = $state<Row[]>(fromItem(item));
+  let cells = $state<MatrixCell[]>(cellsOf(item));
+  // svelte-ignore state_referenced_locally
+  let generating = $state(item.variants.length === 0);
   let saving = $state(false);
   let failure = $state<string | null>(null);
+  let bulk = $state<Record<string, { price: string; mrp: string }>>({});
 
-  /** The axes as typed: labels, with a stable key (an existing axis keeps its key). */
-  const axes = $derived.by(() => {
-    const known = new Map(item.variantAxes.map((a) => [a.label.toLowerCase(), a.key]));
-    const seen = new Set<string>();
-    return axesText
-      .split(',')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((label) => ({ label, key: known.get(label.toLowerCase()) ?? slug(label) }))
-      .filter((a) => a.key && !seen.has(a.key) && (seen.add(a.key), true));
-  });
+  const axes = $derived(current.variantAxes);
+  const layout = $derived(layoutOf(axes, cells));
+  const label = (c: MatrixCell) => cellLabel(axes, c);
 
-  function addRow() {
-    rows = [
-      ...rows,
-      {
-        key: `new-${++seq}`,
-        values: {},
-        price: '',
-        mrp: '',
-        sku: '',
-        barcode: '',
-        isAvailable: true,
-      },
-    ];
+  const stock = createQuery(() => ({
+    queryKey: catalogKeys.variantStock(catalog.businessId, item.id),
+    queryFn: () => fetchVariantStock(client, catalog.businessId, item.id),
+    enabled: !!catalog.stock && cells.some((c) => c.id),
+  }));
+  const onHand = (c: MatrixCell): string | null => {
+    const s = c.id ? stock.data?.get(c.id) : undefined;
+    return s ? String(Number(s.onHand)) : null;
+  };
+
+  const bulkOf = (row: string) => bulk[row] ?? { price: '', mrp: '' };
+
+  function setBulk(row: string, field: 'price' | 'mrp', value: string) {
+    bulk[row] = { ...bulkOf(row), [field]: value };
   }
 
-  function removeRow(key: string) {
-    rows = rows.filter((r) => r.key !== key);
+  function applyBulk(row: string) {
+    cells = applyRow(cells, layout.rowAxes, row, bulkOf(row));
+    bulk[row] = { price: '', mrp: '' };
+  }
+
+  function remove(key: string) {
+    cells = cells.filter((c) => c.key !== key);
+  }
+
+  function reset(saved: CatalogItem) {
+    current = saved;
+    cells = cellsOf(saved);
+    bulk = {};
   }
 
   const amount = (v: string): number | null => {
@@ -114,26 +110,32 @@
 
   async function save() {
     failure = null;
+    const above = firstAboveMrp(current, cells);
+    if (above) {
+      failure = m.catalog_grid_price_above_mrp({ variant: label(above) });
+      return;
+    }
     saving = true;
     const body: SetItemVariantsRequest = {
-      expectedVersion: item.version,
-      axes: rows.length ? axes : [],
-      variants: rows.map((r, i) => ({
-        ...(r.id ? { id: r.id } : {}),
-        ...(r.version !== undefined ? { expectedVersion: r.version } : {}),
-        values: Object.fromEntries(axes.map((a) => [a.key, (r.values[a.key] ?? '').trim()])),
-        price: amount(r.price),
-        mrp: amount(r.mrp),
-        sku: r.sku.trim() || null,
-        barcode: r.barcode.trim() || null,
-        isAvailable: r.isAvailable ? null : false,
-        sortOrder: i,
+      expectedVersion: current.version,
+      axes: cells.length ? axes.map((a) => ({ key: a.key, label: a.label })) : [],
+      variants: cells.map((c) => ({
+        ...(c.id ? { id: c.id } : {}),
+        ...(c.version !== undefined ? { expectedVersion: c.version } : {}),
+        values: c.values,
+        price: amount(c.price),
+        mrp: amount(c.mrp),
+        sku: c.sku.trim() || null,
+        barcode: c.barcode.trim() || null,
+        barcodeFormat: c.barcode.trim() ? c.barcodeFormat : null,
+        isAvailable: c.isAvailable ? null : false,
+        sortOrder: c.sortOrder,
       })),
     };
     try {
       const saved = await setItemVariants(client, catalog.businessId, item.id, body);
-      rows = fromItem(saved);
-      axesText = saved.variantAxes.map((a) => a.label).join(', ');
+      reset(saved);
+      generating = saved.variants.length === 0;
       await invalidateCatalog(queryClient, catalog.businessId);
       toast.success(m.catalog_variants_saved());
     } catch (error) {
@@ -144,6 +146,17 @@
       saving = false;
     }
   }
+
+  async function generated(result: GenerateVariantsResult) {
+    reset(result.item);
+    generating = false;
+    await invalidateCatalog(queryClient, catalog.businessId);
+    toast.success(
+      result.addedIds.length
+        ? m.catalog_gen_done({ count: result.addedIds.length })
+        : m.catalog_gen_nothing(),
+    );
+  }
 </script>
 
 <SettingsSection
@@ -151,75 +164,169 @@
   title={m.catalog_variants_title()}
   description={m.catalog_variants_hint()}
 >
-  <Field.Root>
-    <Field.Label>{m.catalog_variants_axes()}</Field.Label>
-    <Input bind:value={axesText} maxlength={120} disabled={readOnly} />
-  </Field.Root>
-
-  {#if rows.length === 0}
-    <p class="text-sm text-muted-foreground">{m.catalog_variants_none()}</p>
-  {:else}
-    <ul class="flex flex-col divide-y divide-border">
-      {#each rows as row, index (row.key)}
-        <li class="flex flex-col gap-3 py-4 first:pt-0" data-variant-row>
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {#each axes as axis (axis.key)}
-              <Field.Root>
-                <Field.Label>{axis.label}</Field.Label>
-                <Input
-                  value={row.values[axis.key] ?? ''}
-                  maxlength={60}
-                  disabled={readOnly}
-                  oninput={(e) => (rows[index]!.values[axis.key] = e.currentTarget.value)}
-                />
-              </Field.Root>
+  {#if cells.length > 0 && layout.columnAxis}
+    <p class="text-sm text-muted-foreground">{m.catalog_grid_bulk_hint()}</p>
+    <div class="-mx-1 overflow-x-auto px-1" data-variant-grid>
+      <Table.Root label={m.catalog_grid_caption({ item: current.name })} tableClass="min-w-max">
+        <Table.Header>
+          <Table.Row>
+            <Table.Head class="min-w-44"
+              >{layout.rowAxes.map((a) => a.label).join(' / ')}</Table.Head
+            >
+            {#each layout.columns as column (column)}
+              <Table.Head class="min-w-40">{column}</Table.Head>
             {/each}
-            <Field.Root>
-              <Field.Label>{m.catalog_variants_price()}</Field.Label>
-              <MoneyInput
-                bind:value={rows[index]!.price}
-                currency={catalog.currency}
-                disabled={readOnly}
-              />
-            </Field.Root>
-            <Field.Root>
-              <Field.Label>{m.catalog_variants_mrp()}</Field.Label>
-              <MoneyInput
-                bind:value={rows[index]!.mrp}
-                currency={catalog.currency}
-                disabled={readOnly}
-              />
-            </Field.Root>
-            <Field.Root>
-              <Field.Label>{m.catalog_variants_sku()}</Field.Label>
-              <Input bind:value={rows[index]!.sku} maxlength={64} disabled={readOnly} />
-            </Field.Root>
-            <Field.Root>
-              <Field.Label>{m.catalog_variants_barcode()}</Field.Label>
-              <Input
-                bind:value={rows[index]!.barcode}
-                maxlength={64}
-                disabled={readOnly}
-              />
-            </Field.Root>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <Field.Root orientation="horizontal">
-              <Switch bind:checked={rows[index]!.isAvailable} disabled={readOnly} />
-              <Field.Label>{m.catalog_variants_available()}</Field.Label>
-            </Field.Root>
-            {#if !readOnly}
-              <IconButton
-                icon="trash"
-                label={m.catalog_variants_remove()}
-                variant="ghost"
-                onclick={() => removeRow(row.key)}
-              />
-            {/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {#each layout.rows as row (row.key)}
+            {@const rowName = row.label || current.name}
+            <Table.Row data-matrix-row={rowName}>
+              <Table.Head scope="row" class="h-auto align-top whitespace-normal">
+                <div class="flex flex-col gap-2">
+                  <span class="text-sm font-medium text-foreground">{rowName}</span>
+                  {#if !readOnly}
+                    <Field.Root>
+                      <Field.Label class="text-xs text-muted-foreground"
+                        >{m.catalog_variants_price()}</Field.Label
+                      >
+                      <MoneyInput
+                        bind:value={
+                          () => bulkOf(row.key).price, (v) => setBulk(row.key, 'price', v ?? '')
+                        }
+                        currency={catalog.currency}
+                        aria-label={m.catalog_grid_row_price({ row: rowName })}
+                      />
+                    </Field.Root>
+                    <Field.Root>
+                      <Field.Label class="text-xs text-muted-foreground"
+                        >{m.catalog_variants_mrp()}</Field.Label
+                      >
+                      <MoneyInput
+                        bind:value={
+                          () => bulkOf(row.key).mrp, (v) => setBulk(row.key, 'mrp', v ?? '')
+                        }
+                        currency={catalog.currency}
+                        aria-label={m.catalog_grid_row_mrp({ row: rowName })}
+                      />
+                    </Field.Root>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onclick={() => applyBulk(row.key)}
+                      disabled={!bulkOf(row.key).price.trim() && !bulkOf(row.key).mrp.trim()}
+                      >{m.catalog_grid_row_apply({ row: rowName })}</Button
+                    >
+                  {/if}
+                </div>
+              </Table.Head>
+              {#each layout.columns as column (column)}
+                {@const index = layout.at.get(cellAt(row.key, column.toLowerCase()))}
+                <Table.Cell class="align-top">
+                  {#if index === undefined}
+                    <span class="text-sm text-muted-foreground">{m.catalog_grid_missing()}</span>
+                  {:else}
+                    {@const cell = cells[index]!}
+                    <div class="flex flex-col gap-2" data-variant-cell={label(cell)}>
+                      <Field.Root>
+                        <Field.Label class="text-xs text-muted-foreground"
+                          >{m.catalog_variants_price()}</Field.Label
+                        >
+                        <MoneyInput
+                          bind:value={cells[index]!.price}
+                          currency={catalog.currency}
+                          disabled={readOnly}
+                          aria-label={m.catalog_grid_price_of({ variant: label(cell) })}
+                          placeholder={current.price}
+                        />
+                      </Field.Root>
+                      <Field.Root>
+                        <Field.Label class="text-xs text-muted-foreground"
+                          >{m.catalog_variants_mrp()}</Field.Label
+                        >
+                        <MoneyInput
+                          bind:value={cells[index]!.mrp}
+                          currency={catalog.currency}
+                          disabled={readOnly}
+                          aria-label={m.catalog_grid_mrp_of({ variant: label(cell) })}
+                          placeholder={current.mrp ?? undefined}
+                        />
+                      </Field.Root>
+                      <div class="flex items-center justify-between gap-2">
+                        <Field.Root orientation="horizontal">
+                          <Switch
+                            bind:checked={cells[index]!.isAvailable}
+                            disabled={readOnly}
+                            aria-label={m.catalog_grid_available_of({ variant: label(cell) })}
+                          />
+                          <Field.Label class="text-xs">{m.catalog_variants_available()}</Field.Label
+                          >
+                        </Field.Root>
+                        {#if !readOnly}
+                          <Popover.Root>
+                            <Popover.Trigger>
+                              {#snippet child({ props })}
+                                <IconButton
+                                  {...props}
+                                  icon="edit"
+                                  variant="ghost"
+                                  label={m.catalog_grid_codes_of({ variant: label(cell) })}
+                                />
+                              {/snippet}
+                            </Popover.Trigger>
+                            <Popover.Content
+                              align="end"
+                              sideOffset={6}
+                              aria-label={m.catalog_grid_codes_of({ variant: label(cell) })}
+                              class="flex w-72 flex-col gap-3 p-4"
+                            >
+                              <Field.Root>
+                                <Field.Label>{m.catalog_variants_sku()}</Field.Label>
+                                <Input
+                                  bind:value={cells[index]!.sku}
+                                  maxlength={64}
+                                  class="font-mono"
+                                />
+                              </Field.Root>
+                              <Field.Root>
+                                <Field.Label>{m.catalog_variants_barcode()}</Field.Label>
+                                <Input
+                                  bind:value={cells[index]!.barcode}
+                                  maxlength={64}
+                                  class="font-mono tabular-nums"
+                                />
+                              </Field.Root>
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onclick={() => remove(cell.key)}
+                                >{m.catalog_variants_remove()}</Button
+                              >
+                            </Popover.Content>
+                          </Popover.Root>
+                        {/if}
+                      </div>
+                      <div class="flex flex-col text-xs text-muted-foreground">
+                        {#if cell.sku}<span class="font-mono">{cell.sku}</span>{/if}
+                        {#if cell.barcode}<span class="font-mono tabular-nums">{cell.barcode}</span
+                          >{/if}
+                        {#if onHand(cell) !== null}
+                          <span class="tabular-nums" data-on-hand
+                            >{m.catalog_grid_on_hand({ count: onHand(cell)! })}</span
+                          >
+                        {/if}
+                      </div>
+                    </div>
+                  {/if}
+                </Table.Cell>
+              {/each}
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
   {/if}
 
   {#if failure}
@@ -227,9 +334,26 @@
   {/if}
 
   {#if !readOnly}
-    <div class="flex flex-wrap gap-3">
-      <Button type="button" variant="outline" onclick={addRow}>{m.catalog_variants_add()}</Button>
-      <Button type="button" onclick={save} loading={saving}>{m.catalog_variants_save()}</Button>
-    </div>
+    <!-- Removing the last variant still needs its save (the item turns plain). -->
+    {#if cells.length > 0 || current.variants.length > 0}
+      <div class="flex flex-wrap gap-3">
+        <Button type="button" onclick={save} loading={saving}>{m.catalog_variants_save()}</Button>
+        {#if !generating}
+          <Button type="button" variant="outline" onclick={() => (generating = true)}
+            >{m.catalog_gen_open()}</Button
+          >
+        {/if}
+      </div>
+    {/if}
+    {#if generating}
+      <div class={cells.length > 0 ? 'border-t border-border pt-5' : ''}>
+        <VariantGenerator
+          {catalog}
+          item={current}
+          ongenerated={generated}
+          oncancel={cells.length > 0 ? () => (generating = false) : undefined}
+        />
+      </div>
+    {/if}
   {/if}
 </SettingsSection>

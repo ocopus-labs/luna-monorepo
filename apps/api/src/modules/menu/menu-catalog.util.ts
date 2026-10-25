@@ -27,6 +27,8 @@ export const ITEM_PLAIN_FIELDS = [
   'customTaxRate',
   'barcode',
   'barcodeFormat',
+  'sku',
+  'styleCode',
   'durationMinutes',
   'bufferBeforeMinutes',
   'bufferAfterMinutes',

@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -37,11 +38,15 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   CatalogLookupQueryDto,
   CatalogLookupResponseDto,
+  GenerateVariantsDto,
+  GenerateVariantsResponseDto,
   MenuItemMutationResponseDto,
+  VariantStockResponseDto,
   SetItemVariantsDto,
   UpdateVariantDto,
 } from './dto';
 import { MenuVariantService } from './menu-variant.service';
+import { MenuVariantGenerateService } from './menu-variant-generate.service';
 
 const MANAGERS = [
   USER_ROLES.SUPER_ADMIN,
@@ -67,7 +72,10 @@ const MANAGERS = [
 @Sanitize()
 @UseInterceptors(LegacyBusinessIdInterceptor)
 export class MenuVariantController {
-  constructor(private readonly variants: MenuVariantService) {}
+  constructor(
+    private readonly variants: MenuVariantService,
+    private readonly generator: MenuVariantGenerateService,
+  ) {}
 
   private static ctx(req: Request) {
     return { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
@@ -92,6 +100,53 @@ export class MenuVariantController {
       MenuVariantController.ctx(req),
     );
     return { message: 'Variants saved', item: withoutMenuItemCost(item) };
+  }
+
+  /**
+   * RX-13: add every missing size × colour combination, with SKUs from a
+   * pattern, internal EAN-13s and (optionally) a stock item + link each.
+   * Existing variants are kept as they are. 409 `VARIANT_GEN_CODE_CLASH`
+   * when a generated SKU is taken.
+   */
+  @Post('menu/items/:itemId/variants/generate')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: GenerateVariantsResponseDto })
+  async generateVariants(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: GenerateVariantsDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<GenerateVariantsResponseDto> {
+    const out = await this.generator.generate(
+      businessId,
+      itemId,
+      dto,
+      session.user.id,
+      MenuVariantController.ctx(req),
+    );
+    return {
+      message: out.addedIds.length
+        ? `${out.addedIds.length} variants added`
+        : 'No new combinations',
+      item: withoutMenuItemCost(out.item),
+      addedIds: out.addedIds,
+      stockLinked: out.stockLinked,
+    };
+  }
+
+  /** RX-13: each stock-linked variant's on-hand (the matrix grid, read-only). */
+  @Get('menu/items/:itemId/variants/stock')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: VariantStockResponseDto })
+  async variantStock(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+  ): Promise<VariantStockResponseDto> {
+    return { variants: await this.generator.variantStock(businessId, itemId) };
   }
 
   @Patch('menu/items/:itemId/variants/:variantId')

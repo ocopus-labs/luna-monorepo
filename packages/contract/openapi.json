@@ -12632,9 +12632,21 @@
             "nullable": true,
             "type": "boolean"
           },
+          "sku": {
+            "description": "RX-13: the item's own SKU (retail). Unique among the business's items\nand variants (`catalog_codes`; 409 on a duplicate). Blank clears it.",
+            "maxLength": 64,
+            "nullable": true,
+            "type": "string"
+          },
           "sortOrder": {
             "description": "Defaults to the end of the category.",
             "type": "number"
+          },
+          "styleCode": {
+            "description": "RX-13: the style code one style's variants share (`DJ-24`): the till\nsearches by it and the variant generator's `{style}` token uses it.\nNot a scan code (not unique). Blank clears it.",
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
           },
           "taxCategory": {
             "maxLength": 50,
@@ -21756,6 +21768,31 @@
         ],
         "type": "object"
       },
+      "GenerateAxisDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "values"
+        ],
+        "type": "object"
+      },
       "GenerateCustomerPaymentQrDto": {
         "properties": {
           "amount": {
@@ -21788,6 +21825,91 @@
         },
         "required": [
           "amount"
+        ],
+        "type": "object"
+      },
+      "GenerateVariantsDto": {
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/GenerateAxisDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "barcode": {
+            "description": "`internal` = in-store EAN-13 (`20…` + check digit); `none` = no barcodes.",
+            "enum": [
+              "internal",
+              "none"
+            ],
+            "type": "string"
+          },
+          "expectedVersion": {
+            "description": "The item `version` the editor loaded (409 when it moved).",
+            "minimum": 1,
+            "type": "number"
+          },
+          "mrp": {
+            "description": "Each new variant's MRP; absent, `null` or 0 = the item's.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "price": {
+            "description": "Each new variant's price; absent/`null` = the item's.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "skuPattern": {
+            "description": "SKU pattern: `{style}` and `{<axis key>}` tokens plus literal text\n(`{style}-{colour}-{size}`). Absent = the style, then each axis, joined\nby `-`; `null` = no SKUs.",
+            "maxLength": 80,
+            "nullable": true,
+            "type": "string"
+          },
+          "stockLink": {
+            "description": "Give each new variant (and any variant without one) its own stock item\n(`kind: retail`, counted in pieces, SKU = the variant's) and a stock\nlink (1 pc), in the same transaction. Needs the `inventory` feature.",
+            "type": "boolean"
+          },
+          "styleCode": {
+            "description": "The style code; also saved on the item. Absent/`null` = the item's; '' clears it.",
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "barcode",
+          "axes"
+        ],
+        "type": "object"
+      },
+      "GenerateVariantsResponseDto": {
+        "properties": {
+          "addedIds": {
+            "description": "Ids of the variants this call added (combinations the item lacked).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "message": {
+            "type": "string"
+          },
+          "stockLinked": {
+            "description": "Variants given a stock item + link by this call.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "item",
+          "addedIds",
+          "stockLinked"
         ],
         "type": "object"
       },
@@ -48809,8 +48931,20 @@
             "nullable": true,
             "type": "boolean"
           },
+          "sku": {
+            "description": "RX-13: the item's own SKU (retail). Unique among the business's items\nand variants (`catalog_codes`; 409 on a duplicate). Blank clears it.",
+            "maxLength": 64,
+            "nullable": true,
+            "type": "string"
+          },
           "sortOrder": {
             "type": "number"
+          },
+          "styleCode": {
+            "description": "RX-13: the style code one style's variants share (`DJ-24`): the till\nsearches by it and the variant generator's `{style}` token uses it.\nNot a scan code (not unique). Blank clears it.",
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
           },
           "taxCategory": {
             "maxLength": 50,
@@ -50273,7 +50407,7 @@
             "type": "boolean"
           },
           "mrp": {
-            "description": "Per-unit MRP; `null` = the item's MRP.",
+            "description": "Per-unit MRP; `null` or 0 = the item's MRP (0 never lifts its ceiling).",
             "minimum": 0,
             "nullable": true,
             "type": "number"
@@ -51218,7 +51352,7 @@
             "type": "boolean"
           },
           "mrp": {
-            "description": "Per-unit MRP; `null` = the item's MRP.",
+            "description": "Per-unit MRP; `null` or 0 = the item's MRP (0 never lifts its ceiling).",
             "minimum": 0,
             "nullable": true,
             "type": "number"
@@ -51248,6 +51382,46 @@
         },
         "required": [
           "values"
+        ],
+        "type": "object"
+      },
+      "VariantStockDto": {
+        "properties": {
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "On hand in the stock item's base unit (pieces), as a decimal string.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The stock item's display unit (`piece`).",
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "variantId",
+          "inventoryItemId",
+          "onHand",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "VariantStockResponseDto": {
+        "properties": {
+          "variants": {
+            "description": "Linked variants only; a variant without a stock link is absent.",
+            "items": {
+              "$ref": "#/components/schemas/VariantStockDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "variants"
         ],
         "type": "object"
       },
@@ -70536,6 +70710,94 @@
             "description": ""
           }
         },
+        "tags": [
+          "MenuVariant"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/generate": {
+      "post": {
+        "operationId": "MenuVariantController_generateVariants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateVariantsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateVariantsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-13: add every missing size × colour combination, with SKUs from a\npattern, internal EAN-13s and (optionally) a stock item + link each.\nExisting variants are kept as they are. 409 `VARIANT_GEN_CODE_CLASH`\nwhen a generated SKU is taken.",
+        "tags": [
+          "MenuVariant"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/stock": {
+      "get": {
+        "operationId": "MenuVariantController_variantStock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantStockResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-13: each stock-linked variant's on-hand (the matrix grid, read-only).",
         "tags": [
           "MenuVariant"
         ]

@@ -153,6 +153,20 @@ describe('item requests (CAT-FR-11, -12, -15)', () => {
     expect(patch).toEqual({ barcode: null, description: null });
   });
 
+  it('RX-13: SKU and style code are edited like the barcode (trimmed, blank clears)', () => {
+    const original = itemDraft({ ...item, sku: 'DJ-1', styleCode: null });
+    expect(original.sku).toBe('DJ-1');
+    expect(original.styleCode).toBe('');
+    expect(updateItemPatch(original, { ...original, sku: '', styleCode: ' DJ-24 ' })).toEqual({
+      sku: null,
+      styleCode: 'DJ-24',
+    });
+    expect(duplicateDraft({ ...item, sku: 'DJ-1', styleCode: 'DJ-24' })).toMatchObject({
+      sku: '',
+      styleCode: 'DJ-24',
+    });
+  });
+
   it('removing the image sends image: null', () => {
     const original = { ...itemDraft(item), image: 'https://res.cloudinary.com/x/a.webp' };
     expect(updateItemPatch(original, { ...original, image: null })).toEqual({ image: null });
