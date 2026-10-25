@@ -289,7 +289,9 @@
     "printKot": true,
     "sendReceipt": true,
     "openDrawer": true,
-    "canEnableFeature": false
+    "canEnableFeature": false,
+    "returns": false,
+    "returnLimit": null
   },
   "stock": false,
   "orders": {
@@ -317,6 +319,7 @@
     "restock": false,
     "voidPayment": true,
     "returns": true,
+    "returnLimit": null,
     "returnsRead": true,
     "tillSale": true,
     "einvoiceRead": true,

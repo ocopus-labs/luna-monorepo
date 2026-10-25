@@ -10,6 +10,7 @@
   import { Img } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { ORDER_TYPE_LABELS } from './access';
+  import Code128Bars from './Code128Bars.svelte';
   import { money } from './money';
 
   /**
@@ -206,5 +207,12 @@
     </dl>
   {/if}
   <p class="pt-1 text-center text-xs text-muted-foreground">Thank you</p>
+  {#if receipt.invoiceBarcode && !receipt.splitOf}
+    <!-- RX-19: scanned back at the return sheet. -->
+    <div class="flex flex-col items-center gap-0.5 pt-2">
+      <Code128Bars value={receipt.invoiceBarcode} />
+      <span class="font-mono text-xs">{receipt.invoiceBarcode}</span>
+    </div>
+  {/if}
 </article>
 <!-- i18n-ignore-end -->

@@ -8143,6 +8143,7 @@ export class OrderService {
         business: {
           select: {
             name: true,
+            type: true,
             logo: true,
             address: true,
             contact: true,
@@ -8513,6 +8514,7 @@ export class OrderService {
         business: {
           select: {
             name: true,
+            type: true,
             address: true,
             contact: true,
             businessInfo: true,
@@ -8626,6 +8628,10 @@ export class OrderService {
       amountPaid,
       ...(change > 0 && { change: roundMoney(change) }),
       timestamp: order.createdAt,
+      // RX-19: a retail invoice prints its number as a barcode (return lookup).
+      ...(summary.order.invoiceBarcode && {
+        invoiceBarcode: summary.order.invoiceBarcode,
+      }),
     };
 
     const encoded = this.printService.generateReceipt(receiptData);

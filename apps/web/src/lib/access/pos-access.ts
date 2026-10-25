@@ -1,6 +1,12 @@
 import { POS_API, type BusinessContext } from '@ocopus/client-core';
-import { uiCapabilities, type OrderType, type UiCapabilitySet } from '@ocopus/domain/browser';
+import {
+  posLayoutFor,
+  uiCapabilities,
+  type OrderType,
+  type UiCapabilitySet,
+} from '@ocopus/domain/browser';
 import type { PosAccess } from '$lib/pos/access';
+import { returnsAccess } from './returns-access';
 
 /**
  * What the caller may do on the till (PRD 03 §2, POS-FR-01, -27), read from
@@ -13,6 +19,11 @@ import type { PosAccess } from '$lib/pos/access';
  * always, dine-in iff `tables`, counter (paid now, ORD-3b) iff the caller
  * records payments. Delivery needs the address, map pin and zone
  * fee capture of PRD 07 (BE-24); it isn't offered from this till yet.
+ *
+ * RX-19: a shop (`posLayoutFor(type).kind === 'counter'`, retail) sells only
+ * over the counter: the order type is fixed (no picker), nothing goes to a
+ * kitchen (no KOT printing), and the till offers Return to whoever may make
+ * returns (STAFF up to the business's staff return limit).
  */
 export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAccess {
   const caps = uiCapabilities(set);
@@ -24,11 +35,15 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
   const pay = allowed('pos.pay') && allowed('pos.pay.split');
   // ORD-3b: a counter sale is paid as it is rung up (one instant sale), so
   // it is offered only to someone who records payments.
-  const orderTypes: OrderType[] = [
-    ...(tables ? (['dine_in'] as const) : []),
-    'takeaway',
-    ...(pay ? (['counter'] as const) : []),
-  ];
+  const layout = posLayoutFor(context.business.type);
+  const orderTypes: OrderType[] = layout.fixedOrderType
+    ? [layout.fixedOrderType]
+    : [
+        ...(tables ? (['dine_in'] as const) : []),
+        'takeaway',
+        ...(pay ? (['counter'] as const) : []),
+      ];
+  const ret = returnsAccess(context, allowed('orders.returns.create'));
 
   return {
     sell: sell.allowed && quote,
@@ -55,9 +70,11 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     returnCredit: pay && allowed('pos.returnCredit'),
     openOrders: allowed('pos.openOrders'),
     addRounds: allowed('pos.addRounds'),
-    printKot: POS_API.printKot && allowed('pos.printKot'),
+    printKot: layout.kitchen && POS_API.printKot && allowed('pos.printKot'),
     sendReceipt: allowed('pos.sendReceipt'),
     openDrawer: allowed('pos.openDrawer'),
     canEnableFeature: allowed('business.features.enable'),
+    returns: layout.returnsOnTill && ret.allowed,
+    returnLimit: ret.limit,
   };
 }

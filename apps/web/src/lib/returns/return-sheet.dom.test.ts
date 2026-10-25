@@ -66,7 +66,7 @@ const RETURNABLE = {
   refundable: 3366,
 };
 
-function render() {
+function render(extra: Record<string, unknown> = {}) {
   const sent: Array<{ method: string; path: string; body: Record<string, unknown> | null }> = [];
   const fetch = vi.fn(async (req: Request) => {
     const path = new URL(req.url).pathname;
@@ -148,6 +148,7 @@ function render() {
         orderId: 'o-1',
         canSell: true,
         onDone: done,
+        ...extra,
       },
     },
   });
@@ -224,6 +225,40 @@ describe('ReturnSheet (ORD-4/5)', () => {
     flushSync();
     await until(() => !q<HTMLButtonElement>('[data-return-review]')!.disabled, 'review enabled');
     expect(q('[data-settle-hint]')?.textContent).toContain('cash from the drawer');
+  });
+
+  it('RX-19: restock is per line: a damaged piece is sent without restock', async () => {
+    const { sent } = render();
+    await until(() => !!q('[data-return-line]'), 'returnable lines');
+    // No line picked: no restock switch yet.
+    expect(q('[data-return-restock]')).toBeNull();
+    q<HTMLButtonElement>('[data-return-line] [role="checkbox"]')!.click();
+    await until(() => !!q('[data-return-restock] [role="switch"]'), 'the line restock switch');
+    const sw = q<HTMLButtonElement>('[data-return-restock] [role="switch"]')!;
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    sw.click();
+    flushSync();
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    await until(() => !q<HTMLButtonElement>('[data-return-review]')!.disabled, 'review enabled');
+    q<HTMLButtonElement>('[data-return-review]')!.click();
+    flushSync();
+    expect(q('[data-return-restock-summary]')?.textContent?.trim()).toBe('Not restocked');
+    q<HTMLButtonElement>('[data-return-confirm]')!.click();
+    await until(() => !!q('[data-return-done]'), 'the done step');
+    const post = sent.find((s) => s.method === 'POST' && s.path.endsWith('/returns'))!;
+    // No `restock: true`: the server reads a missing flag as "not back in stock".
+    expect(post.body!.lines).toEqual([{ orderLineId: 'l-shirt', qty: 3 }]);
+  });
+
+  it("RX-19: a STAFF member's return over their limit can't be reviewed", async () => {
+    const { sent } = render({ limit: 2000 });
+    await until(() => !!q('[data-return-line]'), 'returnable lines');
+    q<HTMLButtonElement>('[data-return-line] [role="checkbox"]')!.click();
+    await until(() => !!q('[data-return-total]'), 'total');
+    await until(() => !!document.body.textContent?.includes('Over your return limit'), 'the warning');
+    expect(document.body.textContent).toContain('2,000.00');
+    expect(q<HTMLButtonElement>('[data-return-review]')!.disabled).toBe(true);
+    expect(sent.some((s) => s.method === 'POST' && s.path.endsWith('/returns'))).toBe(false);
   });
 
   it('has no serious accessibility violation', async () => {

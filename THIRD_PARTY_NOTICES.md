@@ -63,3 +63,10 @@ Assets bundled into the apps that carry attribution requirements.
 - **What:** the product analytics SDK in the staff web app, PWA and Windows app (`posthog-js/dist/module.slim.no-external`, loaded only after the person's analytics consent; the Android app loads it only when the `replay_android` flag is on). The bundle inlines `@posthog/core`, `@posthog/browser-common`, `@posthog/types` (PostHog, MIT) and `fflate` (Arjun Barrett, MIT).
 - **Author:** PostHog Inc. (Hiberly, Inc.); portions derived from Mixpanel, Inc.'s library.
 - **License:** Apache License 2.0 for PostHog's code (with Mixpanel's copyright notice kept in its `LICENSE`), MIT for the bundled packages: [posthog-js LICENSE](https://github.com/PostHog/posthog-js/blob/main/LICENSE).
+
+## zxing-wasm and zxing-cpp (camera barcode scanning)
+
+- **What:** the camera scan on the till (RX-19) decodes barcodes and QR codes with [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (the npm dependency `zxing-wasm` of `apps/web`), a WebAssembly build of [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp). It loads only when a cashier taps the camera button on a browser without a native barcode detector, as its own chunk and wasm file served from our origin. Frames are decoded on the device; nothing is sent anywhere.
+- **Authors:** Ze-Zheng Wu (zxing-wasm); Axel Waggershauser and the zxing-cpp contributors (zxing-cpp, a C++ port of ZXing by the ZXing authors).
+- **License:** zxing-wasm: MIT. zxing-cpp: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Neither is modified.
+- **Where we credit it:** this file, `docs/DEPENDENCIES.md` and the in-app credits page (`/credits`).

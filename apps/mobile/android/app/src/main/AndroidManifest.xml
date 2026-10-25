@@ -129,4 +129,9 @@
     <!-- Push (NAT-02): Android 13+ asks for it at runtime, at a useful
          moment in the app (never on first launch). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- RX-19: the till's camera scan (getUserMedia in the WebView; Capacitor's
+         WebChromeClient asks at runtime, only when the cashier taps it).
+         Optional: tills without a camera still install. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

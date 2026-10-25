@@ -163,6 +163,8 @@ export interface PosReceipt {
   readonly invoicedAt: string | null;
   /** OFF-05a: the time of supply when earlier than the invoice (taken offline); else null. */
   readonly suppliedAt: string | null;
+  /** RX-19: the invoice number to print as a Code 128 barcode (retail), else null/absent. */
+  readonly invoiceBarcode?: string | null;
   readonly orderType: string;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
@@ -235,6 +237,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     invoiceNumber: r.order.invoiceNumber ?? null,
     invoicedAt: r.order.invoicedAt ?? null,
     suppliedAt: r.order.suppliedAt ?? null,
+    invoiceBarcode: r.order.invoiceBarcode ?? null,
     orderType: r.order.orderType,
     tableNumber: r.order.tableNumber ?? null,
     staffName: r.order.staffName ?? null,
@@ -533,6 +536,7 @@ export function receiptForSplit(receipt: PosReceipt, paymentId: string): PosRece
     invoiceNumber: null,
     invoicedAt: null,
     suppliedAt: null,
+    invoiceBarcode: null,
     lines,
     discounts:
       split.discountMinor > 0n ? [{ label: 'Discount', amountMinor: split.discountMinor }] : [],

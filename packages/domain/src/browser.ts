@@ -26,6 +26,7 @@ export * from './legal';
 export * from './retention';
 export * from './mcp-scopes';
 export * from './launch-config';
+export * from './pos-layout';
 export * from './errors';
 export * from './nav';
 export * from './onboarding';

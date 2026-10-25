@@ -90,6 +90,13 @@ export interface ReceiptData {
    * offline. It says "not a tax invoice", carries the device reference
    * (`A1-0042`) instead of a bill number, and never an invoice number.
    */
+  /**
+   * RX-19 (retail-plan §2.3): the tax invoice number, printed as a Code 128
+   * barcode (and its text) at the foot of the bill, so the return sheet can
+   * scan the bill back. Retail layouts only (`posLayoutFor(type).invoiceBarcode`);
+   * never on a provisional bill. Left out on 58 mm when it can't fit.
+   */
+  invoiceBarcode?: string;
   provisional?: {
     reference: string;
     /** Printed under the totals (default: where the tax invoice will be). */
@@ -197,6 +204,9 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   }
   doc.rule().align('center').line('Thank you! Visit again.');
   if (data.localThanks) doc.line(data.localThanks);
+  if (data.invoiceBarcode && !data.provisional) {
+    doc.newline().barcode(data.invoiceBarcode).line(data.invoiceBarcode);
+  }
   doc.rule('═').newline().newline().cut();
   return doc.build();
 }

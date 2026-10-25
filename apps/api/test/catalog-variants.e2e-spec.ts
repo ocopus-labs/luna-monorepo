@@ -479,12 +479,18 @@ d('CAT-9 variants on pos_test', () => {
     )) as unknown as { order: { id: string; items: Array<{ id: string }> } };
     const afterSale = await stock();
     const line = sold.order.items[0];
-    const res = await returns.createReturn(businessId, ownerId, {
-      orderId: sold.order.id,
-      lines: [{ orderLineId: line.id, qty: 1, restock: true }],
-      refundMethod: 'exchange_credit',
-      idempotencyKey: `cat9-ret-${run}`,
-    } as never);
+    const res = await returns.createReturn(
+      businessId,
+      ownerId,
+      {
+        orderId: sold.order.id,
+        lines: [{ orderLineId: line.id, qty: 1, restock: true }],
+        refundMethod: 'exchange_credit',
+        idempotencyKey: `cat9-ret-${run}`,
+      } as never,
+      undefined,
+      { role: 'restaurant_owner' },
+    );
     expect(await stock()).toBe(afterSale + 1);
     const [returned] = await prisma.salesReturnLine.findMany({
       where: { businessId, orderId: sold.order.id },

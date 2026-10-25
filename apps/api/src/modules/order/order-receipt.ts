@@ -1,6 +1,8 @@
 import type { MenuNameTranslations, SplitShare } from '@ocopus/domain';
+import { isCode128B } from '@ocopus/print';
 import {
   inclusiveTaxSummary,
+  posLayoutFor,
   storedSplitOf,
   type InclusiveTaxSummary,
 } from '@ocopus/domain';
@@ -89,6 +91,11 @@ export interface OrderReceipt {
      * whenever its day differs from the invoice date.
      */
     suppliedAt: Date | string | null;
+    /**
+     * RX-19: the invoice number to print as a Code 128 barcode for the return
+     * lookup (`posLayoutFor(type).invoiceBarcode`: retail), else absent.
+     */
+    invoiceBarcode?: string;
     orderType: string;
     status: string;
     paymentStatus: string;
@@ -185,6 +192,8 @@ interface ReceiptPaymentRow extends PaymentLike {
 
 interface ReceiptBusinessRow {
   name: string;
+  /** RX-19: the business type (the retail layout prints the invoice barcode). */
+  type?: string | null;
   logo?: string | null;
   address?: unknown;
   contact?: unknown;
@@ -284,6 +293,11 @@ export function buildOrderReceipt(
       invoiceNumber: order.invoiceNumber,
       invoicedAt: order.invoicedAt ?? null,
       suppliedAt: order.suppliedAt ?? null,
+      ...(order.invoiceNumber &&
+        posLayoutFor(business.type).invoiceBarcode &&
+        isCode128B(order.invoiceNumber) && {
+          invoiceBarcode: order.invoiceNumber,
+        }),
       orderType: order.orderType,
       status: order.status,
       paymentStatus: order.paymentStatus,

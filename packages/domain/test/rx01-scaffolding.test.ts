@@ -143,6 +143,8 @@ describe('RX-01 error-code lane blocks', () => {
         "E:ACCOUNTING_EXPORT_FAILED",
         "E:ACCOUNTING_EXPORT_NOT_READY",
         "E:ACCOUNTING_PROVIDER_UNSUPPORTED",
+        "T:RETAIL_TILL_STAFF_REFUND_METHOD",
+        "T:RETAIL_TILL_STAFF_RETURN_LIMIT",
       ]
     `);
   });

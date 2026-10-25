@@ -67,6 +67,8 @@ export async function seedCatalog(
     durationMinutes?: number;
     taxCode?: string;
     customTaxRate?: number;
+    /** RX-19: the item's own barcode (a retail style). */
+    barcode?: string;
   }[],
 ): Promise<Record<string, string>> {
   const base = `/api/v1/business/${host.business.id}/menu`;

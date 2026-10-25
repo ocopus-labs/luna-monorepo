@@ -27,6 +27,12 @@ export interface LaunchConfig {
   /** Business types a business owner or visitor can pick. */
   readonly launchBusinessTypes: readonly BusinessType[];
   /**
+   * RX-19: types offered only where their rollout switch is on (the web
+   * app's `PUBLIC_LAUNCH_RETAIL`), on top of `launchBusinessTypes`. Read
+   * through `offeredBusinessTypes`.
+   */
+  readonly flaggedBusinessTypes: readonly BusinessType[];
+  /**
    * Feature slugs hidden everywhere at launch, evaluated before
    * `enabledFeatures` (capability reason `deferred`).
    */
@@ -48,17 +54,39 @@ export const LAUNCH_CONFIG: LaunchConfig = {
     BUSINESS_TYPES.BAR,
     BUSINESS_TYPES.FOOD_TRUCK,
   ],
+  flaggedBusinessTypes: [BUSINESS_TYPES.RETAIL],
   deferredFeatures: ['appointments', 'services', 'memberships', 'classes'],
 };
 
 /** Indian postal PIN code: six digits, not starting with 0. */
 export const INDIAN_PINCODE_PATTERN = /^[1-9][0-9]{5}$/;
 
+/** The rollout switches a caller passes to `offeredBusinessTypes` (RX-19). */
+export interface LaunchFlags {
+  /** Offer `retail` (the clothing-chain pilot); off by default. */
+  readonly retail?: boolean;
+}
+
+/**
+ * The types a business owner may pick: the launch list, plus each flagged
+ * type whose switch is on (RX-19: `retail` behind `PUBLIC_LAUNCH_RETAIL`).
+ */
+export function offeredBusinessTypes(
+  flags: LaunchFlags = {},
+  config: LaunchConfig = LAUNCH_CONFIG,
+): readonly BusinessType[] {
+  const extra = config.flaggedBusinessTypes.filter(
+    (t) => t === BUSINESS_TYPES.RETAIL && flags.retail === true,
+  );
+  return [...config.launchBusinessTypes, ...extra.filter((t) => !config.launchBusinessTypes.includes(t))];
+}
+
 export function isLaunchBusinessType(
   type: string,
   config: LaunchConfig = LAUNCH_CONFIG,
+  flags: LaunchFlags = {},
 ): boolean {
-  return (config.launchBusinessTypes as readonly string[]).includes(type);
+  return (offeredBusinessTypes(flags, config) as readonly string[]).includes(type);
 }
 
 export function isDeferredFeature(

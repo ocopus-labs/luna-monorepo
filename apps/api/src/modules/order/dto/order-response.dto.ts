@@ -485,6 +485,12 @@ export class OrderReceiptOrderDto {
    */
   @ApiProperty({ type: Date, nullable: true, required: false })
   suppliedAt?: Date | null;
+  /**
+   * RX-19: the tax invoice number to print as a Code 128 barcode at the foot
+   * of the bill (a retail business's invoices), scanned back by the return
+   * sheet. Absent otherwise.
+   */
+  invoiceBarcode?: string;
   orderType: string;
   status: string;
   paymentStatus: string;

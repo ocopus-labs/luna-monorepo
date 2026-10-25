@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     choiceLabels,
+    lineSku,
     formatMoney,
     lineView,
     needsChoices,
@@ -88,6 +89,10 @@
     narrow: boolean;
     showKeys: boolean;
     variant?: 'panel' | 'sheet';
+    /** RX-19: the shop till shows each line's SKU (`posLayoutFor(type).cartShowsSku`). */
+    showSku?: boolean;
+    /** False on the shop till: nothing goes to a kitchen, so no "ready to serve" mark. */
+    kitchen?: boolean;
     notice?: Snippet;
     onDone?: () => void;
     onOrderType: (t: OrderType) => void;
@@ -152,6 +157,8 @@
     narrow,
     showKeys,
     variant = 'panel',
+    showSku = false,
+    kitchen = true,
     notice,
     onDone,
     onOrderType,
@@ -679,7 +686,16 @@
                     </span>
                   {/if}
                 {/if}
-                {#if v.item && !v.item.requiresKitchen}
+                {#if showSku}
+                  {@const sku = lineSku(v.item, line)}
+                  {#if sku}
+                    <span
+                      class="truncate font-mono text-xs leading-4 text-muted-foreground"
+                      data-line-sku>{sku}</span
+                    >
+                  {/if}
+                {/if}
+                {#if kitchen && v.item && !v.item.requiresKitchen}
                   <!-- Handed over as sold: no kitchen ticket, ready at once. -->
                   <ReadyToServeMark />
                 {/if}

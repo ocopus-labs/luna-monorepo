@@ -137,6 +137,8 @@ export class CatalogItem implements MenuItem {
   barcode?: string;
   barcodeFormat?: string;
   sku?: string;
+  /** RX-19: the style code (one style, many variants); the till searches by it. */
+  styleCode?: string;
   /** TAX-2: per-unit MRP. */
   mrp?: number;
   /** CAT-9: the variant axes, in display order. Absent = no variants. */

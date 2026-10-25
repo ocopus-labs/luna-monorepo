@@ -36,6 +36,7 @@
   import { printElement } from '$lib/pos/print';
   import { tenderLabel } from '$lib/pos/tenders';
   import ReasonField from '$lib/orders/ReasonField.svelte';
+  import CameraScanSheet from '$lib/pos/scan/CameraScanSheet.svelte';
   import CreditPanel from './CreditPanel.svelte';
   import ReturnSlip from './ReturnSlip.svelte';
   import { apiMoney, lineName, refundMethodLabel } from './format';
@@ -64,6 +65,13 @@
     orderId?: string | null;
     /** The caller can ring up a sale (offers "Start exchange sale"). */
     canSell: boolean;
+    /**
+     * RX-19: the most this caller may give back on one bill (earlier returns on it included) (a STAFF
+     * member's limit); null = no cap. The server refuses above it anyway.
+     */
+    limit?: number | null;
+    /** RX-19: offer the camera to scan the bill's invoice barcode. */
+    canScan?: boolean;
     onDone?: (result: CreateReturnResult) => void;
   }
   let {
@@ -75,6 +83,8 @@
     timezone,
     orderId = null,
     canSell,
+    limit = null,
+    canScan = false,
     onDone,
   }: Props = $props();
   const queryClient = useQueryClient();
@@ -87,7 +97,12 @@
   let findError = $state<string | null>(null);
   /** orderLineId → units coming back. */
   let picked = $state<Record<string, number>>({});
-  let restock = $state(true);
+  /**
+   * RX-19: per line, whether its units go back on the shelf (default yes;
+   * off for a damaged piece). Only lines turned off are kept here.
+   */
+  let notRestocked = $state<Record<string, true>>({});
+  let scanOpen = $state(false);
   let reason = $state('');
   let method = $state<ReturnRefundMethod>('original');
   let busy = $state(false);
@@ -118,7 +133,7 @@
     invoice = '';
     findError = null;
     picked = {};
-    restock = true;
+    notRestocked = {};
     reason = '';
     method = 'original';
     failure = null;
@@ -132,8 +147,8 @@
     if (retryTimer) clearTimeout(retryTimer);
   });
 
-  async function find(event: SubmitEvent) {
-    event.preventDefault();
+  async function find(event?: SubmitEvent) {
+    event?.preventDefault();
     const q = invoice.trim();
     if (!q || finding) return;
     finding = true;
@@ -141,6 +156,7 @@
     try {
       currentOrderId = await fetchOrderIdByInvoice(client, businessId, q);
       picked = {};
+      notRestocked = {};
       step = 'lines';
     } catch (e) {
       findError =
@@ -166,6 +182,12 @@
       .map(([orderLineId, qty]) => ({ orderLineId, qty })),
   );
   const unitsPicked = $derived(lines.reduce((s, l) => s + l.qty, 0));
+  const restockedLines = $derived(lines.filter((l) => !notRestocked[l.orderLineId]).length);
+  function setRestock(lineId: string, on: boolean) {
+    const rest = { ...notRestocked };
+    delete rest[lineId];
+    notRestocked = on ? rest : { ...rest, [lineId]: true };
+  }
 
   // The server's value for the picked lines, a beat after the last change.
   let quoteLines = $state<{ orderLineId: string; qty: number }[]>([]);
@@ -206,11 +228,23 @@
     method === 'cash' && !!bill && bill.payments.some((p) => p.method !== 'cash'),
   );
   const reasonMissing = $derived((cashForNonCash || reasonAsked) && !reason.trim());
+  /** RX-19: a STAFF member's return over their limit (the server refuses it too). */
+  const overLimit = $derived(
+    limit !== null &&
+      !!quoted &&
+      Math.round(Number(quoted.totalValue) * 100) > Math.round(limit * 100),
+  );
 
+  // RX-19: a capped (STAFF) return gives money back only the way it came or
+  // as exchange credit; cash for a card bill or "another way" is a manager's.
   const methodOptions = $derived<TenderOption[]>([
     { value: 'original', label: m.orders_ret_to_original(), icon: 'refund' },
-    { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
-    { value: 'other', label: m.orders_ret_to_other(), icon: 'more' },
+    ...(limit === null
+      ? ([
+          { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
+          { value: 'other', label: m.orders_ret_to_other(), icon: 'more' },
+        ] as TenderOption[])
+      : []),
     { value: 'exchange_credit', label: m.orders_ret_to_credit(), icon: 'transfer' },
   ]);
 
@@ -225,7 +259,13 @@
   }
 
   function fingerprint(): string {
-    return JSON.stringify([currentOrderId, quoteKey, restock, method, reason.trim()]);
+    return JSON.stringify([
+      currentOrderId,
+      quoteKey,
+      Object.keys(notRestocked).sort(),
+      method,
+      reason.trim(),
+    ]);
   }
   function keyFor(f: string): string {
     if (attempt && attempt.fingerprint === f) return attempt.key;
@@ -241,7 +281,7 @@
     try {
       const r = await createReturn(client, businessId, {
         orderId: currentOrderId,
-        lines: lines.map((l) => ({ ...l, restock })),
+        lines: lines.map((l) => ({ ...l, restock: !notRestocked[l.orderLineId] })),
         refundMethod: method,
         reason,
         idempotencyKey: key,
@@ -275,6 +315,13 @@
       ) {
         void returnable.refetch();
         void quote.refetch();
+        step = 'lines';
+        failure = p.message;
+      } else if (
+        e instanceof ApiError &&
+        (e.code === 'RETAIL_TILL_STAFF_RETURN_LIMIT' ||
+          e.code === 'RETAIL_TILL_STAFF_REFUND_METHOD')
+      ) {
         step = 'lines';
         failure = p.message;
       } else if (e instanceof ApiError && e.code === 'REFUND_CASH_REASON_REQUIRED') {
@@ -352,6 +399,18 @@
           <Field.Description>{m.orders_ret_invoice_hint()}</Field.Description>
           {#if findError}<Field.Error>{findError}</Field.Error>{/if}
         </Field.Root>
+        {#if canScan}
+          <Button
+            variant="outline"
+            size="touch"
+            class="self-start"
+            disabled={finding}
+            onclick={() => (scanOpen = true)}
+            data-return-scan
+          >
+            <Icon name="barcode" />{m.orders_ret_scan_bill()}
+          </Button>
+        {/if}
         <Dialog.Footer>
           <Button variant="outline" size="touch" onclick={() => (open = false)}
             >{m.common_cancel()}</Button
@@ -412,7 +471,7 @@
           class="flex flex-col gap-5"
           onsubmit={(e) => {
             e.preventDefault();
-            if (lines.length && quoteFresh && !reasonMissing) {
+            if (lines.length && quoteFresh && !reasonMissing && !overLimit) {
               failure = null;
               step = 'confirm';
             }
@@ -483,19 +542,35 @@
                           : apiMoney(l.returnableValue, currency)}
                       </span>
                     </div>
+                    {#if qty > 0}
+                      <!-- RX-19: per line, so a damaged piece stays off the shelf. -->
+                      <Field.Root
+                        orientation="horizontal"
+                        class="w-full items-center justify-end gap-3 pl-9"
+                        data-return-restock
+                      >
+                        <Field.Label class="text-[0.8125rem] font-normal text-muted-foreground"
+                          >{m.orders_ret_restock_line()}<span class="sr-only"
+                            >, {lineName(l.name, l.variantLabel)}</span
+                          ></Field.Label
+                        >
+                        <Switch
+                          class="after:-inset-3"
+                          aria-describedby="ret-restock-hint"
+                          checked={!notRestocked[l.orderLineId]}
+                          onCheckedChange={(v) => setRestock(l.orderLineId, v === true)}
+                        />
+                      </Field.Root>
+                    {/if}
                   </li>
                 {/if}
               {/each}
             </ul>
           </div>
 
-          <Field.Root orientation="horizontal" class="items-start justify-between gap-4">
-            <div class="flex flex-col gap-0.5">
-              <Field.Label>{m.orders_ret_restock()}</Field.Label>
-              <Field.Description>{m.orders_ret_restock_hint()}</Field.Description>
-            </div>
-            <Switch bind:checked={restock} />
-          </Field.Root>
+          <p id="ret-restock-hint" class="text-[0.8125rem] text-muted-foreground">
+            {m.orders_ret_restock_hint()}
+          </p>
 
           <div class="flex flex-col gap-2">
             <p class="text-sm font-medium text-foreground" aria-hidden="true">
@@ -576,6 +651,14 @@
               })}
             </p>
           {/if}
+          {#if overLimit && limit !== null}
+            <Alert
+              tone="warning"
+              role="alert"
+              title={m.orders_ret_over_staff_limit({ amount: apiMoney(limit, currency) })}
+              >{m.orders_ret_over_staff_limit_body()}</Alert
+            >
+          {/if}
           {#if failure}<Alert tone="destructive" role="alert" title={failure} />{/if}
 
           <Dialog.Footer>
@@ -591,7 +674,7 @@
             <Button
               type="submit"
               size="touch"
-              disabled={!lines.length || !quoteFresh || reasonMissing}
+              disabled={!lines.length || !quoteFresh || reasonMissing || overLimit}
               data-return-review>{m.orders_ret_review()}</Button
             >
           </Dialog.Footer>
@@ -626,7 +709,13 @@
               .join(', ')}
           </dd>
           <dt class="text-muted-foreground">{m.orders_ret_restock()}</dt>
-          <dd>{restock ? m.orders_ret_restock_yes() : m.orders_ret_restock_no()}</dd>
+          <dd data-return-restock-summary>
+            {restockedLines === lines.length
+              ? m.orders_ret_restock_yes()
+              : restockedLines === 0
+                ? m.orders_ret_restock_no()
+                : m.orders_ret_restock_some({ count: restockedLines, total: lines.length })}
+          </dd>
           {#if reason.trim()}<dt class="text-muted-foreground">{m.common_reason()}</dt>
             <dd>{reason.trim()}</dd>{/if}
           {#if quoted}
@@ -732,6 +821,19 @@
     {/if}
   </Dialog.Content>
 </Dialog.Root>
+
+{#if canScan}
+  <CameraScanSheet
+    open={scanOpen}
+    title={m.orders_ret_scan_bill()}
+    description={m.pos_scan_bill_body()}
+    onOpenChange={(o) => (scanOpen = o)}
+    onCode={(code) => {
+      invoice = code;
+      void find();
+    }}
+  />
+{/if}
 
 {#if result}
   <!-- Off screen: what Print sends to the printer. -->

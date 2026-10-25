@@ -272,6 +272,24 @@ describe('buildOrderReceipt (BE-POS-07)', () => {
     businessInfo: { gstin: '29ABCDE1234F1Z5' },
   };
 
+  it('RX-19: a retail invoice carries its number for the receipt barcode; a restaurant or an uninvoiced bill does not', () => {
+    const retail = { ...business, type: 'retail' };
+    expect(
+      buildOrderReceipt(order, payments, retail).order.invoiceBarcode,
+    ).toBe('INV/26-27/0001');
+    expect(
+      buildOrderReceipt(order, payments, { ...business, type: 'restaurant' })
+        .order.invoiceBarcode,
+    ).toBeUndefined();
+    expect(
+      buildOrderReceipt(order, payments, business).order.invoiceBarcode,
+    ).toBeUndefined();
+    expect(
+      buildOrderReceipt({ ...order, invoiceNumber: null }, payments, retail)
+        .order.invoiceBarcode,
+    ).toBeUndefined();
+  });
+
   it('lists every payment of a split and the server GST lines', () => {
     const r = buildOrderReceipt(order, payments, business);
     expect(r.payments.map((p) => [p.method, p.amount])).toEqual([

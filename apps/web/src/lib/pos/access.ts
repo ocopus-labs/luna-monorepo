@@ -66,6 +66,14 @@ export interface PosAccess {
   readonly openDrawer: boolean;
   /** The caller may switch features on (for the "turned off" state). */
   readonly canEnableFeature: boolean;
+  /**
+   * RX-19: the shop till's Return (the return sheet, the bill found by
+   * scanning its invoice barcode). Retail layout, and MANAGER+ or STAFF with
+   * a staff return limit set.
+   */
+  readonly returns: boolean;
+  /** RX-19: the most this caller may give back on one bill (earlier returns on it included); null = no cap. */
+  readonly returnLimit: number | null;
 }
 
 export interface PosPage {

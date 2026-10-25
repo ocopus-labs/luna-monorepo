@@ -99,6 +99,9 @@ export interface PosItem {
   /** `false` = served without a kitchen ticket ("Instant"). */
   readonly requiresKitchen: boolean;
   readonly barcode: string | null;
+  /** RX-19: the item's own SKU and style code (shop search); absent/null = none. */
+  readonly sku?: string | null;
+  readonly styleCode?: string | null;
   readonly sizes: readonly PosOption[];
   readonly spiceLevels: readonly PosOption[];
   readonly addOns: readonly PosOption[];
@@ -232,6 +235,8 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
           ? ownKitchen
           : (kitchenByCategory.get(item.categoryId) ?? true),
       barcode: item.barcode,
+      sku: item.sku,
+      styleCode: item.styleCode ?? null,
       sizes: item.modifiers.sizes.map((o) => option(o, currency)),
       spiceLevels: item.modifiers.spiceLevels.map((o) => option(o, currency)),
       addOns: item.modifiers.addOns.map((o) => option(o, currency)),
@@ -315,19 +320,66 @@ function posVariants(
   };
 }
 
+export interface PosCodeHit {
+  readonly item: PosItem;
+  /** The variant the code names, or null for the item itself (a style barcode). */
+  readonly variantId: string | null;
+}
+
+/**
+ * RX-19 (retail-plan §2.2): every scannable code on the menu → what it names,
+ * built once per loaded menu (a menu is immutable: a new revision is a new
+ * object, so the map is keyed on it). A variant's barcode or SKU names the
+ * variant; an item's barcode or SKU names the item. On a clash the variant
+ * wins over an item and the earlier item over a later one (the catalog keeps
+ * codes unique per catalog; this only makes a bad import deterministic).
+ * Codes are matched exactly, after trimming.
+ */
+const codeMaps = new WeakMap<PosMenu, ReadonlyMap<string, PosCodeHit>>();
+
+export function posCodeMap(menu: PosMenu): ReadonlyMap<string, PosCodeHit> {
+  const cached = codeMaps.get(menu);
+  if (cached) return cached;
+  const map = new Map<string, PosCodeHit>();
+  const put = (code: string | null | undefined, hit: PosCodeHit, over: boolean) => {
+    const c = code?.trim();
+    if (!c) return;
+    if (over || !map.has(c)) map.set(c, hit);
+  };
+  for (const item of menu.items) {
+    put(item.barcode, { item, variantId: null }, false);
+    put(item.sku, { item, variantId: null }, false);
+  }
+  const variantCodes = new Set<string>();
+  for (const item of menu.items) {
+    for (const v of item.variants ?? []) {
+      for (const code of [v.barcode, v.sku]) {
+        const c = code?.trim();
+        if (!c || variantCodes.has(c)) continue;
+        variantCodes.add(c);
+        put(c, { item, variantId: v.id }, true);
+      }
+    }
+  }
+  codeMaps.set(menu, map);
+  return map;
+}
+
 /** CAT-9: the item (and variant) a scanned code or typed SKU names, on the saved menu. */
-export function findByCode(
-  menu: PosMenu,
-  code: string,
-): { item: PosItem; variantId: string | null } | null {
+export function findByCode(menu: PosMenu, code: string): PosCodeHit | null {
   const c = code.trim();
   if (!c) return null;
-  for (const item of menu.items) {
-    const v = item.variants?.find((x) => x.barcode === c || x.sku === c);
-    if (v) return { item, variantId: v.id };
-  }
-  const item = menu.items.find((i) => i.barcode === c);
-  return item ? { item, variantId: null } : null;
+  return posCodeMap(menu).get(c) ?? null;
+}
+
+/** RX-19: the SKU a cart line shows on the shop till: its variant's, else the item's. */
+export function lineSku(
+  item: PosItem | null | undefined,
+  line: { readonly variantId?: string | null },
+): string | null {
+  if (!item) return null;
+  const v = line.variantId ? item.variants?.find((x) => x.id === line.variantId) : null;
+  return v?.sku ?? item.sku ?? null;
 }
 
 /** True when tapping the item can't add it straight away (a choice is needed or offered). */
@@ -391,16 +443,38 @@ export function posTabs(menu: PosMenu, favorites: readonly string[]): PosTabView
  * Every word must be in one of the item's names: the stored one or a Hindi /
  * Marathi translation (i18n PR 4), NFC-normalised so Devanagari typed on an
  * Indic keyboard matches.
+ *
+ * RX-19, with `codes` (the shop till, `posLayoutFor(type).codeSearch`): an
+ * exact SKU or barcode (the item's or a variant's) finds its item, and a
+ * style code matches from its start, case-insensitively (`dj-2` finds
+ * `DJ-24`). Code hits come first.
  */
-export function searchPosItems(menu: PosMenu, query: string): PosItem[] {
+export function searchPosItems(
+  menu: PosMenu,
+  query: string,
+  opts: { codes?: boolean } = {},
+): PosItem[] {
   const q = normaliseMenuSearch(query);
   if (!q) return [];
   const words = q.split(/\s+/);
-  return menu.items.filter((i) => {
-    if (i.barcode === query.trim()) return true;
+  const raw = query.trim();
+  const byName = menu.items.filter((i) => {
+    if (i.barcode === raw) return true;
     const names = menuSearchNames(i);
     return names.some((n) => words.every((w) => n.includes(w)));
   });
+  if (!opts.codes) return byName;
+  const upper = raw.toUpperCase();
+  const exact = findByCode(menu, raw)?.item ?? null;
+  const styled = menu.items.filter((i) => !!i.styleCode && i.styleCode.toUpperCase().startsWith(upper));
+  const seen = new Set<string>();
+  const out: PosItem[] = [];
+  for (const i of [...(exact ? [exact] : []), ...styled, ...byName]) {
+    if (seen.has(i.id)) continue;
+    seen.add(i.id);
+    out.push(i);
+  }
+  return out;
 }
 
 // ── Pricing (server figures only) ───────────────────────────────────────
