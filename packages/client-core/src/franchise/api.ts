@@ -49,6 +49,8 @@ export interface HqStockQuery {
  */
 export const hqKeys = {
   all: (franchiseId: string) => ['franchise', franchiseId] as const,
+  /** Every HQ report of the brand (invalidate after an outlet joins or leaves). */
+  reports: (franchiseId: string) => ['franchise', franchiseId, 'hq'] as const,
   today: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'today'] as const,
   compare: (franchiseId: string, period: HqPeriod) =>
     ['franchise', franchiseId, 'hq', 'compare', period] as const,
@@ -153,4 +155,197 @@ export async function fetchHqStock(
       client.api.GET('/api/v1/franchise/{id}/hq/stock', { params: { path: { id }, query: q } }),
     )
   ).stock;
+}
+
+// ── RX-42: outlets, join codes, team, activity, settings ───────────────
+
+export type HqMember = Schema<'HqMemberDto'>;
+export type HqMemberOutlet = Schema<'HqMemberOutletDto'>;
+export type MemberInviteCreated = Schema<'MemberInviteCreatedDto'>;
+export type MemberInviteRow = Schema<'MemberInviteRowDto'>;
+export type MemberInviteConsent = Schema<'MemberInviteConsentDto'>;
+export type MemberInviteAccepted = Schema<'MemberInviteAcceptedDto'>;
+export type HqActivity = Schema<'HqActivityResponseDto'>;
+export type HqActivityEntry = Schema<'HqActivityEntryDto'>;
+export type HqChainStatus = Schema<'HqActivityVerifyDto'>;
+export type JoinCodeCreated = Schema<'JoinCodeCreatedDto'>;
+export type JoinCodeRow = Schema<'JoinCodeRowDto'>;
+
+/** Brand admin keys: names, ids and roles (no money), still memory-only. */
+export const hqAdminKeys = {
+  outlets: (franchiseId: string) => ['franchise', franchiseId, 'outlets'] as const,
+  joinCodes: (franchiseId: string) => ['franchise', franchiseId, 'join-codes'] as const,
+  /** Businesses the caller owns that could join (the add-outlet dialog). */
+  candidates: (franchiseId: string) => ['franchise', franchiseId, 'candidates'] as const,
+  team: (franchiseId: string) => ['franchise', franchiseId, 'team'] as const,
+  invites: (franchiseId: string) => ['franchise', franchiseId, 'invites'] as const,
+  activity: (franchiseId: string, page: number) =>
+    ['franchise', franchiseId, 'activity', page] as const,
+} as const;
+
+/** Rows per Activity page. */
+export const HQ_ACTIVITY_PAGE = 50;
+/** The API reads at most offset 10 000: the last page HQ can open. */
+export const HQ_ACTIVITY_MAX_PAGE = Math.floor(10_000 / HQ_ACTIVITY_PAGE);
+
+/** Create an outlet linked to the brand: the setup wizard in franchise mode. */
+export function createOutletHref(brandId: string): string {
+  return `/business/setup?franchise=${encodeURIComponent(brandId)}`;
+}
+
+/** Unlink an outlet: it keeps working on its own; brand items go. */
+export async function removeBrandOutlet(
+  client: PolicyClient,
+  id: string,
+  businessId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/franchise/{id}/businesses/{businessId}', {
+      params: { path: { id, businessId } },
+    }),
+  );
+}
+
+export async function createJoinCode(
+  client: PolicyClient,
+  id: string,
+  hqAccess: 'console' | 'manager',
+): Promise<JoinCodeCreated> {
+  return (
+    await unwrap(
+      client.api.POST('/api/v1/franchise/{id}/join-codes', { ...fid(id), body: { hqAccess } }),
+    )
+  ).joinCode;
+}
+
+export async function fetchJoinCodes(client: PolicyClient, id: string): Promise<JoinCodeRow[]> {
+  return (await unwrap(client.api.GET('/api/v1/franchise/{id}/join-codes', fid(id)))).joinCodes;
+}
+
+export async function revokeJoinCode(
+  client: PolicyClient,
+  id: string,
+  inviteId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/franchise/{id}/join-codes/{inviteId}', {
+      params: { path: { id, inviteId } },
+    }),
+  );
+}
+
+/** The roster as the caller may see it (the server narrows it). */
+export async function fetchHqTeam(client: PolicyClient, id: string): Promise<HqMember[]> {
+  return (await unwrap(client.api.GET('/api/v1/franchise/{id}/staff', fid(id)))).staff;
+}
+
+export async function createMemberInvite(
+  client: PolicyClient,
+  id: string,
+  body: { email: string; role: string; businessIds?: string[] },
+): Promise<MemberInviteCreated> {
+  return (await unwrap(client.api.POST('/api/v1/franchise/{id}/invites', { ...fid(id), body })))
+    .invite;
+}
+
+export async function fetchMemberInvites(
+  client: PolicyClient,
+  id: string,
+): Promise<MemberInviteRow[]> {
+  return (await unwrap(client.api.GET('/api/v1/franchise/{id}/invites', fid(id)))).invites;
+}
+
+export async function revokeMemberInvite(
+  client: PolicyClient,
+  id: string,
+  inviteId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/franchise/{id}/invites/{inviteId}', {
+      params: { path: { id, inviteId } },
+    }),
+  );
+}
+
+export async function previewMemberInvite(
+  client: PolicyClient,
+  code: string,
+): Promise<MemberInviteConsent> {
+  return (await unwrap(client.api.POST('/api/v1/franchise/invites/preview', { body: { code } })))
+    .consent;
+}
+
+export async function acceptMemberInvite(
+  client: PolicyClient,
+  code: string,
+): Promise<MemberInviteAccepted> {
+  return (await unwrap(client.api.POST('/api/v1/franchise/invites/accept', { body: { code } })))
+    .member;
+}
+
+/** Change a member's role or status (`inactive` suspends, `active` restores). */
+export async function updateHqMember(
+  client: PolicyClient,
+  id: string,
+  userId: string,
+  body: { role?: string; status?: 'active' | 'inactive' },
+): Promise<void> {
+  await unwrap(
+    client.api.PATCH('/api/v1/franchise/{id}/staff/{userId}', {
+      params: { path: { id, userId } },
+      body,
+    }),
+  );
+}
+
+export async function setHqMemberOutlets(
+  client: PolicyClient,
+  id: string,
+  userId: string,
+  businessIds: string[],
+): Promise<void> {
+  await unwrap(
+    client.api.PUT('/api/v1/franchise/{id}/staff/{userId}/outlets', {
+      params: { path: { id, userId } },
+      body: { businessIds },
+    }),
+  );
+}
+
+export async function removeHqMember(
+  client: PolicyClient,
+  id: string,
+  userId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/franchise/{id}/staff/{userId}', {
+      params: { path: { id, userId } },
+    }),
+  );
+}
+
+export async function fetchHqActivity(
+  client: PolicyClient,
+  id: string,
+  page: number,
+): Promise<HqActivity> {
+  const offset = Math.min(Math.max(0, page), HQ_ACTIVITY_MAX_PAGE) * HQ_ACTIVITY_PAGE;
+  return unwrap(
+    client.api.GET('/api/v1/franchise/{id}/activity', {
+      params: { path: { id }, query: { limit: HQ_ACTIVITY_PAGE, offset } },
+    }),
+  );
+}
+
+export async function verifyHqActivity(client: PolicyClient, id: string): Promise<HqChainStatus> {
+  return (await unwrap(client.api.POST('/api/v1/franchise/{id}/activity/verify', fid(id)))).chain;
+}
+
+export async function renameBrand(client: PolicyClient, id: string, name: string): Promise<void> {
+  await unwrap(client.api.PATCH('/api/v1/franchise/{id}', { ...fid(id), body: { name } }));
+}
+
+/** Founder only: every outlet is unlinked and keeps working on its own. */
+export async function deleteBrand(client: PolicyClient, id: string): Promise<void> {
+  await unwrap(client.api.DELETE('/api/v1/franchise/{id}', fid(id)));
 }

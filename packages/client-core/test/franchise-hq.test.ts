@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createMemberInvite,
   createStaffClient,
+  fetchHqActivity,
+  hqAdminKeys,
+  isBrandFounder,
+  verifyHqActivity,
   fetchBrands,
   fetchHqCompare,
   fetchHqStock,
@@ -201,5 +206,42 @@ describe('HQ reports (RX-37)', () => {
     expect(readClassOf(hqKeys.stock('f1', 'style', true, ''))).toBe('C');
     // The brand list holds names and roles only.
     expect(readClassOf(queryKeys.account.brands())).toBe('B');
+  });
+});
+
+describe('RX-42 brand admin', () => {
+  it('outlets carry HQ access and the join date; the brand its founder', () => {
+    const [o] = parseBrandOutlets({
+      businesses: [
+        { id: 'b1', hqAccess: 'console', franchiseJoinedAt: '2026-10-01T00:00:00.000Z' },
+      ],
+    });
+    expect(o).toMatchObject({ hqAccess: 'console', joinedAt: '2026-10-01T00:00:00.000Z' });
+    expect(parseBrandOutlets({ businesses: [{ id: 'b2', hqAccess: 'boss' }] })[0]?.hqAccess).toBe(
+      null,
+    );
+    const home = parseBrandHome({ franchise: franchise(), userRole: 'franchise_owner' });
+    expect(isBrandFounder(home.brand, 'u1')).toBe(true);
+    expect(isBrandFounder(home.brand, 'u2')).toBe(false);
+    expect(isBrandFounder(home.brand, null)).toBe(false);
+  });
+
+  it('invites, activity and the chain check hit the RX-42 routes', async () => {
+    const { client, seen } = recordingClient({ invite: {}, logs: [], chain: {} });
+    await createMemberInvite(client, 'f1', { email: 'a@b.test', role: 'viewer' });
+    await fetchHqActivity(client, 'f1', 2);
+    await verifyHqActivity(client, 'f1');
+    expect(seen.map((u) => u.pathname)).toEqual([
+      '/api/v1/franchise/f1/invites',
+      '/api/v1/franchise/f1/activity',
+      '/api/v1/franchise/f1/activity/verify',
+    ]);
+    expect(Object.fromEntries(seen[1]!.searchParams)).toEqual({ limit: '50', offset: '100' });
+  });
+
+  it('brand admin keys stay memory-only (never persisted)', () => {
+    expect(readClassOf(hqAdminKeys.team('f1'))).toBe('C');
+    expect(readClassOf(hqAdminKeys.activity('f1', 0))).toBe('C');
+    expect(readClassOf(hqAdminKeys.joinCodes('f1'))).toBe('C');
   });
 });

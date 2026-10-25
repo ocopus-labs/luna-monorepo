@@ -12529,6 +12529,33 @@
         ],
         "type": "object"
       },
+      "CreateMemberInviteDto": {
+        "properties": {
+          "businessIds": {
+            "description": "An `area_manager`'s outlets (each in this brand); ignored otherwise.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "role": {
+            "description": "`franchise_owner` (founder only), `area_manager` or `viewer`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "type": "object"
+      },
       "CreateMenuItemDto": {
         "properties": {
           "barcode": {
@@ -24584,6 +24611,171 @@
         ],
         "type": "object"
       },
+      "HqActivityActorDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HqActivityEntryDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqActivityActorDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/HqActivityFactsDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "outletName": {
+            "description": "The outlet touched, when it is in the caller's scope.",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/HqActivityTargetDto"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "action",
+          "actor",
+          "target",
+          "outletName",
+          "facts"
+        ],
+        "type": "object"
+      },
+      "HqActivityFactsDto": {
+        "properties": {
+          "hqAccess": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "previousRole": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HqActivityResponseDto": {
+        "properties": {
+          "limit": {
+            "type": "number"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/HqActivityEntryDto"
+            },
+            "type": "array"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "logs",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "HqActivityTargetDto": {
+        "properties": {
+          "name": {
+            "description": "A name the caller may see (an outlet in scope, a visible member).",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "`franchise` | `outlet` | `member` | `invite` | `catalog` | …",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HqActivityVerifyDto": {
+        "properties": {
+          "checked": {
+            "description": "Sealed rows walked.",
+            "type": "number"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "unsealed": {
+            "description": "Written in the last minute or so, not sealed yet.",
+            "type": "number"
+          },
+          "verifiedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "checked",
+          "unsealed",
+          "verifiedAt"
+        ],
+        "type": "object"
+      },
+      "HqActivityVerifyResponseDto": {
+        "properties": {
+          "chain": {
+            "$ref": "#/components/schemas/HqActivityVerifyDto"
+          }
+        },
+        "required": [
+          "chain"
+        ],
+        "type": "object"
+      },
       "HqCompareResponseDto": {
         "properties": {
           "comparison": {
@@ -24592,6 +24784,92 @@
         },
         "required": [
           "comparison"
+        ],
+        "type": "object"
+      },
+      "HqMemberDto": {
+        "properties": {
+          "email": {
+            "description": "Owners see every address; anyone else only their own (null).",
+            "nullable": true,
+            "type": "string"
+          },
+          "founder": {
+            "type": "boolean"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outlets": {
+            "description": "An area manager's outlets, cut to what the caller may see.",
+            "items": {
+              "$ref": "#/components/schemas/HqMemberOutletDto"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "`franchise_owner` | `area_manager` | `viewer`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "`active` | `inactive`. Non-owners see active members only.",
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "you": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "image",
+          "email",
+          "role",
+          "status",
+          "joinedAt",
+          "founder",
+          "you",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "HqMemberListResponseDto": {
+        "properties": {
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/HqMemberDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "staff"
+        ],
+        "type": "object"
+      },
+      "HqMemberOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name"
         ],
         "type": "object"
       },
@@ -28027,6 +28305,205 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MemberInviteAcceptedDto": {
+        "properties": {
+          "franchiseId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "franchiseId",
+          "slug",
+          "role"
+        ],
+        "type": "object"
+      },
+      "MemberInviteAcceptedResponseDto": {
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberInviteAcceptedDto"
+          }
+        },
+        "required": [
+          "member"
+        ],
+        "type": "object"
+      },
+      "MemberInviteBrandDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logo"
+        ],
+        "type": "object"
+      },
+      "MemberInviteCodeDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "MemberInviteConsentDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/MemberInviteBrandDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outlets": {
+            "description": "Names of the outlets an area manager will run (still in the brand).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "role",
+          "outlets",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MemberInviteConsentResponseDto": {
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/MemberInviteConsentDto"
+          }
+        },
+        "required": [
+          "consent"
+        ],
+        "type": "object"
+      },
+      "MemberInviteCreatedDto": {
+        "properties": {
+          "code": {
+            "description": "Shown once, as `ABCD-EFGH`; only its keyed hash is stored.",
+            "type": "string"
+          },
+          "email": {
+            "description": "The address, masked (`r•••@example.com`).",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "email",
+          "role",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MemberInviteCreatedResponseDto": {
+        "properties": {
+          "invite": {
+            "$ref": "#/components/schemas/MemberInviteCreatedDto"
+          }
+        },
+        "required": [
+          "invite"
+        ],
+        "type": "object"
+      },
+      "MemberInviteListResponseDto": {
+        "properties": {
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/MemberInviteRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invites"
+        ],
+        "type": "object"
+      },
+      "MemberInviteRowDto": {
+        "properties": {
+          "acceptedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "description": "Masked (`r•••@example.com`): the full address stays on the invite row.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqMemberOutletDto"
+            },
+            "type": "array"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`pending` | `accepted` | `revoked` | `expired`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "status",
+          "outlets",
+          "expiresAt",
+          "createdAt",
+          "acceptedAt"
+        ],
         "type": "object"
       },
       "MenuImportDto": {
@@ -85100,6 +85577,70 @@
         ]
       }
     },
+    "/api/v1/franchise/invites/accept": {
+      "post": {
+        "operationId": "HqTeamController_acceptInvite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberInviteCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInviteAcceptedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Accept an HQ member invite",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
+    "/api/v1/franchise/invites/preview": {
+      "post": {
+        "operationId": "HqTeamController_previewInvite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberInviteCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInviteConsentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Preview an HQ member invite",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
     "/api/v1/franchise/join": {
       "post": {
         "operationId": "OutletLifecycleController_acceptJoin",
@@ -86092,6 +86633,88 @@
         ]
       }
     },
+    "/api/v1/franchise/{id}/activity": {
+      "get": {
+        "operationId": "HqTeamController_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqActivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The brand's HQ changes (paged)",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/activity/verify": {
+      "post": {
+        "operationId": "HqTeamController_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqActivityVerifyResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Check the brand's HQ audit chain (owners)",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
     "/api/v1/franchise/{id}/analytics": {
       "get": {
         "operationId": "FranchiseController_getAnalytics",
@@ -86987,6 +87610,108 @@
         ]
       }
     },
+    "/api/v1/franchise/{id}/invites": {
+      "get": {
+        "operationId": "HqTeamController_listInvites",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInviteListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The brand's HQ member invites",
+        "tags": [
+          "HqTeam"
+        ]
+      },
+      "post": {
+        "operationId": "HqTeamController_createInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberInviteDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInviteCreatedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Invite a person to the brand HQ",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/invites/{inviteId}": {
+      "delete": {
+        "operationId": "HqTeamController_revokeInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inviteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Revoke an HQ member invite",
+        "tags": [
+          "HqTeam"
+        ]
+      }
+    },
     "/api/v1/franchise/{id}/join-codes": {
       "get": {
         "operationId": "OutletLifecycleController_listJoinCodes",
@@ -87169,6 +87894,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqMemberListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

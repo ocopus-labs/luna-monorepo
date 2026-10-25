@@ -24,6 +24,8 @@ export interface BrandSummary {
   readonly role: BrandRole;
   /** The brand's outlet count: owners only (an area manager's scope is smaller). */
   readonly outlets: number | null;
+  /** The founding owner's user id (RX-42: founder-only owner invites, delete). */
+  readonly ownerId: string | null;
 }
 
 export interface BrandCoverageSummary {
@@ -47,6 +49,10 @@ export interface BrandOutlet {
   readonly status: string;
   readonly kind: 'store' | 'warehouse';
   readonly relation: 'company' | 'franchisee' | null;
+  /** RX-42: what HQ may do at the outlet (`console` reads only). */
+  readonly hqAccess: 'console' | 'manager' | null;
+  /** When it joined the brand (HQ sees nothing from before). */
+  readonly joinedAt: string | null;
   readonly coverage: BrandCoverageState;
   readonly graceUntil: string | null;
 }
@@ -65,6 +71,14 @@ export function brandRoleOf(v: unknown): BrandRole {
 /** Owners run the brand (create, add outlets, finish a draft). */
 export const isBrandOwner = (role: BrandRole): boolean => role === 'franchise_owner';
 
+/** The founding owner: invites other owners, deletes the brand (RX-42). */
+export const isBrandFounder = (brand: BrandSummary, userId: string | null | undefined): boolean =>
+  !!userId && brand.ownerId === userId;
+
+/** The roles an HQ invite may grant (`franchise_owner`: founder only). */
+export const HQ_INVITE_ROLES = ['area_manager', 'viewer', 'franchise_owner'] as const;
+export type HqInviteRole = (typeof HQ_INVITE_ROLES)[number];
+
 function parseBrand(f: Record<string, unknown>, role: unknown): BrandSummary | null {
   if (typeof f.id !== 'string' || typeof f.slug !== 'string') return null;
   const r = brandRoleOf(role);
@@ -79,6 +93,7 @@ function parseBrand(f: Record<string, unknown>, role: unknown): BrandSummary | n
     role: r,
     // `create`/`complete` return the bare row (no `_count`): unknown, not 0.
     outlets: isBrandOwner(r) && isRecord(f._count) ? count(c.businesses) : null,
+    ownerId: strOrNull(f.ownerId),
   };
 }
 
@@ -140,6 +155,17 @@ export function parseBrandOutlets(raw: unknown): BrandOutlet[] {
               b.franchiseRelation === 'company' || b.franchiseRelation === 'franchisee'
                 ? b.franchiseRelation
                 : null,
+            // As the server reads it: a missing value is `manager` at a
+            // company outlet and `console` at a franchisee's.
+            hqAccess:
+              b.hqAccess === 'console' || b.hqAccess === 'manager'
+                ? b.hqAccess
+                : b.franchiseRelation === 'company'
+                  ? 'manager'
+                  : b.franchiseRelation === 'franchisee'
+                    ? 'console'
+                    : null,
+            joinedAt: strOrNull(b.franchiseJoinedAt),
             coverage: coverageOf(b.coverage),
             graceUntil: strOrNull(b.coverageGraceUntil),
           },

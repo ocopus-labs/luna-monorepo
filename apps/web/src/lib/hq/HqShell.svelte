@@ -14,10 +14,11 @@
   /**
    * The Brand HQ shell (franchise-plan §5, RX-38): the same planes as the
    * account and tenant shells, with the brand in the rail's switcher, the HQ
-   * nav (Today · Compare · Stock; Outlets, Menu, Team, Activity and
-   * Settings come with RX-40/42). Each page shows the coverage line under
-   * its title.
-   * Below `md` the nav is the bottom bar and More opens the brand switcher.
+   * nav (Today · Outlets · Compare · Stock · Team · Activity · Settings;
+   * Menu comes with RX-40). Each report and admin page shows the coverage
+   * line under its title (Settings doesn't: deleting is never gated).
+   * Below `md` the bottom bar holds Today · Outlets · Compare and More opens
+   * the brand switcher and the rest of the nav.
    */
   interface Props {
     brand: BrandSummary;
@@ -37,9 +38,15 @@
   const base = $derived(`/franchise/${encodeURIComponent(brand.slug)}`);
   const nav = $derived<NavItem[]>([
     { id: 'today', href: base, label: m.hq_nav_today(), icon: 'dashboard' },
+    { id: 'outlets', href: `${base}/outlets`, label: m.hq_nav_outlets(), icon: 'store' },
     { id: 'compare', href: `${base}/compare`, label: m.hq_nav_compare(), icon: 'analytics' },
     { id: 'stock', href: `${base}/stock`, label: m.hq_nav_stock(), icon: 'inventory' },
+    { id: 'team', href: `${base}/team`, label: m.hq_nav_team(), icon: 'team' },
+    { id: 'activity', href: `${base}/activity`, label: m.hq_nav_activity(), icon: 'history' },
+    { id: 'settings', href: `${base}/settings`, label: m.hq_nav_settings(), icon: 'settings' },
   ]);
+  /** The bottom bar's three slots; the rest live behind More. */
+  const BOTTOM_SLOTS = 3;
   const active = $derived(
     [...nav]
       .reverse()
@@ -108,14 +115,15 @@
 </ShellPlanes>
 
 <BottomNav
-  items={nav.map((i) => ({
+  items={nav.slice(0, BOTTOM_SLOTS).map((i) => ({
     href: i.href,
     label: i.label,
     icon: i.icon,
     active: i.href === active,
   }))}
   moreExpanded={moreOpen}
-  moreActive={moreOpen}
+  moreActive={moreOpen ||
+    (active !== null && !nav.slice(0, BOTTOM_SLOTS).some((i) => i.href === active))}
   bind:moreRef={moreButton}
   onMore={() => setMoreOpen(true)}
 />

@@ -318,8 +318,15 @@ describe('B10 — franchise manager is retired', () => {
   it('existing manager rows read as viewer', async () => {
     const legacy = { userId: 'u-m', role: 'manager', status: 'active' };
     const { service, prisma } = makeService([owner(FOUNDER), legacy]);
+    const row = (r: { userId: string; role: string; status: string }) => ({
+      ...r,
+      joinedAt: new Date(0),
+      user: { name: r.userId, email: `${r.userId}@x.test`, image: null },
+      outlets: [],
+    });
     prisma.franchiseUser.findMany.mockResolvedValue([
-      { ...legacy, user: { id: 'u-m' } },
+      row(owner(FOUNDER)),
+      row(legacy),
     ]);
 
     expect(readFranchiseRole('manager')).toBe('viewer');
@@ -332,7 +339,7 @@ describe('B10 — franchise manager is retired', () => {
       }),
     ).toBe('viewer');
     const staff = await service.getStaff('f-1', FOUNDER);
-    expect(staff[0].role).toBe('viewer');
+    expect(staff.find((m) => m.userId === 'u-m')?.role).toBe('viewer');
     // They keep read access.
     await expect(service.getStaff('f-1', 'u-m')).resolves.toBeDefined();
   });

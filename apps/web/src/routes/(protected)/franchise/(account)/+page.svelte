@@ -37,6 +37,9 @@
 <div class="flex flex-col gap-8">
   <PageHeader class="pb-0 sm:pb-0" title={m.hq_brands_title()} lead={m.hq_brands_lead()}>
     {#snippet actions()}
+      <Button href="/dashboard/brand-invite" variant="ghost"
+        ><Icon name="key" /> {m.hq_brands_have_code()}</Button
+      >
       {#if brands && brands.length > 0}
         <Button href="/franchise/new" variant="outline"
           ><Icon name="plus" /> {m.hq_new_brand()}</Button

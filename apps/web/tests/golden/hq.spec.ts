@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
 import pg from 'pg';
-import type { Owner } from '../e2e/catalog-fixtures';
-import { grantFeatures } from '../e2e/support';
+import { apiSession, consent, type Owner } from '../e2e/catalog-fixtures';
+import { createVerifiedUser, grantFeatures } from '../e2e/support';
 import { expect, goldenOwner, seedCatalog, signInAs, watchConsole } from './golden-fixtures';
 
 // RX-38 golden-hq (web): an owner whose business is on Enterprise creates a
@@ -12,15 +12,23 @@ import { expect, goldenOwner, seedCatalog, signInAs, watchConsole } from './gold
 // inventory stock value). HQ never sees an outlet's data from before it
 // joined, so the sale is made after the outlet is in.
 //
-// Screenshots at 390/800/1280 go to RX38_SHOTS (default tmp-inv/rx38).
+// RX-42 then runs the brand from HQ: a join code brings another owner's
+// business in as a franchisee (with its owner's consent) and it shows in
+// Outlets; an area manager invited to one outlet sees only that outlet, and
+// nobody else's address, on Outlets and Team.
+//
+// Screenshots at 390/800/1280 go to RX38_SHOTS (default tmp-inv/rx38) and
+// RX42_SHOTS.
 
 test.describe.configure({ mode: 'serial' });
 
 const SHOTS = process.env.RX38_SHOTS ?? '';
+const SHOTS42 = process.env.RX42_SHOTS ?? '';
 const WIDTHS = [390, 800, 1280] as const;
 
 let host: Owner;
 let items: Record<string, string>;
+let hqBase = '';
 
 async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
@@ -53,13 +61,13 @@ const inr = (n: number | string) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n));
 const text = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
-async function shots(page: Page, name: string) {
-  if (!SHOTS) return;
-  mkdirSync(SHOTS, { recursive: true });
+async function shots(page: Page, name: string, dir = SHOTS) {
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/${name}-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 }
@@ -96,7 +104,7 @@ test('hq: create a brand, add the outlet, HQ figures equal the outlet’s own', 
   // 3. Finish → HQ Today.
   await page.getByRole('button', { name: 'Finish and open HQ' }).click();
   await expect(page).toHaveURL(/\/franchise\/[^/?]+$/, { timeout: 15_000 });
-  const hqBase = new URL(page.url()).pathname;
+  hqBase = new URL(page.url()).pathname;
 
   // 4. A sale and opening stock at the outlet, after it joined.
   const order = await host.call<{ order: { id: string } }>('POST', `${biz}/orders`, {
@@ -181,6 +189,134 @@ test('hq: create a brand, add the outlet, HQ figures equal the outlet’s own', 
     .first()
     .click();
   await expect(page.getByRole('menuitem', { name: new RegExp(brandName) })).toBeVisible();
+
+  expect(problems).toEqual([]);
+});
+
+test('hq: a join code brings a franchisee in; an area manager sees only its outlet', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  expect(hqBase).not.toBe('');
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAs(page, host.email);
+
+  // 1. Outlets: a join code, shown once.
+  await page.goto(`${hqBase}/outlets`);
+  await expect(page.getByTestId('hq-outlets')).toContainText(host.business.name, {
+    timeout: 15_000,
+  });
+  await page.getByTestId('hq-new-code').click();
+  await page.getByRole('button', { name: 'Create code' }).click();
+  const code = text(await page.getByTestId('hq-join-code').textContent());
+  expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('hq-join-codes')).toContainText('Open');
+
+  // 2. Another owner joins with it, after reading what HQ will see.
+  const franchisee = await goldenOwner('golden-hq-fr', 'retail', 'QA Golden Kurta Nashik');
+  const consentView = await franchisee.call<{
+    consent: { brand: { name: string }; hqSees: string[]; hqNeverSees: string[] };
+  }>('POST', '/api/v1/franchise/join/preview', { code });
+  expect(consentView.consent.hqNeverSees).toContain('guests');
+  await franchisee.call('POST', '/api/v1/franchise/join', {
+    code,
+    businessId: franchisee.business.id,
+    hqAccess: 'console',
+  });
+
+  // 3. It appears in Outlets as a franchisee.
+  await page.reload();
+  const nashik = page
+    .getByTestId('hq-outlets')
+    .locator('li', { hasText: 'QA Golden Kurta Nashik' });
+  await expect(nashik).toContainText('Franchisee', { timeout: 15_000 });
+  await expect(page.getByTestId('hq-join-codes')).toContainText('Used by QA Golden Kurta Nashik');
+  await shots(page, 'outlets', SHOTS42);
+
+  // 4. Team: invite an area manager for the Pune outlet only.
+  const am = await createVerifiedUser('golden-hq-am');
+  await consent(await apiSession(am.email));
+  await page.goto(`${hqBase}/team`);
+  await expect(page.getByTestId('hq-team')).toContainText(host.name, { timeout: 15_000 });
+  await page.getByTestId('hq-invite').click();
+  await page.getByTestId('hq-invite-email').fill(am.email);
+  await page.getByRole('checkbox', { name: host.business.name }).click();
+  await page.getByRole('button', { name: 'Create invite' }).click();
+  const invite = text(await page.getByTestId('hq-invite-code').textContent());
+  expect(invite).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('hq-invites')).toBeVisible();
+  // The invited address is masked, even for the owner.
+  expect(text(await page.getByTestId('hq-invites').textContent())).not.toContain(am.email);
+  await shots(page, 'team-owner', SHOTS42);
+
+  // 5. The area manager accepts the invite in their own session.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const amPage = await ctx.newPage();
+  const amProblems = watchConsole(amPage);
+  await signInAs(amPage, am.email);
+  await amPage.goto('/dashboard/brand-invite');
+  await amPage.getByTestId('brand-invite-code').fill(invite);
+  await amPage.getByRole('button', { name: 'Continue' }).click();
+  await expect(amPage.getByTestId('brand-invite-accept')).toBeVisible();
+  await expect(amPage.getByText(host.business.name)).toBeVisible();
+  await amPage.getByTestId('brand-invite-accept').click();
+  await expect(amPage).toHaveURL(new RegExp(`${hqBase}$`), { timeout: 15_000 });
+
+  // 6. Outlets: only Pune. Team: no one else's address.
+  await amPage.goto(`${hqBase}/outlets`);
+  const amOutlets = amPage.getByTestId('hq-outlets');
+  await expect(amOutlets).toContainText(host.business.name, { timeout: 15_000 });
+  await expect(amOutlets).not.toContainText('QA Golden Kurta Nashik');
+  await expect(amPage.getByTestId('hq-new-code')).toHaveCount(0);
+  await shots(amPage, 'outlets-area-manager', SHOTS42);
+  await amPage.goto(`${hqBase}/team`);
+  const amTeam = amPage.getByTestId('hq-team');
+  await expect(amTeam).toContainText(am.email, { timeout: 15_000 });
+  await expect(amTeam).not.toContainText(host.email);
+  await expect(amPage.getByTestId('hq-invite')).toHaveCount(0);
+  await shots(amPage, 'team-area-manager', SHOTS42);
+
+  // The server agrees: the API never sends it the other outlet or addresses.
+  const amCall = await apiSession(am.email);
+  const list = await amCall<{ franchises: { id: string; slug: string }[] }>(
+    'GET',
+    '/api/v1/franchise',
+  );
+  const brandId = list.franchises.find((f) => hqBase.endsWith(`/${f.slug}`))?.id ?? '';
+  expect(brandId).not.toBe('');
+  const roster = await amCall<{ staff: { email: string | null }[] }>(
+    'GET',
+    `/api/v1/franchise/${brandId}/staff`,
+  );
+  expect(roster.staff.flatMap((s) => (s.email ? [s.email] : []))).toEqual([am.email]);
+  const outletsApi = await amCall<{ businesses: { id: string }[] }>(
+    'GET',
+    `/api/v1/franchise/${brandId}/businesses`,
+  );
+  expect(outletsApi.businesses.map((b) => b.id)).toEqual([host.business.id]);
+  await amPage.goto(`${hqBase}/activity`);
+  await expect(amPage.getByTestId('hq-activity')).toBeVisible({ timeout: 15_000 });
+  expect(text(await amPage.getByTestId('hq-activity').textContent())).not.toContain(
+    'QA Golden Kurta Nashik',
+  );
+  expect(amProblems).toEqual([]);
+  await ctx.close();
+
+  // 7. Owner: Activity (with the chain check) and Settings.
+  await page.goto(`${hqBase}/activity`);
+  await expect(page.getByTestId('hq-activity')).toContainText('created a join code', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('hq-verify').click();
+  await expect(page.getByText('The record is intact')).toBeVisible({ timeout: 15_000 });
+  await shots(page, 'activity', SHOTS42);
+  await page.goto(`${hqBase}/settings`);
+  await expect(page.getByTestId('hq-name')).toBeVisible();
+  await shots(page, 'settings', SHOTS42);
 
   expect(problems).toEqual([]);
 });

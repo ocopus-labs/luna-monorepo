@@ -17,6 +17,9 @@ import {
 import { OutletLifecycleService } from './outlet-lifecycle.service';
 import { HqController } from './hq.controller';
 import { HqReportingService } from './hq-reporting.service';
+import { HqTeamController } from './hq-team.controller';
+import { HqTeamService } from './hq-team.service';
+import { AuditIntegrityModule } from 'src/modules/audit-integrity';
 
 @Module({
   // BusinessModule so franchise location creation reuses the single, complete
@@ -34,12 +37,16 @@ import { HqReportingService } from './hq-reporting.service';
     MenuModule,
     // CAT-8b: an adopt recomputes the outlet's stock states in its transaction.
     InventoryModule,
+    // RX-42: HQ Activity's hash-chain check.
+    AuditIntegrityModule,
     forwardRef(() => SubscriptionModule),
   ],
   // RX-35: OutletLifecycleController is listed first so its literal
   // `join` / `transfers` routes are matched before `:id` ones.
   controllers: [
     OutletLifecycleController,
+    // RX-42: literal `invites/*` before the `:id` routes.
+    HqTeamController,
     FranchiseController,
     BrandCatalogController,
     OutletBrandController,
@@ -51,6 +58,7 @@ import { HqReportingService } from './hq-reporting.service';
     BrandCatalogService,
     OutletLifecycleService,
     HqReportingService,
+    HqTeamService,
   ],
   exports: [FranchiseService],
 })

@@ -3728,6 +3728,26 @@ export const ERROR_CODES = {
       "RX-35: the transfer code is wrong, already used, expired or cancelled, was issued to another account, or the outlet has left the brand since. Deliberately one answer for all.",
   },
 
+  // ── Lane B: franchise HQ team (RX-42) ───────────────────────────────
+  FRANCHISE_INVITE_INVALID: {
+    httpStatus: 400,
+    area: "franchise",
+    description:
+      "RX-42: the HQ invite code is wrong, already used, expired or revoked, was issued to another account, or its brand isn't active. Deliberately one answer for all.",
+  },
+  FRANCHISE_INVITE_EXISTS: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-42: that address already has an open HQ invite for this brand; revoke it first to send a new one.",
+  },
+  FRANCHISE_ALREADY_MEMBER: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "RX-42: the signed-in account is already a member of this brand's HQ.",
+  },
+
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,
