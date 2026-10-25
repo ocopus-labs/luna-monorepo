@@ -475,8 +475,25 @@ export class FranchiseService {
    */
   async getCoverageSummary(
     franchiseId: string,
+    userId: string,
+    role: string | null,
     now = new Date(),
   ): Promise<CoverageSummary> {
+    // Owners see the whole brand; anyone else only the outlets in their HQ
+    // scope (an area manager never learns about outlets outside it). The
+    // write gate (`writable`) is brand-wide either way.
+    if (role !== 'franchise_owner') {
+      const [scope, brand] = await Promise.all([
+        hqScope(this.prisma, franchiseId, userId, { now }),
+        this.brandCoverage(franchiseId, now),
+      ]);
+      return {
+        ...scope.coverage,
+        writable: [...brand.coverage.values()].some(
+          (c) => c.state === 'covered',
+        ),
+      };
+    }
     const { outlets, coverage } = await this.brandCoverage(franchiseId, now);
     return summarizeCoverage(
       outlets.map((o) => ({ state: coverage.get(o.id)?.state ?? 'uncovered' })),

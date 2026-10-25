@@ -29,8 +29,11 @@ import { isGatewayBilled } from './gateway-billed';
  * - `grace`: its coverage ended less than `BILLING_FEATURE_GRACE_DAYS` ago
  *   (the same read-only window the plan's other extras get). HQ still
  *   reports it, but it doesn't count towards HQ writes (read-only).
- * - `uncovered`: HQ shows it as "Not on Enterprise" with no figures, and
- *   pushes skip it. Nothing is deleted; the outlet itself keeps working.
+ * - `uncovered`: HQ shows it as "Not on Enterprise" with no figures.
+ *   Nothing is deleted; the outlet itself keeps working. The HQ activity
+ *   view still lists its rows (audit is never gated, §3.7), and it keeps
+ *   reading the brand catalog it joined (LOC-1); the per-outlet menu push
+ *   with progress (RX-40) is where uncovered outlets get skipped.
  *
  * Never gated by coverage (§3.7): an outlet's own GST, exports, DSR and
  * audit, and leaving a franchise.

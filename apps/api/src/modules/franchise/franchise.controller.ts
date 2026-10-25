@@ -79,6 +79,8 @@ export class FranchiseController {
     // RX-36: Enterprise coverage counts (`writable` = HQ changes allowed).
     const coverage = await this.franchiseService.getCoverageSummary(
       franchise.id,
+      session.user.id,
+      role,
     );
     return { franchise, userRole: role, coverage };
   }
@@ -100,6 +102,8 @@ export class FranchiseController {
     // RX-36: Enterprise coverage counts (`writable` = HQ changes allowed).
     const coverage = await this.franchiseService.getCoverageSummary(
       franchise.id,
+      session.user.id,
+      role,
     );
     return { franchise, userRole: role, coverage };
   }

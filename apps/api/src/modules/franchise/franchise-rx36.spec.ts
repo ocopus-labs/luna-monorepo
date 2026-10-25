@@ -292,12 +292,28 @@ describe('RX-36 HQ reads report covered outlets (and grace) only', () => {
 
   it('the brand header gets the counts', async () => {
     const { service } = makeService();
-    expect(await service.getCoverageSummary(F, NOW)).toEqual({
+    expect(
+      await service.getCoverageSummary(F, FOUNDER, 'franchise_owner', NOW),
+    ).toEqual({
       covered: 1,
       grace: 1,
       uncovered: 1,
       writable: true,
     });
+  });
+
+  it('an area manager gets counts for its own outlets only; writable stays brand-wide', async () => {
+    const { service, prisma } = makeService();
+    prisma.franchiseUser.findFirst.mockResolvedValue({
+      id: 'fu-area',
+      role: 'area_manager',
+    });
+    prisma.franchiseUserOutlet.findMany.mockResolvedValue([
+      { businessId: 'b-pro' },
+    ]);
+    expect(
+      await service.getCoverageSummary(F, 'u-area', 'area_manager', NOW),
+    ).toEqual({ covered: 0, grace: 0, uncovered: 1, writable: true });
   });
 });
 
