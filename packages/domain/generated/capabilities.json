@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 874,
+  "routeCount": 878,
   "routes": [
     {
       "method": "GET",
@@ -5556,6 +5556,27 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/catalog/lookup",
+      "routePath": "/business/:businessId/catalog/lookup",
+      "controller": "MenuVariantController",
+      "handler": "lookup",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/business/:businessId/catalog/overrides/:kind/:targetId",
       "routePath": "/business/:businessId/catalog/overrides/:kind/:targetId",
@@ -10838,6 +10859,93 @@
       "controller": "MenuController",
       "handler": "toggleItemAvailability",
       "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants",
+      "controller": "MenuVariantController",
+      "handler": "setItemVariants",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/:variantId",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants/:variantId",
+      "controller": "MenuVariantController",
+      "handler": "deleteVariant",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/:variantId",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants/:variantId",
+      "controller": "MenuVariantController",
+      "handler": "updateVariant",
+      "file": "src/modules/menu/menu-variant.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
