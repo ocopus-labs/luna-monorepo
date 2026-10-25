@@ -381,10 +381,11 @@ d(
       } = await countQueries(() => placeOrder(false));
       counted['POST orders (stock)'] = count;
       // 41 before CAT-6 for this business (no plan hint, stock on, three stock
-      // states written): the consumption's catalog read is gone.
-      if (count > 40) {
+      // states written): the consumption's catalog read is gone. 40 → 36 with
+      // the variant-stock perf fix (the restate reuses the pinned recipes).
+      if (count > 36) {
         throw new Error(
-          `POST orders (stock): ${count} > 40\n${describeStatements(statements)}`,
+          `POST orders (stock): ${count} > 36\n${describeStatements(statements)}`,
         );
       }
       // No catalog read inside the order transaction: the consumption reused

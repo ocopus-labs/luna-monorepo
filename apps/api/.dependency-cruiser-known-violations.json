@@ -3025,23 +3025,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/inventory/stock-availability.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/inventory/variance.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",

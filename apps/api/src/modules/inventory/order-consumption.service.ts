@@ -17,10 +17,11 @@ import {
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { PRICING_COMBO_DEPTH, readPricingMenu } from 'src/modules/catalog';
 import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
-import { loadCatalogRecipes, recipeBookOf } from './recipe-book';
+import { loadStockRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
 import {
   StockAvailabilityService,
+  type KnownRecipes,
   type SellableLine,
   type SellableMenuItem,
 } from './stock-availability.service';
@@ -177,6 +178,8 @@ export class OrderConsumptionService {
 
     // Pin a snapshot on every newly committed line (recipe version pinning).
     let snapshotted = 0;
+    // The recipes pinned below, reused by the restate after the movements.
+    let pinned: KnownRecipes | undefined;
     // An order completed (or recalled) before inventory pinned its lines was
     // deducted by the old completion path, or not at all while consumption
     // was off: never take its stock now.
@@ -208,12 +211,15 @@ export class OrderConsumptionService {
           for (const o of optionIdsOf(l.modifiers, l.variantId))
             optionIds.add(o);
         }
-        const book = recipeBookOf(
-          await loadCatalogRecipes(tx, businessId, {
+        pinned = {
+          menuItemIds: [...ids],
+          optionIds: [...optionIds],
+          recipes: await loadStockRecipes(tx, businessId, {
             menuItemIds: [...ids],
             optionIds: [...optionIds],
           }),
-        );
+        };
+        const book = recipeBookOf(pinned.recipes);
         const now = new Date();
         for (const l of toPin) {
           l.stock = snapshotOf(
@@ -361,6 +367,7 @@ export class OrderConsumptionService {
             inventoryItemIds: [...new Set(plan.map((r) => r.inventoryItemId))],
           },
           flags.settings.lowPortionThreshold,
+          pinned,
         )
       : [];
     return { snapshotted, posted: plan.length, stockStates };

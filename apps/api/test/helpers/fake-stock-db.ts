@@ -49,6 +49,8 @@ export interface FakeRecipe {
   scaleFactor?: string | null;
   version?: number;
   stopWhenOut?: boolean;
+  /** Moves on every save (a test that edits a recipe sets a new one). */
+  updatedAt?: Date;
   lines: Array<{
     inventoryItemId: string;
     qtyBase: string;
@@ -228,7 +230,7 @@ export function createFakeStockDb(seed: {
     stopWhenOut: r.stopWhenOut ?? true,
     needsReview: false,
     scaleFactor: r.scaleFactor ? D(r.scaleFactor) : null,
-    updatedAt: new Date(),
+    updatedAt: r.updatedAt ?? new Date('2026-10-01T00:00:00Z'),
     lines: r.lines
       .filter((l) => items.has(l.inventoryItemId))
       .map((l, i) => ({
@@ -448,7 +450,17 @@ export function createFakeStockDb(seed: {
     },
     recipe: {
       findMany: jest.fn(async ({ where }: any) =>
-        recipes.filter((r) => matches(r as any, where)).map(loadedRecipe),
+        recipes
+          .filter((r) => matches(r as any, where))
+          // `lines: { some }` (the restate's "recipes touching these items").
+          .filter(
+            (r) =>
+              !where?.lines?.some ||
+              r.lines.some((l) =>
+                matches({ ...l, businessId: r.businessId }, where.lines.some),
+              ),
+          )
+          .map(loadedRecipe),
       ),
     },
     recipeLine: {
