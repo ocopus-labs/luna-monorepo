@@ -663,6 +663,11 @@
         "reason": null,
         "write": true
       },
+      "price-tags": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "loyalty": {
         "read": false,
         "reason": "feature_unavailable_for_type",

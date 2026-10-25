@@ -1,11 +1,16 @@
 <script lang="ts">
   import {
     CODEPAGE_MAPPINGS,
+    LABEL_PRESET_IDS,
+    LABEL_PRESETS,
     describeTarget,
     parseLanAddress,
     type CodepageMapping,
     type ConfiguredPrinter,
     type DiscoveredPrinter,
+    type LabelDpi,
+    type LabelPresetId,
+    type PrinterProtocol,
     type NativePrintTransport,
     type PaperWidth,
     type PrinterTarget,
@@ -87,6 +92,18 @@
   let paper = $state<PaperWidth>(80);
   let raster = $state(false);
   let codepage = $state<CodepageMapping>('epson');
+  /** RX-14: receipts and tickets (ESC/POS) or price tags (TSPL / ZPL). */
+  let protocol = $state<PrinterProtocol>('escpos');
+  let labelPreset = $state<LabelPresetId>('50x25');
+  let labelDpi = $state<LabelDpi>(203);
+  const isLabel = $derived(protocol !== 'escpos');
+  const presetOptions = LABEL_PRESET_IDS.map((id) => ({
+    value: id,
+    label: m.print_dialog_label_size({
+      width: String(LABEL_PRESETS[id].widthMm),
+      height: String(LABEL_PRESETS[id].heightMm),
+    }),
+  }));
   /** i18n PR 3: the printer's ticket language; `DEVICE` = follow this device. */
   const DEVICE = 'device';
   let language = $state<LunaLocale | typeof DEVICE>(DEVICE);
@@ -121,6 +138,9 @@
     raster = p?.mode === 'raster';
     codepage = p?.codepageMapping ?? (kind === 'sunmi' ? 'sunmi' : 'epson');
     language = p?.language ?? DEVICE;
+    protocol = p?.protocol ?? 'escpos';
+    labelPreset = p?.label?.preset ?? '50x25';
+    labelDpi = p?.label?.dpi ?? 203;
     error = null;
     found = null;
     findError = null;
@@ -221,6 +241,10 @@
       mode: raster ? 'raster' : 'text',
       ...(codepage !== 'epson' && { codepageMapping: codepage }),
       ...(language !== DEVICE && { language }),
+      ...(protocol !== 'escpos' && {
+        protocol,
+        label: { preset: labelPreset, dpi: labelDpi },
+      }),
     };
   }
 
@@ -411,29 +435,70 @@
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>{m.print_dialog_paper()}</Field.Label>
-          <SegmentedControl
-            size="touch"
-            block
-            value={String(paper)}
-            onValueChange={(v) => (paper = Number(v) as PaperWidth)}
-            options={[
-              { value: '58', label: m.print_dialog_mm({ width: 58 }) },
-              { value: '80', label: m.print_dialog_mm({ width: 80 }) },
-            ]}
-          />
-        </Field.Root>
-
-        <Field.Root>
-          <Field.Label>{m.print_dialog_charset()}</Field.Label>
-          <Field.Description>{m.print_dialog_charset_hint()}</Field.Description>
+          <Field.Label>{m.print_dialog_prints()}</Field.Label>
+          <Field.Description>{m.print_dialog_prints_hint()}</Field.Description>
           <Select
-            value={codepage}
-            onValueChange={(v) => (codepage = v as CodepageMapping)}
-            options={CODEPAGE_MAPPINGS.map((c) => ({ value: c, label: codepageLabel(c) }))}
+            value={protocol}
+            onValueChange={(v) => (protocol = v as PrinterProtocol)}
+            options={[
+              { value: 'escpos', label: m.print_dialog_prints_receipts() },
+              { value: 'tspl', label: m.print_dialog_prints_tspl() },
+              { value: 'zpl', label: m.print_dialog_prints_zpl() },
+            ]}
             class="h-12"
           />
         </Field.Root>
+
+        {#if isLabel}
+          <Field.Root>
+            <Field.Label>{m.print_dialog_label_roll()}</Field.Label>
+            <Select
+              value={labelPreset}
+              onValueChange={(v) => (labelPreset = v as LabelPresetId)}
+              options={presetOptions}
+              class="h-12"
+            />
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.print_dialog_label_dpi()}</Field.Label>
+            <Field.Description>{m.print_dialog_label_dpi_hint()}</Field.Description>
+            <SegmentedControl
+              size="touch"
+              block
+              value={String(labelDpi)}
+              onValueChange={(v) => (labelDpi = Number(v) as LabelDpi)}
+              options={[
+                { value: '203', label: m.print_dialog_dpi({ dpi: '203' }) },
+                { value: '300', label: m.print_dialog_dpi({ dpi: '300' }) },
+              ]}
+            />
+          </Field.Root>
+        {:else}
+          <Field.Root>
+            <Field.Label>{m.print_dialog_paper()}</Field.Label>
+            <SegmentedControl
+              size="touch"
+              block
+              value={String(paper)}
+              onValueChange={(v) => (paper = Number(v) as PaperWidth)}
+              options={[
+                { value: '58', label: m.print_dialog_mm({ width: 58 }) },
+                { value: '80', label: m.print_dialog_mm({ width: 80 }) },
+              ]}
+            />
+          </Field.Root>
+
+          <Field.Root>
+            <Field.Label>{m.print_dialog_charset()}</Field.Label>
+            <Field.Description>{m.print_dialog_charset_hint()}</Field.Description>
+            <Select
+              value={codepage}
+              onValueChange={(v) => (codepage = v as CodepageMapping)}
+              options={CODEPAGE_MAPPINGS.map((c) => ({ value: c, label: codepageLabel(c) }))}
+              class="h-12"
+            />
+          </Field.Root>
+        {/if}
 
         <Field.Root>
           <Field.Label>{m.print_setup_language_label()}</Field.Label>
@@ -446,13 +511,18 @@
           />
         </Field.Root>
 
-        <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.print_setup_image_label()}</Field.Label>
-            <Field.Description>{m.print_setup_image_description()}</Field.Description>
-          </div>
-          <Switch bind:checked={raster} class="mt-0.5" />
-        </Field.Root>
+        {#if !isLabel}
+          <Field.Root
+            orientation="horizontal"
+            class="flex-nowrap items-start justify-between gap-6"
+          >
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Field.Label>{m.print_setup_image_label()}</Field.Label>
+              <Field.Description>{m.print_setup_image_description()}</Field.Description>
+            </div>
+            <Switch bind:checked={raster} class="mt-0.5" />
+          </Field.Root>
+        {/if}
       </div>
 
       {#if editing}

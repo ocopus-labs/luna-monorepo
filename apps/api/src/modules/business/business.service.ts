@@ -64,6 +64,7 @@ import {
 import {
   BUSINESS_SETTINGS_FIELD_SECTIONS,
   INDIAN_PINCODE_PATTERN,
+  LABEL_SETTINGS_LIMITS,
   businessTimeZoneFor,
   DEFAULT_FINANCIAL_YEAR_START,
   RETENTION,
@@ -738,6 +739,16 @@ export class BusinessService {
           ...(before && typeof before === 'object' ? before : {}),
           ...Object.fromEntries(
             Object.entries(changes.display).filter(([, v]) => v !== undefined),
+          ),
+        };
+      }
+      // RX-14: `labels` too; the size chart is replaced whole.
+      if (changes.labels !== undefined) {
+        const before = (currentSettings as Record<string, unknown>).labels;
+        merged.labels = {
+          ...(before && typeof before === 'object' ? before : {}),
+          ...Object.fromEntries(
+            Object.entries(changes.labels).filter(([, v]) => v !== undefined),
           ),
         };
       }
@@ -1695,6 +1706,36 @@ export class BusinessService {
   }
 }
 
+/** Object keys a plain-record read would trip over (`chart[k] = v`). */
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** RX-14: `labels.sizeChart` is `{ size: measurement }` within the limits. */
+function assertSizeChart(chart: unknown): void {
+  const L = LABEL_SETTINGS_LIMITS;
+  const entries =
+    chart && typeof chart === 'object' && !Array.isArray(chart)
+      ? Object.entries(chart as Record<string, unknown>)
+      : null;
+  const ok =
+    entries !== null &&
+    entries.length <= L.sizeChartEntries &&
+    entries.every(
+      ([k, v]) =>
+        k.trim() !== '' &&
+        k.length <= L.sizeKey &&
+        !RESERVED_KEYS.has(k) &&
+        typeof v === 'string' &&
+        v.trim() !== '' &&
+        v.length <= L.sizeValue,
+    );
+  if (!ok) {
+    throw new BadRequestException({
+      code: 'LABEL_SIZE_CHART_INVALID',
+      message: `The size chart takes up to ${L.sizeChartEntries} sizes, each with a measurement of up to ${L.sizeValue} characters.`,
+    });
+  }
+}
+
 /**
  * Check a settings change set and return the sections it touches (BE-SET-02,
  * -06). Hours are an open record on the DTOs, so they are checked here (a
@@ -1723,6 +1764,9 @@ export function prepareSettingsChanges(
     }
     changes.businessHours = (result as { hours: unknown }).hours;
   }
+  // RX-14: the size chart is an open record on the DTO, checked here.
+  const labels = changes.labels as { sizeChart?: unknown } | undefined;
+  if (labels?.sizeChart !== undefined) assertSizeChart(labels.sizeChart);
   const sections = (Object.keys(changes) as BusinessSettingsField[])
     .filter(
       (k) => k in BUSINESS_SETTINGS_FIELD_SECTIONS && changes[k] !== undefined,

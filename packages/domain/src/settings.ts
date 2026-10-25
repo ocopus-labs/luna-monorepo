@@ -52,6 +52,8 @@ export const SETTINGS_SECTIONS = [
   "storefront",
   /** `settings.onlineBooking`: online table bookings (`PUT …/online-booking/settings`, CX11). */
   "onlineBooking",
+  /** `settings.labels`: the price-tag legal-metrology lines (`PATCH …/settings`, RX-14). */
+  "labels",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -69,6 +71,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   palette: "appearance",
   display: "display",
   privacy: "privacy",
+  labels: "labels",
 } as const satisfies Record<string, SettingsSection>;
 export type BusinessSettingsField =
   keyof typeof BUSINESS_SETTINGS_FIELD_SECTIONS;
@@ -323,4 +326,130 @@ export function privacySettingsOf(settings: unknown): BusinessPrivacySettings {
         ? p.inactiveGuestEraseYears
         : null,
   };
+}
+
+/**
+ * RX-14: what a price tag says beyond the product and its MRP
+ * (`settings.labels`), for the Legal Metrology (Packaged Commodities) Rules,
+ * 2011.
+ *
+ * A garment or hosiery sold loose or open, so the buyer can inspect it, is
+ * exempt from most rule 6 declarations (rule 26(f), G.S.R. 648(E) of
+ * 22 Aug 2022, in force 1 Jan 2023; item (iii) substituted by the 2023
+ * amendment, in force 1 Jan 2024) but must still carry: the name and
+ * address of the manufacturer, marketer, brand owner or importer (with the
+ * country of origin when imported); the consumer-care email and phone; the
+ * size in cm/m (or S/M/L… with the measurement in cm/m); and the MRP
+ * inclusive of all taxes. Pre-packed goods (`packaged`) also need the net
+ * quantity and the month and year of manufacture (rule 6(1)). The tag
+ * reads the business's name, address and contact when a field is unset.
+ *
+ * Many shops have those fixed lines printed on their hang tags already:
+ * `printMaker: false` leaves maker and care off the sticker.
+ */
+export const LABEL_MAKER_ROLES = [
+  "manufacturer",
+  "marketer",
+  "packer",
+  "importer",
+  "brand_owner",
+] as const;
+export type LabelMakerRole = (typeof LABEL_MAKER_ROLES)[number];
+
+export const LABEL_SETTINGS_LIMITS = {
+  name: 80,
+  address: 160,
+  email: 254,
+  phone: 20,
+  country: 40,
+  netQuantity: 20,
+  /** Size values with a measurement (`M` → `Chest 102 cm`). */
+  sizeChartEntries: 60,
+  sizeKey: 20,
+  sizeValue: 40,
+} as const;
+
+export interface LabelSettings {
+  readonly makerRole: LabelMakerRole;
+  /** Null = the business's name. */
+  readonly makerName: string | null;
+  /** Null = the business's address. */
+  readonly makerAddress: string | null;
+  /** Null = the business's email / phone. */
+  readonly careEmail: string | null;
+  readonly carePhone: string | null;
+  /** Imported goods: the country of origin. Null = made in India (not printed). */
+  readonly countryOfOrigin: string | null;
+  /** Print maker and customer care on the sticker (off when hang tags carry them). */
+  readonly printMaker: boolean;
+  /** Pre-packed goods: add net quantity and month/year of manufacture. */
+  readonly packaged: boolean;
+  /** Net quantity for pre-packed goods; default `1 N` (by number). */
+  readonly netQuantity: string;
+  /** Print the selling price under the MRP when it is lower. */
+  readonly showPrice: boolean;
+  /** Size value (case-insensitive) → its measurement in cm/m, printed beside it. */
+  readonly sizeChart: Readonly<Record<string, string>>;
+}
+
+export const DEFAULT_LABEL_SETTINGS: LabelSettings = {
+  makerRole: "marketer",
+  makerName: null,
+  makerAddress: null,
+  careEmail: null,
+  carePhone: null,
+  countryOfOrigin: null,
+  printMaker: true,
+  packaged: false,
+  netQuantity: "1 N",
+  showPrice: true,
+  sizeChart: {},
+};
+
+/** Read `settings.labels` leniently: anything malformed takes the default. */
+export function labelSettingsOf(settings: unknown): LabelSettings {
+  const raw = (settings as { labels?: unknown } | null | undefined)?.labels;
+  const l =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const L = LABEL_SETTINGS_LIMITS;
+  const str = (v: unknown, max: number): string | null =>
+    typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+  const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
+  const chart: Record<string, string> = {};
+  if (l.sizeChart && typeof l.sizeChart === "object") {
+    for (const [k, v] of Object.entries(l.sizeChart as Record<string, unknown>)) {
+      const key = str(k, L.sizeKey);
+      const value = str(v, L.sizeValue);
+      if (key && value && Object.keys(chart).length < L.sizeChartEntries)
+        chart[key] = value;
+    }
+  }
+  return {
+    makerRole: (LABEL_MAKER_ROLES as readonly unknown[]).includes(l.makerRole)
+      ? (l.makerRole as LabelMakerRole)
+      : DEFAULT_LABEL_SETTINGS.makerRole,
+    makerName: str(l.makerName, L.name),
+    makerAddress: str(l.makerAddress, L.address),
+    careEmail: str(l.careEmail, L.email),
+    carePhone: str(l.carePhone, L.phone),
+    countryOfOrigin: str(l.countryOfOrigin, L.country),
+    printMaker: bool(l.printMaker, DEFAULT_LABEL_SETTINGS.printMaker),
+    packaged: bool(l.packaged, DEFAULT_LABEL_SETTINGS.packaged),
+    netQuantity:
+      str(l.netQuantity, L.netQuantity) ?? DEFAULT_LABEL_SETTINGS.netQuantity,
+    showPrice: bool(l.showPrice, DEFAULT_LABEL_SETTINGS.showPrice),
+    sizeChart: chart,
+  };
+}
+
+/** The measurement for a size value (`m` finds `M`), or null. */
+export function labelSizeMeasure(
+  settings: Pick<LabelSettings, "sizeChart">,
+  size: string | null | undefined,
+): string | null {
+  const s = (size ?? "").trim().toLowerCase();
+  if (!s) return null;
+  for (const [k, v] of Object.entries(settings.sizeChart))
+    if (k.toLowerCase() === s) return v;
+  return null;
 }

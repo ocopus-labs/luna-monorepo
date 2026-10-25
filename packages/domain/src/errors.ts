@@ -3509,6 +3509,12 @@ export const ERROR_CODES = {
     description:
       "RX-13: a variant's SKU is already used by a stock item that is archived, not counted in pieces or not `kind: retail`, so it can't be its stock link. Nothing was written. `details` = {skus}.",
   },
+  LABEL_SIZE_CHART_INVALID: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-14: `labels.sizeChart` on `PATCH …/settings` must map at most 60 size values (≤ 20 characters) to a measurement (≤ 40 characters), each a non-empty string. Nothing was saved.",
+  },
 
   // ── Lane D: tax and compliance (RX-23) ──────────────────────────────
   SERIES_PREFIX_TAKEN: {

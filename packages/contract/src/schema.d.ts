@@ -19376,6 +19376,7 @@ export interface components {
             defaults?: number;
             display?: number;
             hours?: number;
+            labels?: number;
             paymentMethods?: number;
             privacy?: number;
             serviceCharge?: number;
@@ -21320,6 +21321,29 @@ export interface components {
         KotPrintResponseDto: {
             kot: components["schemas"]["KotPayloadDto"];
             message: string;
+        };
+        LabelSettingsDto: {
+            /** Format: email */
+            careEmail?: string | null;
+            /** @description Digits with an optional leading +, spaces or dashes (7–20 chars). */
+            carePhone?: string | null;
+            countryOfOrigin?: string | null;
+            makerAddress?: string | null;
+            makerName?: string | null;
+            /** @enum {string} */
+            makerRole?: "manufacturer" | "marketer" | "packer" | "importer" | "brand_owner";
+            netQuantity?: string;
+            packaged?: boolean;
+            printMaker?: boolean;
+            showPrice?: boolean;
+            /**
+             * @description Size value → its measurement in cm/m (`{ "M": "Chest 102 cm" }`), at
+             *     most 60 entries; keys ≤ 20 and values ≤ 40 characters (400
+             *     LABEL_SIZE_CHART_INVALID otherwise).
+             */
+            sizeChart?: {
+                [key: string]: string;
+            };
         };
         LateCashDto: {
             sessionId: string;
@@ -27847,6 +27871,8 @@ export interface components {
             display?: components["schemas"]["DisplaySettingsDto"];
             /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
             expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
+            /** @description RX-14: price-tag legal-metrology lines (MANAGER+). */
+            labels?: components["schemas"]["LabelSettingsDto"];
             /**
              * @description Default staff language (i18n PR 5): the app and server-message language
              *     for a member who never chose one. `null` = English (the default).

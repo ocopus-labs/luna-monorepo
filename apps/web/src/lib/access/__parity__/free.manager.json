@@ -679,6 +679,11 @@
         "reason": null,
         "write": true
       },
+      "price-tags": {
+        "read": false,
+        "reason": "feature_unavailable_for_type",
+        "write": false
+      },
       "loyalty": {
         "read": false,
         "reason": "feature_disabled",

@@ -758,6 +758,11 @@
         "reason": "role",
         "write": false
       },
+      "price-tags": {
+        "read": false,
+        "reason": "feature_unavailable_for_type",
+        "write": false
+      },
       "loyalty": {
         "read": false,
         "reason": "role",

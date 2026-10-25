@@ -54,6 +54,8 @@ const VARIANTS = [
   { size: 'M', colour: 'Black', price: 3540, barcode: '2900000000035' },
 ] as const;
 let variantIds: Record<string, string> = {};
+/** RX-13's saved grid, which RX-14 prints tags from. */
+let taggedItem: { id: string; blue: { size: string; barcode: string }[] } | null = null;
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -351,6 +353,12 @@ test('retail: generate a colour × size matrix, bulk-price a row, save the grid'
     else expect(v.price).toBeUndefined();
   }
   expect(item.variants.map((v) => v.sku).sort()).toContain('OX1-WHITE-M');
+  taggedItem = {
+    id: itemId!,
+    blue: item.variants
+      .filter((v) => v.values.colour === 'Blue')
+      .map((v) => ({ size: v.values.size!, barcode: v.barcode! })),
+  };
 
   // The grid never pushes the page sideways (tablet, phone).
   for (const width of [800, 390]) {
@@ -360,5 +368,44 @@ test('retail: generate a colour × size matrix, bulk-price a row, save the grid'
     );
     expect(overflow, `page overflow at ${width}px`).toBeLessThanOrEqual(0);
   }
+  expect(problems).toEqual([]);
+});
+
+// RX-14: price tags from the variant grid. The web build has no label
+// printer, so the tags go onto an A4 sticker sheet printed from a frame; the
+// frame carries exactly the tags asked for: the Blue row's three sizes (the
+// White ones set to 0), each with its in-store EAN-13, the MRP "incl. of all
+// taxes" and the lower selling price.
+test('retail: print price tags from the variant grid onto an A4 sheet', async ({ page }) => {
+  test.setTimeout(120_000);
+  expect(taggedItem, 'the grid test saved its variants').not.toBeNull();
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAs(page, host.email);
+  await openPage(page, host, `/menu/items/${taggedItem!.id}`);
+  await page.locator('[data-print-tags-open]').click();
+
+  const form = page.locator('[data-print-tags]');
+  await expect(form).toBeVisible();
+  await expect(form.locator('[data-tag-row]')).toHaveCount(6);
+  for (const size of ['S', 'M', 'L']) await form.getByLabel(`Tags for White / ${size}`).fill('0');
+  await expect(form.getByText('Tags: 3 · sheets: 1')).toBeVisible();
+  await expect(form.locator('[data-tag-preview]')).toBeVisible();
+  await form.getByLabel('Sticker sheet').click();
+  await page.getByRole('option', { name: /^24 per sheet/ }).click();
+  await form.getByRole('button', { name: 'Print' }).click();
+
+  const frame = page.locator('iframe[data-tag-sheet]');
+  await expect(frame).toHaveCount(1);
+  const doc = await frame.evaluate((f) => (f as HTMLIFrameElement).srcdoc);
+  expect(doc).toContain('@page{size:A4;margin:0}');
+  for (const v of taggedItem!.blue) expect(doc).toContain(`data-value="${v.barcode}"`);
+  expect(doc.match(/data-format="ean13"/g)).toHaveLength(3);
+  expect(doc.match(/MRP Rs\. 1,599\.00/g)).toHaveLength(3);
+  expect(doc).toContain('(Incl. of all taxes)');
+  expect(doc).toContain('Our price Rs. 1,299.00');
+  expect(doc).not.toContain('OX1-WHITE');
+  // 24-up stickers: one page, three cells.
+  expect(doc.match(/width="63.5" height="33.9"/g)).toHaveLength(3);
   expect(problems).toEqual([]);
 });

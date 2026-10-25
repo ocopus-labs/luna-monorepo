@@ -19919,6 +19919,10 @@
             "minimum": 0,
             "type": "number"
           },
+          "labels": {
+            "minimum": 0,
+            "type": "number"
+          },
           "paymentMethods": {
             "minimum": 0,
             "type": "number"
@@ -26751,6 +26755,63 @@
           "message",
           "kot"
         ],
+        "type": "object"
+      },
+      "LabelSettingsDto": {
+        "properties": {
+          "careEmail": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
+          "carePhone": {
+            "description": "Digits with an optional leading +, spaces or dashes (7–20 chars).",
+            "nullable": true,
+            "pattern": "^\\+?[0-9][0-9 -]{5,18}[0-9]$",
+            "type": "string"
+          },
+          "countryOfOrigin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "makerAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "makerName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "makerRole": {
+            "enum": [
+              "manufacturer",
+              "marketer",
+              "packer",
+              "importer",
+              "brand_owner"
+            ],
+            "type": "string"
+          },
+          "netQuantity": {
+            "type": "string"
+          },
+          "packaged": {
+            "type": "boolean"
+          },
+          "printMaker": {
+            "type": "boolean"
+          },
+          "showPrice": {
+            "type": "boolean"
+          },
+          "sizeChart": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Size value → its measurement in cm/m (`{ \"M\": \"Chest 102 cm\" }`), at\nmost 60 entries; keys ≤ 20 and values ≤ 40 characters (400\nLABEL_SIZE_CHART_INVALID otherwise).",
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "LateCashDto": {
@@ -48659,6 +48720,14 @@
               }
             ],
             "description": "Optimistic concurrency per section this save touches (BE-SET-02)."
+          },
+          "labels": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LabelSettingsDto"
+              }
+            ],
+            "description": "RX-14: price-tag legal-metrology lines (MANAGER+)."
           },
           "language": {
             "description": "Default staff language (i18n PR 5): the app and server-message language\nfor a member who never chose one. `null` = English (the default).",

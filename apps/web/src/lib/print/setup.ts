@@ -1,10 +1,13 @@
-import type {
-  ConfiguredPrinter,
-  DevicePrinterConfig,
-  PrinterStatus,
-  PrinterTransport,
-  TransportAvailability,
+import {
+  LABEL_PRESETS,
+  isLabelPrinter,
+  type ConfiguredPrinter,
+  type DevicePrinterConfig,
+  type PrinterStatus,
+  type PrinterTransport,
+  type TransportAvailability,
 } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import type { BadgeTone, IconName } from '@ocopus/ui';
 
 /** Words for the printer setup screen (`/device/printers`). */
@@ -61,6 +64,7 @@ export function printerRoles(
   const roles: string[] = [];
   if (config.receiptPrinterId === printer.id) roles.push('Receipts');
   if (config.kotPrinterId === printer.id) roles.push('Kitchen tickets');
+  if (config.labelPrinterId === printer.id) roles.push(m.device_printers_role_tags());
   for (const [station, id] of Object.entries(config.stationPrinters)) {
     const name = stationNames.get(station);
     if (id === printer.id && name) roles.push(name);
@@ -68,7 +72,17 @@ export function printerRoles(
   return roles;
 }
 
-export function paperLabel(printer: Pick<ConfiguredPrinter, 'paperWidth' | 'mode'>): string {
+export function paperLabel(
+  printer: Pick<ConfiguredPrinter, 'paperWidth' | 'mode' | 'protocol' | 'label'>,
+): string {
+  if (isLabelPrinter(printer)) {
+    const size = LABEL_PRESETS[printer.label?.preset ?? '50x25'];
+    return m.device_printers_label_paper({
+      width: String(size.widthMm),
+      height: String(size.heightMm),
+      language: printer.protocol === 'zpl' ? 'ZPL' : 'TSPL',
+    });
+  }
   return `${printer.paperWidth} mm${printer.mode === 'raster' ? ', prints as an image' : ''}`;
 }
 
