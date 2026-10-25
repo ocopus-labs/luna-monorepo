@@ -15100,15 +15100,15 @@ export const zCashDrawerControllerGetSessionByIdPath = z.object({
 
 export const zCashDrawerControllerGetSessionByIdResponse = zDrawerSessionResponseDto;
 
-export const zCatalogLookupControllerLookupPath = z.object({
+export const zMenuVariantControllerLookupPath = z.object({
     businessId: z.string()
 });
 
-export const zCatalogLookupControllerLookupQuery = z.object({
+export const zMenuVariantControllerLookupQuery = z.object({
     code: z.string()
 });
 
-export const zCatalogLookupControllerLookupResponse = zCatalogLookupResponseDto;
+export const zMenuVariantControllerLookupResponse = zCatalogLookupResponseDto;
 
 export const zCatalogOverrideControllerRemovePath = z.object({
     businessId: z.string(),
@@ -16800,32 +16800,32 @@ export const zMenuControllerToggleItemAvailabilityPath = z.object({
 
 export const zMenuControllerToggleItemAvailabilityResponse = zMenuItemMutationResponseDto;
 
-export const zMenuControllerSetItemVariantsBody = zSetItemVariantsDto;
+export const zMenuVariantControllerSetItemVariantsBody = zSetItemVariantsDto;
 
-export const zMenuControllerSetItemVariantsPath = z.object({
+export const zMenuVariantControllerSetItemVariantsPath = z.object({
     businessId: z.string(),
     itemId: z.string()
 });
 
-export const zMenuControllerSetItemVariantsResponse = zMenuItemMutationResponseDto;
+export const zMenuVariantControllerSetItemVariantsResponse = zMenuItemMutationResponseDto;
 
-export const zMenuControllerDeleteVariantPath = z.object({
+export const zMenuVariantControllerDeleteVariantPath = z.object({
     businessId: z.string(),
     itemId: z.string(),
     variantId: z.string()
 });
 
-export const zMenuControllerDeleteVariantResponse = zMenuItemMutationResponseDto;
+export const zMenuVariantControllerDeleteVariantResponse = zMenuItemMutationResponseDto;
 
-export const zMenuControllerUpdateVariantBody = zUpdateVariantDto;
+export const zMenuVariantControllerUpdateVariantBody = zUpdateVariantDto;
 
-export const zMenuControllerUpdateVariantPath = z.object({
+export const zMenuVariantControllerUpdateVariantPath = z.object({
     businessId: z.string(),
     itemId: z.string(),
     variantId: z.string()
 });
 
-export const zMenuControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
+export const zMenuVariantControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
 
 export const zMenuControllerLookupByBarcodePath = z.object({
     businessId: z.string()

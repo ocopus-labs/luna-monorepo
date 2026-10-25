@@ -57283,7 +57283,7 @@
     },
     "/api/v1/business/{businessId}/catalog/lookup": {
       "get": {
-        "operationId": "CatalogLookupController_lookup",
+        "operationId": "MenuVariantController_lookup",
         "parameters": [
           {
             "in": "path",
@@ -57315,7 +57315,7 @@
           }
         },
         "tags": [
-          "CatalogLookup"
+          "MenuVariant"
         ]
       }
     },
@@ -65581,7 +65581,7 @@
     },
     "/api/v1/business/{businessId}/menu/items/{itemId}/variants": {
       "put": {
-        "operationId": "MenuController_setItemVariants",
+        "operationId": "MenuVariantController_setItemVariants",
         "parameters": [
           {
             "in": "path",
@@ -65623,13 +65623,13 @@
           }
         },
         "tags": [
-          "Menu"
+          "MenuVariant"
         ]
       }
     },
     "/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}": {
       "delete": {
-        "operationId": "MenuController_deleteVariant",
+        "operationId": "MenuVariantController_deleteVariant",
         "parameters": [
           {
             "in": "path",
@@ -65669,11 +65669,11 @@
           }
         },
         "tags": [
-          "Menu"
+          "MenuVariant"
         ]
       },
       "patch": {
-        "operationId": "MenuController_updateVariant",
+        "operationId": "MenuVariantController_updateVariant",
         "parameters": [
           {
             "in": "path",
@@ -65723,7 +65723,7 @@
           }
         },
         "tags": [
-          "Menu"
+          "MenuVariant"
         ]
       }
     },

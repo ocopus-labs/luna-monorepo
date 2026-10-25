@@ -3382,7 +3382,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["CatalogLookupController_lookup"];
+        get: operations["MenuVariantController_lookup"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5908,7 +5908,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["MenuController_setItemVariants"];
+        put: operations["MenuVariantController_setItemVariants"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5926,10 +5926,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["MenuController_deleteVariant"];
+        delete: operations["MenuVariantController_deleteVariant"];
         options?: never;
         head?: never;
-        patch: operations["MenuController_updateVariant"];
+        patch: operations["MenuVariantController_updateVariant"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/menu/lookup": {
@@ -31998,7 +31998,7 @@ export interface operations {
             };
         };
     };
-    CatalogLookupController_lookup: {
+    MenuVariantController_lookup: {
         parameters: {
             query: {
                 code: string;
@@ -36680,7 +36680,7 @@ export interface operations {
             };
         };
     };
-    MenuController_setItemVariants: {
+    MenuVariantController_setItemVariants: {
         parameters: {
             query?: never;
             header?: never;
@@ -36706,7 +36706,7 @@ export interface operations {
             };
         };
     };
-    MenuController_deleteVariant: {
+    MenuVariantController_deleteVariant: {
         parameters: {
             query?: never;
             header?: never;
@@ -36729,7 +36729,7 @@ export interface operations {
             };
         };
     };
-    MenuController_updateVariant: {
+    MenuVariantController_updateVariant: {
         parameters: {
             query?: never;
             header?: never;
