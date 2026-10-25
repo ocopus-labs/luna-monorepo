@@ -37,6 +37,11 @@ on:
       - 'apps/api/prisma/schema.prisma'
       - 'apps/api/prisma/migrations/**'
       - 'apps/api/test/golden-*'
+      # The retail golden's own flows (variants, returns/exchange, e-invoice).
+      - 'apps/api/src/modules/returns/**'
+      - 'apps/api/src/modules/menu/menu-variant*'
+      - 'apps/api/src/modules/tax/einvoice/**'
+      - 'apps/api/src/lib/orders/returns*'
       - 'apps/api/test/pricing-v3-gates.e2e-spec.ts'
       - 'apps/api/test/helpers/**'
       - 'apps/web/tests/golden/**'
@@ -60,7 +65,7 @@ env:
 
 jobs:
   api:
-    name: Golden API e2e (restaurant, salon, tables, counter, plan gates)
+    name: Golden API e2e (restaurant, salon, tables, counter, retail, plan gates)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -129,7 +134,7 @@ jobs:
         run: tools/golden/run-golden.sh api
 
   web:
-    name: Golden Playwright (restaurant, salon)
+    name: Golden Playwright (restaurant, salon, retail)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:

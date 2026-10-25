@@ -1,0 +1,716 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- service results are read loosely in this golden net */
+// E2E-1 retail golden flow (foundations-plan §6: "Retail (variant sale +
+// return/exchange + e-invoice) is added after CAT-9 and ORD-4"), against a
+// REAL database (pos_test), through the real Menu (CAT-9 variants), Order
+// (ORD-3 instant sale, TAX-1 slab, TAX-2 inclusive), Payment, Returns (ORD-4
+// / ORD-5), CashDrawer, inventory, Tax (GST return) and TAX-3 e-invoice
+// deadline services (helpers/golden-services.ts).
+//
+// The shop: a GST clothing store in Maharashtra, "prices include GST", one
+// denim jacket (HSN 6201) sold by size × colour, every variant with its own
+// SKU, barcode, MRP and stock item.
+//
+// 1. Catalog: the variant matrix as rows; the scan lookup finds a variant
+//    by barcode and by SKU.
+// 2. Counter instant sale of two scanned variants at their MRP: ₹2,625
+//    (taxable 2,500 → 5 %, the slab's edge) + ₹3,540 (taxable 3,000 → 18 %),
+//    tax back-calculated, customer pays exactly 6,165 (cash + UPI), one
+//    invoice in the FY series, each variant's stock down by 1.
+// 3. Partial return of the 5 % line, cash refund: credit note in the FY
+//    credit-note series with the line's own taxable value and tax, the cash
+//    out of the drawer, the variant back in stock.
+// 4. Exchange-credit return of the 18 % line (restocked), then a new sale of
+//    a different variant (₹3,894) paid 3,540 return credit + 354 cash.
+// 5. Drawer = opening + cash only (UPI and return credit never in it).
+// 6. sales_daily parity (dirty marker written, recompute = live) and net
+//    sales = what really changed hands.
+// 7. GST report: taxable + tax = invoice value, per rate; credit notes =
+//    the two returns.
+// 8. TAX-3: e-invoicing on, AATO ₹10 cr+: the B2C retail sales are never
+//    flagged; a B2B sale (GSTIN buyer) is stamped pending and appears on the
+//    deadline list in the warning window.
+// 9. Query budgets of the instant sale with variants and of POST returns.
+//
+// Opt-in, and it refuses any database but pos_test:
+//
+//   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
+//     --config ./test/jest-e2e.json test/golden-retail.e2e-spec.ts
+import { randomBytes, randomUUID } from 'crypto';
+
+process.env.FIELD_ENCRYPTION_KEY ??= randomBytes(32).toString('hex');
+process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
+
+import { Logger } from '@nestjs/common';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { recordMenuRevision } from 'src/lib/sync/price-book';
+import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
+import { buildEncryptedCustomerPii } from 'src/lib/crypto';
+import { AuditLogService } from 'src/lib/common';
+import {
+  businessDayWindow,
+  recomputeSalesDay,
+  salesFigures,
+} from 'src/lib/reporting';
+import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
+import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
+import { ReturnsService } from 'src/modules/returns/returns.service';
+import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
+import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
+import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
+import { goldenServices, type GoldenServices } from './helpers/golden-services';
+import { countQueries, describeStatements } from './helpers/query-count';
+import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+
+const url = process.env.DATABASE_URL ?? '';
+const enabled = /\/pos_test(\?|$)/.test(url);
+const d = enabled ? describe : describe.skip;
+
+const TZ = 'Asia/Kolkata';
+const OPEN_ALL_WEEK = Object.fromEntries(
+  [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ].map((day) => [day, { open: '00:00', close: '23:59', isClosed: false }]),
+);
+
+const SHOP_MENU = {
+  categories: [
+    { id: 'c-men', name: 'Menswear', requiresKitchen: false, isActive: true },
+  ],
+  items: [
+    {
+      id: 'm-jacket',
+      categoryId: 'c-men',
+      name: 'Denim jacket',
+      price: 2625,
+      mrp: 2625,
+      taxCode: '6201',
+      customTaxRate: 5,
+      isAvailable: true,
+    },
+  ],
+  modifierGroups: [],
+  groups: [],
+};
+
+/** The matrix: indigo at ₹2,625, black (premium) at ₹3,540 / ₹3,894. */
+const VARIANTS = [
+  { size: 'M', colour: 'Indigo', price: 2625, code: 'IND-M' },
+  { size: 'L', colour: 'Indigo', price: 2625, code: 'IND-L' },
+  { size: 'M', colour: 'Black', price: 3540, code: 'BLK-M' },
+  { size: 'XL', colour: 'Black', price: 3894, code: 'BLK-XL' },
+] as const;
+type VariantCode = (typeof VARIANTS)[number]['code'];
+const barcodeOf = (i: number) => `29000000${String(i + 1).padStart(5, '0')}`;
+
+/** A Maharashtra GSTIN with a valid check character (same state as the shop). */
+const B2B_GSTIN = '27AAACR5055K1Z7';
+
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+
+d(
+  'E2E-1 golden retail (variants, inclusive GST, return, exchange, e-invoice) on pos_test',
+  () => {
+    let prisma: PrismaService;
+    let s: GoldenServices;
+    let variants: MenuVariantService;
+    let returns: ReturnsService;
+    let einvoice: EinvoiceDeadlineService;
+    const run = randomUUID().slice(0, 8);
+    const ownerId = randomUUID();
+    const businessId = randomUUID();
+    const drawerId = randomUUID();
+    const OPENING = 2000;
+    const counted: Record<string, number> = {};
+    let quota: Awaited<ReturnType<typeof orderQuotaHintOf>> = null;
+    /** variant code → { id, stock item id } */
+    const v = {} as Record<VariantCode, { id: string; stockId: string }>;
+    /** Real cash in (+) and out (−) of the drawer, as the test moved it. */
+    let cash = 0;
+    /** What really changed hands (cash + UPI − money refunds). */
+    let money = 0;
+
+    beforeAll(async () => {
+      Logger.overrideLogger(['error']);
+      prisma = new PrismaService();
+      await prisma.$connect();
+      s = goldenServices(prisma);
+      variants = new MenuVariantService(
+        new CatalogRepository(prisma),
+        new CatalogReader(prisma),
+        new AuditLogService(prisma),
+        { emit: () => true } as never,
+      );
+      returns = new ReturnsService(prisma, s.payments);
+      einvoice = new EinvoiceDeadlineService(prisma, s.tax);
+      await prisma.user.create({
+        data: {
+          id: ownerId,
+          email: `golden-r-${run}@example.test`,
+          name: 'Owner',
+        },
+      });
+      await prisma.business.create({
+        data: {
+          id: businessId,
+          name: `Golden Retail ${run}`,
+          slug: `golden-r-${run}`,
+          type: 'retail',
+          timezone: TZ,
+          currency: 'INR',
+          ownerId,
+          address: { country: 'IN', state: 'Maharashtra', city: 'Pune' },
+          contact: {},
+          businessInfo: {},
+          enabledFeatures: ['pos', 'orders', 'menu', 'inventory'],
+          settings: {
+            businessHours: OPEN_ALL_WEEK,
+            tax: {
+              enabled: true,
+              regime: 'gst_india',
+              regionCode: '27',
+              defaultTaxRate: 5,
+              invoicePrefix: 'INV',
+              financialYearStart: 4,
+              // TAX-2: the tag price is what the customer pays.
+              pricesIncludeTax: true,
+              // TAX-3: e-invoicing on, AATO ₹10 crore or more (30-day limit).
+              gstConfig: {
+                eInvoiceEnabled: true,
+                einvoice: { aatoBand: '10cr_plus' },
+              },
+            },
+            inventory: { deductFromSales: true },
+          },
+        },
+      });
+      await prisma.businessUser.create({
+        data: { businessId, userId: ownerId, role: 'restaurant_owner' },
+      });
+      const menu = await seedCatalogFromBlob(prisma, businessId, SHOP_MENU);
+      await recordMenuRevision(prisma, businessId, menu.revision, SHOP_MENU);
+      await prisma.cashDrawerSession.create({
+        data: {
+          id: drawerId,
+          businessId,
+          openedById: ownerId,
+          status: 'open',
+          openingAmount: OPENING,
+          openedAt: new Date(Date.now() - 3600_000),
+        },
+      });
+      const now = new Date();
+      quota = orderQuotaHintOf(
+        await resolveEntitlement(prisma, businessId, now),
+        now,
+      );
+    });
+
+    afterAll(async () => {
+      if (!prisma) return;
+      process.stdout.write(
+        `E2E-1 retail query counts: ${JSON.stringify(counted)}\n`,
+      );
+      await purgeBusinesses(prisma, [businessId]);
+      await prisma.user.deleteMany({ where: { id: ownerId } });
+      expect(await rowsLeft(prisma, [businessId])).toEqual({});
+      await prisma.$disconnect();
+    });
+
+    /** The statements the last `sell` issued (the service call only). */
+    let last: { count: number; statements: string[] } = {
+      count: 0,
+      statements: [],
+    };
+    const lineOf = (code: VariantCode) => {
+      const spec = VARIANTS.find((x) => x.code === code);
+      return {
+        menuItemId: 'm-jacket',
+        variantId: v[code].id,
+        name: 'Denim jacket',
+        quantity: 1,
+        basePrice: spec.price,
+      };
+    };
+    const sell = async (
+      codes: VariantCode[],
+      payments: Array<Record<string, unknown>>,
+      extra: Record<string, unknown> = {},
+    ) => {
+      // Counted: the service call alone, not the re-read below.
+      const counted = await countQueries(() =>
+        s.orders.createOrder(
+          businessId,
+          ownerId,
+          'Owner',
+          {
+            orderType: 'counter',
+            idempotencyKey: `golden-r-${run}-${randomUUID().slice(0, 8)}`,
+            items: codes.map(lineOf),
+            settle: { payments },
+            ...extra,
+          } as never,
+          { actorRole: 'restaurant_owner', quota },
+        ),
+      );
+      last = { count: counted.count, statements: counted.statements };
+      const res = counted.result as any;
+      return prisma.order.findFirstOrThrow({
+        where: { id: res.order.id, businessId },
+      });
+    };
+    const stock = async (code: VariantCode) =>
+      Number(
+        (
+          await prisma.inventoryItem.findUniqueOrThrow({
+            where: { id: v[code].stockId },
+            select: { stockBase: true },
+          })
+        ).stockBase,
+      );
+    const lineFor = (order: { items: unknown }, code: VariantCode) =>
+      (order.items as Array<{ id: string; variantId?: string }>).find(
+        (l) => l.variantId === v[code].id,
+      ).id;
+    const withinBudget = (
+      name: string,
+      budget: number,
+      m: { count: number; statements: string[] },
+    ) => {
+      counted[name] = m.count;
+      if (m.count > budget) {
+        throw new Error(
+          `${name}: ${m.count} queries > ${budget}
+${describeStatements(m.statements)}`,
+        );
+      }
+    };
+    const drawer = async () =>
+      drawerTotals(
+        await prisma.cashDrawerSession.findUniqueOrThrow({
+          where: { id: drawerId },
+        }),
+      );
+
+    it('1. the size × colour matrix is stored as rows; a scan finds the variant by barcode and by SKU', async () => {
+      const item = await variants.setItemVariants(
+        businessId,
+        'm-jacket',
+        {
+          axes: [
+            { key: 'size', label: 'Size' },
+            { key: 'colour', label: 'Colour' },
+          ],
+          variants: VARIANTS.map((x, i) => ({
+            values: { size: x.size, colour: x.colour },
+            price: x.price,
+            mrp: x.price,
+            sku: `DJ-${x.code}-${run}`,
+            barcode: barcodeOf(i),
+          })),
+        },
+        ownerId,
+      );
+      expect(item.variants).toHaveLength(4);
+      for (const [i, x] of VARIANTS.entries()) {
+        const found = item.variants.find(
+          (y) => y.values.size === x.size && y.values.colour === x.colour,
+        );
+        // Each variant's own stock item, linked by an option recipe (CAT-9).
+        const stockId = randomUUID();
+        await prisma.inventoryItem.create({
+          data: {
+            id: stockId,
+            businessId,
+            name: `Denim jacket ${x.colour} ${x.size}`,
+            sku: `DJ-${x.code}-${run}`,
+            category: 'retail',
+            currentStock: 10,
+            minimumStock: 0,
+            unit: 'pc',
+            costPerUnit: 1000,
+            totalValue: 10_000,
+            baseUnit: 'pc',
+            displayUnit: 'piece',
+            stockBase: 10,
+            avgCostBase: 1000,
+          },
+        });
+        const recipe = await prisma.recipe.create({
+          data: {
+            businessId,
+            ownerType: 'catalog_option',
+            menuItemId: 'm-jacket',
+            optionId: found.id,
+            mode: 'replace',
+          },
+        });
+        await prisma.recipeLine.create({
+          data: {
+            businessId,
+            recipeId: recipe.id,
+            inventoryItemId: stockId,
+            qty: 1,
+            unit: 'pc',
+            qtyBase: 1,
+          },
+        });
+        v[x.code] = { id: found.id, stockId };
+        expect(found).toMatchObject({ price: x.price, mrp: x.price });
+        void i;
+      }
+      const codes = await prisma.catalogCode.findMany({
+        where: { catalog: { businessId }, targetKind: 'variant' },
+        select: { kind: true },
+      });
+      expect(codes).toHaveLength(8); // a barcode and a SKU each
+
+      const scanned = await variants.lookupCode(businessId, barcodeOf(2));
+      expect(scanned.item.id).toBe('m-jacket');
+      expect(scanned.variantId).toBe(v['BLK-M'].id);
+      const bySku = await variants.lookupCode(businessId, `DJ-IND-M-${run}`);
+      expect(bySku.variantId).toBe(v['IND-M'].id);
+    });
+
+    let bill: Awaited<ReturnType<typeof sell>>;
+
+    it('2. instant sale of two scanned variants: the customer pays the tags, GST back-calculated per slab, one invoice, stock per variant', async () => {
+      const before = { ind: await stock('IND-M'), blk: await stock('BLK-M') };
+      bill = await sell(
+        ['IND-M', 'BLK-M'],
+        [
+          { method: 'cash', amount: 4000, cashReceived: 4000 },
+          { method: 'upi', amount: 2165 },
+        ],
+      );
+      cash += 4000;
+      money += 6165;
+      // The business's first order of the billing period: ~11 of these are the
+      // period's usage row and plan lookup, paid once (measured 67 on 2c19ac9b;
+      // two tenders, two variant stock links, four stock states refreshed).
+      withinBudget(
+        'POST orders (instant sale, 2 variant lines, cash + UPI, stock, first of period)',
+        72,
+        last,
+      );
+      expect(bill).toMatchObject({
+        orderType: 'counter',
+        status: 'completed',
+        paymentStatus: 'paid',
+      });
+      expect(Number(bill.balanceDue)).toBe(0);
+      const pricing = bill.pricing as any;
+      // 2,625 + 3,540: exactly the tags, GST inside.
+      expect(pricing).toMatchObject({
+        subtotal: 6165,
+        total: 6165,
+        taxInclusive: true,
+      });
+      expect(pricing.taxContext.pricesIncludeTax).toBe(true);
+      const lines = pricing.taxBreakdown.items.map((t: any) => [
+        t.taxableValue,
+        t.taxRate,
+        t.taxRule,
+      ]);
+      expect(lines).toEqual([
+        [2500, 5, 'in-apparel-62-lte'],
+        [3000, 18, expect.stringMatching(/^in-apparel-62/)],
+      ]);
+      // Intra-state: CGST + SGST, 62.50 + 270 each.
+      expect(pricing.taxBreakdown.componentTotals).toEqual({
+        CGST: 332.5,
+        SGST: 332.5,
+      });
+      const items = bill.items as Array<Record<string, any>>;
+      expect(items.map((i) => [i.name, i.basePrice, i.variantId])).toEqual([
+        ['Denim jacket · M / Indigo', 2625, v['IND-M'].id],
+        ['Denim jacket · M / Black', 3540, v['BLK-M'].id],
+      ]);
+      expect(bill.invoiceNumber).toMatch(/^INV\d{4}\/000001$/);
+      expect(bill.invoicedAt).toBeInstanceOf(Date);
+      expect(await stock('IND-M')).toBe(before.ind - 1);
+      expect(await stock('BLK-M')).toBe(before.blk - 1);
+      expect(await stock('IND-L')).toBe(10);
+    });
+
+    it('3. partial return of the 5 % line for cash: credit note in the FY series, cash out of the drawer, the variant back in stock', async () => {
+      const drawerBefore = await drawer();
+      const stockBefore = await stock('IND-M');
+      const m = await countQueries(() =>
+        returns.createReturn(businessId, ownerId, {
+          orderId: bill.id,
+          lines: [
+            { orderLineId: lineFor(bill, 'IND-M'), qty: 1, restock: true },
+          ],
+          refundMethod: 'cash',
+          reason: 'Size did not fit',
+          idempotencyKey: `golden-r-ret-${randomUUID()}`,
+        } as never),
+      );
+      const res = m.result as any;
+      // Measured 42 on 2c19ac9b.
+      withinBudget('POST returns (1 variant line, cash, restock)', 46, m);
+      cash -= 2625;
+      money -= 2625;
+      expect(res.salesReturn).toMatchObject({
+        taxableValue: '2500.00',
+        taxValue: '125.00',
+        totalValue: '2625.00',
+      });
+      const [refund] = res.salesReturn.refunds;
+      expect(refund).toMatchObject({ amount: 2625, method: 'cash' });
+      expect(refund.creditNoteNumber).toMatch(/^INV\d{4}\/C000001$/);
+      // The FY of the credit note is the invoice's FY (same day).
+      expect(refund.creditNoteNumber.slice(0, 7)).toBe(
+        bill.invoiceNumber.slice(0, 7),
+      );
+      expect(res.drawerRecorded).toBe(true);
+      expect(res.orderPaymentStatus).toBe('partially_refunded');
+      const row = await prisma.refund.findFirstOrThrow({
+        where: { id: refund.refundId, businessId },
+      });
+      expect(Number(row.creditNoteTaxable)).toBe(2500);
+      expect(Number(row.creditNoteTax)).toBe(125);
+      const [line] = await prisma.salesReturnLine.findMany({
+        where: { businessId, orderId: bill.id },
+        select: { variantId: true, restock: true },
+      });
+      expect(line).toEqual({ variantId: v['IND-M'].id, restock: true });
+      expect(await stock('IND-M')).toBe(stockBefore + 1);
+      const after = await drawer();
+      expect(after.expectedAmount).toBeCloseTo(
+        drawerBefore.expectedAmount - 2625,
+        2,
+      );
+    });
+
+    let exchangeSale: Awaited<ReturnType<typeof sell>>;
+
+    it('4. exchange: the 18 % line comes back as credit (restocked), a different variant is sold for credit + cash top-up', async () => {
+      const drawerBefore = await drawer();
+      const blkBefore = await stock('BLK-M');
+      const xlBefore = await stock('BLK-XL');
+      const res = await returns.createReturn(businessId, ownerId, {
+        orderId: bill.id,
+        lines: [{ orderLineId: lineFor(bill, 'BLK-M'), qty: 1, restock: true }],
+        refundMethod: 'exchange_credit',
+        idempotencyKey: `golden-r-ex-${randomUUID()}`,
+      } as never);
+      expect(res.salesReturn).toMatchObject({
+        settlement: 'exchange_credit',
+        taxableValue: '3000.00',
+        taxValue: '540.00',
+        totalValue: '3540.00',
+        creditBalance: '3540.00',
+      });
+      // What each payment still held after the cash return (UPI 2,165, cash
+      // 4,000 − 2,625 = 1,375): one credit note per payment, as ORD-4 issues
+      // them, all as credit, none as money.
+      const refunds = res.salesReturn.refunds as Array<{
+        amount: number;
+        method: string;
+        creditNoteNumber: string;
+      }>;
+      expect(refunds.map((r) => [r.amount, r.method])).toEqual([
+        [2165, 'exchange_credit'],
+        [1375, 'exchange_credit'],
+      ]);
+      expect(refunds.map((r) => r.creditNoteNumber)).toEqual([
+        expect.stringMatching(/^INV\d{4}\/C000002$/),
+        expect.stringMatching(/^INV\d{4}\/C000003$/),
+      ]);
+      expect(res.orderPaymentStatus).toBe('refunded');
+      expect(await stock('BLK-M')).toBe(blkBefore + 1);
+      expect((await drawer()).expectedAmount).toBe(drawerBefore.expectedAmount);
+      const creditId = res.salesReturn.id;
+
+      // XL / Black at ₹3,894 (taxable 3,300 at 18 %): 3,540 credit + 354 cash.
+      exchangeSale = await sell(
+        ['BLK-XL'],
+        [
+          { method: 'return_credit', amount: 3540, returnCreditId: creditId },
+          { method: 'cash', amount: 354 },
+        ],
+      );
+      withinBudget(
+        'POST orders (exchange sale, 1 variant line, return_credit + cash, stock)',
+        60,
+        last,
+      );
+      cash += 354;
+      money += 354;
+      expect(exchangeSale).toMatchObject({
+        status: 'completed',
+        paymentStatus: 'paid',
+      });
+      expect((exchangeSale.pricing as any).total).toBe(3894);
+      expect(
+        (exchangeSale.pricing as any).taxBreakdown.items.map((t: any) => [
+          t.taxableValue,
+          t.taxRate,
+        ]),
+      ).toEqual([[3300, 18]]);
+      expect(exchangeSale.invoiceNumber).toMatch(/^INV\d{4}\/000002$/);
+      expect(await stock('BLK-XL')).toBe(xlBefore - 1);
+      const credit = await returns.getCredit(businessId, creditId);
+      expect(credit).toMatchObject({ creditBalance: 0, usable: false });
+      const after = await drawer();
+      expect(after.expectedAmount).toBeCloseTo(
+        drawerBefore.expectedAmount + 354,
+        2,
+      );
+    });
+
+    it('5. the drawer holds the opening float plus real cash only (no UPI, no return credit)', async () => {
+      const t = await drawer();
+      expect(t.expectedAmount).toBeCloseTo(OPENING + cash, 2);
+      expect(OPENING + cash).toBe(OPENING + 4000 - 2625 + 354);
+      expect(t.refundsCount).toBe(1);
+      const pays = await prisma.payment.findMany({
+        where: { businessId },
+        select: { method: true, amount: true },
+      });
+      const byMethod = (m: string) =>
+        pays
+          .filter((p) => p.method === m)
+          .reduce((sum, p) => sum + Number(p.amount), 0);
+      expect(byMethod('cash')).toBe(4354);
+      expect(byMethod('upi')).toBe(2165);
+      expect(byMethod('return_credit')).toBe(3540);
+    });
+
+    it('6. sales_daily parity: the day is marked dirty, the recompute = live; net = what changed hands', async () => {
+      const day = today();
+      const live = await salesFigures(prisma, {
+        scope: businessId,
+        currency: 'INR',
+        window: businessDayWindow(day, TZ),
+      });
+      const rollup = async () => {
+        const rows = await prisma.salesDaily.findMany({
+          where: { businessId, businessDay: new Date(`${day}T00:00:00Z`) },
+        });
+        const sum = (k: 'invoiceValue' | 'creditNoteValue' | 'creditNoteTax') =>
+          Math.round(rows.reduce((t, r) => t + Number(r[k]), 0) * 100) / 100;
+        return {
+          invoiceValue: sum('invoiceValue'),
+          creditNoteValue: sum('creditNoteValue'),
+          creditNoteTax: sum('creditNoteTax'),
+        };
+      };
+      // The rollup is rebuilt from the day's dirty marker (sales_daily_events,
+      // written inside every sale and refund transaction) by the worker; here
+      // we run the same recompute it runs.
+      const marks = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM sales_daily_events
+       WHERE business_id = ${businessId}
+         AND business_day = ${new Date(`${day}T00:00:00Z`)}::date`;
+      expect(marks[0].n).toBeGreaterThan(0);
+      await prisma.$transaction((tx) =>
+        recomputeSalesDay(tx as never, businessId, day, TZ),
+      );
+      const recomputed = await rollup();
+      expect(recomputed.invoiceValue).toBeCloseTo(live.grossSales, 2);
+      expect(recomputed.creditNoteValue).toBeCloseTo(live.refunds, 2);
+      expect(recomputed.creditNoteTax).toBeCloseTo(live.creditNoteTax, 2);
+      // Invoices 6,165 + 3,894; credit notes 2,625 + 3,540.
+      expect(live.grossSales).toBeCloseTo(10_059, 2);
+      expect(live.refunds).toBeCloseTo(6165, 2);
+      expect(recomputed.creditNoteTax).toBeCloseTo(665, 2);
+      // Revenue counted once: 4,000 + 2,165 − 2,625 + 354.
+      expect(live.grossSales - live.refunds).toBeCloseTo(money, 2);
+    });
+
+    it('7. GST report: taxable + tax = invoice value, per rate; the credit notes are the two returns', async () => {
+      const day = today();
+      const gst = await s.tax.getGstSummary(businessId, day, day);
+      expect(gst.orderCount).toBe(2);
+      expect(gst.invoiceValue).toBeCloseTo(10_059, 2);
+      expect(gst.totalTaxableValue).toBeCloseTo(8800, 2);
+      expect(gst.totalTaxCollected).toBeCloseTo(1259, 2);
+      expect(gst.totalTaxableValue + gst.totalTaxCollected).toBeCloseTo(
+        gst.invoiceValue,
+        2,
+      );
+      expect(gst.cgstCollected).toBeCloseTo(629.5, 2);
+      expect(gst.sgstCollected).toBeCloseTo(629.5, 2);
+      expect(gst.igstCollected).toBe(0);
+      const rate = (r: number) => gst.rateSummary.find((x) => x.rate === r);
+      expect(rate(5)?.taxableValue).toBeCloseTo(2500, 2);
+      expect(rate(18)?.taxableValue).toBeCloseTo(6300, 2);
+      expect(gst.creditNotes).toMatchObject({ count: 3 });
+      expect(gst.creditNotes.value).toBeCloseTo(6165, 2);
+      expect(gst.creditNotes.taxableValue).toBeCloseTo(5500, 2);
+      expect(gst.creditNotes.totalTax).toBeCloseTo(665, 2);
+      expect(gst.netTaxLiability).toBeCloseTo(1259 - 665, 2);
+    });
+
+    it('8. TAX-3: B2C retail sales are never flagged; a B2B sale is stamped pending and listed in the warning window', async () => {
+      expect(validateRegistrationNumber('gst_india', B2B_GSTIN).valid).toBe(
+        true,
+      );
+      const since = new Date(Date.now() - 3600_000);
+      // Only walk-in (B2C) sales so far: nothing to report.
+      await einvoice.classify(businessId, { since });
+      const b2c = await einvoice.summary(businessId);
+      expect(b2c).toMatchObject({
+        applies: true,
+        aatoBand: '10cr_plus',
+        pending: 0,
+        warn: 0,
+        expired: 0,
+      });
+
+      const buyer = await prisma.customer.create({
+        data: {
+          businessId,
+          name: `Acme Uniforms ${run}`,
+          createdBy: ownerId,
+          ...buildEncryptedCustomerPii({
+            phone: '+919811100000',
+            taxId: B2B_GSTIN,
+          }),
+        } as never,
+      });
+      const b2b = await sell(['IND-L'], [{ method: 'upi', amount: 2625 }], {
+        customerId: buyer.id,
+      });
+      money += 2625;
+      expect(b2b.invoiceNumber).toMatch(/^INV\d{4}\/000003$/);
+      expect(await einvoice.classify(businessId, { since })).toEqual({
+        stamped: 1,
+        cleared: 0,
+      });
+      const stamped = await prisma.order.findMany({
+        where: { businessId, einvoiceStatus: { not: null } },
+        select: { id: true, einvoiceStatus: true },
+      });
+      expect(stamped).toEqual([{ id: b2b.id, einvoiceStatus: 'pending' }]);
+      // Today it is inside the 30 days and not yet due.
+      const now = await einvoice.summary(businessId);
+      expect(now).toMatchObject({ pending: 1, warn: 0, expired: 0 });
+      // 21 days on (the document date is day 1): in the warning window.
+      const later = await einvoice.summary(
+        businessId,
+        new Date(Date.now() + 21 * 86_400_000),
+      );
+      expect(later).toMatchObject({ pending: 1, warn: 1, expired: 0 });
+      expect(later.invoices).toEqual([
+        expect.objectContaining({
+          orderId: b2b.id,
+          invoiceNumber: b2b.invoiceNumber,
+          status: 'pending',
+          stage: 'warn',
+          taxDate: today(),
+        }),
+      ]);
+    });
+  },
+);
