@@ -11879,6 +11879,7 @@
               "success",
               "warning",
               "destructive",
+              "chart-8",
               "foreground",
               "primary",
               "chart-1",
@@ -11887,8 +11888,7 @@
               "chart-4",
               "chart-5",
               "chart-6",
-              "chart-7",
-              "chart-8"
+              "chart-7"
             ],
             "nullable": true,
             "type": "string"
@@ -18674,6 +18674,7 @@
               "success",
               "warning",
               "destructive",
+              "chart-8",
               "foreground",
               "primary",
               "chart-1",
@@ -18682,8 +18683,7 @@
               "chart-4",
               "chart-5",
               "chart-6",
-              "chart-7",
-              "chart-8"
+              "chart-7"
             ],
             "nullable": true,
             "type": "string"
@@ -18776,6 +18776,7 @@
               "success",
               "warning",
               "destructive",
+              "chart-8",
               "foreground",
               "primary",
               "chart-1",
@@ -18784,8 +18785,7 @@
               "chart-4",
               "chart-5",
               "chart-6",
-              "chart-7",
-              "chart-8"
+              "chart-7"
             ],
             "nullable": true,
             "type": "string"
@@ -43718,6 +43718,7 @@
               "success",
               "warning",
               "destructive",
+              "chart-8",
               "foreground",
               "primary",
               "chart-1",
@@ -43726,8 +43727,7 @@
               "chart-4",
               "chart-5",
               "chart-6",
-              "chart-7",
-              "chart-8"
+              "chart-7"
             ],
             "nullable": true,
             "type": "string"
@@ -45605,9 +45605,9 @@
           "status": {
             "enum": [
               "available",
-              "maintenance",
               "occupied",
               "reserved",
+              "maintenance",
               "out_of_service"
             ],
             "type": "string"

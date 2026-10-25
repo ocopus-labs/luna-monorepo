@@ -15736,7 +15736,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
             kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -17841,7 +17841,7 @@ export interface components {
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
              */
-            color: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             /** Format: date-time */
             createdAt: string;
             height: number;
@@ -17863,7 +17863,7 @@ export interface components {
         };
         FloorLayoutFixtureDto: {
             /** @enum {string|null} */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height: number;
             id?: string;
             /** @enum {string} */
@@ -25254,7 +25254,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
             kind?: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -25933,7 +25933,7 @@ export interface components {
         UpdateTableStatusDto: {
             notes?: string;
             /** @enum {string} */
-            status: "available" | "maintenance" | "occupied" | "reserved" | "out_of_service";
+            status: "available" | "occupied" | "reserved" | "maintenance" | "out_of_service";
         };
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
