@@ -123,6 +123,8 @@
   const settingsHref = $derived(p ? `${p.tenant}/settings/tax` : null);
   // RX-24: the bulk e-invoice screen (MANAGER+, `einvoice` feature on).
   const einvoiceHref = $derived(p && access?.einvoice.read ? `${p.tenant}/gst/einvoice` : null);
+  // RX-25: the e-way bill screen (MANAGER+, `einvoice` feature on).
+  const ewayBillHref = $derived(p && access?.ewayBill.read ? `${p.tenant}/gst/eway-bill` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -202,6 +204,11 @@
         {#if einvoiceHref}
           <Button href={einvoiceHref} variant="ghost"
             ><Icon name="exports" size={16} />{m.finance_einvoice_open_files()}</Button
+          >
+        {/if}
+        {#if ewayBillHref}
+          <Button href={ewayBillHref} variant="ghost"
+            ><Icon name="exports" size={16} />{m.finance_eway_open_files()}</Button
           >
         {/if}
         {#if access.exportCsv && exportHref}

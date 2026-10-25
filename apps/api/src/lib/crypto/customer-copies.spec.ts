@@ -26,6 +26,7 @@ const makeTx = (
   payment: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
   delivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+  ewayBillDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 4 }) },
 });
 
@@ -125,6 +126,18 @@ describe('redactCustomerCopies', () => {
         signedQrCode: null,
         lastError: null,
       },
+    });
+  });
+
+  it('RX-25: drops the e-way bill bulk entry, keeping the number and validity', async () => {
+    const tx = makeTx([{ id: 'o-1', businessId: 'r-1' }]);
+    await redactCustomerCopies(tx as never, {
+      businessId: 'r-1',
+      customerIds: ['c-1'],
+    });
+    expect(argsOf(tx.ewayBillDocument.updateMany)).toEqual({
+      where: { orderId: { in: ['o-1'] }, businessId: { in: ['r-1'] } },
+      data: { payload: null, lastError: null },
     });
   });
 

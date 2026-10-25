@@ -175,6 +175,7 @@ model Business {
   stockTransfersOut       StockTransfer[]              @relation("StockTransferSource")
   stockTransfersIn        StockTransfer[]              @relation("StockTransferDestination")
   stockTransferReceipts   StockTransferReceipt[]
+  ewayBillDocuments       EwayBillDocument[]
 
   @@index([ownerId])
   @@index([slug])
@@ -6011,4 +6012,73 @@ model StockTransferReceipt {
   @@unique([businessId, idempotencyKey])
   @@index([transferId])
   @@map("stock_transfer_receipts")
+}
+
+/// RX-25: e-way bill by manual bulk upload (docs/tax/eway-bill-bulk.md). One
+/// row per document that moves goods once its transport details are saved,
+/// it is exported to an e-way bill bulk file, or its number is recorded.
+/// `transport` and `cancelRemark` hold field-encrypted text (vehicle,
+/// transporter; a free-text remark).
+model EwayBillDocument {
+  id                String    @id @default(uuid())
+  businessId        String    @map("business_id")
+  /// The consignor GSTIN the bill was made under (normalised).
+  sellerGstin       String    @map("seller_gstin")
+  /// INV | BIL | CHL | OTH (`EWAY_BILL_DOC_TYPES`; CHECK in the migration).
+  docType           String    @map("doc_type")
+  docNumber         String    @map("doc_number")
+  /// The document date, business calendar.
+  docDate           DateTime  @map("doc_date") @db.Date
+  /// order | transfer (`EWAY_BILL_SOURCE_KINDS`).
+  sourceKind        String    @map("source_kind")
+  sourceId          String    @map("source_id")
+  /// The invoice's order, when the document is one.
+  orderId           String?   @map("order_id")
+  /// ewb_portal | irp: where Part-A goes (`EWAY_BILL_CHANNELS`).
+  channel           String    @default("ewb_portal")
+  /// draft | exported | generated | failed | cancel_requested | cancelled.
+  status            String
+  /// bulk_import | irp_import | manual | gsp: how the number arrived.
+  origin            String?
+  ewbNo             String?   @map("ewb_no")
+  ewbDate           DateTime? @map("ewb_date")
+  /// Null while only Part-A exists (no vehicle yet).
+  validUntil        DateTime? @map("valid_until")
+  /// Approximate distance, km (0 = the portal computes it from the PINs).
+  distanceKm        Int?      @map("distance_km")
+  /// Encrypted JSON `EwayBillTransport` (mode, vehicle, transporter, document).
+  transport         String?   @db.Text
+  /// A vehicle change waits for the next Part-B file.
+  partBPending      Boolean   @default(false) @map("part_b_pending")
+  /// `EWAY_BILL_PART_B_REASONS` code of that change.
+  partBReason       String?   @map("part_b_reason")
+  partBExportedAt   DateTime? @map("part_b_exported_at")
+  partBUpdatedAt    DateTime? @map("part_b_updated_at")
+  /// Not written today (the entry is rebuilt from the invoice on every
+  /// export); kept, encrypted, for a later GSP's request copy.
+  payload           String?   @db.Text
+  /// `totInvValue` of the last export (= the document's value).
+  payloadTotal      Decimal?  @map("payload_total") @db.Decimal(14, 2)
+  exportCount       Int       @default(0) @map("export_count")
+  exportedAt        DateTime? @map("exported_at")
+  importedAt        DateTime? @map("imported_at")
+  /// The portal's refusal (masked, truncated), for `failed`.
+  lastError         String?   @map("last_error")
+  cancelReason      String?   @map("cancel_reason")
+  cancelRemark      String?   @map("cancel_remark")
+  cancelRequestedAt DateTime? @map("cancel_requested_at")
+  cancelledAt       DateTime? @map("cancelled_at")
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, sourceKind, sourceId])
+  @@unique([businessId, ewbNo])
+  @@index([businessId, status])
+  @@index([businessId, docDate])
+  @@index([businessId, orderId])
+  @@index([sellerGstin, docType, docNumber])
+  @@map("eway_bill_documents")
 }

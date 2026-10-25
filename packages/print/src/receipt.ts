@@ -99,6 +99,16 @@ export interface ReceiptData {
     signedQrCode?: string | null;
   };
   /**
+   * RX-25: the e-way bill the portal issued for this tax invoice: number,
+   * date and validity (already formatted, India time), printed under the
+   * e-invoice block. Never on a provisional bill.
+   */
+  ewayBill?: {
+    number: string;
+    date?: string | null;
+    validUntil?: string | null;
+  };
+  /**
    * OFF-04 (offline-write-brief §7.3, §7.4): a provisional bill printed
    * offline. It says "not a tax invoice", carries the device reference
    * (`A1-0042`) instead of a bill number, and never an invoice number.
@@ -219,6 +229,14 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     if (e.ackNo) doc.line(`Ack No: ${e.ackNo}`);
     if (e.ackDate) doc.line(`Ack Date: ${e.ackDate}`);
     if (e.signedQrCode) doc.align('center').qr(e.signedQrCode).align('left');
+  }
+
+  if (data.ewayBill && !data.provisional) {
+    // RX-25: the e-way bill that moves these goods.
+    const w = data.ewayBill;
+    doc.rule().align('left').line(`E-way bill: ${w.number}`);
+    if (w.date) doc.line(`EWB Date: ${w.date}`);
+    if (w.validUntil) doc.line(`Valid until: ${w.validUntil}`);
   }
 
   if (data.provisional) {

@@ -618,6 +618,16 @@ export class OrderReceiptEinvoiceDto {
   signedQrCode: string | null;
 }
 
+/** RX-25: the e-way bill printed on a tax invoice. */
+export class OrderReceiptEwayBillDto {
+  /** The portal's 12-digit number. */
+  number: string;
+  /** India time, `25-10-2026 15:18`. */
+  date: string | null;
+  /** India time; null while only Part-A exists. */
+  validUntil: string | null;
+}
+
 /**
  * The whole bill and every payment on it (BE-POS-07). No customer contact
  * data; `einvoice.signedQrCode` carries the buyer GSTIN as the IRP signed it
@@ -638,6 +648,13 @@ export class OrderReceiptDto {
     required: false,
   })
   einvoice?: OrderReceiptEinvoiceDto | null;
+  /** RX-25: present once the portal issued this invoice's e-way bill (not cancelled). */
+  @ApiProperty({
+    type: OrderReceiptEwayBillDto,
+    nullable: true,
+    required: false,
+  })
+  ewayBill?: OrderReceiptEwayBillDto | null;
 }
 
 export class OrderReceiptResponseDto {

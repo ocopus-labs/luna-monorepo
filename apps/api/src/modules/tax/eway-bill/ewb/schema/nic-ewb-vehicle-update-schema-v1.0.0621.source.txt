@@ -1,0 +1,91 @@
+ Vehicle Update JSON Schema
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "Version"
+    },
+    "userGstin": {
+      "type": "string",
+      "maxLength": 15,
+      "minLength": 15,
+      "pattern": "[0-9]{2}[0-9|A-Z]{13}",
+      "description": "User GSTIN "
+    },
+    "vehicleUpdts": {
+      "type": "array",
+      "items": [
+        {
+          "type": "object",
+          "properties": {
+            "ewbno": {
+              "type": "number",
+              "maxLength": 12,
+              "minLength": 12,
+              "description": "Ewaybill Number"
+            },
+            "transMode": {
+              "type": "number",
+              "description": "Mode of transport (Road-1, Rail-2, Air-3, Ship/Road cum Ship-4) "
+            },
+            "vehicleType": {
+              "type": "string",
+              "description": "Vehicle Type"
+            },
+            "vehicleNo": {
+              "type": "string",
+              "description": "Vehicle Number"
+            },
+            "docNo": {
+              "type": "string",
+              "maxLength": 16,
+              "description": "Document Number (Alphanumeric with / and - are allowed)"
+            },
+            "docDate": {
+              "type": "string",
+              "pattern": "[0-3][0-9]/[0-1][0-9]/[2][0][1-2][0-9]",
+              "description": "Document Date"
+            },
+            "fromPlace": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "From Place"
+            },
+            "fromState": {
+              "type": "integer",
+              "maximum": 99,
+              "description": "From State Code"
+            },
+            "reason": {
+              "type": "integer",
+              "description": "Reason"
+            },
+            "remark": {
+              "type": "string",
+              "description": "Remark"
+            }
+          },
+          "required": [
+            "ewbno",
+            "transMode",
+            "vehicleType",
+            "vehicleNo",
+            "docNo",
+            "docDate",
+            "fromPlace",
+            "fromState",
+            "reason",
+            "remark"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "userGstin",
+    "vehicleUpdts"
+  ]
+}

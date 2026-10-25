@@ -43,6 +43,12 @@ export interface InvoicePdfData {
    * the taxable value and the GST inside the prices (CGST Rule 46).
    */
   taxInclusive?: { taxableValue: number; taxIncluded: number };
+  /** RX-25: the e-way bill the portal issued for this invoice. */
+  ewayBill?: {
+    number: string;
+    date: string | null;
+    validUntil: string | null;
+  } | null;
   /**
    * RX-24: the IRP e-invoice of a B2B tax invoice: IRN, acknowledgement and
    * the signed QR (drawn as a QR code; CGST Rule 48(4)).
@@ -675,6 +681,7 @@ export class PdfService {
             ]
           : []),
         ...(data.einvoice ? [this.einvoiceBlock(data.einvoice)] : []),
+        ...(data.ewayBill ? [this.ewayBillBlock(data.ewayBill)] : []),
         {
           text: 'Thank you for your business.',
           style: 'muted',
@@ -685,6 +692,21 @@ export class PdfService {
     };
 
     return this.render(docDefinition);
+  }
+
+  /** RX-25: the e-way bill number, date and validity. */
+  private ewayBillBlock(e: NonNullable<InvoicePdfData['ewayBill']>): unknown {
+    return {
+      stack: [
+        { text: 'E-WAY BILL', style: 'label' },
+        { text: `EWB No. ${e.number}`, style: 'muted', margin: [0, 4, 0, 0] },
+        ...(e.date ? [{ text: `EWB Date ${e.date}`, style: 'muted' }] : []),
+        ...(e.validUntil
+          ? [{ text: `Valid Until ${e.validUntil}`, style: 'muted' }]
+          : []),
+      ],
+      margin: [0, 12, 0, 0],
+    };
   }
 
   /** RX-24: the signed QR beside the IRN and acknowledgement. */

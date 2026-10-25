@@ -67,6 +67,11 @@ import {
   MANUAL_UPLOAD_PROVIDER,
   type EinvoiceIrpProvider,
 } from './irp/irp-provider';
+import {
+  irpEwbDetailsFor,
+  markIrpEwbExported,
+  recordIrpEwayBill,
+} from '../eway-bill/eway-bill-shared';
 
 /**
  * RX-24: e-invoice by manual bulk upload (docs/tax/einvoice-bulk.md).
@@ -222,10 +227,11 @@ function einvoiceOn(settings: unknown): boolean {
   return tax?.gstConfig?.eInvoiceEnabled === true;
 }
 
-/** GSTINs, emails and phone numbers out of the portal's free text. */
+/** GSTINs, PANs, emails and phone numbers out of the portal's free text. */
 export function scrubPortalError(text: string): string {
   return text
     .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/gi, '[gstin]')
+    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, '[pan]')
     .replace(/\S+@\S+/g, '[email]')
     .replace(/\+?\d[\d\s().-]{8,}\d/g, '[number]')
     .replace(/\s+/g, ' ')
@@ -233,7 +239,7 @@ export function scrubPortalError(text: string): string {
     .slice(0, 300);
 }
 
-function addressOf(raw: unknown): {
+export function addressOf(raw: unknown): {
   street: string | null;
   city: string | null;
   postalCode: string | null;
@@ -786,10 +792,31 @@ export class EinvoiceDocumentsService {
     }
     const batch = ready.slice(0, EINVOICE_BULK_FILE_MAX_DOCS);
     const now = new Date();
+    // RX-25: an invoice whose e-way bill transport details are saved carries
+    // them (`EwbDtls`), so the IRP makes the e-way bill with the IRN.
+    const ewbByOrder = new Map<string, Record<string, string | number>>();
+    for (const outletId of new Set(batch.map((c) => c.outletId))) {
+      const ids = batch
+        .filter((c) => c.outletId === outletId && c.sourceKind === 'order')
+        .map((c) => c.sourceId);
+      for (const [id, ewb] of await irpEwbDetailsFor(
+        this.prisma,
+        outletId,
+        ids,
+      )) {
+        ewbByOrder.set(id, ewb);
+      }
+    }
+    const documentOf = (c: EinvoiceCandidate): IrpDocument => {
+      const ewb =
+        c.sourceKind === 'order' ? ewbByOrder.get(c.sourceId) : undefined;
+      return ewb ? { ...c.build.document!, EwbDtls: ewb } : c.build.document!;
+    };
     const written = await this.prisma.$transaction(async (tx) => {
-      const out: Array<{ id: string; c: EinvoiceCandidate }> = [];
+      const out: Array<{ id: string; c: EinvoiceCandidate; doc: IrpDocument }> =
+        [];
       for (const c of batch) {
-        const doc = c.build.document!;
+        const doc = documentOf(c);
         const data = {
           sellerGstin: ctx.gstin,
           docType: c.docType,
@@ -828,7 +855,23 @@ export class EinvoiceDocumentsService {
           where: { businessId_sourceKind_sourceId: key },
           select: { id: true },
         });
-        out.push({ id: row.id, c });
+        out.push({ id: row.id, c, doc });
+      }
+      // RX-25: those e-way bills went in the file with their invoices.
+      for (const outletId of new Set(out.map((w) => w.c.outletId))) {
+        await markIrpEwbExported(
+          tx,
+          outletId,
+          out
+            .filter(
+              (w) =>
+                w.c.outletId === outletId &&
+                w.c.sourceKind === 'order' &&
+                ewbByOrder.has(w.c.sourceId),
+            )
+            .map((w) => w.c.sourceId),
+          now,
+        );
       }
       // One audit row per outlet whose documents went in the file.
       const byOutlet = new Map<string, number>();
@@ -869,7 +912,7 @@ export class EinvoiceDocumentsService {
       remaining: ready.length - batch.length,
       blocked,
       documentIds: written.map((w) => w.id),
-      file: written.map((w) => w.c.build.document!),
+      file: written.map((w) => w.doc),
     };
   }
 
@@ -1185,7 +1228,11 @@ export class EinvoiceDocumentsService {
       if (doc.status === 'cancelled' || doc.status === 'cancel_requested') {
         return result('unchanged');
       }
-      if (doc.signedQrCode || !row.signedQrCode) return result('unchanged');
+      if (doc.signedQrCode || !row.signedQrCode) {
+        // RX-25: the same file again may still carry the e-way bill.
+        await this.recordEwb(ctx, doc, row, userId);
+        return result('unchanged');
+      }
     }
     // One IRN, one document, across the GSTIN's outlets.
     const taken = await this.prisma.einvoiceDocument.findFirst({
@@ -1257,7 +1304,66 @@ export class EinvoiceDocumentsService {
         throw e;
       });
     if (!applied) return fail('irn_conflict', doc.id);
+    // RX-25: the e-way bill the IRP made with the IRN, after the IRN has
+    // committed (a clash on the e-way bill never costs the IRN).
+    await this.recordEwb(ctx, doc, row, userId);
     return result(doc.irn === irn ? 'unchanged' : 'generated');
+  }
+
+  /**
+   * RX-25: an IRP row's e-way bill (`EwbNo`) onto the invoice's e-way bill
+   * row and the order, in its own transaction after the IRN's. A number
+   * another document of the GSTIN holds is skipped (the IRN stands); the
+   * e-way bill screen then shows the invoice as waiting.
+   */
+  private async recordEwb(
+    ctx: Ctx,
+    doc: {
+      businessId: string;
+      sourceKind: string;
+      sourceId: string;
+      docType: string;
+      docNumber: string;
+      docDate: Date;
+      payloadTotal: Prisma.Decimal | null;
+    },
+    row: IrpResponseRow,
+    userId: string,
+  ): Promise<void> {
+    if (!row.ewbNo || doc.sourceKind !== 'order' || doc.docType !== 'INV') {
+      return;
+    }
+    const ewbNo = row.ewbNo;
+    const recorded = await this.prisma
+      .$transaction((tx) =>
+        recordIrpEwayBill(tx, {
+          outletId: doc.businessId,
+          orderId: doc.sourceId,
+          sellerGstin: ctx.gstin,
+          docNumber: doc.docNumber,
+          docDate: doc.docDate.toISOString().slice(0, 10),
+          value: doc.payloadTotal,
+          ewbNo,
+          ewbDate: row.ewbDate,
+          validUntil: row.ewbValidUntil,
+          userId,
+          gstinOutletIds: ctx.outlets.map((o) => o.id),
+        }),
+      )
+      .catch((e) => {
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          (e.code === 'P2002' || e.code === 'P2034')
+        ) {
+          return false;
+        }
+        throw e;
+      });
+    if (!recorded) {
+      this.logger.warn(
+        `e-invoice import for ${doc.businessId}: an e-way bill number on the IRP response was not recorded (already on another document)`,
+      );
+    }
   }
 
   // ── 4. Cancel ────────────────────────────────────────────────────────

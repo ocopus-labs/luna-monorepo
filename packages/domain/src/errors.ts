@@ -3439,6 +3439,80 @@ export const ERROR_CODES = {
       "RX-24: the IRP lets an IRN be cancelled only within 24 hours of its acknowledgement; past that, issue a credit note. `details` = {ackDate}.",
   },
 
+  // ── Lane D: e-way bill by manual bulk upload (RX-25) ────────────────
+  EWAY_BILL_NO_GSTIN: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: e-way bill files need a GST-registered business with a valid GSTIN (Settings › Tax, regime `gst_india`, tax on).",
+  },
+  EWAY_BILL_RANGE_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-25: the e-way bill date range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `EWAY_BILL_RANGE_MAX_DAYS`. `details` = {maxDays}.",
+  },
+  EWAY_BILL_NOTHING_TO_EXPORT: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: no document in this range is ready for the e-way bill bulk file (or, for the Part-B file, no e-way bill has a vehicle change waiting). `details` = {blocked}.",
+  },
+  EWAY_BILL_IMPORT_UNREADABLE: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-25: the uploaded file is not an e-way bill portal result Luna can read (JSON, CSV or XLSX with e-way bill numbers), or has no rows.",
+  },
+  EWAY_BILL_IMPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: "finance",
+    description:
+      "RX-25: the uploaded e-way bill result file is larger than `EWAY_BILL_IMPORT_MAX_BYTES`. `details` = {maxBytes}.",
+  },
+  EWAY_BILL_DOCUMENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "finance",
+    description:
+      "RX-25: no e-way bill document (or no invoice that moves goods on this GSTIN) with this id in this business.",
+  },
+  EWAY_BILL_TRANSPORT_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-25: the transport details break the portal's rules (distance 0–4,000 km, a valid vehicle number or transporter GSTIN/TRANSIN, a transport document for rail and air). `details` = {problems}.",
+  },
+  EWAY_BILL_LOCKED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: this e-way bill can't be changed now: it is cancelled or being cancelled, or a vehicle change was asked for before it had a number.",
+  },
+  EWAY_BILL_NUMBER_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-25: an e-way bill number is the 12-digit number the portal issues.",
+  },
+  EWAY_BILL_NUMBER_TAKEN: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: this e-way bill number is already recorded on another document of this GSTIN, or this document already has another number.",
+  },
+  EWAY_BILL_NOT_CANCELLABLE: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: only an e-way bill with a number (and not cancelled) can be marked for cancellation, and only one marked can be confirmed cancelled.",
+  },
+  EWAY_BILL_CANCEL_WINDOW_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-25: the portal cancels an e-way bill only within 24 hours of its generation. `details` = {ewbDate}.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,

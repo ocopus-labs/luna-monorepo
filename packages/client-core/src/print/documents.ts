@@ -152,6 +152,7 @@ export function receiptDataFromPosReceipt(
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).
     ...(r.einvoice && !r.splitOf && { einvoice: r.einvoice }),
+    ...(r.ewayBill && !r.splitOf && { ewayBill: r.ewayBill }),
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
     ...(thanks && { localThanks: thanks }),

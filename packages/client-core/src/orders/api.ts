@@ -756,18 +756,6 @@ export async function voidPayment(
   );
 }
 
-export async function generateEwayBill(
-  client: PolicyClient,
-  businessId: string,
-  orderId: string,
-): Promise<void> {
-  await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}', {
-      params: { path: { businessId, orderId } },
-    }),
-  );
-}
-
 /**
  * `GET …/orders/export`: the sales register (invoices and credit notes) for
  * the filter's business-day range, through the client so the API base is

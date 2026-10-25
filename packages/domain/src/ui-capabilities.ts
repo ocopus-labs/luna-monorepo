@@ -158,7 +158,13 @@ export const UI_CAPABILITIES = {
   'orders.einvoice.read': op('tax/einvoice/status/:orderId'),
   /** RX-24: record the IRN the portal issued (the simulated generator is gone). */
   'orders.einvoice.write': op('tax/einvoice/irn/:orderId', 'POST'),
-  'orders.ewayBill.write': op('tax/einvoice/eway-bill/:orderId', 'POST'),
+  /** RX-25: record an e-way bill number keyed on the portal (the simulated one is gone). */
+  'orders.ewayBill.write': op(
+    'tax/eway-bill/manual/:sourceKind/:sourceId',
+    'POST',
+    ['einvoice'],
+  ),
+  'orders.ewayBill.read': op('tax/eway-bill/status/:orderId'),
   'orders.reprintKot': op('orders/:orderId/reprint-kot', 'POST', ORD),
   'orders.sendReceipt': op('orders/:orderId/send-receipt', 'POST', ORD),
   'orders.export': op('orders/export', 'GET', ORD),
@@ -258,6 +264,20 @@ export const UI_CAPABILITIES = {
   'gst.einvoice.import': op('tax/einvoice/bulk/import', 'POST', ['einvoice']),
   'gst.einvoice.cancel': op(
     'tax/einvoice/documents/:documentId/cancel',
+    'POST',
+    ['einvoice'],
+  ),
+  /** RX-25: e-way bill by manual bulk upload (Finance › GST › E-way bill). */
+  'gst.ewayBill.read': op('tax/eway-bill/bulk/documents', 'GET', ['einvoice']),
+  'gst.ewayBill.export': op('tax/eway-bill/bulk/export', 'POST', ['einvoice']),
+  'gst.ewayBill.import': op('tax/eway-bill/bulk/import', 'POST', ['einvoice']),
+  'gst.ewayBill.transport': op(
+    'tax/eway-bill/documents/:sourceKind/:sourceId/transport',
+    'PUT',
+    ['einvoice'],
+  ),
+  'gst.ewayBill.cancel': op(
+    'tax/eway-bill/documents/:documentId/cancel',
     'POST',
     ['einvoice'],
   ),

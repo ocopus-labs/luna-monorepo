@@ -64,6 +64,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     einvoiceRead: allowed('orders.einvoice.read'),
     einvoiceWrite: allowed('orders.einvoice.write'),
     ewayBillWrite: allowed('orders.ewayBill.write'),
+    ewayBillRead: allowed('orders.ewayBill.read'),
+    ewayBillFiles: allowed('gst.ewayBill.read'),
     einvoiceFiles: allowed('gst.einvoice.read'),
     reprintKot: allowed('orders.reprintKot'),
     sendReceipt: allowed('orders.sendReceipt'),

@@ -13347,8 +13347,8 @@
           "status": {
             "description": "`sent` saves and sends in one call (Q23). Default `draft`.",
             "enum": [
-              "sent",
-              "draft"
+              "draft",
+              "sent"
             ],
             "type": "string"
           },
@@ -18828,6 +18828,962 @@
           "statutoryInvoicesKept",
           "gstinsKept",
           "requestReference"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelBodyDto": {
+        "properties": {
+          "cancelRmrk": {
+            "type": "string"
+          },
+          "cancelRsnCode": {
+            "type": "number"
+          },
+          "ewbNo": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ewbNo",
+          "cancelRsnCode",
+          "cancelRmrk"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelDto": {
+        "properties": {
+          "reason": {
+            "description": "Portal reason: 1 duplicate, 2 order cancelled, 3 data entry mistake, 4 others.",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "type": "string"
+          },
+          "remark": {
+            "description": "A short remark for the portal (no phone numbers or emails).",
+            "maxLength": 50,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelListDocumentDto": {
+        "properties": {
+          "cancellableUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "BIL",
+              "CHL",
+              "OTH"
+            ],
+            "type": "string"
+          },
+          "ewbNo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "stillCancellable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "docType",
+          "id",
+          "outletId",
+          "docNumber",
+          "ewbNo",
+          "cancellableUntil",
+          "stillCancellable"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelListResponseDto": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/EwayBillCancelListDocumentDto"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The portal's cancel body per e-way bill.",
+            "items": {
+              "$ref": "#/components/schemas/EwayBillCancelBodyDto"
+            },
+            "type": "array"
+          },
+          "gstin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documents",
+          "file",
+          "gstin"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelResponseDto": {
+        "properties": {
+          "cancellableUntil": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancel_requested"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "cancellableUntil"
+        ],
+        "type": "object"
+      },
+      "EwayBillCancelledResponseDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id"
+        ],
+        "type": "object"
+      },
+      "EwayBillDocumentCountsDto": {
+        "properties": {
+          "blocked": {
+            "description": "Waiting but held back.",
+            "type": "number"
+          },
+          "cancel_requested": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "draft": {
+            "type": "number"
+          },
+          "exported": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "generated": {
+            "type": "number"
+          },
+          "partB": {
+            "description": "Vehicle changes waiting for the Part-B file.",
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "ready": {
+            "description": "Waiting and ready for the file.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "draft",
+          "exported",
+          "generated",
+          "failed",
+          "cancel_requested",
+          "cancelled",
+          "ready",
+          "blocked",
+          "partB"
+        ],
+        "type": "object"
+      },
+      "EwayBillDocumentDto": {
+        "properties": {
+          "byIrn": {
+            "description": "IRP channel: the IRN exists, so generate by IRN on the portal.",
+            "type": "boolean"
+          },
+          "cancellable": {
+            "description": "Inside the portal's 24-hour cancel window.",
+            "type": "boolean"
+          },
+          "channel": {
+            "enum": [
+              "ewb_portal",
+              "irp"
+            ],
+            "type": "string"
+          },
+          "checkNotifiedGoods": {
+            "description": "The state requires it only for notified goods: check.",
+            "type": "boolean"
+          },
+          "consignmentValue": {
+            "description": "The goods value that counts toward the threshold.",
+            "type": "number"
+          },
+          "distanceKm": {
+            "nullable": true,
+            "type": "number"
+          },
+          "docDate": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "BIL",
+              "CHL",
+              "OTH"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ewbDate": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ewbNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "interState": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "description": "The portal's refusal, for `failed`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "orderCancelled": {
+            "description": "The order was cancelled after its e-way bill: cancel the bill too.",
+            "type": "boolean"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "partBPending": {
+            "description": "A vehicle change waits for the Part-B file.",
+            "type": "boolean"
+          },
+          "partBReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "enum": [
+                "seller_pin",
+                "buyer_pin",
+                "doc_number_format",
+                "hsn_missing",
+                "no_goods",
+                "too_many_items",
+                "totals_mismatch",
+                "state_mismatch",
+                "distance_missing",
+                "distance_too_far",
+                "transport_missing",
+                "vehicle_invalid",
+                "transporter_invalid",
+                "trans_doc_missing"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "required": {
+            "description": "Above the state's threshold.",
+            "type": "boolean"
+          },
+          "ruleNote": {
+            "description": "The state rule applied, in words.",
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "enum": [
+              "order",
+              "transfer"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "draft",
+              "exported",
+              "generated",
+              "failed",
+              "cancel_requested",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "description": "The threshold applied (null: none within this state).",
+            "nullable": true,
+            "type": "number"
+          },
+          "transport": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EwayBillTransportViewDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "The document's value (invoice total).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceKind",
+          "docType",
+          "channel",
+          "status",
+          "transport",
+          "problems",
+          "outletId",
+          "outletName",
+          "sourceId",
+          "orderId",
+          "docNumber",
+          "docDate",
+          "value",
+          "consignmentValue",
+          "required",
+          "interState",
+          "threshold",
+          "checkNotifiedGoods",
+          "ruleNote",
+          "byIrn",
+          "orderCancelled",
+          "documentId",
+          "ewbNo",
+          "ewbDate",
+          "validUntil",
+          "distanceKm",
+          "partBPending",
+          "partBReason",
+          "lastError",
+          "cancellable"
+        ],
+        "type": "object"
+      },
+      "EwayBillDocumentsResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EwayBillDocumentCountsDto"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/EwayBillDocumentDto"
+            },
+            "type": "array"
+          },
+          "einvoicing": {
+            "description": "The GSTIN is on e-invoicing: B2B bills go with the IRN.",
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/EwayBillOutletDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outlets",
+          "documents",
+          "gstin",
+          "einvoicing",
+          "from",
+          "to",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "EwayBillExportDto": {
+        "properties": {
+          "from": {
+            "description": "First day, business calendar (`YYYY-MM-DD`).",
+            "type": "string"
+          },
+          "includeExported": {
+            "description": "Also put documents already in an earlier file (no number yet) in this one.",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "EwayBillExportResponseDto": {
+        "properties": {
+          "blocked": {
+            "type": "number"
+          },
+          "documentCount": {
+            "type": "number"
+          },
+          "documentIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "additionalProperties": true,
+            "description": "The portal's bulk JSON `{ version, billLists }`. Save as is.",
+            "type": "object"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "file",
+          "fileName",
+          "documentCount",
+          "remaining",
+          "blocked",
+          "documentIds"
+        ],
+        "type": "object"
+      },
+      "EwayBillImportCountsDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "error": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "generated": {
+            "type": "number"
+          },
+          "unchanged": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "generated",
+          "updated",
+          "unchanged",
+          "cancelled",
+          "failed",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EwayBillImportFileDto": {
+        "properties": {
+          "file": {
+            "description": "The e-way bill portal's result file (JSON, CSV or XLSX), up to 5 MB.",
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "EwayBillImportResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EwayBillImportCountsDto"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EwayBillImportRowDto"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "results",
+          "rows",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "EwayBillImportRowDto": {
+        "properties": {
+          "docNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "BIL",
+              "CHL",
+              "OTH"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "documentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "not_found",
+              "gstin_mismatch",
+              "ewb_invalid",
+              "ewb_conflict",
+              "ambiguous",
+              "missing_fields",
+              "value_mismatch"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "generated",
+              "updated",
+              "unchanged",
+              "cancelled",
+              "failed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "row": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "docType",
+          "outcome",
+          "error",
+          "row",
+          "docNumber",
+          "documentId"
+        ],
+        "type": "object"
+      },
+      "EwayBillManualDto": {
+        "properties": {
+          "ewbDate": {
+            "description": "When the portal generated it (ISO).",
+            "nullable": true,
+            "type": "string"
+          },
+          "ewbNo": {
+            "description": "The 12-digit number the portal issued.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "validUntil": {
+            "description": "Its validity end (ISO), when it has Part-B.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ewbNo"
+        ],
+        "type": "object"
+      },
+      "EwayBillManualResponseDto": {
+        "properties": {
+          "ewbNo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "generated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "ewbNo"
+        ],
+        "type": "object"
+      },
+      "EwayBillOrderDocumentDto": {
+        "properties": {
+          "cancellable": {
+            "type": "boolean"
+          },
+          "channel": {
+            "enum": [
+              "ewb_portal",
+              "irp"
+            ],
+            "type": "string"
+          },
+          "distanceKm": {
+            "nullable": true,
+            "type": "number"
+          },
+          "ewbDate": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ewbNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "partBPending": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "exported",
+              "generated",
+              "failed",
+              "cancel_requested",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "channel",
+          "id",
+          "ewbNo",
+          "ewbDate",
+          "validUntil",
+          "distanceKm",
+          "partBPending",
+          "lastError",
+          "cancellable"
+        ],
+        "type": "object"
+      },
+      "EwayBillOrderStatusDto": {
+        "properties": {
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EwayBillOrderDocumentDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ewayBillNumber": {
+            "description": "The portal's number on the order (an old simulated one reads null).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "id",
+          "ewayBillNumber"
+        ],
+        "type": "object"
+      },
+      "EwayBillOrderStatusResponseDto": {
+        "properties": {
+          "ewayBill": {
+            "$ref": "#/components/schemas/EwayBillOrderStatusDto"
+          }
+        },
+        "required": [
+          "ewayBill"
+        ],
+        "type": "object"
+      },
+      "EwayBillOutletDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "EwayBillPartBExportResponseDto": {
+        "properties": {
+          "documentCount": {
+            "type": "number"
+          },
+          "documentIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "additionalProperties": true,
+            "description": "The portal's bulk vehicle-update JSON `{ version, userGstin, vehicleUpdts }`.",
+            "type": "object"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "fileName",
+          "documentCount",
+          "documentIds"
+        ],
+        "type": "object"
+      },
+      "EwayBillTransportDto": {
+        "properties": {
+          "distanceKm": {
+            "description": "Approximate distance in km, 0–4,000 (0 = the portal computes it from the PINs).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "mode": {
+            "description": "1 road, 2 rail, 3 air, 4 ship.",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "type": "string"
+          },
+          "partBReason": {
+            "description": "After the number exists: 1 break down, 2 transhipment, 3 others, 4 first time.",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "transDocDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transDocNo": {
+            "description": "LR / RR / airway bill number.",
+            "maxLength": 16,
+            "nullable": true,
+            "type": "string"
+          },
+          "transporterId": {
+            "description": "The transporter's GSTIN or TRANSIN (15 characters).",
+            "maxLength": 15,
+            "nullable": true,
+            "type": "string"
+          },
+          "transporterName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "vehicleNo": {
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          },
+          "vehicleType": {
+            "description": "R regular, O over-dimensional cargo.",
+            "enum": [
+              "R",
+              "O"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "distanceKm"
+        ],
+        "type": "object"
+      },
+      "EwayBillTransportResponseDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "partBPending": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "exported",
+              "generated",
+              "failed",
+              "cancel_requested",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "partBPending"
+        ],
+        "type": "object"
+      },
+      "EwayBillTransportViewDto": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "type": "string"
+          },
+          "transDocDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transDocNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transporterId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transporterName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vehicleNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vehicleType": {
+            "enum": [
+              "R",
+              "O"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -29339,6 +30295,16 @@
             "nullable": true,
             "type": "object"
           },
+          "ewayBill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptEwayBillDto"
+              }
+            ],
+            "description": "RX-25: present once the portal issued this invoice's e-way bill (not cancelled).",
+            "nullable": true,
+            "type": "object"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/OrderReceiptLineDto"
@@ -29397,6 +30363,30 @@
           "ackNo",
           "ackDate",
           "signedQrCode"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptEwayBillDto": {
+        "properties": {
+          "date": {
+            "description": "India time, `25-10-2026 15:18`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "description": "The portal's 12-digit number.",
+            "type": "string"
+          },
+          "validUntil": {
+            "description": "India time; null while only Part-A exists.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "validUntil"
         ],
         "type": "object"
       },
@@ -33494,10 +34484,10 @@
             "enum": [
               "cancelled",
               "pending_approval",
+              "draft",
               "sent",
               "received",
-              "partially_received",
-              "draft"
+              "partially_received"
             ],
             "type": "string"
           },
@@ -78926,38 +79916,6 @@
         ]
       }
     },
-    "/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}": {
-      "post": {
-        "operationId": "EinvoiceController_generateEwayBill",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "orderId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Generate an e-way bill for a delivery order above Rs 50,000.\nRequires MANAGER+ role.",
-        "tags": [
-          "Einvoice"
-        ]
-      }
-    },
     "/api/v1/business/{businessId}/tax/einvoice/irn/{orderId}": {
       "post": {
         "operationId": "EinvoiceController_recordIrn",
@@ -79043,6 +80001,452 @@
         "summary": "The e-invoice state of one order: IRN, acknowledgement, cancel window.",
         "tags": [
           "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/bulk/cancel-list": {
+      "get": {
+        "operationId": "EwayBillController_cancelList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillCancelListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The bills marked for cancellation, as the portal's cancel body per bill.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/bulk/documents": {
+      "get": {
+        "operationId": "EwayBillController_documents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Also list B2B invoices below the threshold (to opt one in).",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "First day, business calendar (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillDocumentsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Invoices on this GSTIN (and the caller's other outlets on it) that move\ngoods above the state threshold (`all=true`: every B2B invoice), with\nthe threshold applied, status, transport and what blocks each. No buyer\nnames, GSTINs or addresses.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/bulk/export": {
+      "post": {
+        "operationId": "EwayBillController_exportBulk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EwayBillExportDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillExportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The portal's bulk-generation JSON for up to 100 ready documents (oldest\nfirst); they become `exported`. 409 `EWAY_BILL_NOTHING_TO_EXPORT`.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/bulk/import": {
+      "post": {
+        "operationId": "EwayBillController_importResponse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/EwayBillImportFileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillImportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "EWAY_BILL_IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Import the portal's result (JSON, CSV or XLSX): number, date and\nvalidity per document, refusals, cancellations, Part-B validity.\nIdempotent; each row reports its own outcome.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/bulk/part-b-export": {
+      "post": {
+        "operationId": "EwayBillController_exportPartB",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillPartBExportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The portal's bulk vehicle-update (Part-B) JSON for the vehicle changes waiting.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/documents/{documentId}/cancel": {
+      "post": {
+        "operationId": "EwayBillController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EwayBillCancelDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillCancelResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Mark a bill for cancellation (within 24 h of generation; 409\n`EWAY_BILL_CANCEL_WINDOW_CLOSED` after).",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/documents/{documentId}/cancelled": {
+      "post": {
+        "operationId": "EwayBillController_confirmCancelled",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillCancelledResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The owner cancelled it on the portal: mark it cancelled.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/documents/{sourceKind}/{sourceId}/transport": {
+      "put": {
+        "operationId": "EwayBillController_saveTransport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceKind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EwayBillTransportDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillTransportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Save one document's transport details (distance, mode, vehicle,\ntransporter, transport document). After the number exists a vehicle\nchange waits for the Part-B file. 400 `EWAY_BILL_TRANSPORT_INVALID`.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/manual/{sourceKind}/{sourceId}": {
+      "post": {
+        "operationId": "EwayBillController_recordManual",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceKind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sourceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EwayBillManualDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillManualResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Record a number keyed on the portal for one of this business's invoices\n(replaces the simulated e-way bill). 409 `EWAY_BILL_NUMBER_TAKEN`.",
+        "tags": [
+          "EwayBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/eway-bill/status/{orderId}": {
+      "get": {
+        "operationId": "EwayBillController_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EwayBillOrderStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "One order's e-way bill: number, validity, status.",
+        "tags": [
+          "EwayBill"
         ]
       }
     },

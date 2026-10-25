@@ -213,6 +213,12 @@ export async function redactCustomerCopies(
         lastError: null,
       },
     });
+    // RX-25: the e-way bill bulk entry (buyer name, address, GSTIN). The
+    // number, date, validity and transport stay (the portal's record).
+    await tx.ewayBillDocument.updateMany({
+      where: { orderId: { in: orderIds }, businessId: { in: businessIds } },
+      data: { payload: null, lastError: null },
+    });
   }
   // A business erasing its guest (or a deleted business) also drops the link
   // to the guest's global account, as for bookings; erasing the account

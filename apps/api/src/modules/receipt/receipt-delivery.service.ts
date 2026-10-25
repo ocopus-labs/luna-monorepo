@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma';
 import { MailService } from 'src/modules/mail';
-import { einvoicePrintFor } from 'src/lib/einvoice';
+import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
   PdfService,
   InvoicePdfData,
@@ -93,6 +93,12 @@ export class ReceiptDeliveryService {
     const invoiceData = buildInvoicePdfData(order);
     // RX-24: a B2B invoice with an IRN carries the IRP's signed QR.
     invoiceData.einvoice = await einvoicePrintFor(
+      this.prisma,
+      businessId,
+      order,
+    );
+    // RX-25: and its e-way bill number.
+    invoiceData.ewayBill = await ewayBillPrintFor(
       this.prisma,
       businessId,
       order,

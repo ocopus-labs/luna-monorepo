@@ -96,6 +96,13 @@ export function gstAccess(context: BusinessContext, set: UiCapabilitySet): GstAc
       import: caps.allowed('gst.einvoice.import'),
       cancel: caps.allowed('gst.einvoice.cancel'),
     },
+    ewayBill: {
+      read: caps.allowed('gst.ewayBill.read'),
+      export: caps.allowed('gst.ewayBill.export'),
+      import: caps.allowed('gst.ewayBill.import'),
+      transport: caps.allowed('gst.ewayBill.transport'),
+      cancel: caps.allowed('gst.ewayBill.cancel'),
+    },
   };
 }
 

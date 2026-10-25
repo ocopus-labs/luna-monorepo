@@ -11,7 +11,8 @@
     gatewayAttemptKey,
     fetchOrderPayments,
     fetchPosOrder,
-    generateEwayBill,
+    ewayBillKeys,
+    fetchOrderEwayBill,
     minorFromApi,
     openSelfReport,
     ordersKeys,
@@ -64,10 +65,12 @@
   import OrderLines from '$lib/orders/detail/OrderLines.svelte';
   import PaymentRow from '$lib/orders/detail/PaymentRow.svelte';
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
+  import RecordEwayBillDialog from '$lib/finance/gst/RecordEwayBillDialog.svelte';
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
   import ReceiptSection from '$lib/orders/detail/ReceiptSection.svelte';
   import { einvoiceStatusLabel, einvoiceStatusTone } from '$lib/finance/gst/einvoice-labels';
+  import { ewayStatusLabel, ewayStatusTone } from '$lib/finance/gst/eway-bill-labels';
   import OrderReturnsSection from '$lib/returns/OrderReturnsSection.svelte';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
@@ -158,6 +161,24 @@
     queryFn: () => fetchEinvoice(client, o.businessId, orderId),
     enabled: access.einvoiceRead && !!orderQ.data?.invoiceNumber,
   }));
+  // RX-25: the e-way bill the portal issued (number, validity).
+  const ewayQ = createQuery(() => ({
+    queryKey: ewayBillKeys.order(o.businessId, orderId),
+    queryFn: () => fetchOrderEwayBill(client, o.businessId, orderId),
+    enabled: access.ewayBillRead && !!orderQ.data?.invoiceNumber,
+  }));
+  let ewayRecordOpen = $state(false);
+  const fmtEwayTime = (iso: string | null | undefined) =>
+    iso
+      ? new Intl.DateTimeFormat('en-IN', {
+          timeZone: o.timezone,
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(iso))
+      : '';
 
   // ORD-FR-23: the pending gateway charge is the server's, so every device
   // that opens this order shows the same guard (BE-POS-06).
@@ -468,21 +489,6 @@
       toast.error(m.orders_detail_couldnt_reprint(), { description: toPresentedError(e).message });
     }
   }
-  let einvoiceBusy = $state(false);
-  async function generateEway() {
-    if (!order) return;
-    einvoiceBusy = true;
-    try {
-      await generateEwayBill(client, o.businessId, order.id);
-      toast.success(m.orders_detail_eway_generated());
-    } catch (e) {
-      toast.error(m.orders_detail_couldnt_generate(), { description: toPresentedError(e).message });
-    } finally {
-      einvoiceBusy = false;
-      void einvoiceQ.refetch();
-    }
-  }
-
   // Add items: while active, or when the kitchen has nothing on the order
   // (only ready-to-serve lines so far); the server's own rule.
   const addable = $derived(
@@ -994,13 +1000,11 @@
                 {/if}
                 {#if ei.ackNo}<dt class="text-muted-foreground">{m.orders_einvoice_ack()}</dt>
                   <dd class="font-mono text-[0.8125rem]">{ei.ackNo}</dd>{/if}
-                {#if ei.ewayBill}<dt class="text-muted-foreground">{m.orders_einvoice_eway()}</dt>
-                  <dd class="font-mono text-[0.8125rem]">{ei.ewayBill}</dd>{/if}
               </dl>
               {#if ei.lastError && (ei.documentStatus ?? ei.status) === 'failed'}
                 <p class="text-xs text-destructive">{ei.lastError}</p>
               {/if}
-              {#if access.ewayBillWrite || access.einvoiceFiles}
+              {#if access.einvoiceFiles}
                 <div class="flex flex-wrap gap-2">
                   <!-- RX-24: an IRN comes only from the e-invoice portal (bulk file). -->
                   {#if access.einvoiceFiles && !ei.irn && ei.status && ei.status !== 'not_required'}<Button
@@ -1008,11 +1012,58 @@
                       size="sm"
                       href={`${o.tenant}/gst/einvoice`}>{m.orders_einvoice_open_files()}</Button
                     >{/if}
-                  {#if access.ewayBillWrite && order.orderType === 'delivery' && !ei.ewayBill}<Button
+                </div>
+              {/if}
+            {/if}
+          </section>
+        {/if}
+
+        {#if access.ewayBillRead && order.invoiceNumber}
+          <section aria-labelledby="eway-h" class="flex flex-col gap-3 text-sm">
+            <h2 id="eway-h" class="border-b pb-3 text-base font-semibold text-foreground">
+              {m.orders_einvoice_eway()}
+            </h2>
+            {#if ewayQ.isPending}
+              <Skeleton class="h-10 w-full" />
+            {:else if ewayQ.isError}
+              <ErrorState
+                title={m.orders_eway_load_failed()}
+                message={toPresentedError(ewayQ.error).message}
+                onRetry={() => ewayQ.refetch()}
+                class="items-start text-left"
+              />
+            {:else if ewayQ.data}
+              {@const ew = ewayQ.data}
+              <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
+                <dd>
+                  {#if ew.document}<Badge tone={ewayStatusTone(ew.document.status)}
+                      >{ewayStatusLabel(ew.document.status)}</Badge
+                    >{:else if ew.ewayBillNumber}<Badge tone="success"
+                      >{ewayStatusLabel('generated')}</Badge
+                    >{:else}<span class="text-muted-foreground">{m.orders_eway_none()}</span>{/if}
+                </dd>
+                {#if ew.ewayBillNumber}<dt class="text-muted-foreground">{m.finance_eway_number()}</dt>
+                  <dd class="font-mono text-[0.8125rem]">{ew.ewayBillNumber}</dd>{/if}
+                {#if ew.document?.validUntil}<dt class="text-muted-foreground">
+                    {m.orders_eway_valid_until()}
+                  </dt>
+                  <dd class="tabular-nums">{fmtEwayTime(ew.document.validUntil)}</dd>{/if}
+              </dl>
+              {#if ew.document?.lastError && ew.document.status === 'failed'}
+                <p class="text-xs text-destructive">{ew.document.lastError}</p>
+              {/if}
+              {#if (access.ewayBillWrite && !ew.ewayBillNumber) || access.ewayBillFiles}
+                <div class="flex flex-wrap gap-2">
+                  {#if access.ewayBillFiles}<Button
                       variant="outline"
                       size="sm"
-                      disabled={einvoiceBusy}
-                      onclick={generateEway}>{m.orders_einvoice_generate_eway()}</Button
+                      href={`${o.tenant}/gst/eway-bill`}>{m.orders_eway_open_files()}</Button
+                    >{/if}
+                  {#if access.ewayBillWrite && !ew.ewayBillNumber && ew.document?.status !== 'cancel_requested'}<Button
+                      variant="outline"
+                      size="sm"
+                      onclick={() => (ewayRecordOpen = true)}>{m.orders_eway_record()}</Button
                     >{/if}
                 </div>
               {/if}
@@ -1176,6 +1227,17 @@
       tone="destructive"
       busy={voidBusy}
       onConfirm={doVoid}
+    />
+    <RecordEwayBillDialog
+      bind:open={ewayRecordOpen}
+      orderId={order.id}
+      invoiceNumber={order.invoiceNumber ?? null}
+      businessId={o.businessId}
+      {client}
+      onSaved={() => {
+        void ewayQ.refetch();
+        void queryClient.invalidateQueries({ queryKey: ordersKeys.order(o.businessId, orderId) });
+      }}
     />
     {#if refundTarget}
       <RefundDialog

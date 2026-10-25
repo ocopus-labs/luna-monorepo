@@ -8721,7 +8721,6 @@
   "orders_detail_couldnt_cancel": "Couldn't cancel the order",
   "orders_detail_couldnt_delete": "Couldn't delete the order",
   "orders_detail_couldnt_discount": "Couldn't apply the discount",
-  "orders_detail_couldnt_generate": "Couldn't generate it",
   "orders_detail_couldnt_open_payment": "Couldn't open payment",
   "orders_detail_couldnt_reprint": "Couldn't reprint the KOT",
   "orders_detail_couldnt_update": "Couldn't update the order",
@@ -8729,7 +8728,6 @@
   "orders_detail_deleted_toast": "Order {number} deleted",
   "orders_detail_discount_applied": "Discount applied",
   "orders_detail_discount_approved_by": "Discount approved by {name}",
-  "orders_detail_eway_generated": "E-way bill generated",
   "orders_detail_items": "Items",
   "orders_detail_kot_sent": "KOT sent to the kitchen printer",
   "orders_detail_load_failed": "Couldn't load the order",
@@ -8748,7 +8746,6 @@
   "orders_einvoice_ack": "Ack No.",
   "orders_einvoice_copy_irn": "Copy IRN",
   "orders_einvoice_eway": "E-way bill",
-  "orders_einvoice_generate_eway": "Generate e-way bill",
   "orders_einvoice_invoice": "Invoice",
   "orders_einvoice_load_failed": "Couldn't load the e-invoice",
   "orders_einvoice_not_generated": "Not generated",
@@ -15790,5 +15787,215 @@
   "ui_ticket_priority_high": "high",
   "ui_ticket_priority_urgent": "urgent",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications"
+  "ui_toaster_label": "Notifications",
+  "finance_eway_page_title": "E-way bill",
+  "finance_eway_page_lead": "Make e-way bills in bulk for invoices that move goods above the state limit. Luna writes the upload file; you upload it on the e-way bill portal and bring its result back here.",
+  "finance_eway_open_files": "E-way bills",
+  "finance_eway_irp_note": "This GSTIN is on e-invoicing, so B2B e-way bills go with the IRN: add the transport details here, then download the e-invoice file. The e-way bill number comes back with the IRN.",
+  "finance_eway_step1_title": "1. Add transport, download",
+  "finance_eway_step1_body": "Add the distance and vehicle (or transporter) to each bill, then download the bulk file.",
+  "finance_eway_step2_title": "2. Upload it on the portal",
+  "finance_eway_step2_body": "On ewaybillgst.gov.in, open e-Waybill › Generate Bulk and upload the file.",
+  "finance_eway_step3_title": "3. Upload the result here",
+  "finance_eway_step3_body": "Upload the portal's result. Each invoice then prints its e-way bill number.",
+  "finance_eway_file_title": "Bulk file",
+  "finance_eway_count_blocked": "Need details",
+  "finance_eway_count_generated": "Numbered",
+  "finance_eway_count_partb": "Vehicle changes",
+  "finance_eway_download": "Download bulk file",
+  "finance_eway_download_partb": "Download Part-B file",
+  "finance_eway_upload": "Upload portal result",
+  "finance_eway_show_all": "Show B2B invoices below the limit too",
+  "finance_eway_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} bill in the file",
+        "countPlural=other": "{count} bills in the file"
+      }
+    }
+  ],
+  "finance_eway_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} more is ready for the next file.",
+        "countPlural=other": "{count} more are ready for the next file."
+      }
+    }
+  ],
+  "finance_eway_partb_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} vehicle change in the Part-B file",
+        "countPlural=other": "{count} vehicle changes in the Part-B file"
+      }
+    }
+  ],
+  "finance_eway_export_failed": "Couldn't make the file",
+  "finance_eway_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} e-way bill recorded",
+        "countPlural=other": "{count} e-way bills recorded"
+      }
+    }
+  ],
+  "finance_eway_import_failed": "Couldn't read the file",
+  "finance_eway_import_summary": "{generated} numbered, {updated} updated, {unchanged} unchanged, {cancelled} cancelled, {failed} refused, {errors} not matched.",
+  "finance_eway_cancel_list_title": "To cancel on the portal",
+  "finance_eway_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} e-way bill to cancel on the portal, within 24 hours of its generation. Mark it cancelled here once done.",
+        "countPlural=other": "{count} e-way bills to cancel on the portal, within 24 hours of each generation. Mark each cancelled here once done."
+      }
+    }
+  ],
+  "finance_eway_cancel_confirm": "Cancelled on the portal",
+  "finance_eway_cancel_confirmed": "Marked cancelled",
+  "finance_eway_cancel_confirm_failed": "Couldn't mark it cancelled",
+  "finance_eway_documents_title": "Invoices that move goods",
+  "finance_eway_load_failed": "Couldn't load the e-way bills",
+  "finance_eway_empty": "Nothing needs an e-way bill",
+  "finance_eway_empty_body": "No B2B invoice in these dates moves goods above the state limit.",
+  "finance_eway_forbidden": "E-way bills are not open to you",
+  "finance_eway_forbidden_body": "Ask an owner or manager, or switch on E-invoice and e-way bill in Settings › Features.",
+  "finance_eway_inter_state": "Inter-state",
+  "finance_eway_intra_state": "Within the state",
+  "finance_eway_below_threshold": "Below the state limit: optional",
+  "finance_eway_check_notified": "Only for notified goods here ({rule}). Check before skipping.",
+  "finance_eway_km": "{km} km",
+  "finance_eway_by_irn": "Has its IRN: generate the e-way bill by IRN on the portal, then record the number on the invoice.",
+  "finance_eway_with_einvoice": "Goes with the next e-invoice file",
+  "finance_eway_number_line": "EWB {number}",
+  "finance_eway_valid_until": "valid until {at}",
+  "finance_eway_part_a_only": "Part-A only, no vehicle yet",
+  "finance_eway_partb_waiting": "Vehicle change waiting for the Part-B file",
+  "finance_eway_transport_action": "Transport",
+  "finance_eway_change_vehicle": "Change vehicle",
+  "finance_eway_cancel_action": "Cancel",
+  "finance_eway_status_pending": "Needs transport",
+  "finance_eway_status_draft": "Ready",
+  "finance_eway_status_exported": "In a file",
+  "finance_eway_status_generated": "Generated",
+  "finance_eway_status_failed": "Refused",
+  "finance_eway_status_cancel_requested": "Cancelling",
+  "finance_eway_status_cancelled": "Cancelled",
+  "finance_eway_problem_seller_pin": "Your PIN code (Settings › Business)",
+  "finance_eway_problem_buyer_pin": "The customer's PIN code",
+  "finance_eway_problem_doc_number": "An invoice number the portal refuses",
+  "finance_eway_problem_hsn": "An item without an HSN code",
+  "finance_eway_problem_no_goods": "No goods on it (services only)",
+  "finance_eway_problem_too_many_items": "More than 250 items",
+  "finance_eway_problem_totals": "Totals that don't add up",
+  "finance_eway_problem_distance": "The distance",
+  "finance_eway_problem_distance_far": "A distance over 4,000 km",
+  "finance_eway_problem_transport": "A vehicle or transporter",
+  "finance_eway_problem_vehicle": "A valid vehicle number",
+  "finance_eway_problem_transporter": "A valid transporter GSTIN or TRANSIN",
+  "finance_eway_problem_state": "CGST + SGST charged to a buyer registered in another state",
+  "finance_eway_order_cancelled": "Order cancelled: cancel this e-way bill on the portal within 24 hours of its generation.",
+  "finance_eway_problem_trans_doc": "The transport document number and date",
+  "finance_eway_import_error_not_found": "No invoice of this GSTIN has this number",
+  "finance_eway_import_error_gstin": "Another GSTIN's bill",
+  "finance_eway_import_error_number": "Not a 12-digit e-way bill number",
+  "finance_eway_import_error_conflict": "Another e-way bill number is already recorded",
+  "finance_eway_import_error_ambiguous": "More than one invoice matches",
+  "finance_eway_import_error_missing": "No e-way bill number or reason in this row",
+  "finance_eway_import_error_value": "A different value than the invoice",
+  "finance_eway_transport_title": "Transport details",
+  "finance_eway_transport_desc": "For {document}. They go in the next bulk file.",
+  "finance_eway_transport_desc_partb": "For {document}. A new vehicle goes to the portal in the Part-B file.",
+  "finance_eway_distance": "Distance (km)",
+  "finance_eway_distance_hint": "0 lets the portal work it out from the PIN codes.",
+  "finance_eway_mode": "Mode",
+  "finance_eway_mode_road": "Road",
+  "finance_eway_mode_rail": "Rail",
+  "finance_eway_mode_air": "Air",
+  "finance_eway_mode_ship": "Ship",
+  "finance_eway_vehicle_no": "Vehicle number",
+  "finance_eway_vehicle_type": "Vehicle type",
+  "finance_eway_vehicle_regular": "Regular",
+  "finance_eway_vehicle_odc": "Over-dimensional cargo",
+  "finance_eway_transporter_id": "Transporter GSTIN or TRANSIN",
+  "finance_eway_transporter_name": "Transporter name",
+  "finance_eway_trans_doc_no": "LR / RR / airway bill no.",
+  "finance_eway_trans_doc_date": "Transport document date",
+  "finance_eway_reason": "Why the vehicle changed",
+  "finance_eway_reason_breakdown": "Break down",
+  "finance_eway_reason_transhipment": "Transhipment",
+  "finance_eway_reason_others": "Other",
+  "finance_eway_reason_first_time": "First vehicle",
+  "finance_eway_transport_saved": "Transport saved",
+  "finance_eway_transport_saved_partb": "Saved. Download the Part-B file to send it.",
+  "finance_eway_save": "Save",
+  "finance_eway_saving": "Saving…",
+  "finance_eway_cancel_title": "Cancel this e-way bill",
+  "finance_eway_cancel_desc": "E-way bill {number}. The portal cancels it only within 24 hours of its generation.",
+  "finance_eway_cancel_reason": "Reason",
+  "finance_eway_cancel_reason_duplicate": "Duplicate",
+  "finance_eway_cancel_reason_order": "Order cancelled",
+  "finance_eway_cancel_reason_mistake": "Data entry mistake",
+  "finance_eway_cancel_reason_other": "Other",
+  "finance_eway_cancel_remark": "Remark",
+  "finance_eway_cancel_remark_hint": "Short, for the portal. No phone numbers or emails.",
+  "finance_eway_cancel_submit": "Mark for cancellation",
+  "finance_eway_cancel_saved": "Marked. Cancel it on the portal, then mark it cancelled here.",
+  "finance_eway_record_title": "Record e-way bill",
+  "finance_eway_record_desc": "The number the e-way bill portal issued for {invoice}.",
+  "finance_eway_number": "E-way bill no.",
+  "finance_eway_number_hint": "12 digits, from the portal.",
+  "finance_eway_number_error": "An e-way bill number has 12 digits.",
+  "finance_eway_recorded": "E-way bill recorded",
+  "orders_eway_load_failed": "Couldn't load the e-way bill",
+  "orders_eway_none": "None yet",
+  "orders_eway_valid_until": "Valid until",
+  "orders_eway_open_files": "Open e-way bills",
+  "orders_eway_record": "Record e-way bill",
+  "err_eway_bill_no_gstin": "E-way bill files need GST on with a valid GSTIN in Settings › Tax.",
+  "err_eway_bill_range_invalid": "Pick a range of up to 92 days.",
+  "err_eway_bill_nothing_to_export": "Nothing is ready for the file. Add the transport details first.",
+  "err_eway_bill_import_unreadable": "Luna couldn't read e-way bill numbers from this file. Upload the JSON, CSV or Excel result the portal gave.",
+  "err_eway_bill_import_too_large": "This file is too large. The maximum is 5 MB.",
+  "err_eway_bill_document_not_found": "This e-way bill document was not found.",
+  "err_eway_bill_transport_invalid": "Check the distance, the vehicle number or transporter, and the transport document.",
+  "err_eway_bill_locked": "This e-way bill can't be changed now.",
+  "err_eway_bill_number_invalid": "An e-way bill number has 12 digits.",
+  "err_eway_bill_number_taken": "This e-way bill number is already recorded, or the invoice has another one.",
+  "err_eway_bill_not_cancellable": "Only an e-way bill with a number can be cancelled.",
+  "err_eway_bill_cancel_window_closed": "The portal cancels an e-way bill only within 24 hours of its generation."
 }

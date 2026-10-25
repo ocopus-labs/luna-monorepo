@@ -306,10 +306,13 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
   },
   {
     // RX-24: the IRP bulk payload and the portal's signed invoice and QR
-    // (buyer name, address, GSTIN; encrypted). A customer's erasure clears
-    // them on invoices that don't legally keep the recipient.
+    // (buyer name, address, GSTIN; encrypted). RX-25: the e-way bill bulk
+    // entry (buyer name and address; encrypted), number, validity and the
+    // transport details (vehicle, transporter; encrypted). A customer's
+    // erasure clears the reported copies on invoices that don't legally
+    // keep the recipient.
     id: 'einvoice-records',
-    data: 'E-invoice records (the invoice as reported to the GST e-invoice portal, its IRN and signed QR)',
+    data: 'E-invoice and e-way bill records (the invoice as reported to the GST e-invoice and e-way bill portals, its IRN, signed QR, e-way bill number and transport details)',
     rule: `Kept with the invoice for ${years(R.invoiceFieldYears)}, as GST invoice rules require`,
     enforcedBy: {
       kind: 'none',
