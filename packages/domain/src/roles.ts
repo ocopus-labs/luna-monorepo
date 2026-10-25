@@ -598,11 +598,13 @@ export function getEffectivePermissions(
 
 /**
  * The business role a franchise membership confers at each of the
- * franchise's locations, or null for none. Only `franchise_owner` carries
- * location access (as business `franchise_owner`). Franchise `viewer` (and the
- * legacy `manager`) used to resolve to business VIEWER; that role was removed
- * (decision 2026-10-07), so they now get no implicit location access and keep
- * only the franchise console. A location needs a direct membership for them.
+ * franchise's locations, or null for none, for a **company** outlet (the
+ * brand owns it). Only `franchise_owner` carries location access this way;
+ * an area manager's access depends on its outlet scope and a franchisee
+ * outlet's `hq_access`, so callers that know the outlet use
+ * {@link franchiseRoleAtOutlet} instead. Franchise `viewer` (and the legacy
+ * `manager`) get no implicit location access: business VIEWER was removed
+ * (decision 2026-10-07).
  */
 export function mapFranchiseRoleToBusinessRole(
   franchiseRole: string,
@@ -610,6 +612,45 @@ export function mapFranchiseRoleToBusinessRole(
   return franchiseRole === USER_ROLES.FRANCHISE_OWNER
     ? USER_ROLES.FRANCHISE_OWNER
     : null;
+}
+
+/** How an outlet sits in its franchise (RX-34, franchise-plan §2.1, §4). */
+export interface FranchiseOutletLink {
+  /** `company` (the brand owns it) | `franchisee` (a third party owns it). NULL is read as company (pre-LOC-1 rows; LOC-1 backfilled them). */
+  relation: string | null;
+  /** What HQ gets at a franchisee outlet: `console` (nothing at the outlet; the default) | `manager`. NULL is read as console. */
+  hqAccess: string | null;
+  /** Whether the outlet is in the member's area (`franchise_user_outlets`); only an `area_manager` needs it. */
+  inAreaScope?: boolean;
+}
+
+/**
+ * RX-34 membership mapping (franchise-plan §4 "Membership mapping"): the
+ * business role a franchise membership confers at one outlet, or null.
+ *
+ * | franchise role  | company outlet   | franchisee + manager | franchisee + console |
+ * |-----------------|------------------|----------------------|----------------------|
+ * | franchise_owner | FRANCHISE_OWNER  | MANAGER              | none                 |
+ * | area_manager    | MANAGER (scoped) | MANAGER (scoped)     | none                 |
+ * | viewer/manager  | none             | none                 | none                 |
+ *
+ * So HQ can never delete a franchisee's business or touch its payment
+ * credentials, billing or owners (all FRANCHISE_OWNER/owner-only), and an
+ * area manager reaches only the outlets in its scope.
+ */
+export function franchiseRoleAtOutlet(
+  franchiseRole: string,
+  outlet: FranchiseOutletLink,
+): typeof USER_ROLES.FRANCHISE_OWNER | typeof USER_ROLES.MANAGER | null {
+  const franchisee = outlet.relation === 'franchisee';
+  if (franchisee && outlet.hqAccess !== 'manager') return null;
+  if (franchiseRole === USER_ROLES.FRANCHISE_OWNER) {
+    return franchisee ? USER_ROLES.MANAGER : USER_ROLES.FRANCHISE_OWNER;
+  }
+  if (franchiseRole === 'area_manager') {
+    return outlet.inAreaScope === true ? USER_ROLES.MANAGER : null;
+  }
+  return null;
 }
 
 /** Roles an owner or manager can hand out through Team (never an owner role). */
@@ -624,10 +665,16 @@ export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 /**
  * `FranchiseUser.role` vocabulary. These are franchise-level roles, separate
  * from business roles: franchise `viewer` is the read-only franchise console
- * member (legacy `manager` reads the same, Q38). It does not map to a business
- * role at locations.
+ * member (legacy `manager` reads the same, Q38) and maps to no business role
+ * at locations. `area_manager` (RX-34, franchise-plan §2.7) is MANAGER at the
+ * outlets in its scope (`franchise_user_outlets`), see `franchiseRoleAtOutlet`.
  */
-export const FRANCHISE_ROLES = ['franchise_owner', 'manager', 'viewer'] as const;
+export const FRANCHISE_ROLES = [
+  'franchise_owner',
+  'manager',
+  'viewer',
+  'area_manager',
+] as const;
 
 export type FranchiseRole = (typeof FRANCHISE_ROLES)[number];
 

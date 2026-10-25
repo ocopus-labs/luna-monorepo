@@ -52,6 +52,8 @@ function erasureDefaults<T extends object>(tx: T) {
     managerPin: { deleteMany: counted() },
     businessUser: { updateMany: counted() },
     franchiseUser: { updateMany: counted() },
+    franchiseUserOutlet: { deleteMany: counted() },
+    franchiseInvite: { updateMany: counted() },
     notificationLog: { updateMany: counted() },
     outboxEvent: { create: jest.fn().mockResolvedValue({}) },
     ...tx,
@@ -299,6 +301,9 @@ describe('DataRetentionService — deletion sweep', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       teamInvitation: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      franchiseInvite: {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       user: {

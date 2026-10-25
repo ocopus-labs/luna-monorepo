@@ -1,0 +1,244 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- hand-built Prisma mock */
+import { TenantContext } from 'src/lib/tenant';
+import { hqScope } from './hq-scope';
+import { franchiseAuditDetails } from './franchise-audit';
+
+const F = 'f-1';
+const JOIN_A = new Date('2026-03-01T00:00:00Z');
+const JOIN_B = new Date('2026-09-15T10:30:00Z');
+const NOW = new Date('2026-10-25T12:00:00Z');
+
+const BUSINESSES = [
+  {
+    id: 'b-a',
+    name: 'Andheri',
+    slug: 'andheri',
+    status: 'active',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    franchiseJoinedAt: JOIN_A,
+    franchiseId: F,
+  },
+  {
+    id: 'b-b',
+    name: 'Bandra',
+    slug: 'bandra',
+    status: 'active',
+    currency: 'INR',
+    timezone: 'Not/AZone',
+    franchiseRelation: 'franchisee',
+    hqAccess: 'console',
+    franchiseJoinedAt: JOIN_B,
+    franchiseId: F,
+  },
+  {
+    id: 'b-c',
+    name: 'Colaba',
+    slug: 'colaba',
+    status: 'suspended',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    franchiseRelation: null,
+    hqAccess: null,
+    franchiseJoinedAt: null,
+    franchiseId: F,
+  },
+  // Another brand's outlet: never in this scope.
+  {
+    id: 'b-x',
+    name: 'Elsewhere',
+    slug: 'x',
+    status: 'active',
+    currency: 'AED',
+    timezone: 'Asia/Dubai',
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    franchiseJoinedAt: JOIN_A,
+    franchiseId: 'f-other',
+  },
+];
+
+function makePrisma(opts: {
+  status?: string;
+  member?: { id: string; role: string } | null;
+  area?: string[];
+}) {
+  return {
+    franchise: {
+      findUnique: jest.fn(async () => ({ status: opts.status ?? 'active' })),
+    },
+    franchiseUser: {
+      findFirst: jest.fn(async () =>
+        opts.member === undefined
+          ? { id: 'fu-1', role: 'franchise_owner' }
+          : opts.member,
+      ),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn(async () =>
+        (opts.area ?? []).map((businessId) => ({ businessId })),
+      ),
+    },
+    business: {
+      findMany: jest.fn(async ({ where }: any) =>
+        BUSINESSES.filter(
+          (b) =>
+            b.franchiseId === where.franchiseId &&
+            (where.status === 'active'
+              ? b.status === 'active'
+              : b.status !== 'deleted') &&
+            (!where.id?.in || where.id.in.includes(b.id)),
+        ),
+      ),
+    },
+  } as any;
+}
+
+describe('hqScope (RX-34)', () => {
+  it('an owner sees every outlet of its franchise, never another brand’s', async () => {
+    const s = await hqScope(makePrisma({}), F, 'u-1', { now: NOW });
+    expect(s.ids).toEqual(['b-a', 'b-b', 'b-c']);
+    expect(s.role).toBe('franchise_owner');
+  });
+
+  it('runs cross-tenant (it reads several businesses), after the membership check', async () => {
+    const spy = jest.spyOn(TenantContext, 'runCrossTenant');
+    await hqScope(makePrisma({}), F, 'u-1', { now: NOW });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
+  it('activeOnly drops suspended outlets (reports)', async () => {
+    const s = await hqScope(makePrisma({}), F, 'u-1', {
+      activeOnly: true,
+      now: NOW,
+    });
+    expect(s.ids).toEqual(['b-a', 'b-b']);
+  });
+
+  it('an area manager sees only the outlets in its scope', async () => {
+    const prisma = makePrisma({
+      member: { id: 'fu-am', role: 'area_manager' },
+      area: ['b-b'],
+    });
+    const s = await hqScope(prisma, F, 'u-am', { now: NOW });
+    expect(s.ids).toEqual(['b-b']);
+    expect(prisma.franchiseUserOutlet.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { franchiseId: F, franchiseUserId: 'fu-am' },
+      }),
+    );
+  });
+
+  it('an area manager with no outlets sees nothing (and reads no business)', async () => {
+    const prisma = makePrisma({
+      member: { id: 'fu-am', role: 'area_manager' },
+      area: [],
+    });
+    const s = await hqScope(prisma, F, 'u-am', { now: NOW });
+    expect(s.ids).toEqual([]);
+    expect(prisma.business.findMany).not.toHaveBeenCalled();
+  });
+
+  it('caller-supplied ids are intersected, never trusted', async () => {
+    const s = await hqScope(makePrisma({}), F, 'u-1', {
+      businessIds: ['b-a', 'b-x', 'b-nope'],
+      now: NOW,
+    });
+    expect(s.ids).toEqual(['b-a']);
+    const am = await hqScope(
+      makePrisma({
+        member: { id: 'fu-am', role: 'area_manager' },
+        area: ['b-b'],
+      }),
+      F,
+      'u-am',
+      { businessIds: ['b-a', 'b-b'], now: NOW },
+    );
+    expect(am.ids).toEqual(['b-b']);
+  });
+
+  it('clips at the join: joinedAt per outlet, a missing stamp is now (fail closed)', async () => {
+    const s = await hqScope(makePrisma({}), F, 'u-1', { now: NOW });
+    const early = new Date('2026-01-01T00:00:00Z');
+    expect(s.clip('b-a', early)).toEqual(JOIN_A);
+    expect(s.clip('b-b', early)).toEqual(JOIN_B);
+    expect(s.clip('b-c', early)).toEqual(NOW);
+    const late = new Date('2026-10-01T00:00:00Z');
+    expect(s.clip('b-a', late)).toEqual(late);
+    expect(s.clip('b-x', early)).toBeNull();
+  });
+
+  it('normalises relation, HQ access, time zone and money per outlet', async () => {
+    const s = await hqScope(makePrisma({}), F, 'u-1', { now: NOW });
+    expect(s.byId.get('b-b')).toMatchObject({
+      relation: 'franchisee',
+      hqAccess: 'console',
+      timeZone: 'UTC',
+      money: true,
+    });
+    expect(s.byId.get('b-c')).toMatchObject({
+      relation: 'company',
+      hqAccess: 'manager',
+    });
+  });
+
+  it.each([
+    ['inactive franchise', { status: 'suspended' }, 'FRANCHISE_INACTIVE'],
+    ['not a member', { member: null }, 'FRANCHISE_ACCESS_DENIED'],
+    [
+      'a role outside the allowed set',
+      { member: { id: 'fu-v', role: 'viewer' } },
+      'ROLE_REQUIRED',
+    ],
+  ])('refuses: %s', async (_label, opts, code) => {
+    await expect(
+      hqScope(makePrisma(opts as never), F, 'u-1', {
+        roles: ['franchise_owner'],
+      }),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code }) });
+  });
+});
+
+describe('franchiseAuditDetails (RX-34)', () => {
+  it('keeps ids, enums, numbers, booleans and arrays of them', () => {
+    expect(
+      franchiseAuditDetails({
+        role: 'area_manager',
+        outlets: ['b-1', 'b-2'],
+        count: 3,
+        ok: true,
+        none: null,
+        reason: 'franchise_deleted',
+      }),
+    ).toEqual({
+      role: 'area_manager',
+      outlets: ['b-1', 'b-2'],
+      count: 3,
+      ok: true,
+      none: null,
+      reason: 'franchise_deleted',
+    });
+  });
+
+  it('drops person data, free text and nested objects', () => {
+    expect(
+      franchiseAuditDetails({
+        email: 'a@b.test',
+        inviteeEmail: 'x',
+        phone: '9999999999',
+        name: 'Asha',
+        ownerName: 'Ravi',
+        address: 'x',
+        notes: 'x',
+        ipAddress: '1.2.3.4',
+        userAgent: 'x',
+        reason: 'He asked me to, see the email',
+        nested: { id: 'b-1' },
+        when: Number.NaN,
+      }),
+    ).toEqual({});
+  });
+});

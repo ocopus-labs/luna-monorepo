@@ -5403,6 +5403,7 @@ export const zInvitationPreviewResponseDto = z.object({
 });
 
 export const zInviteFranchiseUserDto = z.object({
+    businessIds: z.array(z.uuid()).max(500).optional(),
     email: z.email(),
     permissions: z.array(z.string()).optional(),
     role: z.string()
@@ -10025,6 +10026,10 @@ export const zSetCatalogOverrideDto = z.object({
 
 export const zSetEnabledDto = z.object({
     enabled: z.boolean()
+});
+
+export const zSetFranchiseUserOutletsDto = z.object({
+    businessIds: z.array(z.uuid()).max(500)
 });
 
 export const zSetItemModifierGroupsDto = z.object({
@@ -19450,6 +19455,13 @@ export const zFranchiseControllerRemoveStaffPath = z.object({
 export const zFranchiseControllerUpdateStaffBody = zUpdateFranchiseUserDto;
 
 export const zFranchiseControllerUpdateStaffPath = z.object({
+    id: z.string(),
+    userId: z.string()
+});
+
+export const zFranchiseControllerSetStaffOutletsBody = zSetFranchiseUserOutletsDto;
+
+export const zFranchiseControllerSetStaffOutletsPath = z.object({
     id: z.string(),
     userId: z.string()
 });

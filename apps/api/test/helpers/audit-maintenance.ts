@@ -25,3 +25,27 @@ export async function deleteTestAuditRows(
     }),
   ]);
 }
+
+/**
+ * RX-34: the same for franchise audit rows (`franchise_audit_logs` is
+ * append-only too) and their `franchise:<id>` chain heads. pos_test only.
+ */
+export async function deleteTestFranchiseAuditRows(
+  prisma: PrismaService,
+  franchiseIds: string[],
+): Promise<void> {
+  if (!/\/pos_test(\?|$)/.test(process.env.DATABASE_URL ?? '')) {
+    throw new Error(
+      'deleteTestFranchiseAuditRows refuses any database but pos_test',
+    );
+  }
+  await prisma.$transaction([
+    prisma.$queryRaw`SELECT set_config('luna.audit_maintenance', 'on', true)`,
+    prisma.franchiseAuditLog.deleteMany({
+      where: { franchiseId: { in: franchiseIds } },
+    }),
+    prisma.auditChainHead.deleteMany({
+      where: { chainKey: { in: franchiseIds.map((id) => `franchise:${id}`) } },
+    }),
+  ]);
+}

@@ -14,18 +14,29 @@ describe('AuditChainService', () => {
       $queryRaw: jest.fn(async (strings: TemplateStringsArray) => {
         const sql = strings.join('?');
         queries.push(sql);
+        if (sql.includes('DISTINCT') && sql.includes('franchise_audit_logs')) {
+          return [{ franchise_id: 'f1' }];
+        }
         if (sql.includes('DISTINCT')) {
           return [{ business_id: 'b1' }, { business_id: 'b2' }];
         }
+        if (sql.includes('franchise_audit_chain_seal(')) return [{ n: 2 }];
         return [{ n: seals.shift() ?? 0 }];
       }),
     };
     const res = await new AuditChainService(prisma).sealPending();
-    // b1: 1000 + 1000 + 7; b2: 3; platform: 0.
-    expect(res).toEqual({ businesses: 2, rows: 2 * SEAL_BATCH + 10 });
+    // b1: 1000 + 1000 + 7; b2: 3; f1: 2 (RX-34); platform: 0.
+    expect(res).toEqual({
+      businesses: 2,
+      franchises: 1,
+      rows: 2 * SEAL_BATCH + 12,
+    });
     expect(
       queries.filter((q) => q.includes(' audit_chain_seal(')),
     ).toHaveLength(4);
+    expect(
+      queries.filter((q) => q.includes('franchise_audit_chain_seal(')),
+    ).toHaveLength(1);
     expect(
       queries.filter((q) => q.includes('platform_audit_chain_seal(')),
     ).toHaveLength(1);

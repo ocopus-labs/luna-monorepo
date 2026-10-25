@@ -91,7 +91,23 @@ const makeService = (
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
-    auditLog: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    auditLog: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      create: jest.fn().mockResolvedValue({ id: 'al-1' }),
+    },
+    franchiseAuditLog: {
+      create: jest.fn().mockResolvedValue({ id: 'fa-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseInvite: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn(),
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     user: {

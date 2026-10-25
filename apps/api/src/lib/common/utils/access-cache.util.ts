@@ -1,6 +1,6 @@
 import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
-import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { PrismaService } from 'src/modules/prisma';
 import type { FeatureTier } from '@ocopus/domain';
 import {
   resolveEntitlement,
@@ -22,7 +22,7 @@ import {
  *
  * | Key                                   | Read by                          |
  * |---------------------------------------|----------------------------------|
- * | `biz-access:v4:{userId}:{businessId}` | BusinessAccessGuard, API keys    |
+ * | `biz-access:v5:{userId}:{businessId}` | BusinessAccessGuard, API keys    |
  * | `biz-features:{businessId}`           | BusinessAccessGuard (features +  |
  * |                                       | status), API keys                |
  * | `user-businesses:v2:{userId}`         | business switcher list           |
@@ -52,9 +52,11 @@ export const accessCacheKeys = {
    * the previous release must not be served after deploy.
    * `v4`: business VIEWER removed (2026-10-07); franchise viewers no longer
    * get location access, so cached `viewer` grants must not be served.
+   * `v5`: RX-34 mapping (franchisee outlets give HQ MANAGER or nothing; area
+   * managers), so cached FRANCHISE_OWNER grants must not be served.
    */
   membership: (userId: string, businessId: string) =>
-    `biz-access:v4:${userId}:${businessId}`,
+    `biz-access:v5:${userId}:${businessId}`,
   /** Plan-feature answer used by API-key validation (60 s). */
   planFeature: (feature: string, businessId: string) =>
     `biz-plan:${feature}:${businessId}`,
@@ -63,7 +65,8 @@ export const accessCacheKeys = {
   businessFeatures: (businessId: string) => `biz-features:v3:${businessId}`,
   // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
   // v3: business VIEWER removed; franchise viewers' locations are not listed.
-  userBusinesses: (userId: string) => `user-businesses:v3:${userId}`,
+  // v4: RX-34 mapping (franchisee console outlets, area managers).
+  userBusinesses: (userId: string) => `user-businesses:v4:${userId}`,
   contextVersion: (slug: string) => `biz-ctx-ver:${slug}`,
   /**
    * The public order board's slug lookup, `{id, name, logo, status, settings,
@@ -537,7 +540,7 @@ export async function loadBusinessAccessState(
 }
 
 /**
- * `resolveBusinessMembership` behind the `biz-access:v4` cache. Only a granted
+ * `resolveBusinessMembership` behind the `biz-access:v5` cache. Only a granted
  * membership is cached; a refusal is re-checked every time.
  */
 export async function loadCachedMembership(

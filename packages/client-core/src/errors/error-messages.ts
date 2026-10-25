@@ -73,6 +73,7 @@ export const ERROR_MESSAGES = {
   FOUNDING_OWNER_PROTECTED: m.err_founding_owner_protected,
   FRANCHISE_ACCESS_DENIED: m.err_franchise_access_denied,
   FRANCHISE_INACTIVE: m.err_franchise_inactive,
+  FRANCHISE_OUTLET_SCOPE_INVALID: m.err_franchise_outlet_scope_invalid,
   FEATURE_UNAVAILABLE: m.err_feature_unavailable,
   ALREADY_SUBSCRIBED: m.err_already_subscribed,
   CHECKOUT_IN_PROGRESS: m.err_checkout_in_progress,

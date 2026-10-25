@@ -389,6 +389,12 @@ export const ERROR_CODES = {
     area: "franchise",
     description: "The franchise is not active.",
   },
+  FRANCHISE_OUTLET_SCOPE_INVALID: {
+    httpStatus: 400,
+    area: "franchise",
+    description:
+      "An area manager's outlets must be live outlets of the franchise, and only an area manager has an outlet scope (RX-34).",
+  },
   FEATURE_UNAVAILABLE: {
     httpStatus: 409,
     area: "franchise",

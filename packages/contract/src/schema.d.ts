@@ -10554,6 +10554,23 @@ export interface paths {
         patch: operations["FranchiseController_updateStaff"];
         trace?: never;
     };
+    "/api/v1/franchise/{id}/staff/{userId}/outlets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set an area manager's outlets */
+        put: operations["FranchiseController_setStaffOutlets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/sync-menu": {
         parameters: {
             query?: never;
@@ -18104,7 +18121,7 @@ export interface components {
              */
             mode: "same_weekday" | "previous_week" | "previous_period";
             money: boolean;
-            /** @description True when the range is still open on any outlet's clock (see each outlet's `partial`). */
+            /** @description True when any outlet's row is `partial` (open range, or joined inside the comparison window). */
             partial: boolean;
         };
         FranchiseCompareOutletDto: {
@@ -18114,7 +18131,11 @@ export interface components {
             name: string;
             orders: number;
             ordersChange: components["schemas"]["FranchiseChangeDto"];
-            /** @description The range is still open on this outlet's clock: both sides stop at now's time of day. */
+            /**
+             * @description The range is still open on this outlet's clock (both sides stop at now's
+             *     time of day), or the outlet joined after the comparison window began, so
+             *     HQ sees only part of it (RX-34): the change is not like for like.
+             */
             partial: boolean;
             /** @description The comparison window on this outlet's clock. */
             previousFrom: string;
@@ -19143,6 +19164,8 @@ export interface components {
             invitation: components["schemas"]["InvitationPreviewDto"];
         };
         InviteFranchiseUserDto: {
+            /** @description RX-34: an `area_manager`'s outlets (each must be in the franchise). */
+            businessIds?: string[];
             /** Format: email */
             email: string;
             permissions?: string[];
@@ -23629,6 +23652,9 @@ export interface components {
         };
         SetEnabledDto: {
             enabled: boolean;
+        };
+        SetFranchiseUserOutletsDto: {
+            businessIds: string[];
         };
         SetItemModifierGroupsDto: {
             modifierGroupIds: string[];
@@ -44547,6 +44573,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateFranchiseUserDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FranchiseController_setStaffOutlets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFranchiseUserOutletsDto"];
             };
         };
         responses: {

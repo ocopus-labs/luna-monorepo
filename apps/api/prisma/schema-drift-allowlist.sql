@@ -56,3 +56,7 @@ DROP INDEX "outbox_events_pending_idx";
 -- Pending accounting-outbox rows only, for lane E's projector
 -- (rx01_accounting_outbox). Prisma 7 has no syntax for a partial index.
 DROP INDEX "accounting_outbox_pending_idx";
+
+-- Unsealed franchise audit rows only, for the sealer (rx34_franchise_hq_core).
+-- Prisma 7 has no syntax for a partial index.
+DROP INDEX "franchise_audit_logs_unsealed_idx";

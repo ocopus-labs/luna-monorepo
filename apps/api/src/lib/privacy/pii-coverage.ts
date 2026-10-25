@@ -42,6 +42,13 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     User: [r(STAFF_EXPORT)],
     ConsentRecord: [r(STAFF_EXPORT)],
     TeamInvitation: [r(STAFF_EXPORT)],
+    // RX-34: HQ member invites to the person's address.
+    FranchiseInvite: [r(STAFF_EXPORT)],
+    // RX-34: what they did in a franchise HQ (ids only). Append-only, kept
+    // a year (DPDP Rule 8(3)) like audit_logs; the actor id points at the
+    // erased tombstone. Its one-year purge sweep is a follow-up (the guard
+    // already allows deleting sealed rows past the term).
+    FranchiseAuditLog: [r(STAFF_EXPORT)],
     BusinessUser: [r(STAFF_EXPORT)],
     FranchiseUser: [r(STAFF_EXPORT)],
     Session: [r(STAFF_EXPORT)],
@@ -96,6 +103,10 @@ export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
   User: [r(STAFF_ERASE)],
   ConsentRecord: [r(STAFF_ERASE), r(RETENTION, 'consent_records')],
   TeamInvitation: [r(STAFF_ERASE)],
+  FranchiseInvite: [
+    r(STAFF_ERASE),
+    r('modules/auth/data-retention.service.ts', '.franchiseInvite.deleteMany'),
+  ],
   BusinessUser: [r(STAFF_ERASE)],
   FranchiseUser: [r(STAFF_ERASE)],
   ManagerPin: [r(STAFF_ERASE)],

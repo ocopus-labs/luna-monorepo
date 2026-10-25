@@ -101,7 +101,11 @@ export class FranchiseCompareOutletDto {
   sharePct: number | null;
   /** 1 = highest net sales in its currency (orders without money). */
   rank: number;
-  /** The range is still open on this outlet's clock: both sides stop at now's time of day. */
+  /**
+   * The range is still open on this outlet's clock (both sides stop at now's
+   * time of day), or the outlet joined after the comparison window began, so
+   * HQ sees only part of it (RX-34): the change is not like for like.
+   */
   partial: boolean;
 }
 
@@ -118,7 +122,7 @@ export class FranchiseCompareDto {
   money: boolean;
   /** `same_weekday`, `previous_week` or `previous_period` (lib/reporting). */
   mode: 'same_weekday' | 'previous_week' | 'previous_period';
-  /** True when the range is still open on any outlet's clock (see each outlet's `partial`). */
+  /** True when any outlet's row is `partial` (open range, or joined inside the comparison window). */
   partial: boolean;
   currencies: FranchiseCompareCurrencyDto[];
 }

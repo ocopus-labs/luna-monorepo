@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -23,6 +24,7 @@ import {
   AddBusinessToFranchiseDto,
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
+  SetFranchiseUserOutletsDto,
   SyncMenuDto,
   FranchiseSettingsDto,
   FranchiseAnalyticsQueryDto,
@@ -199,6 +201,27 @@ export class FranchiseController {
       session.user.id,
     );
     return { message: 'Staff member invited', member };
+  }
+
+  /**
+   * RX-34: replace an area manager's outlets (franchise owners only). The
+   * member is MANAGER at those outlets (a franchisee outlet only with
+   * `hq_access = manager`) and nowhere else.
+   */
+  @Put(':id/staff/:userId/outlets')
+  @ApiOperation({ summary: "Set an area manager's outlets" })
+  async setStaffOutlets(
+    @Param('id') id: string,
+    @Param('userId') targetUserId: string,
+    @Body() dto: SetFranchiseUserOutletsDto,
+    @Session() session: UserSession,
+  ) {
+    return this.franchiseService.setStaffOutlets(
+      id,
+      targetUserId,
+      dto.businessIds,
+      session.user.id,
+    );
   }
 
   @Patch(':id/staff/:userId')

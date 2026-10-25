@@ -170,9 +170,11 @@ describe('WaitlistGateway', () => {
     });
     const client = makeClient();
     const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
-    expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
-    });
+    expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
+      }),
+    );
     expect(client.join).toHaveBeenCalledWith('business:biz-1:contact');
     expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
   });

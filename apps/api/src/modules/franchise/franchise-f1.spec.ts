@@ -30,6 +30,19 @@ jest.mock('src/lib/reporting', () => {
 });
 
 import { plainToInstance } from 'class-transformer';
+import * as franchiseRolesModule from 'src/lib/franchise/franchise-roles';
+
+// A spy-able money rule (RX-34: every granted role sees money today, so the
+// stripping path is exercised by forcing the rule off).
+jest.mock('src/lib/franchise/franchise-roles', () => {
+  const actual = jest.requireActual<
+    typeof import('src/lib/franchise/franchise-roles')
+  >('src/lib/franchise/franchise-roles');
+  return {
+    ...actual,
+    franchiseRoleSeesMoney: jest.fn(actual.franchiseRoleSeesMoney),
+  };
+});
 import { validate } from 'class-validator';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
 import { rollupPlan, rolledSalesFigures } from 'src/lib/reporting';
@@ -56,6 +69,18 @@ import {
 type FU = { userId: string; role: string; status: string };
 
 const FOUNDER = 'u-1';
+
+/** RX-34: every outlet joined its franchise long before these tests' dates. */
+const JOINED = new Date('2026-01-01T00:00:00Z');
+type Row = { id: string } & Record<string, unknown>;
+/** Business rows as Postgres filters them (`id in`), with a join stamp. */
+const rowsOf =
+  (rows: Row[]) => (args?: { where?: { id?: { in?: string[] } } }) =>
+    Promise.resolve(
+      rows
+        .filter((r) => !args?.where?.id?.in || args.where.id.in.includes(r.id))
+        .map((r) => ({ franchiseJoinedAt: JOINED, ...r })),
+    );
 const CO_OWNER = 'u-2';
 
 const makeService = (members: FU[], franchiseStatus = 'active') => {
@@ -118,6 +143,19 @@ const makeService = (members: FU[], franchiseStatus = 'active') => {
     },
     $queryRaw: jest.fn().mockResolvedValue([]),
     $executeRaw: jest.fn(),
+    franchiseAuditLog: {
+      create: jest.fn().mockResolvedValue({ id: 'fa-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseUserOutlet: {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    franchiseInvite: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
@@ -367,7 +405,9 @@ describe('B3 — settings pushes answer 409 FEATURE_UNAVAILABLE', () => {
 describe('B9 — deleting a franchise unlinks its outlets', () => {
   it('unlinks every outlet to local config, audits each, and drops access caches', async () => {
     const { service, prisma, store } = makeService([owner(FOUNDER)]);
-    prisma.business.findMany.mockResolvedValue([{ id: 'b-1' }, { id: 'b-2' }]);
+    prisma.business.findMany.mockImplementation(
+      rowsOf([{ id: 'b-1' }, { id: 'b-2' }]),
+    );
     prisma.franchiseUser.findMany.mockResolvedValue([{ userId: 'u-9' }]);
     store.set(accessCacheKeys.membership('u-9', 'b-1'), { role: 'x' });
     store.set(accessCacheKeys.membership('u-9', 'b-2'), { role: 'x' });
@@ -466,7 +506,7 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
 
   const setup = () => {
     const s = makeService([owner(FOUNDER), viewer('u-v')]);
-    s.prisma.business.findMany.mockResolvedValue(outlets);
+    s.prisma.business.findMany.mockImplementation(rowsOf(outlets));
     return s;
   };
 
@@ -513,11 +553,13 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     const v = await service.getAggregatedAnalytics('f-1', 'u-v', {}, NOW);
     expect(v.money).toBe(true);
 
-    jest
-      .spyOn(service, 'validateFranchiseAccess')
-      .mockResolvedValue('area_manager');
+    // Every granted role sees money today (an area manager for its own
+    // outlets, RX-34); the stripping path still holds for a role that
+    // doesn't.
+    const seesMoney = franchiseRolesModule.franchiseRoleSeesMoney as jest.Mock;
+    seesMoney.mockReturnValue(false);
     (rolledSalesFigures as jest.Mock).mockClear();
-    const a = await service.getAggregatedAnalytics('f-1', 'u-x', {}, NOW);
+    const a = await service.getAggregatedAnalytics('f-1', 'u-v', {}, NOW);
     expect(a.money).toBe(false);
     expect(a.byCurrency).toEqual([]);
     expect(
@@ -525,7 +567,7 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     ).toBe(true);
     expect(rolledSalesFigures).not.toHaveBeenCalled();
 
-    const c = await service.getLocationComparison('f-1', 'u-x', {}, NOW);
+    const c = await service.getLocationComparison('f-1', 'u-v', {}, NOW);
     expect(c.money).toBe(false);
     for (const cur of c.currencies) {
       expect(cur.sales).toBeNull();
@@ -536,12 +578,18 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
         expect(o.sharePct).toBeNull();
       }
     }
+    seesMoney.mockImplementation(
+      jest.requireActual<typeof import('src/lib/franchise/franchise-roles')>(
+        'src/lib/franchise/franchise-roles',
+      ).franchiseRoleSeesMoney,
+    );
   });
 
   it('franchiseRoleSeesMoney: owner and viewer (and legacy manager) only', () => {
     expect(franchiseRoleSeesMoney('franchise_owner')).toBe(true);
     expect(franchiseRoleSeesMoney('viewer')).toBe(true);
     expect(franchiseRoleSeesMoney('manager')).toBe(true);
+    expect(franchiseRoleSeesMoney('area_manager')).toBe(true);
     expect(franchiseRoleSeesMoney('staff')).toBe(false);
     expect(franchiseRoleSeesMoney(undefined)).toBe(false);
   });
@@ -607,7 +655,7 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
     const FRI = new Date('2026-10-23T08:30:00Z');
     const mumbaiOnly = () => {
       const s = makeService([owner(FOUNDER)]);
-      s.prisma.business.findMany.mockResolvedValue([outlets[0]]);
+      s.prisma.business.findMany.mockImplementation(rowsOf([outlets[0]]));
       return s;
     };
     /** Every day closed and computed: the rollup would serve all of them. */
@@ -718,15 +766,17 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
 
     it('one mode for every outlet even when the date is today on one clock and tomorrow on another', async () => {
       const { service, prisma } = makeService([owner(FOUNDER)]);
-      prisma.business.findMany.mockResolvedValue([
-        outlets[0],
-        {
-          id: 'b-uk',
-          name: 'London',
-          currency: 'INR',
-          timezone: 'Europe/London',
-        },
-      ]);
+      prisma.business.findMany.mockImplementation(
+        rowsOf([
+          outlets[0],
+          {
+            id: 'b-uk',
+            name: 'London',
+            currency: 'INR',
+            timezone: 'Europe/London',
+          },
+        ]),
+      );
       net['b-uk'] = 10;
 
       // 20:00Z on the 23rd: the 24th is today in Mumbai, tomorrow in London.
@@ -794,7 +844,9 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('selects and returns only the allowlisted fields: no details, IP, user agent or email', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.business.findMany.mockResolvedValue([{ id: 'b-1', name: 'Mumbai' }]);
+    prisma.business.findMany.mockImplementation(
+      rowsOf([{ id: 'b-1', name: 'Mumbai' }]),
+    );
     prisma.auditLog.findMany.mockResolvedValue([row]);
     prisma.auditLog.count.mockResolvedValue(1);
 
@@ -834,10 +886,12 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('filters by outlet, resource and action, and clamps paging', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.business.findMany.mockResolvedValue([
-      { id: 'b-1', name: 'Mumbai' },
-      { id: 'b-2', name: 'Pune' },
-    ]);
+    prisma.business.findMany.mockImplementation(
+      rowsOf([
+        { id: 'b-1', name: 'Mumbai' },
+        { id: 'b-2', name: 'Pune' },
+      ]),
+    );
 
     const r = await service.getAuditTrail('f-1', FOUNDER, {
       businessId: 'b-2',
@@ -850,7 +904,8 @@ describe('B5 — the activity view is PII-free', () => {
     expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          businessId: { in: ['b-2'] },
+          // RX-34: each outlet only from its join (B5).
+          OR: [{ businessId: 'b-2', createdAt: { gte: JOINED } }],
           resource: { in: ['order'] },
           action: 'order.cancelled',
         },
@@ -863,7 +918,9 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('guest activity never reaches HQ: only operational resources are read', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.business.findMany.mockResolvedValue([{ id: 'b-1', name: 'Mumbai' }]);
+    prisma.business.findMany.mockImplementation(
+      rowsOf([{ id: 'b-1', name: 'Mumbai' }]),
+    );
 
     await service.getAuditTrail('f-1', FOUNDER);
     const [[q]] = prisma.auditLog.findMany.mock.calls as [
@@ -894,7 +951,9 @@ describe('B5 — the activity view is PII-free', () => {
 
   it('a businessId outside the franchise reads nothing', async () => {
     const { service, prisma } = makeService([owner(FOUNDER)]);
-    prisma.business.findMany.mockResolvedValue([{ id: 'b-1', name: 'Mumbai' }]);
+    prisma.business.findMany.mockImplementation(
+      rowsOf([{ id: 'b-1', name: 'Mumbai' }]),
+    );
 
     const r = await service.getAuditTrail('f-1', FOUNDER, {
       businessId: 'b-other',
