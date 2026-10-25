@@ -1,3 +1,4 @@
+import { checkGstin, type GstinProblem } from '@ocopus/domain';
 import type { TaxRegime } from '../interfaces';
 
 export interface ValidationResult {
@@ -5,41 +6,25 @@ export interface ValidationResult {
   error?: string;
 }
 
+/** Format, state code and GSTN checksum (`@ocopus/domain` `checkGstin`, RX-23). */
 function validateGSTIN(gstin: string): ValidationResult {
-  if (!gstin) {
-    return { valid: false, error: 'GSTIN is required' };
+  const check = checkGstin(gstin);
+  // Strict on the exact string: callers normalise before saving
+  // (`normalizeGstin`), so a lower-case or spaced value here is not stored.
+  if (check.valid === false) {
+    return { valid: false, error: GSTIN_ERRORS[check.problem] };
   }
-
-  const pattern = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-  if (!pattern.test(gstin)) {
-    return {
-      valid: false,
-      error: 'Invalid GSTIN format. Expected: 22AAAAA0000A1Z5',
-    };
-  }
-
-  // Validate state code (01-38)
-  const stateCode = parseInt(gstin.substring(0, 2), 10);
-  if (stateCode < 1 || stateCode > 38) {
-    return { valid: false, error: 'Invalid state code in GSTIN' };
-  }
-
-  // Checksum validation (Luhn-like algorithm for GSTIN)
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  let sum = 0;
-  for (let i = 0; i < 14; i++) {
-    const idx = chars.indexOf(gstin[i]);
-    let val = i % 2 === 0 ? idx : idx * 2;
-    val = Math.floor(val / 36) + (val % 36);
-    sum += val;
-  }
-  const checkChar = chars[(36 - (sum % 36)) % 36];
-  if (gstin[14] !== checkChar) {
-    return { valid: false, error: 'Invalid GSTIN checksum' };
-  }
-
-  return { valid: true };
+  return check.gstin === gstin
+    ? { valid: true }
+    : { valid: false, error: GSTIN_ERRORS.format };
 }
+
+const GSTIN_ERRORS: Record<GstinProblem, string> = {
+  required: 'GSTIN is required',
+  format: 'Invalid GSTIN format. Expected: 22AAAAA0000A1Z5',
+  state: 'Invalid state code in GSTIN',
+  checksum: 'Invalid GSTIN checksum',
+};
 
 function validateVATNumber(vatNumber: string): ValidationResult {
   if (!vatNumber) {

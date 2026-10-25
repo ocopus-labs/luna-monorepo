@@ -192,7 +192,7 @@
       fieldFor: (e) =>
         e.code === 'TAX_REGISTRATION_INVALID'
           ? 'registrationNumber'
-          : e.code === 'INVOICE_PREFIX_INVALID'
+          : e.code === 'INVOICE_PREFIX_INVALID' || e.code === 'SERIES_PREFIX_TAKEN'
             ? 'invoicePrefix'
             : null,
     }),
