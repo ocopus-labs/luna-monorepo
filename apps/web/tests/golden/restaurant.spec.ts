@@ -109,6 +109,14 @@ test('restaurant: open the till, sell, take cash, the order is paid and listed',
   await expect(row).toContainText('Paid');
   await expect(row).toContainText('Masala dosa');
 
+  // 4b. We left the Paid screen without New order: back on the till, the
+  // paid sale must not come back to be rung up a second time.
+  await openPage(page, host, '/pos');
+  await expect(page.getByRole('searchbox', { name: 'Search the menu' })).toBeVisible();
+  const ticketAgain = page.getByRole('complementary', { name: 'Order' });
+  await expect(ticketAgain.getByText('Tap an item or scan to start')).toBeVisible();
+  await expect(ticketAgain.locator('[data-ticket-lines]')).toHaveCount(0);
+
   // 5. Its cash is in the till.
   const drawer = await host.call<{ session: { expectedAmount: number } }>(
     'GET',
@@ -183,6 +191,13 @@ test('restaurant: a counter sale is paid now in one go (ORD-3b)', async ({ page 
   }
   // One request did it all: no separate payment call.
   expect(posts.filter((p) => /payments/.test(p))).toEqual([]);
+
+  // A reload on the Paid screen (no New order) opens an empty till: the paid
+  // counter sale is never offered again.
+  await page.reload();
+  await expect(page.getByRole('searchbox', { name: 'Search the menu' })).toBeVisible();
+  await expect(ticket.getByText('Tap an item or scan to start')).toBeVisible();
+  await expect(ticket.locator('[data-ticket-lines]')).toHaveCount(0);
 
   const order = (await serverOrder(host, body.order.id)) as Awaited<
     ReturnType<typeof serverOrder>

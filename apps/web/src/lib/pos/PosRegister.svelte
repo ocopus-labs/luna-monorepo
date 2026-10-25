@@ -1257,6 +1257,8 @@
       paying = order;
       payingFromCart = true;
       paidChange = null;
+      // Settled already (points, a zero bill): never stored to ring up again.
+      register.consume();
       panel = 'success';
       return;
     }
@@ -1312,6 +1314,9 @@
   }
 
   function paid(order: PosOrder, change: bigint | null) {
+    // The sale is settled: its stored cart goes now, not on New order, so
+    // leaving the Paid screen any other way can't bring it back (double sale).
+    if (payingFromCart) register.consume();
     paying = order;
     paidChange = change;
     lastUnpaid = null;
@@ -1750,6 +1755,9 @@
     createError = null;
     try {
       const order = await captureOrderFromCart(register.cart, menu, null, cartDiscountCapture());
+      // The order is in the outbox now (Offline orders reopens it): the
+      // stored cart must not come back after a reload to be captured twice.
+      register.consume();
       track('pos_order_submitted', { order_type: register.cart.orderType, offline: true });
       offlineApproval = null; // used once (OFF-07)
       if (order.items.some(isKitchenItem)) await offlinePrintKot(order, { quiet: true });

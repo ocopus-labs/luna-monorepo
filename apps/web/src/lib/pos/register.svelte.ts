@@ -65,6 +65,12 @@ export class Register {
   /** Sales held on this till (QA P2-2), newest first. */
   parked = $state.raw<ParkedSale[]>([]);
   #resolvedVersion: number | null = null;
+  /**
+   * The sale on screen is paid (or captured offline): it stays on screen
+   * for the Paid state, but is no longer stored, so a reload, a route change
+   * or a closed tab can never bring it back to be rung up again.
+   */
+  #consumed = false;
   #menu: PosMenu | null = null;
   readonly page: PosPage;
 
@@ -98,13 +104,37 @@ export class Register {
     return isLocked(this.cart);
   }
 
+  /** The sale on screen is paid and no longer stored (see {@link consume}). */
+  get consumed(): boolean {
+    return this.#consumed;
+  }
+
   #commit(cart: PosCart) {
     this.cart = cart;
-    writeOpenCart(browserStorage(), this.page.userId, this.page.businessId, cart);
+    if (!this.#consumed) {
+      writeOpenCart(browserStorage(), this.page.userId, this.page.businessId, cart);
+    }
     if (this.approval && this.approval.discountKey !== discountKey(cart.discount)) {
       this.approval = null;
     }
     if (this.selected && !cart.lines.some((l) => l.lineId === this.selected)) this.selected = null;
+  }
+
+  /**
+   * The sale on screen is settled: paid online (an order or an instant
+   * sale the server confirmed) or captured into the offline outbox. Its
+   * stored copy goes now, not on New order; the cart stays in memory for
+   * the Paid screen until {@link reset}. Never call this for an attempt whose
+   * outcome is unknown: that cart (and its key) must survive a reload.
+   */
+  consume() {
+    this.#consumed = true;
+    writeOpenCart(
+      browserStorage(),
+      this.page.userId,
+      this.page.businessId,
+      emptyCart(this.cart.orderType),
+    );
   }
 
   /** Replace the whole cart (attempt bookkeeping, flags from the server). */
@@ -231,6 +261,7 @@ export class Register {
     this.approval = null;
     this.notices = [];
     this.selected = null;
+    this.#consumed = false;
     this.#commit({
       ...emptyCart('dine_in'),
       appendTo: {
@@ -248,6 +279,7 @@ export class Register {
     this.notices = [];
     this.selected = null;
     this.justAdded = null;
+    this.#consumed = false;
     this.#commit(emptyCart(this.startingType));
   }
 
@@ -256,6 +288,8 @@ export class Register {
    * customer (memory only) and a manager's approval are not kept.
    */
   hold(label = ''): 'ok' | 'empty' | 'locked' | 'round' | 'full' {
+    // A paid sale is never held: recalling it would ring it up again.
+    if (this.#consumed) return 'empty';
     const result = parkSale(browserStorage(), this.page.userId, this.page.businessId, this.cart, {
       id: crypto.randomUUID(),
       label,
@@ -284,6 +318,7 @@ export class Register {
     this.approval = null;
     this.notices = [];
     this.selected = null;
+    this.#consumed = false;
     this.#commit({ ...cart, attempt: null });
     if (this.#menu) this.resolveAgainst(this.#menu, true);
     return 'ok';
