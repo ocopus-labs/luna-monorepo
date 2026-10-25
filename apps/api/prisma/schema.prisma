@@ -171,6 +171,10 @@ model Business {
   catalogLeftovers        CatalogBackfillLeftover[]
   franchiseUserOutlets    FranchiseUserOutlet[]
   einvoiceDocuments       EinvoiceDocument[]
+  /// RX-09: transfers this outlet sends (source, challan issuer) / receives.
+  stockTransfersOut       StockTransfer[]              @relation("StockTransferSource")
+  stockTransfersIn        StockTransfer[]              @relation("StockTransferDestination")
+  stockTransferReceipts   StockTransferReceipt[]
 
   @@index([ownerId])
   @@index([slug])
@@ -5871,4 +5875,140 @@ model EinvoiceDocument {
   @@index([businessId, orderId])
   @@index([sellerGstin, docType, docNumber])
   @@map("einvoice_documents")
+}
+
+// ==================== LANE S: STOCK TRANSFERS (RX-09) ====================
+
+/// RX-09 (retail-erp-plan §6 lane S, retail-plan §2.4): one movement of stock
+/// from a source outlet (`business_id`, the issuer of the delivery challan) to
+/// a destination outlet (`to_business_id`) of the same entity on the same
+/// GSTIN. A two-party document, deliberately NOT in TENANT_MODELS (the
+/// destination must see the source's row): every read filters
+/// `business_id = acting OR to_business_id = acting`, and each action writes
+/// only its own side's columns and its own business's stock ledger
+/// (`TransferService`). Status: requested | approved | in_transit |
+/// partially_received | received | cancelled (CHECK). Values are ₹ at the
+/// source's weighted average at dispatch. No personal data (staff ids and
+/// names only, like purchase receipts). Statutory (Rule 55 challan): kept;
+/// the business FKs RESTRICT, so deleting either outlet never removes the
+/// other's challan (the offboarding purge clears these rows explicitly).
+model StockTransfer {
+  id                   String    @id @default(uuid())
+  /// The source outlet: holds the stock, issues the challan.
+  businessId           String    @map("business_id")
+  toBusinessId         String    @map("to_business_id")
+  status               String
+  /// The outlet whose manager created it (source or destination).
+  createdInBusinessId  String    @map("created_in_business_id")
+  createKey            String    @map("create_key")
+  createHash           String    @map("create_hash")
+  note                 String?
+  createdBy            String    @map("created_by")
+  createdByName        String?   @map("created_by_name")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  approvedBy           String?   @map("approved_by")
+  approvedAt           DateTime? @map("approved_at")
+  dispatchKey          String?   @map("dispatch_key")
+  dispatchHash         String?   @map("dispatch_hash")
+  dispatchedBy         String?   @map("dispatched_by")
+  dispatchedByName     String?   @map("dispatched_by_name")
+  dispatchedAt         DateTime? @map("dispatched_at")
+  /// Rule 55 delivery challan, the source's `delivery_challan` series (`INV2627/T000004`).
+  challanNumber        String?   @map("challan_number")
+  challanFinancialYear String?   @map("challan_financial_year")
+  /// Business calendar date of the challan (source time zone).
+  challanDate          DateTime? @map("challan_date") @db.Date
+  /// The GSTIN both outlets shared at dispatch (null = both unregistered).
+  gstin                String?
+  valueSent            Decimal   @default(0) @map("value_sent") @db.Decimal(14, 2)
+  valueReceived        Decimal   @default(0) @map("value_received") @db.Decimal(14, 2)
+  valueShort           Decimal   @default(0) @map("value_short") @db.Decimal(14, 2)
+  valueExcess          Decimal   @default(0) @map("value_excess") @db.Decimal(14, 2)
+  valueDamaged         Decimal   @default(0) @map("value_damaged") @db.Decimal(14, 2)
+  /// Signed paisa from per-row rounding: sent = received + damaged + short − excess + rounding.
+  valueRounding        Decimal   @default(0) @map("value_rounding") @db.Decimal(14, 2)
+  receiptCount         Int       @default(0) @map("receipt_count")
+  closedAt             DateTime? @map("closed_at")
+  closedBy             String?   @map("closed_by")
+  cancelledAt          DateTime? @map("cancelled_at")
+  cancelledBy          String?   @map("cancelled_by")
+  cancelReason         String?   @map("cancel_reason")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  source      Business               @relation("StockTransferSource", fields: [businessId], references: [id], onDelete: Restrict)
+  destination Business               @relation("StockTransferDestination", fields: [toBusinessId], references: [id], onDelete: Restrict)
+  lines       StockTransferLine[]
+  receipts    StockTransferReceipt[]
+
+  @@unique([createdInBusinessId, createKey])
+  @@unique([businessId, challanNumber])
+  @@index([businessId, status, createdAt(sort: Desc)])
+  @@index([toBusinessId, status, createdAt(sort: Desc)])
+  @@map("stock_transfers")
+}
+
+/// RX-09: one stock item on a transfer. Quantities in the item's base unit
+/// (g/ml/pc). `from_item_id` is the source's stock item; `to_item_id` the
+/// destination's, resolved on the first receive (the same catalog variant's
+/// stock link there, else the same SKU). Discrepancies are set on close.
+model StockTransferLine {
+  id               String   @id @default(uuid())
+  /// The source outlet (as on the transfer).
+  businessId       String   @map("business_id")
+  transferId       String   @map("transfer_id")
+  lineNo           Int      @map("line_no")
+  fromItemId       String   @map("from_item_id")
+  toItemId         String?  @map("to_item_id")
+  catalogItemId    String?  @map("catalog_item_id")
+  variantId        String?  @map("variant_id")
+  sku              String
+  name             String
+  hsnCode          String?  @map("hsn_code")
+  baseUnit         String   @map("base_unit")
+  qtyRequestedBase Decimal  @map("qty_requested_base") @db.Decimal(14, 3)
+  qtySentBase      Decimal? @map("qty_sent_base") @db.Decimal(14, 3)
+  /// ₹ per base unit: the source's weighted average at dispatch.
+  unitCostBase     Decimal? @map("unit_cost_base") @db.Decimal(14, 6)
+  valueSent        Decimal  @default(0) @map("value_sent") @db.Decimal(14, 2)
+  qtyReceivedBase  Decimal  @default(0) @map("qty_received_base") @db.Decimal(14, 3)
+  qtyDamagedBase   Decimal  @default(0) @map("qty_damaged_base") @db.Decimal(14, 3)
+  qtyShortBase     Decimal  @default(0) @map("qty_short_base") @db.Decimal(14, 3)
+  qtyExcessBase    Decimal  @default(0) @map("qty_excess_base") @db.Decimal(14, 3)
+  valueReceived    Decimal  @default(0) @map("value_received") @db.Decimal(14, 2)
+  valueShort       Decimal  @default(0) @map("value_short") @db.Decimal(14, 2)
+  valueExcess      Decimal  @default(0) @map("value_excess") @db.Decimal(14, 2)
+  valueDamaged     Decimal  @default(0) @map("value_damaged") @db.Decimal(14, 2)
+  /// Signed paisa left from per-row rounding on close (`settleLine`).
+  valueRounding    Decimal  @default(0) @map("value_rounding") @db.Decimal(14, 2)
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@unique([transferId, lineNo])
+  @@index([businessId, transferId])
+  @@map("stock_transfer_lines")
+}
+
+/// RX-09: one receive at the destination (`business_id` = destination), the
+/// idempotency record of that call (`idempotency_key` + `request_hash`).
+/// `lines` = [{lineId, toItemId, qtyReceivedBase, qtyDamagedBase}] as posted.
+model StockTransferReceipt {
+  id             String   @id @default(uuid())
+  businessId     String   @map("business_id")
+  transferId     String   @map("transfer_id")
+  idempotencyKey String   @map("idempotency_key")
+  requestHash    String   @map("request_hash")
+  closes         Boolean  @default(false)
+  lines          Json
+  value          Decimal  @default(0) @db.Decimal(14, 2)
+  note           String?
+  receivedBy     String   @map("received_by")
+  receivedByName String?  @map("received_by_name")
+  receivedAt     DateTime @default(now()) @map("received_at")
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, idempotencyKey])
+  @@index([transferId])
+  @@map("stock_transfer_receipts")
 }

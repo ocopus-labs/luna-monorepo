@@ -57,6 +57,7 @@ export * from './daily-summary';
 export * from './einvoice-deadline';
 export * from './einvoice-irp';
 export * from './accounting';
+export * from './stock-transfers';
 export * from './devices';
 export * from './native-auth';
 export * from './push';

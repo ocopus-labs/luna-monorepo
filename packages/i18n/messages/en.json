@@ -4657,8 +4657,17 @@
   "err_drawer_note_required": "Say what happened: the count is off by enough to need a note",
   "err_driver_busy": "This rider is on another delivery. Choose someone else.",
   "err_driver_phone_invalid": "Enter the rider’s mobile number.",
+  "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead.",
+  "err_einvoice_document_not_found": "This e-invoice document was not found.",
+  "err_einvoice_import_too_large": "This file is too large. The maximum is 5 MB.",
+  "err_einvoice_import_unreadable": "Luna couldn't read IRNs from this file. Upload the JSON, CSV or Excel response the portal gave.",
   "err_einvoice_irn_invalid": "That isn't an IRN. Copy all 64 characters from the e-invoice portal.",
+  "err_einvoice_no_gstin": "E-invoice files need GST on with a valid GSTIN and e-invoicing switched on in Settings › Tax.",
   "err_einvoice_not_b2b_invoice": "This order is not an invoice waiting for an IRN.",
+  "err_einvoice_not_cancellable": "Only a document with an IRN can be cancelled.",
+  "err_einvoice_nothing_to_export": "No document in these dates is ready for the file. Check the list for what needs a fix.",
+  "err_einvoice_qr_mismatch": "This signed QR is not the portal's QR for this invoice. Copy the QR of the same IRN.",
+  "err_einvoice_range_invalid": "Pick a range of up to 92 days.",
   "err_email_taken": "Another account already uses this email.",
   "err_endpoint_removed": "This feature has moved. Reload the app to get the latest version.",
   "err_endpoint_retired": "This feature has moved. Reload the app to get the latest version.",
@@ -4762,9 +4771,6 @@
   "err_invitation_not_found": "This invitation link isn't valid. Ask for a new one.",
   "err_invitation_not_pending": "This invitation is no longer pending.",
   "err_invoice_prefix_invalid": "The invoice prefix must be 1 to 4 letters or digits, not starting with 0.",
-  "err_warehouse_no_sales": "This is a warehouse, so it doesn't sell. Sell from a store, and move stock here with a transfer.",
-  "err_warehouse_needs_franchise": "A warehouse is created from your franchise, so it belongs to the brand it supplies.",
-  "err_warehouse_stays_in_brand": "A warehouse stays in the brand it supplies. It can't leave the franchise, and it can only be handed to an owner of the brand.",
   "err_item_out_of_stock": "This item is out of stock.",
   "err_item_out_of_stock_named": "{item} is out of stock.",
   "err_item_out_of_stock_option": "{option} on {item} is out of stock.",
@@ -4887,10 +4893,16 @@
   "err_plan_product_invalid": "That product id doesn't exist or is used by another plan.",
   "err_plan_protected": "The Free plan and the trial plan can't be archived.",
   "err_plan_yearly_price_invalid": "The yearly price must be above zero and at most twelve monthly prices.",
+  "err_po_catalog_item_invalid": "A line names a product or variant that isn’t in your catalog. Pick it again.",
   "err_po_dates_invalid": "The expected date can't be before the order date.",
+  "err_po_email_failed": "The email couldn’t be sent just now. Try again, or download the PDF and send it yourself.",
+  "err_po_email_required": "This supplier has no email. Enter one to send it to.",
   "err_po_not_receivable": "Only a sent or partly received purchase order can be received.",
+  "err_po_not_shareable": "Send this purchase order before sharing it with the supplier.",
   "err_po_status_changed": "This purchase order changed. Reload it.",
   "err_po_supplier_required": "Pick a supplier before sending the purchase order.",
+  "err_po_tax_invalid": "Check the HSN (4, 6 or 8 digits) and the GST rate on this line.",
+  "err_po_variant_no_stock_link": "This variant isn’t linked to one stock item here. Link it to its stock item first.",
   "err_prep_recipe_missing": "This prep item has no batch recipe yet.",
   "err_prep_recipe_missing_no_recipe": "{item} has no recipe yet. Add what one batch is made from first.",
   "err_prep_recipe_missing_not_prep": "{item} isn't a prep item. Set its kind to Prep to give it a batch recipe.",
@@ -4957,6 +4969,8 @@
   "err_reservation_spam_requires_manager": "Only a manager can reject a booking request as spam.",
   "err_reservation_status_conflict": "Someone else changed this booking first.",
   "err_restock_line_invalid": "This item has nothing left in stock to return.",
+  "err_retail_till_staff_refund_method": "Staff give money back to the original payment or as exchange credit. Ask a manager to refund another way.",
+  "err_retail_till_staff_return_limit": "This bill would give back more than the staff return limit. Ask a manager to make this return.",
   "err_return_credit_currency_mismatch": "This return credit is in another currency than the bill.",
   "err_return_credit_expired": "This return credit has expired.",
   "err_return_credit_id_required": "Scan or type the return credit to pay with it.",
@@ -5060,6 +5074,18 @@
   "err_team_self_edit": "You can't change your own role or access",
   "err_team_target_senior": "Only someone more senior can change this member",
   "err_tracking_expired": "This tracking link has expired.",
+  "err_transfer_item_not_tracked": "This item doesn't track stock, so it can't be moved.",
+  "err_transfer_line_invalid": "Check the lines: each needs a stock item and a quantity, once.",
+  "err_transfer_line_no_stock_link": "This item has no stock item here. Link it, or add a stock item with the same SKU, then try again.",
+  "err_transfer_needs_invoice": "That outlet is on a different GSTIN, so this needs a tax invoice, not a delivery challan.",
+  "err_transfer_needs_sale": "That outlet is a separate business. Sell the stock to it on a tax invoice instead.",
+  "err_transfer_not_found": "This transfer wasn't found.",
+  "err_transfer_partner_inactive": "That outlet is closed or closing, so it can't move stock.",
+  "err_transfer_partner_not_found": "That outlet wasn't found.",
+  "err_transfer_same_outlet": "Pick a different outlet to move stock to.",
+  "err_transfer_unit_mismatch": "This item is counted in a different unit here than at the sending outlet. Fix one of the stock items first.",
+  "err_transfer_wrong_side": "The sending outlet approves and dispatches; the receiving outlet receives.",
+  "err_transfer_wrong_status": "This transfer has moved on. Reload it.",
   "err_trial_extension_invalid": "A trial can be extended once, up to 30 days in total.",
   "err_turn_too_large": "This answer got too long and was stopped. Ask a shorter question.",
   "err_unauthenticated": "Your session has ended. Sign in again.",
@@ -5076,6 +5102,9 @@
   "err_waitlist_entry_not_found": "This waiting list spot wasn't found.",
   "err_waitlist_invalid_transition": "This waiting list entry can't change to that status now.",
   "err_waitlist_status_conflict": "Someone else acted on this waiting list entry first.",
+  "err_warehouse_needs_franchise": "A warehouse is created from your franchise, so it belongs to the brand it supplies.",
+  "err_warehouse_no_sales": "This is a warehouse, so it doesn't sell. Sell from a store, and move stock here with a transfer.",
+  "err_warehouse_stays_in_brand": "A warehouse stays in the brand it supplies. It can't leave the franchise, and it can only be handed to an owner of the brand.",
   "err_webhook_in_flight": "This event is being processed right now. Try again in a moment.",
   "err_whatsapp_send_failed": "WhatsApp couldn't send the message. Try again later.",
   "err_whatsapp_unavailable": "WhatsApp isn't set up yet. Email recipients still work.",
@@ -5253,6 +5282,8 @@
   "finance_drawer_updated": "Updated {time}",
   "finance_drawer_you_counted": "You counted {amount}. A manager reviews the count.",
   "finance_einvoice_ack": "Acknowledgement number (optional)",
+  "finance_einvoice_ack_no": "Ack No. {ack}",
+  "finance_einvoice_back_to_gst": "GST",
   "finance_einvoice_badge": [
     {
       "declarations": [
@@ -5268,12 +5299,116 @@
       }
     }
   ],
+  "finance_einvoice_cancel_action": "Cancel IRN",
+  "finance_einvoice_cancel_desc": "{document}: the portal cancels an IRN only within 24 hours of its acknowledgement. Luna adds it to the cancel list; cancel it on the portal, then upload the portal's answer here.",
+  "finance_einvoice_cancel_list_download": "Download cancel list",
+  "finance_einvoice_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN to cancel on the portal. Do it within 24 hours of its acknowledgement.",
+        "countPlural=other": "{count} IRNs to cancel on the portal. Do it within 24 hours of each acknowledgement."
+      }
+    }
+  ],
+  "finance_einvoice_cancel_list_title": "IRNs to cancel",
+  "finance_einvoice_cancel_reason": "Reason",
+  "finance_einvoice_cancel_reason_duplicate": "Duplicate",
+  "finance_einvoice_cancel_reason_mistake": "Data entry mistake",
+  "finance_einvoice_cancel_reason_order": "Order cancelled",
+  "finance_einvoice_cancel_reason_other": "Other",
+  "finance_einvoice_cancel_remark": "Remark",
+  "finance_einvoice_cancel_remark_hint": "Sent to the portal. No phone numbers or emails.",
+  "finance_einvoice_cancel_saved": "Added to the cancel list",
+  "finance_einvoice_cancel_submit": "Add to cancel list",
+  "finance_einvoice_cancel_title": "Cancel this IRN?",
+  "finance_einvoice_count_blocked": "Need a fix",
+  "finance_einvoice_count_exported": "Waiting for IRN",
+  "finance_einvoice_count_failed": "Refused",
+  "finance_einvoice_count_generated": "IRN received",
+  "finance_einvoice_count_ready": "Ready",
+  "finance_einvoice_documents_title": "Documents",
+  "finance_einvoice_download": "Download bulk file",
   "finance_einvoice_due": "Report by {date}",
   "finance_einvoice_due_today": "Last day to report",
+  "finance_einvoice_empty": "No B2B documents in these dates",
+  "finance_einvoice_empty_body": "Invoices to a customer with a GSTIN, and their credit notes, show here.",
+  "finance_einvoice_export_failed": "Couldn't prepare the file",
+  "finance_einvoice_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} document in the file",
+        "countPlural=other": "{count} documents in the file"
+      }
+    }
+  ],
+  "finance_einvoice_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} more is ready for the next file.",
+        "countPlural=other": "{count} more are ready for the next file."
+      }
+    }
+  ],
+  "finance_einvoice_exporting": "Preparing…",
+  "finance_einvoice_file_title": "Bulk file",
+  "finance_einvoice_forbidden": "E-invoice files aren't available",
+  "finance_einvoice_forbidden_body": "An owner or manager can use them once E-invoice is turned on in Settings › Features.",
+  "finance_einvoice_from": "From",
+  "finance_einvoice_gstin": "GSTIN {gstin}",
+  "finance_einvoice_import_ambiguous": "More than one document matches; add the document type and date",
+  "finance_einvoice_import_failed": "Couldn't read the response",
+  "finance_einvoice_import_gstin_mismatch": "This row is for another GSTIN",
+  "finance_einvoice_import_irn_conflict": "This document already has another IRN",
+  "finance_einvoice_import_irn_invalid": "The IRN is not 64 characters",
+  "finance_einvoice_import_missing": "No IRN or error in this row",
+  "finance_einvoice_import_not_found": "No invoice or credit note with this number on this GSTIN",
+  "finance_einvoice_import_qr_mismatch": "The signed QR in this row is for another document",
+  "finance_einvoice_import_row": "Row {row}",
+  "finance_einvoice_import_summary": "IRN recorded: {generated} · already recorded: {unchanged} · cancelled: {cancelled} · refused by the portal: {failed} · not matched: {errors}",
+  "finance_einvoice_import_value_mismatch": "The IRN was issued for a different invoice value",
+  "finance_einvoice_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN recorded",
+        "countPlural=other": "{count} IRNs recorded"
+      }
+    }
+  ],
+  "finance_einvoice_importing": "Reading…",
+  "finance_einvoice_include_exported": "Include documents already in a file",
   "finance_einvoice_irn": "IRN",
   "finance_einvoice_irn_error": "That isn't an IRN. Copy all 64 characters from the portal.",
   "finance_einvoice_irn_hint": "64 letters and numbers, copied from the portal.",
   "finance_einvoice_lead": "B2B invoices without an IRN. The e-invoice portal refuses an invoice more than {days} days after its date.",
+  "finance_einvoice_load_failed": "Couldn't load the documents",
   "finance_einvoice_missed": "Missed · last day was {date}",
   "finance_einvoice_more": [
     {
@@ -5290,13 +5425,59 @@
       }
     }
   ],
+  "finance_einvoice_open_files": "E-invoice files",
+  "finance_einvoice_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} outlet",
+        "countPlural=other": "{count} outlets"
+      }
+    }
+  ],
+  "finance_einvoice_page_lead": "Report B2B invoices and credit notes to the e-invoice portal in bulk. Luna writes the upload file; you upload it on the portal and bring its response back here.",
+  "finance_einvoice_page_title": "E-invoice",
+  "finance_einvoice_problem_buyer_address": "Add the customer's street and city",
+  "finance_einvoice_problem_buyer_name": "The customer's name is too short",
+  "finance_einvoice_problem_buyer_pin": "Add the customer's PIN code",
+  "finance_einvoice_problem_credit_note": "The returned items aren't on the invoice",
+  "finance_einvoice_problem_doc_number": "The number is not one the portal takes (up to 16 letters, digits, / or -)",
+  "finance_einvoice_problem_hsn": "An item has no HSN code",
+  "finance_einvoice_problem_no_lines": "The invoice has no tax lines",
+  "finance_einvoice_problem_seller_address": "Add your street and city in Settings › Business",
+  "finance_einvoice_problem_seller_pin": "Add your PIN code in Settings › Business",
+  "finance_einvoice_problem_seller_state": "Your GSTIN has no state code",
+  "finance_einvoice_problem_totals": "The lines don't add up to the invoice total",
   "finance_einvoice_record": "Record IRN",
   "finance_einvoice_record_desc": "Paste the IRN the e-invoice portal issued for {invoice}.",
   "finance_einvoice_record_title": "Record the IRN",
   "finance_einvoice_save": "Save IRN",
   "finance_einvoice_saved": "IRN recorded",
   "finance_einvoice_saving": "Saving…",
+  "finance_einvoice_status_cancel_requested": "To cancel",
+  "finance_einvoice_status_cancelled": "Cancelled",
+  "finance_einvoice_status_exported": "In a file",
+  "finance_einvoice_status_failed": "Refused",
+  "finance_einvoice_status_generated": "IRN received",
+  "finance_einvoice_status_pending": "Not reported",
+  "finance_einvoice_step1_body": "Pick the dates and download the bulk file. It holds up to 100 documents.",
+  "finance_einvoice_step1_title": "1. Download the file",
+  "finance_einvoice_step2_body": "On einvoice1.gst.gov.in, open e-Invoice › Bulk Upload and upload the file.",
+  "finance_einvoice_step2_title": "2. Upload it on the portal",
+  "finance_einvoice_step3_body": "Download the portal's result and upload it here. Each invoice gets its IRN and prints the signed QR.",
+  "finance_einvoice_step3_title": "3. Upload the response here",
   "finance_einvoice_title": "E-invoices to report",
+  "finance_einvoice_to": "To",
+  "finance_einvoice_type_credit_note": "Credit note",
+  "finance_einvoice_type_debit_note": "Debit note",
+  "finance_einvoice_type_invoice": "Invoice",
+  "finance_einvoice_upload": "Upload portal response",
   "finance_expected_in_drawer": "Expected in drawer",
   "finance_expense_approve": "Approve",
   "finance_expense_auto_generated": "Auto-generated",
@@ -6371,10 +6552,15 @@
   "inv_planned": "Planned",
   "inv_po": "PO",
   "inv_po_add_an_item": "Add an item",
+  "inv_po_add_by_variant": "Add by size and colour",
+  "inv_po_add_by_variant_help": "Pick a product to enter quantities for each size and colour at once.",
+  "inv_po_add_tax": "Add HSN / GST",
+  "inv_po_approve_send": "Approve and send",
   "inv_po_cancel_desc": "The supplier order is called off. You can’t reopen it.",
   "inv_po_cancel_desc_partial": "Nothing more will be received on it. What has already arrived stays in stock.",
   "inv_po_cancel_title": "Cancel {number}?",
   "inv_po_caption": "Purchase orders, newest first",
+  "inv_po_cgst": "CGST",
   "inv_po_confirm_discard": "Discard this purchase order?",
   "inv_po_count": [
     {
@@ -6391,9 +6577,17 @@
       }
     }
   ],
+  "inv_po_download_pdf": "Download PDF",
+  "inv_po_email_desc": "The supplier gets the purchase order as a PDF.",
+  "inv_po_email_note": "Note (optional)",
+  "inv_po_email_send": "Send email",
+  "inv_po_email_supplier": "Email supplier",
+  "inv_po_email_title": "Email {number}",
+  "inv_po_email_to": "Send to",
   "inv_po_empty_desc": "Raise a PO when you order from a supplier. When the delivery comes in, receive it against the order: what was weighed goes on the shelf, and the cost you paid updates the average.",
   "inv_po_empty_title": "No purchase orders yet",
   "inv_po_err_expected_before": "The expected date can’t be before the order date.",
+  "inv_po_err_hsn": "An HSN code is 4, 6 or 8 digits.",
   "inv_po_err_no_lines": "Add at least one item.",
   "inv_po_err_order_date": "Pick the order date.",
   "inv_po_err_price": "Enter a price with up to 4 decimals.",
@@ -6401,6 +6595,33 @@
   "inv_po_every_item_added": "Every item is on the order",
   "inv_po_forbidden_body": "Your role in {business} doesn’t include purchasing.",
   "inv_po_forbidden_title": "You can’t open purchase orders",
+  "inv_po_grid_add": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Add {count} line",
+        "countPlural=other": "Add {count} lines"
+      }
+    }
+  ],
+  "inv_po_grid_caption": "Quantities of {name} by size and colour",
+  "inv_po_grid_desc": "Enter how many of each to order. Leave a box empty to skip it.",
+  "inv_po_grid_not_linked": "Not linked",
+  "inv_po_grid_price": "Price per piece",
+  "inv_po_grid_unlinked_help": "“Not linked” variants have no stock item here yet. Link them in the product’s stock settings to order them.",
+  "inv_po_gst_auto": "Auto",
+  "inv_po_gst_rate": "GST rate",
+  "inv_po_hsn": "HSN",
+  "inv_po_hsn_placeholder": "e.g. 6205",
+  "inv_po_igst": "IGST",
+  "inv_po_inter_state": "IGST (supplier in another state)",
+  "inv_po_intra_state": "CGST + SGST (same state)",
   "inv_po_lead": "What you’ve ordered, and what has arrived.",
   "inv_po_lead_short": "What you’ve ordered.",
   "inv_po_line_closed_short": "Closed short",
@@ -6408,6 +6629,7 @@
   "inv_po_line_part_received": "Part received",
   "inv_po_line_received_of": "{received} of {ordered} {unit}",
   "inv_po_line_received_over": "Received over",
+  "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
   "inv_po_lines_archived": "Some items are archived or no longer in stock, so they were left off.",
   "inv_po_lines_count": [
     {
@@ -6458,12 +6680,15 @@
   ],
   "inv_po_mark_sent_desc": "It can’t go back to draft. Receive it when the delivery arrives, or cancel it.",
   "inv_po_mark_sent_title": "Mark {number} as sent?",
+  "inv_po_no_gst_lines": "No line has a GST rate yet.",
   "inv_po_no_match": "No purchase orders match.",
   "inv_po_no_supplier_pick": "{number} has no supplier yet. Pick one to send it.",
   "inv_po_notes_lead": "For the supplier or the person receiving.",
   "inv_po_notes_placeholder": "Deliver before 10 am, back gate",
   "inv_po_off_body": "Turn on Inventory in Settings → Features to order stock.",
   "inv_po_order_date": "Order date",
+  "inv_po_pending_owner": "This order is above your approval limit. Check it, then approve and send it, or send it back with a note.",
+  "inv_po_pending_wait": "This order is above the approval limit. It goes to the supplier when an owner approves it.",
   "inv_po_price_per": "Price per {unit} of {name}",
   "inv_po_qty_of": "Quantity of {name}",
   "inv_po_save_draft": "Save as draft",
@@ -6471,20 +6696,37 @@
   "inv_po_search": "Search purchase orders",
   "inv_po_search_items": "Search stock items to add",
   "inv_po_search_placeholder": "PO number or supplier",
+  "inv_po_search_products": "Search products",
+  "inv_po_send_back": "Send back",
+  "inv_po_send_back_desc": "It goes back to draft. Say what to change, so it can be fixed and sent again.",
+  "inv_po_send_back_reason": "What to change",
+  "inv_po_send_back_title": "Send {number} back?",
   "inv_po_send_desc": "It goes to the supplier as sent. You can’t move it back to draft; you can cancel it or receive it when it arrives.",
   "inv_po_send_title": "Mark as ordered?",
+  "inv_po_sent_back_note": "Sent back by an owner: {note}",
   "inv_po_sent_no_edit": "{number} has been sent, so it can’t be edited. Cancel it and raise a new one if the order changed.",
+  "inv_po_sgst": "SGST",
+  "inv_po_share_text": "Purchase order {number} from {business}. Please quote the PO number on your invoice.",
+  "inv_po_share_whatsapp": "Share on WhatsApp",
   "inv_po_status_cancelled": "Cancelled",
   "inv_po_status_draft": "Draft",
   "inv_po_status_partially_received": "Partly received",
+  "inv_po_status_pending_approval": "Waiting for approval",
   "inv_po_status_received": "Received",
   "inv_po_status_sent": "Sent",
+  "inv_po_stock_item": "Stock item: {name}",
   "inv_po_supplier_help": "Needed to send. A draft can wait for one.",
   "inv_po_tab_drafts": "Drafts",
   "inv_po_tab_open": "Open",
+  "inv_po_tax_kind": "Tax",
+  "inv_po_taxable_value": "Taxable value",
+  "inv_po_toast_approved": "{number} approved and sent",
   "inv_po_toast_cancelled": "{number} cancelled",
   "inv_po_toast_draft": "{number} saved as a draft",
+  "inv_po_toast_emailed": "{number} emailed to the supplier",
   "inv_po_toast_sent": "{number} sent",
+  "inv_po_toast_sent_back": "{number} sent back to draft",
+  "inv_po_variant_count": "{count} variants",
   "inv_po_what_lead": "In the unit you buy it in: bags, cases, kg.",
   "inv_po_what_lead_cost": "In the unit you buy it in: bags, cases, kg. A blank price uses the item’s average cost.",
   "inv_po_what_title": "What to order",
@@ -6725,6 +6967,7 @@
   "inv_settings_err_0_50": "Enter 0 to 50.",
   "inv_settings_err_low": "Enter a whole number from 0 to 1000.",
   "inv_settings_err_notify": "Enter an amount, or 0 to never alert.",
+  "inv_settings_err_po_approval": "Enter an amount, or 0 for no approval.",
   "inv_settings_err_tol_abs": "0 to 100,000.",
   "inv_settings_err_tol_pct": "0 to 50.",
   "inv_settings_err_variance": "Enter 0.1 to 100.",
@@ -6746,6 +6989,8 @@
   "inv_settings_over_max": "Accept over-deliveries up to (+ %)",
   "inv_settings_over_max_help": "With a reason. More than this is refused.",
   "inv_settings_pct_of_sales": "{pct}% of sales",
+  "inv_settings_po_approval": "Owner approval above",
+  "inv_settings_po_approval_help": "A purchase order above this total (with GST) waits for an owner before it goes to the supplier. 0 = off.",
   "inv_settings_portions_or_fewer": "{count} portions or fewer",
   "inv_settings_pos_help": "When a dish is out by stock, staff see it and can still sell it after a confirm.",
   "inv_settings_pos_title": "Till (POS)",
@@ -8316,6 +8561,7 @@
   "onboarding_type_blurb_cafe": "Coffee, snacks and quick counter service",
   "onboarding_type_blurb_food_truck": "Street food on the move, counter orders only",
   "onboarding_type_blurb_restaurant": "Dine-in, takeaway and delivery, with tables and a kitchen",
+  "onboarding_type_blurb_retail": "A shop: clothing, footwear or anything sold by size and colour",
   "onboarding_your_plan": "Your plan",
   "onboarding_your_setup": "Your setup",
   "orders_activity_a_manager": "a manager",
@@ -8499,12 +8745,14 @@
   "orders_due": "Due",
   "orders_due_staff_body": "Order {number} hasn't been paid in full. It closes when it's paid; only a manager can close it unpaid.",
   "orders_einvoice": "E-invoice",
+  "orders_einvoice_ack": "Ack No.",
   "orders_einvoice_copy_irn": "Copy IRN",
   "orders_einvoice_eway": "E-way bill",
   "orders_einvoice_generate_eway": "Generate e-way bill",
   "orders_einvoice_invoice": "Invoice",
   "orders_einvoice_load_failed": "Couldn't load the e-invoice",
   "orders_einvoice_not_generated": "Not generated",
+  "orders_einvoice_open_files": "Report on the e-invoice screen",
   "orders_einvoice_status": "Status",
   "orders_err_changed": "Someone else just changed this order. It’s updated now.",
   "orders_err_decided": "Already handled by someone else.",
@@ -8907,6 +9155,8 @@
   "orders_ret_none_on_bill": "Nothing returned from this bill yet.",
   "orders_ret_not_returnable_body": "Only a completed, paid bill can take a return. App orders are returned through the app.",
   "orders_ret_not_returnable_title": "This bill can't take a return",
+  "orders_ret_over_staff_limit": "Over your return limit of {amount}",
+  "orders_ret_over_staff_limit_body": "Ask a manager to make this return, or return fewer items.",
   "orders_ret_page_title": "Returns · {business}",
   "orders_ret_pick_lines": "Pick what's coming back",
   "orders_ret_preview_credit": "Return credit",
@@ -8916,10 +9166,13 @@
   "orders_ret_recording": "Recording…",
   "orders_ret_restock": "Put back in stock",
   "orders_ret_restock_hint": "Turn off for damaged goods. Items without stock tracking are skipped.",
+  "orders_ret_restock_line": "Back in stock",
   "orders_ret_restock_no": "Not restocked",
+  "orders_ret_restock_some": "{count} of {total} back in stock",
   "orders_ret_restock_yes": "Back in stock",
   "orders_ret_return_items": "Return items",
   "orders_ret_review": "Review return",
+  "orders_ret_scan_bill": "Scan the bill",
   "orders_ret_search": "Bill, invoice or credit note",
   "orders_ret_section": "Returns",
   "orders_ret_settle": "Settle the customer",
@@ -9886,6 +10139,7 @@
   "pos_rail_held": "Held sales",
   "pos_rail_menu": "Menu",
   "pos_rail_open_orders": "Open orders",
+  "pos_rail_return": "Return",
   "pos_rail_shortcuts": "Shortcuts",
   "pos_rail_tables": "Tables",
   "pos_rail_till": "Till",
@@ -9915,6 +10169,14 @@
   "pos_round_went_through": "This round was already added to order {number} on an earlier try. It wasn't added again.",
   "pos_saved_unpaid": "Order {number} saved unpaid",
   "pos_saved_unpaid_body": "{amount} due. F8 takes payment.",
+  "pos_scan_bill_body": "Hold the barcode at the foot of the bill across the line.",
+  "pos_scan_camera_body": "Hold the barcode across the line. It is added as soon as it reads.",
+  "pos_scan_camera_denied": "The camera is blocked. Allow it in the browser or app settings, then try again.",
+  "pos_scan_camera_none": "No camera on this device. Use the scanner or type the code.",
+  "pos_scan_camera_open": "Scan with the camera",
+  "pos_scan_camera_starting": "Starting the camera",
+  "pos_scan_camera_title": "Scan with the camera",
+  "pos_scan_camera_unavailable": "The camera didn't start. Try again, or use the scanner or type the code.",
   "pos_search_label": [
     {
       "declarations": [
@@ -10435,6 +10697,7 @@
   "pwa_credits_home": "{app} home",
   "pwa_credits_icons": "Icons",
   "pwa_credits_page_title": "Credits · {app}",
+  "pwa_credits_scanning": "Barcode scanning",
   "pwa_credits_title": "Credits",
   "pwa_credits_typeface": "Typeface",
   "pwa_credits_wordmark": "Wordmark",
@@ -10882,6 +11145,11 @@
   "settings_brand_code_label": "Code",
   "settings_brand_consent_lead": "{business} joins as a franchise outlet. It stays yours, and you can leave at any time.",
   "settings_brand_consent_title": "Join {brand}?",
+  "settings_brand_coverage_covered": "On Enterprise. HQ includes this outlet in its reports and can manage the brand.",
+  "settings_brand_coverage_cta": "See plans",
+  "settings_brand_coverage_grace": "This outlet's Enterprise plan ended. HQ can still read its figures until {date}, then it stops including this outlet.",
+  "settings_brand_coverage_title": "Brand HQ plan",
+  "settings_brand_coverage_uncovered": "Not on Enterprise. HQ doesn't include this outlet in its reports. The outlet itself keeps working as usual.",
   "settings_brand_join_confirm": "Join {brand}",
   "settings_brand_join_desc": "This business stays yours. You choose what the brand's HQ sees and can do here, and you can leave at any time.",
   "settings_brand_join_title": "Join a brand",
@@ -11320,6 +11588,7 @@
   "settings_general_err_privacy_email": "Enter an email like privacy@example.com.",
   "settings_general_err_privacy_phone": "Use digits, spaces or dashes, like +91 98200 00000.",
   "settings_general_err_rate": "Enter a rate from 0 to 100, up to 2 decimals.",
+  "settings_general_err_staff_return_limit": "Enter an amount with up to two decimals.",
   "settings_general_err_timezone": "Choose a time zone.",
   "settings_general_err_url": "Enter the full address, starting with https://",
   "settings_general_flat_rate": "Flat tax rate",
@@ -11370,6 +11639,11 @@
   "settings_general_privacy_phone": "Privacy phone",
   "settings_general_rate_gst_off": "Charged on every order when GST is off. Items with their own rate keep it.",
   "settings_general_rate_gst_on": "Not used while GST is on: the GST default rate applies.",
+  "settings_general_returns": "Returns",
+  "settings_general_returns_desc": "How much staff can give back on a return at the till.",
+  "settings_general_staff_return_hint": "Staff can give back up to this much on one bill, to the original payment or as exchange credit. Leave it empty and only managers make returns.",
+  "settings_general_staff_return_limit": "Staff return limit",
+  "settings_general_staff_return_none": "Managers only",
   "settings_general_state": "State",
   "settings_general_state_placeholder": "Choose a state",
   "settings_general_street": "Street address",
@@ -15516,267 +15790,5 @@
   "ui_ticket_priority_high": "high",
   "ui_ticket_priority_urgent": "urgent",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications",
-  "pos_scan_camera_title": "Scan with the camera",
-  "pos_scan_camera_open": "Scan with the camera",
-  "pos_scan_camera_body": "Hold the barcode across the line. It is added as soon as it reads.",
-  "pos_scan_camera_denied": "The camera is blocked. Allow it in the browser or app settings, then try again.",
-  "pos_scan_camera_none": "No camera on this device. Use the scanner or type the code.",
-  "pos_scan_camera_unavailable": "The camera didn't start. Try again, or use the scanner or type the code.",
-  "pos_scan_camera_starting": "Starting the camera",
-  "pos_rail_return": "Return",
-  "orders_ret_scan_bill": "Scan the bill",
-  "orders_ret_restock_line": "Back in stock",
-  "orders_ret_restock_some": "{count} of {total} back in stock",
-  "orders_ret_over_staff_limit": "Over your return limit of {amount}",
-  "orders_ret_over_staff_limit_body": "Ask a manager to make this return, or return fewer items.",
-  "settings_general_returns": "Returns",
-  "settings_general_returns_desc": "How much staff can give back on a return at the till.",
-  "settings_general_staff_return_limit": "Staff return limit",
-  "settings_general_staff_return_hint": "Staff can give back up to this much on one bill, to the original payment or as exchange credit. Leave it empty and only managers make returns.",
-  "settings_general_staff_return_none": "Managers only",
-  "settings_general_err_staff_return_limit": "Enter an amount with up to two decimals.",
-  "onboarding_type_blurb_retail": "A shop: clothing, footwear or anything sold by size and colour",
-  "err_retail_till_staff_return_limit": "This bill would give back more than the staff return limit. Ask a manager to make this return.",
-  "err_retail_till_staff_refund_method": "Staff give money back to the original payment or as exchange credit. Ask a manager to refund another way.",
-  "pwa_credits_scanning": "Barcode scanning",
-  "pos_scan_bill_body": "Hold the barcode at the foot of the bill across the line.",
-  "finance_einvoice_page_title": "E-invoice",
-  "finance_einvoice_page_lead": "Report B2B invoices and credit notes to the e-invoice portal in bulk. Luna writes the upload file; you upload it on the portal and bring its response back here.",
-  "finance_einvoice_back_to_gst": "GST",
-  "finance_einvoice_gstin": "GSTIN {gstin}",
-  "finance_einvoice_outlets": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} outlet",
-        "countPlural=other": "{count} outlets"
-      }
-    }
-  ],
-  "finance_einvoice_step1_title": "1. Download the file",
-  "finance_einvoice_step1_body": "Pick the dates and download the bulk file. It holds up to 100 documents.",
-  "finance_einvoice_step2_title": "2. Upload it on the portal",
-  "finance_einvoice_step2_body": "On einvoice1.gst.gov.in, open e-Invoice › Bulk Upload and upload the file.",
-  "finance_einvoice_step3_title": "3. Upload the response here",
-  "finance_einvoice_step3_body": "Download the portal's result and upload it here. Each invoice gets its IRN and prints the signed QR.",
-  "finance_einvoice_file_title": "Bulk file",
-  "finance_einvoice_from": "From",
-  "finance_einvoice_to": "To",
-  "finance_einvoice_count_ready": "Ready",
-  "finance_einvoice_count_blocked": "Need a fix",
-  "finance_einvoice_count_exported": "Waiting for IRN",
-  "finance_einvoice_count_generated": "IRN received",
-  "finance_einvoice_count_failed": "Refused",
-  "finance_einvoice_download": "Download bulk file",
-  "finance_einvoice_exporting": "Preparing…",
-  "finance_einvoice_upload": "Upload portal response",
-  "finance_einvoice_importing": "Reading…",
-  "finance_einvoice_include_exported": "Include documents already in a file",
-  "finance_einvoice_exported": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} document in the file",
-        "countPlural=other": "{count} documents in the file"
-      }
-    }
-  ],
-  "finance_einvoice_exported_more": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} more is ready for the next file.",
-        "countPlural=other": "{count} more are ready for the next file."
-      }
-    }
-  ],
-  "finance_einvoice_export_failed": "Couldn't prepare the file",
-  "finance_einvoice_imported": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} IRN recorded",
-        "countPlural=other": "{count} IRNs recorded"
-      }
-    }
-  ],
-  "finance_einvoice_import_failed": "Couldn't read the response",
-  "finance_einvoice_import_summary": "IRN recorded: {generated} · already recorded: {unchanged} · cancelled: {cancelled} · refused by the portal: {failed} · not matched: {errors}",
-  "finance_einvoice_import_row": "Row {row}",
-  "finance_einvoice_import_not_found": "No invoice or credit note with this number on this GSTIN",
-  "finance_einvoice_import_gstin_mismatch": "This row is for another GSTIN",
-  "finance_einvoice_import_irn_invalid": "The IRN is not 64 characters",
-  "finance_einvoice_import_irn_conflict": "This document already has another IRN",
-  "finance_einvoice_import_ambiguous": "More than one document matches; add the document type and date",
-  "finance_einvoice_import_missing": "No IRN or error in this row",
-  "finance_einvoice_import_value_mismatch": "The IRN was issued for a different invoice value",
-  "finance_einvoice_documents_title": "Documents",
-  "finance_einvoice_load_failed": "Couldn't load the documents",
-  "finance_einvoice_empty": "No B2B documents in these dates",
-  "finance_einvoice_empty_body": "Invoices to a customer with a GSTIN, and their credit notes, show here.",
-  "finance_einvoice_type_invoice": "Invoice",
-  "finance_einvoice_type_credit_note": "Credit note",
-  "finance_einvoice_type_debit_note": "Debit note",
-  "finance_einvoice_ack_no": "Ack No. {ack}",
-  "finance_einvoice_status_pending": "Not reported",
-  "finance_einvoice_status_exported": "In a file",
-  "finance_einvoice_status_generated": "IRN received",
-  "finance_einvoice_status_failed": "Refused",
-  "finance_einvoice_status_cancel_requested": "To cancel",
-  "finance_einvoice_status_cancelled": "Cancelled",
-  "finance_einvoice_problem_seller_address": "Add your street and city in Settings › Business",
-  "finance_einvoice_problem_seller_pin": "Add your PIN code in Settings › Business",
-  "finance_einvoice_problem_seller_state": "Your GSTIN has no state code",
-  "finance_einvoice_problem_buyer_name": "The customer's name is too short",
-  "finance_einvoice_problem_buyer_address": "Add the customer's street and city",
-  "finance_einvoice_problem_buyer_pin": "Add the customer's PIN code",
-  "finance_einvoice_problem_doc_number": "The number is not one the portal takes (up to 16 letters, digits, / or -)",
-  "finance_einvoice_problem_hsn": "An item has no HSN code",
-  "finance_einvoice_problem_no_lines": "The invoice has no tax lines",
-  "finance_einvoice_problem_totals": "The lines don't add up to the invoice total",
-  "finance_einvoice_problem_credit_note": "The returned items aren't on the invoice",
-  "finance_einvoice_import_qr_mismatch": "The signed QR in this row is for another document",
-  "finance_einvoice_forbidden": "E-invoice files aren't available",
-  "finance_einvoice_forbidden_body": "An owner or manager can use them once E-invoice is turned on in Settings › Features.",
-  "finance_einvoice_cancel_action": "Cancel IRN",
-  "finance_einvoice_cancel_title": "Cancel this IRN?",
-  "finance_einvoice_cancel_desc": "{document}: the portal cancels an IRN only within 24 hours of its acknowledgement. Luna adds it to the cancel list; cancel it on the portal, then upload the portal's answer here.",
-  "finance_einvoice_cancel_reason": "Reason",
-  "finance_einvoice_cancel_reason_duplicate": "Duplicate",
-  "finance_einvoice_cancel_reason_mistake": "Data entry mistake",
-  "finance_einvoice_cancel_reason_order": "Order cancelled",
-  "finance_einvoice_cancel_reason_other": "Other",
-  "finance_einvoice_cancel_remark": "Remark",
-  "finance_einvoice_cancel_remark_hint": "Sent to the portal. No phone numbers or emails.",
-  "finance_einvoice_cancel_submit": "Add to cancel list",
-  "finance_einvoice_cancel_saved": "Added to the cancel list",
-  "finance_einvoice_cancel_list_title": "IRNs to cancel",
-  "finance_einvoice_cancel_list_lead": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} IRN to cancel on the portal. Do it within 24 hours of its acknowledgement.",
-        "countPlural=other": "{count} IRNs to cancel on the portal. Do it within 24 hours of each acknowledgement."
-      }
-    }
-  ],
-  "finance_einvoice_cancel_list_download": "Download cancel list",
-  "finance_einvoice_open_files": "E-invoice files",
-  "orders_einvoice_ack": "Ack No.",
-  "orders_einvoice_open_files": "Report on the e-invoice screen",
-  "err_einvoice_no_gstin": "E-invoice files need GST on with a valid GSTIN and e-invoicing switched on in Settings › Tax.",
-  "err_einvoice_range_invalid": "Pick a range of up to 92 days.",
-  "err_einvoice_nothing_to_export": "No document in these dates is ready for the file. Check the list for what needs a fix.",
-  "err_einvoice_import_unreadable": "Luna couldn't read IRNs from this file. Upload the JSON, CSV or Excel response the portal gave.",
-  "err_einvoice_import_too_large": "This file is too large. The maximum is 5 MB.",
-  "err_einvoice_document_not_found": "This e-invoice document was not found.",
-  "err_einvoice_not_cancellable": "Only a document with an IRN can be cancelled.",
-  "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead.",
-  "err_einvoice_qr_mismatch": "This signed QR is not the portal's QR for this invoice. Copy the QR of the same IRN.",
-  "err_po_catalog_item_invalid": "A line names a product or variant that isn’t in your catalog. Pick it again.",
-  "err_po_variant_no_stock_link": "This variant isn’t linked to one stock item here. Link it to its stock item first.",
-  "err_po_tax_invalid": "Check the HSN (4, 6 or 8 digits) and the GST rate on this line.",
-  "err_po_not_shareable": "Send this purchase order before sharing it with the supplier.",
-  "err_po_email_required": "This supplier has no email. Enter one to send it to.",
-  "err_po_email_failed": "The email couldn’t be sent just now. Try again, or download the PDF and send it yourself.",
-  "inv_po_status_pending_approval": "Waiting for approval",
-  "inv_po_add_by_variant": "Add by size and colour",
-  "inv_po_add_by_variant_help": "Pick a product to enter quantities for each size and colour at once.",
-  "inv_po_search_products": "Search products",
-  "inv_po_variant_count": "{count} variants",
-  "inv_po_grid_desc": "Enter how many of each to order. Leave a box empty to skip it.",
-  "inv_po_grid_caption": "Quantities of {name} by size and colour",
-  "inv_po_grid_not_linked": "Not linked",
-  "inv_po_grid_unlinked_help": "“Not linked” variants have no stock item here yet. Link them in the product’s stock settings to order them.",
-  "inv_po_grid_price": "Price per piece",
-  "inv_po_grid_add": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "Add {count} line",
-        "countPlural=other": "Add {count} lines"
-      }
-    }
-  ],
-  "inv_po_gst_auto": "Auto",
-  "inv_po_gst_rate": "GST rate",
-  "inv_po_hsn": "HSN",
-  "inv_po_hsn_placeholder": "e.g. 6205",
-  "inv_po_err_hsn": "An HSN code is 4, 6 or 8 digits.",
-  "inv_po_add_tax": "Add HSN / GST",
-  "inv_po_stock_item": "Stock item: {name}",
-  "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
-  "inv_po_taxable_value": "Taxable value",
-  "inv_po_cgst": "CGST",
-  "inv_po_sgst": "SGST",
-  "inv_po_igst": "IGST",
-  "inv_po_tax_kind": "Tax",
-  "inv_po_inter_state": "IGST (supplier in another state)",
-  "inv_po_intra_state": "CGST + SGST (same state)",
-  "inv_po_no_gst_lines": "No line has a GST rate yet.",
-  "inv_po_pending_owner": "This order is above your approval limit. Check it, then approve and send it, or send it back with a note.",
-  "inv_po_pending_wait": "This order is above the approval limit. It goes to the supplier when an owner approves it.",
-  "inv_po_sent_back_note": "Sent back by an owner: {note}",
-  "inv_po_approve_send": "Approve and send",
-  "inv_po_send_back": "Send back",
-  "inv_po_send_back_title": "Send {number} back?",
-  "inv_po_send_back_desc": "It goes back to draft. Say what to change, so it can be fixed and sent again.",
-  "inv_po_send_back_reason": "What to change",
-  "inv_po_toast_approved": "{number} approved and sent",
-  "inv_po_toast_sent_back": "{number} sent back to draft",
-  "inv_po_download_pdf": "Download PDF",
-  "inv_po_share_whatsapp": "Share on WhatsApp",
-  "inv_po_share_text": "Purchase order {number} from {business}. Please quote the PO number on your invoice.",
-  "inv_po_email_supplier": "Email supplier",
-  "inv_po_email_title": "Email {number}",
-  "inv_po_email_desc": "The supplier gets the purchase order as a PDF.",
-  "inv_po_email_to": "Send to",
-  "inv_po_email_note": "Note (optional)",
-  "inv_po_email_send": "Send email",
-  "inv_po_toast_emailed": "{number} emailed to the supplier",
-  "inv_settings_po_approval": "Owner approval above",
-  "inv_settings_po_approval_help": "A purchase order above this total (with GST) waits for an owner before it goes to the supplier. 0 = off.",
-  "inv_settings_err_po_approval": "Enter an amount, or 0 for no approval.",
-  "settings_brand_coverage_title": "Brand HQ plan",
-  "settings_brand_coverage_covered": "On Enterprise. HQ includes this outlet in its reports and can manage the brand.",
-  "settings_brand_coverage_grace": "This outlet's Enterprise plan ended. HQ can still read its figures until {date}, then it stops including this outlet.",
-  "settings_brand_coverage_uncovered": "Not on Enterprise. HQ doesn't include this outlet in its reports. The outlet itself keeps working as usual.",
-  "settings_brand_coverage_cta": "See plans"
+  "ui_toaster_label": "Notifications"
 }

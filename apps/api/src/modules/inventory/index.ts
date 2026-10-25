@@ -16,3 +16,8 @@ export {
 export * from './dto';
 export * from './interfaces';
 export * from './production.service';
+export { TransferService } from './transfer/transfer.service';
+export {
+  transferEwbSource,
+  type TransferEwbSource,
+} from './transfer/transfer-documents';

@@ -18,6 +18,7 @@ export {
 } from './utils/invoice-number';
 export {
   assignCreditNoteNumberInTx,
+  issueGstNoteNumberInTx,
   creditNoteDue,
   type IssuedGstNote,
 } from './utils/credit-note-number';

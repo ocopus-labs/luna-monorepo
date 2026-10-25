@@ -32,7 +32,7 @@ import { resolveTaxSettings, TAX_SETTINGS_ROW_SELECT } from './tax-settings';
 
 export type GstNoteKind = Extract<
   GstDocumentSeries,
-  'credit_note' | 'debit_note'
+  'credit_note' | 'debit_note' | 'delivery_challan'
 >;
 
 export interface IssuedGstNote {
@@ -71,7 +71,13 @@ export async function assignCreditNoteNumberInTx(
   return issueGstNoteNumberInTx(tx, businessId, 'credit_note', req.at);
 }
 
-async function issueGstNoteNumberInTx(
+/**
+ * Issue the next number of one note series (`debit_note`, or RX-09's
+ * `delivery_challan`) with `tx`, in the FY of `at` in the business time zone.
+ * Same counter, lock and no-gap rule as credit notes. Null only when the
+ * business is gone.
+ */
+export async function issueGstNoteNumberInTx(
   tx: Pick<Prisma.TransactionClient, '$queryRawUnsafe' | 'business'>,
   businessId: string,
   kind: GstNoteKind,
