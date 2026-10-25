@@ -11352,6 +11352,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{id}/hq/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ outlets compared with the previous period */
+        get: operations["HqController_compare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ sales per outlet and per currency */
+        get: operations["HqController_sales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ stock by style/variant or SKU × outlet: on hand, value at cost, in transit */
+        get: operations["HqController_stock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ today: every outlet vs the same weekday last week */
+        get: operations["HqController_today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/top-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ top items by style, or one style by variant */
+        get: operations["HqController_topItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ sales per day or week, per currency */
+        get: operations["HqController_trend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/join-codes": {
         parameters: {
             query?: never;
@@ -20589,6 +20691,161 @@ export interface components {
         HomeTradingHoursDto: {
             first: number;
             last: number;
+        };
+        HqCompareResponseDto: {
+            comparison: components["schemas"]["FranchiseCompareDto"];
+        };
+        HqSalesResponseDto: {
+            sales: components["schemas"]["FranchiseAnalyticsDto"];
+        };
+        HqStockCellDto: {
+            businessId: string;
+            /** @description Dispatched to this outlet, not yet received or written off. */
+            inTransit: string;
+            /** @description In transit at the dispatched cost; null without revenue visibility. */
+            inTransitValue: string | null;
+            /** @description Base units (pc/g/ml), 3 dp; negative when the outlet needs a count. */
+            onHand: string;
+            /** @description On hand at weighted average cost (negative stock counts as 0); null without revenue visibility. */
+            value: string | null;
+        };
+        HqStockDto: {
+            asOf: string;
+            /** @description `by=style`: whether the brand has a catalog (otherwise use `by=sku`). */
+            brandCatalog: boolean;
+            /** @enum {string} */
+            by: "sku" | "style";
+            /** @description First page only: per currency over the outlets. */
+            byCurrency: components["schemas"]["HqStockMoneyDto"][] | null;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            money: boolean;
+            /** @description Pass as `after` for the next page; null on the last one. */
+            nextCursor: string | null;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            /** @description First page only (no `after`); null on later pages. */
+            outletTotals: components["schemas"]["HqStockOutletTotalDto"][] | null;
+            outlets: components["schemas"]["HqStockOutletDto"][];
+            rows: components["schemas"]["HqStockRowDto"][];
+        };
+        HqStockMoneyDto: {
+            currency: string;
+            inTransitValue: string;
+            value: string;
+        };
+        HqStockOutletDto: {
+            businessId: string;
+            /** @enum {string} */
+            coverage: "grace" | "covered";
+            currency: string;
+            graceUntil: string | null;
+            kind: string;
+            name: string;
+        };
+        HqStockOutletTotalDto: {
+            businessId: string;
+            currency: string;
+            inTransitValue: string | null;
+            items: number;
+            /** @description Equals the outlet's own inventory stock value; null without revenue visibility. */
+            value: string | null;
+        };
+        HqStockResponseDto: {
+            stock: components["schemas"]["HqStockDto"];
+        };
+        HqStockRowDto: {
+            /** @description The stock items' base unit, or null when outlets differ. */
+            baseUnit: string | null;
+            /** @description Outlets with a stock item or stock on the way; others have none. */
+            cells: components["schemas"]["HqStockCellDto"][];
+            inTransit: string | null;
+            /** @description The SKU (`by=sku`) or the brand item id (`by=style`): the paging cursor. */
+            key: string;
+            name: string;
+            /** @description Σ over the outlets (null when units differ). */
+            onHand: string | null;
+            sku: string | null;
+            styleCode: string | null;
+            /** @description Per currency; empty without revenue visibility. */
+            totals: components["schemas"]["HqStockMoneyDto"][];
+            /** @description `by=style&variants=true`: per variant. */
+            variants?: components["schemas"]["HqStockVariantDto"][];
+        };
+        HqStockVariantDto: {
+            cells: components["schemas"]["HqStockCellDto"][];
+            /** @description "M / Navy". */
+            label: string;
+            sku: string | null;
+            variantId: string;
+        };
+        HqTodayResponseDto: {
+            /** @description Today on each outlet's clock vs the same weekday last week, up to now's time of day. */
+            today: components["schemas"]["FranchiseCompareDto"];
+        };
+        HqTopItemDto: {
+            /** @description `menuItemId` (the style), or `name:<name>` for a line without one; with `style`, the variant id ('' for none). */
+            key: string;
+            menuItemId: string | null;
+            /** @description The latest name (or variant label) it was sold under. */
+            name: string;
+            /** @description Outlets that sold it in the range. */
+            outlets: number;
+            quantity: number;
+            /** @description Variant rows only: the variant's SKU at the time of sale. */
+            sku: string | null;
+            /** @description Σ line value before order discounts, excl. tax; null without revenue visibility. */
+            value: number | null;
+        };
+        HqTopItemsCurrencyDto: {
+            count: number;
+            currency: string;
+            items: components["schemas"]["HqTopItemDto"][];
+            /** @description Over every item (or variant), not only the listed ones. */
+            totalQuantity: number;
+            totalValue: number | null;
+        };
+        HqTopItemsDto: {
+            asOf: string;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            currencies: components["schemas"]["HqTopItemsCurrencyDto"][];
+            /**
+             * @description `style`: the brand's styles; `variant`: one style by variant.
+             * @enum {string}
+             */
+            level: "style" | "variant";
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            style: string | null;
+        };
+        HqTopItemsResponseDto: {
+            topItems: components["schemas"]["HqTopItemsDto"];
+        };
+        HqTrendBucketDto: {
+            bills: number;
+            /** @description `YYYY-MM-DD` keys, inclusive (a week may be cut short). */
+            from: string;
+            grossSales: number;
+            netSales: number;
+            refunds: number;
+            to: string;
+        };
+        HqTrendCurrencyDto: {
+            buckets: components["schemas"]["HqTrendBucketDto"][];
+            currency: string;
+            /** @description Outlets that bill in this currency. */
+            outlets: number;
+        };
+        HqTrendDto: {
+            asOf: string;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            /** @description One series per currency; empty without revenue visibility. */
+            currencies: components["schemas"]["HqTrendCurrencyDto"][];
+            /** @enum {string} */
+            grain: "week" | "day";
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+        };
+        HqTrendResponseDto: {
+            trend: components["schemas"]["HqTrendDto"];
         };
         HubStatusReportDto: {
             clients: number;
@@ -48040,6 +48297,205 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    HqController_compare: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /**
+                 * @description `prev`: the range of the same length just before; `week`: the same days
+                 *     a week earlier (ranges of up to 7 days). Default: today vs the same
+                 *     weekday last week, any other range vs the previous period.
+                 */
+                compare?: "week" | "prev";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqCompareResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_sales: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqSalesResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_stock: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `style` (default): the brand catalog's items (styles), each with its
+                 *     stock at every outlet through the outlet's stock links. `sku`: every
+                 *     stock item, matched across outlets by SKU (local items included).
+                 */
+                by?: "sku" | "style";
+                /** @description `by=style`: also break each style down by variant. */
+                variants?: boolean;
+                /** @description The last row's `key` from the previous page (`nextCursor`). */
+                after?: string;
+                limit?: number;
+                /** @description Name, SKU or style code contains (case-insensitive). */
+                q?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqStockResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_today: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqTodayResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_topItems: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                limit?: number;
+                /** @description Rank by quantity (default) or by value (value needs revenue visibility). */
+                orderBy?: "value" | "quantity";
+                /**
+                 * @description A style's key from the list (`menuItemId`, or `name:<name>`): its sales
+                 *     by variant (size / colour) instead. Read from the invoices themselves,
+                 *     so the range is at most 92 days (400 `HQ_RANGE_TOO_LONG`).
+                 */
+                style?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqTopItemsResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_trend: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description `day` (default up to 92 days) or `week` (seven-day runs from `from`). */
+                grain?: "week" | "day";
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqTrendResponseDto"];
+                };
             };
         };
     };

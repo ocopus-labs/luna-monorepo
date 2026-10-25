@@ -4774,6 +4774,7 @@
   "err_franchise_join_code_invalid": "That code doesn't work. Check it with the brand, or ask them for a new one.",
   "err_franchise_join_codes_limit": "This brand has too many open join codes. Revoke one first.",
   "err_franchise_no_outlets": "Add at least one outlet before finishing the brand.",
+  "err_hq_range_too_long": "Sales by size and colour cover up to 92 days. Pick a shorter range.",
   "err_franchise_outlet_scope_invalid": "Pick outlets of this brand for an area manager.",
   "err_gateway_attempt_pending": "An online payment on this order isn't settled yet. Check it again before taking another payment.",
   "err_gateway_method_not_manual": "This method must be paid through the gateway",

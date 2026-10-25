@@ -16,6 +16,8 @@ export interface HqOutlet {
   name: string;
   slug: string;
   status: string;
+  /** RX-08 `business_kind`: `store`, `warehouse`, … (RX-37 HQ stock). */
+  kind: string;
   currency: string;
   /** The outlet's own clock (UTC when its stored zone is invalid). */
   timeZone: string;
@@ -186,6 +188,7 @@ export async function hqScope(
         name: true,
         slug: true,
         status: true,
+        businessKind: true,
         currency: true,
         timezone: true,
         franchiseRelation: true,
@@ -208,6 +211,7 @@ export async function hqScope(
         name: b.name,
         slug: b.slug,
         status: b.status,
+        kind: b.businessKind ?? 'store',
         currency: b.currency,
         timeZone: isValidTimeZone(b.timezone) ? b.timezone : 'UTC',
         relation,

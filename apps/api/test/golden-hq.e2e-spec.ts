@@ -24,6 +24,12 @@
 //    damaged + short to the paisa; a retried receive posts once.
 // 5. The challan PDF renders and the e-way bill source is the CHL / own-use
 //    document of the same value.
+// RX-37 (lane B): HQ figures equal each outlet's own. While the goods are on
+//    the road HQ stock shows them in transit at the store at the dispatched
+//    cost (2b); after the receive HQ stock per outlet equals the outlet's own
+//    inventory stock value, and HQ today / top items equal the outlet's own
+//    sales figures and item sales, with the kurta split by size (5c), and
+//    by style through the outlets' stock links (5d).
 // 6. Refusals: a company outlet on another GSTIN (409 TRANSFER_NEEDS_INVOICE,
 //    until RX-11), a franchisee (409 TRANSFER_NEEDS_SALE), another brand
 //    (404), an uncovered outlet (403 FEATURE_NOT_IN_PLAN).
@@ -44,9 +50,14 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
 import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import {
+  InventoryService,
   StockAvailabilityService,
   TransferService,
 } from 'src/modules/inventory';
+import { HqReportingService } from 'src/modules/franchise';
+import { itemSales, rolledSalesFigures, rollupPlan } from 'src/lib/reporting';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { assertSeriesPrefixFree } from 'src/modules/tax';
 import { financialYearFor } from 'src/modules/tax';
 import { Gstr1Service, TaxService } from 'src/modules/tax';
@@ -89,6 +100,8 @@ d(
     jest.setTimeout(180_000);
     let prisma: PrismaService;
     let transfers: TransferService;
+    let hq: HqReportingService;
+    let inventory: InventoryService;
     const run = randomUUID().slice(0, 8);
     const ownerId = randomUUID();
     const otherOwnerId = randomUUID();
@@ -207,6 +220,13 @@ d(
         { emit: () => true } as never,
         new PdfService(),
       );
+      hq = new HqReportingService(prisma);
+      inventory = new InventoryService(
+        prisma,
+        new AuditLogService(prisma),
+        new StockAvailabilityService(prisma),
+        { emit: () => true } as never,
+      );
       await prisma.user.createMany({
         data: [
           { id: ownerId, email: `ghq-${run}@example.test`, name: 'Owner' },
@@ -232,6 +252,15 @@ d(
             ownerId: otherOwnerId,
           },
         ],
+      });
+      // RX-37: the owner reads HQ as the brand's franchise owner.
+      await prisma.franchiseUser.create({
+        data: {
+          franchiseId,
+          userId: ownerId,
+          role: 'franchise_owner',
+          status: 'active',
+        },
       });
       await business(wh, {
         name: 'DC',
@@ -312,6 +341,11 @@ d(
       if (!prisma) return;
       await purgeBusinesses(prisma, all);
       expect(await rowsLeft(prisma, all)).toEqual({});
+      await prisma.franchiseUser.deleteMany({
+        where: { franchiseId: { in: [franchiseId, otherFranchiseId] } },
+      });
+      // RX-37 5d's brand catalog (its rows cascade from it).
+      await prisma.$executeRaw`DELETE FROM catalogs WHERE franchise_id = ${franchiseId}`;
       await prisma.franchise.deleteMany({
         where: { id: { in: [franchiseId, otherFranchiseId] } },
       });
@@ -421,6 +455,52 @@ d(
         where: { businessId: wh, kind: 'delivery_challan' },
       });
       expect(counter.map((c) => c.lastNumber)).toEqual([1]);
+    });
+
+    it('2b. RX-37 HQ stock: the dispatched goods are in transit at the store, at the dispatched cost', async () => {
+      const stock = await hq.stock(franchiseId, ownerId, { by: 'sku', q: run });
+      expect(stock.notCovered).toEqual([]);
+      expect(stock.outlets.map((o) => o.businessId)).not.toContain(xx);
+      const row = (s: string) => stock.rows.find((r) => r.key === s);
+      const cell = (s: string, b: string) =>
+        row(s)?.cells.find((c) => c.businessId === b);
+      expect(cell(sku.M, st)).toEqual({
+        businessId: st,
+        onHand: '2.000',
+        inTransit: '6.000',
+        value: '1000.00',
+        inTransitValue: '2400.00',
+      });
+      expect(cell(sku.L, st)).toMatchObject({
+        onHand: '0.000',
+        inTransit: '3.000',
+        inTransitValue: '1050.00',
+      });
+      expect(cell(sku.M, wh)).toMatchObject({
+        onHand: '14.000',
+        inTransit: '0.000',
+        value: '5600.00',
+      });
+      expect([row(sku.M)?.onHand, row(sku.M)?.inTransit]).toEqual([
+        '16.000',
+        '6.000',
+      ]);
+      expect(row(sku.M)?.totals).toEqual([
+        { currency: 'INR', value: '6600.00', inTransitValue: '2400.00' },
+      ]);
+      const totals = new Map(
+        (stock.outletTotals ?? []).map((t) => [t.businessId, t]),
+      );
+      expect(totals.get(st)).toMatchObject({
+        items: 2,
+        value: '1000.00',
+        inTransitValue: '3450.00',
+      });
+      expect(totals.get(wh)).toMatchObject({ value: '8050.00' });
+      // The brand has no catalog of its own yet: by style says so.
+      const styles = await hq.stock(franchiseId, ownerId, { by: 'style' });
+      expect(styles.brandCatalog).toBe(false);
+      expect(styles.rows).toEqual([]);
     });
 
     it('3. the RX-23 guard sees the issued challan series', async () => {
@@ -588,6 +668,387 @@ d(
       expect(out.file.b2b).toBeUndefined();
       expect(out.file.b2cs).toBeUndefined();
       expect(out.summary.net.taxableValue).toBe(0);
+    });
+
+    it("5c. RX-37 HQ figures equal each outlet's own: stock value, today, top items, by size", async () => {
+      // Stock: nothing left on the road; HQ per outlet = the outlet's own
+      // inventory stock value.
+      const stock = await hq.stock(franchiseId, ownerId, { by: 'sku', q: run });
+      for (const b of [wh, st]) {
+        const own = await inventory.getInventoryStats(b, true);
+        const t = (stock.outletTotals ?? []).find((x) => x.businessId === b);
+        expect(t?.value).toBe(own.stockValue);
+        expect(t?.inTransitValue).toBe('0.00');
+      }
+      // 7 M at 428.571428 = 3000.00; 2 L at 350 = 700.00.
+      expect(
+        stock.rows.map((r) => [
+          r.key,
+          r.cells.find((c) => c.businessId === st),
+        ]),
+      ).toEqual([
+        [
+          sku.L,
+          expect.objectContaining({
+            onHand: '2.000',
+            value: '700.00',
+            inTransit: '0.000',
+          }),
+        ],
+        [
+          sku.M,
+          expect.objectContaining({
+            onHand: '7.000',
+            value: '3000.00',
+            inTransit: '0.000',
+          }),
+        ],
+      ]);
+
+      // Sales: two invoices at the store today, one at the warehouse.
+      let n = 0;
+      const sale = (
+        businessId: string,
+        lines: Array<{ v: 'M' | 'L'; qty: number; price: number }>,
+      ) => {
+        const total = lines.reduce((a, l) => a + l.qty * l.price, 0);
+        // After the outlets joined (seconds ago): HQ never reads before a join.
+        const at = new Date(Date.now() - 500);
+        n += 1;
+        return prisma.order.create({
+          data: {
+            orderNumber: `GHQ-${run}-${n}`,
+            status: 'completed',
+            paymentStatus: 'paid',
+            businessId,
+            orderType: 'takeaway',
+            orderChannel: 'pos',
+            customerInfo: {},
+            items: lines.map((l, i) => ({
+              id: `l-${n}-${i}`,
+              menuItemId: 'm-kurta',
+              name: 'Linen kurta',
+              variantId: variant[l.v],
+              variant: { id: variant[l.v], label: l.v, sku: sku[l.v] },
+              quantity: l.qty,
+              basePrice: l.price,
+              totalPrice: l.qty * l.price,
+              status: 'served',
+            })),
+            pricing: { subtotal: total, taxAmount: 0, total },
+            timestamps: {},
+            currency: 'INR',
+            createdAt: at,
+            invoicedAt: at,
+          } as never,
+        });
+      };
+      await sale(st, [
+        { v: 'M', qty: 2, price: 1499 },
+        { v: 'L', qty: 1, price: 1499 },
+      ]);
+      await sale(st, [{ v: 'M', qty: 1, price: 1499 }]);
+      await sale(wh, [{ v: 'L', qty: 1, price: 1399 }]);
+
+      const now = new Date();
+      const key = formatDateOnlyInTz(now, TZ);
+      const day = parseFinanceRange(key, key, TZ);
+      const today = await hq.today(franchiseId, ownerId, now);
+      const inr = today.currencies.find((c) => c.currency === 'INR');
+      for (const b of [wh, st]) {
+        const rq = {
+          businessId: b,
+          currency: 'INR',
+          timeZone: TZ,
+          from: key,
+          to: key,
+          today: key,
+        };
+        const own = await rolledSalesFigures(
+          prisma,
+          rq,
+          await rollupPlan(prisma, rq),
+        );
+        const row = inr?.outlets.find((o) => o.businessId === b);
+        expect(row?.sales).toMatchObject({
+          netSales: own.netSales,
+          grossSales: own.grossSales,
+          bills: own.bills,
+        });
+        const ownItems = await itemSales(prisma, {
+          businessId: b,
+          currency: 'INR',
+          window: { start: day.start, end: now },
+          limit: 10,
+        });
+        const top = await hq.topItems(
+          franchiseId,
+          ownerId,
+          { businessId: b },
+          now,
+        );
+        expect(
+          top.currencies[0].items.map((i) => [i.key, i.quantity, i.value]),
+        ).toEqual(ownItems.items.map((i) => [i.key, i.quantity, i.value]));
+      }
+      expect(inr?.sales).toMatchObject({
+        grossSales: 4 * 1499 + 1399,
+        bills: 3,
+      });
+
+      // Brand-wide: one style, then by size.
+      const styles = await hq.topItems(franchiseId, ownerId, {}, now);
+      expect(styles.currencies[0].items[0]).toMatchObject({
+        key: 'm-kurta',
+        quantity: 5,
+        value: 4 * 1499 + 1399,
+        outlets: 2,
+      });
+      const sizes = await hq.topItems(
+        franchiseId,
+        ownerId,
+        { style: 'm-kurta' },
+        now,
+      );
+      expect(
+        sizes.currencies[0].items.map((i) => [
+          i.name,
+          i.sku,
+          i.quantity,
+          i.value,
+        ]),
+      ).toEqual([
+        ['M', sku.M, 3, 3 * 1499],
+        ['L', sku.L, 2, 1499 + 1399],
+      ]);
+    });
+
+    it("5c-ii. RX-37 HQ trend equals each outlet's own days and adds up to HQ sales", async () => {
+      const now = new Date();
+      const key = formatDateOnlyInTz(now, TZ);
+      const week = { period: 'week' };
+      for (const b of [wh, st]) {
+        const t = await hq.trend(
+          franchiseId,
+          ownerId,
+          { ...week, businessId: b },
+          now,
+        );
+        const rq = {
+          businessId: b,
+          currency: 'INR',
+          timeZone: TZ,
+          from: key,
+          to: key,
+          today: key,
+        };
+        const own = await rolledSalesFigures(
+          prisma,
+          rq,
+          await rollupPlan(prisma, rq),
+        );
+        const buckets = t.currencies[0].buckets;
+        // Every day before today is before the outlet joined (clipped to 0).
+        expect(
+          buckets.filter((x) => x.from !== key).every((x) => x.bills === 0),
+        ).toBe(true);
+        expect(buckets.find((x) => x.from === key)).toMatchObject({
+          netSales: own.netSales,
+          bills: own.bills,
+        });
+      }
+      const all = await hq.trend(franchiseId, ownerId, week, now);
+      const sales = await hq.sales(franchiseId, ownerId, week, now);
+      const inr = (n: { currency: string }) => n.currency === 'INR';
+      const sum = all.currencies
+        .find(inr)
+        ?.buckets.reduce((a, x) => a + x.netSales, 0);
+      expect(sum).toBeCloseTo(
+        sales.byCurrency.find(inr)?.sales.netSales ?? -1,
+        2,
+      );
+    });
+
+    it('5d. RX-37 HQ stock by style: the brand kurta, by size, through each outlet’s stock links', async () => {
+      // A brand catalog holding the kurta under the ids the warehouse's
+      // option recipes name (outlets of one brand share the brand's ids).
+      const catalogId = randomUUID();
+      await prisma.$executeRaw`
+        INSERT INTO catalogs (id, franchise_id, currency, price_policy, locked_fields, updated_at)
+        VALUES (${catalogId}, ${franchiseId}, 'INR', 'free', '{}'::text[], now())`;
+      await prisma.$executeRaw`
+        INSERT INTO catalog_categories (catalog_id, id, name, updated_at)
+        VALUES (${catalogId}, 'c-brand', 'Ethnic', now())`;
+      await prisma.$executeRaw`
+        INSERT INTO catalog_items (catalog_id, id, category_id, name, price, style_code, updated_at)
+        VALUES (${catalogId}, 'm-kurta', 'c-brand', 'Linen kurta', 1499, ${`LK-${run}`}, now())`;
+      await prisma.$executeRaw`
+        INSERT INTO catalog_item_axes (catalog_id, item_id, key, label, position)
+        VALUES (${catalogId}, 'm-kurta', 'size', 'Size', 0)`;
+      for (const [i, s] of (['M', 'L'] as const).entries()) {
+        await prisma.$executeRaw`
+          INSERT INTO catalog_variants (catalog_id, id, item_id, sku, sort_order)
+          VALUES (${catalogId}, ${variant[s]}, 'm-kurta', ${sku[s]}, ${i})`;
+        await prisma.$executeRaw`
+          INSERT INTO catalog_variant_values (catalog_id, variant_id, axis_key, value)
+          VALUES (${catalogId}, ${variant[s]}, 'size', ${s})`;
+      }
+
+      const stock = await hq.stock(franchiseId, ownerId, {
+        by: 'style',
+        variants: true,
+        q: `LK-${run}`,
+      });
+      expect(stock.brandCatalog).toBe(true);
+      expect(stock.rows).toHaveLength(1);
+      const [row] = stock.rows;
+      expect([row.key, row.name, row.baseUnit, row.onHand]).toEqual([
+        'm-kurta',
+        'Linen kurta',
+        'pc',
+        '21.000',
+      ]);
+      // The warehouse links each size to its stock item; the store has no
+      // links (its stock is by SKU only), so it has no style cell.
+      expect(row.cells).toEqual([
+        {
+          businessId: wh,
+          onHand: '21.000',
+          inTransit: '0.000',
+          value: '8050.00',
+          inTransitValue: '0.00',
+        },
+      ]);
+      expect(
+        row.variants?.map((v) => [
+          v.label,
+          v.sku,
+          v.cells[0]?.onHand,
+          v.cells[0]?.value,
+        ]),
+      ).toEqual([
+        ['M', sku.M, '14.000', '5600.00'],
+        ['L', sku.L, '7.000', '2450.00'],
+      ]);
+      expect(stock.nextCursor).toBeNull();
+    });
+
+    it('5e. RX-37 style stock follows the transfer rule: no modifier links, a shared stock item once across pages, goods on the road', async () => {
+      const [brand] = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM catalogs WHERE franchise_id = ${franchiseId}`;
+      // A second brand style with no variants, sorted after the kurta.
+      await prisma.$executeRaw`
+        INSERT INTO catalog_items (catalog_id, id, category_id, name, price, style_code, updated_at)
+        VALUES (${brand.id}, 'm-shawl', 'c-brand', 'Shawl', 999, ${`LK-${run}-2`}, now())`;
+      const link = async (
+        ownerType: string,
+        menuItemId: string,
+        optionId: string | null,
+        inventoryItemId: string,
+      ) => {
+        const r = await prisma.recipe.create({
+          data: {
+            businessId: wh,
+            ownerType,
+            menuItemId,
+            optionId,
+            mode: optionId ? 'replace' : 'base',
+          },
+        });
+        await prisma.recipeLine.create({
+          data: {
+            businessId: wh,
+            recipeId: r.id,
+            inventoryItemId,
+            qty: 1,
+            unit: 'pc',
+            qtyBase: 1,
+          },
+        });
+      };
+      // The kurta's own modifier ("Press it") and a stray base recipe: the
+      // kurta is sold by variant, so neither is a stock link.
+      const press = (await stockItem(wh, `PRESS-${run}`, 5, 10)).id;
+      const loose = (await stockItem(wh, `LOOSE-${run}`, 3, 100)).id;
+      await link('catalog_option', 'm-kurta', 'opt-press', press);
+      await link('catalog_item', 'm-kurta', null, loose);
+      // The shawl's base recipe names the kurta M stock item: it stays the
+      // kurta's (first owner), on every page.
+      await link('catalog_item', 'm-shawl', null, whItem.M);
+
+      const q = { by: 'style' as const, variants: true, q: `LK-${run}` };
+      const p1 = await hq.stock(franchiseId, ownerId, { ...q, limit: 1 });
+      expect(p1.rows.map((r) => r.key)).toEqual(['m-kurta']);
+      expect(p1.nextCursor).toBe('m-kurta');
+      expect(p1.rows[0].cells).toEqual([
+        expect.objectContaining({
+          businessId: wh,
+          onHand: '21.000',
+          value: '8050.00',
+        }),
+      ]);
+      expect(p1.rows[0].variants?.map((v) => v.variantId)).toEqual([
+        variant.M,
+        variant.L,
+      ]);
+      const p2 = await hq.stock(franchiseId, ownerId, {
+        ...q,
+        limit: 1,
+        after: 'm-kurta',
+      });
+      expect(p2.rows.map((r) => [r.key, r.cells])).toEqual([['m-shawl', []]]);
+      expect(p2.nextCursor).toBeNull();
+
+      // Goods on the road: 1 M dispatched to the store (no style links
+      // there): counted at the store under the line's own variant, at the
+      // warehouse's WAC; by SKU under the store's SKU.
+      const { transfer } = await transfers.create(
+        wh,
+        {
+          fromBusinessId: wh,
+          toBusinessId: st,
+          lines: [{ catalogItemId: 'm-kurta', variantId: variant.M, qty: 1 }],
+          idempotencyKey: `ghq-5e-${run}`,
+        },
+        manager(ownerId),
+      );
+      await transfers.dispatch(
+        wh,
+        transfer.id,
+        {
+          idempotencyKey: `ghq-5e-d-${run}`,
+          lines: [
+            {
+              lineId: (await transfers.get(wh, transfer.id, 'restaurant_owner'))
+                .lines[0].id,
+              qty: 1,
+            },
+          ],
+        },
+        manager(ownerId),
+      );
+      const road = await hq.stock(franchiseId, ownerId, q);
+      const kurta = road.rows.find((r) => r.key === 'm-kurta');
+      expect([kurta?.onHand, kurta?.inTransit]).toEqual(['20.000', '1.000']);
+      expect(kurta?.cells.find((c) => c.businessId === st)).toEqual({
+        businessId: st,
+        onHand: '0.000',
+        inTransit: '1.000',
+        value: '0.00',
+        inTransitValue: '400.00',
+      });
+      expect(
+        kurta?.variants
+          ?.find((v) => v.variantId === variant.M)
+          ?.cells.find((c) => c.businessId === st)?.inTransit,
+      ).toBe('1.000');
+      const bySku = await hq.stock(franchiseId, ownerId, {
+        by: 'sku',
+        q: sku.M,
+      });
+      expect(
+        bySku.rows[0].cells.find((c) => c.businessId === st),
+      ).toMatchObject({ onHand: '7.000', inTransit: '1.000' });
     });
 
     it.each([

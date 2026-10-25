@@ -59,6 +59,12 @@ export {
   type MemberBump,
 } from './catalog-brand.repository';
 export {
+  brandStylesPage,
+  brandStockLinkSql,
+  type BrandStyle,
+  type BrandStylesPage,
+} from './catalog-brand-styles';
+export {
   CatalogAdoptRepository,
   catalogItemAliasesSql,
   mapOption,

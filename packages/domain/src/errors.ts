@@ -3703,6 +3703,12 @@ export const ERROR_CODES = {
     description:
       "RX-35: a deleted, closing or suspended business can't join a brand or change owner.",
   },
+  HQ_RANGE_TOO_LONG: {
+    httpStatus: 400,
+    area: "franchise",
+    description:
+      "RX-37: HQ sales by size and colour are read from the invoices themselves, so the range is at most 92 days.",
+  },
   OUTLET_HQ_ACCESS_FIXED: {
     httpStatus: 409,
     area: "franchise",

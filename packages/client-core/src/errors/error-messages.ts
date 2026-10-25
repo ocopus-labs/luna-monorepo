@@ -74,6 +74,7 @@ export const ERROR_MESSAGES = {
   FRANCHISE_ACCESS_DENIED: m.err_franchise_access_denied,
   FRANCHISE_INACTIVE: m.err_franchise_inactive,
   FRANCHISE_OUTLET_SCOPE_INVALID: m.err_franchise_outlet_scope_invalid,
+  HQ_RANGE_TOO_LONG: m.err_hq_range_too_long,
   FRANCHISE_JOIN_CODE_INVALID: m.err_franchise_join_code_invalid,
   FRANCHISE_JOIN_CODES_LIMIT: m.err_franchise_join_codes_limit,
   FRANCHISE_NO_OUTLETS: m.err_franchise_no_outlets,
