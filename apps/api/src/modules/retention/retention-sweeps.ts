@@ -1,5 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { RETENTION, TEAM_MEMBER_REMOVED } from '@ocopus/domain';
+import {
+  CATALOG_JSON_DROP_MIGRATION,
+  RETENTION,
+  TEAM_MEMBER_REMOVED,
+} from '@ocopus/domain';
 import {
   CONTACT_ONLY_KEYS_SQL,
   GUEST_COPY_KEYS_SQL,
@@ -7,7 +11,7 @@ import {
   statutoryInvoiceSql,
   utcTimestamp,
 } from 'src/lib/retention';
-import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { PrismaService } from 'src/modules/prisma';
 import {
   daysBefore,
   type SweepOptions,
@@ -654,4 +658,42 @@ export async function sweepBookingTrackers(
       WHERE "id" IN (SELECT "id" FROM "reservations" WHERE ${due} LIMIT ${limit})`,
   );
   return result('booking-trackers', opts, o);
+}
+
+// ── Catalog backfill leftovers: deleted 30 days after CAT-7b ─────────────
+
+/**
+ * `catalog_backfill_leftovers` (CAT-2 audit rows, no personal data) are
+ * deleted `catalogBackfillLeftoverDays` after the old menu JSON column was
+ * dropped. The clock starts when the CAT-7b migration was recorded in
+ * `_prisma_migrations` (`finished_at`), so on a database where CAT-7b isn't
+ * applied yet, or was applied less than 30 days ago, nothing is due.
+ */
+export async function sweepCatalogLeftovers(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  // `finished_at` is a timestamptz: compare with an explicit UTC instant.
+  const cut = daysBefore(
+    now,
+    RETENTION.catalogBackfillLeftoverDays,
+  ).toISOString();
+  const due = Prisma.sql`EXISTS (
+    SELECT 1 FROM "_prisma_migrations"
+    WHERE "migration_name" = ${CATALOG_JSON_DROP_MIGRATION}
+      AND "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL
+      AND "finished_at" < ${cut}::timestamptz)`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "catalog_backfill_leftovers" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "catalog_backfill_leftovers" WHERE "id" IN (
+        SELECT "id" FROM "catalog_backfill_leftovers" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('catalog-leftovers', opts, o);
 }

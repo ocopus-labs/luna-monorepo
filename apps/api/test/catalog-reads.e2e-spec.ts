@@ -15,7 +15,7 @@
 // - a page over the rows equals the same page over the source menu (search,
 //   category, availability, offsets);
 // - outlet overrides (price, hidden) apply; another business reads nothing;
-// - nothing reads the retired JSON column, whatever `CATALOG_READS` says.
+// - nothing reads the old menu JSON column (dropped by CAT-7b).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -364,21 +364,16 @@ d('catalog reads on rows (CAT-4) on pos_test', () => {
       ],
     ];
     const counted: Record<string, number> = {};
-    // CAT-7a: the kill switch is gone; setting it changes nothing.
-    process.env.CATALOG_READS = 'json';
     for (const [name, fn] of reads) {
       const { count, statements } = await countQueries(fn);
       counted[name] = count;
-      expect(statements.join('\n')).not.toMatch(
-        /categories_retired|h\.categories|m\.categories/,
-      );
+      expect(statements.join('\n')).not.toMatch(/h\.categories|m\.categories/);
       if (count !== 1) {
         throw new Error(
           `${name}: ${count} statements\n${describeStatements(statements)}`,
         );
       }
     }
-    delete process.env.CATALOG_READS;
     counted['getMenu (cache miss)'] = miss.count;
     process.stdout.write(`CAT-4 read statements: ${JSON.stringify(counted)}\n`);
   });

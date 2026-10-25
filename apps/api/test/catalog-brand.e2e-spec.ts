@@ -13,7 +13,7 @@
 // - isolation: non-HQ and non-members refused (403), outlet A can't override
 //   B's rows, franchisee vs company outlets, hq_access console refused,
 //   another currency never gets the brand;
-// - the retired kill switch `CATALOG_READS=json` changes nothing (CAT-7a);
+// - brand items and their price book read from the rows (CAT-7a/7b);
 // - fan-out timing at 50 outlets × a restaurant-size brand catalog.
 //
 // Opt-in, and it refuses any database but pos_test:
@@ -925,20 +925,13 @@ d('CAT-8a brand catalog API on pos_test', () => {
     ).toMatchObject({ status: 404 });
   });
 
-  it('CAT-7a: CATALOG_READS=json is ignored (brand items and their price book stay)', async () => {
-    const prev = process.env.CATALOG_READS;
-    process.env.CATALOG_READS = 'json';
-    try {
-      await brand.updateItem(brandF, cola, { price: 52 }, hq);
-      const m = await wire(company);
-      expect(m.items.some((i) => i.id === burger)).toBe(true);
-      expect(m.items.some((i) => i.name === 'Masala tea')).toBe(true);
-      const book = await priceBook(company, await revisionOf(company));
-      expect(book.items.find((i) => i.id === cola)?.price).toBe(52);
-    } finally {
-      if (prev === undefined) delete process.env.CATALOG_READS;
-      else process.env.CATALOG_READS = prev;
-    }
+  it('CAT-7a/7b: brand items and their price book read from the rows', async () => {
+    await brand.updateItem(brandF, cola, { price: 52 }, hq);
+    const m = await wire(company);
+    expect(m.items.some((i) => i.id === burger)).toBe(true);
+    expect(m.items.some((i) => i.name === 'Masala tea')).toBe(true);
+    const book = await priceBook(company, await revisionOf(company));
+    expect(book.items.find((i) => i.id === cola)?.price).toBe(52);
     expect(await priceAt(company, cola)).toBe(52);
   });
 

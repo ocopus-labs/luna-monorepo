@@ -1,8 +1,8 @@
 // CAT-6 acceptance (foundations plan §3.7 "Analytics / reporting",
 // "Inventory", "Admin / seed / tests"; §3.8 "CAT-6"), against a REAL
 // database (pos_test): the reporting, inventory and admin readers read the
-// catalog rows (the only source since CAT-7a; `CATALOG_READS=json` is
-// ignored, and every reader gives the same with it set).
+// catalog rows (the only source since CAT-7a; CAT-7b dropped the JSON
+// column).
 //
 // - item sales (photos), category sales and the category names of the
 //   report builder, from rows, including a removed (archived) item, a
@@ -133,7 +133,6 @@ d(
     const beansId = randomUUID();
     const riceId = randomUUID();
     const oatId = randomUUID();
-    const savedEnv = process.env.CATALOG_READS;
     const counted: Record<string, number> = {};
     const window = {
       start: new Date(Date.now() - 86_400_000),
@@ -246,13 +245,11 @@ d(
     };
 
     /**
-     * `fn` with the retired kill switch set (CAT-7a: ignored, so the same
-     * rows read), then counted without it.
+     * `fn` twice: once plain, then counted (both read the rows, the only
+     * source since CAT-7a; the JSON column is gone since CAT-7b).
      */
     const both = async <T>(name: string, fn: () => Promise<T>) => {
-      process.env.CATALOG_READS = 'json';
       const json = await fn();
-      delete process.env.CATALOG_READS;
       const { result, count, statements } = await countQueries(fn);
       counted[name] = count;
       return { json, rows: result, count, statements };
@@ -341,11 +338,6 @@ d(
       await prisma.$executeRaw`
       UPDATE orders SET invoiced_at = now() WHERE business_id = ${businessId}`;
     }, 120_000);
-
-    afterEach(() => {
-      if (savedEnv === undefined) delete process.env.CATALOG_READS;
-      else process.env.CATALOG_READS = savedEnv;
-    });
 
     afterAll(async () => {
       if (!prisma) return;
@@ -468,12 +460,7 @@ d(
         recipes.usedIn(businessId, oatId),
       );
       expect(usedIn.rows).toEqual(usedIn.json);
-      // A deleted item is not found either way.
-      process.env.CATALOG_READS = 'json';
-      await expect(
-        recipes.getItemRecipe(businessId, 'm-tea', owner),
-      ).rejects.toThrow('Catalog item not found');
-      delete process.env.CATALOG_READS;
+      // A deleted item is not found.
       await expect(
         recipes.getItemRecipe(businessId, 'm-tea', owner),
       ).rejects.toThrow('Catalog item not found');

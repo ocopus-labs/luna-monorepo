@@ -12,7 +12,6 @@ import {
   canonDecimal,
   emptyRowSet,
   type CatalogHeadInfo,
-  type Leftover,
   type OverrideRow,
   type PosTabRow,
   type RowSet,
@@ -1162,25 +1161,6 @@ export async function deleteCatalogRows(
   await db.$executeRaw`DELETE FROM catalog_item_food WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_items WHERE catalog_id = ${catalogId}`;
   await db.$executeRaw`DELETE FROM catalog_categories WHERE catalog_id = ${catalogId}`;
-}
-
-/** Leftover rows of a business: `<reason>:<path>` and the value. */
-export async function insertLeftovers(
-  db: RawDb,
-  businessId: string,
-  leftovers: readonly Leftover[],
-): Promise<void> {
-  await insertRows<Leftover>(
-    db,
-    'catalog_backfill_leftovers',
-    [
-      col('business_id', 'text', () => businessId),
-      col('path', 'text', (l) => `${l.reason}:${l.path}`),
-      // Serialised here so a JSON null is stored as 'null', not SQL NULL.
-      col('value', 'jsonb-text', (l) => JSON.stringify(l.value ?? null)),
-    ],
-    leftovers,
-  );
 }
 
 /**

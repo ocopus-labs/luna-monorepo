@@ -278,9 +278,7 @@ describe('CatalogRepository.write (CAT-3)', () => {
       JSON.parse(JSON.stringify(priceBookOf(menuDataOf(out.menu)))),
     );
     const t = text();
-    expect(t.some((q) => /categories_retired|h\.categories/.test(q))).toBe(
-      false,
-    );
+    expect(t.some((q) => /h\.categories/.test(q))).toBe(false);
     expect(out.menu.items.map((i) => i.name)).toEqual(['Z', 'Fries']);
     // Only the edited row moved; the head now says the rows are current.
     expect(out.menu.items.find((i) => i.id === 'i2')?.version).toBe(3);
@@ -308,9 +306,7 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(out.written).toBe(true);
     expect(out.menu.items).toEqual([]);
     expect(out.menu.categories.map((c) => c.id)).toEqual(['c-new']);
-    expect(text().some((q) => /categories_retired|h\.categories/.test(q))).toBe(
-      false,
-    );
+    expect(text().some((q) => /h\.categories/.test(q))).toBe(false);
   });
 
   it('CAT-7a: a no-op on a head not pointing at its rows only re-points it', async () => {
@@ -609,8 +605,6 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
     );
     expect(upd.sql).toMatch(/rows_revision = \?,\s+catalog_id = \?/);
     expect(upd.values).toEqual(expect.arrayContaining([8, CAT]));
-    expect(
-      statements.some((s) => /h\.categories|categories_retired/.test(s.sql)),
-    ).toBe(false);
+    expect(statements.some((s) => /h\.categories/.test(s.sql))).toBe(false);
   });
 });

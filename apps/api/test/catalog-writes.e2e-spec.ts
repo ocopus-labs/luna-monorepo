@@ -581,7 +581,7 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
       ...bulk.statements,
       ...create.statements,
     ]) {
-      expect(s).not.toMatch(/categories_retired|SET categories/);
+      expect(s).not.toMatch(/SET categories/);
     }
     await expectParity(bizA);
   });
