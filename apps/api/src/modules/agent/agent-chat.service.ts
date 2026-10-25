@@ -22,10 +22,13 @@ import {
   type UIMessageChunk,
   type UIMessageStreamWriter,
 } from 'ai';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { AiProviderService } from 'src/modules/ai/ai-provider.service';
-import { ModelCatalogService } from 'src/modules/ai/model-catalog.service';
-import { stripAssistantReasoning } from 'src/modules/ai/prompt-compat';
+import { PrismaService } from 'src/modules/prisma';
+import {
+  AiProviderService,
+  ModelCatalogService,
+  stripAssistantReasoning,
+  type AiProviderDefinition,
+} from 'src/modules/ai';
 import { createPiiFirewall } from 'src/lib/ai/pii-firewall';
 import { aiTenantEnabled } from 'src/lib/ai/ai-tenant-gate';
 import { AgentToolsService } from './agent-tools.service';
@@ -37,7 +40,6 @@ import {
 import { AgentSettingsService } from './agent-settings.service';
 import { ASSISTANT_TURN_TOKEN_CEILING } from '@ocopus/domain';
 import { endedByCeiling, turnTokens, turnTooLargeParts } from './turn-ceiling';
-import type { AiProviderDefinition } from 'src/modules/ai/provider-registry';
 import { buildSystemPrompt, isDestructiveTool } from './system-prompt';
 import { resolveToolApprovalSecret } from './tool-approval-secret';
 import { selectTools } from './tool-selection';
@@ -131,6 +133,8 @@ export interface AgentChatRequest {
     enabledFeatures?: string[];
     /** Feature grace expiry from the same cached state. */
     featureGraceExpiresAt?: Date | string | null;
+    /** RX-08: the business kind from the same cached state. */
+    businessKind?: string | null;
   };
 }
 
@@ -198,6 +202,7 @@ export class AgentChatService {
       permissions: req.membership.permissions,
       enabledFeatures: req.membership.enabledFeatures,
       featureGraceExpiresAt: req.membership.featureGraceExpiresAt,
+      businessKind: req.membership.businessKind,
       sessionId: req.sessionId,
     });
 
@@ -821,11 +826,7 @@ export class AgentChatService {
       // An aborted turn is still worth keeping — a half-written answer is
       // useful context — but it is a poor thing to name the thread after.
       if (!args.isAborted) {
-        await this.maybeAutoTitle(
-          args.sessionId,
-          args.businessId,
-          args.userId,
-        );
+        await this.maybeAutoTitle(args.sessionId, args.businessId, args.userId);
       }
     } catch (err) {
       // The response has already been streamed to the operator; throwing here

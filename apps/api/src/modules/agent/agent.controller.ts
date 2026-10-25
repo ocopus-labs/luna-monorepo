@@ -35,13 +35,15 @@ import {
   TIER_ORDER,
   USER_ROLES,
   getFeatureBySlug,
+  graceReadOnlyScopes,
   type FeatureTier,
 } from '@ocopus/domain';
-import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import {
+  AiProviderService,
+  FAKE_PROVIDER_SLUG,
+  PROVIDERS_BY_SLUG,
+} from 'src/modules/ai';
 import { aiTenantEnabled, gateProviders } from 'src/lib/ai/ai-tenant-gate';
-import { PROVIDERS_BY_SLUG } from 'src/modules/ai/provider-registry';
-import { FAKE_PROVIDER_SLUG } from 'src/modules/ai/testing/fake-provider';
-import { graceReadOnlyScopes } from 'src/modules/mcp/scopes';
 import { AgentConsentService } from './agent-consent.service';
 import { validateUserParts } from './agent-history';
 import { AgentChatService } from './agent-chat.service';
@@ -87,8 +89,7 @@ function canManageOf(membership: RequestBusinessUser): boolean {
 
 /** The entitled tier the guard attached (`resolveEntitlement`, cached). */
 function planTierOf(membership: RequestBusinessUser): FeatureTier {
-  const restaurant = membership.business as
-    { tier?: FeatureTier } | undefined;
+  const restaurant = membership.business as { tier?: FeatureTier } | undefined;
   return restaurant?.tier ?? 'FREE';
 }
 
@@ -102,6 +103,15 @@ function graceExpiryOf(membership: RequestBusinessUser): Date | string | null {
   const restaurant = membership.business as
     { featureGraceExpiresAt?: Date | string | null } | undefined;
   return restaurant?.featureGraceExpiresAt ?? null;
+}
+
+/** RX-08: the business kind from the guard's cached state (absent = store). */
+function businessKindOf(membership: RequestBusinessUser): string | null {
+  const restaurant = membership.business as
+    { businessKind?: unknown } | undefined;
+  return typeof restaurant?.businessKind === 'string'
+    ? restaurant.businessKind
+    : null;
 }
 
 function enabledFeaturesOf(
@@ -222,6 +232,7 @@ export class AgentController {
       membership.permissions,
       enabledFeaturesOf(membership),
       graceExpiry,
+      businessKindOf(membership),
     );
     if (surface.toolCount === 0) {
       return {
@@ -602,6 +613,7 @@ export class AgentController {
             permissions: membership.permissions ?? [],
             enabledFeatures: enabledFeaturesOf(membership),
             featureGraceExpiresAt: graceExpiryOf(membership),
+            businessKind: businessKindOf(membership),
           },
         },
         res,

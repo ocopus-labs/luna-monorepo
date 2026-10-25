@@ -50,6 +50,7 @@ type Biz = {
   slug: string;
   type: string;
   configSource: string;
+  businessKind?: string;
 };
 
 function world(opts: {
@@ -103,7 +104,9 @@ function world(opts: {
     (where.franchiseId === undefined || b.franchiseId === where.franchiseId) &&
     (where.franchiseRelation === undefined ||
       b.franchiseRelation === where.franchiseRelation) &&
-    (where.ownerId === undefined || b.ownerId === where.ownerId);
+    (where.ownerId === undefined || b.ownerId === where.ownerId) &&
+    (where.businessKind === undefined ||
+      (b.businessKind ?? 'store') === where.businessKind);
   const audits: any[] = [];
   const tenantAudits: any[] = [];
   const prisma: any = {
@@ -858,5 +861,62 @@ describe('RX-35 ownership transfer', () => {
     expect(
       await code(w.svc.acceptTransfer(NEWBIE, { code: CODE }, {}, NOW)),
     ).toBe('OUTLET_TRANSFER_INVALID');
+  });
+});
+
+describe('RX-08 a warehouse stays in its brand', () => {
+  const dc = (over: Partial<Biz> = {}) => ({
+    id: 'b-1',
+    franchiseId: F,
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    franchiseJoinedAt: NOW,
+    ownerId: HQ,
+    businessKind: 'warehouse',
+    ...over,
+  });
+
+  it('its owner cannot leave the franchise; nothing is unlinked', async () => {
+    const w = world({ businesses: [dc({ ownerId: OWNER })] });
+    expect(await code(w.svc.leave('b-1', OWNER))).toBe(
+      'WAREHOUSE_STAYS_IN_BRAND',
+    );
+    expect(w.businesses.get('b-1')?.franchiseId).toBe(F);
+    expect(w.catalog.bumpRevisionInTx).not.toHaveBeenCalled();
+  });
+
+  it('it is never handed to a franchisee (preview and accept refuse)', async () => {
+    const w = world({ businesses: [dc()], invite: transferInvite() });
+    expect(await code(w.svc.previewTransfer(NEWBIE, CODE, NOW))).toBe(
+      'WAREHOUSE_STAYS_IN_BRAND',
+    );
+    const w2 = world({ businesses: [dc()], invite: transferInvite() });
+    expect(
+      await code(
+        w2.svc.acceptTransfer(
+          NEWBIE,
+          { code: CODE, hqAccess: 'console' },
+          {},
+          NOW,
+        ),
+      ),
+    ).toBe('WAREHOUSE_STAYS_IN_BRAND');
+    expect(w2.businesses.get('b-1')).toMatchObject({
+      ownerId: HQ,
+      franchiseRelation: 'company',
+    });
+    expect(w2.invite?.status).toBe('pending');
+  });
+
+  it('it may go to another owner of the brand, staying a company outlet', async () => {
+    const w = world({
+      businesses: [dc({ ownerId: OWNER })],
+      invite: transferInvite({
+        email: 'hq@example.in',
+        invitedByUserId: OWNER,
+      }),
+    });
+    const out = await w.svc.acceptTransfer(HQ, { code: CODE }, {}, NOW);
+    expect(out).toMatchObject({ relation: 'company', hqAccess: 'manager' });
   });
 });

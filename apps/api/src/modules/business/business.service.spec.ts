@@ -696,7 +696,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     // `biz-features` is read by BusinessAccessGuard, `biz-ctx` by the frontend
     // route guard. Fixing only one is what produced the original split, where
     // the API accepted the feature and the page still redirected away from it.
-    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v3:biz-1');
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v4:biz-1');
     expect(cache.get('biz-ctx-ver:acme')).toBe(1);
   });
 
@@ -708,5 +708,85 @@ describe('BusinessService — business-context cache invalidation', () => {
     // other tenant to re-query.
     expect(cache.get('biz-ctx-ver:other-shop')).toBeUndefined();
     expect(contextKeys()).toContain('biz-ctx:b4:user-1:other-shop:v0');
+  });
+});
+
+describe('BusinessService.create: warehouse kind (RX-08)', () => {
+  const DTO = {
+    name: 'Trendz DC',
+    type: 'retail',
+    address: { street: 'x', country: 'IN' },
+    contact: { email: 'a@b.test', phone: '1' },
+    settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+  };
+  const build = () => {
+    const restaurantCreate = jest
+      .fn()
+      .mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'b-9', slug: 'trendz-dc', ...data }),
+      );
+    const tx = {
+      business: { create: restaurantCreate },
+      user: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      businessUser: { create: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      business: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn((cb: (t: unknown) => unknown) => cb(tx)),
+    };
+    const service = new BusinessService(
+      prisma as never,
+      {} as never,
+      {
+        startBusinessPlan: jest.fn().mockResolvedValue({ kind: 'free' }),
+      } as never,
+      { create: jest.fn() } as never,
+      { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
+    );
+    return { service, prisma, tx, restaurantCreate };
+  };
+
+  it('refuses a warehouse outside a franchise, before any write', async () => {
+    const m = build();
+    await expect(
+      m.service.create(
+        { ...DTO, businessKind: 'warehouse' } as never,
+        'user-1',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'WAREHOUSE_NEEDS_FRANCHISE' },
+    });
+    expect(m.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('creates a warehouse in a franchise with only warehouse features', async () => {
+    const m = build();
+    await m.service.create(
+      { ...DTO, businessKind: 'warehouse' } as never,
+      'user-1',
+      { franchiseId: 'fr-1' },
+    );
+    const data = m.restaurantCreate.mock.calls[0][0].data;
+    expect(data.businessKind).toBe('warehouse');
+    expect(data.franchiseId).toBe('fr-1');
+    expect([...data.enabledFeatures].sort()).toEqual(
+      ['analytics', 'inventory', 'menu'].sort(),
+    );
+    expect(data.enabledFeatures).not.toContain('pos');
+    expect(m.tx.auditLog.create.mock.calls[0][0].data.details).toMatchObject({
+      businessKind: 'warehouse',
+    });
+  });
+
+  it('a store is the default and keeps the type defaults', async () => {
+    const m = build();
+    await m.service.create(DTO as never, 'user-1');
+    const data = m.restaurantCreate.mock.calls[0][0].data;
+    expect(data.businessKind).toBe('store');
+    expect(data.enabledFeatures).toEqual(
+      expect.arrayContaining(['pos', 'orders', 'customers']),
+    );
   });
 });

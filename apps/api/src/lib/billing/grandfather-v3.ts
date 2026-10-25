@@ -150,6 +150,8 @@ export interface BusinessSnapshot {
   id: string;
   slug: string;
   type: string;
+  /** RX-08: `warehouse` narrows what is offered (absent = store). */
+  businessKind?: string;
   enabledFeatures: string[];
   /** The tier the business keeps without grants (a trial counts as FREE). */
   baseTier: FeatureTier;
@@ -221,11 +223,11 @@ export function addMonths(date: Date, months: number): Date {
 }
 
 /** Whether a business type offers a slug (plan-only features: every type). */
-function offered(type: string, slug: string): boolean {
+function offered(type: string, slug: string, businessKind?: string): boolean {
   const def = getFeatureBySlug(slug);
   if (!def) return false;
   if (def.planOnly) return true;
-  const cfg = getFeatureTypeConfig(type);
+  const cfg = getFeatureTypeConfig(type, businessKind);
   return (
     cfg.coreFeatures.includes(slug) || cfg.availableFeatures.includes(slug)
   );
@@ -288,7 +290,7 @@ export function planBusiness(
   // A trial gets none: its end is the moment to pick a plan.
   for (const [signal, slug] of SIGNAL_SLUGS) {
     if (!b.signals[signal]) continue;
-    if (!offered(b.type, slug)) {
+    if (!offered(b.type, slug, b.businessKind)) {
       out.skipped.push({ slug, reason: 'not-offered' });
       continue;
     }
@@ -314,11 +316,11 @@ export function planBusiness(
       reviews: b.signals.reviews,
       'online-bookings': b.signals.onlineBookings,
     };
-    const core = getFeatureTypeConfig(b.type).coreFeatures;
+    const core = getFeatureTypeConfig(b.type, b.businessKind).coreFeatures;
     for (const slug of CHANNEL_SLUGS) {
       if (!channelSignal[slug]) continue;
       if (b.enabledFeatures.includes(slug)) continue;
-      if (!offered(b.type, slug)) continue;
+      if (!offered(b.type, slug, b.businessKind)) continue;
       const depsOn = getDependencies(slug).every(
         (d) => b.enabledFeatures.includes(d) || core.includes(d),
       );
@@ -345,8 +347,7 @@ export type GrandfatherPrisma = Prisma.TransactionClient & {
 
 const countMap = (rows: ReadonlyArray<CountRow>) => {
   const m = new Map<string, number>();
-  for (const r of rows)
-    if (r.businessId) m.set(r.businessId, r._count._all);
+  for (const r of rows) if (r.businessId) m.set(r.businessId, r._count._all);
   return m;
 };
 
@@ -371,6 +372,7 @@ export async function loadSnapshots(
       id: true,
       slug: true,
       type: true,
+      businessKind: true,
       enabledFeatures: true,
       settings: true,
     },
@@ -462,6 +464,7 @@ export async function loadSnapshots(
       id: b.id,
       slug: b.slug,
       type: b.type,
+      businessKind: b.businessKind,
       enabledFeatures: b.enabledFeatures,
       baseTier,
       trial,

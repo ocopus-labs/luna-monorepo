@@ -51,7 +51,8 @@ import type {
   TransferConsentDto,
   TransferStartedDto,
 } from './dto/outlet-lifecycle.dto';
-import { FranchiseService } from './franchise.service';
+import { FranchiseService, warehouseStaysInBrand } from './franchise.service';
+import { isWarehouse } from '@ocopus/domain';
 
 /** Open (pending, unexpired) join codes one brand may hold at once. */
 export const MAX_OPEN_JOIN_CODES = 50;
@@ -347,6 +348,8 @@ export class OutletLifecycleService {
       where: {
         ownerId: userId,
         franchiseId: null,
+        // RX-08: a warehouse never joins as a franchisee.
+        businessKind: 'store',
         status: { notIn: ['deleted', 'suspended'] },
         closingRequestedAt: null,
       },
@@ -807,6 +810,7 @@ export class OutletLifecycleService {
         franchiseId: true,
         franchiseRelation: true,
         hqAccess: true,
+        businessKind: true,
         status: true,
         closingRequestedAt: true,
       },
@@ -857,6 +861,10 @@ export class OutletLifecycleService {
       now,
     );
     const relationAfter = await this.relationFor(invite.franchiseId, userId);
+    // RX-08: a warehouse goes only to an owner of its brand.
+    if (isWarehouse(business.businessKind) && relationAfter !== 'company') {
+      throw warehouseStaysInBrand();
+    }
     return {
       business: { name: business.name, type: business.type },
       brand: { name: invite.franchise.name, logo: invite.franchise.logo },
@@ -887,6 +895,10 @@ export class OutletLifecycleService {
     );
     const franchiseId = invite.franchiseId;
     const relation = await this.relationFor(franchiseId, userId);
+    // RX-08: franchisee <-> company is a sale; a warehouse stays the brand's.
+    if (isWarehouse(business.businessKind) && relation !== 'company') {
+      throw warehouseStaysInBrand();
+    }
     // A company outlet always gives HQ manager access; a franchisee picks.
     const hqAccess: HqAccessLevel =
       relation === 'company' ? 'manager' : (dto.hqAccess ?? 'console');

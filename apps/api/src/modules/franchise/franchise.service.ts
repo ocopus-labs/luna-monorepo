@@ -61,7 +61,7 @@ import { SubscriptionService } from 'src/modules/subscription';
 import { CloudinaryService } from 'src/lib/common/upload';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantContext } from 'src/lib/tenant';
-import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
+import { CATALOG_CHANGE_SCOPES, isWarehouse } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import { CatalogRepository } from 'src/modules/catalog';
 import {
@@ -224,6 +224,15 @@ interface OutletRange {
   current: InstantWindow;
   /** RX-34: when the outlet joined; nothing before it is read. */
   joinedAt: Date;
+}
+
+/** RX-08: a warehouse belongs to the brand it supplies. */
+export function warehouseStaysInBrand(): ConflictException {
+  return new ConflictException({
+    code: 'WAREHOUSE_STAYS_IN_BRAND',
+    message:
+      "A warehouse stays in the brand it supplies. It can't leave the franchise, and it can only be handed to an owner of the brand.",
+  });
 }
 
 @Injectable()
@@ -809,7 +818,14 @@ export class FranchiseService {
           targetType: 'outlet',
           targetId: biz.id,
           businessId: biz.id,
-          details: { relation: 'company', hqAccess: 'manager' },
+          details: {
+            relation: 'company',
+            hqAccess: 'manager',
+            // RX-08: a warehouse is created here only.
+            ...(dto.businessKind === 'warehouse' && {
+              businessKind: 'warehouse',
+            }),
+          },
         }),
     });
     // LOC-1: the new outlet's catalog head (empty) at a revision whose price
@@ -852,6 +868,9 @@ export class FranchiseService {
     if (!business) {
       throw new NotFoundException('Business not found in this franchise');
     }
+    // RX-08: a warehouse exists only inside the brand it supplies (also
+    // re-checked in unlinkOutletInTx, for the outlet-side leave).
+    if (isWarehouse(business.businessKind)) throw warehouseStaysInBrand();
 
     // LOC-1: the brand catalog leaves the outlet's effective catalog; the
     // unlink and the revision bump commit together.
@@ -927,6 +946,9 @@ export class FranchiseService {
         ownerId: input.expectedOwnerId,
         status: { notIn: ['deleted', 'suspended'] },
         closingRequestedAt: null,
+        // RX-08: a warehouse is never linked as a franchisee (it is always in
+        // its brand anyway, so this is belt and braces).
+        ...(input.relation === 'franchisee' && { businessKind: 'store' }),
       },
       data: {
         franchiseId,
@@ -1007,6 +1029,12 @@ export class FranchiseService {
   ): Promise<number | undefined> {
     const { franchiseId, businessId } = input;
     await this.catalog?.lockBrandCatalogsInTx(tx, [franchiseId]);
+    // RX-08: a warehouse never leaves (nor is removed from) its brand.
+    const kind = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { businessKind: true },
+    });
+    if (isWarehouse(kind?.businessKind)) throw warehouseStaysInBrand();
     const left = await tx.business.updateMany({
       where: {
         id: businessId,

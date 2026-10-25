@@ -108,7 +108,7 @@
     if (!view) return [];
     const offered = new Set(view.available.map((f) => f.slug));
     return [
-      ...getFeatureTypeConfig(ws.type).availableFeatures.filter(
+      ...getFeatureTypeConfig(ws.type, ws.businessKind).availableFeatures.filter(
         (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s),
       ),
       ...planOnly.map((f) => f.slug).filter((s) => !included.includes(s)),

@@ -28,6 +28,7 @@ function member(
     grants: string[];
     status: string;
     featureGraceExpiresAt: string | null;
+    businessKind: string;
   }> = {},
 ): RequestBusinessUser {
   return {
@@ -154,7 +155,10 @@ describe('CapabilitiesService (BE-TAURI-01)', () => {
 
   it('a feature grant opens what the tier alone would not (pricing v3 §2.2)', async () => {
     const { service } = setup();
-    const state = { tier: 'FREE', enabledFeatures: ['pos', 'orders', 'menu', 'inventory'] };
+    const state = {
+      tier: 'FREE',
+      enabledFeatures: ['pos', 'orders', 'menu', 'inventory'],
+    };
     const without = await service.forMember(
       'biz-1',
       member('restaurant_owner', state),
@@ -382,5 +386,50 @@ describe('CapabilitiesService: memo and the type from the access state (perf PR 
     expect(staff.allowed).not.toEqual(owner.allowed);
     expect(blocked.version).not.toBe(owner.version);
     expect(blocked.allowed).not.toEqual(owner.allowed);
+  });
+});
+
+describe('CapabilitiesService — warehouse kind (RX-08)', () => {
+  it('a warehouse owner gets no till, orders, payments or tables; stock stays', async () => {
+    const { service } = setup('retail');
+    const set = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', {
+        businessKind: 'warehouse',
+        tier: 'ENTERPRISE',
+      }),
+      NOW,
+    );
+    const caps = uiCapabilities(set);
+    for (const id of [
+      'nav.pos',
+      'nav.orders',
+      'nav.payments',
+      'nav.cash-drawer',
+      'nav.customers',
+    ]) {
+      expect(caps.allowed(id as never)).toBe(false);
+    }
+    expect(caps.allowed('nav.inventory' as never)).toBe(true);
+    expect(caps.reason('nav.pos' as never)).toBe(
+      'feature_unavailable_for_type',
+    );
+  });
+
+  it('a store keeps the version it had before the kind existed', async () => {
+    const { service } = setup('retail');
+    const before = await service.forMember('biz-1', member('manager'), NOW);
+    const store = await service.forMember(
+      'biz-1',
+      member('manager', { businessKind: 'store' }),
+      NOW,
+    );
+    const warehouse = await service.forMember(
+      'biz-1',
+      member('manager', { businessKind: 'warehouse' }),
+      NOW,
+    );
+    expect(store.version).toBe(before.version);
+    expect(warehouse.version).not.toBe(store.version);
   });
 });

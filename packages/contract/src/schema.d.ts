@@ -14963,6 +14963,12 @@ export interface components {
             businessInfo: {
                 [key: string]: unknown;
             };
+            /**
+             * @description RX-08: `store` or `warehouse`. A warehouse holds and moves stock but has
+             *     no POS, guest pages, QR or tables. Optional: an older cached row lacks it
+             *     (read as `store`).
+             */
+            businessKind?: string;
             /** @description `local` | `franchise` | `hybrid`. */
             configSource: string;
             contact: {
@@ -15004,6 +15010,12 @@ export interface components {
             businessInfo: {
                 [key: string]: unknown;
             };
+            /**
+             * @description RX-08: `store` or `warehouse`. A warehouse holds and moves stock but has
+             *     no POS, guest pages, QR or tables. Optional: an older cached row lacks it
+             *     (read as `store`).
+             */
+            businessKind?: string;
             /** @description `local` | `franchise` | `hybrid`. */
             configSource: string;
             contact: {
@@ -16054,6 +16066,14 @@ export interface components {
         };
         CreateBusinessDto: {
             address: components["schemas"]["AddressDto"];
+            /**
+             * @description RX-08: `store` (default) or `warehouse`. A warehouse holds and moves
+             *     stock but has no POS, guest pages, QR or tables; it is created only from
+             *     a franchise (`POST /franchises/:id/businesses/create`), else
+             *     400 `WAREHOUSE_NEEDS_FRANCHISE`. Never changed after creation.
+             * @enum {string}
+             */
+            businessKind?: "store" | "warehouse";
             contact: components["schemas"]["ContactDto"];
             description?: string;
             /** Format: uri */
@@ -26007,6 +26027,11 @@ export interface components {
         };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
+            /**
+             * @description Set at creation only; sending it returns 400.
+             * @enum {string}
+             */
+            readonly businessKind?: "store" | "warehouse";
             contact?: components["schemas"]["ContactDto"];
             description?: string;
             /**

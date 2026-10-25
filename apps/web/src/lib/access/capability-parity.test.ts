@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseBusinessContext, type BusinessContext } from '@ocopus/client-core';
-import { FEATURE_REGISTRY, USER_ROLES, type UiCapabilitySet } from '@ocopus/domain/browser';
+import {
+  FEATURE_REGISTRY,
+  USER_ROLES,
+  WAREHOUSE_FEATURES,
+  type UiCapabilitySet,
+} from '@ocopus/domain/browser';
 import { buildShellNav } from '$lib/nav/tenant-nav';
 import { capabilitySetFor } from '$lib/testing/capability-set';
 import { assistantAccess } from './assistant-access';
@@ -51,6 +56,9 @@ interface Scenario {
   readonly gst: boolean;
   readonly status?: string;
   readonly graceExpiresAt?: string;
+  /** RX-08: business type and kind; default restaurant store. */
+  readonly type?: string;
+  readonly kind?: string;
 }
 
 const SCENARIOS: Record<string, Scenario> = {
@@ -79,6 +87,17 @@ const SCENARIOS: Record<string, Scenario> = {
     gst: false,
     status: 'suspended',
   },
+  // RX-08: a retail warehouse on Enterprise with every feature it may have
+  // switched on: stock, catalog, team, expenses; no till, orders, payments,
+  // drawer, customers or tables.
+  warehouse: {
+    tier: 'ENTERPRISE',
+    planSlug: 'enterprise',
+    enabledFeatures: [...WAREHOUSE_FEATURES],
+    gst: true,
+    type: 'retail',
+    kind: 'warehouse',
+  },
 };
 
 const ROLES = [
@@ -97,7 +116,8 @@ function persona(s: Scenario, role: string): BusinessContext {
         id: 'b1',
         slug: 'spice-route',
         name: 'Spice Route',
-        type: 'restaurant',
+        type: s.type ?? 'restaurant',
+        ...(s.kind && { businessKind: s.kind }),
         status: s.status ?? 'active',
         timezone: 'Asia/Kolkata',
         currency: 'INR',

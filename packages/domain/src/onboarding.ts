@@ -439,6 +439,8 @@ export const UPI_VPA_PATTERN = /^[\w.-]+@[\w]+$/;
 export interface SetupCapabilityContext {
   readonly role: string;
   readonly businessType: string;
+  /** RX-08: `warehouse` narrows the features (no tables step). Absent = store. */
+  readonly businessKind?: string | null;
   readonly businessStatus: string;
   readonly enabledFeatures: readonly string[];
 }

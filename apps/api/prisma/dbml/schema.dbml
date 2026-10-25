@@ -62,6 +62,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   franchiseRelation String [note: 'LOC-1 (franchise-plan F2 subset): "company" | "franchisee"; NULL outside a franchise (CHECK in SQL).']
   hqAccess String [note: 'LOC-1 (F2 subset): HQ access at this outlet, "console" | "manager"; NULL outside a franchise.']
   franchiseJoinedAt DateTime [note: 'LOC-1 (F2 subset): when the outlet joined its current franchise; NULL outside one.']
+  businessKind String [not null, default: 'store', note: 'RX-08 (Lane S): "store" | "warehouse" (CHECK in SQL). A warehouse holds and moves stock but has no POS, guest pages, QR or tables.']
   owner users [not null]
   franchise franchises
   refunds refunds [not null]

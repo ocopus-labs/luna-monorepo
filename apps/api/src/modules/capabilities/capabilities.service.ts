@@ -13,7 +13,7 @@ import {
   type SetupCapabilities,
   type UiCapabilitySet,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { TtlMemo } from 'src/lib/cache/ttl-memo';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import {
@@ -140,9 +140,12 @@ export class CapabilitiesService {
     // Exactly the context the web built from the business context
     // (`capabilityContext`): no effective permissions yet (BE-35 is not
     // wired into can()), so the set matches what the web showed.
+    // RX-08: a warehouse's features and selling routes are closed.
+    const businessKind = state.businessKind ?? 'store';
     const ctx: CapabilityContext = {
       role: member.role,
       businessType,
+      businessKind,
       businessStatus: state.status ?? 'deleted',
       enabledFeatures,
       planFeatures: planFeaturesForTier(tier, enabledFeatures, grants),
@@ -151,6 +154,8 @@ export class CapabilitiesService {
     const contextHash = hash({
       role: ctx.role,
       type: ctx.businessType,
+      // Only a warehouse adds the key, so every store's version is unchanged.
+      ...(businessKind !== 'store' && { kind: businessKind }),
       status: ctx.businessStatus,
       features: [...enabledFeatures].sort(),
       tier,
@@ -195,6 +200,7 @@ export class CapabilitiesService {
     return setupCapabilities({
       role: member.role,
       businessType: await this.businessType(businessId, state),
+      businessKind: state.businessKind ?? 'store',
       businessStatus: state.status ?? 'deleted',
       enabledFeatures: [...(state.enabledFeatures ?? [])],
     });

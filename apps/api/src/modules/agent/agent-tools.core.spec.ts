@@ -252,3 +252,46 @@ describe('deriveAgentAccess — features and effective permissions', () => {
     expect(access.permissions).toEqual(['operations:read']);
   });
 });
+
+describe('deriveAgentAccess — warehouse kind (RX-08)', () => {
+  const SELLING = [
+    'orders',
+    'payments',
+    'cash-drawer',
+    'customers',
+    'receipts',
+  ];
+
+  it('drops the selling scopes at a warehouse, with or without a feature set', () => {
+    const withFeatures = deriveAgentAccess(
+      USER_ROLES.RESTAURANT_OWNER,
+      undefined,
+      ['analytics', 'menu', 'inventory', 'ai-assistant'],
+      null,
+      'warehouse',
+    );
+    const unknown = deriveAgentAccess(
+      USER_ROLES.RESTAURANT_OWNER,
+      undefined,
+      undefined,
+      null,
+      'warehouse',
+    );
+    for (const access of [withFeatures, unknown]) {
+      for (const scope of SELLING) expect(access.scopes).not.toContain(scope);
+      expect(access.scopes).toContain('inventory');
+      expect(access.scopes).toContain('menu');
+    }
+  });
+
+  it('a store keeps them', () => {
+    const access = deriveAgentAccess(
+      USER_ROLES.RESTAURANT_OWNER,
+      undefined,
+      ['pos', 'orders', 'customers', 'analytics'],
+      null,
+      'store',
+    );
+    for (const scope of SELLING) expect(access.scopes).toContain(scope);
+  });
+});

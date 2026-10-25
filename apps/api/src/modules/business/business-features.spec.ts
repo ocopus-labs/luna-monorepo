@@ -43,7 +43,7 @@ const FREE_SLOTS = getFeatureTypeConfig('restaurant').freeExtraSlots;
 
 const makeMocks = (
   enabledFeatures: string[],
-  opts: { plan?: string; type?: string } = {},
+  opts: { plan?: string; type?: string; kind?: string } = {},
 ) => {
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
@@ -51,6 +51,7 @@ const makeMocks = (
       findUnique: jest.fn().mockResolvedValue({
         enabledFeatures,
         type: opts.type ?? 'restaurant',
+        businessKind: opts.kind ?? 'store',
         slug: 'acme',
       }),
       update: jest.fn().mockResolvedValue({}),
@@ -556,5 +557,53 @@ describe('pricing v3 default-on guest channels', () => {
     );
     expect(body.code).toBe('FEATURE_UNAVAILABLE_FOR_TYPE');
     expectNothingWritten(m);
+  });
+});
+
+describe('warehouse feature set (RX-08)', () => {
+  const WAREHOUSE_CORE = getFeatureTypeConfig(
+    'retail',
+    'warehouse',
+  ).coreFeatures;
+
+  it.each(['pos', 'loyalty', 'coupons', 'campaigns'])(
+    'refuses %s at a warehouse even on Enterprise',
+    async (slug) => {
+      const m = makeMocks([...WAREHOUSE_CORE, 'menu', 'inventory'], {
+        plan: 'enterprise',
+        type: 'retail',
+        kind: 'warehouse',
+      });
+      const { err, body } = await codeOf(
+        m.service.enableFeature('biz-1', 'u-1', slug),
+      );
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(body.code).toBe('FEATURE_UNAVAILABLE_FOR_TYPE');
+      expectNothingWritten(m);
+    },
+  );
+
+  it('switches on a warehouse feature (expenses)', async () => {
+    const m = makeMocks([...WAREHOUSE_CORE, 'menu', 'inventory'], {
+      plan: 'enterprise',
+      type: 'retail',
+      kind: 'warehouse',
+    });
+    await m.service.enableFeature('biz-1', 'u-1', 'expenses');
+    expect(writtenFeatures(m.tx)).toEqual([
+      ...WAREHOUSE_CORE,
+      'menu',
+      'inventory',
+      'expenses',
+    ]);
+  });
+
+  it('the same slug is still offered at a retail store', async () => {
+    const m = makeMocks([...getFeatureTypeConfig('retail').coreFeatures], {
+      plan: 'enterprise',
+      type: 'retail',
+    });
+    await m.service.enableFeature('biz-1', 'u-1', 'loyalty');
+    expect(writtenFeatures(m.tx)).toContain('loyalty');
   });
 });

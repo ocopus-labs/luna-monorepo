@@ -12,6 +12,8 @@ import {
   resolveBusinessPalette,
   type BusinessPalette,
   type FeatureTier,
+  businessKindOf,
+  type BusinessKind,
 } from '@ocopus/domain/browser';
 
 /** Server onboarding state (`OnboardingStateDto`). */
@@ -42,6 +44,8 @@ export interface BusinessRecord {
   readonly name: string;
   readonly slug: string;
   readonly type: string;
+  /** RX-08: `store` or `warehouse`; an older payload without it is a store. */
+  readonly businessKind: BusinessKind;
   readonly subType: string | null;
   readonly status: string;
   readonly logo: string | null;
@@ -207,6 +211,7 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
     name: str(b.name),
     slug: str(b.slug),
     type: str(b.type, 'restaurant'),
+    businessKind: businessKindOf(b.businessKind),
     subType: strOrNull(info.subType),
     status: str(b.status, 'active'),
     logo: strOrNull(b.logo),

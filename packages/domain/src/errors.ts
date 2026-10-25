@@ -3245,6 +3245,26 @@ export const ERROR_CODES = {
       "Too many app sign-in attempts from this device. Wait a minute and try again.",
   },
 
+  // ── Lane S: stock movement and multi-location (RX-08) ───────────────
+  WAREHOUSE_NO_SALES: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-08: this business is a warehouse. It holds and moves stock but sells nothing, so orders, payments, the cash drawer, returns and customers are closed here. Sell from a store; move stock with a transfer.",
+  },
+  WAREHOUSE_NEEDS_FRANCHISE: {
+    httpStatus: 400,
+    area: "inventory",
+    description:
+      "RX-08: a warehouse is created by the franchise owner from the franchise (POST /franchises/:id/businesses/create), so it belongs to the brand it supplies. `POST /business` creates stores only.",
+  },
+  WAREHOUSE_STAYS_IN_BRAND: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-08: a warehouse belongs to the brand it supplies. It cannot leave or be removed from its franchise, and it can only be handed to an owner of that franchise (as a company outlet), never to a franchisee.",
+  },
+
   // ── Lane D: tax and compliance (RX-23) ──────────────────────────────
   SERIES_PREFIX_TAKEN: {
     httpStatus: 409,

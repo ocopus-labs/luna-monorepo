@@ -7,12 +7,14 @@ import {
   type PosDefaultOrderType,
   LAUNCH_CONFIG,
   FEATURE_TIERS,
+  businessKindOf,
   financialYearStartFor,
   planFeaturesForTier,
   planSlugToTier,
   resolveBusinessPalette,
   storefrontMapPoint,
   productFlagsFrom,
+  type BusinessKind,
   type BusinessPalette,
   type ProductFlagValues,
   type FeatureTier,
@@ -39,6 +41,11 @@ export interface BusinessSummary {
   readonly status: string;
   readonly logo?: string | null;
   readonly franchiseId?: string | null;
+  /**
+   * RX-08: `store` or `warehouse` (no POS, guest pages, QR or tables). An
+   * older payload without it is a store.
+   */
+  readonly businessKind?: BusinessKind;
   /**
    * The caller's role in this business (from `GET /business`; absent on the
    * context's own business, where `BusinessContext.role` has it).
@@ -161,6 +168,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     status: b.status,
     logo: b.logo ?? null,
     franchiseId: b.franchiseId ?? null,
+    businessKind: businessKindOf(b.businessKind),
     timezone: b.timezone || LAUNCH_CONFIG.defaultTimezone,
     currency: b.currency || LAUNCH_CONFIG.defaultCurrency,
     enabledFeatures: b.enabledFeatures,
@@ -233,7 +241,8 @@ export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] 
   return raw.businesses
     .filter((b) => b.status !== 'deleted')
     .map((b) => {
-      const { id, name, slug, type, status, logo, franchiseId, palette } = toView(b);
+      const { id, name, slug, type, status, logo, franchiseId, businessKind, palette } =
+        toView(b);
       return {
         id,
         name,
@@ -242,6 +251,7 @@ export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] 
         status,
         logo,
         franchiseId,
+        businessKind,
         palette,
         role: b.role,
         franchiseAccess: b.franchiseAccess,

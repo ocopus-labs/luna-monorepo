@@ -24,6 +24,8 @@ export interface SettingsWorkspace {
   readonly businessId: string;
   readonly slug: string;
   readonly type: string;
+  /** RX-08: `store` or `warehouse` (a warehouse is offered fewer features). */
+  readonly businessKind: string;
   readonly name: string;
   readonly timezone: string;
   readonly currency: string;
@@ -55,6 +57,9 @@ export function createSettingsWorkspace(
     },
     get type() {
       return context().business.type;
+    },
+    get businessKind() {
+      return context().business.businessKind ?? 'store';
     },
     get name() {
       return context().business.name;

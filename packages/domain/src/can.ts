@@ -5,6 +5,7 @@ import {
 } from './capabilities';
 import { featureSwitchedOn, getFeatureBySlug, getFeatureTypeConfig } from './feature-registry';
 import { LAUNCH_CONFIG, type LaunchConfig } from './launch-config';
+import { isStoreOnlyRoute, isWarehouse } from './business-kinds';
 
 /**
  * Capability evaluation (PRD 00 §4.2): one `can()` used by route guards, both
@@ -39,6 +40,11 @@ export interface CapabilityContext {
   /** The caller's business role from the business context (`userRole`). */
   readonly role: string;
   readonly businessType: string;
+  /**
+   * `store` (default when absent) or `warehouse` (RX-08): a warehouse is
+   * offered only `WAREHOUSE_FEATURES` and never the selling routes.
+   */
+  readonly businessKind?: string | null;
   /** `active`, `suspended`, `deleted`, … (`Restaurant.status`). */
   readonly businessStatus: string;
   /** Empty means none enabled, everywhere. */
@@ -114,6 +120,13 @@ export function can(
     return deny('deferred', routeFeatures[0]);
   }
 
+  // RX-08: a warehouse sells nothing, so the ungated selling routes (orders,
+  // payments, cash drawer, returns, customers) are closed by route; its gated
+  // ones fall out of the narrowed type config below.
+  if (isWarehouse(ctx.businessKind) && route && isStoreOnlyRoute(route.path)) {
+    return deny('feature_unavailable_for_type');
+  }
+
   if (ctx.businessStatus !== 'active' && !route?.allowInactiveBusiness) {
     return deny('business_blocked');
   }
@@ -134,7 +147,7 @@ export function can(
     return deny('permission');
   }
 
-  const typeConfig = getFeatureTypeConfig(ctx.businessType);
+  const typeConfig = getFeatureTypeConfig(ctx.businessType, ctx.businessKind);
   const offered = new Set([
     ...typeConfig.coreFeatures,
     ...typeConfig.availableFeatures,

@@ -62,7 +62,8 @@ export const accessCacheKeys = {
     `biz-plan:${feature}:${businessId}`,
   // v2: carries the plan `tier` (a plan grants, a toggle enables, D7).
   // v3: carries the business's feature `grants` (pricing v3 §2.2).
-  businessFeatures: (businessId: string) => `biz-features:v3:${businessId}`,
+  // v4: carries the `businessKind` (RX-08: a warehouse sells nothing).
+  businessFeatures: (businessId: string) => `biz-features:v4:${businessId}`,
   // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
   // v3: business VIEWER removed; franchise viewers' locations are not listed.
   // v4: RX-34 mapping (franchisee console outlets, area managers).
@@ -369,6 +370,11 @@ export interface BusinessAccessState {
    * type change invalidates `biz-features` (`BusinessService.update`).
    */
   type?: string;
+  /**
+   * RX-08: `store` or `warehouse`. Set at creation and never changed, so it
+   * needs no invalidation of its own. Absent on a miss path only.
+   */
+  businessKind?: string;
 }
 
 /**
@@ -511,6 +517,7 @@ export async function loadBusinessAccessState(
       closingPurgeAfter: true,
       piiErasedAt: true,
       type: true,
+      businessKind: true,
     },
   });
   // L2: an id that matches no row is treated as deleted and NOT cached, so a
@@ -533,6 +540,7 @@ export async function loadBusinessAccessState(
     grants: entitlement.grants,
     orderQuota: orderQuotaHintOf(entitlement),
     type: restaurant.type,
+    businessKind: restaurant.businessKind ?? 'store',
     ...(isBusinessClosing(restaurant) && { closing: true }),
   };
   await cache.set(key, state, ACCESS_CACHE_TTL_MS);

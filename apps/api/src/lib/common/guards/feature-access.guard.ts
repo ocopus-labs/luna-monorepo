@@ -1,6 +1,7 @@
 import {
   Injectable,
   CanActivate,
+  ConflictException,
   ExecutionContext,
   ForbiddenException,
 } from '@nestjs/common';
@@ -9,6 +10,8 @@ import {
   featureGranted,
   featureSwitchedOn,
   getFeatureBySlug,
+  isStoreOnlyRoute,
+  isWarehouse,
   type FeatureTier,
 } from '@ocopus/domain';
 import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
@@ -33,12 +36,21 @@ import type { BusinessAccessState } from '../utils/access-cache.util';
  *    window is open (`FEATURE_GRACE_READONLY`), then `FEATURE_NOT_IN_PLAN`
  *    with `{feature, requiredTier}`; the expiry job switches it off.
  * 3. Grace: during a grace window extras are read-only regardless.
+ *
+ * RX-08: a warehouse (`businessKind`) sells nothing. Its gated selling routes
+ * are closed by its feature set (a warehouse is never offered `pos`,
+ * `tables`, `qr-ordering`, …); the ungated ones (`isStoreOnlyRoute`: orders,
+ * payments, cash drawer, returns, customers, ordering settings) refuse writes
+ * here with `WAREHOUSE_NO_SALES`. Reads still answer (empty), so a shared
+ * screen polling a count never errors.
  */
 @Injectable()
 export class FeatureAccessGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    this.refuseWarehouseSale(context);
+
     const required = this.reflector.getAllAndOverride<
       string | string[] | undefined
     >(BUSINESS_FEATURE_KEY, [context.getHandler(), context.getClass()]);
@@ -134,5 +146,24 @@ export class FeatureAccessGuard implements CanActivate {
     }
 
     return true;
+  }
+
+  /** RX-08: no order, payment, drawer, return or customer writes at a warehouse. */
+  private refuseWarehouseSale(context: ExecutionContext): void {
+    // Sockets never carry a business route; hand-built contexts may lack getType.
+    if ((context.getType?.() ?? 'http') !== 'http') return;
+    const request = context.switchToHttp().getRequest();
+    const state = request.businessUser?.business as
+      BusinessAccessState | undefined;
+    if (!state || !isWarehouse(state.businessKind)) return;
+    const method = request.method?.toUpperCase();
+    if (!method || method === 'GET' || method === 'HEAD') return;
+    const path: unknown = request.route?.path;
+    if (typeof path !== 'string' || !isStoreOnlyRoute(path)) return;
+    throw new ConflictException({
+      code: 'WAREHOUSE_NO_SALES',
+      message:
+        "This business is a warehouse, so it doesn't sell. Sell from a store; move stock with a transfer.",
+    });
   }
 }
