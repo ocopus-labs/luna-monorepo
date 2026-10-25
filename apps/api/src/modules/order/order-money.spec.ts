@@ -102,6 +102,7 @@ import {
   staleCatalogRow,
 } from '../../../test/helpers/fake-catalog-raw';
 import { orderServiceWithPacks } from '../../../test/helpers/order-packs';
+import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 
 /**
  * Item #5 (balance writers under the lock, derived from payments), item #4
@@ -316,6 +317,129 @@ beforeEach(() => {
   jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('round idempotency: POST …/orders/:id/items with a key', () => {
+  const round = (
+    service: OrderService,
+    idempotencyKey: string | undefined,
+    quantity = 1,
+    orderId = 'o-1',
+  ) =>
+    service.addItemsToOrder(
+      'r-1',
+      orderId,
+      'u-1',
+      {
+        items: [{ menuItemId: 'm-1', name: 'Item', quantity, basePrice: 50 }],
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      } as never,
+      STAFF,
+    );
+  const linesOf = (db: { orders: any[] }, id = 'o-1') =>
+    db.orders.find((o) => o.id === id).items.length;
+
+  it('a retry with the same key replays the order: the round is added once', async () => {
+    const { db, service, order } = setup({ orders: [seedOrder()] });
+    const first = await round(service, 'round-key-1');
+    expect(linesOf(db)).toBe(3);
+    expect(first).not.toHaveProperty('idempotentReplay');
+    expect(db.orderRounds).toHaveLength(1);
+    expect(db.orderRounds[0]).toMatchObject({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      idempotencyKey: 'round-key-1',
+      createdBy: 'u-1',
+      itemIds: [order().items[2].id],
+    });
+    const total = order().pricing.total;
+
+    const again = await round(service, 'round-key-1');
+
+    expect(again).toMatchObject({ idempotentReplay: true });
+    expect(again.order.id).toBe('o-1');
+    expect(linesOf(db)).toBe(3);
+    expect(order().pricing.total).toBe(total);
+    expect(db.orderRounds).toHaveLength(1);
+  });
+
+  it('the replay is answered before pricing: a retry still replays after the item went off the menu', async () => {
+    const { db, service } = setup({ orders: [seedOrder()] });
+    await round(service, 'round-key-2');
+    const svc = service as any;
+    svc.menuService.getMenu.mockResolvedValue({ items: [], categories: [] });
+    await expect(round(service, 'round-key-2')).resolves.toMatchObject({
+      idempotentReplay: true,
+    });
+    expect(linesOf(db)).toBe(3);
+  });
+
+  it('the same key with other lines is a 409 IDEMPOTENCY_KEY_REUSED, and nothing is added', async () => {
+    const { db, service } = setup({ orders: [seedOrder()] });
+    await round(service, 'round-key-3', 1);
+    await expect(round(service, 'round-key-3', 2)).rejects.toMatchObject({
+      response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+    });
+    expect(linesOf(db)).toBe(3);
+  });
+
+  it('the same key on another order is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder(), seedOrder({ id: 'o-2', orderNumber: 'ORD-2' })],
+    });
+    await round(service, 'round-key-4');
+    await expect(round(service, 'round-key-4', 1, 'o-2')).rejects.toMatchObject(
+      { response: { code: 'IDEMPOTENCY_KEY_REUSED' } },
+    );
+    expect(linesOf(db, 'o-2')).toBe(2);
+  });
+
+  it('a concurrent copy that committed first wins: the loser replays it and adds nothing', async () => {
+    const { db, service } = setup({ orders: [seedOrder()] });
+    // The other copy of this round commits while we wait for the order
+    // lock: its key row and its line are in when we get it.
+    db.onLock('orders', () => {
+      db.orderRounds.push({
+        id: 'round-winner',
+        businessId: 'r-1',
+        orderId: 'o-1',
+        idempotencyKey: 'round-key-5',
+        idempotencyHash: requestFingerprint({
+          orderId: 'o-1',
+          items: [
+            { menuItemId: 'm-1', name: 'Item', quantity: 1, basePrice: 50 },
+          ],
+        }),
+        itemIds: ['i-winner'],
+      });
+      const o = db.orders.find((x) => x.id === 'o-1');
+      o.items = [...o.items, item('i-winner')];
+    });
+
+    const res = await round(service, 'round-key-5');
+
+    expect(res).toMatchObject({ idempotentReplay: true });
+    expect(db.orderRounds).toHaveLength(1);
+    expect(linesOf(db)).toBe(3);
+  });
+
+  it('a refused round (order no longer takes items) leaves the key unused', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder({ status: 'completed' })],
+    });
+    await expect(round(service, 'round-key-6')).rejects.toThrow(
+      /non-active order/,
+    );
+    expect(db.orderRounds).toHaveLength(0);
+  });
+
+  it('a round without a key (an older client) still works and records no key', async () => {
+    const { db, service } = setup({ orders: [seedOrder()] });
+    await round(service, undefined);
+    await round(service, undefined);
+    expect(linesOf(db)).toBe(4);
+    expect(db.orderRounds).toHaveLength(0);
+  });
+});
 
 describe('#5 balance writers: derived from payments under the order lock', () => {
   it('adding items to a paid order (manager) reopens it as partial, and createPayment then accepts the delta', async () => {

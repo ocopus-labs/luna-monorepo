@@ -225,6 +225,7 @@ import { MenuService, type MenuResponse } from 'src/modules/menu';
 import {
   assertSameRequest,
   generateOrderNumber,
+  idempotencyKeyReused,
   isUniqueViolation,
   PrintService,
   requestFingerprint,
@@ -5727,6 +5728,24 @@ export class OrderService {
     /** OFF-03a: a round replayed from a device (see `CreateOrderOptions.offline`). */
     offline?: OfflineContext,
   ) {
+    // Idempotent retry: answered before anything else (menu prices, stock,
+    // whether the order still takes items), so a round that already went in
+    // is replayed even if the order moved on since. A device's round is
+    // deduplicated by its command id instead (`sync_commands`).
+    const idempotencyKey = offline ? undefined : dto.idempotencyKey;
+    const fingerprint = idempotencyKey
+      ? requestFingerprint({ orderId, items: dto.items })
+      : null;
+    if (idempotencyKey) {
+      const replay = await this.replayRound(
+        businessId,
+        orderId,
+        idempotencyKey,
+        fingerprint!,
+      );
+      if (replay) return replay;
+    }
+
     // Price the new lines from the menu, exactly as createOrder does
     // (offline: the verified price book revision, else today's menu).
     const lenient = !!offline && !offline.online;
@@ -5912,6 +5931,22 @@ export class OrderService {
           });
         }
 
+        // The key, in the order's own transaction: a concurrent copy of
+        // this round waited on the order lock and fails here on the unique
+        // key (P2002), so the round is added once.
+        if (idempotencyKey) {
+          await tx.orderRound.create({
+            data: {
+              businessId,
+              orderId: existing.id,
+              idempotencyKey,
+              idempotencyHash: fingerprint!,
+              itemIds: newItems.map((i) => i.id),
+              createdBy: staffId,
+            },
+          });
+        }
+
         const written = await this.withStock(
           tx,
           businessId,
@@ -5930,7 +5965,20 @@ export class OrderService {
         return { ...written, moved, previousStatus: existing.status };
       },
       offline,
-    );
+    ).catch(async (error: unknown) => {
+      // Lost the race to a concurrent copy of this round: replay the winner.
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.replayRound(
+          businessId,
+          orderId,
+          idempotencyKey,
+          fingerprint!,
+        );
+        if (replay) return replay;
+      }
+      throw error;
+    });
+    if ('idempotentReplay' in result) return result;
 
     emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
     if (result.moved) {
@@ -5950,6 +5998,37 @@ export class OrderService {
       message: 'Items added to order',
       order: result.order,
       ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
+  }
+
+  /**
+   * The answer to a round already added under this key: the order as it is
+   * now, flagged `idempotentReplay`. Null when the key is new. The key
+   * reused with other lines or on another order is a 409
+   * (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  private async replayRound(
+    businessId: string,
+    orderId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+  ) {
+    const round = await this.prisma.orderRound.findUnique({
+      where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
+      select: { orderId: true, idempotencyHash: true },
+    });
+    if (!round) return null;
+    if (round.orderId !== orderId) throw idempotencyKeyReused();
+    assertSameRequest(round.idempotencyHash, fingerprint);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, businessId, deletedAt: null },
+      include: ORDER_TABLE_INCLUDE,
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    return {
+      message: 'Items added to order',
+      order,
+      idempotentReplay: true as const,
     };
   }
 

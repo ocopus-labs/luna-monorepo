@@ -76,8 +76,11 @@ export interface PosCart {
    * resent unchanged on every retry until a definitive answer. While it is
    * set and `unresolved`, the cart is locked: editing it would send a
    * different body under the same key (`IDEMPOTENCY_KEY_REUSED`).
+   *
+   * In a round (`appendTo`) it is the round's key instead, kept the same way
+   * until the server answers.
    */
-  readonly attempt: { readonly key: string; readonly hash: string; readonly unresolved: boolean } | null;
+  readonly attempt: CartAttempt | null;
   /**
    * A later round for an order that is already open (dine-in): the lines go
    * to `POST …/orders/:id/items` instead of creating an order. The order's
@@ -100,12 +103,31 @@ export interface PosCart {
   } | null;
 }
 
+export interface CartAttempt {
+  readonly key: string;
+  readonly hash: string;
+  readonly unresolved: boolean;
+  /**
+   * The order this attempt created, once the server answered. The cart is
+   * then {@link isPlaced}: it stays stored (unpaid, it survives a reload so
+   * Charge can take the payment), can't be edited, and Charge resumes this
+   * order instead of creating one. Never re-derived from the menu: a menu
+   * change after a reload must not mint a second create key for it.
+   */
+  readonly orderId?: string;
+  /** Its call number, for the till's notice ("Order 12 is already placed"). */
+  readonly orderNumber?: string;
+}
+
 export function emptyCart(orderType: OrderType): PosCart {
   return { lines: [], orderType, tableId: null, customerId: null, discount: null, attempt: null };
 }
 
 /** Lines that would be the same order line: same item, picks and note. */
-function sameLine(a: LineChoices & { menuItemId: string }, b: LineChoices & { menuItemId: string }) {
+function sameLine(
+  a: LineChoices & { menuItemId: string },
+  b: LineChoices & { menuItemId: string },
+) {
   return (
     a.menuItemId === b.menuItemId &&
     (a.variantId ?? null) === (b.variantId ?? null) &&
@@ -170,15 +192,31 @@ export function addToCart(
     resolvedAt: version,
     issue: null,
   };
-  return { ok: true, merged: false, lineId: line.lineId, cart: withLines(cart, [...cart.lines, line]) };
+  return {
+    ok: true,
+    merged: false,
+    lineId: line.lineId,
+    cart: withLines(cart, [...cart.lines, line]),
+  };
 }
 
 function withLines(cart: PosCart, lines: readonly CartLine[]): PosCart {
   return { ...cart, lines, attempt: cart.attempt?.unresolved ? cart.attempt : null };
 }
 
-export function isLocked(cart: PosCart): boolean {
+/** An attempt was sent and its outcome is unknown: its key must be resent as is. */
+export function isUnresolved(cart: PosCart): boolean {
   return !!cart.attempt?.unresolved;
+}
+
+/** The cart already created its order (unpaid): Charge resumes it, never creates another. */
+export function isPlaced(cart: PosCart): boolean {
+  return !!cart.attempt && !cart.attempt.unresolved && !!cart.attempt.orderId;
+}
+
+/** No edits: an attempt is unresolved, or the cart's order already exists. */
+export function isLocked(cart: PosCart): boolean {
+  return isUnresolved(cart) || isPlaced(cart);
 }
 
 export function setLineQuantity(cart: PosCart, lineId: string, quantity: number): PosCart {
@@ -187,13 +225,18 @@ export function setLineQuantity(cart: PosCart, lineId: string, quantity: number)
   if (q < 1) return removeLine(cart, lineId);
   return withLines(
     cart,
-    cart.lines.map((l) => (l.lineId === lineId ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, q) } : l)),
+    cart.lines.map((l) =>
+      l.lineId === lineId ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, q) } : l,
+    ),
   );
 }
 
 export function removeLine(cart: PosCart, lineId: string): PosCart {
   if (isLocked(cart)) return cart;
-  return withLines(cart, cart.lines.filter((l) => l.lineId !== lineId));
+  return withLines(
+    cart,
+    cart.lines.filter((l) => l.lineId !== lineId),
+  );
 }
 
 /** Put a removed line back where it was (the 5 s undo, POS-FR-13). */
@@ -217,7 +260,14 @@ export function updateLineChoices(
     cart,
     cart.lines.map((l) =>
       l.lineId === lineId
-        ? { ...l, ...choices, notes: choices.notes.trim(), name: item.name, resolvedAt: version, issue: null }
+        ? {
+            ...l,
+            ...choices,
+            notes: choices.notes.trim(),
+            name: item.name,
+            resolvedAt: version,
+            issue: null,
+          }
         : l,
     ),
   );
@@ -494,7 +544,8 @@ export function resolveCart(
       }) &&
       line.removals.every((r) => item.removals.includes(r));
     if (!optionsKnown || Object.keys(choiceErrors(item, line)).length > 0) {
-      if (!line.issue) outcomes.push({ kind: 'choose-again', lineId: line.lineId, name: item.name });
+      if (!line.issue)
+        outcomes.push({ kind: 'choose-again', lineId: line.lineId, name: item.name });
       lines.push({ ...line, issue: line.issue ?? 'An option on this line changed. Choose again.' });
       continue;
     }
@@ -503,7 +554,13 @@ export function resolveCart(
       const fromMinor = unitMenuPriceMinor(before, line);
       const toMinor = unitMenuPriceMinor(item, line);
       if (fromMinor !== toMinor) {
-        outcomes.push({ kind: 'price-changed', lineId: line.lineId, name: item.name, fromMinor, toMinor });
+        outcomes.push({
+          kind: 'price-changed',
+          lineId: line.lineId,
+          name: item.name,
+          fromMinor,
+          toMinor,
+        });
       }
     }
     lines.push({ ...line, name: item.name, resolvedAt: menu.version });

@@ -6714,6 +6714,7 @@ export const zOrderItemDto = z.object({
 });
 
 export const zAddItemsToOrderDto = z.object({
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto).min(1).max(200)
 });
 
@@ -17387,6 +17388,8 @@ export const zOrderControllerAddItemsToOrderPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zOrderControllerAddItemsToOrderResponse = z.record(z.string(), z.unknown());
 
 export const zOrderControllerBulkUpdateItemStatusesBody = zBulkSetItemStatusDto;
 

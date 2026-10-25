@@ -3,6 +3,8 @@ import {
   browserStorage,
   emptyCart,
   isLocked,
+  isPlaced,
+  isUnresolved,
   parkSale,
   readDeviceOrderType,
   readOpenCart,
@@ -100,8 +102,22 @@ export class Register {
     );
   }
 
+  /** No edits: an attempt is unresolved, or the cart's order already exists ({@link placed}). */
   get locked(): boolean {
     return isLocked(this.cart);
+  }
+
+  /** The last attempt was sent and its outcome is unknown: retry resends its key. */
+  get unresolved(): boolean {
+    return isUnresolved(this.cart);
+  }
+
+  /**
+   * The cart already created its order, still unpaid (a reload on the
+   * payment screen): Charge resumes that order and never creates another.
+   */
+  get placed(): boolean {
+    return isPlaced(this.cart);
   }
 
   /** The sale on screen is paid and no longer stored (see {@link consume}). */
@@ -129,7 +145,7 @@ export class Register {
    */
   consume() {
     // An unresolved attempt keeps its stored key: a reload must resend it.
-    if (isLocked(this.cart)) return;
+    if (isUnresolved(this.cart)) return;
     this.#consumed = true;
     writeOpenCart(
       browserStorage(),
@@ -151,6 +167,8 @@ export class Register {
     this.#menu = menu;
     this.#resolvedVersion = menu.version;
     if (this.cart.lines.length === 0) return;
+    // Its order exists: the lines are the server's now, not the menu's.
+    if (isPlaced(this.cart)) return;
     const { cart, outcomes } = resolveCart(this.cart, menu, previous);
     if (outcomes.length > 0) this.notices = outcomes;
     this.#commit(cart);

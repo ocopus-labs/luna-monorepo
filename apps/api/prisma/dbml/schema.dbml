@@ -67,6 +67,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   refunds refunds [not null]
   salesReturns sales_returns [not null]
   salesReturnLines sales_return_lines [not null]
+  orderRounds order_rounds [not null]
   returnCreditRedemptions return_credit_redemptions [not null]
   stockTransactions stock_transactions [not null]
   recipes recipes [not null]
@@ -1647,6 +1648,7 @@ a later command adds re-opens it.']
   appointment appointments
   staffCommissions staff_commissions [not null]
   salesReturns sales_returns [not null]
+  rounds order_rounds [not null]
   gatewayAttempt pending_gateway_attempts
 
   indexes {
@@ -1896,6 +1898,30 @@ goes back as one `refunds` row per payment touched (largest holding
 first), each with its own GST credit note from the business\'s note series,
 in the transaction that writes this row (`refund_ids`). The invoice itself
 is never changed.'
+}
+
+Table order_rounds {
+  id String [pk]
+  businessId String [not null]
+  orderId String [not null]
+  idempotencyKey String [not null, note: 'Client key (a UUID) resent on every retry of this round.']
+  idempotencyHash String [not null, note: 'Fingerprint of the first request (order id + lines): the same key with
+another body is a 409 `IDEMPOTENCY_KEY_REUSED`.']
+  itemIds String[] [not null, note: 'The order lines this round added (`orders.items[].id`).']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+  order orders [not null]
+
+  indexes {
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'A round added to an open order (`POST …/orders/:id/items`) under the
+client\'s idempotency key. The lines live in `orders.items`; this row only
+remembers the key, so a retry after a lost response replays the order
+instead of adding the round twice. Written in the order\'s own locked
+transaction; a concurrent duplicate loses on the unique key.'
 }
 
 Table sales_return_lines {
@@ -4709,6 +4735,10 @@ Ref: refunds.businessId > businesses.id [delete: Cascade]
 Ref: sales_returns.businessId > businesses.id [delete: Cascade]
 
 Ref: sales_returns.orderId > orders.id [delete: Cascade]
+
+Ref: order_rounds.businessId > businesses.id [delete: Cascade]
+
+Ref: order_rounds.orderId > orders.id [delete: Cascade]
 
 Ref: sales_return_lines.returnId > sales_returns.id [delete: Cascade]
 

@@ -674,6 +674,13 @@
       },
       "AddItemsToOrderDto": {
         "properties": {
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one round, resent unchanged on every\nretry. A retry returns the order as it is, with the round added once\n(`idempotentReplay: true`); the same key with different lines or on\nanother order is a 409 `IDEMPOTENCY_KEY_REUSED`. Optional so clients\nbuilt before it keep working (a round without a key is not protected\nagainst a lost response); every current client sends one.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OrderItemDto"
@@ -68344,6 +68351,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },

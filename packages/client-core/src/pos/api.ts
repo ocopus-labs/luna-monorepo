@@ -438,17 +438,23 @@ export const openOrdersSelect = (raw: unknown): PosOpenOrder[] => parseOpenOrder
  * Add a round to an open order (`POST …/orders/:id/items`). The server
  * reprices the lines from the menu, exactly as on create; the order must
  * still be `active` (not yet preparing).
+ *
+ * `idempotencyKey` is minted once per round and resent unchanged on every
+ * retry while the outcome is unknown: a retry after a lost response replays
+ * the order instead of adding the round twice, and the same key with other
+ * lines is a 409 `IDEMPOTENCY_KEY_REUSED` (the first try went through).
  */
 export async function addItemsToOrder(
   client: PolicyClient,
   businessId: string,
   orderId: string,
   items: Schema<'OrderItemDto'>[],
+  idempotencyKey: string,
 ): Promise<PosOrder> {
   const raw = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/items', {
       params: { path: { businessId, orderId } },
-      body: { items },
+      body: { items, idempotencyKey },
     }),
   );
   return parsePosOrder(raw);

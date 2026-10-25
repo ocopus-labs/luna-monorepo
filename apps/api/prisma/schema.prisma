@@ -93,6 +93,7 @@ model Business {
   refunds                 Refund[]
   salesReturns            SalesReturn[]
   salesReturnLines        SalesReturnLine[]
+  orderRounds             OrderRound[]
   returnCreditRedemptions ReturnCreditRedemption[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
@@ -1943,6 +1944,7 @@ model Order {
   appointment             Appointment?
   staffCommissions        StaffCommission[]
   salesReturns            SalesReturn[]
+  rounds                  OrderRound[]
   gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([businessId, idempotencyKey])
@@ -2278,6 +2280,32 @@ model SalesReturn {
   @@index([businessId, orderId])
   @@index([businessId, createdAt(sort: Desc)])
   @@map("sales_returns")
+}
+
+/// A round added to an open order (`POST …/orders/:id/items`) under the
+/// client's idempotency key. The lines live in `orders.items`; this row only
+/// remembers the key, so a retry after a lost response replays the order
+/// instead of adding the round twice. Written in the order's own locked
+/// transaction; a concurrent duplicate loses on the unique key.
+model OrderRound {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  orderId         String   @map("order_id")
+  /// Client key (a UUID) resent on every retry of this round.
+  idempotencyKey  String   @map("idempotency_key")
+  /// Fingerprint of the first request (order id + lines): the same key with
+  /// another body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+  idempotencyHash String   @map("idempotency_hash")
+  /// The order lines this round added (`orders.items[].id`).
+  itemIds         String[] @default([]) @map("item_ids")
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, orderId])
+  @@map("order_rounds")
 }
 
 /// ORD-4: one order line of a `sales_returns` row. The quantity returned so

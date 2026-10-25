@@ -143,6 +143,7 @@
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import CounterPayPanel from './CounterPayPanel.svelte';
   import { counterFailureKind, counterRequest, type PendingCounterSale } from './counter-attempt';
+  import { createPlan, roundFailureKind, roundKey } from './round-attempt';
   import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
@@ -1038,17 +1039,42 @@
     return true;
   }
 
+  /**
+   * The order this cart already created (a reload on the payment screen),
+   * read back instead of created again: its key is never re-derived from the
+   * menu, so a menu change after the reload can't mint a second order. A
+   * cancelled one releases the cart for a new order.
+   */
+  async function resumePlaced(placed: { orderId: string; orderNumber: string | null }) {
+    creating = true;
+    createError = null;
+    try {
+      const order = await fetchPosOrder(client, businessId, placed.orderId);
+      if (order.status === 'cancelled') {
+        register.replace({ ...register.cart, attempt: null });
+        createError = m.pos_placed_cancelled({ number: placed.orderNumber ?? callNumber(order) });
+        return null;
+      }
+      return order;
+    } catch (failure) {
+      createError = toPresentedError(failure).message;
+      return null;
+    } finally {
+      creating = false;
+    }
+  }
+
   /** Create the order with one attempt key, resent on retry (POS-FR-32). */
   async function create(retry?: () => void): Promise<PosOrder | null> {
     if (!menu || creating) return null;
     const cart = register.cart;
+    const plan = createPlan(cart, hash, newAttemptKey);
+    if (plan.kind === 'resume') return resumePlaced(plan);
+    /** This resends the key of an earlier try whose outcome was unknown. */
+    const { key, retrying } = plan;
     let body;
     try {
       buildOrderItems(cart, menu);
-      const key =
-        cart.attempt && (cart.attempt.unresolved || cart.attempt.hash === hash)
-          ? cart.attempt.key
-          : newAttemptKey();
       body = createBody(cart, menu, key, {
         tableNumber: table?.number ?? null,
         managerApprovalToken: approvalToken,
@@ -1067,9 +1093,16 @@
       const { order } = await createOrder(client, businessId, body);
       track('pos_order_submitted', { order_type: cart.orderType, offline: false });
       tableChoice = null;
+      // The cart remembers its order: until it is paid (or cleared), Charge
+      // resumes this order, after a reload too, and the cart can't be edited.
       register.replace({
         ...register.cart,
-        attempt: { ...register.cart.attempt!, unresolved: false },
+        attempt: {
+          ...register.cart.attempt!,
+          unresolved: false,
+          orderId: order.id,
+          orderNumber: callNumber(order),
+        },
       });
       register.approval = null;
       refreshRoom();
@@ -1083,6 +1116,14 @@
     } catch (failure) {
       if (outcomeUnknown(failure)) {
         createError = m.pos_create_unknown();
+        return null;
+      }
+      if (retrying && failure instanceof ApiError && failure.code === 'IDEMPOTENCY_KEY_REUSED') {
+        // The key holds an order from the earlier try (rebuilt after a reload
+        // from a changed menu, the body differs): it went through. Keep the
+        // key, so Charge can never mint a second order for this cart.
+        createError = m.pos_create_went_through();
+        refreshRoom();
         return null;
       }
       register.replace({ ...register.cart, attempt: null });
@@ -1207,9 +1248,15 @@
     ) {
       return void offlineRoundSend();
     }
+    const cart = register.cart;
+    // One key per round, stored with the cart while the answer is unknown
+    // (it survives a reload): a retry after a lost response is replayed by
+    // the server, never added twice. `retrying` = an earlier try is unresolved.
+    const { key, retrying } = roundKey(cart, newAttemptKey);
     let items;
     try {
-      items = buildOrderItems(register.cart, menu);
+      items = buildOrderItems(cart, menu);
+      register.replace({ ...cart, attempt: { key, hash, unresolved: true } });
     } catch (e) {
       createError = e instanceof Error ? e.message : String(e);
       return;
@@ -1217,7 +1264,11 @@
     creating = true;
     createError = null;
     try {
-      const order = await addItemsToOrder(client, businessId, round.orderId, items);
+      const order = await addItemsToOrder(client, businessId, round.orderId, items, key);
+      register.replace({
+        ...register.cart,
+        attempt: { ...register.cart.attempt!, unresolved: false },
+      });
       // The round is on the bill: a reload while the KOT prints must not add it again.
       register.consume();
       await kitchenTicket(order.id, true, order);
@@ -1230,6 +1281,34 @@
       focusSearch();
       onSent?.(order, 'round');
     } catch (failure) {
+      const kind = roundFailureKind(failure, retrying);
+      if (kind === 'unknown') {
+        // Keep the key and the lock: Retry resends this same round.
+        createError = m.pos_round_unknown();
+        return;
+      }
+      if (kind === 'went-through') {
+        // An earlier try added it (the lines were rebuilt since): done.
+        register.replace({
+          ...register.cart,
+          attempt: { ...register.cart.attempt!, unresolved: false },
+        });
+        register.consume();
+        register.reset();
+        sheetOpen = false;
+        refreshRoom();
+        toast.warning(m.pos_round_went_through({ number: shortOrderNumber(round.orderNumber) }));
+        focusSearch();
+        return;
+      }
+      if (kind === 'retry-later') {
+        // Refused before the key was checked (session, rate limit): the
+        // earlier try may still have gone in, so the key stays.
+        createError = toPresentedError(failure).message;
+        return;
+      }
+      // Refused, and nothing was added under the key: a new try gets a new key.
+      register.replace({ ...register.cart, attempt: null });
       if (applyStockError(failure, () => void sendRound())) return;
       if (!applyLineError(failure)) createError = toPresentedError(failure).message;
     } finally {
@@ -2293,6 +2372,7 @@
   // ── Notices (one at a time, brief §6) ─────────────────────────────────
   type NoticeKind =
     | 'lock'
+    | 'placed'
     | 'manager'
     | 'offline-approval'
     | 'offline-approved'
@@ -2305,6 +2385,7 @@
     | null;
   const noticeKind = $derived.by((): NoticeKind => {
     if (register.locked && createError) return 'lock';
+    if (register.placed && !paying) return 'placed';
     if (quoteCode === 'DISCOUNT_REQUIRES_MANAGER') return 'manager';
     if (cartDiscountVerdict?.needsApproval && cartDiscountVerdict.beyondApproval === null) {
       return cartApproval ? 'offline-approved' : 'offline-approval';
@@ -2481,6 +2562,12 @@
 {#snippet notice()}
   {#if noticeKind === 'lock'}
     <Alert tone="warning" title={m.pos_notice_checking()} role="alert">{createError}</Alert>
+  {:else if noticeKind === 'placed'}
+    <Alert
+      tone="info"
+      title={m.pos_placed_title({ number: register.cart.attempt?.orderNumber ?? '' })}
+      role="status">{m.pos_placed_body()}</Alert
+    >
   {:else if noticeKind === 'manager'}
     <div class="flex flex-col gap-2" role="alert">
       <p class="text-sm text-foreground">
@@ -2631,6 +2718,7 @@
       selected={register.selected}
       justAdded={register.justAdded}
       locked={register.locked || readOnly}
+      placed={register.placed}
       {payingLabel}
       paid={panel === 'success' && !!paying}
       orderNumber={paying?.orderNumber ?? null}
