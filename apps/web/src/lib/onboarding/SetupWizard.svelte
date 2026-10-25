@@ -67,7 +67,10 @@
   let active = $state<{ submit: () => Promise<void> } | null>(null);
 
   const franchise = $derived(mode.kind === 'franchise' ? mode.franchise : null);
-  const cancelHref = $derived(franchise ? `/franchise/${franchise.slug}/locations` : '/dashboard');
+  // RX-38: back to the brand's HQ (a draft brand's HQ opens its create wizard).
+  const cancelHref = $derived(
+    franchise ? `/franchise/${encodeURIComponent(franchise.slug)}` : '/dashboard',
+  );
   const index = $derived(wizard.visible.indexOf(wizard.current));
   // The domain's English step labels, in the UI language.
   const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id) })));
@@ -131,7 +134,7 @@
       const b = wizard.business;
       await goto(
         franchise
-          ? `/franchise/${encodeURIComponent(franchise.slug)}/locations`
+          ? `/franchise/${encodeURIComponent(franchise.slug)}`
           : `${tenantBase(b.type, b.slug)}/pos/new-order?tour=true`,
         { invalidateAll: true },
       );

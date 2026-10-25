@@ -393,6 +393,47 @@ describe('FranchiseService.create — plan gate', () => {
     );
   });
 
+  // RX-38: the web wizard offers the plans only on this code.
+  it('refuses with FEATURE_NOT_IN_PLAN', async () => {
+    const { service, subscriptionService } = makeService(null);
+    subscriptionService.checkMultiLocationAccess.mockResolvedValue({
+      allowed: false,
+    });
+    await expect(service.create(DTO, 'u-free')).rejects.toMatchObject({
+      response: {
+        code: 'FEATURE_NOT_IN_PLAN',
+        details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+      },
+    });
+  });
+
+  // RX-38: `/franchise/new` is the create wizard, and a name with no Latin
+  // letters used to give an empty slug.
+  it.each([
+    ['New', 'new-brand'],
+    ['Join', 'join-brand'],
+    ['चाय घर', 'brand'],
+    ['Acme Group', 'acme-group'],
+  ])('gives "%s" the slug %s', async (name, slug) => {
+    const { service, prisma, subscriptionService } = makeService(null);
+    subscriptionService.checkMultiLocationAccess.mockResolvedValue({
+      allowed: true,
+    });
+    prisma.franchise.findUnique.mockResolvedValue(null);
+    const create = jest.fn().mockResolvedValue({ id: 'f-9', name });
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb({
+        franchise: { create },
+        franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+        user: { updateMany: userUpdateMany },
+        franchiseAuditLog: { create: jest.fn().mockResolvedValue({}) },
+      }),
+    );
+    await service.create({ name }, 'u-pro');
+    const [arg] = create.mock.calls[0] as [{ data: { slug: string } }];
+    expect(arg.data.slug).toBe(slug);
+  });
+
   // BE-12: a founding owner can't be anonymised, so founding a franchise
   // cancels a pending account deletion inside the same transaction.
   it('cancels a pending account deletion for the founding owner', async () => {
@@ -561,5 +602,39 @@ describe('FranchiseService.resolveReadAccess (BE-33)', () => {
         ]),
       ),
     ).toMatchObject({ code: 'FRANCHISE_ACCESS_DENIED' });
+  });
+});
+
+// RX-38: the brand list's brand-wide counts are the owners' only; an area
+// manager's HQ scope is smaller than the brand.
+describe('FranchiseService.getUserFranchises', () => {
+  it('keeps _count for owners and drops it for everyone else', async () => {
+    const { service, prisma } = makeService(null);
+    const row = (id: string) => ({
+      id,
+      name: id,
+      slug: id,
+      _count: { businesses: 8, staff: 3 },
+    });
+    prisma.franchiseUser.findMany.mockResolvedValue([
+      { role: 'franchise_owner', franchise: row('f-own') },
+      { role: 'area_manager', franchise: row('f-area') },
+      { role: 'manager', franchise: row('f-legacy') },
+    ]);
+    const list = (await service.getUserFranchises('u1')) as Array<
+      Record<string, unknown>
+    >;
+    expect(list[0]).toMatchObject({
+      userRole: 'franchise_owner',
+      _count: { businesses: 8 },
+    });
+    expect(list[1]).toEqual({
+      id: 'f-area',
+      name: 'f-area',
+      slug: 'f-area',
+      userRole: 'area_manager',
+    });
+    expect(list[2]).not.toHaveProperty('_count');
+    expect(list[2]).toMatchObject({ userRole: 'viewer' });
   });
 });

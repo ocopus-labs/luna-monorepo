@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
   import { Icon } from '@ocopus/ui';
-  import type { BusinessSummary } from '@ocopus/client-core';
+  import type { BrandSummary, BusinessSummary } from '@ocopus/client-core';
   import { Button, DropdownMenu } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { tenantBase } from '$lib/tenant/paths';
@@ -18,6 +18,11 @@
     roleLabel: string;
     /** `null` = the list failed to load (shown as such, never as empty). */
     businesses: readonly BusinessSummary[] | null;
+    /**
+     * RX-38: the brands whose HQ the caller belongs to (franchise members
+     * only: STAFF never have one). Empty or failed = no Brands group.
+     */
+    brands?: readonly BrandSummary[] | null;
     onSwitch?: () => void;
     /** Replace the current history entry (used from the More sheet). */
     replaceState?: boolean;
@@ -30,11 +35,19 @@
     current,
     roleLabel,
     businesses,
+    brands = null,
     onSwitch,
     replaceState = false,
     side = 'bottom',
     class: className,
   }: Props = $props();
+
+  // A draft brand opens in its create wizard (the HQ layout sends it there).
+  const brandList = $derived(brands ?? []);
+  async function openBrand(brand: BrandSummary) {
+    onSwitch?.();
+    await goto(`/franchise/${encodeURIComponent(brand.slug)}`, { replaceState });
+  }
 
   async function open(business: BusinessSummary) {
     onSwitch?.();
@@ -85,6 +98,21 @@
         {/each}
       {/if}
     </DropdownMenu.Group>
+    {#if brandList.length > 0}
+      <DropdownMenu.Separator />
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading>{m.shell_switcher_brands()}</DropdownMenu.GroupHeading>
+        {#each brandList as brand (brand.id)}
+          <DropdownMenu.Item onSelect={() => openBrand(brand)}>
+            <BusinessMark name={brand.name} logo={brand.logo} size="sm" />
+            <span class="min-w-0 flex-1 truncate">{brand.name}</span>
+            <span class="text-xs text-muted-foreground"
+              >{brand.incomplete ? m.hq_badge_draft() : m.hq_brand_hq()}</span
+            >
+          </DropdownMenu.Item>
+        {/each}
+      </DropdownMenu.Group>
+    {/if}
     <DropdownMenu.Separator />
     <DropdownMenu.Item
       onSelect={() => {

@@ -1,0 +1,139 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { BrandSummary } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
+  import { BottomNav, Sheet, Sidebar, type IconName } from '@ocopus/ui';
+  import { goto, pushState } from '$app/navigation';
+  import { page } from '$app/state';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
+  import ShellPlanes from '$lib/shell/ShellPlanes.svelte';
+  import UserMenu from '$lib/shell/UserMenu.svelte';
+  import BrandSwitcher from './BrandSwitcher.svelte';
+  import { roleLabel } from './format';
+
+  /**
+   * The Brand HQ shell (franchise-plan §5, RX-38): the same planes as the
+   * account and tenant shells, with the brand in the rail's switcher, the HQ
+   * nav (Today · Compare · Stock; Outlets, Menu, Team, Activity and
+   * Settings come with RX-40/42). Each page shows the coverage line under
+   * its title.
+   * Below `md` the nav is the bottom bar and More opens the brand switcher.
+   */
+  interface Props {
+    brand: BrandSummary;
+    brands: readonly BrandSummary[] | null;
+    user: { name: string; email: string; image?: string | null };
+    children: Snippet;
+  }
+
+  let { brand, brands, user, children }: Props = $props();
+
+  interface NavItem {
+    id: string;
+    href: string;
+    label: string;
+    icon: IconName;
+  }
+  const base = $derived(`/franchise/${encodeURIComponent(brand.slug)}`);
+  const nav = $derived<NavItem[]>([
+    { id: 'today', href: base, label: m.hq_nav_today(), icon: 'dashboard' },
+    { id: 'compare', href: `${base}/compare`, label: m.hq_nav_compare(), icon: 'analytics' },
+    { id: 'stock', href: `${base}/stock`, label: m.hq_nav_stock(), icon: 'inventory' },
+  ]);
+  const active = $derived(
+    [...nav]
+      .reverse()
+      .find((i) => page.url.pathname === i.href || page.url.pathname.startsWith(`${i.href}/`))
+      ?.href ?? null,
+  );
+  const role = $derived(roleLabel(brand.role));
+  const current = $derived({ id: brand.id, name: brand.name, logo: brand.logo });
+
+  const moreOpen = $derived(page.state.sheet === 'hq-more');
+  let moreButton = $state<HTMLButtonElement | null>(null);
+  function setMoreOpen(open: boolean) {
+    if (open && !moreOpen) pushState('', { sheet: 'hq-more' });
+    else if (!open && moreOpen) history.back();
+  }
+  async function navigateFromMore(event: MouseEvent) {
+    const anchor = (event.currentTarget as HTMLElement | null)?.closest('a');
+    if (!anchor || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    await goto(anchor.getAttribute('href') ?? base, { replaceState: true, state: {} });
+  }
+</script>
+
+{#snippet navList(onclick?: (event: MouseEvent) => void)}
+  <Sidebar.Nav label={m.hq_nav_label()}>
+    <Sidebar.Group>
+      {#each nav as item (item.id)}
+        <Sidebar.Item
+          href={item.href}
+          label={item.label}
+          icon={item.icon}
+          active={item.href === active}
+          {onclick}
+        />
+      {/each}
+    </Sidebar.Group>
+  </Sidebar.Nav>
+{/snippet}
+
+<ShellPlanes contentClass="max-w-6xl">
+  {#snippet railHeader()}
+    <div class="pt-2">
+      <BrandSwitcher {current} roleLabel={role} {brands} />
+    </div>
+  {/snippet}
+  {#snippet railNav()}
+    {@render navList()}
+  {/snippet}
+  {#snippet railFooter()}
+    <div class="border-t border-sidebar-border pt-2">
+      <UserMenu {user} wide />
+    </div>
+  {/snippet}
+  {#snippet mobileHeader()}
+    <div class="flex min-w-0 items-center gap-2.5">
+      <BusinessMark name={brand.name} logo={brand.logo} size="sm" />
+      <span class="truncate font-semibold text-foreground">{brand.name}</span>
+    </div>
+    <UserMenu {user} roleLabel={role} />
+  {/snippet}
+
+  <!-- Room for the bottom nav below md. -->
+  <div class="flex flex-col gap-6 pb-28 md:pb-0">
+    {@render children()}
+  </div>
+</ShellPlanes>
+
+<BottomNav
+  items={nav.map((i) => ({
+    href: i.href,
+    label: i.label,
+    icon: i.icon,
+    active: i.href === active,
+  }))}
+  moreExpanded={moreOpen}
+  moreActive={moreOpen}
+  bind:moreRef={moreButton}
+  onMore={() => setMoreOpen(true)}
+/>
+
+<Sheet.Root bind:open={() => moreOpen, setMoreOpen}>
+  <Sheet.Content
+    side="bottom"
+    class="max-h-[calc(100dvh-0.5rem)] gap-5 px-3 pt-4 pb-6"
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      moreButton?.focus();
+    }}
+  >
+    <Sheet.Header class="px-2 pr-12">
+      <Sheet.Title>{user.name || user.email}</Sheet.Title>
+      <Sheet.Description>{user.email} · {role}</Sheet.Description>
+    </Sheet.Header>
+    <BrandSwitcher {current} roleLabel={role} {brands} replaceState />
+    {@render navList(navigateFromMore)}
+  </Sheet.Content>
+</Sheet.Root>

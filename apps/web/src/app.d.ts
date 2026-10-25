@@ -44,7 +44,7 @@ declare global {
     }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */
-      sheet?: 'more' | 'settings-sections';
+      sheet?: 'more' | 'settings-sections' | 'hq-more';
     }
     // interface Platform {}
   }

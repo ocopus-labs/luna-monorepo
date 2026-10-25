@@ -88,6 +88,9 @@ const FRANCHISE_DELETE_TX = { timeout: 120_000, maxWait: 10_000 } as const;
 // `hqScope`); re-exported here for the module's existing importers.
 export { FRANCHISE_ROLES, readFranchiseRole, franchiseRoleSeesMoney };
 
+/** Brand slugs the web uses as routes under `/franchise/` (RX-38). */
+const RESERVED_BRAND_SLUGS = new Set(['new', 'join', 'transfers', 'slug']);
+
 /**
  * Audit resources HQ may see in its activity view (B5): operations, catalog,
  * money, stock and setup. Anything else (customers, privacy requests,
@@ -398,10 +401,15 @@ export class FranchiseService {
     const access =
       await this.subscriptionService.checkMultiLocationAccess(ownerId);
     if (!access.allowed) {
-      throw new ForbiddenException(
-        access.message ||
+      // RX-38: coded, so the create wizard can tell a plan refusal from any
+      // other 403 and offer the plans (Enterprise founds a brand).
+      throw new ForbiddenException({
+        code: 'FEATURE_NOT_IN_PLAN',
+        message:
+          access.message ||
           'Your current plan does not support franchises. Please upgrade.',
-      );
+        details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+      });
     }
 
     const slug = await this.generateSlug(dto.name);
@@ -542,10 +550,15 @@ export class FranchiseService {
       orderBy: { joinedAt: 'desc' },
     });
 
-    return franchiseUsers.map((fu) => ({
-      ...fu.franchise,
-      userRole: readFranchiseRole(fu.role),
-    }));
+    return franchiseUsers.map((fu) => {
+      const userRole = readFranchiseRole(fu.role);
+      // RX-38: the brand-wide counts are the owners'. An area manager's HQ
+      // scope is smaller, so it never learns how many outlets the brand has.
+      const { _count, ...franchise } = fu.franchise;
+      return userRole === USER_ROLES.FRANCHISE_OWNER
+        ? { ...franchise, _count, userRole }
+        : { ...franchise, userRole };
+    });
   }
 
   async update(id: string, dto: UpdateFranchiseDto, userId: string) {
@@ -1955,10 +1968,18 @@ export class FranchiseService {
   }
 
   private async generateSlug(name: string): Promise<string> {
-    const baseSlug = name
+    // RX-38: a name with no Latin letters or digits ("चाय घर") gave an empty
+    // slug, and a few slugs are web routes beside `/franchise/<slug>`
+    // (`/franchise/new` is the create wizard).
+    const cleaned = name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
+    const baseSlug = !cleaned
+      ? 'brand'
+      : RESERVED_BRAND_SLUGS.has(cleaned)
+        ? `${cleaned}-brand`
+        : cleaned;
 
     let slug = baseSlug;
     let counter = 1;

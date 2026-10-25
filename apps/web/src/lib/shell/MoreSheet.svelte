@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import type { BusinessSummary } from '@ocopus/client-core';
+  import type { BrandSummary, BusinessSummary } from '@ocopus/client-core';
   import { Sheet } from '@ocopus/ui';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
   import BusinessSwitcher from './BusinessSwitcher.svelte';
@@ -22,6 +22,7 @@
     roleLabel: string;
     business: { id: string; name: string; logo?: string | null };
     businesses: readonly BusinessSummary[] | null;
+    brands?: readonly BrandSummary[] | null;
     groups: readonly ShellNavGroup[];
     activeHref: string | null;
     /** Per item, before navigating (the assistant opens its panel). */
@@ -37,6 +38,7 @@
     roleLabel,
     business,
     businesses,
+    brands = null,
     groups,
     activeHref,
     onItem,
@@ -64,7 +66,7 @@
       <Sheet.Description>{user.email} · {roleLabel}</Sheet.Description>
     </Sheet.Header>
 
-    <BusinessSwitcher current={business} {roleLabel} {businesses} replaceState />
+    <BusinessSwitcher current={business} {roleLabel} {businesses} {brands} replaceState />
 
     <NavGroups
       {groups}

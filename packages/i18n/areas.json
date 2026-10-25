@@ -160,6 +160,10 @@
     "rider": {
       "shipped": true,
       "description": "The rider link page (/r/<token>, CX7): the delivery job, status buttons, live location. Follows the device language."
+    },
+    "hq": {
+      "shipped": true,
+      "description": "Brand HQ (franchise-plan section 5, RX-38): the HQ shell, brand list, create wizard, Today, Compare, Stock, coverage."
     }
   },
   "dynamic": []

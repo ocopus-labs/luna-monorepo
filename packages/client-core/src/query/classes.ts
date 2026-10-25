@@ -199,6 +199,8 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'agent', '**'], { class: 'C' }],
   [['biz', '*', 'payment-credentials', '**'], { class: 'C' }],
   [['admin', '**'], { class: 'C' }],
+  // RX-38 Brand HQ: every outlet's sales and stock value (money).
+  [['franchise', '**'], { class: 'C' }],
   [['account', 'sessions', '**'], { class: 'C' }],
   [['account', 'subscription', '**'], { class: 'C' }],
   [['account', 'plans', '**'], { class: 'C' }],
