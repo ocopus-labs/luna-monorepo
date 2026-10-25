@@ -4,7 +4,15 @@ export type {
   EinvoiceStatusResponse,
 } from './einvoice.service';
 export { EinvoiceController } from './einvoice.controller';
-export { generateIrn } from './irn-generator';
+export {
+  EinvoiceDocumentsService,
+  EINVOICE_BULK_ROLES,
+} from './einvoice-documents.service';
+export {
+  EINVOICE_IRP_PROVIDER,
+  MANUAL_UPLOAD_PROVIDER,
+} from './irp/irp-provider';
+export type { EinvoiceIrpProvider, IrpRegistration } from './irp/irp-provider';
 export {
   EinvoiceDeadlineService,
   EINVOICE_NOTICE_PREFIX,

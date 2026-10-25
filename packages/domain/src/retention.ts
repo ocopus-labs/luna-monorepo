@@ -305,6 +305,18 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     },
   },
   {
+    // RX-24: the IRP bulk payload and the portal's signed invoice and QR
+    // (buyer name, address, GSTIN; encrypted). A customer's erasure clears
+    // them on invoices that don't legally keep the recipient.
+    id: 'einvoice-records',
+    data: 'E-invoice records (the invoice as reported to the GST e-invoice portal, its IRN and signed QR)',
+    rule: `Kept with the invoice for ${years(R.invoiceFieldYears)}, as GST invoice rules require`,
+    enforcedBy: {
+      kind: 'none',
+      why: `e-invoice records began in October 2026; none reaches ${R.invoiceFieldYears} years before 2034`,
+    },
+  },
+  {
     id: 'account-deletion',
     data: 'A deleted account',
     rule: `Erased ${retentionTerm(R.accountDeletionDays)} after the request (you can cancel until then)`,

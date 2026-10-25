@@ -368,6 +368,47 @@ describe('receipt from the server receipt (never recomputed)', () => {
     });
   });
 
+  it('RX-24: a B2B invoice with an IRN prints the signed QR; a split share and no IRN print none', () => {
+    expect(receipt.einvoice).toBeNull();
+    expect(receiptDataFromPosReceipt(receipt).einvoice).toBeUndefined();
+    const einvoice = {
+      irn: 'a'.repeat(64),
+      ackNo: '112610000000001',
+      ackDate: '25-10-2026 15:18',
+      signedQrCode: 'eyJhbGciOiJSUzI1NiJ9.e30.c2ln',
+    };
+    const parsed = parseReceipt({
+      receipt: {
+        business: { name: 'Kapda House' },
+        order: {
+          id: 'o2',
+          orderNumber: 'ORD-2',
+          dailyNumber: 1,
+          invoiceNumber: 'INV2627/000001',
+          orderType: 'counter',
+          status: 'completed',
+          paymentStatus: 'paid',
+          currency: 'INR',
+          createdAt: '2026-10-25T10:00:00.000Z',
+        },
+        lines: [],
+        discounts: [],
+        pricing: { subtotal: 0, discountAmount: 0, taxAmount: 0, taxLines: [], total: 0 },
+        payments: [],
+        totals: { paid: 0, refunded: 0, netPaid: 0, tips: 0, balanceDue: 0 },
+        einvoice,
+      },
+    } as never);
+    expect(parsed.einvoice).toEqual(einvoice);
+    const b2b = { ...receipt, einvoice };
+    expect(receiptDataFromPosReceipt(b2b).einvoice).toEqual(einvoice);
+    const split = {
+      ...b2b,
+      splitOf: { mode: 'equal' as const, part: 1, parts: 2, billTotalMinor: 32290n },
+    };
+    expect(receiptDataFromPosReceipt(split).einvoice).toBeUndefined();
+  });
+
   it('an app order prints the s.9(5) note instead of GST', () => {
     const app = { ...receipt, taxNote: 'Tax paid by Swiggy (9(5))', appOrder: 'Swiggy #4521' };
     const d = receiptDataFromPosReceipt(app);

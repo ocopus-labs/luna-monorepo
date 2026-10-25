@@ -85,7 +85,14 @@ export type PrintOp =
    * when it can't fit the roll at 2-dot modules (`barcodeFits`).
    */
   | { readonly op: 'barcode'; readonly value: string }
-  | { readonly op: 'cut' };
+  | { readonly op: 'cut' }
+  /**
+   * RX-24: a QR code (model 2, error level L) of `data`, printed by the
+   * printer's own QR command (`GS ( k`). `size` is the module width in dots.
+   * The full-raster path (`encodeRaster`) skips it: callers print the text
+   * it stands for (the IRN) beside it.
+   */
+  | { readonly op: 'qr'; readonly data: string; readonly size: number };
 
 export interface PrintDocument {
   readonly columns: number;
@@ -175,6 +182,15 @@ export class DocumentBuilder {
 
   cut(): this {
     this.#ops.push({ op: 'cut' });
+    return this;
+  }
+
+  /**
+   * A QR code sized for the paper: 2-dot modules on 58 mm (a signed
+   * e-invoice QR is ~130 modules wide), 3-dot on 80 mm.
+   */
+  qr(data: string): this {
+    this.#ops.push({ op: 'qr', data, size: this.columns <= 32 ? 2 : 3 });
     return this;
   }
 
@@ -319,6 +335,9 @@ export function encodeOps(
         break;
       case 'cut':
         encoder = encoder.cut();
+        break;
+      case 'qr':
+        encoder = encoder.qrcode(op.data, { model: 2, size: op.size, errorlevel: 'l' });
         break;
     }
   }

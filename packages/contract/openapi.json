@@ -17549,6 +17549,137 @@
         ],
         "type": "object"
       },
+      "EinvoiceCancelBodyDto": {
+        "properties": {
+          "CnlRem": {
+            "type": "string"
+          },
+          "CnlRsn": {
+            "type": "string"
+          },
+          "Irn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Irn",
+          "CnlRsn",
+          "CnlRem"
+        ],
+        "type": "object"
+      },
+      "EinvoiceCancelDto": {
+        "properties": {
+          "reason": {
+            "description": "IRP reason: 1 duplicate, 2 data entry mistake, 3 order cancelled, 4 other.",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "type": "string"
+          },
+          "remark": {
+            "description": "A short remark for the portal (no phone numbers or emails).",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "EinvoiceCancelListDocumentDto": {
+        "properties": {
+          "cancellableUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "CRN",
+              "DBN"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "irn": {
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "stillCancellable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "docType",
+          "id",
+          "outletId",
+          "docNumber",
+          "irn",
+          "cancellableUntil",
+          "stillCancellable"
+        ],
+        "type": "object"
+      },
+      "EinvoiceCancelListResponseDto": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceCancelListDocumentDto"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The IRP cancel body per IRN.",
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceCancelBodyDto"
+            },
+            "type": "array"
+          },
+          "gstin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documents",
+          "file",
+          "gstin"
+        ],
+        "type": "object"
+      },
+      "EinvoiceCancelResponseDto": {
+        "properties": {
+          "cancellableUntil": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancel_requested"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "cancellableUntil"
+        ],
+        "type": "object"
+      },
       "EinvoiceConfigDto": {
         "properties": {
           "aatoBand": {
@@ -17692,6 +17823,495 @@
           "warn",
           "expired",
           "pending"
+        ],
+        "type": "object"
+      },
+      "EinvoiceDocumentCountsDto": {
+        "properties": {
+          "blocked": {
+            "description": "Waiting but held back by a problem.",
+            "type": "number"
+          },
+          "cancel_requested": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "exported": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "generated": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "ready": {
+            "description": "Waiting and ready for the file.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "exported",
+          "generated",
+          "failed",
+          "cancel_requested",
+          "cancelled",
+          "ready",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "EinvoiceDocumentDto": {
+        "properties": {
+          "ackDate": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ackNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docDate": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "CRN",
+              "DBN"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "irn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastError": {
+            "description": "The portal's refusal, for `failed`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "problems": {
+            "description": "What keeps it out of the bulk file.",
+            "items": {
+              "enum": [
+                "seller_address",
+                "seller_pin",
+                "seller_state",
+                "buyer_name",
+                "buyer_address",
+                "buyer_pin",
+                "doc_number_format",
+                "hsn_missing",
+                "no_lines",
+                "totals_mismatch",
+                "credit_note_lines"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "enum": [
+              "order",
+              "refund",
+              "debit_note",
+              "transfer"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "exported",
+              "generated",
+              "failed",
+              "cancel_requested",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "The document's value (invoice total or credit note value).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceKind",
+          "docType",
+          "status",
+          "problems",
+          "outletId",
+          "outletName",
+          "sourceId",
+          "orderId",
+          "docNumber",
+          "docDate",
+          "value",
+          "documentId",
+          "irn",
+          "ackNo",
+          "ackDate",
+          "lastError"
+        ],
+        "type": "object"
+      },
+      "EinvoiceDocumentsResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EinvoiceDocumentCountsDto"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceDocumentDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceOutletDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outlets",
+          "documents",
+          "gstin",
+          "from",
+          "to",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "EinvoiceExportDto": {
+        "properties": {
+          "from": {
+            "description": "First day, business calendar (`YYYY-MM-DD`).",
+            "type": "string"
+          },
+          "includeExported": {
+            "description": "Also put documents already in an earlier file (no IRN yet) in this one.",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "EinvoiceExportResponseDto": {
+        "properties": {
+          "blocked": {
+            "type": "number"
+          },
+          "documentCount": {
+            "type": "number"
+          },
+          "documentIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The IRP bulk-upload JSON: an array of INV-01 documents. Save as is.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "file",
+          "fileName",
+          "documentCount",
+          "remaining",
+          "blocked",
+          "documentIds"
+        ],
+        "type": "object"
+      },
+      "EinvoiceImportCountsDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "error": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "generated": {
+            "type": "number"
+          },
+          "unchanged": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "generated",
+          "unchanged",
+          "cancelled",
+          "failed",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EinvoiceImportFileDto": {
+        "properties": {
+          "file": {
+            "description": "The IRP response file (JSON, CSV or XLSX), up to 5 MB.",
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "EinvoiceImportResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EinvoiceImportCountsDto"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EinvoiceImportRowDto"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "results",
+          "rows",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "EinvoiceImportRowDto": {
+        "properties": {
+          "docNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "CRN",
+              "DBN"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "documentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "not_found",
+              "gstin_mismatch",
+              "irn_invalid",
+              "irn_conflict",
+              "ambiguous",
+              "missing_fields",
+              "value_mismatch",
+              "qr_mismatch"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "generated",
+              "unchanged",
+              "cancelled",
+              "failed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "row": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "docType",
+          "outcome",
+          "error",
+          "row",
+          "docNumber",
+          "documentId"
+        ],
+        "type": "object"
+      },
+      "EinvoiceOrderDocumentDto": {
+        "properties": {
+          "ackDate": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ackNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancellable": {
+            "description": "Still inside the IRP's 24-hour cancel window.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "signedQr": {
+            "description": "A signed QR is stored (printed on the invoice).",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "exported",
+              "generated",
+              "failed",
+              "cancel_requested",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "ackNo",
+          "ackDate",
+          "signedQr",
+          "lastError",
+          "cancellable"
+        ],
+        "type": "object"
+      },
+      "EinvoiceOrderStatusDto": {
+        "properties": {
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EinvoiceOrderDocumentDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "einvoiceStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ewayBillNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "irn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "irnGeneratedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "id",
+          "irn",
+          "irnGeneratedAt",
+          "ewayBillNumber",
+          "einvoiceStatus"
+        ],
+        "type": "object"
+      },
+      "EinvoiceOrderStatusResponseDto": {
+        "properties": {
+          "einvoice": {
+            "$ref": "#/components/schemas/EinvoiceOrderStatusDto"
+          }
+        },
+        "required": [
+          "einvoice"
+        ],
+        "type": "object"
+      },
+      "EinvoiceOutletDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -28161,6 +28781,16 @@
             },
             "type": "array"
           },
+          "einvoice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptEinvoiceDto"
+              }
+            ],
+            "description": "RX-24: present once the IRP issued this invoice's IRN (not cancelled).",
+            "nullable": true,
+            "type": "object"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/OrderReceiptLineDto"
@@ -28191,6 +28821,34 @@
           "pricing",
           "payments",
           "totals"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptEinvoiceDto": {
+        "properties": {
+          "ackDate": {
+            "description": "India time, `25-10-2026 15:18`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ackNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "irn": {
+            "type": "string"
+          },
+          "signedQrCode": {
+            "description": "The IRP's signed QR (JWT), printed as a QR code; null = IRN only.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "irn",
+          "ackNo",
+          "ackDate",
+          "signedQrCode"
         ],
         "type": "object"
       },
@@ -33205,6 +33863,10 @@
       },
       "RecordIrnDto": {
         "properties": {
+          "ackDate": {
+            "description": "RX-24: the acknowledgement date-time (ISO 8601), if at hand.",
+            "type": "string"
+          },
           "ackNo": {
             "description": "The portal's acknowledgement number, if at hand.",
             "maxLength": 32,
@@ -33213,6 +33875,11 @@
           "irn": {
             "description": "The 64-character IRN the e-invoice portal returned.",
             "pattern": "^\\s*[0-9A-Fa-f]{64}\\s*$",
+            "type": "string"
+          },
+          "signedQrCode": {
+            "description": "RX-24: the signed QR code (the JWT string) the portal shows, so the\ninvoice prints it. Stored encrypted.",
+            "maxLength": 8000,
             "type": "string"
           }
         },
@@ -33236,7 +33903,7 @@
         "properties": {
           "einvoiceStatus": {
             "enum": [
-              "registered"
+              "generated"
             ],
             "type": "string"
           },
@@ -49200,8 +49867,8 @@
                 "status",
                 "plan",
                 "amount",
-                "period_end",
                 "cancel_at_period_end",
+                "period_end",
                 "scheduled_change",
                 "ledger_mrr",
                 "missing_at_dodo"
@@ -49217,8 +49884,8 @@
             "schema": {
               "enum": [
                 "lastSeenAt",
-                "resolvedAt",
-                "firstSeenAt"
+                "firstSeenAt",
+                "resolvedAt"
               ],
               "type": "string"
             }
@@ -49429,8 +50096,8 @@
                 "pending",
                 "cancelled",
                 "failed",
-                "registered",
-                "not_required"
+                "not_required",
+                "registered"
               ],
               "type": "string"
             }
@@ -53427,11 +54094,11 @@
             "schema": {
               "enum": [
                 "failed",
+                "needs_attention",
                 "processed",
                 "processing",
                 "ignored",
-                "stale",
-                "needs_attention"
+                "stale"
               ],
               "type": "string"
             }
@@ -69065,7 +69732,7 @@
             "description": ""
           }
         },
-        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer data.",
+        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer contact\ndata; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as\nthe IRP signed it (printed on the invoice, RX-24).",
         "tags": [
           "Order"
         ]
@@ -75428,6 +76095,170 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/cancel-list": {
+      "get": {
+        "operationId": "EinvoiceController_cancelList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceCancelListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The IRNs marked for cancellation, as the IRP cancel body per IRN.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/documents": {
+      "get": {
+        "operationId": "EinvoiceController_bulkDocuments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, business calendar (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceDocumentsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/export": {
+      "post": {
+        "operationId": "EinvoiceController_bulkExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EinvoiceExportDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceExportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The IRP bulk-upload JSON for up to 100 ready documents (oldest first);\nthey become `exported`. 409 `EINVOICE_NOTHING_TO_EXPORT` when none is\nready.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/import": {
+      "post": {
+        "operationId": "EinvoiceController_bulkImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/EinvoiceImportFileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceImportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "EINVOICE_IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Import the portal's response (JSON, CSV or XLSX): IRN, acknowledgement\nand signed QR per document, refusals and cancellations. Idempotent; each\nrow reports its own outcome.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/tax/einvoice/deadlines": {
       "get": {
         "operationId": "EinvoiceController_getDeadlines",
@@ -75454,6 +76285,55 @@
           }
         },
         "summary": "TAX-3: B2B invoices with no IRN yet, near or past the e-invoice\nportal's 30-day reporting limit (Finance › GST badge). Empty unless\ne-invoicing is on and the AATO band is ₹10 crore or more.",
+        "tags": [
+          "Einvoice"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/einvoice/documents/{documentId}/cancel": {
+      "post": {
+        "operationId": "EinvoiceController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EinvoiceCancelDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceCancelResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Mark a document's IRN for cancellation (within 24 h of its\nacknowledgement; 409 `EINVOICE_CANCEL_WINDOW_CLOSED` after).",
         "tags": [
           "Einvoice"
         ]
@@ -75486,38 +76366,6 @@
           }
         },
         "summary": "Generate an e-way bill for a delivery order above Rs 50,000.\nRequires MANAGER+ role.",
-        "tags": [
-          "Einvoice"
-        ]
-      }
-    },
-    "/api/v1/business/{businessId}/tax/einvoice/generate/{orderId}": {
-      "post": {
-        "operationId": "EinvoiceController_generateIrn",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "orderId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Generate an IRN (Invoice Reference Number) for an order.\nRequires MANAGER+ role.",
         "tags": [
           "Einvoice"
         ]
@@ -75566,7 +76414,7 @@
             "description": ""
           }
         },
-        "summary": "TAX-3: record the IRN the e-invoice portal issued for a pending B2B\ninvoice (`registered`), which clears its alert. 409\n`EINVOICE_NOT_B2B_INVOICE` for any other order.",
+        "summary": "Record the IRN the e-invoice portal issued for one B2B invoice (with\nits acknowledgement and signed QR when at hand): the order becomes\n`generated`, which clears its TAX-3 alert. 409\n`EINVOICE_NOT_B2B_INVOICE` for any other order.",
         "tags": [
           "Einvoice"
         ]
@@ -75595,10 +76443,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinvoiceOrderStatusResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get the e-invoice / IRN status for an order.",
+        "summary": "The e-invoice state of one order: IRN, acknowledgement, cancel window.",
         "tags": [
           "Einvoice"
         ]

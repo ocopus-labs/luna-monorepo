@@ -25,6 +25,7 @@ const makeTx = (
   },
   payment: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
   delivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+  einvoiceDocument: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 4 }) },
 });
 
@@ -107,6 +108,23 @@ describe('redactCustomerCopies', () => {
       payments: 2,
       deliveries: 1,
       receipts: 4,
+    });
+  });
+
+  it('RX-24: drops the e-invoice copies (payload, signed invoice and QR), keeping the IRN', async () => {
+    const tx = makeTx([{ id: 'o-1', businessId: 'r-1' }]);
+    await redactCustomerCopies(tx as never, {
+      businessId: 'r-1',
+      customerIds: ['c-1'],
+    });
+    expect(argsOf(tx.einvoiceDocument.updateMany)).toEqual({
+      where: { orderId: { in: ['o-1'] }, businessId: { in: ['r-1'] } },
+      data: {
+        payload: null,
+        signedInvoice: null,
+        signedQrCode: null,
+        lastError: null,
+      },
     });
   });
 

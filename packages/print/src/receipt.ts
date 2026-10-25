@@ -86,6 +86,19 @@ export interface ReceiptData {
   /** i18n PR 3: the thank-you line in the local language, under the English one. */
   localThanks?: string;
   /**
+   * RX-24: the e-invoice the IRP registered for this tax invoice (B2B):
+   * IRN, acknowledgement and the signed QR, printed under the totals. Only
+   * for an IRN that stands (not cancelled); `signedQrCode` null prints the
+   * IRN alone (recorded before Luna kept the QR).
+   */
+  einvoice?: {
+    irn: string;
+    ackNo?: string | null;
+    /** Already formatted (India time). */
+    ackDate?: string | null;
+    signedQrCode?: string | null;
+  };
+  /**
    * OFF-04 (offline-write-brief §7.3, §7.4): a provisional bill printed
    * offline. It says "not a tax invoice", carries the device reference
    * (`A1-0042`) instead of a bill number, and never an invoice number.
@@ -195,6 +208,17 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     doc.rule().line('Prices include GST');
     doc.pair('Taxable value', money(data.taxInclusive.taxableValue));
     for (const tax of data.taxBreakdown ?? []) doc.pair(tax.name, money(tax.amount));
+  }
+
+  if (data.einvoice && !data.provisional) {
+    // RX-24 (CGST Rule 48(4)): the IRP's signed QR, with the IRN and
+    // acknowledgement as text.
+    const e = data.einvoice;
+    // The 64-character IRN in two halves, so it never wraps mid-way on 58 mm.
+    doc.rule().align('left').line('IRN:').line(e.irn.slice(0, 32)).line(e.irn.slice(32));
+    if (e.ackNo) doc.line(`Ack No: ${e.ackNo}`);
+    if (e.ackDate) doc.line(`Ack Date: ${e.ackDate}`);
+    if (e.signedQrCode) doc.align('center').qr(e.signedQrCode).align('left');
   }
 
   if (data.provisional) {

@@ -3253,6 +3253,62 @@ export const ERROR_CODES = {
       "RX-23: another outlet on the same GSTIN (same owner, or the same franchise company) already uses this invoice prefix this financial year, as its current prefix or on a number it issued, so invoice, credit note, debit note and challan numbers would repeat across the registration. `details` = {prefix, financialYear, outlet?}; `outlet` is named only to a caller who owns or belongs to it. Another owner's outlets are never compared.",
   },
 
+  // ── Lane D: e-invoice by manual bulk upload (RX-24) ─────────────────
+  EINVOICE_NO_GSTIN: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-24: e-invoice files need a GST-registered business with a valid GSTIN (Settings › Tax, regime `gst_india`, tax on) and e-invoicing switched on.",
+  },
+  EINVOICE_RANGE_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-24: the e-invoice date range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `EINVOICE_RANGE_MAX_DAYS`. `details` = {maxDays}.",
+  },
+  EINVOICE_NOTHING_TO_EXPORT: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-24: no B2B document in this range is ready for the IRP bulk file (none pending, or every one needs a fix first). `details` = {blocked}.",
+  },
+  EINVOICE_IMPORT_UNREADABLE: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-24: the uploaded file is not an IRP response Luna can read (JSON, CSV or XLSX with IRN rows), or has no IRN rows.",
+  },
+  EINVOICE_IMPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: "finance",
+    description:
+      "RX-24: the uploaded IRP response file is larger than `EINVOICE_IMPORT_MAX_BYTES`. `details` = {maxBytes}.",
+  },
+  EINVOICE_DOCUMENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "finance",
+    description:
+      "RX-24: no e-invoice document with this id in this business.",
+  },
+  EINVOICE_NOT_CANCELLABLE: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-24: only a document whose IRN was generated (and not cancelled) can be marked for cancellation.",
+  },
+  EINVOICE_QR_MISMATCH: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-24: the signed QR pasted with an IRN is not the portal's QR for this invoice (its IRN, document number, type or value differ, or it is not a signed QR at all).",
+  },
+  EINVOICE_CANCEL_WINDOW_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-24: the IRP lets an IRN be cancelled only within 24 hours of its acknowledgement; past that, issue a credit note. `details` = {ackDate}.",
+  },
+
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,

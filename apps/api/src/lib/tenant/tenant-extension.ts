@@ -46,6 +46,8 @@ export const TENANT_MODELS = new Set<string>([
   'CatalogItemAlias',
   // RX-01: the accounting outbox (lane E's projector input).
   'AccountingOutbox',
+  // RX-24: e-invoice documents (IRN, signed QR) per outlet.
+  'EinvoiceDocument',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

@@ -156,7 +156,9 @@ export const UI_CAPABILITIES = {
   'orders.returns.create': op('returns', 'POST'),
   'orders.returns.read': op('returns'),
   'orders.einvoice.read': op('tax/einvoice/status/:orderId'),
-  'orders.einvoice.write': op('tax/einvoice/generate/:orderId', 'POST'),
+  /** RX-24: record the IRN the portal issued (the simulated generator is gone). */
+  'orders.einvoice.write': op('tax/einvoice/irn/:orderId', 'POST'),
+  'orders.ewayBill.write': op('tax/einvoice/eway-bill/:orderId', 'POST'),
   'orders.reprintKot': op('orders/:orderId/reprint-kot', 'POST', ORD),
   'orders.sendReceipt': op('orders/:orderId/send-receipt', 'POST', ORD),
   'orders.export': op('orders/export', 'GET', ORD),
@@ -250,6 +252,15 @@ export const UI_CAPABILITIES = {
   'gst.summary': gate('tax/gst-summary'),
   'gst.export': gate('tax/export'),
   'gst.settings': op('tax/settings', 'PUT'),
+  /** RX-24: e-invoice by manual bulk upload (Finance › GST › E-invoice). */
+  'gst.einvoice.read': op('tax/einvoice/bulk/documents', 'GET', ['einvoice']),
+  'gst.einvoice.export': op('tax/einvoice/bulk/export', 'POST', ['einvoice']),
+  'gst.einvoice.import': op('tax/einvoice/bulk/import', 'POST', ['einvoice']),
+  'gst.einvoice.cancel': op(
+    'tax/einvoice/documents/:documentId/cancel',
+    'POST',
+    ['einvoice'],
+  ),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

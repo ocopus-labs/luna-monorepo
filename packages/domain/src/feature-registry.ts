@@ -568,7 +568,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     routes: [],
     sidebarGroup: 'management',
     minimumTier: 'PRO',
-    backed: false,
+    // RX-24 shipped the e-invoice screen (Finance › GST › E-invoice).
+    backed: true,
   },
   {
     // Lane T (RX-21/22): automatic schemes (BxGy, % off, N for X, bill

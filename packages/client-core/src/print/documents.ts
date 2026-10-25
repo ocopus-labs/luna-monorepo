@@ -149,6 +149,9 @@ export function receiptDataFromPosReceipt(
     ...(change > 0n && { change: m(change) }),
     ...(r.tipsMinor > 0n && { tips: m(r.tipsMinor) }),
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
+    // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
+    // share's receipt is not the tax invoice).
+    ...(r.einvoice && !r.splitOf && { einvoice: r.einvoice }),
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
     ...(thanks && { localThanks: thanks }),

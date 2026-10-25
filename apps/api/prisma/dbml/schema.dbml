@@ -142,6 +142,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   catalogServiceResources catalog_item_service_resources [not null]
   catalogLeftovers catalog_backfill_leftovers [not null]
   franchiseUserOutlets franchise_user_outlets [not null]
+  einvoiceDocuments einvoice_documents [not null]
 }
 
 Table users {
@@ -4580,6 +4581,52 @@ no raw payloads). No FKs: the history outlives the brand row, its
 outlets and (as an id) the actor\'s tombstone.'
 }
 
+Table einvoice_documents {
+  id String [pk]
+  businessId String [not null]
+  sellerGstin String [not null, note: 'The supplier GSTIN the document was reported under (normalised).']
+  docType String [not null, note: 'INV | CRN | DBN (`EINVOICE_DOC_TYPES`; CHECK in the migration).']
+  docNumber String [not null]
+  docDate DateTime [not null, note: 'The document date, business calendar.']
+  sourceKind String [not null, note: 'order | refund | debit_note | transfer (`EINVOICE_SOURCE_KINDS`).']
+  sourceId String [not null]
+  orderId String [note: 'The invoice\'s order (the order itself, or the order a credit note is against).']
+  status String [not null, note: 'exported | generated | failed | cancel_requested | cancelled.']
+  origin String [note: 'bulk_import | manual | gsp: how the IRN arrived.']
+  irn String
+  ackNo String
+  ackDate DateTime
+  signedQrCode String
+  signedInvoice String
+  payload String
+  payloadTotal Decimal [note: '`ValDtls.TotInvVal` of the last export (= the document\'s value).']
+  exportCount Int [not null, default: 0]
+  exportedAt DateTime
+  importedAt DateTime
+  lastError String [note: 'The portal\'s refusal (code and message, truncated), for `failed`.']
+  cancelReason String
+  cancelRemark String
+  cancelRequestedAt DateTime
+  cancelledAt DateTime
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, sourceKind, sourceId) [unique]
+    (businessId, irn) [unique]
+  }
+
+  Note: 'RX-24: one B2B document\'s e-invoice on the IRP (manual bulk upload; a GSP
+later). A document never exported has no row. `payload` (the last bulk
+JSON written for it), `signed_invoice` and `signed_qr_code` carry the
+buyer\'s name, address and GSTIN, so they are field-encrypted
+(`sealText`); the IRN and acknowledgement number stay readable (they are
+printed on the invoice and matched on import). Statutory: kept with the
+invoice for the CGST Rule 46 term, never swept.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -5184,3 +5231,5 @@ Ref: franchise_user_outlets.franchiseId > franchises.id [delete: Cascade]
 Ref: franchise_user_outlets.franchiseUserId > franchise_users.id [delete: Cascade]
 
 Ref: franchise_user_outlets.businessId > businesses.id [delete: Cascade]
+
+Ref: einvoice_documents.businessId > businesses.id [delete: Cascade]

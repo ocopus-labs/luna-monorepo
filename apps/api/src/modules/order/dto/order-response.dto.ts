@@ -608,7 +608,21 @@ export class OrderReceiptTotalsDto {
   balanceDue: number;
 }
 
-/** The whole bill and every payment on it (BE-POS-07). No customer data. */
+/** RX-24: the IRP e-invoice printed on a B2B tax invoice. */
+export class OrderReceiptEinvoiceDto {
+  irn: string;
+  ackNo: string | null;
+  /** India time, `25-10-2026 15:18`. */
+  ackDate: string | null;
+  /** The IRP's signed QR (JWT), printed as a QR code; null = IRN only. */
+  signedQrCode: string | null;
+}
+
+/**
+ * The whole bill and every payment on it (BE-POS-07). No customer contact
+ * data; `einvoice.signedQrCode` carries the buyer GSTIN as the IRP signed it
+ * (printed on the invoice, CGST Rule 48(4)).
+ */
 export class OrderReceiptDto {
   business: OrderReceiptBusinessDto;
   order: OrderReceiptOrderDto;
@@ -617,6 +631,13 @@ export class OrderReceiptDto {
   pricing: OrderReceiptPricingDto;
   payments: OrderReceiptPaymentDto[];
   totals: OrderReceiptTotalsDto;
+  /** RX-24: present once the IRP issued this invoice's IRN (not cancelled). */
+  @ApiProperty({
+    type: OrderReceiptEinvoiceDto,
+    nullable: true,
+    required: false,
+  })
+  einvoice?: OrderReceiptEinvoiceDto | null;
 }
 
 export class OrderReceiptResponseDto {

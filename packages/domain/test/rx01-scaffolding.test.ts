@@ -137,8 +137,17 @@ describe('RX-01 error-code lane blocks', () => {
         "B:FRANCHISE_ACCESS_DENIED",
         "B:FRANCHISE_INACTIVE",
         "B:FRANCHISE_OUTLET_SCOPE_INVALID",
+        "D:EINVOICE_CANCEL_WINDOW_CLOSED",
+        "D:EINVOICE_DOCUMENT_NOT_FOUND",
+        "D:EINVOICE_IMPORT_TOO_LARGE",
+        "D:EINVOICE_IMPORT_UNREADABLE",
         "D:EINVOICE_IRN_INVALID",
+        "D:EINVOICE_NOTHING_TO_EXPORT",
         "D:EINVOICE_NOT_B2B_INVOICE",
+        "D:EINVOICE_NOT_CANCELLABLE",
+        "D:EINVOICE_NO_GSTIN",
+        "D:EINVOICE_QR_MISMATCH",
+        "D:EINVOICE_RANGE_INVALID",
         "D:SERIES_PREFIX_TAKEN",
         "E:ACCOUNTING_EXPORT_FAILED",
         "E:ACCOUNTING_EXPORT_NOT_READY",
@@ -159,12 +168,14 @@ describe('RX-01 registry slugs', () => {
     promotions: 'GROWTH',
     alterations: 'GROWTH',
   } as const;
+  /** Slugs whose screen has shipped (RX-24: `einvoice`). */
+  const BACKED: ReadonlySet<string> = new Set(['einvoice']);
 
   it('are registered at the §8 Q8 tiers, offered to retail, unbacked until built', () => {
     for (const [slug, tier] of Object.entries(RX01)) {
       const f = getFeatureBySlug(slug);
       expect(f?.minimumTier, slug).toBe(tier);
-      expect(f?.backed, slug).toBe(false);
+      expect(f?.backed, slug).toBe(BACKED.has(slug) ? true : false);
       expect(f?.planOnly, slug).toBeFalsy();
       expect(BUSINESS_TYPE_CONFIGS.retail.availableFeatures, slug).toContain(slug);
     }
@@ -173,7 +184,10 @@ describe('RX-01 registry slugs', () => {
 
   it('an unbacked toggle is never offered, even at ENTERPRISE', () => {
     const offered = getAvailableFeatures('ENTERPRISE', 'retail').map((f) => f.slug);
-    for (const slug of Object.keys(RX01)) expect(offered).not.toContain(slug);
+    for (const slug of Object.keys(RX01)) {
+      if (BACKED.has(slug)) expect(offered).toContain(slug);
+      else expect(offered).not.toContain(slug);
+    }
     expect(offered).toContain('inventory');
   });
 

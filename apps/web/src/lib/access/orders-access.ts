@@ -63,6 +63,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     tillSale: allowed('pos.sell') && allowed('pos.quote') && allowed('pos.pay'),
     einvoiceRead: allowed('orders.einvoice.read'),
     einvoiceWrite: allowed('orders.einvoice.write'),
+    ewayBillWrite: allowed('orders.ewayBill.write'),
+    einvoiceFiles: allowed('gst.einvoice.read'),
     reprintKot: allowed('orders.reprintKot'),
     sendReceipt: allowed('orders.sendReceipt'),
     export: allowed('orders.export'),

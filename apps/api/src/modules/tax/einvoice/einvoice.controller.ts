@@ -2,22 +2,54 @@ import {
   Body,
   Controller,
   Get,
-  Post,
+  HttpCode,
+  HttpStatus,
   Param,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOkResponse,
+  ApiPayloadTooLargeResponse,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { EinvoiceService } from './einvoice.service';
 import { EinvoiceDeadlineService } from './einvoice-deadline.service';
-import { BusinessRoles, UserSession } from 'src/lib/common';
+import {
+  EINVOICE_BULK_ROLES,
+  EinvoiceDocumentsService,
+} from './einvoice-documents.service';
+import { EinvoiceFileInterceptor } from './einvoice-file.interceptor';
+import {
+  BusinessRoles,
+  RequireBusinessFeature,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   EinvoiceDeadlineResponseDto,
   RecordIrnDto,
   RecordIrnResponseDto,
 } from '../dto/einvoice-deadline.dto';
+import {
+  EinvoiceCancelDto,
+  EinvoiceCancelListResponseDto,
+  EinvoiceCancelResponseDto,
+  EinvoiceDocumentsResponseDto,
+  EinvoiceExportDto,
+  EinvoiceExportResponseDto,
+  EinvoiceImportFileDto,
+  EinvoiceImportResponseDto,
+  EinvoiceOrderStatusResponseDto,
+  EinvoiceRangeQueryDto,
+} from '../dto/einvoice-bulk.dto';
 
 /** TAX-3: who reads the deadline list and records an IRN (GST page roles). */
 const EINVOICE_DEADLINE_ROLES = [
@@ -34,6 +66,7 @@ export class EinvoiceController {
   constructor(
     private readonly einvoiceService: EinvoiceService,
     private readonly deadlineService: EinvoiceDeadlineService,
+    private readonly documents: EinvoiceDocumentsService,
   ) {}
 
   /**
@@ -51,8 +84,9 @@ export class EinvoiceController {
   }
 
   /**
-   * TAX-3: record the IRN the e-invoice portal issued for a pending B2B
-   * invoice (`registered`), which clears its alert. 409
+   * Record the IRN the e-invoice portal issued for one B2B invoice (with
+   * its acknowledgement and signed QR when at hand): the order becomes
+   * `generated`, which clears its TAX-3 alert. 409
    * `EINVOICE_NOT_B2B_INVOICE` for any other order.
    */
   @Post('irn/:orderId')
@@ -65,7 +99,7 @@ export class EinvoiceController {
     @Session() session: UserSession,
   ): Promise<RecordIrnResponseDto> {
     return {
-      einvoice: await this.deadlineService.recordIrn(
+      einvoice: await this.documents.recordIrn(
         businessId,
         orderId,
         dto,
@@ -74,23 +108,101 @@ export class EinvoiceController {
     };
   }
 
+  // ── RX-24: manual bulk upload ──────────────────────────────────────────
+
   /**
-   * Generate an IRN (Invoice Reference Number) for an order.
-   * Requires MANAGER+ role.
+   * B2B invoices and credit notes in the range on this business's GSTIN
+   * (and the caller's other outlets on it), with status and what keeps each
+   * out of the IRP file. No buyer names or GSTINs.
    */
-  @Post('generate/:orderId')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async generateIrn(
+  @Get('bulk/documents')
+  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @RequireBusinessFeature('einvoice')
+  @ApiOkResponse({ type: EinvoiceDocumentsResponseDto })
+  async bulkDocuments(
     @Param('businessId') businessId: string,
-    @Param('orderId') orderId: string,
-  ) {
-    const result = await this.einvoiceService.generateIrn(businessId, orderId);
-    return { einvoice: result };
+    @Query() q: EinvoiceRangeQueryDto,
+    @Session() session: UserSession,
+  ): Promise<EinvoiceDocumentsResponseDto> {
+    return this.documents.documents(businessId, session.user.id, q);
+  }
+
+  /**
+   * The IRP bulk-upload JSON for up to 100 ready documents (oldest first);
+   * they become `exported`. 409 `EINVOICE_NOTHING_TO_EXPORT` when none is
+   * ready.
+   */
+  @Post('bulk/export')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @RequireBusinessFeature('einvoice')
+  @Throttle({ long: { ttl: 60000, limit: 20 } })
+  @ApiOkResponse({ type: EinvoiceExportResponseDto })
+  async bulkExport(
+    @Param('businessId') businessId: string,
+    @Body() dto: EinvoiceExportDto,
+    @Session() session: UserSession,
+  ): Promise<EinvoiceExportResponseDto> {
+    return this.documents.exportBulk(businessId, session.user.id, dto);
+  }
+
+  /**
+   * Import the portal's response (JSON, CSV or XLSX): IRN, acknowledgement
+   * and signed QR per document, refusals and cancellations. Idempotent; each
+   * row reports its own outcome.
+   */
+  @Post('bulk/import')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @RequireBusinessFeature('einvoice')
+  @Throttle({ long: { ttl: 60000, limit: 20 } })
+  @UseInterceptors(EinvoiceFileInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ type: EinvoiceImportFileDto })
+  @ApiOkResponse({ type: EinvoiceImportResponseDto })
+  @ApiPayloadTooLargeResponse({ description: 'EINVOICE_IMPORT_TOO_LARGE' })
+  async bulkImport(
+    @Param('businessId') businessId: string,
+    @UploadedFile()
+    file: { buffer: Buffer; originalname?: string; size?: number } | undefined,
+    @Session() session: UserSession,
+  ): Promise<EinvoiceImportResponseDto> {
+    return this.documents.importResponse(businessId, session.user.id, file);
+  }
+
+  /** The IRNs marked for cancellation, as the IRP cancel body per IRN. */
+  @Get('bulk/cancel-list')
+  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @RequireBusinessFeature('einvoice')
+  @ApiOkResponse({ type: EinvoiceCancelListResponseDto })
+  async cancelList(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ): Promise<EinvoiceCancelListResponseDto> {
+    return this.documents.cancelList(businessId, session.user.id);
+  }
+
+  /**
+   * Mark a document's IRN for cancellation (within 24 h of its
+   * acknowledgement; 409 `EINVOICE_CANCEL_WINDOW_CLOSED` after).
+   */
+  @Post('documents/:documentId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @RequireBusinessFeature('einvoice')
+  @ApiOkResponse({ type: EinvoiceCancelResponseDto })
+  async cancel(
+    @Param('businessId') businessId: string,
+    @Param('documentId') documentId: string,
+    @Body() dto: EinvoiceCancelDto,
+    @Session() session: UserSession,
+  ): Promise<EinvoiceCancelResponseDto> {
+    return this.documents.requestCancel(
+      businessId,
+      session.user.id,
+      documentId,
+      dto,
+    );
   }
 
   /**
@@ -115,25 +227,16 @@ export class EinvoiceController {
     return { einvoice: result };
   }
 
-  /**
-   * Get the e-invoice / IRN status for an order.
-   */
+  /** The e-invoice state of one order: IRN, acknowledgement, cancel window. */
   @Get('status/:orderId')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.ACCOUNTANT,
-  )
+  @BusinessRoles(...EINVOICE_DEADLINE_ROLES)
+  @ApiOkResponse({ type: EinvoiceOrderStatusResponseDto })
   async getStatus(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
-  ) {
-    const status = await this.einvoiceService.getEinvoiceStatus(
-      businessId,
-      orderId,
-    );
-    return { einvoice: status };
+  ): Promise<EinvoiceOrderStatusResponseDto> {
+    return {
+      einvoice: await this.documents.orderStatus(businessId, orderId),
+    };
   }
 }

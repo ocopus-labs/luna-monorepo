@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsISO8601,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 /**
  * TAX-3 e-invoice deadline (docs/tax/einvoice-deadline.md): the Finance ›
@@ -62,13 +68,27 @@ export class RecordIrnDto {
   @IsString()
   @MaxLength(32)
   ackNo?: string;
+
+  /** RX-24: the acknowledgement date-time (ISO 8601), if at hand. */
+  @IsOptional()
+  @IsISO8601()
+  ackDate?: string;
+
+  /**
+   * RX-24: the signed QR code (the JWT string) the portal shows, so the
+   * invoice prints it. Stored encrypted.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  signedQrCode?: string;
 }
 
 export class RecordIrnResultDto {
   id: string;
   irn: string;
-  @ApiProperty({ enum: ['registered'] })
-  einvoiceStatus: 'registered';
+  @ApiProperty({ enum: ['generated'] })
+  einvoiceStatus: 'generated';
 }
 
 export class RecordIrnResponseDto {

@@ -4,13 +4,14 @@ import { EinvoiceService } from './einvoice.service';
 import { TaxService } from '../tax.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { TaxSettings } from '../interfaces';
-import { generateIrn as generateIrnHash } from './irn-generator';
 
 /**
- * These tests pin the fail-closed gate on simulated e-invoicing.
+ * These tests pin the fail-closed gate on simulated e-way bills, and that
+ * the simulated IRN generator is gone (RX-24: an IRN only comes from the
+ * IRP, through `EinvoiceDocumentsService`).
  *
- * There is no IRP/GSP integration in this codebase, so every IRN / e-way bill
- * this module can produce is legally invalid. The gate exists so those values
+ * There is no e-way bill integration yet (RX-25), so every e-way bill this
+ * module can produce is legally invalid. The gate exists so those values
  * can never be emitted in production or without an explicit opt-in, and so they
  * are stored in a way that cannot be mistaken for a registered e-invoice.
  */
@@ -70,18 +71,15 @@ describe('EinvoiceService — simulation gate', () => {
     jest.clearAllMocks();
   });
 
+  it('has no IRN generator any more (RX-24)', () => {
+    expect(
+      (service as unknown as Record<string, unknown>).generateIrn,
+    ).toBeUndefined();
+  });
+
   describe('production', () => {
     beforeEach(() => {
       process.env.NODE_ENV = 'production';
-    });
-
-    it('refuses to generate an IRN even when simulation is opted into', async () => {
-      process.env.EINVOICE_ALLOW_SIMULATION = 'true';
-
-      await expect(service.generateIrn('biz-1', 'order-1')).rejects.toThrow(
-        ServiceUnavailableException,
-      );
-      expect(prisma.order.update).not.toHaveBeenCalled();
     });
 
     it('refuses to generate an e-way bill even when simulation is opted into', async () => {
@@ -100,19 +98,19 @@ describe('EinvoiceService — simulation gate', () => {
       delete process.env.EINVOICE_ALLOW_SIMULATION;
     });
 
-    it('refuses to generate an IRN', async () => {
-      await expect(service.generateIrn('biz-1', 'order-1')).rejects.toThrow(
-        ServiceUnavailableException,
-      );
+    it('refuses to generate an e-way bill', async () => {
+      await expect(
+        service.generateEwayBill('biz-1', 'order-1'),
+      ).rejects.toThrow(ServiceUnavailableException);
       expect(prisma.order.update).not.toHaveBeenCalled();
     });
 
     it('does not fall back to simulation when the flag is not exactly "true"', async () => {
       process.env.EINVOICE_ALLOW_SIMULATION = '1';
 
-      await expect(service.generateIrn('biz-1', 'order-1')).rejects.toThrow(
-        ServiceUnavailableException,
-      );
+      await expect(
+        service.generateEwayBill('biz-1', 'order-1'),
+      ).rejects.toThrow(ServiceUnavailableException);
     });
   });
 
@@ -120,53 +118,6 @@ describe('EinvoiceService — simulation gate', () => {
     beforeEach(() => {
       process.env.NODE_ENV = 'development';
       process.env.EINVOICE_ALLOW_SIMULATION = 'true';
-    });
-
-    it('marks a generated IRN as "simulated", never "generated" or "registered"', async () => {
-      prisma.order.findFirst.mockResolvedValue({
-        id: 'order-1',
-        invoiceNumber: 'INV/2026-27/0001',
-        irn: null,
-        einvoiceStatus: null,
-        paymentStatus: 'paid',
-      });
-      prisma.order.update.mockImplementation(({ data }: any) =>
-        Promise.resolve({ id: 'order-1', ...data }),
-      );
-
-      await service.generateIrn('biz-1', 'order-1');
-
-      const { data } = prisma.order.update.mock.calls[0][0];
-      expect(data.einvoiceStatus).toBe('simulated');
-      expect(data.irn).toEqual(expect.any(String));
-    });
-
-    it("hashes the invoice's own FY, read in the business time zone", async () => {
-      // 31 Mar 2027 19:00 UTC is 1 Apr 00:30 IST: FY 2027-28 for an IST shop.
-      prisma.order.findFirst.mockResolvedValue({
-        id: 'order-1',
-        invoiceNumber: 'INV2728/000001',
-        invoicedAt: new Date('2027-03-31T19:00:00Z'),
-        irn: null,
-        einvoiceStatus: null,
-        paymentStatus: 'paid',
-        business: { timezone: 'Asia/Kolkata' },
-      });
-      prisma.order.update.mockImplementation(({ data }: any) =>
-        Promise.resolve({ id: 'order-1', ...data }),
-      );
-
-      await service.generateIrn('biz-1', 'order-1');
-
-      const { data } = prisma.order.update.mock.calls[0][0];
-      expect(data.irn).toBe(
-        generateIrnHash(
-          GST_SETTINGS.registrationNumber,
-          '2027-28',
-          'INV',
-          'INV2728/000001',
-        ),
-      );
     });
 
     it('prefixes the e-way bill number so it cannot read as a genuine NIC number', async () => {

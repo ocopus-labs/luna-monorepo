@@ -43,6 +43,16 @@ export interface InvoicePdfData {
    * the taxable value and the GST inside the prices (CGST Rule 46).
    */
   taxInclusive?: { taxableValue: number; taxIncluded: number };
+  /**
+   * RX-24: the IRP e-invoice of a B2B tax invoice: IRN, acknowledgement and
+   * the signed QR (drawn as a QR code; CGST Rule 48(4)).
+   */
+  einvoice?: {
+    irn: string;
+    ackNo?: string | null;
+    ackDate?: string | null;
+    signedQrCode?: string | null;
+  } | null;
 }
 
 /**
@@ -664,6 +674,7 @@ export class PdfService {
               },
             ]
           : []),
+        ...(data.einvoice ? [this.einvoiceBlock(data.einvoice)] : []),
         {
           text: 'Thank you for your business.',
           style: 'muted',
@@ -674,6 +685,29 @@ export class PdfService {
     };
 
     return this.render(docDefinition);
+  }
+
+  /** RX-24: the signed QR beside the IRN and acknowledgement. */
+  private einvoiceBlock(e: NonNullable<InvoicePdfData['einvoice']>): unknown {
+    const lines = [
+      { text: 'E-INVOICE', style: 'label' },
+      { text: `IRN ${e.irn}`, style: 'muted', margin: [0, 4, 0, 0] },
+      ...(e.ackNo ? [{ text: `Ack No. ${e.ackNo}`, style: 'muted' }] : []),
+      ...(e.ackDate ? [{ text: `Ack Date ${e.ackDate}`, style: 'muted' }] : []),
+    ];
+    return {
+      columns: [
+        ...(e.signedQrCode
+          ? [{ width: 'auto', qr: e.signedQrCode, fit: 140, eccLevel: 'L' }]
+          : []),
+        {
+          width: '*',
+          stack: lines,
+          margin: e.signedQrCode ? [12, 0, 0, 0] : [0, 0, 0, 0],
+        },
+      ],
+      margin: [0, 18, 0, 0],
+    };
   }
 
   /**

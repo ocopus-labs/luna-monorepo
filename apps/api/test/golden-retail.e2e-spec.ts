@@ -35,6 +35,9 @@
 //     return is refused while the business has no staff limit and over it,
 //     and goes through within it, priced by the server; per-line restock
 //     off keeps a damaged piece out of stock.
+// 11. RX-24: the B2B sale goes in the IRP bulk file (once the seller's and
+//    buyer's addresses are complete), a portal response imported back makes
+//    it `generated` (TAX-3 clears), and the invoice prints the signed QR.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -61,6 +64,8 @@ import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { ReturnsService } from 'src/modules/returns/returns.service';
 import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
+import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
+import { PrintService } from 'src/lib/common/services/print.service';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
@@ -128,6 +133,8 @@ d(
     let variants: MenuVariantService;
     let returns: ReturnsService;
     let einvoice: EinvoiceDeadlineService;
+    /** Test 8's B2B sale and its buyer, for the e-invoice round trip (10). */
+    let b2bBuyerId = '';
     const run = randomUUID().slice(0, 8);
     const ownerId = randomUUID();
     /** RX-19: a cashier (STAFF) who makes returns up to the staff limit. */
@@ -719,6 +726,7 @@ ${describeStatements(m.statements)}`,
         customerId: buyer.id,
       });
       b2bSale = b2b;
+      b2bBuyerId = buyer.id;
       money += 2625;
       expect(b2b.invoiceNumber).toMatch(/^INV\d{4}\/000003$/);
       expect(await einvoice.classify(businessId, { since })).toEqual({
@@ -812,6 +820,171 @@ ${describeStatements(m.statements)}`,
       expect(line).toEqual({ restock: false });
       expect(await stock('IND-L')).toBe(stockBefore);
       await setLimit(null);
+    });
+
+    it('11. RX-24: the B2B sale goes in the IRP bulk file, the portal response makes it generated, the invoice prints the signed QR', async () => {
+      const docs = new EinvoiceDocumentsService(prisma, s.tax);
+      const range = { from: today(), to: today() };
+      // The shop's own GSTIN (Settings › Tax): needed for e-invoice files.
+      const biz = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+      });
+      const st = biz.settings as { tax: Record<string, unknown> };
+      await prisma.business.update({
+        where: { id: businessId },
+        data: {
+          settings: {
+            ...st,
+            tax: { ...st.tax, registrationNumber: '27AAPFU0939F1ZV' },
+          } as object,
+        },
+      });
+      // The shop has no street or PIN yet, the buyer no address: blocked.
+      const before = await docs.documents(businessId, ownerId, range);
+      const mine = before.documents.find(
+        (x) => x.orderId === b2bSale.id && x.docType === 'INV',
+      );
+      expect(mine).toMatchObject({
+        docType: 'INV',
+        status: 'pending',
+        value: 2625,
+      });
+      expect(mine.problems).toEqual(
+        expect.arrayContaining([
+          'seller_address',
+          'seller_pin',
+          'buyer_address',
+          'buyer_pin',
+        ]),
+      );
+      // Only the B2B sale and its credit note (test 10's return) are
+      // documents: the walk-in sales are B2C.
+      expect(before.documents.map((x) => x.docType).sort()).toEqual([
+        'CRN',
+        'INV',
+      ]);
+      await expect(
+        docs.exportBulk(businessId, ownerId, range),
+      ).rejects.toMatchObject({
+        response: { code: 'EINVOICE_NOTHING_TO_EXPORT' },
+      });
+      await prisma.business.update({
+        where: { id: businessId },
+        data: {
+          address: {
+            country: 'IN',
+            state: 'Maharashtra',
+            city: 'Pune',
+            street: '7 FC Road',
+            postalCode: '411004',
+          },
+        },
+      });
+      await prisma.customer.update({
+        where: { id: b2bBuyerId },
+        data: buildEncryptedCustomerPii({
+          address: {
+            street: '9 Camp Road',
+            city: 'Pune',
+            postalCode: '411001',
+          },
+        }) as never,
+      });
+
+      const out = await docs.exportBulk(businessId, ownerId, range);
+      expect(out.documentCount).toBe(2);
+      const doc = out.file.find((x: any) => x.DocDtls.Typ === 'INV') as any;
+      const crn = out.file.find((x: any) => x.DocDtls.Typ === 'CRN') as any;
+      // The line return credits the returned line alone, at its value.
+      expect(crn.ValDtls).toMatchObject({
+        AssVal: 2500,
+        CgstVal: 62.5,
+        SgstVal: 62.5,
+        TotInvVal: 2625,
+      });
+      expect(crn.RefDtls.PrecDocDtls[0].InvNo).toBe(b2bSale.invoiceNumber);
+      expect(doc.DocDtls).toMatchObject({
+        Typ: 'INV',
+        No: b2bSale.invoiceNumber,
+      });
+      expect(doc.BuyerDtls.Gstin).toBe(B2B_GSTIN);
+      // TAX-2: the tag price included the 5 % GST; the file is the invoice to the paisa.
+      expect(doc.ValDtls).toMatchObject({
+        AssVal: 2500,
+        CgstVal: 62.5,
+        SgstVal: 62.5,
+        TotInvVal: 2625,
+        RndOffAmt: 0,
+      });
+      expect(doc.ItemList[0]).toMatchObject({
+        HsnCd: '6201',
+        GstRt: 5,
+        Qty: 1,
+      });
+
+      // The portal's response, as it would come back.
+      const irn = 'd'.repeat(64);
+      const b64 = (o: object) =>
+        Buffer.from(JSON.stringify(o)).toString('base64url');
+      const qr = `${b64({ alg: 'RS256' })}.${b64({
+        data: JSON.stringify({
+          SellerGstin: doc.SellerDtls.Gstin,
+          BuyerGstin: B2B_GSTIN,
+          DocNo: doc.DocDtls.No,
+          DocTyp: 'INV',
+          DocDt: doc.DocDtls.Dt,
+          TotInvVal: 2625,
+          ItemCnt: 1,
+          MainHsnCode: '6201',
+          Irn: irn,
+        }),
+        iss: 'NIC',
+      })}.c2ln`;
+      const response = [
+        {
+          AckNo: 112610000000777,
+          AckDt: '2026-10-25 15:18:00',
+          Irn: irn,
+          SignedQRCode: qr,
+          Status: 'ACT',
+        },
+      ];
+      const res = await docs.importResponse(businessId, ownerId, {
+        buffer: Buffer.from(JSON.stringify(response)),
+        originalname: 'response.json',
+      });
+      expect(res.counts).toMatchObject({ generated: 1, error: 0 });
+
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: b2bSale.id },
+      });
+      expect(order).toMatchObject({ irn, einvoiceStatus: 'generated' });
+      // TAX-3: nothing left to report, even 21 days on.
+      const later = await einvoice.summary(
+        businessId,
+        new Date(Date.now() + 21 * 86_400_000),
+      );
+      expect(later).toMatchObject({ pending: 0, warn: 0 });
+
+      // The invoice prints the signed QR with the IRN and acknowledgement.
+      const receipt = (await s.orders.getOrderReceipt(businessId, b2bSale.id))
+        .receipt;
+      expect(receipt.einvoice).toEqual({
+        irn,
+        ackNo: '112610000000777',
+        ackDate: '25-10-2026 15:18',
+        signedQrCode: qr,
+      });
+      (s.orders as unknown as { printService: PrintService }).printService =
+        new PrintService();
+      const thermal = await s.orders.getThermalReceiptData(
+        businessId,
+        b2bSale.id,
+      );
+      expect(thermal.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(true);
+      expect(thermal.includes(Buffer.from(qr, 'latin1'))).toBe(true);
+      expect(thermal.toString('latin1')).toContain(irn.slice(0, 32));
+      expect(thermal.toString('latin1')).toContain('Ack No: 112610000000777');
     });
   },
 );

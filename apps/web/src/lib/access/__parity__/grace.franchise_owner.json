@@ -554,6 +554,8 @@
     "tillSale": false,
     "einvoiceRead": true,
     "einvoiceWrite": true,
+    "ewayBillWrite": true,
+    "einvoiceFiles": false,
     "reprintKot": false,
     "sendReceipt": false,
     "export": true,
@@ -677,7 +679,13 @@
     "reason": null,
     "registered": true,
     "exportCsv": true,
-    "settings": true
+    "settings": true,
+    "einvoice": {
+      "read": false,
+      "export": false,
+      "import": false,
+      "cancel": false
+    }
   },
   "exports": {
     "read": true,
