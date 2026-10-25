@@ -4166,9 +4166,13 @@ Table purchase_receipts {
   damagedValue Decimal [not null, default: 0, note: 'Σ line damaged values (arrived damaged, not stocked).']
   costOverrideBy String [note: 'An owner accepted a price above the approved PO price (who, why).']
   costOverrideNote String
+  chargesBillId String [note: 'The held or posted bill that billed this receipt\'s freight and other
+charges (null = not billed yet; a cancelled bill clears it).']
+  chargesBill purchase_bills
   purchaseOrder purchase_orders
   supplier suppliers
   lines purchase_receipt_lines [not null]
+  billLines purchase_bill_lines [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4205,9 +4209,16 @@ average learned (= unitCost / factor when there are no charges).']
   damagedQty Decimal [not null, default: 0, note: 'Arrived damaged, in the purchase unit: recorded and valued, not stocked.']
   damagedValue Decimal [not null, default: 0]
   varianceValue Decimal [not null, default: 0, note: 'When the receive closes the line: (received - ordered) at the PO price, ₹ (signed).']
+  billedQty Decimal [not null, default: 0, note: 'Quantity on held or posted bills, in the line\'s purchase unit. May pass
+`qty` by the bill quantity tolerance or an owner\'s release.']
   receipt purchase_receipts [not null]
   purchaseOrderItem purchase_order_items
   inventoryItem inventory_items [not null]
+  billLines purchase_bill_lines [not null]
+
+  indexes {
+    (businessId, id) [unique]
+  }
 
   Note: 'One line of one receive, with its tolerance verdict (BE-INV-14).'
 }
@@ -4247,6 +4258,7 @@ paid). Opens the supplier\'s payable ledger (RX-07).']
   purchaseOrders purchase_orders [not null]
   receipts purchase_receipts [not null]
   autoReorderRules auto_reorder_rules [not null]
+  bills purchase_bills [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4255,6 +4267,118 @@ paid). Opens the supplier\'s payable ledger (RX-07).']
   }
 
   Note: 'A supplier (BE-21). Contacts are business data, stored in plaintext.'
+}
+
+Table purchase_bills {
+  id String [pk]
+  businessId String [not null]
+  number Int [not null, note: 'Per-business counter: `PB-0001` (formatPurchaseBillNumber).']
+  supplierId String [not null]
+  supplierInvoiceNo String [not null, note: 'As printed on the supplier\'s invoice.']
+  supplierInvoiceKey String [not null, note: 'supplierInvoiceKey(): trimmed, upper-cased, whitespace dropped.']
+  supplierInvoiceDate DateTime [not null]
+  financialYear String [not null, note: 'April–March year of the invoice date: `2026-27`.']
+  dueDate DateTime [not null, note: 'Invoice date + credit days (the supplier\'s, snapshot).']
+  creditDays Int [not null, default: 0]
+  supplierGstin String [note: 'Snapshots the tax split was decided on.']
+  supplierStateCode String
+  placeOfSupply String
+  supplyType String [note: 'intra | inter | null (the business is not on GST).']
+  status String [not null, default: 'held', note: 'held | posted | cancelled (CHECK).']
+  matchStatus String [not null, note: 'matched | mismatch: the 3-way match on save.']
+  taxableAmount Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  roundOff Decimal [not null, default: 0, note: 'To the supplier\'s printed total, within ±1.00.']
+  totalAmount Decimal [not null, default: 0, note: 'taxable + heads + round-off (SQL CHECK): what is owed the supplier.']
+  itcCgst Decimal [not null, default: 0, note: 'Input tax claimable, by head; `itcBlocked` = tax on lines not eligible.']
+  itcSgst Decimal [not null, default: 0]
+  itcIgst Decimal [not null, default: 0]
+  itcBlocked Decimal [not null, default: 0]
+  grnValue Decimal [not null, default: 0, note: 'Σ the receipt value of what the lines bill (goods at GRN cost + charges).']
+  varianceAmount Decimal [not null, default: 0, note: 'taxable − grnValue (signed).']
+  revaluedAmount Decimal [not null, default: 0, note: 'On posting: the part moved into stock value (goods still on hand) and
+the part to the purchase price variance account (signed; sum = variance).']
+  varianceAccountAmount Decimal [not null, default: 0]
+  note String
+  idempotencyKey String
+  requestHash String
+  createdBy String [not null]
+  createdByName String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  postedAt DateTime
+  postedBy String
+  releasedBy String [note: 'An owner released a held bill (accepted the mismatch), with why.']
+  releaseNote String
+  cancelledAt DateTime
+  cancelledBy String
+  cancelReason String
+  supplier suppliers [not null]
+  lines purchase_bill_lines [not null]
+  chargedReceipts purchase_receipts [not null, note: 'Receipts whose freight and other charges this bill billed.']
+
+  indexes {
+    (businessId, id) [unique]
+    (businessId, number) [unique]
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'A supplier\'s tax invoice entered against goods receipts (RX-05,
+retail-erp-plan §6 lane A). One bill can cover several GRNs of its
+supplier and part of a GRN; each line bills a receipt line (goods) or a
+receipt\'s freight and other charges. The 3-way match (PO price ↔ GRN
+quantity ↔ bill) runs on save: every line within tolerance → `posted`
+(price variance to stock or the variance account, accounting outbox row,
+in the same transaction); otherwise `held` until an owner releases it.
+Amounts are computed by the server (`purchase-bill-core.ts`); SQL CHECKs
+hold the totals. One supplier invoice number per supplier per April–March
+year among held and posted bills (partial unique index, SQL only). No
+personal data beyond the entering staff member\'s name (scrubbed on
+erasure and offboarding); supplier GSTIN is a business identifier.'
+}
+
+Table purchase_bill_lines {
+  id String [pk]
+  businessId String [not null]
+  billId String [not null]
+  sortOrder Int [not null, default: 0]
+  kind String [not null, note: 'goods | charges (CHECK).']
+  receiptId String [not null]
+  receiptLineId String [note: 'The receipt line a goods line bills (null for charges).']
+  inventoryItemId String
+  description String [not null, note: '"Linen kurta · Navy / M" or "Freight and other charges" (snapshot).']
+  hsnCode String
+  unit String
+  qty Decimal [not null, note: 'Billed, in the receipt line\'s purchase unit (1 for charges).']
+  qtyBase Decimal [not null, default: 0]
+  unitPrice Decimal [not null, note: 'Billed price per unit before GST (charges: the charges billed).']
+  taxableValue Decimal [not null, note: 'qty × unitPrice, half-up to the paisa.']
+  gstRate Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  itcEligible Boolean [not null, default: true]
+  itcBlockReason String [note: 'ITC_BLOCK_REASONS; set exactly when not eligible (CHECK).']
+  refUnitPrice Decimal [not null, note: 'The price matched against: the PO price (the GRN price for a direct
+receipt or an owner\'s cost override); charges: the receipt\'s charges.']
+  grnUnitCost Decimal [note: 'The receipt line\'s price (before landed charges); null for charges.']
+  matchedQty Decimal [not null, default: 0, note: 'The part of `qty` the receipt had left unbilled (goods).']
+  matchedQtyBase Decimal [not null, default: 0, note: 'matchedQty in base units (the on-hand share of the variance split).']
+  grnValue Decimal [not null, note: 'matchedQty × grnUnitCost (charges: the receipt\'s charges).']
+  matchStatus String [not null, note: 'PURCHASE_BILL_MATCH_STATUSES.']
+  varianceAmount Decimal [not null, default: 0, note: 'taxableValue − grnValue (signed).']
+  revaluedAmount Decimal [not null, default: 0]
+  varianceAccountAmount Decimal [not null, default: 0]
+  bill purchase_bills [not null]
+  receipt purchase_receipts [not null]
+  receiptLine purchase_receipt_lines
+
+  Note: 'One line of a purchase bill (RX-05): goods billed against a receipt line,
+or a receipt\'s freight and other charges (`kind`). Tax per head per line,
+half-up to the paisa; the match verdict and the variance split are stored
+as decided.'
 }
 
 Table production_batches {
@@ -5554,6 +5678,8 @@ Ref: purchase_order_items.(businessId, purchaseOrderId) > purchase_orders.(busin
 
 Ref: purchase_order_items.(businessId, inventoryItemId) > inventory_items.(businessId, id)
 
+Ref: purchase_receipts.(businessId, chargesBillId) > purchase_bills.(businessId, id) [delete: Restrict]
+
 Ref: purchase_receipts.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
 
 Ref: purchase_receipts.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
@@ -5565,6 +5691,14 @@ Ref: purchase_receipt_lines.(businessId, purchaseOrderItemId) > purchase_order_i
 Ref: purchase_receipt_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
 Ref: suppliers.businessId > businesses.id [delete: Cascade]
+
+Ref: purchase_bills.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
+
+Ref: purchase_bill_lines.(businessId, billId) > purchase_bills.(businessId, id) [delete: Cascade]
+
+Ref: purchase_bill_lines.(businessId, receiptId) > purchase_receipts.(businessId, id) [delete: Restrict]
+
+Ref: purchase_bill_lines.(businessId, receiptLineId) > purchase_receipt_lines.(businessId, id) [delete: Restrict]
 
 Ref: production_batches.(businessId, prepItemId) > inventory_items.(businessId, id) [delete: No Action]
 

@@ -103,6 +103,10 @@ export const STOCK_MOVEMENT_KINDS = [
   'transfer_out',
   'transfer_in',
   'purchase_return',
+  // RX-05: a purchase bill's price differs from the receipt's cost while the
+  // goods are still on hand: the stock value (and so the weighted average)
+  // moves by that amount. Quantity 0; `value` = the ₹ moved.
+  'revalue',
 ] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 
@@ -122,6 +126,8 @@ export const STOCK_SOURCE_TYPES = [
   'transfer_line',
   'purchase_return_line',
   'import',
+  // RX-05: a purchase bill line's revaluation.
+  'purchase_bill_line',
 ] as const;
 export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number];
 
@@ -193,6 +199,7 @@ export const STOCK_MOVEMENT_LABELS: Readonly<Record<StockMovementKind, string>> 
   transfer_out: 'Sent to branch',
   transfer_in: 'Received from branch',
   purchase_return: 'Returned to supplier',
+  revalue: 'Bill price adjustment',
 };
 
 // ── States ─────────────────────────────────────────────────────────────
@@ -279,6 +286,18 @@ export interface InventorySettings {
    */
   receiptCostTolerancePct: number;
   /**
+   * RX-05 3-way match: a bill line may bill at most this % (of the receipt
+   * line's quantity) more than the receipt left unbilled before the bill is
+   * held. 0–20.
+   */
+  billQtyTolerancePct: number;
+  /**
+   * RX-05 3-way match: a bill line's price may differ from the PO price (or the
+   * GRN price for a direct receipt), and billed charges from the receipt's, by
+   * at most this % either way before the bill is held. 0–100.
+   */
+  billPriceTolerancePct: number;
+  /**
    * Per-business tolerance bands by group (§9.2). A group left out uses
    * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
    */
@@ -308,6 +327,8 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   ownerNotifyValue: 2000,
   poApprovalThreshold: 0,
   receiptCostTolerancePct: 2,
+  billQtyTolerancePct: 0,
+  billPriceTolerancePct: 2,
   tolerances: {},
 };
 
@@ -346,6 +367,8 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     ownerNotifyValue: num(s.ownerNotifyValue, d.ownerNotifyValue, 0, 10_000_000),
     poApprovalThreshold: num(s.poApprovalThreshold, d.poApprovalThreshold, 0, 1_000_000_000),
     receiptCostTolerancePct: num(s.receiptCostTolerancePct, d.receiptCostTolerancePct, 0, 100),
+    billQtyTolerancePct: num(s.billQtyTolerancePct, d.billQtyTolerancePct, 0, 20),
+    billPriceTolerancePct: num(s.billPriceTolerancePct, d.billPriceTolerancePct, 0, 100),
     tolerances: tolerancesOf(s.tolerances),
   };
 }
@@ -774,6 +797,155 @@ export function canOverrideReceiptCost(role: string | null | undefined): boolean
  */
 export function receiptCostCeiling(poPrice: number, tolerancePct: number): number {
   return Math.round(poPrice * (1 + tolerancePct / 100) * 10_000) / 10_000;
+}
+
+// ── Purchase bills (RX-05) ─────────────────────────────────────────────
+
+/** `PB-0001`: a purchase bill's own number (per-business counter). */
+export function formatPurchaseBillNumber(n: number): string {
+  return `PB-${String(n).padStart(4, '0')}`;
+}
+
+/**
+ * A purchase bill's state. `held`: the 3-way match found a line outside
+ * tolerance; nothing is posted (no stock revaluation, no accounting row) until
+ * an owner releases it. `posted`: matched (or released); the price variance
+ * and the accounting outbox row are written. `cancelled`: a held bill
+ * withdrawn; its receipt quantities are billable again. A posted bill is
+ * corrected by a debit note (RX-06), never edited.
+ */
+export const PURCHASE_BILL_STATUSES = ['held', 'posted', 'cancelled'] as const;
+export type PurchaseBillStatus = (typeof PURCHASE_BILL_STATUSES)[number];
+
+/** One bill line's 3-way match verdict (PO ↔ GRN ↔ bill). */
+export const PURCHASE_BILL_MATCH_STATUSES = [
+  'matched',
+  'qty_over',
+  'price_over',
+  'price_under',
+  'qty_and_price',
+] as const;
+export type PurchaseBillMatchStatus = (typeof PURCHASE_BILL_MATCH_STATUSES)[number];
+
+/** A bill line: goods against a receipt line, or one receipt's freight and other charges. */
+export const PURCHASE_BILL_LINE_KINDS = ['goods', 'charges'] as const;
+export type PurchaseBillLineKind = (typeof PURCHASE_BILL_LINE_KINDS)[number];
+
+/**
+ * Why a line's input tax is not claimed (ITC). The `s17_5_*` codes are the
+ * blocked credits of CGST Act s.17(5) as amended to 2025:
+ * (a)/(aa)/(ab) motor vehicles, vessels, aircraft and their repair/insurance;
+ * (b) food and beverages, outdoor catering, beauty, health, cosmetic and
+ * plastic surgery, renting of vehicles, life and health insurance (health),
+ * club or fitness memberships and staff travel benefits (club_travel);
+ * (c)/(d) works contracts and goods/services for constructing immovable
+ * property (other than plant and machinery) on the business's own account;
+ * (e) tax paid under the composition scheme (s.10);
+ * (fa) CSR spending (s.135 Companies Act);
+ * (g) goods or services for personal consumption;
+ * (h) goods lost, stolen, destroyed, written off or given as gifts or free
+ * samples;
+ * (i) tax paid on a demand under s.74/129/130.
+ * The last three are s.16 conditions the server applies by itself:
+ * `no_supplier_gstin` (s.16(2)(a): no tax invoice from a registered person),
+ * `time_barred` (s.16(4): entered after 30 November following the end of the
+ * invoice's financial year), `not_on_gst` (the business is not registered).
+ */
+export const ITC_BLOCK_REASONS = [
+  's17_5_motor_vehicle',
+  's17_5_food_beverage',
+  's17_5_health_beauty',
+  's17_5_club_travel',
+  's17_5_works_contract',
+  's17_5_construction',
+  's17_5_composition',
+  's17_5_csr',
+  's17_5_personal_use',
+  's17_5_lost_gift_sample',
+  's17_5_tax_on_demand',
+  'other',
+  'no_supplier_gstin',
+  'time_barred',
+  'not_on_gst',
+] as const;
+export type ItcBlockReason = (typeof ITC_BLOCK_REASONS)[number];
+
+/** The reasons a person picks; the server sets the s.16 ones itself. */
+export const ITC_USER_BLOCK_REASONS = [
+  's17_5_motor_vehicle',
+  's17_5_food_beverage',
+  's17_5_health_beauty',
+  's17_5_club_travel',
+  's17_5_works_contract',
+  's17_5_construction',
+  's17_5_composition',
+  's17_5_csr',
+  's17_5_personal_use',
+  's17_5_lost_gift_sample',
+  's17_5_tax_on_demand',
+  'other',
+] as const satisfies readonly ItcBlockReason[];
+export type ItcUserBlockReason = (typeof ITC_USER_BLOCK_REASONS)[number];
+
+/**
+ * The last day input tax on an invoice dated `invoiceDate` (`YYYY-MM-DD`) may
+ * be claimed (CGST Act s.16(4), as amended by the Finance Act 2022): 30
+ * November after the end of its April–March financial year.
+ */
+export function itcClaimDeadline(invoiceDate: string): string {
+  const [y, m] = invoiceDate.split('-').map(Number);
+  return `${m >= 4 ? y + 1 : y}-11-30`;
+}
+
+/** The April–March financial year an invoice date falls in: `2026-27`. */
+export function indianFinancialYearOf(invoiceDate: string): string {
+  const [y, m] = invoiceDate.split('-').map(Number);
+  const first = m >= 4 ? y : y - 1;
+  return `${first}-${String((first + 1) % 100).padStart(2, '0')}`;
+}
+
+/**
+ * A supplier invoice number as compared for duplicates: trimmed, upper-cased,
+ * whitespace dropped. `inv/118` and `INV / 118` are the same invoice.
+ */
+export function supplierInvoiceKey(invoiceNo: string): string {
+  return invoiceNo.trim().toUpperCase().replace(/\s+/g, '');
+}
+
+/** Release a held purchase bill (accept the mismatch): owners only, with a note. */
+export function canReleasePurchaseBill(role: string | null | undefined): boolean {
+  return !!role && isOwnerRole(role);
+}
+
+/** Enter or cancel a purchase bill: MANAGER and above (ACCOUNTANT reads). */
+export function canEnterPurchaseBill(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
+/** A bill's round-off to the supplier's printed total, ₹ either way. */
+export const PURCHASE_BILL_ROUND_OFF_MAX = 1;
+
+/** Rows one purchase register export holds (more is a 413, never a cut). */
+export const PURCHASE_REGISTER_MAX_ROWS = 20_000;
+
+/** Days one purchase register export may span. */
+export const PURCHASE_REGISTER_MAX_DAYS = 400;
+
+/**
+ * Whether a billed price is outside the tolerance around the reference price
+ * (the PO price, else the GRN price): `over` above `ref × (1 + pct/100)`,
+ * `under` below `ref × (1 − pct/100)`. Numbers for the client preview; the API
+ * judges again in Decimal.
+ */
+export function billPriceVerdict(
+  price: number,
+  ref: number,
+  tolerancePct: number,
+): 'within' | 'over' | 'under' {
+  const band = (ref * tolerancePct) / 100;
+  if (price > ref + band + 1e-9) return 'over';
+  if (price < ref - band - 1e-9) return 'under';
+  return 'within';
 }
 
 /**

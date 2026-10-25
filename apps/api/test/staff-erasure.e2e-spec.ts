@@ -52,6 +52,8 @@ d('compliance PR-1 on pos_test', () => {
   const messageId = randomUUID();
   const orderId = randomUUID();
   const tableId = randomUUID();
+  const supplierId = randomUUID();
+  const billId = randomUUID();
   // RX-34: a brand the business belongs to, the staff member an area
   // manager there, and a pending HQ invite to their address.
   const franchiseId = randomUUID();
@@ -194,6 +196,33 @@ d('compliance PR-1 on pos_test', () => {
         currentSession: { staffId, staffName: 'Asha Staff' },
       },
     });
+    // RX-05: a purchase bill they entered keeps their id, loses their name.
+    await prisma.supplier.create({
+      data: {
+        id: supplierId,
+        businessId,
+        name: `Erasure Supplier ${run}`,
+        nameKey: `erasure supplier ${run}`,
+        createdBy: ownerId,
+      },
+    });
+    await prisma.purchaseBill.create({
+      data: {
+        id: billId,
+        businessId,
+        number: 1,
+        supplierId,
+        supplierInvoiceNo: `E/${run}`,
+        supplierInvoiceKey: `E/${run}`.toUpperCase(),
+        supplierInvoiceDate: new Date('2026-10-01T00:00:00Z'),
+        financialYear: '2026-27',
+        dueDate: new Date('2026-10-01T00:00:00Z'),
+        status: 'held',
+        matchStatus: 'matched',
+        createdBy: staffId,
+        createdByName: 'Asha Staff',
+      },
+    });
     await prisma.twoFactor.create({
       data: { userId: staffId, secret: 'totp-secret', backupCodes: 'codes' },
     });
@@ -329,6 +358,8 @@ d('compliance PR-1 on pos_test', () => {
     await deleteTestAuditRows(prisma, [businessId]);
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.table.deleteMany({ where: { businessId } });
+    await prisma.purchaseBill.deleteMany({ where: { businessId } });
+    await prisma.supplier.deleteMany({ where: { businessId } });
     await prisma.businessUser.deleteMany({
       where: { businessId },
     });
@@ -435,6 +466,13 @@ d('compliance PR-1 on pos_test', () => {
       where: { id: tableId },
     });
     expect(table.currentSession).toMatchObject({ staffName: 'Deleted User' });
+    const bill = await prisma.purchaseBill.findUniqueOrThrow({
+      where: { id: billId },
+    });
+    expect([bill.createdBy, bill.createdByName]).toEqual([
+      staffId,
+      'Deleted User',
+    ]);
 
     expect(destroyed).toEqual([`avatars/staff-${run}`]);
 

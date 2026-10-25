@@ -2740,6 +2740,53 @@ export const ERROR_CODES = {
     description:
       "The supplier invoice date is not a calendar date or is in the future (details: field).",
   },
+  // ── Lane A: purchase bills (RX-05) ──
+  PURCHASE_BILL_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description: "RX-05: no purchase bill with that id in this business.",
+  },
+  PURCHASE_BILL_DUPLICATE_INVOICE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-05: this supplier's invoice number is already on a bill (held or posted) in the same April–March financial year. Numbers compare trimmed, upper-cased, without spaces (details: billId, billNumber, financialYear).",
+  },
+  PURCHASE_BILL_LINE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-05: a bill line names a receipt line of another business or supplier, the same receipt line or receipt charges twice, charges already billed, a receipt with no charges, bills nothing, or the bill is too large for one document (details: index, reason).",
+  },
+  PURCHASE_BILL_INVOICE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-05: the supplier invoice number is missing, or its date is not a calendar date or is in the future in the business's time zone (details: field).",
+  },
+  PURCHASE_BILL_ITC_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-05: a line marked not eligible for input tax credit needs a reason (an s.17(5) blocked credit or `other`) (details: index).",
+  },
+  PURCHASE_BILL_NOT_HELD: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-05: only a held bill can be released or cancelled; this one is already posted or cancelled (details: status).",
+  },
+  PURCHASE_BILL_RELEASE_NOTE_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description: "RX-05: an owner releasing a held bill must say why (note).",
+  },
+  PURCHASE_BILL_RANGE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-05: the purchase register range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `PURCHASE_REGISTER_MAX_DAYS` (details: maxDays).",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

@@ -192,6 +192,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   'offline',
   'onboarding',
   'privacy-requests',
+  // RX-05: central purchasing enters the supplier's bills where it receives.
+  'purchase-bills',
   'purchase-orders',
   'push',
   'restore',

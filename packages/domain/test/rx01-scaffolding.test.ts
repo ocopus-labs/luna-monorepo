@@ -44,6 +44,7 @@ describe('RX-01 enum snapshot', () => {
         "transfer_out",
         "transfer_in",
         "purchase_return",
+        "revalue",
       ]
     `);
     expect(STOCK_SOURCE_TYPES).toMatchInlineSnapshot(`
@@ -56,6 +57,7 @@ describe('RX-01 enum snapshot', () => {
         "transfer_line",
         "purchase_return_line",
         "import",
+        "purchase_bill_line",
       ]
     `);
     for (const k of STOCK_MOVEMENT_KINDS) expect(STOCK_MOVEMENT_LABELS[k]).toBeTruthy();
@@ -140,6 +142,14 @@ describe('RX-01 error-code lane blocks', () => {
         "A:PO_SUPPLIER_REQUIRED",
         "A:PO_TAX_INVALID",
         "A:PO_VARIANT_NO_STOCK_LINK",
+        "A:PURCHASE_BILL_DUPLICATE_INVOICE",
+        "A:PURCHASE_BILL_INVOICE_INVALID",
+        "A:PURCHASE_BILL_ITC_REASON_REQUIRED",
+        "A:PURCHASE_BILL_LINE_INVALID",
+        "A:PURCHASE_BILL_NOT_FOUND",
+        "A:PURCHASE_BILL_NOT_HELD",
+        "A:PURCHASE_BILL_RANGE_INVALID",
+        "A:PURCHASE_BILL_RELEASE_NOTE_REQUIRED",
         "A:SUPPLIER_CODE_TAKEN",
         "A:SUPPLIER_HAS_PURCHASE_ORDERS",
         "A:SUPPLIER_INVALID",

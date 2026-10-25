@@ -62,6 +62,14 @@ export interface InventoryAccess {
   readonly receiptScan: boolean;
   /** RX-04: accept a receipt price above the approved PO price (owners). */
   readonly overrideReceiptCost: boolean;
+  /** RX-05: purchase bills list and detail (MANAGER+ and ACCOUNTANT). */
+  readonly purchaseBills: boolean;
+  /** RX-05: enter a bill from goods receipts, cancel a held one (MANAGER+). */
+  readonly enterBill: boolean;
+  /** RX-05: accept a held bill's mismatch (owners). */
+  readonly releaseBill: boolean;
+  /** RX-05: the purchase register CSV (MANAGER+ and ACCOUNTANT). */
+  readonly purchaseRegister: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
   /** RX-10: stock transfers list and detail (MANAGER+ and ACCOUNTANT; `stock-transfers`). */

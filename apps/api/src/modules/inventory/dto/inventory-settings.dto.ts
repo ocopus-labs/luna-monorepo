@@ -236,6 +236,20 @@ export class UpdateInventorySettingsDto {
   @Max(100)
   receiptCostTolerancePct?: number;
 
+  /** RX-05 3-way match: % (of the receipt line) a bill may bill above what is unbilled. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  billQtyTolerancePct?: number;
+
+  /** RX-05 3-way match: % a bill price (or billed charges) may differ either way. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  billPriceTolerancePct?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => ToleranceSettingsDto)

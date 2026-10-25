@@ -17,8 +17,16 @@ import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import type { ToleranceSettingDto, UpdateInventorySettingsDto } from './dto';
 import { StockAvailabilityService } from './stock-availability.service';
 
-/** Settings only an owner may change (RX-03 approval, RX-04 receipt cost). */
-const OWNER_ONLY = ['poApprovalThreshold', 'receiptCostTolerancePct'] as const;
+/**
+ * Settings only an owner may change (RX-03 approval, RX-04 receipt cost,
+ * RX-05 bill match tolerances: wider bands post bills no one looked at).
+ */
+const OWNER_ONLY = [
+  'poApprovalThreshold',
+  'receiptCostTolerancePct',
+  'billQtyTolerancePct',
+  'billPriceTolerancePct',
+] as const;
 
 /**
  * `Restaurant.settings.inventory` (inventory-brief §6.9, D24): the per-

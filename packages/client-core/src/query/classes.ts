@@ -185,6 +185,9 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'inventory', 'goods-receipt', '**'], { class: 'C' }],
   // RX-10: transfers carry values at cost (cost roles) and other outlets' names.
   [['biz', '*', 'inventory', 'transfers', '**'], { class: 'C' }],
+  // RX-05: purchase bills carry costs, tax and supplier invoices.
+  [['biz', '*', 'inventory', 'purchase-bills', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'purchase-bill', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

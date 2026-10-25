@@ -35,6 +35,17 @@ export type GoodsReceiptResult = Schema<'GoodsReceiptResponseDto'>;
 export type CreateGoodsReceiptInput = Schema<'CreateGoodsReceiptDto'>;
 export type DirectReceiptLineInput = Schema<'DirectReceiptLineDto'>;
 export type GoodsReceiptLookup = Schema<'GoodsReceiptLookupResponseDto'>;
+/** RX-05: purchase bills (supplier invoices against goods receipts). */
+export type PurchaseBill = Schema<'PurchaseBillDto'>;
+export type PurchaseBillLine = Schema<'PurchaseBillLineDto'>;
+export type PurchaseBillList = Schema<'PurchaseBillListResponseDto'>;
+export type PurchaseBillResult = Schema<'PurchaseBillResponseDto'>;
+export type PurchaseBillPreview = Schema<'PurchaseBillPreviewDto'>;
+export type CreatePurchaseBillInput = Schema<'CreatePurchaseBillDto'>;
+export type PurchaseBillLineInput = Schema<'PurchaseBillLineInputDto'>;
+export type BillableReceipts = Schema<'PurchaseBillBillableResponseDto'>;
+export type BillableReceipt = Schema<'BillableReceiptDto'>;
+export type BillableReceiptLine = Schema<'BillableReceiptLineDto'>;
 export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;
 export type PoGridVariant = Schema<'PoGridVariantDto'>;
 export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
@@ -73,6 +84,15 @@ export interface GoodsReceiptFilters {
   readonly offset?: number;
 }
 
+export interface PurchaseBillFilters {
+  readonly status?: 'held' | 'posted' | 'cancelled';
+  readonly supplierId?: string;
+  /** Bill number, supplier invoice number or supplier name. */
+  readonly q?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
 /** Keys under `biz:<id>:inventory…`, so a stock movement invalidates them too. */
 export const purchasingKeys = {
   suppliers: (businessId: string, filters: SupplierFilters = {}) =>
@@ -98,6 +118,13 @@ export const purchasingKeys = {
     ['biz', businessId, 'inventory', 'goods-receipts', filters] as const,
   receipt: (businessId: string, id: string) =>
     ['biz', businessId, 'inventory', 'goods-receipt', id] as const,
+  /** RX-05 (class C: costs, supplier invoices): bills, one bill, what's left to bill. */
+  bills: (businessId: string, filters: PurchaseBillFilters = {}) =>
+    ['biz', businessId, 'inventory', 'purchase-bills', filters] as const,
+  bill: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'purchase-bill', id] as const,
+  billable: (businessId: string, supplierId: string, receiptId = '') =>
+    ['biz', businessId, 'inventory', 'purchase-bills', 'billable', supplierId, receiptId] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -477,6 +504,129 @@ export async function lookupReceiptCode(
       },
     }),
   );
+}
+
+// ── Purchase bills (RX-05) ────────────────────────────────────────────
+
+export async function fetchPurchaseBills(
+  client: PolicyClient,
+  businessId: string,
+  filters: PurchaseBillFilters = {},
+): Promise<PurchaseBillList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-bills', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.status ? { status: filters.status } : {}),
+          ...(filters.supplierId ? { supplierId: filters.supplierId } : {}),
+          ...(filters.q ? { q: filters.q } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchPurchaseBill(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PurchaseBill> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-bills/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.bill;
+}
+
+/** A supplier's receipts with quantity or charges still to bill (optionally one GRN). */
+export async function fetchBillableReceipts(
+  client: PolicyClient,
+  businessId: string,
+  supplierId: string,
+  receiptId?: string,
+): Promise<BillableReceipts> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-bills/billable', {
+      params: {
+        path: biz(businessId),
+        query: { supplierId, ...(receiptId ? { receiptId } : {}) },
+      },
+    }),
+  );
+}
+
+/** What the server will make of the bill (match, tax, ITC), without saving. */
+export async function previewPurchaseBill(
+  client: PolicyClient,
+  businessId: string,
+  body: CreatePurchaseBillInput,
+): Promise<PurchaseBillPreview> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-bills/preview', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+export async function createPurchaseBill(
+  client: PolicyClient,
+  businessId: string,
+  body: CreatePurchaseBillInput,
+): Promise<PurchaseBillResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-bills', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+export async function releasePurchaseBill(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  note: string,
+): Promise<PurchaseBill> {
+  const r = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-bills/{id}/release', {
+      params: { path: { businessId, id } },
+      body: { note },
+    }),
+  );
+  return r.bill;
+}
+
+export async function cancelPurchaseBill(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  reason?: string,
+): Promise<PurchaseBill> {
+  const r = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-bills/{id}/cancel', {
+      params: { path: { businessId, id } },
+      body: reason ? { reason } : {},
+    }),
+  );
+  return r.bill;
+}
+
+/** The purchase register CSV for supplier invoice dates `from`..`to`. */
+export async function exportPurchaseRegisterCsv(
+  client: PolicyClient,
+  businessId: string,
+  query: { from: string; to: string; status?: 'posted' | 'held' | 'all' },
+): Promise<Blob> {
+  const result = await client.api.GET('/api/v1/business/{businessId}/purchase-bills/register', {
+    params: { path: biz(businessId), query: query as never },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
 }
 
 // ── Prep ──────────────────────────────────────────────────────────────

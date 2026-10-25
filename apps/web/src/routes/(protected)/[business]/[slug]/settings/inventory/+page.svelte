@@ -66,6 +66,8 @@
     prepYieldTolerancePct: string;
     poApprovalThreshold: string;
     receiptCostTolerancePct: string;
+    billQtyTolerancePct: string;
+    billPriceTolerancePct: string;
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -85,6 +87,8 @@
     prepYieldTolerancePct: String(s.prepYieldTolerancePct),
     poApprovalThreshold: String(s.poApprovalThreshold ?? 0),
     receiptCostTolerancePct: String(s.receiptCostTolerancePct ?? 2),
+    billQtyTolerancePct: String(s.billQtyTolerancePct ?? 0),
+    billPriceTolerancePct: String(s.billPriceTolerancePct ?? 2),
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -136,6 +140,12 @@
         const rc = d.receiptCostTolerancePct.trim();
         if (!/^\d+(\.\d{1,2})?$/.test(rc) || Number(rc) > 100)
           e.receiptCostTolerancePct = m.inv_err_0_to_100();
+        const bq = d.billQtyTolerancePct.trim();
+        if (!/^\d+(\.\d{1,2})?$/.test(bq) || Number(bq) > 20)
+          e.billQtyTolerancePct = m.inv_settings_err_bill_qty();
+        const bp = d.billPriceTolerancePct.trim();
+        if (!/^\d+(\.\d{1,2})?$/.test(bp) || Number(bp) > 100)
+          e.billPriceTolerancePct = m.inv_err_0_to_100();
         for (const g of TOLERANCE_GROUPS) {
           const t = d.tolerances[g];
           if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50)
@@ -167,6 +177,8 @@
           // Whole rupees; 0 = off.
           poApprovalThreshold: Number(d.poApprovalThreshold),
           receiptCostTolerancePct: Number(d.receiptCostTolerancePct),
+          billQtyTolerancePct: Number(d.billQtyTolerancePct),
+          billPriceTolerancePct: Number(d.billPriceTolerancePct),
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -555,6 +567,36 @@
                 : ` ${m.inv_settings_owner_only()}`}</Field.Description
             >
             <Field.Error message={errors.receiptCostTolerancePct} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.billPriceTolerancePct}>
+            <Field.Label>{m.inv_settings_bill_price()}</Field.Label>
+            <Input
+              bind:value={form.draft.billPriceTolerancePct}
+              inputmode="decimal"
+              class="tabular-nums"
+              disabled={!ownerControls}
+            />
+            <Field.Description
+              >{m.inv_settings_bill_price_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
+            <Field.Error message={errors.billPriceTolerancePct} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.billQtyTolerancePct}>
+            <Field.Label>{m.inv_settings_bill_qty()}</Field.Label>
+            <Input
+              bind:value={form.draft.billQtyTolerancePct}
+              inputmode="decimal"
+              class="tabular-nums"
+              disabled={!ownerControls}
+            />
+            <Field.Description
+              >{m.inv_settings_bill_qty_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
+            <Field.Error message={errors.billQtyTolerancePct} />
           </Field.Root>
         </div>
       </div>

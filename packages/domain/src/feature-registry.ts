@@ -525,13 +525,14 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Purchasing' },
     description: 'Purchase orders, goods received, supplier bills and payables',
     icon: 'Truck',
-    routes: ['/inventory/goods-received'],
+    routes: ['/inventory/goods-received', '/inventory/bills'],
     sidebarGroup: 'management',
     minimumTier: 'GROWTH',
     dependsOn: ['inventory'],
     coveredBy: ['inventory'],
     // RX-04 shipped goods receipts (`…/goods-receipts`, Inventory › Goods
-    // received), gated on this slug; PO routes stay on `inventory`.
+    // received) and RX-05 purchase bills (`…/purchase-bills`, Inventory ›
+    // Bills), gated on this slug; PO routes stay on `inventory`.
     backed: true,
   },
   {

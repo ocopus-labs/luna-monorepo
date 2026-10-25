@@ -4,6 +4,7 @@ import {
   canManageInventory,
   canCloseLineShort,
   canOverrideReceiptCost,
+  canReleasePurchaseBill,
   uiCapabilities,
   type UiCapabilitySet,
 } from '@ocopus/domain/browser';
@@ -53,6 +54,11 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     directReceipt: allowed('inventory.goodsReceipts.create'),
     receiptScan: allowed('inventory.goodsReceipts.lookup'),
     overrideReceiptCost: receive && canOverrideReceiptCost(context.role),
+    purchaseBills: allowed('inventory.purchaseBills.list'),
+    enterBill: allowed('inventory.purchaseBills.create'),
+    releaseBill:
+      allowed('inventory.purchaseBills.release') && canReleasePurchaseBill(context.role),
+    purchaseRegister: allowed('inventory.purchaseBills.register'),
     closeShort: receive && canCloseLineShort(context.role),
     transfers: transfers.allowed,
     transfersReason: transfers.allowed ? null : transfers.reason,

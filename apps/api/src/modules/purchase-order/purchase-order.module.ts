@@ -4,6 +4,8 @@ import { PurchaseOrderService } from './purchase-order.service';
 import { PurchaseOrderShareService } from './purchase-order-share.service';
 import { GoodsReceiptController } from './goods-receipt.controller';
 import { GoodsReceiptService } from './goods-receipt.service';
+import { PurchaseBillController } from './purchase-bill.controller';
+import { PurchaseBillService } from './purchase-bill.service';
 import { SupplierController } from './supplier.controller';
 import { SupplierService } from './supplier.service';
 import { PrismaModule } from 'src/modules/prisma';
@@ -18,14 +20,21 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
     PurchaseOrderController,
     SupplierController,
     GoodsReceiptController,
+    PurchaseBillController,
   ],
   providers: [
     PurchaseOrderService,
     PurchaseOrderShareService,
     GoodsReceiptService,
+    PurchaseBillService,
     SupplierService,
     PdfService,
   ],
-  exports: [PurchaseOrderService, SupplierService, GoodsReceiptService],
+  exports: [
+    PurchaseOrderService,
+    SupplierService,
+    GoodsReceiptService,
+    PurchaseBillService,
+  ],
 })
 export class PurchaseOrderModule {}

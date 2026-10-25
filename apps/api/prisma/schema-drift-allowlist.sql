@@ -68,3 +68,8 @@ DROP INDEX "franchise_invites_one_pending_transfer";
 -- Orders that name a salesperson only, for the salesperson filter
 -- (rx20_salesperson_commission). Prisma 7 has no syntax for a partial index.
 DROP INDEX "orders_business_id_sales_staff_id_created_at_idx";
+
+-- One supplier invoice number per supplier per financial year among held and
+-- posted purchase bills (rx05_purchase_bills). Prisma 7 has no syntax for a
+-- partial unique index.
+DROP INDEX "purchase_bills_supplier_invoice_key";

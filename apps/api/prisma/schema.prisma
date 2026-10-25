@@ -5279,15 +5279,23 @@ model PurchaseReceipt {
   costOverrideBy      String?   @map("cost_override_by")
   costOverrideNote    String?   @map("cost_override_note")
 
+  // ── Purchase bills (RX-05) ──
+  /// The held or posted bill that billed this receipt's freight and other
+  /// charges (null = not billed yet; a cancelled bill clears it).
+  chargesBillId String? @map("charges_bill_id")
+
+  chargesBill   PurchaseBill?         @relation("ReceiptChargesBill", fields: [businessId, chargesBillId], references: [businessId, id], onDelete: Restrict)
   purchaseOrder PurchaseOrder?        @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
   supplier      Supplier?             @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
   lines         PurchaseReceiptLine[]
+  billLines     PurchaseBillLine[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
   @@index([businessId, purchaseOrderId])
   @@index([businessId, receivedAt(sort: Desc)])
   @@index([businessId, supplierId])
+  @@index([businessId, chargesBillId])
   @@map("purchase_receipts")
 }
 
@@ -5335,10 +5343,17 @@ model PurchaseReceiptLine {
   /// When the receive closes the line: (received - ordered) at the PO price, ₹ (signed).
   varianceValue Decimal @default(0) @map("variance_value") @db.Decimal(14, 2)
 
+  // ── Purchase bills (RX-05) ──
+  /// Quantity on held or posted bills, in the line's purchase unit. May pass
+  /// `qty` by the bill quantity tolerance or an owner's release.
+  billedQty Decimal @default(0) @map("billed_qty") @db.Decimal(14, 3)
+
   receipt           PurchaseReceipt    @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Cascade)
   purchaseOrderItem PurchaseOrderItem? @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
   inventoryItem     InventoryItem      @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+  billLines         PurchaseBillLine[]
 
+  @@unique([businessId, id])
   @@index([businessId, receiptId])
   @@index([businessId, purchaseOrderItemId])
   @@map("purchase_receipt_lines")
@@ -5395,12 +5410,163 @@ model Supplier {
   purchaseOrders   PurchaseOrder[]
   receipts         PurchaseReceipt[]
   autoReorderRules AutoReorderRule[]
+  bills            PurchaseBill[]
 
   @@unique([businessId, id])
   @@unique([businessId, nameKey])
   @@unique([businessId, code])
   @@index([businessId, status])
   @@map("suppliers")
+}
+
+/// A supplier's tax invoice entered against goods receipts (RX-05,
+/// retail-erp-plan §6 lane A). One bill can cover several GRNs of its
+/// supplier and part of a GRN; each line bills a receipt line (goods) or a
+/// receipt's freight and other charges. The 3-way match (PO price ↔ GRN
+/// quantity ↔ bill) runs on save: every line within tolerance → `posted`
+/// (price variance to stock or the variance account, accounting outbox row,
+/// in the same transaction); otherwise `held` until an owner releases it.
+/// Amounts are computed by the server (`purchase-bill-core.ts`); SQL CHECKs
+/// hold the totals. One supplier invoice number per supplier per April–March
+/// year among held and posted bills (partial unique index, SQL only). No
+/// personal data beyond the entering staff member's name (scrubbed on
+/// erasure and offboarding); supplier GSTIN is a business identifier.
+model PurchaseBill {
+  id                    String    @id @default(uuid())
+  businessId            String    @map("business_id")
+  /// Per-business counter: `PB-0001` (formatPurchaseBillNumber).
+  number                Int
+  supplierId            String    @map("supplier_id")
+  /// As printed on the supplier's invoice.
+  supplierInvoiceNo     String    @map("supplier_invoice_no")
+  /// supplierInvoiceKey(): trimmed, upper-cased, whitespace dropped.
+  supplierInvoiceKey    String    @map("supplier_invoice_key")
+  supplierInvoiceDate   DateTime  @map("supplier_invoice_date") @db.Date
+  /// April–March year of the invoice date: `2026-27`.
+  financialYear         String    @map("financial_year")
+  /// Invoice date + credit days (the supplier's, snapshot).
+  dueDate               DateTime  @map("due_date") @db.Date
+  creditDays            Int       @default(0) @map("credit_days")
+  /// Snapshots the tax split was decided on.
+  supplierGstin         String?   @map("supplier_gstin")
+  supplierStateCode     String?   @map("supplier_state_code")
+  placeOfSupply         String?   @map("place_of_supply")
+  /// intra | inter | null (the business is not on GST).
+  supplyType            String?   @map("supply_type")
+  /// held | posted | cancelled (CHECK).
+  status                String    @default("held")
+  /// matched | mismatch: the 3-way match on save.
+  matchStatus           String    @map("match_status")
+  taxableAmount         Decimal   @default(0) @map("taxable_amount") @db.Decimal(14, 2)
+  cgstAmount            Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount            Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount            Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// To the supplier's printed total, within ±1.00.
+  roundOff              Decimal   @default(0) @map("round_off") @db.Decimal(14, 2)
+  /// taxable + heads + round-off (SQL CHECK): what is owed the supplier.
+  totalAmount           Decimal   @default(0) @map("total_amount") @db.Decimal(14, 2)
+  /// Input tax claimable, by head; `itcBlocked` = tax on lines not eligible.
+  itcCgst               Decimal   @default(0) @map("itc_cgst") @db.Decimal(14, 2)
+  itcSgst               Decimal   @default(0) @map("itc_sgst") @db.Decimal(14, 2)
+  itcIgst               Decimal   @default(0) @map("itc_igst") @db.Decimal(14, 2)
+  itcBlocked            Decimal   @default(0) @map("itc_blocked") @db.Decimal(14, 2)
+  /// Σ the receipt value of what the lines bill (goods at GRN cost + charges).
+  grnValue              Decimal   @default(0) @map("grn_value") @db.Decimal(14, 2)
+  /// taxable − grnValue (signed).
+  varianceAmount        Decimal   @default(0) @map("variance_amount") @db.Decimal(14, 2)
+  /// On posting: the part moved into stock value (goods still on hand) and
+  /// the part to the purchase price variance account (signed; sum = variance).
+  revaluedAmount        Decimal   @default(0) @map("revalued_amount") @db.Decimal(14, 2)
+  varianceAccountAmount Decimal   @default(0) @map("variance_account_amount") @db.Decimal(14, 2)
+  note                  String?
+  idempotencyKey        String?   @map("idempotency_key")
+  requestHash           String?   @map("request_hash")
+  createdBy             String    @map("created_by")
+  createdByName         String?   @map("created_by_name")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  postedAt              DateTime? @map("posted_at") @db.Timestamptz(3)
+  postedBy              String?   @map("posted_by")
+  /// An owner released a held bill (accepted the mismatch), with why.
+  releasedBy            String?   @map("released_by")
+  releaseNote           String?   @map("release_note")
+  cancelledAt           DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy           String?   @map("cancelled_by")
+  cancelReason          String?   @map("cancel_reason")
+
+  supplier        Supplier           @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  lines           PurchaseBillLine[]
+  /// Receipts whose freight and other charges this bill billed.
+  chargedReceipts PurchaseReceipt[]  @relation("ReceiptChargesBill")
+
+  @@unique([businessId, id])
+  @@unique([businessId, number])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, supplierInvoiceDate(sort: Desc)])
+  @@index([businessId, supplierId])
+  @@index([businessId, status])
+  @@map("purchase_bills")
+}
+
+/// One line of a purchase bill (RX-05): goods billed against a receipt line,
+/// or a receipt's freight and other charges (`kind`). Tax per head per line,
+/// half-up to the paisa; the match verdict and the variance split are stored
+/// as decided.
+model PurchaseBillLine {
+  id                    String   @id @default(uuid())
+  businessId            String   @map("business_id")
+  billId                String   @map("bill_id")
+  sortOrder             Int      @default(0) @map("sort_order")
+  /// goods | charges (CHECK).
+  kind                  String
+  receiptId             String   @map("receipt_id")
+  /// The receipt line a goods line bills (null for charges).
+  receiptLineId         String?  @map("receipt_line_id")
+  inventoryItemId       String?  @map("inventory_item_id")
+  /// "Linen kurta · Navy / M" or "Freight and other charges" (snapshot).
+  description           String
+  hsnCode               String?  @map("hsn_code")
+  unit                  String?
+  /// Billed, in the receipt line's purchase unit (1 for charges).
+  qty                   Decimal  @db.Decimal(14, 3)
+  qtyBase               Decimal  @default(0) @map("qty_base") @db.Decimal(14, 3)
+  /// Billed price per unit before GST (charges: the charges billed).
+  unitPrice             Decimal  @map("unit_price") @db.Decimal(14, 4)
+  /// qty × unitPrice, half-up to the paisa.
+  taxableValue          Decimal  @map("taxable_value") @db.Decimal(14, 2)
+  gstRate               Decimal  @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount            Decimal  @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount            Decimal  @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount            Decimal  @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  itcEligible           Boolean  @default(true) @map("itc_eligible")
+  /// ITC_BLOCK_REASONS; set exactly when not eligible (CHECK).
+  itcBlockReason        String?  @map("itc_block_reason")
+  /// The price matched against: the PO price (the GRN price for a direct
+  /// receipt or an owner's cost override); charges: the receipt's charges.
+  refUnitPrice          Decimal  @map("ref_unit_price") @db.Decimal(14, 4)
+  /// The receipt line's price (before landed charges); null for charges.
+  grnUnitCost           Decimal? @map("grn_unit_cost") @db.Decimal(14, 4)
+  /// The part of `qty` the receipt had left unbilled (goods).
+  matchedQty            Decimal  @default(0) @map("matched_qty") @db.Decimal(14, 3)
+  /// matchedQty in base units (the on-hand share of the variance split).
+  matchedQtyBase        Decimal  @default(0) @map("matched_qty_base") @db.Decimal(14, 3)
+  /// matchedQty × grnUnitCost (charges: the receipt's charges).
+  grnValue              Decimal  @map("grn_value") @db.Decimal(14, 2)
+  /// PURCHASE_BILL_MATCH_STATUSES.
+  matchStatus           String   @map("match_status")
+  /// taxableValue − grnValue (signed).
+  varianceAmount        Decimal  @default(0) @map("variance_amount") @db.Decimal(14, 2)
+  revaluedAmount        Decimal  @default(0) @map("revalued_amount") @db.Decimal(14, 2)
+  varianceAccountAmount Decimal  @default(0) @map("variance_account_amount") @db.Decimal(14, 2)
+
+  bill        PurchaseBill         @relation(fields: [businessId, billId], references: [businessId, id], onDelete: Cascade)
+  receipt     PurchaseReceipt      @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Restrict)
+  receiptLine PurchaseReceiptLine? @relation(fields: [businessId, receiptLineId], references: [businessId, id], onDelete: Restrict)
+
+  @@index([businessId, billId])
+  @@index([businessId, receiptId])
+  @@index([businessId, receiptLineId])
+  @@map("purchase_bill_lines")
 }
 
 /// One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.
