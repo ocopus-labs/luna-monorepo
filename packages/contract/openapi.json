@@ -32547,6 +32547,27 @@
         ],
         "type": "object"
       },
+      "QuoteReturnDto": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CreateReturnLineDto"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "orderId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "lines"
+        ],
+        "type": "object"
+      },
       "RazorpayBillingStateDto": {
         "properties": {
           "checkout": {
@@ -35065,6 +35086,71 @@
         ],
         "type": "object"
       },
+      "ReturnQuoteLineDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "orderLineId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "taxValue": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderLineId",
+          "name",
+          "qty",
+          "taxableValue",
+          "taxValue",
+          "totalValue"
+        ],
+        "type": "object"
+      },
+      "ReturnQuoteResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnQuoteLineDto"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "taxValue": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderId",
+          "currency",
+          "lines",
+          "taxableValue",
+          "taxValue",
+          "totalValue"
+        ],
+        "type": "object"
+      },
       "ReturnRefundWarningDto": {
         "properties": {
           "code": {
@@ -35131,6 +35217,10 @@
           },
           "variantId": {
             "description": "CAT-9: the variant the line sold; absent = none.",
+            "type": "string"
+          },
+          "variantLabel": {
+            "description": "CAT-9: the variant as sold (`M / Navy`); the name already carries it.",
             "type": "string"
           }
         },
@@ -36316,6 +36406,10 @@
           "id": {
             "type": "string"
           },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/SalesReturnLineDto"
@@ -36323,6 +36417,11 @@
             "type": "array"
           },
           "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "description": "The bill's order number and tax invoice number, for lists.",
+            "nullable": true,
             "type": "string"
           },
           "reason": {
@@ -72082,6 +72181,20 @@
             }
           },
           {
+            "description": "Only returns settled this way (money back, credit, or both).",
+            "in": "query",
+            "name": "settlement",
+            "required": false,
+            "schema": {
+              "enum": [
+                "refund",
+                "exchange_credit",
+                "mixed"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -72182,6 +72295,47 @@
           }
         },
         "summary": "ORD-5: a return credit's balance for the till (STAFF too: they take it as\na payment). This business only.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns/quote": {
+      "post": {
+        "operationId": "ReturnsController_quoteReturn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteReturnDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnQuoteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "What these lines would be worth if returned now, priced as `POST\n…/returns` prices them, with nothing written: the return sheet's\npreview. The return is priced again under the order lock.",
         "tags": [
           "Returns"
         ]

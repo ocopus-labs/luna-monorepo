@@ -204,3 +204,162 @@ test('restaurant: a counter sale is paid now in one go (ORD-3b)', async ({ page 
 
   expect(problems).toEqual([]);
 });
+
+test('restaurant: a partial cash return, an exchange-credit return, and a new sale paid with the credit (ORD-4/5)', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const problems = watchConsole(page);
+  const shots = process.env.GOLDEN_SHOT_DIR;
+  const shot = async (name: string) => {
+    if (shots) await page.screenshot({ path: `${shots}/${name}.png` });
+  };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAs(page, host.email);
+  const drawer = async () =>
+    (
+      await host.call<{ session: { expectedAmount: number } }>(
+        'GET',
+        `/api/v1/business/${host.business.id}/cash-drawer/current`,
+      )
+    ).session.expectedAmount;
+
+  // 1. The bill: three dosas, a counter sale paid now in cash.
+  await openPage(page, host, '/pos');
+  const ticket = page.getByRole('complementary', { name: 'Order' });
+  await ticket.getByRole('button', { name: /^Order type:/ }).click();
+  await page.getByRole('menuitem', { name: 'Counter' }).click();
+  const tile = (name: string) =>
+    page.locator('[data-tile-button]').filter({ hasText: name }).filter({ visible: true }).first();
+  for (let i = 0; i < 3; i++) await tile('Masala dosa').click();
+  await expect(ticket.locator('[data-quote-total]')).toBeVisible();
+  await ticket.getByRole('button', { name: /^Pay now/ }).click();
+  const sold = page.waitForResponse(
+    (r: Response) => r.request().method() === 'POST' && /\/orders$/.test(new URL(r.url()).pathname),
+  );
+  await page.getByRole('region', { name: 'Pay now' }).locator('[data-counter-pay-submit]').click();
+  const billId = ((await (await sold).json()) as { order: { id: string } }).order.id;
+  await expect(page.getByRole('region', { name: 'Paid' })).toBeVisible();
+  // Next order: the till starts empty for the exchange later on.
+  await page
+    .getByRole('region', { name: 'Paid' })
+    .getByRole('button', { name: /^New order/ })
+    .click();
+  const bill = await serverOrder(host, billId);
+  expect(bill.paymentStatus).toBe('paid');
+
+  // 2. Partial return in cash: one of the three, from the order page.
+  const beforeCash = await drawer();
+  await openPage(page, host, `/orders/${billId}`);
+  await page.locator('[data-return-open]').click();
+  const sheet = page.locator('[data-return-sheet]');
+  await expect(sheet.locator('[data-return-line]')).toHaveCount(1);
+  await sheet.locator('[data-return-line]').getByRole('checkbox').click();
+  // Ticked = all 3 that can come back; down to 1.
+  await sheet.getByRole('button', { name: 'One less Masala dosa' }).click();
+  await sheet.getByRole('button', { name: 'One less Masala dosa' }).click();
+  const quoted = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/returns\/quote$/.test(new URL(r.url()).pathname),
+  );
+  await sheet.getByRole('radio', { name: 'Cash' }).click();
+  const quote = (await (await quoted).json()) as { totalValue: number; lines: { qty: number }[] };
+  await expect(sheet.locator('[data-return-total]')).toContainText(quote.totalValue.toFixed(2));
+  await shot('return-sheet-cash');
+  await sheet.locator('[data-return-review]').click();
+  const returned = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/returns$/.test(new URL(r.url()).pathname),
+  );
+  await sheet.locator('[data-return-confirm]').click();
+  const cashReturn = (await (await returned).json()) as {
+    salesReturn: {
+      id: string;
+      totalValue: string;
+      settlement: string;
+      lines: { quantity: number }[];
+    };
+  };
+  await expect(sheet.locator('[data-return-done]')).toBeVisible();
+  await shot('return-done-cash');
+  expect(cashReturn.salesReturn.settlement).toBe('refund');
+  expect(cashReturn.salesReturn.lines.map((l) => l.quantity)).toEqual([1]);
+  // The return is worth exactly what the server quoted; the cash left the drawer.
+  expect(paise(Number(cashReturn.salesReturn.totalValue))).toBe(paise(quote.totalValue));
+  expect(paise(await drawer())).toBe(paise(beforeCash - quote.totalValue));
+  await sheet.getByRole('button', { name: 'Done' }).click();
+
+  // 3. The other two come back as exchange credit.
+  await expect(page.locator('[data-order-returns]')).toContainText('Refund');
+  await page.locator('[data-return-open]').click();
+  await expect(sheet.locator('[data-return-line]')).toContainText('2 of 3 can still come back');
+  await sheet.locator('[data-return-line]').getByRole('checkbox').click();
+  await sheet.getByRole('radio', { name: 'Exchange credit' }).click();
+  await expect(sheet.locator('[data-return-review]')).toBeEnabled();
+  await sheet.locator('[data-return-review]').click();
+  const exchanged = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/returns$/.test(new URL(r.url()).pathname),
+  );
+  await sheet.locator('[data-return-confirm]').click();
+  const credit = (await (await exchanged).json()) as {
+    salesReturn: { id: string; creditAmount: string; settlement: string };
+  };
+  expect(credit.salesReturn.settlement).toBe('exchange_credit');
+  const creditValue = Number(credit.salesReturn.creditAmount);
+  await expect(sheet.locator('[data-credit-balance]')).toContainText(creditValue.toFixed(2));
+  await shot('return-done-credit');
+
+  // 4. Start the exchange sale: the till opens with the credit offered.
+  await sheet.locator('[data-start-exchange]').click();
+  await page.waitForURL(/\/pos\?credit=/);
+  await expect(page.getByRole('searchbox', { name: 'Search the menu' })).toBeVisible();
+  await ticket.getByRole('button', { name: /^Order type:/ }).click();
+  await page.getByRole('menuitem', { name: 'Counter' }).click();
+  await tile('Paneer tikka').click();
+  await expect(ticket.locator('[data-quote-total]')).toBeVisible();
+  const newTotal = rupees(await ticket.locator('[data-quote-total]').innerText());
+  expect(newTotal).toBeGreaterThan(creditValue);
+  await ticket.getByRole('button', { name: /^Pay now/ }).click();
+  const pay = page.getByRole('region', { name: 'Pay now' });
+  await expect(pay.locator('[data-credit-found] [data-credit-balance]')).toContainText(
+    creditValue.toFixed(2),
+  );
+  await pay.locator('[data-credit-apply]').click();
+  await expect(pay.locator('[data-credit-applied]')).toBeVisible();
+  // What is left to pay is the bill less the credit.
+  await expect(pay.locator('[data-counter-total]')).toContainText(
+    (newTotal - creditValue).toFixed(2),
+  );
+  await shot('pay-now-with-credit');
+  const beforeSale = await drawer();
+  const sale = page.waitForResponse(
+    (r: Response) => r.request().method() === 'POST' && /\/orders$/.test(new URL(r.url()).pathname),
+  );
+  await pay.locator('[data-counter-pay-submit]').click();
+  const saleRes = await sale;
+  expect(saleRes.ok()).toBe(true);
+  const saleId = ((await saleRes.json()) as { order: { id: string } }).order.id;
+  await expect(page.getByRole('region', { name: 'Paid' })).toBeVisible();
+
+  // The server: paid with the credit plus cash for the rest; the credit is spent;
+  // only the cash reached the drawer.
+  const newOrder = await serverOrder(host, saleId);
+  expect(newOrder.paymentStatus).toBe('paid');
+  expect(newOrder.payments?.map((p) => p.method).sort()).toEqual(['cash', 'return_credit']);
+  const spent = await host.call<{ creditBalance: number }>(
+    'GET',
+    `/api/v1/business/${host.business.id}/returns/credits/${credit.salesReturn.id}`,
+  );
+  expect(spent.creditBalance).toBe(0);
+  expect(paise(await drawer())).toBe(paise(beforeSale + newOrder.pricing.total - creditValue));
+
+  // 5. Orders › Returns lists both.
+  await openPage(page, host, '/orders/returns');
+  await expect(page.locator('[data-return-row]')).toHaveCount(2);
+  await shot('returns-list');
+  await page.locator('[data-return-row]').first().click();
+  await expect(page.locator('[data-return-detail]')).toContainText('Exchange credit');
+  await shot('return-detail');
+
+  // The realtime socket may be refused by the preview proxy while the page
+  // navigates (the till opens from the return); that is not an app error.
+  expect(problems.filter((p) => !/WebSocket connection to .*\/socket\.io\//.test(p))).toEqual([]);
+});

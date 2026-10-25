@@ -68,6 +68,7 @@
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
   import ReceiptSection from '$lib/orders/detail/ReceiptSection.svelte';
+  import OrderReturnsSection from '$lib/returns/OrderReturnsSection.svelte';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
   import {
@@ -919,6 +920,22 @@
             {/if}
           {/if}
         </section>
+
+        {#if access.returnsRead}
+          <OrderReturnsSection
+            businessId={o.businessId}
+            businessName={o.businessName}
+            orderId={order.id}
+            {client}
+            tenant={o.tenant}
+            timezone={o.timezone}
+            returnable={order.status === 'completed' &&
+              (order.paymentStatus === 'paid' || order.paymentStatus === 'partially_refunded')}
+            canCreate={access.returns}
+            canSell={access.tillSale}
+            onChanged={refresh}
+          />
+        {/if}
 
         <ReceiptSection
           businessId={o.businessId}

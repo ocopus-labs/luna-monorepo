@@ -36,6 +36,8 @@
   }));
   const tableParam = $derived(appPage.url.searchParams.get('table'));
   const addToParam = $derived(appPage.url.searchParams.get('addTo'));
+  // ORD-5: "Start exchange sale" from a return opens the till with its credit.
+  const creditParam = $derived(appPage.url.searchParams.get('credit'));
 
   // Captain (NAT-04): the floor sent the waiter here for one table; once the
   // order or round is in the kitchen, back to the floor. Right after the
@@ -73,6 +75,7 @@
       stockOn={data.stock === true}
       initialTableId={tableParam}
       initialRoundOrderId={addToParam}
+      initialCreditId={creditParam}
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
       roleLabel={data.outcome === 'ok' ? roleName(data.context?.role, data.roleLabel ?? '') : ''}

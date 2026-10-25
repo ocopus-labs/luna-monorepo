@@ -21,6 +21,8 @@ import {
   CreateReturnDto,
   CreateReturnResponseDto,
   ListReturnsQueryDto,
+  QuoteReturnDto,
+  ReturnQuoteResponseDto,
   ReturnableOrderResponseDto,
   ReturnCreditResponseDto,
   SalesReturnDto,
@@ -67,6 +69,25 @@ export class ReturnsController {
           ? req.headers['user-agent']
           : undefined,
     });
+  }
+
+  /**
+   * What these lines would be worth if returned now, priced as `POST
+   * …/returns` prices them, with nothing written: the return sheet's
+   * preview. The return is priced again under the order lock.
+   */
+  @Post('quote')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ReturnQuoteResponseDto })
+  @Throttle({
+    short: { ttl: 1000, limit: 5 },
+    medium: { ttl: 10000, limit: 30 },
+  })
+  quoteReturn(
+    @Param('businessId') businessId: string,
+    @Body() dto: QuoteReturnDto,
+  ) {
+    return this.returns.quoteReturn(businessId, dto);
   }
 
   @Get()

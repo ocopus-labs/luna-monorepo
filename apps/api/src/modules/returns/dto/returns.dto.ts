@@ -98,11 +98,42 @@ export class CreateReturnDto {
   idempotencyKey: string;
 }
 
+/**
+ * `POST …/returns/quote`: what these lines would be worth if returned now,
+ * valued exactly as `POST …/returns` would (same pricing, same cap), with
+ * nothing written. For the return sheet's preview; the return itself is
+ * priced again under the order lock.
+ */
+export class QuoteReturnDto {
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => CreateReturnLineDto)
+  lines: CreateReturnLineDto[];
+}
+
+/** Return settlements a list can be filtered by. */
+export const RETURN_SETTLEMENTS = [
+  'refund',
+  'exchange_credit',
+  'mixed',
+] as const;
+
 export class ListReturnsQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(64)
   orderId?: string;
+
+  /** Only returns settled this way (money back, credit, or both). */
+  @IsOptional()
+  @IsIn(RETURN_SETTLEMENTS)
+  settlement?: (typeof RETURN_SETTLEMENTS)[number];
 
   @IsOptional()
   @Type(() => Number)
@@ -120,6 +151,8 @@ export class ReturnableLineDto {
   menuItemId: string | null;
   /** CAT-9: the variant the line sold; absent = none. */
   variantId?: string;
+  /** CAT-9: the variant as sold (`M / Navy`); the name already carries it. */
+  variantLabel?: string;
   /** Units on the line. */
   quantity: number;
   /** Units returned so far. */
@@ -189,6 +222,9 @@ export class SalesReturnDto {
   id: string;
   businessId: string;
   orderId: string;
+  /** The bill's order number and tax invoice number, for lists. */
+  orderNumber?: string | null;
+  invoiceNumber?: string | null;
   settlement: string;
   currency: string;
   taxableValue: string;
@@ -228,6 +264,25 @@ export class CreateReturnResponseDto {
   /** A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
   refundWarning?: ReturnRefundWarningDto;
   idempotentReplay?: boolean;
+}
+
+export class ReturnQuoteLineDto {
+  orderLineId: string;
+  name: string;
+  qty: number;
+  taxableValue: number;
+  taxValue: number;
+  totalValue: number;
+}
+
+/** `POST …/returns/quote`: the server's value for the lines, nothing written. */
+export class ReturnQuoteResponseDto {
+  orderId: string;
+  currency: string;
+  lines: ReturnQuoteLineDto[];
+  taxableValue: number;
+  taxValue: number;
+  totalValue: number;
 }
 
 export class SalesReturnListResponseDto {
