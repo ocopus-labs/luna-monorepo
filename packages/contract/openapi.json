@@ -34917,6 +34917,7 @@
             "type": "string"
           },
           "redemptions": {
+            "description": "Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them).",
             "items": {
               "$ref": "#/components/schemas/ReturnCreditRedemptionDto"
             },

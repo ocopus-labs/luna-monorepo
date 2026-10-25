@@ -22719,6 +22719,7 @@ export interface components {
             expiresAt: string | null;
             /** @description The bill the goods came back from. */
             orderId: string;
+            /** @description Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them). */
             redemptions: components["schemas"]["ReturnCreditRedemptionDto"][];
             /** @description Has a balance and hasn't expired. */
             usable: boolean;
