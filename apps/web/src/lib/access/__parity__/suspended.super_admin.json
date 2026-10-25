@@ -315,6 +315,8 @@
     "closeShort": false,
     "suppliers": false,
     "manageSuppliers": false,
+    "exportSuppliers": false,
+    "supplierBank": false,
     "prep": false,
     "produce": false,
     "editPrepRecipe": false

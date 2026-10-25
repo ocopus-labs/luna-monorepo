@@ -47,6 +47,8 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     closeShort: receive && canCloseLineShort(context.role),
     suppliers: allowed('inventory.suppliers.list'),
     manageSuppliers: allowed('inventory.suppliers.create'),
+    exportSuppliers: allowed('inventory.suppliers.export'),
+    supplierBank: allowed('inventory.suppliers.bank'),
     prep: allowed('inventory.prep.list'),
     produce: allowed('inventory.prep.produce'),
     editPrepRecipe: allowed('inventory.prep.recipe'),

@@ -177,6 +177,9 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'catalog', 'recipe-summary', '**'], { class: 'C' }],
   [['biz', '*', 'catalog', 'group-recipes', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'purchasing', '**'], { class: 'C' }],
+  // RX-02: suppliers carry the opening payable and the bank last 4.
+  [['biz', '*', 'inventory', 'suppliers', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'supplier', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

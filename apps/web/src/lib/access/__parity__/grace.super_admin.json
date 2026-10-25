@@ -717,6 +717,8 @@
     "closeShort": false,
     "suppliers": true,
     "manageSuppliers": false,
+    "exportSuppliers": true,
+    "supplierBank": true,
     "prep": true,
     "produce": false,
     "editPrepRecipe": false

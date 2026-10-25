@@ -2,21 +2,34 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
-import type { Prisma, Supplier } from '@prisma/client';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { Prisma, type Supplier } from '@prisma/client';
+import {
+  canSeeStockCost,
+  findIndianState,
+  gstinParts,
+  isGstStateCode,
+  supplierCodeKey,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma';
 import { validateRegistrationNumber } from 'src/modules/tax';
-import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
-import { normalizePhone } from 'src/lib/common/utils/phone.util';
+import { decryptField, encryptField } from 'src/lib/crypto';
+import { generateCsv, isUniqueViolation, normalizePhone } from 'src/lib/common';
 import type {
   CreateSupplierDto,
+  SupplierBankDetailsDto,
+  SupplierBankInputDto,
   SupplierDto,
   UpdateSupplierDto,
 } from './dto/supplier.dto';
 
 export interface SupplierActor {
   userId: string;
+  /** The caller's business role: money fields are hidden from STAFF. */
+  role?: string | null;
   context?: { ipAddress?: string; userAgent?: string };
 }
 
@@ -25,30 +38,114 @@ export function supplierNameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** Most suppliers one CSV export holds; more is a 413 `EXPORT_TOO_LARGE`. */
+export const SUPPLIER_EXPORT_MAX_ROWS = 5000;
+
+/** The sealed bank columns for `bank` (undefined: unchanged; null: removed). */
+export function sealSupplierBank(bank: SupplierBankInputDto | null): {
+  bankDetails: string | null;
+  bankAccountLast4: string | null;
+} {
+  if (!bank) return { bankDetails: null, bankAccountLast4: null };
+  const plain: SupplierBankDetailsDto = {
+    holder: bank.holder ?? null,
+    accountNumber: bank.accountNumber,
+    ifsc: bank.ifsc,
+  };
+  return {
+    bankDetails: encryptField(JSON.stringify(plain)),
+    bankAccountLast4: bank.accountNumber.slice(-4),
+  };
+}
+
+/** Opens `bank_details`; null when empty or when no key opens it. */
+export function openSupplierBank(
+  sealed: string | null | undefined,
+): SupplierBankDetailsDto | null {
+  if (!sealed) return null;
+  const plain = decryptField(sealed);
+  if (!plain) return null;
+  try {
+    const v = JSON.parse(plain) as Partial<SupplierBankDetailsDto>;
+    if (typeof v.accountNumber !== 'string' || typeof v.ifsc !== 'string') {
+      return null;
+    }
+    return {
+      holder: typeof v.holder === 'string' ? v.holder : null,
+      accountNumber: v.accountNumber,
+      ifsc: v.ifsc,
+    };
+  } catch {
+    // An envelope no key opens comes back as the envelope outside production.
+    return null;
+  }
+}
+
+/** Audit field names: the bank columns are reported as one `bank`. */
+function auditFields(data: Record<string, unknown>): string[] {
+  const out = new Set<string>();
+  for (const k of Object.keys(data)) {
+    if (k === 'nameKey' || k === 'openingBalanceCurrency') continue;
+    out.add(k === 'bankDetails' || k === 'bankAccountLast4' ? 'bank' : k);
+  }
+  return [...out];
+}
+
+/** Which unique key a P2002 names, when its meta says (the driver adapter's meta varies). */
+function uniqueTarget(err: unknown): 'name' | 'code' | null {
+  const meta = JSON.stringify((err as { meta?: unknown })?.meta ?? {});
+  if (/name_?key/i.test(meta)) return 'name';
+  if (/\bcode\b/i.test(meta)) return 'code';
+  return null;
+}
+
 /**
- * Suppliers (PRD 09 §5.2, BE-21, BE-INV-18). Every query is scoped by
- * `businessId`; names are unique per business ignoring case and spacing
- * (409 `SUPPLIER_NAME_TAKEN`); a supplier named on a PO or reorder rule can
- * only be archived (409 `SUPPLIER_HAS_PURCHASE_ORDERS`). Contacts are
- * business data, not end-customer PII, so they are stored in plaintext.
+ * Suppliers (PRD 09 §5.2, BE-21, BE-INV-18; RX-02 supplier v2). Every query
+ * is scoped by `businessId`; names are unique per business ignoring case and
+ * spacing (409 `SUPPLIER_NAME_TAKEN`), codes ignoring case (409
+ * `SUPPLIER_CODE_TAKEN`); a supplier named on a PO or reorder rule can only
+ * be archived (409 `SUPPLIER_HAS_PURCHASE_ORDERS`). Contacts are business
+ * data, not end-customer PII, so they are stored in plaintext; bank details
+ * are sealed with `encryptField` and only their last 4 digits are shown
+ * (retail-ERP plan §5). With a GSTIN, the state code and PAN come from it.
+ * The opening balance is money: STAFF never sees it.
  */
 @Injectable()
 export class SupplierService {
+  private readonly logger = new Logger(SupplierService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   private static view(
     s: Supplier & { _count?: { purchaseOrders: number } },
+    role: string | null | undefined,
   ): SupplierDto {
+    const money = canSeeStockCost(role);
     return {
       id: s.id,
       name: s.name,
+      code: s.code ?? null,
       contactPerson: s.contactPerson,
       phone: s.phone,
       email: s.email,
       address: s.address,
+      city: s.city ?? null,
+      pincode: s.pincode ?? null,
+      stateCode: s.stateCode ?? null,
       categories: s.categories,
       paymentTerms: s.paymentTerms,
+      creditDays: s.creditDays ?? null,
       taxId: s.taxId,
+      pan: s.pan ?? null,
+      bankAccountLast4: money ? (s.bankAccountLast4 ?? null) : null,
+      openingBalance: money
+        ? new Prisma.Decimal(s.openingBalance ?? 0).toFixed(2)
+        : null,
+      openingBalanceOn:
+        money && s.openingBalanceOn
+          ? s.openingBalanceOn.toISOString().slice(0, 10)
+          : null,
+      openingBalanceCurrency: money ? (s.openingBalanceCurrency ?? null) : null,
       notes: s.notes,
       status: s.status === 'inactive' ? 'inactive' : 'active',
       purchaseOrderCount: s._count?.purchaseOrders ?? 0,
@@ -70,6 +167,52 @@ export class SupplierService {
     }
   }
 
+  /**
+   * State code and PAN after this write. A GSTIN decides both (a different
+   * one sent is a 400); without one, a typed state must be a GST state code.
+   * Returns only the columns to write (none when nothing about them changed).
+   */
+  static identity(
+    dto: Pick<CreateSupplierDto, 'taxId' | 'stateCode' | 'pan'>,
+    before?: Pick<Supplier, 'taxId' | 'stateCode' | 'pan'> | null,
+  ): { stateCode?: string | null; pan?: string | null } {
+    const touched =
+      dto.taxId !== undefined ||
+      dto.stateCode !== undefined ||
+      dto.pan !== undefined;
+    if (before && !touched) return {};
+    const taxId = dto.taxId !== undefined ? dto.taxId : (before?.taxId ?? null);
+    const parts = gstinParts(taxId);
+    if (parts) {
+      if (dto.stateCode && dto.stateCode !== parts.stateCode) {
+        throw new BadRequestException({
+          code: 'SUPPLIER_STATE_MISMATCH',
+          message: `The GSTIN is registered in state ${parts.stateCode}. Leave State empty or pick that one.`,
+          details: { field: 'stateCode', expected: parts.stateCode },
+        });
+      }
+      if (dto.pan && dto.pan !== parts.pan) {
+        throw new BadRequestException({
+          code: 'SUPPLIER_PAN_MISMATCH',
+          message: `The PAN in this GSTIN is ${parts.pan}. Leave PAN empty or enter that one.`,
+          details: { field: 'pan', expected: parts.pan },
+        });
+      }
+      return { stateCode: parts.stateCode, pan: parts.pan };
+    }
+    const stateCode =
+      dto.stateCode !== undefined ? dto.stateCode : (before?.stateCode ?? null);
+    if (stateCode && !isGstStateCode(stateCode)) {
+      throw new BadRequestException({
+        code: 'SUPPLIER_STATE_INVALID',
+        message: 'Pick the state from the list.',
+        details: { field: 'stateCode' },
+      });
+    }
+    const pan = dto.pan !== undefined ? dto.pan : (before?.pan ?? null);
+    return { stateCode, pan };
+  }
+
   private static phoneOf(phone: string | null | undefined) {
     if (phone == null) return phone;
     return normalizePhone(phone) ?? phone;
@@ -83,9 +226,126 @@ export class SupplierService {
     });
   }
 
+  /**
+   * The 409 for a unique violation that slipped past the pre-checks (a
+   * racing writer). The meta names the key when the adapter fills it in;
+   * otherwise the code clash is looked up (business-scoped) after the failed
+   * transaction, and anything else is the name.
+   */
+  private async clash(
+    err: unknown,
+    businessId: string,
+    name: string,
+    code: string | null | undefined,
+    exceptId?: string,
+  ): Promise<ConflictException> {
+    let target = uniqueTarget(err);
+    if (!target && code) {
+      const hit = await this.prisma.supplier.findFirst({
+        where: {
+          businessId,
+          code,
+          ...(exceptId && { id: { not: exceptId } }),
+        },
+        select: { id: true },
+      });
+      target = hit ? 'code' : 'name';
+    }
+    return target === 'code' && code
+      ? SupplierService.codeTaken(code)
+      : SupplierService.taken(name);
+  }
+
+  private static codeTaken(code: string) {
+    return new ConflictException({
+      code: 'SUPPLIER_CODE_TAKEN',
+      message: `Another supplier already has the code ${code}.`,
+      details: { field: 'code', code },
+    });
+  }
+
+  /** 409 when another supplier of this business has `code`. */
+  private static async assertCodeFree(
+    tx: Pick<Prisma.TransactionClient, 'supplier'>,
+    businessId: string,
+    code: string | null | undefined,
+    exceptId?: string,
+  ) {
+    if (!code) return;
+    const clash = await tx.supplier.findFirst({
+      where: {
+        businessId,
+        code,
+        ...(exceptId && { id: { not: exceptId } }),
+      },
+      select: { id: true },
+    });
+    if (clash) throw SupplierService.codeTaken(code);
+  }
+
+  /**
+   * Opening balance columns. The currency is stamped from the business only
+   * when the amount is written with a new value (or has no currency yet), so
+   * an unrelated edit after a currency change never relabels the old amount.
+   * The as-of date must be a real calendar date (`2026-02-30` is a 400).
+   */
+  private static async openingBalanceData(
+    tx: Pick<Prisma.TransactionClient, 'business'>,
+    businessId: string,
+    dto: Pick<CreateSupplierDto, 'openingBalance' | 'openingBalanceOn'>,
+    before?: Pick<Supplier, 'openingBalance' | 'openingBalanceCurrency'> | null,
+  ): Promise<{
+    openingBalance?: Prisma.Decimal;
+    openingBalanceOn?: Date | null;
+    openingBalanceCurrency?: string;
+  }> {
+    const out: {
+      openingBalance?: Prisma.Decimal;
+      openingBalanceOn?: Date | null;
+      openingBalanceCurrency?: string;
+    } = {};
+    if (dto.openingBalance !== undefined && dto.openingBalance !== null) {
+      const amount = new Prisma.Decimal(dto.openingBalance).toDecimalPlaces(
+        2,
+        Prisma.Decimal.ROUND_HALF_UP,
+      );
+      const unchanged =
+        !!before &&
+        amount.equals(before.openingBalance ?? 0) &&
+        !!before.openingBalanceCurrency;
+      if (!unchanged) {
+        out.openingBalance = amount;
+        const biz = await tx.business.findFirst({
+          where: { id: businessId },
+          select: { currency: true },
+        });
+        out.openingBalanceCurrency = biz?.currency ?? 'INR';
+      }
+    }
+    if (dto.openingBalanceOn !== undefined) {
+      const key = dto.openingBalanceOn;
+      const date = key ? new Date(`${key}T00:00:00.000Z`) : null;
+      if (
+        key &&
+        (!date ||
+          Number.isNaN(date.getTime()) ||
+          date.toISOString().slice(0, 10) !== key)
+      ) {
+        throw new BadRequestException({
+          code: 'INVALID_DATE',
+          message: 'Use a real date like 2026-04-01.',
+          details: { field: 'openingBalanceOn' },
+        });
+      }
+      out.openingBalanceOn = date;
+    }
+    return out;
+  }
+
   async list(
     businessId: string,
     opts: { q?: string; status?: string; limit: number; offset: number },
+    role?: string | null,
   ) {
     const q = opts.q?.trim();
     const where: Prisma.SupplierWhereInput = {
@@ -94,8 +354,10 @@ export class SupplierService {
       ...(q && {
         OR: [
           { name: { contains: q, mode: 'insensitive' } },
+          { code: { contains: q.toUpperCase() } },
           { contactPerson: { contains: q, mode: 'insensitive' } },
           { phone: { contains: q } },
+          { taxId: { contains: q.toUpperCase() } },
         ],
       }),
     };
@@ -113,10 +375,17 @@ export class SupplierService {
       }),
       this.prisma.supplier.count({ where }),
     ]);
-    return { suppliers: rows.map((r) => SupplierService.view(r)), total };
+    return {
+      suppliers: rows.map((r) => SupplierService.view(r, role)),
+      total,
+    };
   }
 
-  async get(businessId: string, id: string): Promise<SupplierDto> {
+  async get(
+    businessId: string,
+    id: string,
+    role?: string | null,
+  ): Promise<SupplierDto> {
     const row = await this.prisma.supplier.findFirst({
       where: { id, businessId },
       include: {
@@ -124,7 +393,7 @@ export class SupplierService {
       },
     });
     if (!row) throw new NotFoundException('Supplier not found');
-    return SupplierService.view(row);
+    return SupplierService.view(row, role);
   }
 
   async create(
@@ -133,21 +402,37 @@ export class SupplierService {
     actor: SupplierActor,
   ): Promise<SupplierDto> {
     SupplierService.checkTaxId(dto.taxId);
+    const identity = SupplierService.identity(dto);
     const name = dto.name.trim().replace(/\s+/g, ' ');
+    const code = supplierCodeKey(dto.code);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        await SupplierService.assertCodeFree(tx, businessId, code);
+        const opening = await SupplierService.openingBalanceData(
+          tx,
+          businessId,
+          dto,
+        );
         const created = await tx.supplier.create({
           data: {
             businessId,
             name,
             nameKey: supplierNameKey(name),
+            code,
             contactPerson: dto.contactPerson ?? null,
             phone: SupplierService.phoneOf(dto.phone) ?? null,
             email: dto.email?.toLowerCase() ?? null,
             address: dto.address ?? null,
+            city: dto.city ?? null,
+            pincode: dto.pincode ?? null,
+            stateCode: identity.stateCode ?? null,
             categories: [...new Set(dto.categories ?? [])],
             paymentTerms: dto.paymentTerms ?? null,
+            creditDays: dto.creditDays ?? null,
             taxId: dto.taxId ?? null,
+            pan: identity.pan ?? null,
+            ...sealSupplierBank(dto.bank ?? null),
+            ...opening,
             notes: dto.notes ?? null,
             status: dto.status ?? 'active',
             createdBy: actor.userId,
@@ -160,16 +445,26 @@ export class SupplierService {
             action: 'CREATE',
             resource: 'supplier',
             resourceId: created.id,
-            details: { name } as object,
+            details: {
+              name,
+              ...(code && { code }),
+              ...(dto.bank && { bank: 'set' }),
+              ...(opening.openingBalance &&
+                !opening.openingBalance.isZero() && {
+                  openingBalance: opening.openingBalance.toFixed(2),
+                }),
+            } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
           },
         });
         return created;
       });
-      return SupplierService.view(row);
+      return SupplierService.view(row, actor.role);
     } catch (err) {
-      if (isUniqueViolation(err)) throw SupplierService.taken(name);
+      if (isUniqueViolation(err)) {
+        throw await this.clash(err, businessId, name, code);
+      }
       throw err;
     }
   }
@@ -183,14 +478,26 @@ export class SupplierService {
     SupplierService.checkTaxId(dto.taxId);
     const name =
       dto.name !== undefined ? dto.name.trim().replace(/\s+/g, ' ') : undefined;
+    const code = dto.code !== undefined ? supplierCodeKey(dto.code) : undefined;
     try {
       await this.prisma.$transaction(async (tx) => {
         const before = await tx.supplier.findFirst({
           where: { id, businessId },
         });
         if (!before) throw new NotFoundException('Supplier not found');
+        const identity = SupplierService.identity(dto, before);
+        if (code !== undefined) {
+          await SupplierService.assertCodeFree(tx, businessId, code, id);
+        }
+        const opening = await SupplierService.openingBalanceData(
+          tx,
+          businessId,
+          dto,
+          before,
+        );
         const data: Prisma.SupplierUpdateManyMutationInput = {
           ...(name !== undefined && { name, nameKey: supplierNameKey(name) }),
+          ...(code !== undefined && { code }),
           ...(dto.contactPerson !== undefined && {
             contactPerson: dto.contactPerson,
           }),
@@ -201,18 +508,26 @@ export class SupplierService {
             email: dto.email?.toLowerCase() ?? null,
           }),
           ...(dto.address !== undefined && { address: dto.address }),
+          ...(dto.city !== undefined && { city: dto.city }),
+          ...(dto.pincode !== undefined && { pincode: dto.pincode }),
+          ...identity,
           ...(dto.categories !== undefined && {
             categories: [...new Set(dto.categories)],
           }),
           ...(dto.paymentTerms !== undefined && {
             paymentTerms: dto.paymentTerms,
           }),
+          ...(dto.creditDays !== undefined && { creditDays: dto.creditDays }),
           ...(dto.taxId !== undefined && { taxId: dto.taxId }),
+          ...(dto.bank !== undefined && sealSupplierBank(dto.bank)),
+          ...opening,
           ...(dto.notes !== undefined && { notes: dto.notes }),
           ...(dto.status !== undefined && { status: dto.status }),
         };
         await tx.supplier.updateMany({ where: { id, businessId }, data });
-        const changed = Object.keys(data).filter((k) => k !== 'nameKey');
+        const balanceChanged =
+          opening.openingBalance !== undefined &&
+          !opening.openingBalance.equals(before.openingBalance ?? 0);
         await tx.auditLog.create({
           data: {
             businessId,
@@ -225,17 +540,157 @@ export class SupplierService {
                 : 'UPDATE',
             resource: 'supplier',
             resourceId: id,
-            details: { name: name ?? before.name, fields: changed } as object,
+            details: {
+              name: name ?? before.name,
+              fields: auditFields(data as Record<string, unknown>),
+              ...(balanceChanged && {
+                openingBalance: {
+                  from: new Prisma.Decimal(before.openingBalance ?? 0).toFixed(
+                    2,
+                  ),
+                  to: opening.openingBalance!.toFixed(2),
+                },
+              }),
+            } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
           },
         });
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw SupplierService.taken(name ?? '');
+      if (isUniqueViolation(err)) {
+        throw await this.clash(err, businessId, name ?? '', code, id);
+      }
       throw err;
     }
-    return this.get(businessId, id);
+    return this.get(businessId, id, actor.role);
+  }
+
+  /**
+   * The full bank details (MANAGER+ and ACCOUNTANT, by the controller), to
+   * pay the supplier. Each read is audited, with no value in the row.
+   */
+  async bankDetails(
+    businessId: string,
+    id: string,
+    actor: SupplierActor,
+  ): Promise<SupplierBankDetailsDto | null> {
+    const row = await this.prisma.supplier.findFirst({
+      where: { id, businessId },
+      select: { id: true, bankDetails: true },
+    });
+    if (!row) throw new NotFoundException('Supplier not found');
+    const bank = openSupplierBank(row.bankDetails);
+    if (row.bankDetails && !bank) {
+      this.logger.warn(
+        `supplier bank details could not be opened (business ${businessId}, supplier ${id})`,
+      );
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: 'supplier.bank_viewed',
+        resource: 'supplier',
+        resourceId: id,
+        details: { found: !!bank } as object,
+        ipAddress: actor.context?.ipAddress,
+        userAgent: actor.context?.userAgent,
+      },
+    });
+    return bank;
+  }
+
+  /**
+   * The supplier list as CSV (RX-02): MANAGER+ and ACCOUNTANT (controller).
+   * No bank details (they are only ever opened one supplier at a time).
+   * More rows than the cap is a 413, never a silent cut. Audited, counts only.
+   */
+  async exportCsv(
+    businessId: string,
+    opts: { status?: string },
+    actor: SupplierActor,
+  ): Promise<{ csv: string; rows: number }> {
+    const where: Prisma.SupplierWhereInput = {
+      businessId,
+      ...(opts.status && { status: opts.status }),
+    };
+    const rows = await this.prisma.supplier.findMany({
+      where,
+      orderBy: [{ status: 'asc' }, { name: 'asc' }],
+      take: SUPPLIER_EXPORT_MAX_ROWS + 1,
+    });
+    if (rows.length > SUPPLIER_EXPORT_MAX_ROWS) {
+      const total = await this.prisma.supplier.count({ where });
+      throw new PayloadTooLargeException({
+        code: 'EXPORT_TOO_LARGE',
+        message: `That's ${total} suppliers, more than the ${SUPPLIER_EXPORT_MAX_ROWS} one export holds. Export active and archived separately.`,
+        details: { limit: SUPPLIER_EXPORT_MAX_ROWS, rows: total },
+      });
+    }
+    const money = canSeeStockCost(actor.role);
+    const headers = [
+      'Code',
+      'Name',
+      'Status',
+      'Contact person',
+      'Phone',
+      'Email',
+      'Address',
+      'City',
+      'PIN code',
+      'State',
+      'State code',
+      'GSTIN',
+      'PAN',
+      'Credit days',
+      'Payment terms',
+      ...(money
+        ? ['Opening balance', 'Opening balance as of', 'Currency']
+        : []),
+      'Supplies',
+      'Notes',
+    ];
+    const body = rows.map((s) => [
+      s.code ?? '',
+      s.name,
+      s.status,
+      s.contactPerson ?? '',
+      s.phone ?? '',
+      s.email ?? '',
+      s.address ?? '',
+      s.city ?? '',
+      s.pincode ?? '',
+      s.stateCode ? (findIndianState(s.stateCode)?.name ?? '') : '',
+      s.stateCode ?? '',
+      s.taxId ?? '',
+      s.pan ?? '',
+      s.creditDays ?? '',
+      s.paymentTerms ?? '',
+      ...(money
+        ? [
+            new Prisma.Decimal(s.openingBalance ?? 0).toFixed(2),
+            s.openingBalanceOn
+              ? s.openingBalanceOn.toISOString().slice(0, 10)
+              : '',
+            s.openingBalanceCurrency ?? '',
+          ]
+        : []),
+      s.categories.join('; '),
+      s.notes ?? '',
+    ]);
+    await this.prisma.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: 'supplier.export',
+        resource: 'supplier_export',
+        details: { rows: body.length, status: opts.status ?? null } as object,
+        ipAddress: actor.context?.ipAddress,
+        userAgent: actor.context?.userAgent,
+      },
+    });
+    return { csv: generateCsv(headers, body), rows: body.length };
   }
 
   /**

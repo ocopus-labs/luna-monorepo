@@ -346,9 +346,24 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'A closed business’s data',
     rule:
       `Exportable for ${retentionTerm(R.businessClosingDays)} after the business is closed (the owner can cancel until then); ` +
-      `then guests’ personal data and staff names are erased, and the remaining records are deleted after ${years(R.invoiceFieldYears)}`,
+      `then guests’ personal data, staff names and supplier contacts and bank details are erased, and the remaining records are deleted after ${years(R.invoiceFieldYears)}`,
     pendingLegal: true,
     enforcedBy: sweep('business-offboarding'),
+  },
+  {
+    // RX-02: suppliers are the business's own purchase records (books of
+    // account); a sole proprietor's contact and bank details are personal
+    // data. A supplier contact's request is handled by the business, which
+    // edits or deletes the supplier.
+    id: 'supplier-contacts',
+    data: 'Supplier contact person, phone, email and bank details (bank details sealed)',
+    rule:
+      'Kept while the business uses Luna; the business edits or deletes them at any time. ' +
+      'Removed when a closed business’s data is erased (above)',
+    enforcedBy: {
+      kind: 'none',
+      why: 'the business’s own records, edited or deleted by the business; the business-offboarding sweep (business-closing row) clears them',
+    },
   },
 ];
 

@@ -5218,12 +5218,38 @@ model Supplier {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
 
+  // ── Supplier v2 (RX-02, retail-ERP plan §6 lane A) ──
+  /// The business's own supplier code, uppercased; unique per business when set.
+  code                   String?
+  /// GST state code (`27`). Taken from the GSTIN when there is one; else typed
+  /// (an unregistered supplier). Place of supply for purchases (RX-03).
+  stateCode              String?   @map("state_code")
+  /// PAN; taken from the GSTIN when there is one.
+  pan                    String?
+  city                   String?
+  pincode                String?
+  /// Days of credit; a bill falls due this long after its date (RX-05/07).
+  creditDays             Int?      @map("credit_days")
+  /// `{ holder, accountNumber, ifsc }` as JSON, sealed with `encryptField`
+  /// (retail-ERP plan §5 PII). Never looked up by value.
+  bankDetails            String?   @map("bank_details")
+  /// Last 4 digits of the account number, for display without unsealing.
+  bankAccountLast4       String?   @map("bank_account_last4")
+  /// What the business owed this supplier at go-live (negative = an advance
+  /// paid). Opens the supplier's payable ledger (RX-07).
+  openingBalance         Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  /// The business date the opening balance is as of.
+  openingBalanceOn       DateTime? @map("opening_balance_on") @db.Date
+  /// The business currency when the opening balance was written.
+  openingBalanceCurrency String?   @map("opening_balance_currency")
+
   business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   purchaseOrders   PurchaseOrder[]
   autoReorderRules AutoReorderRule[]
 
   @@unique([businessId, id])
   @@unique([businessId, nameKey])
+  @@unique([businessId, code])
   @@index([businessId, status])
   @@map("suppliers")
 }

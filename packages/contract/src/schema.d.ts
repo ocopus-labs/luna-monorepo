@@ -8629,6 +8629,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/suppliers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The supplier list as CSV (RX-02): MGR+ and ACCOUNTANT. No bank details.
+         *     More than the cap is a 413 `EXPORT_TOO_LARGE`. Audited.
+         */
+        get: operations["SupplierController_exportCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/suppliers/{id}": {
         parameters: {
             query?: never;
@@ -8643,6 +8663,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["SupplierController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/suppliers/{id}/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The supplier's full bank details, to pay them (RX-02): MGR+ and
+         *     ACCOUNTANT. Each read writes a `supplier.bank_viewed` audit row (no
+         *     values). `no-store`: never cached.
+         */
+        get: operations["SupplierController_bank"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/sync-state": {
@@ -16600,15 +16641,35 @@ export interface components {
             orderId: string;
         };
         CreateSupplierDto: {
+            /** @description Street address (building, street, area). */
             address?: string | null;
+            /** @description Replace the bank details; `null` removes them. */
+            bank?: components["schemas"]["SupplierBankInputDto"] | null;
             categories?: string[];
+            city?: string | null;
+            /** @description The business's own supplier code (`SUP-001`); uppercased. */
+            code?: string | null;
             contactPerson?: string | null;
+            /** @description Days of credit (0–365); bills fall due this long after the bill date. */
+            creditDays?: number | null;
             /** Format: email */
             email?: string | null;
             name: string;
             notes?: string | null;
+            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear. */
+            openingBalance?: number;
+            /** @description The business date the opening balance is as of (`YYYY-MM-DD`). */
+            openingBalanceOn?: string | null;
+            /** @description PAN; taken from the GSTIN when there is one. */
+            pan?: string | null;
             paymentTerms?: string | null;
             phone?: string | null;
+            pincode?: string | null;
+            /**
+             * @description GST state code (`27`). Taken from the GSTIN when there is one; needed
+             *     for an unregistered supplier so purchases get the right tax split.
+             */
+            stateCode?: string | null;
             /** @enum {string} */
             status?: "active" | "inactive";
             /** @description GSTIN (15 characters) at launch; uppercased before the check. */
@@ -24375,19 +24436,49 @@ export interface components {
             /** @enum {string} */
             status: "queued" | "sent" | "delivered" | "read" | "failed" | "skipped";
         };
+        SupplierBankDetailsDto: {
+            accountNumber: string;
+            holder: string | null;
+            ifsc: string;
+        };
+        SupplierBankInputDto: {
+            /** @description 9–18 digits; spaces and dashes are dropped. */
+            accountNumber: string;
+            holder?: string | null;
+            ifsc: string;
+        };
+        SupplierBankResponseDto: {
+            bank: components["schemas"]["SupplierBankDetailsDto"] | null;
+        };
         SupplierDto: {
             address: string | null;
+            /** @description Last 4 digits of the bank account, or null when none is saved. */
+            bankAccountLast4: string | null;
             categories: string[];
+            city: string | null;
+            code: string | null;
             contactPerson: string | null;
             createdAt: string;
+            creditDays: number | null;
             email: string | null;
             id: string;
             name: string;
             notes: string | null;
+            /**
+             * @description Opening payable (`"12500.00"`; negative = advance). Null for roles that
+             *     don't see money (STAFF).
+             */
+            openingBalance: string | null;
+            openingBalanceCurrency: string | null;
+            openingBalanceOn: string | null;
+            pan: string | null;
             paymentTerms: string | null;
             phone: string | null;
+            pincode: string | null;
             /** @description Purchase orders that name it. */
             purchaseOrderCount: number;
+            /** @description GST state code (`27`). */
+            stateCode: string | null;
             /** @enum {string} */
             status: "active" | "inactive";
             taxId: string | null;
@@ -26135,17 +26226,38 @@ export interface components {
             theme?: components["schemas"]["StorefrontThemeDto"];
         };
         UpdateSupplierDto: {
+            /** @description Street address (building, street, area). */
             address?: string | null;
+            /** @description Replace the bank details; `null` removes them. */
+            bank?: components["schemas"]["SupplierBankInputDto"] | null;
             categories?: string[];
+            city?: string | null;
+            /** @description The business's own supplier code (`SUP-001`); uppercased. */
+            code?: string | null;
             contactPerson?: string | null;
+            /** @description Days of credit (0–365); bills fall due this long after the bill date. */
+            creditDays?: number | null;
             /** Format: email */
             email?: string | null;
             name?: string;
             notes?: string | null;
+            /** @description Opening payable in the business currency, 2 dp (negative: an advance paid). Not nullable: send 0 to clear. */
+            openingBalance?: number;
+            /** @description The business date the opening balance is as of (`YYYY-MM-DD`). */
+            openingBalanceOn?: string | null;
+            /** @description PAN; taken from the GSTIN when there is one. */
+            pan?: string | null;
             paymentTerms?: string | null;
             phone?: string | null;
+            pincode?: string | null;
+            /**
+             * @description GST state code (`27`). Taken from the GSTIN when there is one; needed
+             *     for an unregistered supplier so purchases get the right tax split.
+             */
+            stateCode?: string | null;
             /** @enum {string} */
             status?: "active" | "inactive";
+            /** @description GSTIN (15 characters) at launch; uppercased before the check. */
             taxId?: string | null;
         };
         UpdateTableDimensionsDto: {
@@ -41494,6 +41606,30 @@ export interface operations {
             };
         };
     };
+    SupplierController_exportCsv: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     SupplierController_get: {
         parameters: {
             query?: never;
@@ -41558,6 +41694,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierResponseDto"];
+                };
+            };
+        };
+    };
+    SupplierController_bank: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBankResponseDto"];
                 };
             };
         };
