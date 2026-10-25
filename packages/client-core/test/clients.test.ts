@@ -243,6 +243,7 @@ describe('business context (§3)', () => {
       grants: [] as string[],
       grantedTier: null,
       grantsValidUntil: null,
+      endingGrants: [] as never[],
     } as const,
   };
 
