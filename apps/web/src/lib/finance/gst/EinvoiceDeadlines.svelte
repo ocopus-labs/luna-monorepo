@@ -21,8 +21,10 @@
     tenant: string;
     client: PolicyClient;
     onRecorded: () => void;
+    /** RX-24: report them in bulk on the e-invoice screen (when allowed). */
+    filesHref?: string | null;
   }
-  let { deadlines, businessId, tenant, client, onRecorded }: Props = $props();
+  let { deadlines, businessId, tenant, client, onRecorded, filesHref = null }: Props = $props();
 
   const urgent = $derived(deadlines.invoices.filter((i) => i.stage !== 'ok'));
   const notDue = $derived(deadlines.pending - deadlines.warn - deadlines.expired);
@@ -55,6 +57,11 @@
   <p class="text-sm text-muted-foreground">
     {m.finance_einvoice_lead({ days: deadlines.reportingDeadlineDays })}
   </p>
+  {#if filesHref}
+    <Button href={filesHref} variant="outline" size="sm" class="w-fit"
+      >{m.finance_einvoice_open_files()}</Button
+    >
+  {/if}
   <ul class="divide-y border-y">
     {#each urgent as invoice (invoice.orderId)}
       <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">

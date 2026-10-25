@@ -61,6 +61,16 @@ export interface GstAccess {
   readonly exportCsv: boolean;
   /** May open Settings → Tax (MANAGER+). */
   readonly settings: boolean;
+  /**
+   * RX-24: e-invoice by manual bulk upload (MANAGER+, the `einvoice`
+   * feature on): list, download the IRP file, import the response, cancel.
+   */
+  readonly einvoice: {
+    readonly read: boolean;
+    readonly export: boolean;
+    readonly import: boolean;
+    readonly cancel: boolean;
+  };
 }
 
 /** Exports (finance-brief §5.5): one flag per section. */

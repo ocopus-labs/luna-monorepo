@@ -1,4 +1,3 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { encryptField } from 'src/lib/crypto/field-encryption';
 import type { NoticeCopy } from 'src/lib/i18n/email-copy';
@@ -7,7 +6,6 @@ import { EinvoiceDeadlineScheduler } from './einvoice-deadline.scheduler';
 
 const BIZ = 'biz-1';
 const GSTIN = '27AAPFU0939F1ZV';
-const IRN = 'a'.repeat(64);
 
 const taxOn = (aatoBand: string | undefined, over: object = {}) => ({
   enabled: true,
@@ -405,89 +403,6 @@ describe('EinvoiceDeadlineService.scanBusiness (notifications)', () => {
     });
     expect(small.mail.sendNotice).not.toHaveBeenCalled();
     expect(small.queries).toHaveLength(0);
-  });
-});
-
-describe('EinvoiceDeadlineService.recordIrn', () => {
-  const pending = {
-    id: 'o1',
-    irn: null,
-    einvoiceStatus: 'pending',
-    invoiceNumber: 'INV2627/000001',
-    paymentStatus: 'paid',
-  };
-
-  it('records a portal IRN, lower-cased, tenant-scoped, with an audit row', async () => {
-    const t = build({ order: pending });
-    const r = await t.svc.recordIrn(
-      BIZ,
-      'o1',
-      { irn: ` ${'A'.repeat(64)} ` },
-      'u1',
-    );
-    expect(r).toEqual({ id: 'o1', irn: IRN, einvoiceStatus: 'registered' });
-    expect(t.prisma.order.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'o1', businessId: BIZ, deletedAt: null },
-      }),
-    );
-    expect(text(t.executes[0])).toContain("einvoice_status = 'registered'");
-    expect(t.executes[0].values).toEqual(
-      expect.arrayContaining([IRN, 'o1', BIZ]),
-    );
-    expect(t.prisma.auditLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        action: 'tax.einvoice_irn_recorded',
-        businessId: BIZ,
-        userId: 'u1',
-      }),
-    });
-  });
-
-  it('answers a retry of a recording that worked the same, and refuses an IRN already on another invoice', async () => {
-    const done = build({
-      order: { ...pending, irn: IRN, einvoiceStatus: 'registered' },
-    });
-    await expect(
-      done.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
-    ).resolves.toEqual({ id: 'o1', irn: IRN, einvoiceStatus: 'registered' });
-    expect(done.executes).toHaveLength(0);
-
-    const dup = build({ order: pending, taken: { id: 'o9' } });
-    await expect(
-      dup.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(dup.prisma.order.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { businessId: BIZ, irn: IRN, id: { not: 'o1' } },
-      }),
-    );
-    expect(dup.executes).toHaveLength(0);
-  });
-
-  it('refuses a malformed IRN', async () => {
-    const t = build({ order: pending });
-    await expect(
-      t.svc.recordIrn(BIZ, 'o1', { irn: 'abc' }, 'u1'),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('refuses an order that is not a pending B2B invoice, or that changed meanwhile', async () => {
-    for (const order of [
-      { ...pending, einvoiceStatus: null },
-      { ...pending, einvoiceStatus: 'registered', irn: 'b'.repeat(64) },
-      { ...pending, invoiceNumber: null, paymentStatus: 'pending' },
-    ]) {
-      const t = build({ order });
-      await expect(
-        t.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
-      ).rejects.toBeInstanceOf(ConflictException);
-    }
-    const raced = build({ order: pending, updated: 0 });
-    await expect(
-      raced.svc.recordIrn(BIZ, 'o1', { irn: IRN }, 'u1'),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(raced.prisma.auditLog.create).not.toHaveBeenCalled();
   });
 });
 

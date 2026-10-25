@@ -180,6 +180,7 @@ import {
   resolvePlaceOfSupply,
   resolveTaxSettings,
 } from 'src/modules/tax';
+import { einvoicePrintFor } from 'src/lib/einvoice';
 import {
   businessPricingSettings,
   lineTaxInfo,
@@ -8166,18 +8167,23 @@ export class OrderService {
       businessId,
       lines.filter((l) => !l.translations).map((l) => l.menuItemId),
     );
+    // RX-24: the IRP's IRN and signed QR, once issued (tenant-scoped).
+    const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
     return {
-      receipt: buildOrderReceipt(
-        {
-          ...order,
-          items: withLineTranslations(
-            lines,
-            names,
-          ) as unknown as typeof order.items,
-        },
-        payments,
-        order.business,
-      ),
+      receipt: {
+        ...buildOrderReceipt(
+          {
+            ...order,
+            items: withLineTranslations(
+              lines,
+              names,
+            ) as unknown as typeof order.items,
+          },
+          payments,
+          order.business,
+        ),
+        einvoice,
+      },
     };
   }
 
@@ -8551,6 +8557,8 @@ export class OrderService {
       ? summary.totals.netPaid
       : pricing.total;
     const change = summary.payments.reduce((s, p) => s + (p.change ?? 0), 0);
+    // RX-24: the IRP's signed QR and IRN on a B2B tax invoice.
+    const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
 
     const receiptData: ReceiptData = {
       businessName: order.business.name,
@@ -8627,6 +8635,7 @@ export class OrderService {
       paymentMethod,
       amountPaid,
       ...(change > 0 && { change: roundMoney(change) }),
+      ...(einvoice && { einvoice }),
       timestamp: order.createdAt,
       // RX-19: a retail invoice prints its number as a barcode (return lookup).
       ...(summary.order.invoiceBarcode && {

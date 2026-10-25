@@ -1,6 +1,4 @@
 import {
-  BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -35,8 +33,7 @@ import { loadBuyers } from '../utils/return-data';
 /**
  * TAX-3: the e-invoice IRN reporting deadline (docs/tax/einvoice-deadline.md).
  *
- * No IRP/GSP is integrated (foundations-plan §9: alert only), so this never
- * generates an IRN. It
+ * This never generates an IRN. It
  * 1. classifies: a B2B order (its customer's tax id is a valid GSTIN, as the
  *    GSTR-1 B2B table reads it) of a business the 30-day limit applies to
  *    gets `einvoice_status = 'pending'`; a `pending` one that lost its GSTIN
@@ -45,7 +42,9 @@ import { loadBuyers } from '../utils/return-data';
  *    (`COALESCE(supplied_at, invoiced_at, created_at)`, business calendar)
  *    is inside the warning window or past the deadline;
  * 3. notifies each owner once per (invoice, stage) in their language;
- * 4. records the IRN the owner got from the portal (`registered`).
+ * The IRN itself arrives through RX-24 (`EinvoiceDocumentsService`: the
+ * IRP bulk response import, or a pasted IRN), which makes the order
+ * `generated` and so clears it here.
  *
  * The stamp is written with raw SQL so `orders.updated_at` (the till's
  * `expectedUpdatedAt` token) doesn't move under a cashier.
@@ -97,7 +96,6 @@ export interface ScanResult extends ClassifyResult {
 const LIST_LIMIT = 200;
 /** Orders looked at per classification pass. */
 const CLASSIFY_LIMIT = 20_000;
-const IRN_PATTERN = /^[0-9a-f]{64}$/;
 const OWNER_ROLES = [USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER];
 /** `notice_deliveries.notice_key` prefix (excluded from the billing caps). */
 export const EINVOICE_NOTICE_PREFIX = 'einvoice:';
@@ -438,106 +436,6 @@ export class EinvoiceDeadlineService {
         RETURNING notice_key`,
     );
     return rows.map((r) => r.notice_key);
-  }
-
-  // ── 4. Record the portal's IRN ─────────────────────────────────────────
-
-  /**
-   * The owner reported the invoice on the e-invoice portal and records its
-   * IRN here: `registered`, so the alert stops. Only an issued invoice
-   * waiting for one (`pending`/`failed`) takes it.
-   */
-  async recordIrn(
-    businessId: string,
-    orderId: string,
-    input: { irn: string; ackNo?: string | null },
-    userId: string,
-  ): Promise<{ id: string; irn: string; einvoiceStatus: 'registered' }> {
-    const irn = String(input.irn ?? '')
-      .trim()
-      .toLowerCase();
-    if (!IRN_PATTERN.test(irn)) {
-      throw new BadRequestException({
-        code: 'EINVOICE_IRN_INVALID',
-        message:
-          'An IRN is the 64-character code the e-invoice portal returns. Copy it from the portal.',
-      });
-    }
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      select: {
-        id: true,
-        irn: true,
-        einvoiceStatus: true,
-        invoiceNumber: true,
-        paymentStatus: true,
-      },
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    // A retry of a recording that worked answers the same.
-    if (order.irn === irn && order.einvoiceStatus === 'registered') {
-      return { id: orderId, irn, einvoiceStatus: 'registered' };
-    }
-    const invoiced =
-      !!order.invoiceNumber ||
-      (INVOICED_PAYMENT_STATUSES as readonly string[]).includes(
-        order.paymentStatus,
-      );
-    if (
-      !invoiced ||
-      order.irn ||
-      !(EINVOICE_OPEN_STATUSES as readonly string[]).includes(
-        order.einvoiceStatus ?? '',
-      )
-    ) {
-      throw new ConflictException({
-        code: 'EINVOICE_NOT_B2B_INVOICE',
-        message:
-          'This order is not an invoice waiting for an IRN (not issued yet, already reported, or not a B2B invoice).',
-      });
-    }
-    // One IRN, one document: another invoice's IRN pasted here is refused.
-    const taken = await this.prisma.order.findFirst({
-      where: { businessId, irn, id: { not: orderId } },
-      select: { id: true },
-    });
-    if (taken) {
-      throw new ConflictException({
-        code: 'EINVOICE_IRN_INVALID',
-        message:
-          'This IRN is already recorded on another invoice. Check you copied the right one.',
-      });
-    }
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const n = await tx.$executeRaw(Prisma.sql`
-        UPDATE orders
-        SET irn = ${irn}, irn_generated_at = now(), einvoice_status = 'registered'
-        WHERE id = ${orderId} AND business_id = ${businessId}
-          AND irn IS NULL
-          AND einvoice_status IN (${Prisma.join([...EINVOICE_OPEN_STATUSES])})`);
-      if (n === 0) return false;
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'tax.einvoice_irn_recorded',
-          resource: 'order',
-          resourceId: orderId,
-          details: {
-            orderId,
-            ackNo: input.ackNo?.trim().slice(0, 32) || null,
-          } as object,
-        },
-      });
-      return true;
-    });
-    if (!updated) {
-      throw new ConflictException({
-        code: 'EINVOICE_NOT_B2B_INVOICE',
-        message: 'This invoice was updated meanwhile. Reload and try again.',
-      });
-    }
-    return { id: orderId, irn, einvoiceStatus: 'registered' };
   }
 }
 

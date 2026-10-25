@@ -354,6 +354,13 @@ export interface EinvoiceState {
   readonly irn: string | null;
   readonly generatedAt: string | null;
   readonly ewayBill: string | null;
+  /** RX-24: the IRP acknowledgement, once the IRN is recorded. */
+  readonly ackNo: string | null;
+  readonly ackDate: string | null;
+  /** RX-24: the e-invoice document's own status (`exported`, `generated`, …). */
+  readonly documentStatus: string | null;
+  /** RX-24: the portal's refusal, for a `failed` document. */
+  readonly lastError: string | null;
 }
 
 export async function fetchEinvoice(
@@ -361,18 +368,22 @@ export async function fetchEinvoice(
   businessId: string,
   orderId: string,
 ): Promise<EinvoiceState> {
-  const raw = (await unwrap(
+  const res = await unwrap(
     client.api.GET('/api/v1/business/{businessId}/tax/einvoice/status/{orderId}', {
       params: { path: { businessId, orderId } },
     }),
-  )) as unknown as Record<string, unknown> | null;
-  const r = raw && typeof raw === 'object' ? raw : {};
+  );
+  const r = res.einvoice;
   const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
   return {
-    status: str(r.status) ?? str(r.einvoiceStatus),
+    status: str(r.einvoiceStatus),
     irn: str(r.irn),
-    generatedAt: str(r.irnGeneratedAt) ?? str(r.generatedAt),
-    ewayBill: str(r.ewayBillNumber) ?? str(r.ewayBill),
+    generatedAt: str(r.irnGeneratedAt),
+    ewayBill: str(r.ewayBillNumber),
+    ackNo: str(r.document?.ackNo),
+    ackDate: str(r.document?.ackDate),
+    documentStatus: str(r.document?.status),
+    lastError: str(r.document?.lastError),
   };
 }
 
@@ -741,18 +752,6 @@ export async function voidPayment(
   await unwrap(
     client.api.DELETE('/api/v1/business/{businessId}/payments/{paymentId}', {
       params: { path: { businessId, paymentId } },
-    }),
-  );
-}
-
-export async function generateEinvoice(
-  client: PolicyClient,
-  businessId: string,
-  orderId: string,
-): Promise<void> {
-  await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/tax/einvoice/generate/{orderId}', {
-      params: { path: { businessId, orderId } },
     }),
   );
 }

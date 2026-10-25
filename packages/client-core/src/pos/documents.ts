@@ -213,6 +213,16 @@ export interface PosReceipt {
     readonly parts: number | null;
     readonly billTotalMinor: bigint;
   } | null;
+  /**
+   * RX-24: the IRP e-invoice of a B2B tax invoice (IRN, acknowledgement,
+   * signed QR), printed under the totals; null until the IRN is issued.
+   */
+  readonly einvoice?: {
+    readonly irn: string;
+    readonly ackNo: string | null;
+    readonly ackDate: string | null;
+    readonly signedQrCode: string | null;
+  } | null;
 }
 
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
@@ -316,6 +326,14 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     paidMinor: m(r.totals.netPaid),
     balanceDueMinor: m(r.totals.balanceDue),
     tipsMinor: m(r.totals.tips),
+    einvoice: r.einvoice?.irn
+      ? {
+          irn: r.einvoice.irn,
+          ackNo: r.einvoice.ackNo ?? null,
+          ackDate: r.einvoice.ackDate ?? null,
+          signedQrCode: r.einvoice.signedQrCode ?? null,
+        }
+      : null,
   };
 }
 

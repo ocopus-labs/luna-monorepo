@@ -226,6 +226,7 @@ export * from './finance/api';
 export * from './finance/period';
 export * from './finance/expenses';
 export * from './finance/tax';
+export * from './finance/einvoice';
 export * from './analytics/api';
 export * from './analytics/home';
 export * from './analytics/page';

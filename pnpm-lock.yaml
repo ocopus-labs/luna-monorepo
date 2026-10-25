@@ -274,6 +274,9 @@ importers:
       '@types/web-push':
         specifier: ^3.6.4
         version: 3.6.4
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       auth:
         specifier: ^1.7.10
         version: 1.7.10(515c7de1863d755485182c2cfb28a52c)

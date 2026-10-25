@@ -168,6 +168,7 @@ model Business {
   catalogServiceResources CatalogItemServiceResource[]
   catalogLeftovers        CatalogBackfillLeftover[]
   franchiseUserOutlets    FranchiseUserOutlet[]
+  einvoiceDocuments       EinvoiceDocument[]
 
   @@index([ownerId])
   @@index([slug])
@@ -5766,4 +5767,62 @@ model FranchiseAuditLog {
   @@index([franchiseId, createdAt(sort: Desc)])
   @@index([actorUserId])
   @@map("franchise_audit_logs")
+}
+
+/// RX-24: one B2B document's e-invoice on the IRP (manual bulk upload; a GSP
+/// later). A document never exported has no row. `payload` (the last bulk
+/// JSON written for it), `signed_invoice` and `signed_qr_code` carry the
+/// buyer's name, address and GSTIN, so they are field-encrypted
+/// (`sealText`); the IRN and acknowledgement number stay readable (they are
+/// printed on the invoice and matched on import). Statutory: kept with the
+/// invoice for the CGST Rule 46 term, never swept.
+model EinvoiceDocument {
+  id                String    @id @default(uuid())
+  businessId        String    @map("business_id")
+  /// The supplier GSTIN the document was reported under (normalised).
+  sellerGstin       String    @map("seller_gstin")
+  /// INV | CRN | DBN (`EINVOICE_DOC_TYPES`; CHECK in the migration).
+  docType           String    @map("doc_type")
+  docNumber         String    @map("doc_number")
+  /// The document date, business calendar.
+  docDate           DateTime  @map("doc_date") @db.Date
+  /// order | refund | debit_note | transfer (`EINVOICE_SOURCE_KINDS`).
+  sourceKind        String    @map("source_kind")
+  sourceId          String    @map("source_id")
+  /// The invoice's order (the order itself, or the order a credit note is against).
+  orderId           String?   @map("order_id")
+  /// exported | generated | failed | cancel_requested | cancelled.
+  status            String
+  /// bulk_import | manual | gsp: how the IRN arrived.
+  origin            String?
+  irn               String?
+  ackNo             String?   @map("ack_no")
+  ackDate           DateTime? @map("ack_date")
+  signedQrCode      String?   @map("signed_qr_code") @db.Text
+  signedInvoice     String?   @map("signed_invoice") @db.Text
+  payload           String?   @db.Text
+  /// `ValDtls.TotInvVal` of the last export (= the document's value).
+  payloadTotal      Decimal?  @map("payload_total") @db.Decimal(14, 2)
+  exportCount       Int       @default(0) @map("export_count")
+  exportedAt        DateTime? @map("exported_at")
+  importedAt        DateTime? @map("imported_at")
+  /// The portal's refusal (code and message, truncated), for `failed`.
+  lastError         String?   @map("last_error")
+  cancelReason      String?   @map("cancel_reason")
+  cancelRemark      String?   @map("cancel_remark")
+  cancelRequestedAt DateTime? @map("cancel_requested_at")
+  cancelledAt       DateTime? @map("cancelled_at")
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, sourceKind, sourceId])
+  @@unique([businessId, irn])
+  @@index([businessId, status])
+  @@index([businessId, docDate])
+  @@index([businessId, orderId])
+  @@index([sellerGstin, docType, docNumber])
+  @@map("einvoice_documents")
 }

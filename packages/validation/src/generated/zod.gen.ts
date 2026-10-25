@@ -3881,6 +3881,48 @@ export const zDuplicatePairsResponseDto = z.object({
     pairs: z.array(zDuplicatePairDto)
 });
 
+export const zEinvoiceCancelBodyDto = z.object({
+    CnlRem: z.string(),
+    CnlRsn: z.string(),
+    Irn: z.string()
+});
+
+export const zEinvoiceCancelDto = z.object({
+    reason: z.enum([
+        '1',
+        '2',
+        '3',
+        '4'
+    ]),
+    remark: z.string().max(100).optional()
+});
+
+export const zEinvoiceCancelListDocumentDto = z.object({
+    cancellableUntil: z.string().nullable(),
+    docNumber: z.string(),
+    docType: z.enum([
+        'INV',
+        'CRN',
+        'DBN'
+    ]),
+    id: z.string(),
+    irn: z.string(),
+    outletId: z.string(),
+    stillCancellable: z.boolean()
+});
+
+export const zEinvoiceCancelListResponseDto = z.object({
+    documents: z.array(zEinvoiceCancelListDocumentDto),
+    file: z.array(zEinvoiceCancelBodyDto),
+    gstin: z.string()
+});
+
+export const zEinvoiceCancelResponseDto = z.object({
+    cancellableUntil: z.string(),
+    id: z.string(),
+    status: z.enum(['cancel_requested'])
+});
+
 export const zEinvoiceConfigDto = z.object({
     aatoBand: z.enum([
         'under_5cr',
@@ -3924,6 +3966,166 @@ export const zEinvoiceDeadlineSummaryDto = z.object({
 
 export const zEinvoiceDeadlineResponseDto = z.object({
     deadlines: zEinvoiceDeadlineSummaryDto
+});
+
+export const zEinvoiceDocumentCountsDto = z.object({
+    blocked: z.number(),
+    cancel_requested: z.number(),
+    cancelled: z.number(),
+    exported: z.number(),
+    failed: z.number(),
+    generated: z.number(),
+    pending: z.number(),
+    ready: z.number()
+});
+
+export const zEinvoiceDocumentDto = z.object({
+    ackDate: z.iso.datetime().nullable(),
+    ackNo: z.string().nullable(),
+    docDate: z.string(),
+    docNumber: z.string(),
+    docType: z.enum([
+        'INV',
+        'CRN',
+        'DBN'
+    ]),
+    documentId: z.string().nullable(),
+    irn: z.string().nullable(),
+    lastError: z.string().nullable(),
+    orderId: z.string(),
+    outletId: z.string(),
+    outletName: z.string(),
+    problems: z.array(z.enum([
+        'seller_address',
+        'seller_pin',
+        'seller_state',
+        'buyer_name',
+        'buyer_address',
+        'buyer_pin',
+        'doc_number_format',
+        'hsn_missing',
+        'no_lines',
+        'totals_mismatch'
+    ])),
+    sourceId: z.string(),
+    sourceKind: z.enum([
+        'order',
+        'refund',
+        'debit_note',
+        'transfer'
+    ]),
+    status: z.enum([
+        'pending',
+        'exported',
+        'generated',
+        'failed',
+        'cancel_requested',
+        'cancelled'
+    ]),
+    value: z.number()
+});
+
+export const zEinvoiceExportDto = z.object({
+    from: z.string(),
+    includeExported: z.boolean().optional(),
+    to: z.string()
+});
+
+export const zEinvoiceExportResponseDto = z.object({
+    blocked: z.number(),
+    documentCount: z.number(),
+    documentIds: z.array(z.string()),
+    file: z.array(z.record(z.string(), z.unknown())),
+    fileName: z.string(),
+    remaining: z.number()
+});
+
+export const zEinvoiceImportCountsDto = z.object({
+    cancelled: z.number(),
+    error: z.number(),
+    failed: z.number(),
+    generated: z.number(),
+    unchanged: z.number()
+});
+
+export const zEinvoiceImportFileDto = z.object({
+    file: z.string()
+});
+
+export const zEinvoiceImportRowDto = z.object({
+    docNumber: z.string().nullable(),
+    docType: z.enum([
+        'INV',
+        'CRN',
+        'DBN'
+    ]),
+    documentId: z.string().nullable(),
+    error: z.enum([
+        'not_found',
+        'gstin_mismatch',
+        'irn_invalid',
+        'irn_conflict',
+        'ambiguous',
+        'missing_fields',
+        'value_mismatch'
+    ]),
+    outcome: z.enum([
+        'generated',
+        'unchanged',
+        'cancelled',
+        'failed',
+        'error'
+    ]),
+    row: z.number()
+});
+
+export const zEinvoiceImportResponseDto = z.object({
+    counts: zEinvoiceImportCountsDto,
+    results: z.array(zEinvoiceImportRowDto),
+    rows: z.number()
+});
+
+export const zEinvoiceOrderDocumentDto = z.object({
+    ackDate: z.iso.datetime().nullable(),
+    ackNo: z.string().nullable(),
+    cancellable: z.boolean(),
+    id: z.string(),
+    lastError: z.string().nullable(),
+    signedQr: z.boolean(),
+    status: z.enum([
+        'exported',
+        'generated',
+        'failed',
+        'cancel_requested',
+        'cancelled'
+    ])
+});
+
+export const zEinvoiceOrderStatusDto = z.object({
+    document: zEinvoiceOrderDocumentDto.nullable(),
+    einvoiceStatus: z.string().nullable(),
+    ewayBillNumber: z.string().nullable(),
+    id: z.string(),
+    irn: z.string().nullable(),
+    irnGeneratedAt: z.iso.datetime().nullable()
+});
+
+export const zEinvoiceOrderStatusResponseDto = z.object({
+    einvoice: zEinvoiceOrderStatusDto
+});
+
+export const zEinvoiceOutletDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zEinvoiceDocumentsResponseDto = z.object({
+    counts: zEinvoiceDocumentCountsDto,
+    documents: z.array(zEinvoiceDocumentDto),
+    from: z.string(),
+    gstin: z.string(),
+    outlets: z.array(zEinvoiceOutletDto),
+    to: z.string()
 });
 
 export const zEligibleRecipientMemberDto = z.object({
@@ -6849,6 +7051,13 @@ export const zOrderReceiptDiscountDto = z.object({
     value: z.number()
 });
 
+export const zOrderReceiptEinvoiceDto = z.object({
+    ackDate: z.string().nullable(),
+    ackNo: z.string().nullable(),
+    irn: z.string(),
+    signedQrCode: z.string().nullable()
+});
+
 export const zOrderReceiptLineDto = z.object({
     modifiers: z.array(z.string()),
     name: z.string(),
@@ -6937,6 +7146,7 @@ export const zOrderReceiptTotalsDto = z.object({
 export const zOrderReceiptDto = z.object({
     business: zOrderReceiptBusinessDto,
     discounts: z.array(zOrderReceiptDiscountDto),
+    einvoice: zOrderReceiptEinvoiceDto.nullish(),
     lines: z.array(zOrderReceiptLineDto),
     order: zOrderReceiptOrderDto,
     payments: z.array(zOrderReceiptPaymentDto),
@@ -8667,12 +8877,14 @@ export const zRecordCustomerConsentResponseDto = z.object({
 });
 
 export const zRecordIrnDto = z.object({
+    ackDate: z.string().optional(),
     ackNo: z.string().max(32).optional(),
-    irn: z.string().regex(/^\s*[0-9A-Fa-f]{64}\s*$/)
+    irn: z.string().regex(/^\s*[0-9A-Fa-f]{64}\s*$/),
+    signedQrCode: z.string().max(8000).optional()
 });
 
 export const zRecordIrnResultDto = z.object({
-    einvoiceStatus: z.enum(['registered']),
+    einvoiceStatus: z.enum(['generated']),
     id: z.string(),
     irn: z.string()
 });
@@ -13614,16 +13826,16 @@ export const zAdminMetricsControllerDriftsQuery = z.object({
         'status',
         'plan',
         'amount',
-        'period_end',
         'cancel_at_period_end',
+        'period_end',
         'scheduled_change',
         'ledger_mrr',
         'missing_at_dodo'
     ]).optional(),
     sortBy: z.enum([
         'lastSeenAt',
-        'resolvedAt',
-        'firstSeenAt'
+        'firstSeenAt',
+        'resolvedAt'
     ]).optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
@@ -13659,8 +13871,8 @@ export const zPlatformInvoiceAdminControllerListQuery = z.object({
         'pending',
         'cancelled',
         'failed',
-        'registered',
-        'not_required'
+        'not_required',
+        'registered'
     ]).optional(),
     supplyType: z.enum(['intra', 'inter']).optional(),
     b2b: z.enum(['true', 'false']).optional(),
@@ -14402,11 +14614,11 @@ export const zAdminControllerGetWebhookEventsQuery = z.object({
     ]).optional(),
     status: z.enum([
         'failed',
+        'needs_attention',
         'processed',
         'processing',
         'ignored',
-        'stale',
-        'needs_attention'
+        'stale'
     ]).optional(),
     eventType: z.string().optional(),
     businessId: z.string().optional(),
@@ -18789,18 +19001,55 @@ export const zServiceRequestControllerMutePath = z.object({
 
 export const zServiceRequestControllerMuteResponse = zTableCallsMuteResponseDto;
 
+export const zEinvoiceControllerCancelListPath = z.object({
+    businessId: z.string()
+});
+
+export const zEinvoiceControllerCancelListResponse = zEinvoiceCancelListResponseDto;
+
+export const zEinvoiceControllerBulkDocumentsPath = z.object({
+    businessId: z.string()
+});
+
+export const zEinvoiceControllerBulkDocumentsQuery = z.object({
+    from: z.string(),
+    to: z.string()
+});
+
+export const zEinvoiceControllerBulkDocumentsResponse = zEinvoiceDocumentsResponseDto;
+
+export const zEinvoiceControllerBulkExportBody = zEinvoiceExportDto;
+
+export const zEinvoiceControllerBulkExportPath = z.object({
+    businessId: z.string()
+});
+
+export const zEinvoiceControllerBulkExportResponse = zEinvoiceExportResponseDto;
+
+export const zEinvoiceControllerBulkImportBody = zEinvoiceImportFileDto;
+
+export const zEinvoiceControllerBulkImportPath = z.object({
+    businessId: z.string()
+});
+
+export const zEinvoiceControllerBulkImportResponse = zEinvoiceImportResponseDto;
+
 export const zEinvoiceControllerGetDeadlinesPath = z.object({
     businessId: z.string()
 });
 
 export const zEinvoiceControllerGetDeadlinesResponse = zEinvoiceDeadlineResponseDto;
 
-export const zEinvoiceControllerGenerateEwayBillPath = z.object({
+export const zEinvoiceControllerCancelBody = zEinvoiceCancelDto;
+
+export const zEinvoiceControllerCancelPath = z.object({
     businessId: z.string(),
-    orderId: z.string()
+    documentId: z.string()
 });
 
-export const zEinvoiceControllerGenerateIrnPath = z.object({
+export const zEinvoiceControllerCancelResponse = zEinvoiceCancelResponseDto;
+
+export const zEinvoiceControllerGenerateEwayBillPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
@@ -18818,6 +19067,8 @@ export const zEinvoiceControllerGetStatusPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zEinvoiceControllerGetStatusResponse = zEinvoiceOrderStatusResponseDto;
 
 export const zTaxControllerExportReportPath = z.object({
     businessId: z.string()

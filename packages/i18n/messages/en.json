@@ -8460,7 +8460,6 @@
   "orders_detail_deleted_toast": "Order {number} deleted",
   "orders_detail_discount_applied": "Discount applied",
   "orders_detail_discount_approved_by": "Discount approved by {name}",
-  "orders_detail_einvoice_generated": "E-invoice generated",
   "orders_detail_eway_generated": "E-way bill generated",
   "orders_detail_items": "Items",
   "orders_detail_kot_sent": "KOT sent to the kitchen printer",
@@ -8479,12 +8478,10 @@
   "orders_einvoice": "E-invoice",
   "orders_einvoice_copy_irn": "Copy IRN",
   "orders_einvoice_eway": "E-way bill",
-  "orders_einvoice_generate": "Generate e-invoice",
   "orders_einvoice_generate_eway": "Generate e-way bill",
   "orders_einvoice_invoice": "Invoice",
   "orders_einvoice_load_failed": "Couldn't load the e-invoice",
   "orders_einvoice_not_generated": "Not generated",
-  "orders_einvoice_simulated": "Simulated — not valid",
   "orders_einvoice_status": "Status",
   "orders_err_changed": "Someone else just changed this order. It’s updated now.",
   "orders_err_decided": "Already handled by someone else.",
@@ -15459,5 +15456,165 @@
   "err_retail_till_staff_return_limit": "This bill would give back more than the staff return limit. Ask a manager to make this return.",
   "err_retail_till_staff_refund_method": "Staff give money back to the original payment or as exchange credit. Ask a manager to refund another way.",
   "pwa_credits_scanning": "Barcode scanning",
-  "pos_scan_bill_body": "Hold the barcode at the foot of the bill across the line."
+  "pos_scan_bill_body": "Hold the barcode at the foot of the bill across the line.",
+  "finance_einvoice_page_title": "E-invoice",
+  "finance_einvoice_page_lead": "Report B2B invoices and credit notes to the e-invoice portal in bulk. Luna writes the upload file; you upload it on the portal and bring its response back here.",
+  "finance_einvoice_back_to_gst": "GST",
+  "finance_einvoice_gstin": "GSTIN {gstin}",
+  "finance_einvoice_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} outlet",
+        "countPlural=other": "{count} outlets"
+      }
+    }
+  ],
+  "finance_einvoice_step1_title": "1. Download the file",
+  "finance_einvoice_step1_body": "Pick the dates and download the bulk file. It holds up to 100 documents.",
+  "finance_einvoice_step2_title": "2. Upload it on the portal",
+  "finance_einvoice_step2_body": "On einvoice1.gst.gov.in, open e-Invoice › Bulk Upload and upload the file.",
+  "finance_einvoice_step3_title": "3. Upload the response here",
+  "finance_einvoice_step3_body": "Download the portal's result and upload it here. Each invoice gets its IRN and prints the signed QR.",
+  "finance_einvoice_file_title": "Bulk file",
+  "finance_einvoice_from": "From",
+  "finance_einvoice_to": "To",
+  "finance_einvoice_count_ready": "Ready",
+  "finance_einvoice_count_blocked": "Need a fix",
+  "finance_einvoice_count_exported": "Waiting for IRN",
+  "finance_einvoice_count_generated": "IRN received",
+  "finance_einvoice_count_failed": "Refused",
+  "finance_einvoice_download": "Download bulk file",
+  "finance_einvoice_exporting": "Preparing…",
+  "finance_einvoice_upload": "Upload portal response",
+  "finance_einvoice_importing": "Reading…",
+  "finance_einvoice_include_exported": "Include documents already in a file",
+  "finance_einvoice_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} document in the file",
+        "countPlural=other": "{count} documents in the file"
+      }
+    }
+  ],
+  "finance_einvoice_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} more is ready for the next file.",
+        "countPlural=other": "{count} more are ready for the next file."
+      }
+    }
+  ],
+  "finance_einvoice_export_failed": "Couldn't prepare the file",
+  "finance_einvoice_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN recorded",
+        "countPlural=other": "{count} IRNs recorded"
+      }
+    }
+  ],
+  "finance_einvoice_import_failed": "Couldn't read the response",
+  "finance_einvoice_import_summary": "IRN recorded: {generated} · already recorded: {unchanged} · cancelled: {cancelled} · refused by the portal: {failed} · not matched: {errors}",
+  "finance_einvoice_import_row": "Row {row}",
+  "finance_einvoice_import_not_found": "No invoice or credit note with this number on this GSTIN",
+  "finance_einvoice_import_gstin_mismatch": "This row is for another GSTIN",
+  "finance_einvoice_import_irn_invalid": "The IRN is not 64 characters",
+  "finance_einvoice_import_irn_conflict": "This document already has another IRN",
+  "finance_einvoice_import_ambiguous": "More than one document matches; add the document type and date",
+  "finance_einvoice_import_missing": "No IRN or error in this row",
+  "finance_einvoice_import_value_mismatch": "The IRN was issued for a different invoice value",
+  "finance_einvoice_documents_title": "Documents",
+  "finance_einvoice_load_failed": "Couldn't load the documents",
+  "finance_einvoice_empty": "No B2B documents in these dates",
+  "finance_einvoice_empty_body": "Invoices to a customer with a GSTIN, and their credit notes, show here.",
+  "finance_einvoice_type_invoice": "Invoice",
+  "finance_einvoice_type_credit_note": "Credit note",
+  "finance_einvoice_type_debit_note": "Debit note",
+  "finance_einvoice_ack_no": "Ack No. {ack}",
+  "finance_einvoice_status_pending": "Not reported",
+  "finance_einvoice_status_exported": "In a file",
+  "finance_einvoice_status_generated": "IRN received",
+  "finance_einvoice_status_failed": "Refused",
+  "finance_einvoice_status_cancel_requested": "To cancel",
+  "finance_einvoice_status_cancelled": "Cancelled",
+  "finance_einvoice_problem_seller_address": "Add your street and city in Settings › Business",
+  "finance_einvoice_problem_seller_pin": "Add your PIN code in Settings › Business",
+  "finance_einvoice_problem_seller_state": "Your GSTIN has no state code",
+  "finance_einvoice_problem_buyer_name": "The customer's name is too short",
+  "finance_einvoice_problem_buyer_address": "Add the customer's street and city",
+  "finance_einvoice_problem_buyer_pin": "Add the customer's PIN code",
+  "finance_einvoice_problem_doc_number": "The number is not one the portal takes (up to 16 letters, digits, / or -)",
+  "finance_einvoice_problem_hsn": "An item has no HSN code",
+  "finance_einvoice_problem_no_lines": "The invoice has no tax lines",
+  "finance_einvoice_problem_totals": "The lines don't add up to the invoice total",
+  "finance_einvoice_forbidden": "E-invoice files aren't available",
+  "finance_einvoice_forbidden_body": "An owner or manager can use them once E-invoice is turned on in Settings › Features.",
+  "finance_einvoice_cancel_action": "Cancel IRN",
+  "finance_einvoice_cancel_title": "Cancel this IRN?",
+  "finance_einvoice_cancel_desc": "{document}: the portal cancels an IRN only within 24 hours of its acknowledgement. Luna adds it to the cancel list; cancel it on the portal, then upload the portal's answer here.",
+  "finance_einvoice_cancel_reason": "Reason",
+  "finance_einvoice_cancel_reason_duplicate": "Duplicate",
+  "finance_einvoice_cancel_reason_mistake": "Data entry mistake",
+  "finance_einvoice_cancel_reason_order": "Order cancelled",
+  "finance_einvoice_cancel_reason_other": "Other",
+  "finance_einvoice_cancel_remark": "Remark",
+  "finance_einvoice_cancel_remark_hint": "Sent to the portal. No phone numbers or emails.",
+  "finance_einvoice_cancel_submit": "Add to cancel list",
+  "finance_einvoice_cancel_saved": "Added to the cancel list",
+  "finance_einvoice_cancel_list_title": "IRNs to cancel",
+  "finance_einvoice_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN to cancel on the portal. Do it within 24 hours of its acknowledgement.",
+        "countPlural=other": "{count} IRNs to cancel on the portal. Do it within 24 hours of each acknowledgement."
+      }
+    }
+  ],
+  "finance_einvoice_cancel_list_download": "Download cancel list",
+  "finance_einvoice_open_files": "E-invoice files",
+  "orders_einvoice_ack": "Ack No.",
+  "orders_einvoice_open_files": "Report on the e-invoice screen",
+  "err_einvoice_no_gstin": "E-invoice files need GST on with a valid GSTIN and e-invoicing switched on in Settings › Tax.",
+  "err_einvoice_range_invalid": "Pick a range of up to 92 days.",
+  "err_einvoice_nothing_to_export": "No document in these dates is ready for the file. Check the list for what needs a fix.",
+  "err_einvoice_import_unreadable": "Luna couldn't read IRNs from this file. Upload the JSON, CSV or Excel response the portal gave.",
+  "err_einvoice_import_too_large": "This file is too large. The maximum is 5 MB.",
+  "err_einvoice_document_not_found": "This e-invoice document was not found.",
+  "err_einvoice_not_cancellable": "Only a document with an IRN can be cancelled.",
+  "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead."
 }

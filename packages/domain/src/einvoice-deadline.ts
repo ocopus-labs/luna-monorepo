@@ -45,9 +45,12 @@ export const EINVOICE_DEADLINE_LIMITS = {
 
 /**
  * `orders.einvoice_status` values. `pending` = a B2B invoice that needs an
- * IRN (stamped by the TAX-3 job); `registered` = the IRP accepted it (the
- * IRN was recorded); `simulated` is a local, legally invalid, dev-only
- * test value and is not flagged.
+ * IRN (stamped by the TAX-3 job); `generated` = the IRP issued its IRN
+ * (RX-24: imported from the portal's response file or pasted by hand);
+ * `registered` = the same, recorded by TAX-3 before RX-24 (kept for those
+ * rows); `failed` = the portal refused it; `cancelled` = its IRN was
+ * cancelled on the portal. `simulated` is a retired local test value
+ * (RX-24 removed the generator); old rows keep it and are not flagged.
  */
 export const EINVOICE_ORDER_STATUSES = [
   "pending",
@@ -60,6 +63,7 @@ export const EINVOICE_ORDER_STATUSES = [
 ] as const;
 /** Statuses that need no alert: reported, or not an e-invoice at all. */
 export const EINVOICE_DONE_STATUSES = [
+  "generated",
   "registered",
   "not_required",
   "cancelled",

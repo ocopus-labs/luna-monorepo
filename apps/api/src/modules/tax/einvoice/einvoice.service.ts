@@ -5,22 +5,27 @@ import {
   BadRequestException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { TaxService } from '../tax.service';
-import { generateIrn } from './irn-generator';
-import { financialYearFor } from '../utils/invoice-number';
 import type { TaxSettings } from '../interfaces';
 
 /** Threshold in INR above which an e-way bill is required for delivery orders. */
 const EWAY_BILL_THRESHOLD = 50_000;
 
 /**
- * `simulated` marks values produced locally WITHOUT government IRP registration.
- * They carry no legal validity and must never be presented to a customer or a
- * tax authority as a real e-invoice. Only `registered` means the IRP accepted it.
+ * `orders.einvoice_status` (`EINVOICE_ORDER_STATUSES`). RX-24 removed the
+ * simulated IRN generator: an IRN only ever comes from the IRP, through the
+ * bulk response import or a pasted IRN (`EinvoiceDocumentsService`), and
+ * the order is then `generated`. Old rows may still say `simulated`.
  */
 export type EinvoiceStatus =
-  'pending' | 'simulated' | 'generated' | 'registered' | 'failed';
+  | 'pending'
+  | 'simulated'
+  | 'generated'
+  | 'registered'
+  | 'failed'
+  | 'not_required'
+  | 'cancelled';
 
 export interface EinvoiceStatusResponse {
   id: string;
@@ -38,95 +43,6 @@ export class EinvoiceService {
     private readonly prisma: PrismaService,
     private readonly taxService: TaxService,
   ) {}
-
-  /**
-   * Generate an IRN for a given order.
-   *
-   * NOT PRODUCTION E-INVOICING. No IRP/GSP integration exists. The hash below
-   * is the correct IRN *derivation* per the e-invoice spec, but an IRN only
-   * becomes valid once the government IRP registers it and returns an
-   * acknowledgement number + signed invoice + signed QR. None of that happens
-   * here, so the result is stored as `simulated` and is legally meaningless.
-   *
-   * Disabled outside non-production environments with an explicit opt-in —
-   * see {@link assertSimulationAllowed}.
-   */
-  async generateIrn(
-    businessId: string,
-    orderId: string,
-  ): Promise<EinvoiceStatusResponse> {
-    this.assertSimulationAllowed();
-
-    const taxSettings = await this.taxService.getSettings(businessId);
-
-    this.validateEinvoicePrerequisites(taxSettings);
-
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      select: {
-        id: true,
-        invoiceNumber: true,
-        invoicedAt: true,
-        irn: true,
-        einvoiceStatus: true,
-        paymentStatus: true,
-        business: { select: { timezone: true } },
-      },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    if (order.irn) {
-      throw new BadRequestException(
-        'IRN has already been generated for this order',
-      );
-    }
-
-    if (!order.invoiceNumber) {
-      throw new BadRequestException(
-        'Order must have an invoice number before generating an IRN',
-      );
-    }
-
-    // The invoice's own FY, read in the business time zone: an invoice from
-    // 31 March signed on 2 April still belongs to the year it was issued in.
-    const financialYear = financialYearFor(
-      taxSettings.financialYearStart,
-      order.invoicedAt ?? new Date(),
-      order.business?.timezone ?? undefined,
-    );
-
-    const irn = generateIrn(
-      taxSettings.registrationNumber, // Supplier GSTIN
-      financialYear,
-      'INV', // Document type
-      order.invoiceNumber,
-    );
-
-    const updated = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        irn,
-        irnGeneratedAt: new Date(),
-        einvoiceStatus: 'simulated',
-      },
-      select: {
-        id: true,
-        irn: true,
-        irnGeneratedAt: true,
-        ewayBillNumber: true,
-        einvoiceStatus: true,
-      },
-    });
-
-    this.logger.log(
-      `SIMULATED IRN generated for order ${orderId}: ${irn.substring(0, 16)}...`,
-    );
-
-    return updated;
-  }
 
   /**
    * Generate an e-way bill number for delivery orders above the threshold.
@@ -239,8 +155,9 @@ export class EinvoiceService {
 
   /**
    * Fail closed unless this deployment has explicitly opted into simulated
-   * e-invoicing. No IRP/GSP provider is integrated, so the only values this
-   * module can produce are legally invalid. Emitting them silently — where an
+   * e-way bills (the IRN generator is gone since RX-24; RX-25 replaces this
+   * with the e-way bill bulk file). The only values this can produce are
+   * legally invalid. Emitting them silently — where an
    * operator could hand one to a customer or file against it — is worse than
    * the feature being unavailable.
    *

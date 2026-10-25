@@ -8970,6 +8970,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/cancel-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The IRNs marked for cancellation, as the IRP cancel body per IRN. */
+        get: operations["EinvoiceController_cancelList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EinvoiceController_bulkDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The IRP bulk-upload JSON for up to 100 ready documents (oldest first);
+         *     they become `exported`. 409 `EINVOICE_NOTHING_TO_EXPORT` when none is
+         *     ready.
+         */
+        post: operations["EinvoiceController_bulkExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/einvoice/bulk/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the portal's response (JSON, CSV or XLSX): IRN, acknowledgement
+         *     and signed QR per document, refusals and cancellations. Idempotent; each
+         *     row reports its own outcome.
+         */
+        post: operations["EinvoiceController_bulkImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tax/einvoice/deadlines": {
         parameters: {
             query?: never;
@@ -8985,6 +9060,26 @@ export interface paths {
         get: operations["EinvoiceController_getDeadlines"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/einvoice/documents/{documentId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a document's IRN for cancellation (within 24 h of its
+         *     acknowledgement; 409 `EINVOICE_CANCEL_WINDOW_CLOSED` after).
+         */
+        post: operations["EinvoiceController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9011,26 +9106,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/tax/einvoice/generate/{orderId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate an IRN (Invoice Reference Number) for an order.
-         *     Requires MANAGER+ role.
-         */
-        post: operations["EinvoiceController_generateIrn"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/business/{businessId}/tax/einvoice/irn/{orderId}": {
         parameters: {
             query?: never;
@@ -9041,8 +9116,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * TAX-3: record the IRN the e-invoice portal issued for a pending B2B
-         *     invoice (`registered`), which clears its alert. 409
+         * Record the IRN the e-invoice portal issued for one B2B invoice (with
+         *     its acknowledgement and signed QR when at hand): the order becomes
+         *     `generated`, which clears its TAX-3 alert. 409
          *     `EINVOICE_NOT_B2B_INVOICE` for any other order.
          */
         post: operations["EinvoiceController_recordIrn"];
@@ -9059,7 +9135,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the e-invoice / IRN status for an order. */
+        /** The e-invoice state of one order: IRN, acknowledgement, cancel window. */
         get: operations["EinvoiceController_getStatus"];
         put?: never;
         post?: never;
@@ -17692,6 +17768,42 @@ export interface components {
         DuplicatePairsResponseDto: {
             pairs: components["schemas"]["DuplicatePairDto"][];
         };
+        EinvoiceCancelBodyDto: {
+            CnlRem: string;
+            CnlRsn: string;
+            Irn: string;
+        };
+        EinvoiceCancelDto: {
+            /**
+             * @description IRP reason: 1 duplicate, 2 data entry mistake, 3 order cancelled, 4 other.
+             * @enum {string}
+             */
+            reason: "1" | "2" | "3" | "4";
+            /** @description A short remark for the portal (no phone numbers or emails). */
+            remark?: string;
+        };
+        EinvoiceCancelListDocumentDto: {
+            cancellableUntil: string | null;
+            docNumber: string;
+            /** @enum {string} */
+            docType: "INV" | "CRN" | "DBN";
+            id: string;
+            irn: string;
+            outletId: string;
+            stillCancellable: boolean;
+        };
+        EinvoiceCancelListResponseDto: {
+            documents: components["schemas"]["EinvoiceCancelListDocumentDto"][];
+            /** @description The IRP cancel body per IRN. */
+            file: components["schemas"]["EinvoiceCancelBodyDto"][];
+            gstin: string;
+        };
+        EinvoiceCancelResponseDto: {
+            cancellableUntil: string;
+            id: string;
+            /** @enum {string} */
+            status: "cancel_requested";
+        };
         EinvoiceConfigDto: {
             /**
              * @description The owner's declared aggregate annual turnover band.
@@ -17737,6 +17849,130 @@ export interface components {
             /** @description In the warning window and still reportable (the badge). */
             warn: number;
             warnAfterDays: number;
+        };
+        EinvoiceDocumentCountsDto: {
+            /** @description Waiting but held back by a problem. */
+            blocked: number;
+            cancel_requested: number;
+            cancelled: number;
+            exported: number;
+            failed: number;
+            generated: number;
+            pending: number;
+            /** @description Waiting and ready for the file. */
+            ready: number;
+        };
+        EinvoiceDocumentDto: {
+            /** Format: date-time */
+            ackDate: string | null;
+            ackNo: string | null;
+            /** @description `YYYY-MM-DD`. */
+            docDate: string;
+            docNumber: string;
+            /** @enum {string} */
+            docType: "INV" | "CRN" | "DBN";
+            documentId: string | null;
+            irn: string | null;
+            /** @description The portal's refusal, for `failed`. */
+            lastError: string | null;
+            orderId: string;
+            outletId: string;
+            outletName: string;
+            /** @description What keeps it out of the bulk file. */
+            problems: ("seller_address" | "seller_pin" | "seller_state" | "buyer_name" | "buyer_address" | "buyer_pin" | "doc_number_format" | "hsn_missing" | "no_lines" | "totals_mismatch")[];
+            sourceId: string;
+            /** @enum {string} */
+            sourceKind: "order" | "refund" | "debit_note" | "transfer";
+            /** @enum {string} */
+            status: "pending" | "exported" | "generated" | "failed" | "cancel_requested" | "cancelled";
+            /** @description The document's value (invoice total or credit note value). */
+            value: number;
+        };
+        EinvoiceDocumentsResponseDto: {
+            counts: components["schemas"]["EinvoiceDocumentCountsDto"];
+            documents: components["schemas"]["EinvoiceDocumentDto"][];
+            from: string;
+            gstin: string;
+            outlets: components["schemas"]["EinvoiceOutletDto"][];
+            to: string;
+        };
+        EinvoiceExportDto: {
+            /** @description First day, business calendar (`YYYY-MM-DD`). */
+            from: string;
+            /** @description Also put documents already in an earlier file (no IRN yet) in this one. */
+            includeExported?: boolean;
+            /** @description Last day, inclusive (`YYYY-MM-DD`). */
+            to: string;
+        };
+        EinvoiceExportResponseDto: {
+            blocked: number;
+            documentCount: number;
+            documentIds: string[];
+            /** @description The IRP bulk-upload JSON: an array of INV-01 documents. Save as is. */
+            file: {
+                [key: string]: unknown;
+            }[];
+            fileName: string;
+            remaining: number;
+        };
+        EinvoiceImportCountsDto: {
+            cancelled: number;
+            error: number;
+            failed: number;
+            generated: number;
+            unchanged: number;
+        };
+        EinvoiceImportFileDto: {
+            /**
+             * Format: binary
+             * @description The IRP response file (JSON, CSV or XLSX), up to 5 MB.
+             */
+            file: string;
+        };
+        EinvoiceImportResponseDto: {
+            counts: components["schemas"]["EinvoiceImportCountsDto"];
+            results: components["schemas"]["EinvoiceImportRowDto"][];
+            rows: number;
+        };
+        EinvoiceImportRowDto: {
+            docNumber: string | null;
+            /** @enum {string|null} */
+            docType: "INV" | "CRN" | "DBN" | null;
+            documentId: string | null;
+            /** @enum {string|null} */
+            error: "not_found" | "gstin_mismatch" | "irn_invalid" | "irn_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | null;
+            /** @enum {string} */
+            outcome: "generated" | "unchanged" | "cancelled" | "failed" | "error";
+            row: number;
+        };
+        EinvoiceOrderDocumentDto: {
+            /** Format: date-time */
+            ackDate: string | null;
+            ackNo: string | null;
+            /** @description Still inside the IRP's 24-hour cancel window. */
+            cancellable: boolean;
+            id: string;
+            lastError: string | null;
+            /** @description A signed QR is stored (printed on the invoice). */
+            signedQr: boolean;
+            /** @enum {string} */
+            status: "exported" | "generated" | "failed" | "cancel_requested" | "cancelled";
+        };
+        EinvoiceOrderStatusDto: {
+            document: components["schemas"]["EinvoiceOrderDocumentDto"] | null;
+            einvoiceStatus: string | null;
+            ewayBillNumber: string | null;
+            id: string;
+            irn: string | null;
+            /** Format: date-time */
+            irnGeneratedAt: string | null;
+        };
+        EinvoiceOrderStatusResponseDto: {
+            einvoice: components["schemas"]["EinvoiceOrderStatusDto"];
+        };
+        EinvoiceOutletDto: {
+            id: string;
+            name: string;
         };
         EligibleRecipientMemberDto: {
             isSelf: boolean;
@@ -20838,11 +21074,21 @@ export interface components {
         OrderReceiptDto: {
             business: components["schemas"]["OrderReceiptBusinessDto"];
             discounts: components["schemas"]["OrderReceiptDiscountDto"][];
+            /** @description RX-24: present once the IRP issued this invoice's IRN (not cancelled). */
+            einvoice?: components["schemas"]["OrderReceiptEinvoiceDto"] | null;
             lines: components["schemas"]["OrderReceiptLineDto"][];
             order: components["schemas"]["OrderReceiptOrderDto"];
             payments: components["schemas"]["OrderReceiptPaymentDto"][];
             pricing: components["schemas"]["OrderReceiptPricingDto"];
             totals: components["schemas"]["OrderReceiptTotalsDto"];
+        };
+        OrderReceiptEinvoiceDto: {
+            /** @description India time, `25-10-2026 15:18`. */
+            ackDate: string | null;
+            ackNo: string | null;
+            irn: string;
+            /** @description The IRP's signed QR (JWT), printed as a QR code; null = IRN only. */
+            signedQrCode: string | null;
         };
         OrderReceiptLineDto: {
             /** @description Chosen option names: size, spice level, add-ons. */
@@ -22395,17 +22641,24 @@ export interface components {
             events: components["schemas"]["CustomerConsentEventDto"][];
         };
         RecordIrnDto: {
+            /** @description RX-24: the acknowledgement date-time (ISO 8601), if at hand. */
+            ackDate?: string;
             /** @description The portal's acknowledgement number, if at hand. */
             ackNo?: string;
             /** @description The 64-character IRN the e-invoice portal returned. */
             irn: string;
+            /**
+             * @description RX-24: the signed QR code (the JWT string) the portal shows, so the
+             *     invoice prints it. Stored encrypted.
+             */
+            signedQrCode?: string;
         };
         RecordIrnResponseDto: {
             einvoice: components["schemas"]["RecordIrnResultDto"];
         };
         RecordIrnResultDto: {
             /** @enum {string} */
-            einvoiceStatus: "registered";
+            einvoiceStatus: "generated";
             id: string;
             irn: string;
         };
@@ -27610,9 +27863,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "resolved";
-                field?: "status" | "plan" | "amount" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
+                field?: "status" | "plan" | "amount" | "cancel_at_period_end" | "period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
                 /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
-                sortBy?: "lastSeenAt" | "resolvedAt" | "firstSeenAt";
+                sortBy?: "lastSeenAt" | "firstSeenAt" | "resolvedAt";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -27696,7 +27949,7 @@ export interface operations {
                 businessId?: string;
                 /** @description Exact or leading part of a document number. */
                 number?: string;
-                einvoiceStatus?: "pending" | "cancelled" | "failed" | "registered" | "not_required";
+                einvoiceStatus?: "pending" | "cancelled" | "failed" | "not_required" | "registered";
                 supplyType?: "intra" | "inter";
                 /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
                 b2b?: "true" | "false";
@@ -29753,7 +30006,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "processedAt" | "attempts";
                 provider?: "dodo" | "razorpay" | "stripe";
-                status?: "failed" | "processed" | "processing" | "ignored" | "stale" | "needs_attention";
+                status?: "failed" | "needs_attention" | "processed" | "processing" | "ignored" | "stale";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
@@ -42215,6 +42468,110 @@ export interface operations {
             };
         };
     };
+    EinvoiceController_cancelList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinvoiceCancelListResponseDto"];
+                };
+            };
+        };
+    };
+    EinvoiceController_bulkDocuments: {
+        parameters: {
+            query: {
+                /** @description First day, business calendar (`YYYY-MM-DD`). */
+                from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
+                to: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinvoiceDocumentsResponseDto"];
+                };
+            };
+        };
+    };
+    EinvoiceController_bulkExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EinvoiceExportDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinvoiceExportResponseDto"];
+                };
+            };
+        };
+    };
+    EinvoiceController_bulkImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["EinvoiceImportFileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EinvoiceImportResponseDto"];
+                };
+            };
+            /** @description EINVOICE_IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     EinvoiceController_getDeadlines: {
         parameters: {
             query?: never;
@@ -42236,27 +42593,33 @@ export interface operations {
             };
         };
     };
-    EinvoiceController_generateEwayBill: {
+    EinvoiceController_cancel: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 businessId: string;
-                orderId: string;
+                documentId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EinvoiceCancelDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["EinvoiceCancelResponseDto"];
+                };
             };
         };
     };
-    EinvoiceController_generateIrn: {
+    EinvoiceController_generateEwayBill: {
         parameters: {
             query?: never;
             header?: never;
@@ -42318,7 +42681,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["EinvoiceOrderStatusResponseDto"];
+                };
             };
         };
     };

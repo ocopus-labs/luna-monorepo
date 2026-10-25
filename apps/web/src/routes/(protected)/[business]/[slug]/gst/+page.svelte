@@ -121,6 +121,8 @@
       : null,
   );
   const settingsHref = $derived(p ? `${p.tenant}/settings/tax` : null);
+  // RX-24: the bulk e-invoice screen (MANAGER+, `einvoice` feature on).
+  const einvoiceHref = $derived(p && access?.einvoice.read ? `${p.tenant}/gst/einvoice` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -197,6 +199,11 @@
             class="sm:hidden"><Icon name="settings" size={16} /></Button
           >
         {/if}
+        {#if einvoiceHref}
+          <Button href={einvoiceHref} variant="ghost"
+            ><Icon name="exports" size={16} />{m.finance_einvoice_open_files()}</Button
+          >
+        {/if}
         {#if access.exportCsv && exportHref}
           <Button href={exportHref} download variant="outline" class="max-sm:hidden"
             ><Icon name="download" size={16} />{m.finance_export_csv()}</Button
@@ -221,6 +228,7 @@
         businessId={p.businessId}
         tenant={p.tenant}
         {client}
+        filesHref={einvoiceHref}
         onRecorded={() => deadlines.refetch()}
       />
     {/if}

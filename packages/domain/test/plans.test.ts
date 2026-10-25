@@ -261,7 +261,7 @@ describe('pricing v3 registry (P1)', () => {
       'purchasing',
       'stock-transfers',
       'accounting-ledgers',
-      'einvoice',
+      // RX-24 shipped `einvoice`.
       'promotions',
       'alterations',
     ]);

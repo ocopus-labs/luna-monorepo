@@ -11,7 +11,6 @@
     gatewayAttemptKey,
     fetchOrderPayments,
     fetchPosOrder,
-    generateEinvoice,
     generateEwayBill,
     minorFromApi,
     openSelfReport,
@@ -68,6 +67,7 @@
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
   import ReceiptSection from '$lib/orders/detail/ReceiptSection.svelte';
+  import { einvoiceStatusLabel, einvoiceStatusTone } from '$lib/finance/gst/einvoice-labels';
   import OrderReturnsSection from '$lib/returns/OrderReturnsSection.svelte';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
@@ -469,15 +469,12 @@
     }
   }
   let einvoiceBusy = $state(false);
-  async function generate(kind: 'irn' | 'eway') {
+  async function generateEway() {
     if (!order) return;
     einvoiceBusy = true;
     try {
-      if (kind === 'irn') await generateEinvoice(client, o.businessId, order.id);
-      else await generateEwayBill(client, o.businessId, order.id);
-      toast.success(
-        kind === 'irn' ? m.orders_detail_einvoice_generated() : m.orders_detail_eway_generated(),
-      );
+      await generateEwayBill(client, o.businessId, order.id);
+      toast.success(m.orders_detail_eway_generated());
     } catch (e) {
       toast.error(m.orders_detail_couldnt_generate(), { description: toPresentedError(e).message });
     } finally {
@@ -973,12 +970,9 @@
               <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
                 <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
                 <dd>
-                  {#if ei.status === 'simulated'}<Badge tone="warning"
-                      >{m.orders_einvoice_simulated()}</Badge
-                    >
-                  {:else if ei.status}<Badge
-                      tone={ei.status === 'failed' ? 'destructive' : 'success'}
-                      >{ei.status.replace(/^./, (c) => c.toUpperCase())}</Badge
+                  {#if ei.documentStatus || ei.status}<Badge
+                      tone={einvoiceStatusTone(ei.documentStatus ?? ei.status ?? '')}
+                      >{einvoiceStatusLabel(ei.documentStatus ?? ei.status ?? '')}</Badge
                     >
                   {:else}<span class="text-muted-foreground"
                       >{m.orders_einvoice_not_generated()}</span
@@ -998,22 +992,27 @@
                     />
                   </dd>
                 {/if}
+                {#if ei.ackNo}<dt class="text-muted-foreground">{m.orders_einvoice_ack()}</dt>
+                  <dd class="font-mono text-[0.8125rem]">{ei.ackNo}</dd>{/if}
                 {#if ei.ewayBill}<dt class="text-muted-foreground">{m.orders_einvoice_eway()}</dt>
                   <dd class="font-mono text-[0.8125rem]">{ei.ewayBill}</dd>{/if}
               </dl>
-              {#if access.einvoiceWrite}
+              {#if ei.lastError && (ei.documentStatus ?? ei.status) === 'failed'}
+                <p class="text-xs text-destructive">{ei.lastError}</p>
+              {/if}
+              {#if access.ewayBillWrite || access.einvoiceFiles}
                 <div class="flex flex-wrap gap-2">
-                  {#if !ei.irn}<Button
+                  <!-- RX-24: an IRN comes only from the e-invoice portal (bulk file). -->
+                  {#if access.einvoiceFiles && !ei.irn && ei.status && ei.status !== 'not_required'}<Button
                       variant="outline"
                       size="sm"
-                      disabled={einvoiceBusy}
-                      onclick={() => generate('irn')}>{m.orders_einvoice_generate()}</Button
+                      href={`${o.tenant}/gst/einvoice`}>{m.orders_einvoice_open_files()}</Button
                     >{/if}
-                  {#if order.orderType === 'delivery' && !ei.ewayBill}<Button
+                  {#if access.ewayBillWrite && order.orderType === 'delivery' && !ei.ewayBill}<Button
                       variant="outline"
                       size="sm"
                       disabled={einvoiceBusy}
-                      onclick={() => generate('eway')}>{m.orders_einvoice_generate_eway()}</Button
+                      onclick={generateEway}>{m.orders_einvoice_generate_eway()}</Button
                     >{/if}
                 </div>
               {/if}

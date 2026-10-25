@@ -8460,7 +8460,6 @@
   "orders_detail_deleted_toast": "ऑर्डर {number} डिलीट केली",
   "orders_detail_discount_applied": "सूट लागू केली",
   "orders_detail_discount_approved_by": "{name} यांनी सूट मंजूर केली",
-  "orders_detail_einvoice_generated": "ई-इनव्हॉइस तयार झाले",
   "orders_detail_eway_generated": "ई-वे बिल तयार झाले",
   "orders_detail_items": "आयटम",
   "orders_detail_kot_sent": "KOT किचन प्रिंटरला पाठवला",
@@ -8479,12 +8478,10 @@
   "orders_einvoice": "ई-इनव्हॉइस",
   "orders_einvoice_copy_irn": "IRN कॉपी करा",
   "orders_einvoice_eway": "ई-वे बिल",
-  "orders_einvoice_generate": "ई-इनव्हॉइस तयार करा",
   "orders_einvoice_generate_eway": "ई-वे बिल तयार करा",
   "orders_einvoice_invoice": "इनव्हॉइस",
   "orders_einvoice_load_failed": "ई-इनव्हॉइस लोड करता आले नाही",
   "orders_einvoice_not_generated": "तयार केले नाही",
-  "orders_einvoice_simulated": "सिम्युलेटेड — वैध नाही",
   "orders_einvoice_status": "स्थिती",
   "orders_err_changed": "दुसऱ्या कोणीतरी आत्ताच ही ऑर्डर बदलली. आता ती अपडेट झाली आहे.",
   "orders_err_decided": "दुसऱ्या कोणीतरी आधीच हाताळले आहे.",
@@ -15389,5 +15386,165 @@
   "err_retail_till_staff_return_limit": "या बिलावरचा परतावा स्टाफ परतावा मर्यादेपेक्षा जास्त होईल. हा परतावा मॅनेजरकडून करून घ्या.",
   "err_retail_till_staff_refund_method": "स्टाफ पैसे फक्त मूळ पेमेंटमध्ये किंवा एक्सचेंज क्रेडिट म्हणून परत देतो. दुसऱ्या मार्गाने रिफंडसाठी मॅनेजरला सांगा.",
   "pwa_credits_scanning": "बारकोड स्कॅनिंग",
-  "pos_scan_bill_body": "बिलाच्या तळाशी असलेला बारकोड रेषेवर धरा."
+  "pos_scan_bill_body": "बिलाच्या तळाशी असलेला बारकोड रेषेवर धरा.",
+  "finance_einvoice_page_title": "ई-इनव्हॉइस",
+  "finance_einvoice_page_lead": "B2B इनव्हॉइस आणि क्रेडिट नोट एकत्र ई-इनव्हॉइस पोर्टलवर रिपोर्ट करा. Luna अपलोड फाइल तयार करते; तुम्ही ती पोर्टलवर अपलोड करून त्याचे उत्तर इथे परत आणता.",
+  "finance_einvoice_back_to_gst": "GST",
+  "finance_einvoice_gstin": "GSTIN {gstin}",
+  "finance_einvoice_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट",
+        "countPlural=other": "{count} आउटलेट"
+      }
+    }
+  ],
+  "finance_einvoice_step1_title": "1. फाइल डाउनलोड करा",
+  "finance_einvoice_step1_body": "तारखा निवडा आणि बल्क फाइल डाउनलोड करा. तिच्यात 100 पर्यंत दस्तऐवज असतात.",
+  "finance_einvoice_step2_title": "2. पोर्टलवर अपलोड करा",
+  "finance_einvoice_step2_body": "einvoice1.gst.gov.in वर e-Invoice › Bulk Upload उघडा आणि फाइल अपलोड करा.",
+  "finance_einvoice_step3_title": "3. उत्तर इथे अपलोड करा",
+  "finance_einvoice_step3_body": "पोर्टलचा निकाल डाउनलोड करून इथे अपलोड करा. प्रत्येक इनव्हॉइसला त्याचा IRN मिळतो आणि त्यावर स्वाक्षरी केलेला QR छापला जातो.",
+  "finance_einvoice_file_title": "बल्क फाइल",
+  "finance_einvoice_from": "पासून",
+  "finance_einvoice_to": "पर्यंत",
+  "finance_einvoice_count_ready": "तयार",
+  "finance_einvoice_count_blocked": "दुरुस्ती हवी",
+  "finance_einvoice_count_exported": "IRN ची प्रतीक्षा",
+  "finance_einvoice_count_generated": "IRN मिळाला",
+  "finance_einvoice_count_failed": "नाकारले",
+  "finance_einvoice_download": "बल्क फाइल डाउनलोड करा",
+  "finance_einvoice_exporting": "तयार होत आहे…",
+  "finance_einvoice_upload": "पोर्टलचे उत्तर अपलोड करा",
+  "finance_einvoice_importing": "वाचत आहे…",
+  "finance_einvoice_include_exported": "आधीच फाइलमध्ये असलेले दस्तऐवजही घ्या",
+  "finance_einvoice_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "फाइलमध्ये {count} दस्तऐवज",
+        "countPlural=other": "फाइलमध्ये {count} दस्तऐवज"
+      }
+    }
+  ],
+  "finance_einvoice_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "आणखी {count} पुढच्या फाइलसाठी तयार आहे.",
+        "countPlural=other": "आणखी {count} पुढच्या फाइलसाठी तयार आहेत."
+      }
+    }
+  ],
+  "finance_einvoice_export_failed": "फाइल तयार होऊ शकली नाही",
+  "finance_einvoice_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN नोंदवला",
+        "countPlural=other": "{count} IRN नोंदवले"
+      }
+    }
+  ],
+  "finance_einvoice_import_failed": "उत्तर वाचता आले नाही",
+  "finance_einvoice_import_summary": "IRN नोंदवले: {generated} · आधीच नोंदवलेले: {unchanged} · रद्द: {cancelled} · पोर्टलने नाकारले: {failed} · जुळले नाहीत: {errors}",
+  "finance_einvoice_import_row": "ओळ {row}",
+  "finance_einvoice_import_not_found": "या GSTIN वर या क्रमांकाचे इनव्हॉइस किंवा क्रेडिट नोट नाही",
+  "finance_einvoice_import_gstin_mismatch": "ही ओळ दुसऱ्या GSTIN ची आहे",
+  "finance_einvoice_import_irn_invalid": "IRN 64 अक्षरांचा नाही",
+  "finance_einvoice_import_irn_conflict": "या दस्तऐवजावर आधीच दुसरा IRN आहे",
+  "finance_einvoice_import_ambiguous": "एकापेक्षा जास्त दस्तऐवज जुळतात; दस्तऐवजाचा प्रकार आणि तारीख द्या",
+  "finance_einvoice_import_missing": "या ओळीत IRN किंवा त्रुटी नाही",
+  "finance_einvoice_import_value_mismatch": "IRN दुसऱ्या इनव्हॉइस रकमेसाठी जारी झाला होता",
+  "finance_einvoice_documents_title": "दस्तऐवज",
+  "finance_einvoice_load_failed": "दस्तऐवज लोड होऊ शकले नाहीत",
+  "finance_einvoice_empty": "या तारखांमध्ये B2B दस्तऐवज नाहीत",
+  "finance_einvoice_empty_body": "GSTIN असलेल्या ग्राहकाचे इनव्हॉइस आणि त्यांचे क्रेडिट नोट इथे दिसतात.",
+  "finance_einvoice_type_invoice": "इनव्हॉइस",
+  "finance_einvoice_type_credit_note": "क्रेडिट नोट",
+  "finance_einvoice_type_debit_note": "डेबिट नोट",
+  "finance_einvoice_ack_no": "पोच क्र. {ack}",
+  "finance_einvoice_status_pending": "रिपोर्ट नाही",
+  "finance_einvoice_status_exported": "फाइलमध्ये",
+  "finance_einvoice_status_generated": "IRN मिळाला",
+  "finance_einvoice_status_failed": "नाकारले",
+  "finance_einvoice_status_cancel_requested": "रद्द करायचे",
+  "finance_einvoice_status_cancelled": "रद्द",
+  "finance_einvoice_problem_seller_address": "सेटिंग्ज › व्यवसाय मध्ये तुमचा रस्ता आणि शहर जोडा",
+  "finance_einvoice_problem_seller_pin": "सेटिंग्ज › व्यवसाय मध्ये तुमचा पिन कोड जोडा",
+  "finance_einvoice_problem_seller_state": "तुमच्या GSTIN मध्ये राज्य कोड नाही",
+  "finance_einvoice_problem_buyer_name": "ग्राहकाचे नाव खूप लहान आहे",
+  "finance_einvoice_problem_buyer_address": "ग्राहकाचा रस्ता आणि शहर जोडा",
+  "finance_einvoice_problem_buyer_pin": "ग्राहकाचा पिन कोड जोडा",
+  "finance_einvoice_problem_doc_number": "हा क्रमांक पोर्टल घेत नाही (16 पर्यंत अक्षरे, अंक, / किंवा -)",
+  "finance_einvoice_problem_hsn": "एका आयटमला HSN कोड नाही",
+  "finance_einvoice_problem_no_lines": "इनव्हॉइसमध्ये कर ओळी नाहीत",
+  "finance_einvoice_problem_totals": "ओळींची बेरीज इनव्हॉइसच्या एकूण रकमेशी जुळत नाही",
+  "finance_einvoice_forbidden": "ई-इनव्हॉइस फाइल उपलब्ध नाहीत",
+  "finance_einvoice_forbidden_body": "सेटिंग्ज › फीचर्समध्ये ई-इनव्हॉइस सुरू केल्यावर मालक किंवा मॅनेजर ते वापरू शकतात.",
+  "finance_einvoice_cancel_action": "IRN रद्द करा",
+  "finance_einvoice_cancel_title": "हा IRN रद्द करायचा?",
+  "finance_einvoice_cancel_desc": "{document}: पोर्टल IRN फक्त त्याच्या पोचीच्या 24 तासांत रद्द करते. Luna ते रद्द-यादीत टाकते; पोर्टलवर रद्द करा, मग पोर्टलचे उत्तर इथे अपलोड करा.",
+  "finance_einvoice_cancel_reason": "कारण",
+  "finance_einvoice_cancel_reason_duplicate": "डुप्लिकेट",
+  "finance_einvoice_cancel_reason_mistake": "डेटा एंट्रीतील चूक",
+  "finance_einvoice_cancel_reason_order": "ऑर्डर रद्द",
+  "finance_einvoice_cancel_reason_other": "इतर",
+  "finance_einvoice_cancel_remark": "शेरा",
+  "finance_einvoice_cancel_remark_hint": "पोर्टलला पाठवला जातो. फोन नंबर किंवा ईमेल लिहू नका.",
+  "finance_einvoice_cancel_submit": "रद्द-यादीत टाका",
+  "finance_einvoice_cancel_saved": "रद्द-यादीत टाकले",
+  "finance_einvoice_cancel_list_title": "रद्द करायचे IRN",
+  "finance_einvoice_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "पोर्टलवर {count} IRN रद्द करायचा आहे. त्याच्या पोचीच्या 24 तासांत करा.",
+        "countPlural=other": "पोर्टलवर {count} IRN रद्द करायचे आहेत. प्रत्येक पोचीच्या 24 तासांत करा."
+      }
+    }
+  ],
+  "finance_einvoice_cancel_list_download": "रद्द-यादी डाउनलोड करा",
+  "finance_einvoice_open_files": "ई-इनव्हॉइस फाइल",
+  "orders_einvoice_ack": "पोच क्र.",
+  "orders_einvoice_open_files": "ई-इनव्हॉइस स्क्रीनवर रिपोर्ट करा",
+  "err_einvoice_no_gstin": "ई-इनव्हॉइस फाइलसाठी सेटिंग्ज › कर मध्ये GST सुरू, योग्य GSTIN आणि ई-इनव्हॉइसिंग सुरू असायला हवे.",
+  "err_einvoice_range_invalid": "92 दिवसांपर्यंतचा कालावधी निवडा.",
+  "err_einvoice_nothing_to_export": "या तारखांमध्ये कोणताही दस्तऐवज फाइलसाठी तयार नाही. काय दुरुस्त करायचे ते यादीत पहा.",
+  "err_einvoice_import_unreadable": "Luna ला या फाइलमधून IRN वाचता आले नाहीत. पोर्टलने दिलेले JSON, CSV किंवा Excel उत्तर अपलोड करा.",
+  "err_einvoice_import_too_large": "ही फाइल खूप मोठी आहे. कमाल 5 MB.",
+  "err_einvoice_document_not_found": "हा ई-इनव्हॉइस दस्तऐवज सापडला नाही.",
+  "err_einvoice_not_cancellable": "फक्त IRN असलेला दस्तऐवज रद्द करता येतो.",
+  "err_einvoice_cancel_window_closed": "पोर्टल IRN फक्त 24 तासांत रद्द करते. त्याऐवजी क्रेडिट नोट द्या."
 }

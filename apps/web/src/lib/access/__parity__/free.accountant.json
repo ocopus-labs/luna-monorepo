@@ -238,7 +238,9 @@
     "returnsRead": false,
     "tillSale": false,
     "einvoiceRead": true,
-    "einvoiceWrite": false,
+    "einvoiceWrite": true,
+    "ewayBillWrite": false,
+    "einvoiceFiles": false,
     "reprintKot": false,
     "sendReceipt": false,
     "export": true,
@@ -360,7 +362,13 @@
     "reason": null,
     "registered": false,
     "exportCsv": true,
-    "settings": false
+    "settings": false,
+    "einvoice": {
+      "read": false,
+      "export": false,
+      "import": false,
+      "cancel": false
+    }
   },
   "exports": {
     "read": true,

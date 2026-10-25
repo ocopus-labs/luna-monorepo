@@ -45,6 +45,10 @@ export interface OrdersAccess {
   readonly tillSale: boolean;
   readonly einvoiceRead: boolean;
   readonly einvoiceWrite: boolean;
+  /** The (simulated, until RX-25) e-way bill button: MANAGER+. */
+  readonly ewayBillWrite: boolean;
+  /** RX-24: may open Finance › GST › E-invoice (bulk files). */
+  readonly einvoiceFiles: boolean;
   readonly reprintKot: boolean;
   readonly sendReceipt: boolean;
   readonly export: boolean;
