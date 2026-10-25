@@ -2064,6 +2064,11 @@ export const zCancelServiceRequestDto = z.object({
     trackingToken: z.string().max(128).optional()
 });
 
+export const zCancelTransferDto = z.object({
+    idempotencyKey: z.string().max(100),
+    reason: z.string().optional()
+});
+
 export const zCatalogComboComponent = z.object({
     menuItemId: z.string(),
     name: z.string(),
@@ -3032,6 +3037,21 @@ export const zCreateStripeIntentDto = z.object({
     orderId: z.string()
 });
 
+export const zCreateTransferLineDto = z.object({
+    catalogItemId: z.string().max(100).optional(),
+    inventoryItemId: z.string().max(100).optional(),
+    qty: z.number().gte(0.001).lte(1000000),
+    variantId: z.string().max(100).optional()
+});
+
+export const zCreateTransferDto = z.object({
+    fromBusinessId: z.string().max(100),
+    idempotencyKey: z.string().max(100),
+    lines: z.array(zCreateTransferLineDto).min(1),
+    note: z.string().optional(),
+    toBusinessId: z.string().max(100)
+});
+
 export const zCreateZoneDto = z.object({
     deliveryFee: z.string(),
     estimatedMinutes: z.number().gte(1),
@@ -3711,6 +3731,16 @@ export const zDishReviewListResponseDto = z.object({
 export const zDishSummaryDto = z.object({
     count: z.number(),
     likedPercent: z.number().nullable()
+});
+
+export const zDispatchTransferLineDto = z.object({
+    lineId: z.string(),
+    qty: z.number().gte(0).lte(1000000)
+});
+
+export const zDispatchTransferDto = z.object({
+    idempotencyKey: z.string().max(100),
+    lines: z.array(zDispatchTransferLineDto).optional()
 });
 
 export const zDisplayQueueOrderDto = z.object({
@@ -9004,6 +9034,19 @@ export const zReceivePurchaseOrderResponseDto = z.object({
     receipt: zPurchaseReceiptDto.nullable()
 });
 
+export const zReceiveTransferLineDto = z.object({
+    lineId: z.string(),
+    qtyDamaged: z.number().gte(0).lte(1000000).optional(),
+    qtyReceived: z.number().gte(0).lte(1000000)
+});
+
+export const zReceiveTransferDto = z.object({
+    close: z.boolean().optional(),
+    idempotencyKey: z.string().max(100),
+    lines: z.array(zReceiveTransferLineDto),
+    note: z.string().optional()
+});
+
 export const zRecipeLineDto = z.object({
     archived: z.boolean(),
     baseUnit: z.string(),
@@ -9902,8 +9945,8 @@ export const zRiderStatusDto = z.object({
     ]).optional(),
     status: z.enum([
         'failed',
-        'picked_up',
         'in_transit',
+        'picked_up',
         'delivered'
     ])
 });
@@ -9921,14 +9964,14 @@ export const zRiderJobDto = z.object({
     liveLocation: zRiderLiveLocationDto,
     moves: z.array(z.enum([
         'failed',
-        'picked_up',
         'in_transit',
+        'picked_up',
         'delivered'
     ])),
     next: z.enum([
         'failed',
-        'picked_up',
         'in_transit',
+        'picked_up',
         'delivered'
     ]),
     order: zRiderOrderDto,
@@ -12325,6 +12368,10 @@ export const zTransferAcceptedResponseDto = z.object({
     outlet: zTransferAcceptedDto
 });
 
+export const zTransferActionDto = z.object({
+    idempotencyKey: z.string().max(100)
+});
+
 export const zTransferBusinessDto = z.object({
     name: z.string(),
     type: z.string()
@@ -12344,8 +12391,44 @@ export const zTransferConsentResponseDto = z.object({
     consent: zTransferConsentDto
 });
 
+export const zTransferLineDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    catalogItemId: z.string().nullable(),
+    fromItemId: z.string().nullable(),
+    hsnCode: z.string().nullable(),
+    id: z.string(),
+    lineNo: z.number(),
+    name: z.string(),
+    qtyDamaged: z.string(),
+    qtyExcess: z.string(),
+    qtyReceived: z.string(),
+    qtyRequested: z.string(),
+    qtySent: z.string().nullable(),
+    qtyShort: z.string(),
+    sku: z.string(),
+    toItemId: z.string().nullable(),
+    unitCost: z.string().nullable(),
+    valueDamaged: z.string().nullable(),
+    valueExcess: z.string().nullable(),
+    valueReceived: z.string().nullable(),
+    valueRounding: z.string().nullable(),
+    valueSent: z.string().nullable(),
+    valueShort: z.string().nullable(),
+    variantId: z.string().nullable()
+});
+
 export const zTransferOrderDto = z.object({
     targetTableId: z.string()
+});
+
+export const zTransferOutletDto = z.object({
+    id: z.string(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string()
 });
 
 export const zTransferOwnershipDto = z.object({
@@ -12353,8 +12436,72 @@ export const zTransferOwnershipDto = z.object({
     reason: z.string().min(3).max(500)
 });
 
+export const zTransferPartnerDto = z.object({
+    id: z.string(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string()
+});
+
+export const zTransferPartnersResponseDto = z.object({
+    partners: z.array(zTransferPartnerDto)
+});
+
 export const zTransferPreviewDto = z.object({
     code: z.string()
+});
+
+export const zTransferReceiptDto = z.object({
+    closes: z.boolean(),
+    id: z.string(),
+    note: z.string().nullable(),
+    receivedAt: z.string(),
+    receivedByName: z.string().nullable(),
+    value: z.string().nullable()
+});
+
+export const zStockTransferDto = z.object({
+    approvedAt: z.string().nullable(),
+    cancelReason: z.string().nullable(),
+    cancelledAt: z.string().nullable(),
+    challanDate: z.string().nullable(),
+    challanNumber: z.string().nullable(),
+    closedAt: z.string().nullable(),
+    createdAt: z.string(),
+    createdBy: z.enum(['source', 'destination']),
+    dispatchedAt: z.string().nullable(),
+    from: zTransferOutletDto,
+    gstin: z.string().nullable(),
+    id: z.string(),
+    lineCount: z.number(),
+    lines: z.array(zTransferLineDto),
+    note: z.string().nullable(),
+    receipts: z.array(zTransferReceiptDto),
+    side: z.enum(['source', 'destination']),
+    status: z.enum([
+        'requested',
+        'approved',
+        'in_transit',
+        'partially_received',
+        'received',
+        'cancelled'
+    ]),
+    to: zTransferOutletDto,
+    valueDamaged: z.string().nullable(),
+    valueExcess: z.string().nullable(),
+    valueReceived: z.string().nullable(),
+    valueRounding: z.string().nullable(),
+    valueSent: z.string().nullable(),
+    valueShort: z.string().nullable()
+});
+
+export const zStockTransferListResponseDto = z.object({
+    total: z.number(),
+    transfers: z.array(zStockTransferDto)
+});
+
+export const zStockTransferResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    transfer: zStockTransferDto
 });
 
 export const zTransferStartedDto = z.object({
@@ -16783,6 +16930,90 @@ export const zInventoryControllerGetStockStatesPath = z.object({
 });
 
 export const zInventoryControllerGetStockStatesResponse = zCatalogStockStatesResponseDto;
+
+export const zTransferControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zTransferControllerListQuery = z.object({
+    status: z.enum([
+        'cancelled',
+        'received',
+        'requested',
+        'approved',
+        'in_transit',
+        'partially_received'
+    ]).optional(),
+    direction: z.enum(['in', 'out']).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional()
+});
+
+export const zTransferControllerListResponse = zStockTransferListResponseDto;
+
+export const zTransferControllerCreateBody = zCreateTransferDto;
+
+export const zTransferControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zTransferControllerCreateResponse = zStockTransferResponseDto;
+
+export const zTransferControllerPartnersPath = z.object({
+    businessId: z.string()
+});
+
+export const zTransferControllerPartnersResponse = zTransferPartnersResponseDto;
+
+export const zTransferControllerGetPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerGetResponse = zStockTransferResponseDto;
+
+export const zTransferControllerApproveBody = zTransferActionDto;
+
+export const zTransferControllerApprovePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerApproveResponse = zStockTransferResponseDto;
+
+export const zTransferControllerCancelBody = zCancelTransferDto;
+
+export const zTransferControllerCancelPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerCancelResponse = zStockTransferResponseDto;
+
+export const zTransferControllerChallanPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerChallanResponse = z.string();
+
+export const zTransferControllerDispatchBody = zDispatchTransferDto;
+
+export const zTransferControllerDispatchPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerDispatchResponse = zStockTransferResponseDto;
+
+export const zTransferControllerReceiveBody = zReceiveTransferDto;
+
+export const zTransferControllerReceivePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerReceiveResponse = zStockTransferResponseDto;
 
 export const zCountControllerReportPath = z.object({
     businessId: z.string()

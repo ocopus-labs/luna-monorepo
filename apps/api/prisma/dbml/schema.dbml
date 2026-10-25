@@ -144,6 +144,9 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   catalogLeftovers catalog_backfill_leftovers [not null]
   franchiseUserOutlets franchise_user_outlets [not null]
   einvoiceDocuments einvoice_documents [not null]
+  stockTransfersOut stock_transfers [not null, note: 'RX-09: transfers this outlet sends (source, challan issuer) / receives.']
+  stockTransfersIn stock_transfers [not null]
+  stockTransferReceipts stock_transfer_receipts [not null]
 }
 
 Table users {
@@ -4656,6 +4659,130 @@ printed on the invoice and matched on import). Statutory: kept with the
 invoice for the CGST Rule 46 term, never swept.'
 }
 
+Table stock_transfers {
+  id String [pk]
+  businessId String [not null, note: 'The source outlet: holds the stock, issues the challan.']
+  toBusinessId String [not null]
+  status String [not null]
+  createdInBusinessId String [not null, note: 'The outlet whose manager created it (source or destination).']
+  createKey String [not null]
+  createHash String [not null]
+  note String
+  createdBy String [not null]
+  createdByName String
+  createdAt DateTime [default: `now()`, not null]
+  approvedBy String
+  approvedAt DateTime
+  dispatchKey String
+  dispatchHash String
+  dispatchedBy String
+  dispatchedByName String
+  dispatchedAt DateTime
+  challanNumber String [note: 'Rule 55 delivery challan, the source\'s `delivery_challan` series (`INV2627/T000004`).']
+  challanFinancialYear String
+  challanDate DateTime [note: 'Business calendar date of the challan (source time zone).']
+  gstin String [note: 'The GSTIN both outlets shared at dispatch (null = both unregistered).']
+  valueSent Decimal [not null, default: 0]
+  valueReceived Decimal [not null, default: 0]
+  valueShort Decimal [not null, default: 0]
+  valueExcess Decimal [not null, default: 0]
+  valueDamaged Decimal [not null, default: 0]
+  valueRounding Decimal [not null, default: 0, note: 'Signed paisa from per-row rounding: sent = received + damaged + short − excess + rounding.']
+  receiptCount Int [not null, default: 0]
+  closedAt DateTime
+  closedBy String
+  cancelledAt DateTime
+  cancelledBy String
+  cancelReason String
+  updatedAt DateTime [not null]
+  source businesses [not null]
+  destination businesses [not null]
+  lines stock_transfer_lines [not null]
+  receipts stock_transfer_receipts [not null]
+
+  indexes {
+    (createdInBusinessId, createKey) [unique]
+    (businessId, challanNumber) [unique]
+  }
+
+  Note: 'RX-09 (retail-erp-plan §6 lane S, retail-plan §2.4): one movement of stock
+from a source outlet (`business_id`, the issuer of the delivery challan) to
+a destination outlet (`to_business_id`) of the same entity on the same
+GSTIN. A two-party document, deliberately NOT in TENANT_MODELS (the
+destination must see the source\'s row): every read filters
+`business_id = acting OR to_business_id = acting`, and each action writes
+only its own side\'s columns and its own business\'s stock ledger
+(`TransferService`). Status: requested | approved | in_transit |
+partially_received | received | cancelled (CHECK). Values are ₹ at the
+source\'s weighted average at dispatch. No personal data (staff ids and
+names only, like purchase receipts). Statutory (Rule 55 challan): kept;
+the business FKs RESTRICT, so deleting either outlet never removes the
+other\'s challan (the offboarding purge clears these rows explicitly).'
+}
+
+Table stock_transfer_lines {
+  id String [pk]
+  businessId String [not null, note: 'The source outlet (as on the transfer).']
+  transferId String [not null]
+  lineNo Int [not null]
+  fromItemId String [not null]
+  toItemId String
+  catalogItemId String
+  variantId String
+  sku String [not null]
+  name String [not null]
+  hsnCode String
+  baseUnit String [not null]
+  qtyRequestedBase Decimal [not null]
+  qtySentBase Decimal
+  unitCostBase Decimal [note: '₹ per base unit: the source\'s weighted average at dispatch.']
+  valueSent Decimal [not null, default: 0]
+  qtyReceivedBase Decimal [not null, default: 0]
+  qtyDamagedBase Decimal [not null, default: 0]
+  qtyShortBase Decimal [not null, default: 0]
+  qtyExcessBase Decimal [not null, default: 0]
+  valueReceived Decimal [not null, default: 0]
+  valueShort Decimal [not null, default: 0]
+  valueExcess Decimal [not null, default: 0]
+  valueDamaged Decimal [not null, default: 0]
+  valueRounding Decimal [not null, default: 0, note: 'Signed paisa left from per-row rounding on close (`settleLine`).']
+  transfer stock_transfers [not null]
+
+  indexes {
+    (transferId, lineNo) [unique]
+  }
+
+  Note: 'RX-09: one stock item on a transfer. Quantities in the item\'s base unit
+(g/ml/pc). `from_item_id` is the source\'s stock item; `to_item_id` the
+destination\'s, resolved on the first receive (the same catalog variant\'s
+stock link there, else the same SKU). Discrepancies are set on close.'
+}
+
+Table stock_transfer_receipts {
+  id String [pk]
+  businessId String [not null]
+  transferId String [not null]
+  idempotencyKey String [not null]
+  requestHash String [not null]
+  closes Boolean [not null, default: false]
+  lines Json [not null]
+  value Decimal [not null, default: 0]
+  note String
+  receivedBy String [not null]
+  receivedByName String
+  receivedAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+  transfer stock_transfers [not null]
+
+  indexes {
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-09: one receive at the destination (`business_id` = destination), the
+idempotency record of that call (`idempotency_key` + `request_hash`).
+`lines` = [{lineId, toItemId, qtyReceivedBase, qtyDamagedBase}] as posted.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -5262,3 +5389,13 @@ Ref: franchise_user_outlets.franchiseUserId > franchise_users.id [delete: Cascad
 Ref: franchise_user_outlets.businessId > businesses.id [delete: Cascade]
 
 Ref: einvoice_documents.businessId > businesses.id [delete: Cascade]
+
+Ref: stock_transfers.businessId > businesses.id [delete: Restrict]
+
+Ref: stock_transfers.toBusinessId > businesses.id [delete: Restrict]
+
+Ref: stock_transfer_lines.transferId > stock_transfers.id [delete: Cascade]
+
+Ref: stock_transfer_receipts.businessId > businesses.id [delete: Restrict]
+
+Ref: stock_transfer_receipts.transferId > stock_transfers.id [delete: Cascade]

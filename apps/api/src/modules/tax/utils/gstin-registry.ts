@@ -105,6 +105,13 @@ export async function sameGstinBusinesses(
 export const SERIES_DOCUMENT_COLUMNS = [
   { series: 'invoice', table: 'orders', column: 'invoice_number' },
   { series: 'credit_note', table: 'refunds', column: 'credit_note_number' },
+  // RX-09: Rule 55 delivery challans of same-GSTIN transfers (issued by the
+  // source outlet, `business_id`).
+  {
+    series: 'delivery_challan',
+    table: 'stock_transfers',
+    column: 'challan_number',
+  },
 ] as const;
 
 function likeEscape(value: string): string {

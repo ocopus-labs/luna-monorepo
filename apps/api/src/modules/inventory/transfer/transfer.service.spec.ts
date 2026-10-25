@@ -1,0 +1,1294 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/unbound-method, @typescript-eslint/require-await -- hand-built prisma fake */
+import { Prisma } from '@prisma/client';
+import {
+  createFakeStockDb,
+  matches,
+} from '../../../../test/helpers/fake-stock-db';
+import { TransferService } from './transfer.service';
+import { BUSINESS_ROLES_KEY } from 'src/lib/common';
+import { canManageTransfers } from '@ocopus/domain';
+import { TransferController, TRANSFER_MANAGERS } from './transfer.controller';
+
+jest.mock('src/modules/catalog', () => ({
+  readPricingMenu: jest.fn(async () => ({ items: [] })),
+}));
+jest.mock('src/modules/tax', () => ({
+  issueGstNoteNumberInTx: jest.fn(),
+}));
+jest.mock('src/lib/billing', () => {
+  const actual = jest.requireActual('src/lib/billing');
+  return { ...actual, outletCoverage: jest.fn() };
+});
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const tax = require('src/modules/tax');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const billing = require('src/lib/billing');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const catalog = require('src/modules/catalog');
+
+const D = (v: unknown) => new Prisma.Decimal(v as string);
+const G = '27AAACR5055K1Z7';
+const G2 = '24AAACR5055K1Z5';
+const settings = (gstin: string | null) => ({
+  tax: gstin ? { regime: 'gst_india', registrationNumber: gstin } : {},
+});
+
+const OUTLETS = [
+  // The brand's warehouse and a store: company outlets, one GSTIN.
+  {
+    id: 'wh',
+    ownerId: 'o1',
+    franchiseId: 'f1',
+    franchiseRelation: 'company',
+    gstin: G,
+    businessKind: 'warehouse',
+  },
+  {
+    id: 'st',
+    ownerId: 'o1',
+    franchiseId: 'f1',
+    franchiseRelation: 'company',
+    gstin: G,
+  },
+  // A franchisee in the same brand: another legal entity.
+  {
+    id: 'fz',
+    ownerId: 'o3',
+    franchiseId: 'f1',
+    franchiseRelation: 'franchisee',
+    gstin: G,
+  },
+  // A company outlet in another state (another GSTIN).
+  {
+    id: 'gj',
+    ownerId: 'o1',
+    franchiseId: 'f1',
+    franchiseRelation: 'company',
+    gstin: G2,
+  },
+  // Another owner's brand.
+  {
+    id: 'xx',
+    ownerId: 'o9',
+    franchiseId: 'f9',
+    franchiseRelation: 'company',
+    gstin: G,
+  },
+].map((o) => ({
+  name: o.id.toUpperCase(),
+  status: 'active',
+  closingRequestedAt: null,
+  timezone: 'Asia/Kolkata',
+  currency: 'INR',
+  address: { street: '1 Link Rd', city: 'Mumbai', postalCode: '400053' },
+  enabledFeatures: ['inventory', 'stock-transfers'],
+  businessKind: 'store',
+  ...o,
+  settings: settings(o.gstin),
+}));
+
+const DEC_LINE = [
+  'qtyRequestedBase',
+  'qtySentBase',
+  'unitCostBase',
+  'valueSent',
+  'qtyReceivedBase',
+  'qtyDamagedBase',
+  'qtyShortBase',
+  'qtyExcessBase',
+  'valueReceived',
+  'valueShort',
+  'valueExcess',
+  'valueDamaged',
+  'valueRounding',
+];
+const DEC_HEAD = [
+  'valueSent',
+  'valueReceived',
+  'valueShort',
+  'valueExcess',
+  'valueDamaged',
+  'valueRounding',
+];
+
+function decs(row: Record<string, any>, keys: string[]) {
+  const out = { ...row };
+  for (const k of keys) out[k] = row[k] == null ? null : D(row[k]);
+  return out;
+}
+
+function uniqueViolation() {
+  return Object.assign(new Error('unique'), { code: 'P2002' });
+}
+
+function setup(
+  seed: { srcStock?: string; destUnit?: string; destRecipe?: boolean } = {},
+) {
+  const fake = createFakeStockDb({
+    items: [
+      {
+        id: 'w-kurta-m',
+        businessId: 'wh',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: seed.srcStock ?? '10',
+        avgCostBase: '400',
+      },
+      {
+        id: 'w-socks',
+        businessId: 'wh',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: '50',
+        avgCostBase: '30',
+        trackStock: false,
+      },
+      {
+        id: 's-kurta-m',
+        businessId: 'st',
+        baseUnit: seed.destUnit ?? 'pc',
+        displayUnit: 'piece',
+        stockBase: '2',
+        avgCostBase: '500',
+      },
+      {
+        id: 'g-other',
+        businessId: 'gj',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: '0',
+      },
+    ],
+    recipes:
+      seed.destRecipe === false
+        ? []
+        : [
+            {
+              id: 'r-s-m',
+              businessId: 'st',
+              ownerType: 'catalog_option',
+              menuItemId: 'kurta',
+              optionId: 'v-m',
+              mode: 'base',
+              lines: [{ inventoryItemId: 's-kurta-m', qtyBase: '1' }],
+            },
+          ],
+  });
+  const client = fake.client;
+  const transfers: any[] = [];
+  const lines: any[] = [];
+  const receipts: any[] = [];
+  const outbox: any[] = [];
+  const audits: any[] = [];
+  let n = 0;
+  const id = (p: string) => `${p}-${++n}`;
+
+  const shape = (t: any, include?: any) => {
+    const head = decs(t, DEC_HEAD);
+    if (include?.lines) {
+      head.lines = lines
+        .filter((l) => l.transferId === t.id)
+        .sort((a, b) => a.lineNo - b.lineNo)
+        .map((l) => decs(l, DEC_LINE));
+    }
+    if (include?.receipts) {
+      head.receipts = receipts
+        .filter((r) => r.transferId === t.id)
+        .map((r) => ({ ...r, value: D(r.value) }));
+    }
+    if (include?._count) {
+      head._count = {
+        lines: lines.filter((l) => l.transferId === t.id).length,
+      };
+    }
+    return head;
+  };
+  const apply = (row: any, data: any) => {
+    for (const [k, v] of Object.entries(data)) {
+      if (v && typeof v === 'object' && 'increment' in (v as any)) {
+        row[k] = D(row[k] ?? 0)
+          .add(D((v as any).increment))
+          .toString();
+      } else row[k] = v;
+    }
+  };
+
+  client.business.findMany = jest.fn(async ({ where }: any) =>
+    OUTLETS.filter((o) => matches(o, where)).map((o) => ({ ...o })),
+  );
+  client.business.findUnique = jest.fn(
+    async ({ where }: any) => OUTLETS.find((o) => o.id === where.id) ?? null,
+  );
+  client.stockTransfer = {
+    findFirst: jest.fn(async ({ where, include, select }: any) => {
+      const t = transfers.find((r) => matches(r, where));
+      if (!t) return null;
+      return shape(t, include ?? (select?.lines ? { lines: true } : undefined));
+    }),
+    findMany: jest.fn(async ({ where, include }: any) =>
+      transfers.filter((r) => matches(r, where)).map((t) => shape(t, include)),
+    ),
+    count: jest.fn(
+      async ({ where }: any) =>
+        transfers.filter((r) => matches(r, where)).length,
+    ),
+    create: jest.fn(async ({ data }: any) => {
+      const { lines: nested, ...rest } = data;
+      if (
+        transfers.some(
+          (t) =>
+            t.createdInBusinessId === rest.createdInBusinessId &&
+            t.createKey === rest.createKey,
+        )
+      ) {
+        throw uniqueViolation();
+      }
+      const t = {
+        id: id('tr'),
+        status: 'requested',
+        note: null,
+        approvedBy: null,
+        approvedAt: null,
+        dispatchKey: null,
+        dispatchHash: null,
+        dispatchedBy: null,
+        dispatchedByName: null,
+        dispatchedAt: null,
+        challanNumber: null,
+        challanFinancialYear: null,
+        challanDate: null,
+        gstin: null,
+        valueSent: '0',
+        valueReceived: '0',
+        valueShort: '0',
+        valueExcess: '0',
+        valueDamaged: '0',
+        valueRounding: '0',
+        receiptCount: 0,
+        closedAt: null,
+        closedBy: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        cancelReason: null,
+        createdAt: new Date(),
+        ...rest,
+      };
+      transfers.push(t);
+      for (const l of nested?.create ?? []) {
+        lines.push({
+          id: id('ln'),
+          transferId: t.id,
+          toItemId: null,
+          qtySentBase: null,
+          unitCostBase: null,
+          valueSent: '0',
+          qtyReceivedBase: '0',
+          qtyDamagedBase: '0',
+          qtyShortBase: '0',
+          qtyExcessBase: '0',
+          valueReceived: '0',
+          valueShort: '0',
+          valueExcess: '0',
+          valueDamaged: '0',
+          valueRounding: '0',
+          ...l,
+        });
+      }
+      return { id: t.id };
+    }),
+    updateMany: jest.fn(async ({ where, data }: any) => {
+      const hit = transfers.filter((r) => matches(r, where));
+      for (const r of hit) apply(r, data);
+      return { count: hit.length };
+    }),
+  };
+  client.stockTransferLine = {
+    updateMany: jest.fn(async ({ where, data }: any) => {
+      const hit = lines.filter((r) => matches(r, where));
+      for (const r of hit) apply(r, data);
+      return { count: hit.length };
+    }),
+  };
+  client.stockTransferReceipt = {
+    findFirst: jest.fn(
+      async ({ where }: any) => receipts.find((r) => matches(r, where)) ?? null,
+    ),
+    create: jest.fn(async ({ data }: any) => {
+      if (
+        receipts.some(
+          (r) =>
+            r.businessId === data.businessId &&
+            r.idempotencyKey === data.idempotencyKey,
+        )
+      ) {
+        throw uniqueViolation();
+      }
+      const r = { id: id('rc'), receivedAt: new Date(), ...data };
+      receipts.push(r);
+      return r;
+    }),
+  };
+  client.accountingOutbox = {
+    createMany: jest.fn(async ({ data }: any) => {
+      for (const d of data) {
+        if (
+          !outbox.some(
+            (o) =>
+              o.businessId === d.businessId &&
+              o.docId === d.docId &&
+              o.version === d.version,
+          )
+        ) {
+          outbox.push(d);
+        }
+      }
+      return { count: data.length };
+    }),
+  };
+  client.auditLog = {
+    create: jest.fn(async ({ data }: any) => audits.push(data)),
+  };
+
+  let challans = 0;
+  tax.issueGstNoteNumberInTx.mockImplementation(async () => ({
+    number: `WH2627/T${String(++challans).padStart(6, '0')}`,
+    financialYear: '2026-27',
+  }));
+  billing.outletCoverage.mockImplementation(
+    async (_p: unknown, ids: string[]) =>
+      new Map(
+        ids.map((i) => [
+          i,
+          { businessId: i, state: 'covered', via: 'grant', graceUntil: null },
+        ]),
+      ),
+  );
+  const availability = { recompute: jest.fn(async () => []) };
+  const events = { emit: jest.fn() };
+  const pdf = { render: jest.fn(async () => Buffer.from('%PDF')) };
+  const service = new TransferService(
+    client,
+    availability as never,
+    events as never,
+    pdf as never,
+  );
+  const ledger = async () => fake.ledger;
+  const item = async (iid: string, biz: string) =>
+    client.inventoryItem.findFirst({ where: { id: iid, businessId: biz } });
+  return {
+    fake,
+    client,
+    service,
+    transfers,
+    lines,
+    receipts,
+    outbox,
+    audits,
+    ledger,
+    item,
+    availability,
+  };
+}
+
+const manager = (userId = 'u-mgr') => ({
+  userId,
+  name: 'Asha',
+  role: 'manager',
+});
+
+/** A warehouse → store transfer of `qty` kurtas (catalog variant line), dispatched. */
+async function dispatched(env: ReturnType<typeof setup>, qty = 6) {
+  const { transfer } = await env.service.create(
+    'wh',
+    {
+      fromBusinessId: 'wh',
+      toBusinessId: 'st',
+      lines: [{ inventoryItemId: 'w-kurta-m', qty }],
+      idempotencyKey: `k-create-${qty}`,
+    },
+    manager(),
+  );
+  // As a catalog variant line, the way RX-03 resolves POs.
+  env.lines[0].catalogItemId = 'kurta';
+  env.lines[0].variantId = 'v-m';
+  await env.service.dispatch(
+    'wh',
+    transfer.id,
+    { idempotencyKey: 'k-dispatch' },
+    manager(),
+  );
+  return transfer.id;
+}
+
+describe('TransferService (RX-09)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  describe('roles', () => {
+    it('STAFF never works transfers (controller roles and the domain rule)', () => {
+      expect(TRANSFER_MANAGERS).not.toContain('staff');
+      expect(canManageTransfers('staff')).toBe(false);
+      expect(canManageTransfers('accountant')).toBe(false);
+      expect(canManageTransfers('manager')).toBe(true);
+      for (const handler of [
+        'create',
+        'approve',
+        'cancel',
+        'dispatch',
+        'receive',
+      ] as const) {
+        const roles = Reflect.getMetadata(
+          BUSINESS_ROLES_KEY,
+          TransferController.prototype[handler],
+        ) as string[];
+        expect(roles).not.toContain('staff');
+        expect(roles).not.toContain('accountant');
+      }
+    });
+  });
+
+  describe('create', () => {
+    it('a source manager creates it approved, resolved to its own stock item', async () => {
+      const env = setup();
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 3 }],
+          idempotencyKey: 'k1',
+        },
+        manager(),
+      );
+      expect(transfer).toMatchObject({
+        status: 'approved',
+        side: 'source',
+        createdBy: 'source',
+      });
+      expect(transfer.lines[0]).toMatchObject({
+        fromItemId: 'w-kurta-m',
+        qtyRequested: '3.000',
+        baseUnit: 'pc',
+      });
+      // Coverage is checked on BOTH outlets.
+      expect(billing.outletCoverage).toHaveBeenCalledWith(expect.anything(), [
+        'wh',
+        'st',
+      ]);
+    });
+
+    it('a retry with the same key returns the first transfer; another body is refused', async () => {
+      const env = setup();
+      const dto = {
+        fromBusinessId: 'wh',
+        toBusinessId: 'st',
+        lines: [{ inventoryItemId: 'w-kurta-m', qty: 3 }],
+        idempotencyKey: 'k1',
+      };
+      const a = await env.service.create('wh', dto, manager());
+      const b = await env.service.create('wh', { ...dto }, manager());
+      expect(b.idempotentReplay).toBe(true);
+      expect(b.transfer.id).toBe(a.transfer.id);
+      expect(env.transfers).toHaveLength(1);
+      await expect(
+        env.service.create(
+          'wh',
+          { ...dto, lines: [{ inventoryItemId: 'w-kurta-m', qty: 4 }] },
+          manager(),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    });
+
+    it.each([
+      ['xx', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
+      ['nobody', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
+      ['fz', 409, 'TRANSFER_NEEDS_SALE'],
+      ['gj', 409, 'TRANSFER_NEEDS_INVOICE'],
+      ['wh', 400, 'TRANSFER_SAME_OUTLET'],
+    ])('to %s → %i %s', async (to, status, code) => {
+      const env = setup();
+      const err = await env.service
+        .create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: to,
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        )
+        .catch((e) => e);
+      expect(err.getStatus()).toBe(status);
+      expect(err.response.code).toBe(code);
+      expect(env.transfers).toHaveLength(0);
+    });
+
+    it('refuses when either outlet is not on Enterprise coverage (403 FEATURE_NOT_IN_PLAN)', async () => {
+      const env = setup();
+      billing.outletCoverage.mockImplementation(
+        async (_p: unknown, ids: string[]) =>
+          new Map(
+            ids.map((i) => [
+              i,
+              {
+                businessId: i,
+                state: i === 'st' ? 'grace' : 'covered',
+                via: null,
+                graceUntil: null,
+              },
+            ]),
+          ),
+      );
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_NOT_IN_PLAN' } });
+    });
+
+    it('refuses a transfer that does not start or end here, an untracked item and a duplicate line', async () => {
+      const env = setup();
+      await expect(
+        env.service.create(
+          'fz',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_SIDE' } });
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 'w-socks', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_ITEM_NOT_TRACKED' },
+      });
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [
+              { inventoryItemId: 'w-kurta-m', qty: 1 },
+              { inventoryItemId: 'w-kurta-m', qty: 2 },
+            ],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'TRANSFER_LINE_INVALID',
+          details: { reason: 'duplicate' },
+        },
+      });
+      // Another outlet's stock item is never resolved as the source's.
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 's-kurta-m', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'TRANSFER_LINE_INVALID',
+          details: { reason: 'unknown_item' },
+        },
+      });
+    });
+
+    it('resolves a catalog variant line through its stock link (CAT-9)', async () => {
+      const env = setup();
+      catalog.readPricingMenu.mockResolvedValueOnce({
+        items: [
+          {
+            id: 'kurta',
+            name: 'Kurta',
+            taxCode: '6211',
+            variantAxes: [{ key: 'size', label: 'Size' }],
+            variants: [{ id: 'v-m', values: { size: 'M' } }],
+          },
+        ],
+      });
+      env.client.recipe.findMany = jest.fn(async () => [
+        {
+          ownerType: 'catalog_option',
+          menuItemId: 'kurta',
+          optionId: 'v-m',
+          lines: [{ inventoryItemId: 'w-kurta-m' }],
+        },
+      ]);
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ catalogItemId: 'kurta', variantId: 'v-m', qty: 2 }],
+          idempotencyKey: 'k',
+        },
+        manager(),
+      );
+      expect(transfer.lines[0]).toMatchObject({
+        name: 'Kurta · M',
+        hsnCode: '6211',
+        catalogItemId: 'kurta',
+        variantId: 'v-m',
+        fromItemId: 'w-kurta-m',
+      });
+    });
+
+    it('a destination asks (requested); only the source approves and dispatches', async () => {
+      const env = setup();
+      const { transfer } = await env.service.create(
+        'st',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 2 }],
+          idempotencyKey: 'k',
+        },
+        manager('u-store'),
+      );
+      expect(transfer).toMatchObject({
+        status: 'requested',
+        side: 'destination',
+        createdBy: 'destination',
+      });
+      await expect(
+        env.service.approve(
+          'st',
+          transfer.id,
+          { idempotencyKey: 'a' },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_WRONG_SIDE' },
+      });
+      await expect(
+        env.service.dispatch(
+          'wh',
+          transfer.id,
+          { idempotencyKey: 'd' },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_WRONG_STATUS' },
+      });
+      const ok = await env.service.approve(
+        'wh',
+        transfer.id,
+        { idempotencyKey: 'a' },
+        manager(),
+      );
+      expect(ok.transfer.status).toBe('approved');
+      const again = await env.service.approve(
+        'wh',
+        transfer.id,
+        { idempotencyKey: 'a' },
+        manager(),
+      );
+      expect(again.idempotentReplay).toBe(true);
+    });
+
+    it('another outlet never reads it (404)', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      await expect(
+        env.service.get('xx', id, 'restaurant_owner'),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_NOT_FOUND' } });
+      await expect(
+        env.service.get('fz', id, 'restaurant_owner'),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_NOT_FOUND' } });
+      const list = await env.service.list(
+        'xx',
+        { limit: 20, offset: 0 },
+        'restaurant_owner',
+      );
+      expect(list.total).toBe(0);
+    });
+  });
+
+  describe('dispatch', () => {
+    it('posts transfer_out at the source WAC, issues the challan and enqueues the books, in one transaction', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const t = await env.service.get('wh', id, 'manager');
+      expect(t).toMatchObject({
+        status: 'in_transit',
+        challanNumber: 'WH2627/T000001',
+        gstin: G,
+        valueSent: '2400.00',
+      });
+      expect(t.lines[0]).toMatchObject({
+        qtySent: '6.000',
+        unitCost: '400.000000',
+        valueSent: '2400.00',
+      });
+      const rows = await env.ledger();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        businessId: 'wh',
+        kind: 'transfer_out',
+        sourceType: 'transfer_line',
+        qtyBase: '-6.000',
+        value: '-2400.00',
+      });
+      expect((await env.item('w-kurta-m', 'wh')).stockBase.toFixed(3)).toBe(
+        '4.000',
+      );
+      expect(env.outbox).toEqual([
+        {
+          businessId: 'wh',
+          docType: 'transfer_challan',
+          docId: id,
+          version: 1,
+        },
+      ]);
+      expect(env.client.$transaction).toHaveBeenCalled();
+      expect(env.availability.recompute).toHaveBeenCalledWith(
+        expect.anything(),
+        'wh',
+        { inventoryItemIds: ['w-kurta-m'] },
+        expect.any(Number),
+      );
+    });
+
+    it('a retry posts once; a second key is refused', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      const again = await env.service.dispatch(
+        'wh',
+        id,
+        { idempotencyKey: 'k-dispatch' },
+        manager(),
+      );
+      expect(again.idempotentReplay).toBe(true);
+      expect(await env.ledger()).toHaveLength(1);
+      expect(tax.issueGstNoteNumberInTx).toHaveBeenCalledTimes(1);
+      await expect(
+        env.service.dispatch('wh', id, { idempotencyKey: 'other' }, manager()),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_WRONG_STATUS' },
+      });
+      await expect(
+        env.service.dispatch(
+          'wh',
+          id,
+          {
+            idempotencyKey: 'k-dispatch',
+            lines: [{ lineId: env.lines[0].id, qty: 1 }],
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    });
+
+    it('never sends more than is on hand (422 STOCK_WOULD_GO_NEGATIVE), and nothing is written', async () => {
+      const env = setup({ srcStock: '3' });
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 6 }],
+          idempotencyKey: 'k',
+        },
+        manager(),
+      );
+      await expect(
+        env.service.dispatch(
+          'wh',
+          transfer.id,
+          { idempotencyKey: 'd' },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'STOCK_WOULD_GO_NEGATIVE' },
+      });
+      expect(env.outbox).toHaveLength(0);
+    });
+
+    it('re-checks the GSTIN at dispatch (409 TRANSFER_NEEDS_INVOICE)', async () => {
+      const env = setup();
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+          idempotencyKey: 'k',
+        },
+        manager(),
+      );
+      const st = OUTLETS.find((o) => o.id === 'st');
+      const before = st.settings;
+      st.settings = settings(G2);
+      try {
+        await expect(
+          env.service.dispatch(
+            'wh',
+            transfer.id,
+            { idempotencyKey: 'd' },
+            manager(),
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'TRANSFER_NEEDS_INVOICE' },
+        });
+      } finally {
+        st.settings = before;
+      }
+    });
+
+    it('sends less than asked per line, never more', async () => {
+      const env = setup();
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 4 }],
+          idempotencyKey: 'k',
+        },
+        manager(),
+      );
+      const lineId = env.lines[0].id;
+      await expect(
+        env.service.dispatch(
+          'wh',
+          transfer.id,
+          { idempotencyKey: 'd', lines: [{ lineId, qty: 5 }] },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        response: { details: { reason: 'over_requested' } },
+      });
+      const ok = await env.service.dispatch(
+        'wh',
+        transfer.id,
+        { idempotencyKey: 'd2', lines: [{ lineId, qty: 3 }] },
+        manager(),
+      );
+      expect(ok.transfer.lines[0]).toMatchObject({
+        qtySent: '3.000',
+        valueSent: '1200.00',
+      });
+    });
+
+    it('cannot be cancelled once in transit', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      await expect(
+        env.service.cancel('st', id, { idempotencyKey: 'c' }, manager()),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_WRONG_STATUS' },
+      });
+    });
+  });
+
+  describe('receive', () => {
+    it('partial then full: transfer_in at the dispatched cost, WAC blends at the destination, damaged kept out', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const lineId = env.lines[0].id;
+      const first = await env.service.receive(
+        'st',
+        id,
+        { idempotencyKey: 'r1', lines: [{ lineId, qtyReceived: 4 }] },
+        manager('u-store'),
+      );
+      expect(first.transfer.status).toBe('partially_received');
+      let s = await env.item('s-kurta-m', 'st');
+      expect(s.stockBase.toFixed(3)).toBe('6.000');
+      // (2 × 500 + 4 × 400) / 6
+      expect(s.avgCostBase.toFixed(6)).toBe('433.333333');
+      expect(env.outbox).toContainEqual({
+        businessId: 'st',
+        docType: 'transfer_challan',
+        docId: id,
+        version: 1,
+      });
+
+      const second = await env.service.receive(
+        'st',
+        id,
+        {
+          idempotencyKey: 'r2',
+          lines: [{ lineId, qtyReceived: 1, qtyDamaged: 1 }],
+        },
+        manager('u-store'),
+      );
+      expect(second.transfer).toMatchObject({
+        status: 'received',
+        valueReceived: '2000.00',
+        valueDamaged: '400.00',
+        valueShort: '0.00',
+        valueExcess: '0.00',
+      });
+      expect(second.transfer.lines[0]).toMatchObject({
+        qtyReceived: '5.000',
+        qtyDamaged: '1.000',
+        qtyShort: '0.000',
+        toItemId: 's-kurta-m',
+        fromItemId: null,
+      });
+      s = await env.item('s-kurta-m', 'st');
+      expect(s.stockBase.toFixed(3)).toBe('7.000');
+      const ins = (await env.ledger()).filter(
+        (r: any) => r.kind === 'transfer_in',
+      );
+      expect(ins).toHaveLength(2);
+      expect(
+        ins.every(
+          (r: any) => r.businessId === 'st' && r.unitCostBase === '400.000000',
+        ),
+      ).toBe(true);
+      // Nets to zero across the outlets: 2400 out = 2000 in + 400 damaged.
+      expect(env.outbox).toContainEqual({
+        businessId: 'st',
+        docType: 'transfer_challan',
+        docId: id,
+        version: 2,
+      });
+    });
+
+    it('keeps the destination last cost (a transfer is not a purchase)', async () => {
+      const env = setup();
+      env.fake.setItem('s-kurta-m', { lastCostBase: '510.000000' });
+      const id = await dispatched(env, 6);
+      await env.service.receive(
+        'st',
+        id,
+        {
+          idempotencyKey: 'r',
+          lines: [{ lineId: env.lines[0].id, qtyReceived: 6 }],
+        },
+        manager('u-store'),
+      );
+      expect(env.fake.lastCostOf('s-kurta-m')).toBe('510.000000');
+    });
+
+    it('a double tap waiting on the lock replays instead of posting twice', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const dto = {
+        idempotencyKey: 'r',
+        lines: [{ lineId: env.lines[0].id, qtyReceived: 2 }],
+      };
+      await env.service.receive('st', id, dto, manager('u-store'));
+      // The twin passed the check before the lock while the first was in flight.
+      const real = env.client.stockTransferReceipt.findFirst;
+      env.client.stockTransferReceipt.findFirst = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockImplementation(real);
+      const twin = await env.service.receive(
+        'st',
+        id,
+        { ...dto },
+        manager('u-store'),
+      );
+      expect(twin.idempotentReplay).toBe(true);
+      expect(
+        (await env.ledger()).filter((r: any) => r.kind === 'transfer_in'),
+      ).toHaveLength(1);
+    });
+
+    it('refuses an excess beyond twice what was sent', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      await expect(
+        env.service.receive(
+          'st',
+          id,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env.lines[0].id, qtyReceived: 13 }],
+          },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({
+        response: { details: { reason: 'excess_too_large' } },
+      });
+    });
+
+    it('closing short records and values the missing pieces', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const { transfer } = await env.service.receive(
+        'st',
+        id,
+        {
+          idempotencyKey: 'r',
+          close: true,
+          lines: [{ lineId: env.lines[0].id, qtyReceived: 5 }],
+        },
+        manager('u-store'),
+      );
+      expect(transfer).toMatchObject({
+        status: 'received',
+        valueShort: '400.00',
+        valueReceived: '2000.00',
+      });
+      expect(transfer.lines[0]).toMatchObject({
+        qtyShort: '1.000',
+        valueShort: '400.00',
+      });
+    });
+
+    it('an excess is received into stock and valued', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const { transfer } = await env.service.receive(
+        'st',
+        id,
+        {
+          idempotencyKey: 'r',
+          lines: [{ lineId: env.lines[0].id, qtyReceived: 7 }],
+        },
+        manager('u-store'),
+      );
+      expect(transfer).toMatchObject({
+        status: 'received',
+        valueExcess: '400.00',
+      });
+      expect((await env.item('s-kurta-m', 'st')).stockBase.toFixed(3)).toBe(
+        '9.000',
+      );
+    });
+
+    it('a retry posts once; the key with another body is refused', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const dto = {
+        idempotencyKey: 'r',
+        lines: [{ lineId: env.lines[0].id, qtyReceived: 2 }],
+      };
+      await env.service.receive('st', id, dto, manager('u-store'));
+      const again = await env.service.receive(
+        'st',
+        id,
+        { ...dto },
+        manager('u-store'),
+      );
+      expect(again.idempotentReplay).toBe(true);
+      expect(
+        (await env.ledger()).filter((r: any) => r.kind === 'transfer_in'),
+      ).toHaveLength(1);
+      await expect(
+        env.service.receive(
+          'st',
+          id,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env.lines[0].id, qtyReceived: 3 }],
+          },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    });
+
+    it('only the destination receives, and only once dispatched', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      await expect(
+        env.service.receive(
+          'wh',
+          id,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env.lines[0].id, qtyReceived: 1 }],
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_SIDE' } });
+      const { transfer } = await env.service.create(
+        'wh',
+        {
+          fromBusinessId: 'wh',
+          toBusinessId: 'st',
+          lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+          idempotencyKey: 'k2',
+        },
+        manager(),
+      );
+      await expect(
+        env.service.receive(
+          'st',
+          transfer.id,
+          { idempotencyKey: 'r2', lines: [] },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_STATUS' } });
+    });
+
+    it('refuses a line with no stock item here, or another base unit', async () => {
+      const env = setup({ destRecipe: false });
+      const id = await dispatched(env);
+      await expect(
+        env.service.receive(
+          'st',
+          id,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env.lines[0].id, qtyReceived: 1 }],
+          },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_LINE_NO_STOCK_LINK' },
+      });
+
+      const env2 = setup({ destUnit: 'g' });
+      const id2 = await dispatched(env2);
+      await expect(
+        env2.service.receive(
+          'st',
+          id2,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env2.lines[0].id, qtyReceived: 1 }],
+          },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_UNIT_MISMATCH' } });
+      expect(
+        (await env2.ledger()).filter((r: any) => r.kind === 'transfer_in'),
+      ).toHaveLength(0);
+    });
+
+    it('falls back to the stock item with the same SKU', async () => {
+      const env = setup({ destRecipe: false });
+      const id = await dispatched(env);
+      // The fake gives each stock item its id as SKU.
+      env.lines[0].sku = 'S-KURTA-M';
+      const { transfer } = await env.service.receive(
+        'st',
+        id,
+        {
+          idempotencyKey: 'r',
+          lines: [{ lineId: env.lines[0].id, qtyReceived: 6 }],
+        },
+        manager('u-store'),
+      );
+      expect(transfer.lines[0].toItemId).toBe('s-kurta-m');
+    });
+
+    it('re-checks the partner rule and coverage at receive', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      const st = OUTLETS.find((o) => o.id === 'st');
+      const owner = st.ownerId;
+      const relation = st.franchiseRelation;
+      // Sold to another owner as a franchisee while the goods were on the road.
+      st.ownerId = 'o7';
+      st.franchiseRelation = 'franchisee';
+      try {
+        await expect(
+          env.service.receive(
+            'st',
+            id,
+            {
+              idempotencyKey: 'r',
+              lines: [{ lineId: env.lines[0].id, qtyReceived: 1 }],
+            },
+            manager('u-store'),
+          ),
+        ).rejects.toMatchObject({ response: { code: 'TRANSFER_NEEDS_SALE' } });
+      } finally {
+        st.ownerId = owner;
+        st.franchiseRelation = relation;
+      }
+      billing.outletCoverage.mockImplementation(
+        async (_p: unknown, ids: string[]) =>
+          new Map(
+            ids.map((i) => [
+              i,
+              {
+                businessId: i,
+                state: i === 'st' ? 'uncovered' : 'covered',
+                via: null,
+                graceUntil: null,
+              },
+            ]),
+          ),
+      );
+      await expect(
+        env.service.receive(
+          'st',
+          id,
+          {
+            idempotencyKey: 'r',
+            lines: [{ lineId: env.lines[0].id, qtyReceived: 1 }],
+          },
+          manager('u-store'),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'FEATURE_NOT_IN_PLAN' } });
+      expect(
+        (await env.ledger()).filter((r: any) => r.kind === 'transfer_in'),
+      ).toHaveLength(0);
+    });
+
+    it('hides cost from roles that do not see it', async () => {
+      const env = setup();
+      const id = await dispatched(env);
+      const t = await env.service.get('st', id, 'staff');
+      expect(t.valueSent).toBeNull();
+      expect(t.lines[0].unitCost).toBeNull();
+    });
+  });
+
+  describe('documents', () => {
+    it('the challan PDF and the e-way bill source (source only for the bill)', async () => {
+      const env = setup();
+      const id = await dispatched(env, 6);
+      const pdf = await env.service.challanPdf('st', id);
+      expect(pdf.filename).toBe('WH2627-T000001.pdf');
+      const src = await env.service.ewbSourceOf('wh', id);
+      expect(src).toMatchObject({
+        sourceKind: 'transfer',
+        docType: 'CHL',
+        subSupplyType: 5,
+        docNumber: 'WH2627/T000001',
+        value: '2400.00',
+        interState: false,
+      });
+      expect(src.consigner.gstin).toBe(G);
+      await expect(env.service.ewbSourceOf('st', id)).rejects.toMatchObject({
+        response: { code: 'TRANSFER_WRONG_SIDE' },
+      });
+    });
+  });
+
+  describe('partners', () => {
+    it('lists company outlets of the brand on the same GSTIN, never a franchisee or another brand', async () => {
+      const env = setup();
+      const list = await env.service.partnersOf('wh');
+      expect(list.map((p) => p.id)).toEqual(['st']);
+    });
+  });
+});

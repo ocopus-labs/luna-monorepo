@@ -64,7 +64,7 @@ WEB_PASSED=skipped
 run_api() {
   echo "== golden API e2e (pos_test) =="
   (cd "$API_DIR" && npx jest --config ./test/jest-e2e.json --runInBand \
-    golden-restaurant golden-salon golden-tables golden-counter golden-retail pricing-v3-gates)
+    golden-restaurant golden-salon golden-tables golden-counter golden-retail golden-hq pricing-v3-gates)
 }
 
 # ── web: servers ────────────────────────────────────────────────────────────

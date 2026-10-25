@@ -4969,6 +4969,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TransferController_list"];
+        put?: never;
+        post: operations["TransferController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outlets this one may move stock with by challan (names only). */
+        get: operations["TransferController_partners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TransferController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TransferController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TransferController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/challan.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Rule 55 delivery challan (prints values: managers and accountant). */
+        get: operations["TransferController_challan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TransferController_dispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TransferController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/variance": {
         parameters: {
             query?: never;
@@ -15487,6 +15617,10 @@ export interface components {
         CancelServiceRequestResponseDto: {
             request: components["schemas"]["GuestServiceRequestDto"];
         };
+        CancelTransferDto: {
+            idempotencyKey: string;
+            reason?: string;
+        };
         CatalogCategory: {
             createdAt: string;
             description?: string;
@@ -17154,6 +17288,21 @@ export interface components {
             shape?: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber: string;
         };
+        CreateTransferDto: {
+            /** @description The outlet stock leaves from. One of the two is the acting outlet. */
+            fromBusinessId: string;
+            /** @description A retry with the same key returns the first transfer, never a second one. */
+            idempotencyKey: string;
+            lines: components["schemas"]["CreateTransferLineDto"][];
+            note?: string;
+            toBusinessId: string;
+        };
+        CreateTransferLineDto: {
+            catalogItemId?: string;
+            inventoryItemId?: string;
+            qty: number;
+            variantId?: string;
+        };
         CreateZoneDto: {
             deliveryFee: string;
             estimatedMinutes: number;
@@ -17911,6 +18060,15 @@ export interface components {
         DishSummaryDto: {
             count: number;
             likedPercent: number | null;
+        };
+        DispatchTransferDto: {
+            idempotencyKey: string;
+            lines?: components["schemas"]["DispatchTransferLineDto"][];
+        };
+        DispatchTransferLineDto: {
+            lineId: string;
+            /** @description Base units; 0 = not sent this time (the line stays on the challan at 0). */
+            qty: number;
         };
         DisplayQueueDto: {
             businessLogo: string | null;
@@ -23185,6 +23343,24 @@ export interface components {
             /** @description The receipt this call wrote (or the first one, on a replay). */
             receipt: components["schemas"]["PurchaseReceiptDto"] | null;
         };
+        ReceiveTransferDto: {
+            /**
+             * @description Nothing more is coming: close the transfer now, recording what is still
+             *     missing as short. Without it, the transfer closes by itself once every
+             *     line is accounted for.
+             */
+            close?: boolean;
+            idempotencyKey: string;
+            lines: components["schemas"]["ReceiveTransferLineDto"][];
+            note?: string;
+        };
+        ReceiveTransferLineDto: {
+            lineId: string;
+            /** @description Pieces that arrived damaged now: recorded and valued, kept out of stock. */
+            qtyDamaged?: number;
+            /** @description Good pieces that arrived now (base units); they go into stock. */
+            qtyReceived: number;
+        };
         RecipeDto: {
             id: string;
             lines: components["schemas"]["RecipeLineDto"][];
@@ -23983,9 +24159,9 @@ export interface components {
             eta: components["schemas"]["RiderWindowDto"] | null;
             linkExpiresAt: string | null;
             liveLocation: components["schemas"]["RiderLiveLocationDto"];
-            moves: ("failed" | "picked_up" | "in_transit" | "delivered")[];
+            moves: ("failed" | "in_transit" | "picked_up" | "delivered")[];
             /** @enum {string|null} */
-            next: "failed" | "picked_up" | "in_transit" | "delivered" | null;
+            next: "failed" | "in_transit" | "picked_up" | "delivered" | null;
             order: components["schemas"]["RiderOrderDto"];
             pickup: components["schemas"]["RiderPickupDto"];
             /** @enum {string} */
@@ -24046,7 +24222,7 @@ export interface components {
              * @description Picked up, On the way, Delivered or Couldn't deliver.
              * @enum {string}
              */
-            status: "failed" | "picked_up" | "in_transit" | "delivered";
+            status: "failed" | "in_transit" | "picked_up" | "delivered";
         };
         RiderWindowDto: {
             from: string;
@@ -25015,6 +25191,47 @@ export interface components {
             reference?: string;
             /** @enum {string} */
             type: "remove" | "transfer" | "add" | "waste" | "adjust";
+        };
+        StockTransferDto: {
+            approvedAt: string | null;
+            cancelReason: string | null;
+            cancelledAt: string | null;
+            challanDate: string | null;
+            challanNumber: string | null;
+            closedAt: string | null;
+            createdAt: string;
+            /** @enum {string} */
+            createdBy: "source" | "destination";
+            dispatchedAt: string | null;
+            from: components["schemas"]["TransferOutletDto"];
+            gstin: string | null;
+            id: string;
+            lineCount: number;
+            lines: components["schemas"]["TransferLineDto"][];
+            note: string | null;
+            receipts: components["schemas"]["TransferReceiptDto"][];
+            /**
+             * @description Which end the acting outlet is.
+             * @enum {string}
+             */
+            side: "source" | "destination";
+            /** @enum {string} */
+            status: "requested" | "approved" | "in_transit" | "partially_received" | "received" | "cancelled";
+            to: components["schemas"]["TransferOutletDto"];
+            valueDamaged: string | null;
+            valueExcess: string | null;
+            valueReceived: string | null;
+            valueRounding: string | null;
+            valueSent: string | null;
+            valueShort: string | null;
+        };
+        StockTransferListResponseDto: {
+            total: number;
+            transfers: components["schemas"]["StockTransferDto"][];
+        };
+        StockTransferResponseDto: {
+            idempotentReplay?: boolean;
+            transfer: components["schemas"]["StockTransferDto"];
         };
         StopImpersonationResponseDto: {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
@@ -26129,6 +26346,9 @@ export interface components {
         TransferAcceptedResponseDto: {
             outlet: components["schemas"]["TransferAcceptedDto"];
         };
+        TransferActionDto: {
+            idempotencyKey: string;
+        };
         TransferBusinessDto: {
             name: string;
             type: string;
@@ -26147,8 +26367,45 @@ export interface components {
         TransferConsentResponseDto: {
             consent: components["schemas"]["TransferConsentDto"];
         };
+        TransferLineDto: {
+            /** @enum {string} */
+            baseUnit: "g" | "ml" | "pc";
+            catalogItemId: string | null;
+            /** @description The source's stock item (shown to the source only). */
+            fromItemId: string | null;
+            hsnCode: string | null;
+            id: string;
+            lineNo: number;
+            name: string;
+            qtyDamaged: string;
+            qtyExcess: string;
+            qtyReceived: string;
+            /** @description Base units, 3 dp */
+            qtyRequested: string;
+            qtySent: string | null;
+            qtyShort: string;
+            sku: string;
+            /** @description The destination's stock item (shown to the destination only). */
+            toItemId: string | null;
+            /** @description ₹ per base unit at dispatch; null for roles that don't see cost. */
+            unitCost: string | null;
+            valueDamaged: string | null;
+            valueExcess: string | null;
+            valueReceived: string | null;
+            /** @description Paisa from per-row rounding: sent = received + damaged + short − excess + rounding. */
+            valueRounding: string | null;
+            valueSent: string | null;
+            valueShort: string | null;
+            variantId: string | null;
+        };
         TransferOrderDto: {
             targetTableId: string;
+        };
+        TransferOutletDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
         };
         TransferOwnershipDto: {
             /** @description A user id (Better Auth ids are not UUIDs). */
@@ -26156,8 +26413,25 @@ export interface components {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
         };
+        TransferPartnerDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+        };
+        TransferPartnersResponseDto: {
+            partners: components["schemas"]["TransferPartnerDto"][];
+        };
         TransferPreviewDto: {
             code: string;
+        };
+        TransferReceiptDto: {
+            closes: boolean;
+            id: string;
+            note: string | null;
+            receivedAt: string;
+            receivedByName: string | null;
+            value: string | null;
         };
         TransferStartedDto: {
             /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
@@ -36027,6 +36301,227 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogStockStatesResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_list: {
+        parameters: {
+            query?: {
+                status?: "cancelled" | "received" | "requested" | "approved" | "in_transit" | "partially_received";
+                /** @description `out` = this outlet sends, `in` = it receives; default both. */
+                direction?: "in" | "out";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferListResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_partners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPartnersResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_challan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    TransferController_dispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
                 };
             };
         };

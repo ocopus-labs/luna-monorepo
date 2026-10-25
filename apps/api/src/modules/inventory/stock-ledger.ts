@@ -54,7 +54,13 @@ export interface MovementInput {
    */
   keepLastCost?: boolean;
   sourceType:
-    'order_line' | 'po_receipt_line' | 'count_line' | 'production' | 'manual';
+    | 'order_line'
+    | 'po_receipt_line'
+    | 'count_line'
+    | 'production'
+    | 'manual'
+    // RX-09: `transfer_out` / `transfer_in` rows (source id = the line).
+    | 'transfer_line';
   sourceId?: string | null;
   orderId?: string | null;
   orderLineId?: string | null;

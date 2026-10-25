@@ -1,0 +1,226 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { Session } from '@thallesp/nestjs-better-auth';
+import {
+  BusinessRoles,
+  clampPagination,
+  RequireBusinessFeature,
+  Sanitize,
+  UserSession,
+} from 'src/lib/common';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import type { InventoryActor } from '../inventory.service';
+import type { InventoryRequest } from '../inventory-request';
+import {
+  CancelTransferDto,
+  CreateTransferDto,
+  DispatchTransferDto,
+  ReceiveTransferDto,
+  StockTransferListResponseDto,
+  StockTransferResponseDto,
+  TransferActionDto,
+  TransferListQueryDto,
+  TransferPartnersResponseDto,
+} from '../dto/transfer.dto';
+import { TransferService } from './transfer.service';
+
+/** MANAGER and above work transfers (`canManageTransfers`); STAFF is refused. */
+export const TRANSFER_MANAGERS = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+/** Reads: the managers and the accountant (`canViewTransfers`). */
+export const TRANSFER_READERS = [
+  ...TRANSFER_MANAGERS,
+  USER_ROLES.ACCOUNTANT,
+] as const;
+
+interface PdfResponse {
+  set(headers: Record<string, string>): void;
+  send(body: Buffer): unknown;
+}
+
+const actorOf = (
+  session: UserSession,
+  req: InventoryRequest,
+): InventoryActor => ({
+  userId: session.user.id,
+  name: session.user.name || 'Unknown',
+  role: req?.businessUser?.role,
+  context: { ipAddress: req?.ip, userAgent: req?.headers?.['user-agent'] },
+});
+
+/**
+ * Stock transfers (RX-09): request → approve → dispatch (challan) → receive,
+ * between outlets of one entity on one GSTIN. `stock-transfers` is an
+ * ENTERPRISE feature (FeatureAccessGuard); the service also requires
+ * franchise coverage on both outlets (RX-36) and enforces the sides: only
+ * the source approves and dispatches, only the destination receives. Online
+ * only (a back-office document; retail-erp-plan §5 "Offline").
+ */
+@Controller('business/:businessId/inventory/transfers')
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+@Sanitize()
+@RequireBusinessFeature('stock-transfers')
+export class TransferController {
+  constructor(private readonly transfers: TransferService) {}
+
+  @Get()
+  @ApiOkResponse({ type: StockTransferListResponseDto })
+  @BusinessRoles(...TRANSFER_READERS)
+  list(
+    @Param('businessId') businessId: string,
+    @Query() query: TransferListQueryDto,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferListResponseDto> {
+    const p = clampPagination(query.limit, query.offset);
+    return this.transfers.list(
+      businessId,
+      {
+        status: query.status,
+        direction: query.direction,
+        limit: p.limit,
+        offset: p.offset,
+      },
+      req?.businessUser?.role,
+    );
+  }
+
+  /** Outlets this one may move stock with by challan (names only). */
+  @Get('partners')
+  @ApiOkResponse({ type: TransferPartnersResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  async partners(
+    @Param('businessId') businessId: string,
+  ): Promise<TransferPartnersResponseDto> {
+    return { partners: await this.transfers.partnersOf(businessId) };
+  }
+
+  @Post()
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  create(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreateTransferDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.create(businessId, dto, actorOf(session, req));
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_READERS)
+  async get(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return {
+      transfer: await this.transfers.get(
+        businessId,
+        id,
+        req?.businessUser?.role,
+      ),
+    };
+  }
+
+  @Post(':id/approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  approve(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: TransferActionDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.approve(businessId, id, dto, actorOf(session, req));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  cancel(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: CancelTransferDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.cancel(businessId, id, dto, actorOf(session, req));
+  }
+
+  @Post(':id/dispatch')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  dispatch(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: DispatchTransferDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.dispatch(businessId, id, dto, actorOf(session, req));
+  }
+
+  @Post(':id/receive')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  receive(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: ReceiveTransferDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.receive(businessId, id, dto, actorOf(session, req));
+  }
+
+  /** The Rule 55 delivery challan (prints values: managers and accountant). */
+  @Get(':id/challan.pdf')
+  @BusinessRoles(...TRANSFER_READERS)
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async challan(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Res() res: PdfResponse,
+  ) {
+    const { buffer, filename } = await this.transfers.challanPdf(
+      businessId,
+      id,
+    );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length.toString(),
+      'Cache-Control': 'private, no-store',
+    });
+    return res.send(buffer);
+  }
+}

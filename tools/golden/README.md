@@ -12,7 +12,7 @@ One happy path per vertical, end to end over real services and the real
 | salon | `apps/api/test/golden-salon.e2e-spec.ts` | `apps/web/tests/golden/salon.spec.ts` | live |
 | retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts` | live; till PRs (lane T) extend it |
 | **erp** | `apps/api/test/golden-erp.e2e-spec.ts` | — | planned, created by RX-04 |
-| **hq** | `apps/api/test/golden-hq.e2e-spec.ts` | — | planned, created by RX-09 |
+| hq | `apps/api/test/golden-hq.e2e-spec.ts` | — | live (RX-09: same-GSTIN challan transfer warehouse → store); lanes B, D and S extend it |
 
 ## Planned (retail-erp-plan §5)
 
@@ -21,8 +21,11 @@ One happy path per vertical, end to end over real services and the real
   then the trial balance balances and payables for the supplier are zero.
   Every money document in the flow must have enqueued its
   `accounting_outbox` row (`enqueueAccounting`, `apps/api/src/lib/accounting`).
-- **golden-hq** (lane S creates it in RX-09; lanes B, D and S extend it):
-  two outlets on one GSTIN transfer stock by delivery challan; an
+- **golden-hq** (lane S created it in RX-09; lanes B, D and S extend it):
+  two outlets on one GSTIN transfer stock by delivery challan (live: request
+  by variant, dispatch at the warehouse WAC, the challan series and the
+  RX-23 guard, partial receive with damaged and short valued, WAC at the
+  store, ledger nets to zero, refusals); still to come: an
   inter-GSTIN transfer invoice whose destination books the purchase bill with
   ITC; HQ "today" matches each outlet's own figures; GSTR-1 per GSTIN
   aggregates both outlets.

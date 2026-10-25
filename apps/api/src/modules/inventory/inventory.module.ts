@@ -12,16 +12,20 @@ import { RefundRestockService } from './refund-restock.service';
 import { CountController } from './count.controller';
 import { ProductionController } from './production.controller';
 import { ProductionService } from './production.service';
-import { PrismaModule } from '../prisma/prisma.module';
-import { BusinessModule } from '../business/business.module';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
 import { AuditLogService } from 'src/lib/common';
+import { PdfService } from 'src/lib/common/services/pdf.service';
+import { TransferController } from './transfer/transfer.controller';
+import { TransferService } from './transfer/transfer.service';
 
 @Module({
   imports: [PrismaModule, BusinessModule],
-  // CountController and ProductionController first: their static segments
-  // (`counts`, `variance`, `wastage`, `prep/*`) must win over the item
-  // controller's `:id`.
+  // TransferController, CountController and ProductionController first:
+  // their static segments (`transfers`, `counts`, `variance`, `wastage`,
+  // `prep/*`) must win over the item controller's `:id`.
   controllers: [
+    TransferController,
     CountController,
     ProductionController,
     InventoryController,
@@ -37,6 +41,8 @@ import { AuditLogService } from 'src/lib/common';
     VarianceService,
     RefundRestockService,
     ProductionService,
+    TransferService,
+    PdfService,
     AuditLogService,
   ],
   exports: [
@@ -48,6 +54,7 @@ import { AuditLogService } from 'src/lib/common';
     VarianceService,
     RefundRestockService,
     ProductionService,
+    TransferService,
   ],
 })
 export class InventoryModule {}

@@ -4657,8 +4657,17 @@
   "err_drawer_note_required": "काय झाले ते सांगा: मोजणीत इतका फरक आहे की नोंद लिहावी लागेल",
   "err_driver_busy": "हा रायडर दुसऱ्या डिलिव्हरीवर आहे. दुसरा कोणी निवडा.",
   "err_driver_phone_invalid": "रायडरचा मोबाइल नंबर टाका.",
+  "err_einvoice_cancel_window_closed": "पोर्टल IRN फक्त 24 तासांत रद्द करते. त्याऐवजी क्रेडिट नोट द्या.",
+  "err_einvoice_document_not_found": "हा ई-इनव्हॉइस दस्तऐवज सापडला नाही.",
+  "err_einvoice_import_too_large": "ही फाइल खूप मोठी आहे. कमाल 5 MB.",
+  "err_einvoice_import_unreadable": "Luna ला या फाइलमधून IRN वाचता आले नाहीत. पोर्टलने दिलेले JSON, CSV किंवा Excel उत्तर अपलोड करा.",
   "err_einvoice_irn_invalid": "हा IRN नाही. ई-इनव्हॉइस पोर्टलवरून पूर्ण 64 अक्षरे कॉपी करा.",
+  "err_einvoice_no_gstin": "ई-इनव्हॉइस फाइलसाठी सेटिंग्ज › कर मध्ये GST सुरू, योग्य GSTIN आणि ई-इनव्हॉइसिंग सुरू असायला हवे.",
   "err_einvoice_not_b2b_invoice": "ही ऑर्डर IRN ची वाट पाहणारे बिल नाही.",
+  "err_einvoice_not_cancellable": "फक्त IRN असलेला दस्तऐवज रद्द करता येतो.",
+  "err_einvoice_nothing_to_export": "या तारखांमध्ये कोणताही दस्तऐवज फाइलसाठी तयार नाही. काय दुरुस्त करायचे ते यादीत पहा.",
+  "err_einvoice_qr_mismatch": "हा स्वाक्षरी केलेला QR या इनव्हॉइसचा पोर्टल QR नाही. त्याच IRN चा QR कॉपी करा.",
+  "err_einvoice_range_invalid": "92 दिवसांपर्यंतचा कालावधी निवडा.",
   "err_email_taken": "हा ईमेल आधीच दुसऱ्या अकाउंटमध्ये वापरला आहे.",
   "err_endpoint_removed": "हे फीचर बदलले आहे. नवीन व्हर्जनसाठी ॲप रीलोड करा.",
   "err_endpoint_retired": "हे फीचर बदलले आहे. नवीन व्हर्जनसाठी ॲप रीलोड करा.",
@@ -4762,9 +4771,6 @@
   "err_invitation_not_found": "ही इन्व्हाइट लिंक बरोबर नाही. नवीन लिंक मागा.",
   "err_invitation_not_pending": "हे इन्व्हाइट आता प्रलंबित नाही.",
   "err_invoice_prefix_invalid": "इनव्हॉइस प्रीफिक्स 1 ते 4 अक्षरे किंवा अंक असावा आणि 0 ने सुरू होऊ नये.",
-  "err_warehouse_no_sales": "हे वेअरहाऊस आहे, त्यामुळे इथून विक्री होत नाही. स्टोअरमधून विका, आणि स्टॉक इथे ट्रान्सफरने आणा.",
-  "err_warehouse_needs_franchise": "वेअरहाऊस तुमच्या फ्रँचायझीमधून तयार केले जाते, जेणेकरून ते ज्या ब्रँडला माल पुरवते त्याचेच असेल.",
-  "err_warehouse_stays_in_brand": "वेअरहाऊस ज्या ब्रँडला माल पुरवते त्याच ब्रँडमध्ये राहते. ते फ्रँचायझी सोडू शकत नाही, आणि ते फक्त ब्रँडच्या मालकालाच सोपवता येते.",
   "err_item_out_of_stock": "हा आयटम स्टॉकमध्ये संपला आहे.",
   "err_item_out_of_stock_named": "{item} चा स्टॉक संपला आहे.",
   "err_item_out_of_stock_option": "{item} मधील {option} चा स्टॉक संपला आहे.",
@@ -4887,10 +4893,16 @@
   "err_plan_product_invalid": "तो प्रॉडक्ट id अस्तित्वात नाही किंवा दुसऱ्या प्लानमध्ये वापरला आहे.",
   "err_plan_protected": "Free प्लान आणि ट्रायल प्लान आर्काइव्ह करता येत नाहीत.",
   "err_plan_yearly_price_invalid": "वार्षिक किंमत शून्यापेक्षा जास्त आणि बारा महिन्यांच्या किमतीपेक्षा जास्त नसावी.",
+  "err_po_catalog_item_invalid": "एका ओळीत असे प्रॉडक्ट किंवा व्हेरिएंट आहे जे तुमच्या कॅटलॉगमध्ये नाही. ते पुन्हा निवडा.",
   "err_po_dates_invalid": "अपेक्षित तारीख ऑर्डरच्या तारखेपूर्वी असू शकत नाही.",
+  "err_po_email_failed": "ईमेल आत्ता पाठवता आला नाही. पुन्हा प्रयत्न करा, किंवा PDF डाउनलोड करून स्वतः पाठवा.",
+  "err_po_email_required": "या सप्लायरचा ईमेल नाही. पाठवण्यासाठी एक ईमेल टाका.",
   "err_po_not_receivable": "फक्त पाठवलेली किंवा अर्धवट मिळालेली खरेदी ऑर्डरच रिसीव्ह करता येते.",
+  "err_po_not_shareable": "सप्लायरसोबत शेअर करण्यापूर्वी ही परचेस ऑर्डर पाठवा.",
   "err_po_status_changed": "ही खरेदी ऑर्डर बदलली आहे. ती रीलोड करा.",
   "err_po_supplier_required": "खरेदी ऑर्डर पाठवण्यापूर्वी सप्लायर निवडा.",
+  "err_po_tax_invalid": "या ओळीवरचा HSN (4, 6 किंवा 8 अंक) आणि GST दर तपासा.",
+  "err_po_variant_no_stock_link": "हे व्हेरिएंट इथे एका स्टॉक आयटमशी जोडलेले नाही. आधी ते त्याच्या स्टॉक आयटमशी जोडा.",
   "err_prep_recipe_missing": "या प्रेप आयटमची अजून बॅच रेसिपी नाही.",
   "err_prep_recipe_missing_no_recipe": "{item} ची अजून रेसिपी नाही. आधी एक बॅच कशापासून बनते ते जोडा.",
   "err_prep_recipe_missing_not_prep": "{item} हा प्रेप आयटम नाही. बॅच रेसिपी देण्यासाठी त्याचा प्रकार प्रेप करा.",
@@ -4957,6 +4969,8 @@
   "err_reservation_spam_requires_manager": "बुकिंग विनंती स्पॅम म्हणून फक्त मॅनेजरच नाकारू शकतात.",
   "err_reservation_status_conflict": "दुसऱ्या कोणीतरी ही बुकिंग आधीच बदलली आहे.",
   "err_restock_line_invalid": "या आयटमचा परत करण्यासारखा स्टॉक शिल्लक नाही.",
+  "err_retail_till_staff_refund_method": "स्टाफ पैसे फक्त मूळ पेमेंटमध्ये किंवा एक्सचेंज क्रेडिट म्हणून परत देतो. दुसऱ्या मार्गाने रिफंडसाठी मॅनेजरला सांगा.",
+  "err_retail_till_staff_return_limit": "या बिलावरचा परतावा स्टाफ परतावा मर्यादेपेक्षा जास्त होईल. हा परतावा मॅनेजरकडून करून घ्या.",
   "err_return_credit_currency_mismatch": "हे रिटर्न क्रेडिट बिलापेक्षा वेगळ्या चलनात आहे.",
   "err_return_credit_expired": "या रिटर्न क्रेडिटची मुदत संपली आहे.",
   "err_return_credit_id_required": "पेमेंटसाठी रिटर्न क्रेडिट स्कॅन करा किंवा त्याचा क्रमांक टाका.",
@@ -5060,6 +5074,18 @@
   "err_team_self_edit": "तुम्ही स्वतःचा रोल किंवा ॲक्सेस बदलू शकत नाही",
   "err_team_target_senior": "या सदस्याला फक्त वरिष्ठ व्यक्तीच बदलू शकते",
   "err_tracking_expired": "ही ट्रॅकिंग लिंक संपली आहे.",
+  "err_transfer_item_not_tracked": "हा आयटम स्टॉक ट्रॅक करत नाही, त्यामुळे तो पाठवता येत नाही.",
+  "err_transfer_line_invalid": "ओळी तपासा: प्रत्येक ओळीत एक स्टॉक आयटम आणि प्रमाण असावे, एकदाच.",
+  "err_transfer_line_no_stock_link": "या आयटमचा इथे कोणताही स्टॉक आयटम नाही. तो लिंक करा, किंवा त्याच SKU चा स्टॉक आयटम जोडा, मग पुन्हा प्रयत्न करा.",
+  "err_transfer_needs_invoice": "ते आउटलेट दुसऱ्या GSTIN वर आहे, त्यामुळे यासाठी डिलिव्हरी चलन नव्हे, टॅक्स इनव्हॉइस लागेल.",
+  "err_transfer_needs_sale": "ते आउटलेट वेगळा व्यवसाय आहे. त्याला स्टॉक टॅक्स इनव्हॉइसवर विका.",
+  "err_transfer_not_found": "हे ट्रान्सफर सापडले नाही.",
+  "err_transfer_partner_inactive": "ते आउटलेट बंद आहे किंवा बंद होत आहे, त्यामुळे स्टॉक पाठवू किंवा घेऊ शकत नाही.",
+  "err_transfer_partner_not_found": "ते आउटलेट सापडले नाही.",
+  "err_transfer_same_outlet": "स्टॉक पाठवण्यासाठी दुसरे आउटलेट निवडा.",
+  "err_transfer_unit_mismatch": "हा आयटम इथे पाठवणाऱ्या आउटलेटपेक्षा वेगळ्या एककात मोजला जातो. आधी एक स्टॉक आयटम दुरुस्त करा.",
+  "err_transfer_wrong_side": "पाठवणारे आउटलेट मंजुरी देते आणि पाठवते; घेणारे आउटलेट माल स्वीकारते.",
+  "err_transfer_wrong_status": "हे ट्रान्सफर पुढे गेले आहे. ते पुन्हा लोड करा.",
   "err_trial_extension_invalid": "ट्रायल एकदाच वाढवता येतो, एकूण 30 दिवसांपर्यंत.",
   "err_turn_too_large": "हे उत्तर खूप मोठे झाले आणि थांबवले. लहान प्रश्न विचारा.",
   "err_unauthenticated": "तुमचे सेशन संपले आहे. पुन्हा साइन इन करा.",
@@ -5076,6 +5102,9 @@
   "err_waitlist_entry_not_found": "वेटिंग लिस्टमध्ये ही जागा सापडली नाही.",
   "err_waitlist_invalid_transition": "वेटिंग लिस्टमधील ही नोंद आत्ता त्या स्थितीत बदलता येणार नाही.",
   "err_waitlist_status_conflict": "वेटिंग लिस्टमधील या नोंदीवर दुसऱ्या कोणीतरी आधीच कारवाई केली आहे.",
+  "err_warehouse_needs_franchise": "वेअरहाऊस तुमच्या फ्रँचायझीमधून तयार केले जाते, जेणेकरून ते ज्या ब्रँडला माल पुरवते त्याचेच असेल.",
+  "err_warehouse_no_sales": "हे वेअरहाऊस आहे, त्यामुळे इथून विक्री होत नाही. स्टोअरमधून विका, आणि स्टॉक इथे ट्रान्सफरने आणा.",
+  "err_warehouse_stays_in_brand": "वेअरहाऊस ज्या ब्रँडला माल पुरवते त्याच ब्रँडमध्ये राहते. ते फ्रँचायझी सोडू शकत नाही, आणि ते फक्त ब्रँडच्या मालकालाच सोपवता येते.",
   "err_webhook_in_flight": "हा इव्हेंट आत्ता प्रोसेस होत आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.",
   "err_whatsapp_send_failed": "WhatsApp मेसेज पाठवू शकले नाही. नंतर पुन्हा प्रयत्न करा.",
   "err_whatsapp_unavailable": "WhatsApp अजून सेट केलेले नाही. ईमेल प्राप्तकर्ते चालू राहतील.",
@@ -5253,6 +5282,8 @@
   "finance_drawer_updated": "{time} ला अपडेट",
   "finance_drawer_you_counted": "तुम्ही {amount} मोजले. मॅनेजर मोजणी तपासतील.",
   "finance_einvoice_ack": "Acknowledgement क्रमांक (ऐच्छिक)",
+  "finance_einvoice_ack_no": "पोच क्र. {ack}",
+  "finance_einvoice_back_to_gst": "GST",
   "finance_einvoice_badge": [
     {
       "declarations": [
@@ -5268,12 +5299,116 @@
       }
     }
   ],
+  "finance_einvoice_cancel_action": "IRN रद्द करा",
+  "finance_einvoice_cancel_desc": "{document}: पोर्टल IRN फक्त त्याच्या पोचीच्या 24 तासांत रद्द करते. Luna ते रद्द-यादीत टाकते; पोर्टलवर रद्द करा, मग पोर्टलचे उत्तर इथे अपलोड करा.",
+  "finance_einvoice_cancel_list_download": "रद्द-यादी डाउनलोड करा",
+  "finance_einvoice_cancel_list_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "पोर्टलवर {count} IRN रद्द करायचा आहे. त्याच्या पोचीच्या 24 तासांत करा.",
+        "countPlural=other": "पोर्टलवर {count} IRN रद्द करायचे आहेत. प्रत्येक पोचीच्या 24 तासांत करा."
+      }
+    }
+  ],
+  "finance_einvoice_cancel_list_title": "रद्द करायचे IRN",
+  "finance_einvoice_cancel_reason": "कारण",
+  "finance_einvoice_cancel_reason_duplicate": "डुप्लिकेट",
+  "finance_einvoice_cancel_reason_mistake": "डेटा एंट्रीतील चूक",
+  "finance_einvoice_cancel_reason_order": "ऑर्डर रद्द",
+  "finance_einvoice_cancel_reason_other": "इतर",
+  "finance_einvoice_cancel_remark": "शेरा",
+  "finance_einvoice_cancel_remark_hint": "पोर्टलला पाठवला जातो. फोन नंबर किंवा ईमेल लिहू नका.",
+  "finance_einvoice_cancel_saved": "रद्द-यादीत टाकले",
+  "finance_einvoice_cancel_submit": "रद्द-यादीत टाका",
+  "finance_einvoice_cancel_title": "हा IRN रद्द करायचा?",
+  "finance_einvoice_count_blocked": "दुरुस्ती हवी",
+  "finance_einvoice_count_exported": "IRN ची प्रतीक्षा",
+  "finance_einvoice_count_failed": "नाकारले",
+  "finance_einvoice_count_generated": "IRN मिळाला",
+  "finance_einvoice_count_ready": "तयार",
+  "finance_einvoice_documents_title": "दस्तऐवज",
+  "finance_einvoice_download": "बल्क फाइल डाउनलोड करा",
   "finance_einvoice_due": "{date} पर्यंत नोंदवा",
   "finance_einvoice_due_today": "नोंदवण्याचा शेवटचा दिवस",
+  "finance_einvoice_empty": "या तारखांमध्ये B2B दस्तऐवज नाहीत",
+  "finance_einvoice_empty_body": "GSTIN असलेल्या ग्राहकाचे इनव्हॉइस आणि त्यांचे क्रेडिट नोट इथे दिसतात.",
+  "finance_einvoice_export_failed": "फाइल तयार होऊ शकली नाही",
+  "finance_einvoice_exported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "फाइलमध्ये {count} दस्तऐवज",
+        "countPlural=other": "फाइलमध्ये {count} दस्तऐवज"
+      }
+    }
+  ],
+  "finance_einvoice_exported_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "आणखी {count} पुढच्या फाइलसाठी तयार आहे.",
+        "countPlural=other": "आणखी {count} पुढच्या फाइलसाठी तयार आहेत."
+      }
+    }
+  ],
+  "finance_einvoice_exporting": "तयार होत आहे…",
+  "finance_einvoice_file_title": "बल्क फाइल",
+  "finance_einvoice_forbidden": "ई-इनव्हॉइस फाइल उपलब्ध नाहीत",
+  "finance_einvoice_forbidden_body": "सेटिंग्ज › फीचर्समध्ये ई-इनव्हॉइस सुरू केल्यावर मालक किंवा मॅनेजर ते वापरू शकतात.",
+  "finance_einvoice_from": "पासून",
+  "finance_einvoice_gstin": "GSTIN {gstin}",
+  "finance_einvoice_import_ambiguous": "एकापेक्षा जास्त दस्तऐवज जुळतात; दस्तऐवजाचा प्रकार आणि तारीख द्या",
+  "finance_einvoice_import_failed": "उत्तर वाचता आले नाही",
+  "finance_einvoice_import_gstin_mismatch": "ही ओळ दुसऱ्या GSTIN ची आहे",
+  "finance_einvoice_import_irn_conflict": "या दस्तऐवजावर आधीच दुसरा IRN आहे",
+  "finance_einvoice_import_irn_invalid": "IRN 64 अक्षरांचा नाही",
+  "finance_einvoice_import_missing": "या ओळीत IRN किंवा त्रुटी नाही",
+  "finance_einvoice_import_not_found": "या GSTIN वर या क्रमांकाचे इनव्हॉइस किंवा क्रेडिट नोट नाही",
+  "finance_einvoice_import_qr_mismatch": "या ओळीतील स्वाक्षरी केलेला QR दुसऱ्या दस्तऐवजाचा आहे",
+  "finance_einvoice_import_row": "ओळ {row}",
+  "finance_einvoice_import_summary": "IRN नोंदवले: {generated} · आधीच नोंदवलेले: {unchanged} · रद्द: {cancelled} · पोर्टलने नाकारले: {failed} · जुळले नाहीत: {errors}",
+  "finance_einvoice_import_value_mismatch": "IRN दुसऱ्या इनव्हॉइस रकमेसाठी जारी झाला होता",
+  "finance_einvoice_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} IRN नोंदवला",
+        "countPlural=other": "{count} IRN नोंदवले"
+      }
+    }
+  ],
+  "finance_einvoice_importing": "वाचत आहे…",
+  "finance_einvoice_include_exported": "आधीच फाइलमध्ये असलेले दस्तऐवजही घ्या",
   "finance_einvoice_irn": "IRN",
   "finance_einvoice_irn_error": "हा IRN नाही. पोर्टलवरून पूर्ण 64 अक्षरे कॉपी करा.",
   "finance_einvoice_irn_hint": "पोर्टलवरून कॉपी केलेली 64 अक्षरे आणि अंक.",
   "finance_einvoice_lead": "IRN नसलेली B2B बिले. ई-इनव्हॉइस पोर्टल बिलाच्या तारखेपासून {days} दिवसांनंतर ते स्वीकारत नाही.",
+  "finance_einvoice_load_failed": "दस्तऐवज लोड होऊ शकले नाहीत",
   "finance_einvoice_missed": "चुकले · शेवटचा दिवस {date} होता",
   "finance_einvoice_more": [
     {
@@ -5290,13 +5425,59 @@
       }
     }
   ],
+  "finance_einvoice_open_files": "ई-इनव्हॉइस फाइल",
+  "finance_einvoice_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट",
+        "countPlural=other": "{count} आउटलेट"
+      }
+    }
+  ],
+  "finance_einvoice_page_lead": "B2B इनव्हॉइस आणि क्रेडिट नोट एकत्र ई-इनव्हॉइस पोर्टलवर रिपोर्ट करा. Luna अपलोड फाइल तयार करते; तुम्ही ती पोर्टलवर अपलोड करून त्याचे उत्तर इथे परत आणता.",
+  "finance_einvoice_page_title": "ई-इनव्हॉइस",
+  "finance_einvoice_problem_buyer_address": "ग्राहकाचा रस्ता आणि शहर जोडा",
+  "finance_einvoice_problem_buyer_name": "ग्राहकाचे नाव खूप लहान आहे",
+  "finance_einvoice_problem_buyer_pin": "ग्राहकाचा पिन कोड जोडा",
+  "finance_einvoice_problem_credit_note": "परत केलेले आयटम इनव्हॉइसमध्ये नाहीत",
+  "finance_einvoice_problem_doc_number": "हा क्रमांक पोर्टल घेत नाही (16 पर्यंत अक्षरे, अंक, / किंवा -)",
+  "finance_einvoice_problem_hsn": "एका आयटमला HSN कोड नाही",
+  "finance_einvoice_problem_no_lines": "इनव्हॉइसमध्ये कर ओळी नाहीत",
+  "finance_einvoice_problem_seller_address": "सेटिंग्ज › व्यवसाय मध्ये तुमचा रस्ता आणि शहर जोडा",
+  "finance_einvoice_problem_seller_pin": "सेटिंग्ज › व्यवसाय मध्ये तुमचा पिन कोड जोडा",
+  "finance_einvoice_problem_seller_state": "तुमच्या GSTIN मध्ये राज्य कोड नाही",
+  "finance_einvoice_problem_totals": "ओळींची बेरीज इनव्हॉइसच्या एकूण रकमेशी जुळत नाही",
   "finance_einvoice_record": "IRN नोंदवा",
   "finance_einvoice_record_desc": "ई-इनव्हॉइस पोर्टलने {invoice} साठी दिलेला IRN येथे टाका.",
   "finance_einvoice_record_title": "IRN नोंदवा",
   "finance_einvoice_save": "IRN सेव्ह करा",
   "finance_einvoice_saved": "IRN नोंदवला",
   "finance_einvoice_saving": "सेव्ह होत आहे…",
+  "finance_einvoice_status_cancel_requested": "रद्द करायचे",
+  "finance_einvoice_status_cancelled": "रद्द",
+  "finance_einvoice_status_exported": "फाइलमध्ये",
+  "finance_einvoice_status_failed": "नाकारले",
+  "finance_einvoice_status_generated": "IRN मिळाला",
+  "finance_einvoice_status_pending": "रिपोर्ट नाही",
+  "finance_einvoice_step1_body": "तारखा निवडा आणि बल्क फाइल डाउनलोड करा. तिच्यात 100 पर्यंत दस्तऐवज असतात.",
+  "finance_einvoice_step1_title": "1. फाइल डाउनलोड करा",
+  "finance_einvoice_step2_body": "einvoice1.gst.gov.in वर e-Invoice › Bulk Upload उघडा आणि फाइल अपलोड करा.",
+  "finance_einvoice_step2_title": "2. पोर्टलवर अपलोड करा",
+  "finance_einvoice_step3_body": "पोर्टलचा निकाल डाउनलोड करून इथे अपलोड करा. प्रत्येक इनव्हॉइसला त्याचा IRN मिळतो आणि त्यावर स्वाक्षरी केलेला QR छापला जातो.",
+  "finance_einvoice_step3_title": "3. उत्तर इथे अपलोड करा",
   "finance_einvoice_title": "नोंदवायची ई-इनव्हॉइस",
+  "finance_einvoice_to": "पर्यंत",
+  "finance_einvoice_type_credit_note": "क्रेडिट नोट",
+  "finance_einvoice_type_debit_note": "डेबिट नोट",
+  "finance_einvoice_type_invoice": "इनव्हॉइस",
+  "finance_einvoice_upload": "पोर्टलचे उत्तर अपलोड करा",
   "finance_expected_in_drawer": "ड्रॉवरमध्ये असायला हवे",
   "finance_expense_approve": "मंजूर करा",
   "finance_expense_auto_generated": "आपोआप तयार",
@@ -6371,10 +6552,15 @@
   "inv_planned": "नियोजित",
   "inv_po": "PO",
   "inv_po_add_an_item": "आयटम जोडा",
+  "inv_po_add_by_variant": "साइज आणि रंगानुसार जोडा",
+  "inv_po_add_by_variant_help": "प्रत्येक साइज आणि रंगाचे प्रमाण एकदम टाकण्यासाठी प्रॉडक्ट निवडा.",
+  "inv_po_add_tax": "HSN / GST जोडा",
+  "inv_po_approve_send": "मंजूर करून पाठवा",
   "inv_po_cancel_desc": "सप्लायरचा ऑर्डर रद्द होईल. तो पुन्हा उघडता येणार नाही.",
   "inv_po_cancel_desc_partial": "यावर आणखी माल घेतला जाणार नाही. जे आधी आले ते स्टॉकमध्ये राहील.",
   "inv_po_cancel_title": "{number} रद्द करायचा?",
   "inv_po_caption": "खरेदी ऑर्डर, नवीन आधी",
+  "inv_po_cgst": "CGST",
   "inv_po_confirm_discard": "हा खरेदी ऑर्डर टाकून द्यायचा?",
   "inv_po_count": [
     {
@@ -6391,9 +6577,17 @@
       }
     }
   ],
+  "inv_po_download_pdf": "PDF डाउनलोड करा",
+  "inv_po_email_desc": "सप्लायरला परचेस ऑर्डर PDF मध्ये मिळेल.",
+  "inv_po_email_note": "नोट (ऐच्छिक)",
+  "inv_po_email_send": "ईमेल पाठवा",
+  "inv_po_email_supplier": "सप्लायरला ईमेल करा",
+  "inv_po_email_title": "{number} ईमेल करा",
+  "inv_po_email_to": "कोणाला पाठवायचे",
   "inv_po_empty_desc": "सप्लायरकडे ऑर्डर करताना PO बनवा. डिलिव्हरी आल्यावर त्याच ऑर्डरवर माल घ्या: जे वजन केले ते शेल्फवर जाते, आणि तुम्ही दिलेल्या किंमतीने सरासरी अपडेट होते.",
   "inv_po_empty_title": "अजून खरेदी ऑर्डर नाहीत",
   "inv_po_err_expected_before": "अपेक्षित तारीख ऑर्डरच्या तारखेपूर्वी असू शकत नाही.",
+  "inv_po_err_hsn": "HSN कोड 4, 6 किंवा 8 अंकांचा असतो.",
   "inv_po_err_no_lines": "किमान एक आयटम जोडा.",
   "inv_po_err_order_date": "ऑर्डरची तारीख निवडा.",
   "inv_po_err_price": "दशांशानंतर 4 अंकांपर्यंत किंमत भरा.",
@@ -6401,6 +6595,33 @@
   "inv_po_every_item_added": "सर्व आयटम ऑर्डरमध्ये आहेत",
   "inv_po_forbidden_body": "{business} मधील तुमच्या भूमिकेत खरेदी नाही.",
   "inv_po_forbidden_title": "तुम्ही खरेदी ऑर्डर उघडू शकत नाही",
+  "inv_po_grid_add": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ओळ जोडा",
+        "countPlural=other": "{count} ओळी जोडा"
+      }
+    }
+  ],
+  "inv_po_grid_caption": "{name} चे साइज आणि रंगानुसार प्रमाण",
+  "inv_po_grid_desc": "प्रत्येकी किती मागवायचे ते टाका. जे नको त्याचा रकाना रिकामा ठेवा.",
+  "inv_po_grid_not_linked": "जोडलेले नाही",
+  "inv_po_grid_price": "प्रति पीस किंमत",
+  "inv_po_grid_unlinked_help": "“जोडलेले नाही” व्हेरिएंटना इथे अजून स्टॉक आयटम नाही. ते मागवण्यासाठी प्रॉडक्टच्या स्टॉक सेटिंगमध्ये जोडा.",
+  "inv_po_gst_auto": "आपोआप",
+  "inv_po_gst_rate": "GST दर",
+  "inv_po_hsn": "HSN",
+  "inv_po_hsn_placeholder": "उदा. 6205",
+  "inv_po_igst": "IGST",
+  "inv_po_inter_state": "IGST (सप्लायर दुसऱ्या राज्यात)",
+  "inv_po_intra_state": "CGST + SGST (एकाच राज्यात)",
   "inv_po_lead": "तुम्ही काय ऑर्डर केले, आणि काय आले.",
   "inv_po_lead_short": "तुम्ही काय ऑर्डर केले.",
   "inv_po_line_closed_short": "कमी असताना बंद",
@@ -6408,6 +6629,7 @@
   "inv_po_line_part_received": "अंशतः मिळाले",
   "inv_po_line_received_of": "{ordered} {unit} पैकी {received}",
   "inv_po_line_received_over": "जास्त मिळाले",
+  "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
   "inv_po_lines_archived": "काही आयटम आर्काइव्ह आहेत किंवा आता स्टॉकमध्ये नाहीत, म्हणून वगळले.",
   "inv_po_lines_count": [
     {
@@ -6458,12 +6680,15 @@
   ],
   "inv_po_mark_sent_desc": "हे परत ड्राफ्ट होऊ शकत नाही. डिलिव्हरी आल्यावर माल घ्या, किंवा रद्द करा.",
   "inv_po_mark_sent_title": "{number} पाठवले म्हणून नोंदवायचे?",
+  "inv_po_no_gst_lines": "अजून कोणत्याही ओळीवर GST दर नाही.",
   "inv_po_no_match": "कोणताही खरेदी ऑर्डर जुळला नाही.",
   "inv_po_no_supplier_pick": "{number} ला अजून सप्लायर नाही. पाठवण्यासाठी एक निवडा.",
   "inv_po_notes_lead": "सप्लायर किंवा माल घेणाऱ्यासाठी.",
   "inv_po_notes_placeholder": "सकाळी 10 च्या आधी, मागच्या गेटवर द्या",
   "inv_po_off_body": "स्टॉक ऑर्डर करण्यासाठी सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_po_order_date": "ऑर्डरची तारीख",
+  "inv_po_pending_owner": "ही ऑर्डर तुमच्या मंजुरी मर्यादेपेक्षा जास्त आहे. तपासा, मग मंजूर करून पाठवा, किंवा नोटसह परत पाठवा.",
+  "inv_po_pending_wait": "ही ऑर्डर मंजुरी मर्यादेपेक्षा जास्त आहे. मालकाने मंजूर केल्यावर ती सप्लायरला जाईल.",
   "inv_po_price_per": "{name} ची प्रति {unit} किंमत",
   "inv_po_qty_of": "{name} चे प्रमाण",
   "inv_po_save_draft": "ड्राफ्ट सेव्ह करा",
@@ -6471,20 +6696,37 @@
   "inv_po_search": "खरेदी ऑर्डर शोधा",
   "inv_po_search_items": "जोडण्यासाठी स्टॉक आयटम शोधा",
   "inv_po_search_placeholder": "PO क्रमांक किंवा सप्लायर",
+  "inv_po_search_products": "प्रॉडक्ट शोधा",
+  "inv_po_send_back": "परत पाठवा",
+  "inv_po_send_back_desc": "ती ड्राफ्टमध्ये परत जाईल. काय बदलायचे ते सांगा, म्हणजे ती दुरुस्त करून पुन्हा पाठवता येईल.",
+  "inv_po_send_back_reason": "काय बदलायचे",
+  "inv_po_send_back_title": "{number} परत पाठवायची?",
   "inv_po_send_desc": "हे सप्लायरला पाठवले म्हणून नोंदले जाईल. ते परत ड्राफ्ट करता येणार नाही; ते रद्द करता येईल किंवा आल्यावर माल घेता येईल.",
   "inv_po_send_title": "ऑर्डर केले म्हणून नोंदवायचे?",
+  "inv_po_sent_back_note": "मालकाने परत पाठवली: {note}",
   "inv_po_sent_no_edit": "{number} पाठवला आहे, त्यामुळे संपादित करता येणार नाही. ऑर्डर बदलली असल्यास हा रद्द करून नवीन बनवा.",
+  "inv_po_sgst": "SGST",
+  "inv_po_share_text": "{business} कडून परचेस ऑर्डर {number}. कृपया तुमच्या इनव्हॉइसवर PO नंबर लिहा.",
+  "inv_po_share_whatsapp": "WhatsApp वर शेअर करा",
   "inv_po_status_cancelled": "रद्द",
   "inv_po_status_draft": "ड्राफ्ट",
   "inv_po_status_partially_received": "अंशतः मिळाले",
+  "inv_po_status_pending_approval": "मंजुरीची वाट",
   "inv_po_status_received": "मिळाले",
   "inv_po_status_sent": "पाठवले",
+  "inv_po_stock_item": "स्टॉक आयटम: {name}",
   "inv_po_supplier_help": "पाठवण्यासाठी आवश्यक. ड्राफ्टमध्ये नंतरही निवडता येईल.",
   "inv_po_tab_drafts": "ड्राफ्ट",
   "inv_po_tab_open": "उघडे",
+  "inv_po_tax_kind": "कर",
+  "inv_po_taxable_value": "करपात्र मूल्य",
+  "inv_po_toast_approved": "{number} मंजूर करून पाठवली",
   "inv_po_toast_cancelled": "{number} रद्द केले",
   "inv_po_toast_draft": "{number} ड्राफ्ट म्हणून सेव्ह झाले",
+  "inv_po_toast_emailed": "{number} सप्लायरला ईमेल केली",
   "inv_po_toast_sent": "{number} पाठवले",
+  "inv_po_toast_sent_back": "{number} ड्राफ्टमध्ये परत पाठवली",
+  "inv_po_variant_count": "{count} व्हेरिएंट",
   "inv_po_what_lead": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg.",
   "inv_po_what_lead_cost": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल.",
   "inv_po_what_title": "काय ऑर्डर करायचे",
@@ -6725,6 +6967,7 @@
   "inv_settings_err_0_50": "0 ते 50 भरा.",
   "inv_settings_err_low": "0 ते 1000 पूर्ण संख्या भरा.",
   "inv_settings_err_notify": "रक्कम भरा, किंवा कधीच अलर्ट न करण्यासाठी 0.",
+  "inv_settings_err_po_approval": "रक्कम टाका, किंवा मंजुरी नको असल्यास 0.",
   "inv_settings_err_tol_abs": "0 ते 100,000.",
   "inv_settings_err_tol_pct": "0 ते 50.",
   "inv_settings_err_variance": "0.1 ते 100 भरा.",
@@ -6746,6 +6989,8 @@
   "inv_settings_over_max": "जास्त डिलिव्हरी इतक्यापर्यंत स्वीकारा (+ %)",
   "inv_settings_over_max_help": "कारणासह. यापेक्षा जास्त नाकारले जाते.",
   "inv_settings_pct_of_sales": "विक्रीच्या {pct}%",
+  "inv_settings_po_approval": "यापेक्षा जास्त असल्यास मालकाची मंजुरी",
+  "inv_settings_po_approval_help": "या एकूण रकमेपेक्षा (GST सह) जास्त परचेस ऑर्डर सप्लायरला जाण्यापूर्वी मालकाच्या मंजुरीची वाट पाहील. 0 = बंद.",
   "inv_settings_portions_or_fewer": "{count} पोर्शन किंवा कमी",
   "inv_settings_pos_help": "स्टॉकनुसार डिश संपली असल्यास स्टाफला दिसते आणि खात्री करून तरीही विकू शकतात.",
   "inv_settings_pos_title": "काउंटर (POS)",
@@ -8316,6 +8561,7 @@
   "onboarding_type_blurb_cafe": "कॉफी, स्नॅक्स आणि झटपट काउंटर सेवा",
   "onboarding_type_blurb_food_truck": "फिरते स्ट्रीट फूड, फक्त काउंटर ऑर्डर",
   "onboarding_type_blurb_restaurant": "डाइन-इन, पार्सल आणि डिलिव्हरी, टेबल आणि किचनसह",
+  "onboarding_type_blurb_retail": "दुकान: कपडे, पादत्राणे किंवा साइज आणि रंगानुसार विकले जाणारे काहीही",
   "onboarding_your_plan": "तुमचा प्लॅन",
   "onboarding_your_setup": "तुमचा सेटअप",
   "orders_activity_a_manager": "मॅनेजर",
@@ -8499,12 +8745,14 @@
   "orders_due": "बाकी",
   "orders_due_staff_body": "ऑर्डर {number} चे पूर्ण पैसे भरलेले नाहीत. पैसे भरले की ती बंद होईल; न भरता फक्त मॅनेजर बंद करू शकतात.",
   "orders_einvoice": "ई-इनव्हॉइस",
+  "orders_einvoice_ack": "पोच क्र.",
   "orders_einvoice_copy_irn": "IRN कॉपी करा",
   "orders_einvoice_eway": "ई-वे बिल",
   "orders_einvoice_generate_eway": "ई-वे बिल तयार करा",
   "orders_einvoice_invoice": "इनव्हॉइस",
   "orders_einvoice_load_failed": "ई-इनव्हॉइस लोड करता आले नाही",
   "orders_einvoice_not_generated": "तयार केले नाही",
+  "orders_einvoice_open_files": "ई-इनव्हॉइस स्क्रीनवर रिपोर्ट करा",
   "orders_einvoice_status": "स्थिती",
   "orders_err_changed": "दुसऱ्या कोणीतरी आत्ताच ही ऑर्डर बदलली. आता ती अपडेट झाली आहे.",
   "orders_err_decided": "दुसऱ्या कोणीतरी आधीच हाताळले आहे.",
@@ -8907,6 +9155,8 @@
   "orders_ret_none_on_bill": "या बिलातून अजून काही परत झाले नाही.",
   "orders_ret_not_returnable_body": "फक्त पूर्ण आणि पैसे भरलेले बिलच परत होऊ शकते. ॲप ऑर्डर ॲपमधूनच परत होतात.",
   "orders_ret_not_returnable_title": "या बिलावर परतावा होऊ शकत नाही",
+  "orders_ret_over_staff_limit": "तुमच्या परतावा मर्यादेपेक्षा ({amount}) जास्त",
+  "orders_ret_over_staff_limit_body": "हा परतावा मॅनेजरकडून करून घ्या, किंवा कमी वस्तू परत घ्या.",
   "orders_ret_page_title": "परतावे · {business}",
   "orders_ret_pick_lines": "काय परत येत आहे ते निवडा",
   "orders_ret_preview_credit": "रिटर्न क्रेडिट",
@@ -8916,10 +9166,13 @@
   "orders_ret_recording": "नोंद होत आहे…",
   "orders_ret_restock": "स्टॉकमध्ये परत ठेवा",
   "orders_ret_restock_hint": "खराब मालासाठी बंद करा. स्टॉक न ठेवलेल्या वस्तू वगळल्या जातात.",
+  "orders_ret_restock_line": "स्टॉकमध्ये परत",
   "orders_ret_restock_no": "स्टॉकमध्ये ठेवले नाही",
+  "orders_ret_restock_some": "{total} पैकी {count} स्टॉकमध्ये परत",
   "orders_ret_restock_yes": "स्टॉकमध्ये परत",
   "orders_ret_return_items": "वस्तू परत घ्या",
   "orders_ret_review": "परतावा तपासा",
+  "orders_ret_scan_bill": "बिल स्कॅन करा",
   "orders_ret_search": "बिल, इनव्हॉइस किंवा क्रेडिट नोट",
   "orders_ret_section": "परतावे",
   "orders_ret_settle": "ग्राहकाला कसे परत द्यायचे",
@@ -9886,6 +10139,7 @@
   "pos_rail_held": "होल्ड विक्री",
   "pos_rail_menu": "मेनू",
   "pos_rail_open_orders": "चालू ऑर्डर",
+  "pos_rail_return": "परतावा",
   "pos_rail_shortcuts": "शॉर्टकट",
   "pos_rail_tables": "टेबल",
   "pos_rail_till": "काउंटर",
@@ -9915,6 +10169,14 @@
   "pos_round_went_through": "हा राउंड आधीच्या प्रयत्नातच ऑर्डर {number} मध्ये जोडला गेला होता. तो पुन्हा जोडला नाही.",
   "pos_saved_unpaid": "ऑर्डर {number} पैसे न भरता सेव्ह झाला",
   "pos_saved_unpaid_body": "{amount} बाकी. F8 ने पेमेंट घ्या.",
+  "pos_scan_bill_body": "बिलाच्या तळाशी असलेला बारकोड रेषेवर धरा.",
+  "pos_scan_camera_body": "बारकोड रेषेवर धरा. वाचताच जोडला जाईल.",
+  "pos_scan_camera_denied": "कॅमेरा बंद आहे. ब्राउझर किंवा ॲपच्या सेटिंगमध्ये परवानगी द्या, मग पुन्हा प्रयत्न करा.",
+  "pos_scan_camera_none": "या डिव्हाइसवर कॅमेरा नाही. स्कॅनर वापरा किंवा कोड टाइप करा.",
+  "pos_scan_camera_open": "कॅमेऱ्याने स्कॅन करा",
+  "pos_scan_camera_starting": "कॅमेरा सुरू होत आहे",
+  "pos_scan_camera_title": "कॅमेऱ्याने स्कॅन करा",
+  "pos_scan_camera_unavailable": "कॅमेरा सुरू झाला नाही. पुन्हा प्रयत्न करा, किंवा स्कॅनर वापरा किंवा कोड टाइप करा.",
   "pos_search_label": [
     {
       "declarations": [
@@ -10435,6 +10697,7 @@
   "pwa_credits_home": "{app} होम",
   "pwa_credits_icons": "आयकॉन",
   "pwa_credits_page_title": "क्रेडिट्स · {app}",
+  "pwa_credits_scanning": "बारकोड स्कॅनिंग",
   "pwa_credits_title": "क्रेडिट्स",
   "pwa_credits_typeface": "टाइपफेस",
   "pwa_credits_wordmark": "वर्डमार्क",
@@ -10854,6 +11117,11 @@
   "settings_brand_code_label": "कोड",
   "settings_brand_consent_lead": "{business} फ्रँचायझी आउटलेट म्हणून सामील होईल. ते तुमचेच राहील, आणि तुम्ही कधीही सोडू शकता.",
   "settings_brand_consent_title": "{brand} मध्ये सामील व्हायचे?",
+  "settings_brand_coverage_covered": "एंटरप्राइझवर. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करते आणि ब्रँड सांभाळू शकते.",
+  "settings_brand_coverage_cta": "प्लॅन पाहा",
+  "settings_brand_coverage_grace": "या आउटलेटचा एंटरप्राइझ प्लॅन संपला आहे. मुख्यालय {date} पर्यंत त्याचे आकडे पाहू शकते, त्यानंतर हे आउटलेट समाविष्ट होणार नाही.",
+  "settings_brand_coverage_title": "ब्रँड मुख्यालय प्लॅन",
+  "settings_brand_coverage_uncovered": "एंटरप्राइझवर नाही. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करत नाही. आउटलेट स्वतः नेहमीप्रमाणे चालू राहील.",
   "settings_brand_join_confirm": "{brand} मध्ये सामील व्हा",
   "settings_brand_join_desc": "हा व्यवसाय तुमचाच राहील. ब्रँड HQ इथे काय पाहील आणि काय करेल ते तुम्ही ठरवता, आणि कधीही सोडू शकता.",
   "settings_brand_join_title": "ब्रँडमध्ये सामील व्हा",
@@ -11292,6 +11560,7 @@
   "settings_general_err_privacy_email": "privacy@example.com सारखा ईमेल लिहा.",
   "settings_general_err_privacy_phone": "अंक, स्पेस किंवा डॅश वापरा, उदा. +91 98200 00000.",
   "settings_general_err_rate": "0 ते 100 पर्यंत दर लिहा, दशांशानंतर 2 अंकांपर्यंत.",
+  "settings_general_err_staff_return_limit": "दोन दशांशांपर्यंतची रक्कम लिहा.",
   "settings_general_err_timezone": "टाइम झोन निवडा.",
   "settings_general_err_url": "https:// ने सुरू होणारा पूर्ण पत्ता लिहा",
   "settings_general_flat_rate": "फ्लॅट कर दर",
@@ -11342,6 +11611,11 @@
   "settings_general_privacy_phone": "प्रायव्हसी फोन",
   "settings_general_rate_gst_off": "GST बंद असताना प्रत्येक ऑर्डरवर लागतो. ज्या आयटमचा स्वतःचा दर आहे, त्यांना तोच लागतो.",
   "settings_general_rate_gst_on": "GST सुरू असेपर्यंत हा वापरला जात नाही: GST चा डिफॉल्ट दर लागतो.",
+  "settings_general_returns": "परतावे",
+  "settings_general_returns_desc": "काउंटरवर परताव्यात स्टाफ किती पैसे परत देऊ शकतो.",
+  "settings_general_staff_return_hint": "स्टाफ एका बिलावर इतक्या रकमेपर्यंत, मूळ पेमेंटमध्ये किंवा एक्सचेंज क्रेडिट म्हणून, परत देऊ शकतो. रिकामे ठेवल्यास फक्त मॅनेजर परतावा करतील.",
+  "settings_general_staff_return_limit": "स्टाफ परतावा मर्यादा",
+  "settings_general_staff_return_none": "फक्त मॅनेजर",
   "settings_general_state": "राज्य",
   "settings_general_state_placeholder": "राज्य निवडा",
   "settings_general_street": "रस्त्याचा पत्ता",
@@ -15446,267 +15720,5 @@
   "ui_ticket_priority_high": "लवकर",
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना",
-  "pos_scan_camera_title": "कॅमेऱ्याने स्कॅन करा",
-  "pos_scan_camera_open": "कॅमेऱ्याने स्कॅन करा",
-  "pos_scan_camera_body": "बारकोड रेषेवर धरा. वाचताच जोडला जाईल.",
-  "pos_scan_camera_denied": "कॅमेरा बंद आहे. ब्राउझर किंवा ॲपच्या सेटिंगमध्ये परवानगी द्या, मग पुन्हा प्रयत्न करा.",
-  "pos_scan_camera_none": "या डिव्हाइसवर कॅमेरा नाही. स्कॅनर वापरा किंवा कोड टाइप करा.",
-  "pos_scan_camera_unavailable": "कॅमेरा सुरू झाला नाही. पुन्हा प्रयत्न करा, किंवा स्कॅनर वापरा किंवा कोड टाइप करा.",
-  "pos_scan_camera_starting": "कॅमेरा सुरू होत आहे",
-  "pos_rail_return": "परतावा",
-  "orders_ret_scan_bill": "बिल स्कॅन करा",
-  "orders_ret_restock_line": "स्टॉकमध्ये परत",
-  "orders_ret_restock_some": "{total} पैकी {count} स्टॉकमध्ये परत",
-  "orders_ret_over_staff_limit": "तुमच्या परतावा मर्यादेपेक्षा ({amount}) जास्त",
-  "orders_ret_over_staff_limit_body": "हा परतावा मॅनेजरकडून करून घ्या, किंवा कमी वस्तू परत घ्या.",
-  "settings_general_returns": "परतावे",
-  "settings_general_returns_desc": "काउंटरवर परताव्यात स्टाफ किती पैसे परत देऊ शकतो.",
-  "settings_general_staff_return_limit": "स्टाफ परतावा मर्यादा",
-  "settings_general_staff_return_hint": "स्टाफ एका बिलावर इतक्या रकमेपर्यंत, मूळ पेमेंटमध्ये किंवा एक्सचेंज क्रेडिट म्हणून, परत देऊ शकतो. रिकामे ठेवल्यास फक्त मॅनेजर परतावा करतील.",
-  "settings_general_staff_return_none": "फक्त मॅनेजर",
-  "settings_general_err_staff_return_limit": "दोन दशांशांपर्यंतची रक्कम लिहा.",
-  "onboarding_type_blurb_retail": "दुकान: कपडे, पादत्राणे किंवा साइज आणि रंगानुसार विकले जाणारे काहीही",
-  "err_retail_till_staff_return_limit": "या बिलावरचा परतावा स्टाफ परतावा मर्यादेपेक्षा जास्त होईल. हा परतावा मॅनेजरकडून करून घ्या.",
-  "err_retail_till_staff_refund_method": "स्टाफ पैसे फक्त मूळ पेमेंटमध्ये किंवा एक्सचेंज क्रेडिट म्हणून परत देतो. दुसऱ्या मार्गाने रिफंडसाठी मॅनेजरला सांगा.",
-  "pwa_credits_scanning": "बारकोड स्कॅनिंग",
-  "pos_scan_bill_body": "बिलाच्या तळाशी असलेला बारकोड रेषेवर धरा.",
-  "finance_einvoice_page_title": "ई-इनव्हॉइस",
-  "finance_einvoice_page_lead": "B2B इनव्हॉइस आणि क्रेडिट नोट एकत्र ई-इनव्हॉइस पोर्टलवर रिपोर्ट करा. Luna अपलोड फाइल तयार करते; तुम्ही ती पोर्टलवर अपलोड करून त्याचे उत्तर इथे परत आणता.",
-  "finance_einvoice_back_to_gst": "GST",
-  "finance_einvoice_gstin": "GSTIN {gstin}",
-  "finance_einvoice_outlets": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} आउटलेट",
-        "countPlural=other": "{count} आउटलेट"
-      }
-    }
-  ],
-  "finance_einvoice_step1_title": "1. फाइल डाउनलोड करा",
-  "finance_einvoice_step1_body": "तारखा निवडा आणि बल्क फाइल डाउनलोड करा. तिच्यात 100 पर्यंत दस्तऐवज असतात.",
-  "finance_einvoice_step2_title": "2. पोर्टलवर अपलोड करा",
-  "finance_einvoice_step2_body": "einvoice1.gst.gov.in वर e-Invoice › Bulk Upload उघडा आणि फाइल अपलोड करा.",
-  "finance_einvoice_step3_title": "3. उत्तर इथे अपलोड करा",
-  "finance_einvoice_step3_body": "पोर्टलचा निकाल डाउनलोड करून इथे अपलोड करा. प्रत्येक इनव्हॉइसला त्याचा IRN मिळतो आणि त्यावर स्वाक्षरी केलेला QR छापला जातो.",
-  "finance_einvoice_file_title": "बल्क फाइल",
-  "finance_einvoice_from": "पासून",
-  "finance_einvoice_to": "पर्यंत",
-  "finance_einvoice_count_ready": "तयार",
-  "finance_einvoice_count_blocked": "दुरुस्ती हवी",
-  "finance_einvoice_count_exported": "IRN ची प्रतीक्षा",
-  "finance_einvoice_count_generated": "IRN मिळाला",
-  "finance_einvoice_count_failed": "नाकारले",
-  "finance_einvoice_download": "बल्क फाइल डाउनलोड करा",
-  "finance_einvoice_exporting": "तयार होत आहे…",
-  "finance_einvoice_upload": "पोर्टलचे उत्तर अपलोड करा",
-  "finance_einvoice_importing": "वाचत आहे…",
-  "finance_einvoice_include_exported": "आधीच फाइलमध्ये असलेले दस्तऐवजही घ्या",
-  "finance_einvoice_exported": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "फाइलमध्ये {count} दस्तऐवज",
-        "countPlural=other": "फाइलमध्ये {count} दस्तऐवज"
-      }
-    }
-  ],
-  "finance_einvoice_exported_more": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "आणखी {count} पुढच्या फाइलसाठी तयार आहे.",
-        "countPlural=other": "आणखी {count} पुढच्या फाइलसाठी तयार आहेत."
-      }
-    }
-  ],
-  "finance_einvoice_export_failed": "फाइल तयार होऊ शकली नाही",
-  "finance_einvoice_imported": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} IRN नोंदवला",
-        "countPlural=other": "{count} IRN नोंदवले"
-      }
-    }
-  ],
-  "finance_einvoice_import_failed": "उत्तर वाचता आले नाही",
-  "finance_einvoice_import_summary": "IRN नोंदवले: {generated} · आधीच नोंदवलेले: {unchanged} · रद्द: {cancelled} · पोर्टलने नाकारले: {failed} · जुळले नाहीत: {errors}",
-  "finance_einvoice_import_row": "ओळ {row}",
-  "finance_einvoice_import_not_found": "या GSTIN वर या क्रमांकाचे इनव्हॉइस किंवा क्रेडिट नोट नाही",
-  "finance_einvoice_import_gstin_mismatch": "ही ओळ दुसऱ्या GSTIN ची आहे",
-  "finance_einvoice_import_irn_invalid": "IRN 64 अक्षरांचा नाही",
-  "finance_einvoice_import_irn_conflict": "या दस्तऐवजावर आधीच दुसरा IRN आहे",
-  "finance_einvoice_import_ambiguous": "एकापेक्षा जास्त दस्तऐवज जुळतात; दस्तऐवजाचा प्रकार आणि तारीख द्या",
-  "finance_einvoice_import_missing": "या ओळीत IRN किंवा त्रुटी नाही",
-  "finance_einvoice_import_value_mismatch": "IRN दुसऱ्या इनव्हॉइस रकमेसाठी जारी झाला होता",
-  "finance_einvoice_documents_title": "दस्तऐवज",
-  "finance_einvoice_load_failed": "दस्तऐवज लोड होऊ शकले नाहीत",
-  "finance_einvoice_empty": "या तारखांमध्ये B2B दस्तऐवज नाहीत",
-  "finance_einvoice_empty_body": "GSTIN असलेल्या ग्राहकाचे इनव्हॉइस आणि त्यांचे क्रेडिट नोट इथे दिसतात.",
-  "finance_einvoice_type_invoice": "इनव्हॉइस",
-  "finance_einvoice_type_credit_note": "क्रेडिट नोट",
-  "finance_einvoice_type_debit_note": "डेबिट नोट",
-  "finance_einvoice_ack_no": "पोच क्र. {ack}",
-  "finance_einvoice_status_pending": "रिपोर्ट नाही",
-  "finance_einvoice_status_exported": "फाइलमध्ये",
-  "finance_einvoice_status_generated": "IRN मिळाला",
-  "finance_einvoice_status_failed": "नाकारले",
-  "finance_einvoice_status_cancel_requested": "रद्द करायचे",
-  "finance_einvoice_status_cancelled": "रद्द",
-  "finance_einvoice_problem_seller_address": "सेटिंग्ज › व्यवसाय मध्ये तुमचा रस्ता आणि शहर जोडा",
-  "finance_einvoice_problem_seller_pin": "सेटिंग्ज › व्यवसाय मध्ये तुमचा पिन कोड जोडा",
-  "finance_einvoice_problem_seller_state": "तुमच्या GSTIN मध्ये राज्य कोड नाही",
-  "finance_einvoice_problem_buyer_name": "ग्राहकाचे नाव खूप लहान आहे",
-  "finance_einvoice_problem_buyer_address": "ग्राहकाचा रस्ता आणि शहर जोडा",
-  "finance_einvoice_problem_buyer_pin": "ग्राहकाचा पिन कोड जोडा",
-  "finance_einvoice_problem_doc_number": "हा क्रमांक पोर्टल घेत नाही (16 पर्यंत अक्षरे, अंक, / किंवा -)",
-  "finance_einvoice_problem_hsn": "एका आयटमला HSN कोड नाही",
-  "finance_einvoice_problem_no_lines": "इनव्हॉइसमध्ये कर ओळी नाहीत",
-  "finance_einvoice_problem_totals": "ओळींची बेरीज इनव्हॉइसच्या एकूण रकमेशी जुळत नाही",
-  "finance_einvoice_problem_credit_note": "परत केलेले आयटम इनव्हॉइसमध्ये नाहीत",
-  "finance_einvoice_import_qr_mismatch": "या ओळीतील स्वाक्षरी केलेला QR दुसऱ्या दस्तऐवजाचा आहे",
-  "finance_einvoice_forbidden": "ई-इनव्हॉइस फाइल उपलब्ध नाहीत",
-  "finance_einvoice_forbidden_body": "सेटिंग्ज › फीचर्समध्ये ई-इनव्हॉइस सुरू केल्यावर मालक किंवा मॅनेजर ते वापरू शकतात.",
-  "finance_einvoice_cancel_action": "IRN रद्द करा",
-  "finance_einvoice_cancel_title": "हा IRN रद्द करायचा?",
-  "finance_einvoice_cancel_desc": "{document}: पोर्टल IRN फक्त त्याच्या पोचीच्या 24 तासांत रद्द करते. Luna ते रद्द-यादीत टाकते; पोर्टलवर रद्द करा, मग पोर्टलचे उत्तर इथे अपलोड करा.",
-  "finance_einvoice_cancel_reason": "कारण",
-  "finance_einvoice_cancel_reason_duplicate": "डुप्लिकेट",
-  "finance_einvoice_cancel_reason_mistake": "डेटा एंट्रीतील चूक",
-  "finance_einvoice_cancel_reason_order": "ऑर्डर रद्द",
-  "finance_einvoice_cancel_reason_other": "इतर",
-  "finance_einvoice_cancel_remark": "शेरा",
-  "finance_einvoice_cancel_remark_hint": "पोर्टलला पाठवला जातो. फोन नंबर किंवा ईमेल लिहू नका.",
-  "finance_einvoice_cancel_submit": "रद्द-यादीत टाका",
-  "finance_einvoice_cancel_saved": "रद्द-यादीत टाकले",
-  "finance_einvoice_cancel_list_title": "रद्द करायचे IRN",
-  "finance_einvoice_cancel_list_lead": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "पोर्टलवर {count} IRN रद्द करायचा आहे. त्याच्या पोचीच्या 24 तासांत करा.",
-        "countPlural=other": "पोर्टलवर {count} IRN रद्द करायचे आहेत. प्रत्येक पोचीच्या 24 तासांत करा."
-      }
-    }
-  ],
-  "finance_einvoice_cancel_list_download": "रद्द-यादी डाउनलोड करा",
-  "finance_einvoice_open_files": "ई-इनव्हॉइस फाइल",
-  "orders_einvoice_ack": "पोच क्र.",
-  "orders_einvoice_open_files": "ई-इनव्हॉइस स्क्रीनवर रिपोर्ट करा",
-  "err_einvoice_no_gstin": "ई-इनव्हॉइस फाइलसाठी सेटिंग्ज › कर मध्ये GST सुरू, योग्य GSTIN आणि ई-इनव्हॉइसिंग सुरू असायला हवे.",
-  "err_einvoice_range_invalid": "92 दिवसांपर्यंतचा कालावधी निवडा.",
-  "err_einvoice_nothing_to_export": "या तारखांमध्ये कोणताही दस्तऐवज फाइलसाठी तयार नाही. काय दुरुस्त करायचे ते यादीत पहा.",
-  "err_einvoice_import_unreadable": "Luna ला या फाइलमधून IRN वाचता आले नाहीत. पोर्टलने दिलेले JSON, CSV किंवा Excel उत्तर अपलोड करा.",
-  "err_einvoice_import_too_large": "ही फाइल खूप मोठी आहे. कमाल 5 MB.",
-  "err_einvoice_document_not_found": "हा ई-इनव्हॉइस दस्तऐवज सापडला नाही.",
-  "err_einvoice_not_cancellable": "फक्त IRN असलेला दस्तऐवज रद्द करता येतो.",
-  "err_einvoice_cancel_window_closed": "पोर्टल IRN फक्त 24 तासांत रद्द करते. त्याऐवजी क्रेडिट नोट द्या.",
-  "err_einvoice_qr_mismatch": "हा स्वाक्षरी केलेला QR या इनव्हॉइसचा पोर्टल QR नाही. त्याच IRN चा QR कॉपी करा.",
-  "err_po_catalog_item_invalid": "एका ओळीत असे प्रॉडक्ट किंवा व्हेरिएंट आहे जे तुमच्या कॅटलॉगमध्ये नाही. ते पुन्हा निवडा.",
-  "err_po_variant_no_stock_link": "हे व्हेरिएंट इथे एका स्टॉक आयटमशी जोडलेले नाही. आधी ते त्याच्या स्टॉक आयटमशी जोडा.",
-  "err_po_tax_invalid": "या ओळीवरचा HSN (4, 6 किंवा 8 अंक) आणि GST दर तपासा.",
-  "err_po_not_shareable": "सप्लायरसोबत शेअर करण्यापूर्वी ही परचेस ऑर्डर पाठवा.",
-  "err_po_email_required": "या सप्लायरचा ईमेल नाही. पाठवण्यासाठी एक ईमेल टाका.",
-  "err_po_email_failed": "ईमेल आत्ता पाठवता आला नाही. पुन्हा प्रयत्न करा, किंवा PDF डाउनलोड करून स्वतः पाठवा.",
-  "inv_po_status_pending_approval": "मंजुरीची वाट",
-  "inv_po_add_by_variant": "साइज आणि रंगानुसार जोडा",
-  "inv_po_add_by_variant_help": "प्रत्येक साइज आणि रंगाचे प्रमाण एकदम टाकण्यासाठी प्रॉडक्ट निवडा.",
-  "inv_po_search_products": "प्रॉडक्ट शोधा",
-  "inv_po_variant_count": "{count} व्हेरिएंट",
-  "inv_po_grid_desc": "प्रत्येकी किती मागवायचे ते टाका. जे नको त्याचा रकाना रिकामा ठेवा.",
-  "inv_po_grid_caption": "{name} चे साइज आणि रंगानुसार प्रमाण",
-  "inv_po_grid_not_linked": "जोडलेले नाही",
-  "inv_po_grid_unlinked_help": "“जोडलेले नाही” व्हेरिएंटना इथे अजून स्टॉक आयटम नाही. ते मागवण्यासाठी प्रॉडक्टच्या स्टॉक सेटिंगमध्ये जोडा.",
-  "inv_po_grid_price": "प्रति पीस किंमत",
-  "inv_po_grid_add": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ओळ जोडा",
-        "countPlural=other": "{count} ओळी जोडा"
-      }
-    }
-  ],
-  "inv_po_gst_auto": "आपोआप",
-  "inv_po_gst_rate": "GST दर",
-  "inv_po_hsn": "HSN",
-  "inv_po_hsn_placeholder": "उदा. 6205",
-  "inv_po_err_hsn": "HSN कोड 4, 6 किंवा 8 अंकांचा असतो.",
-  "inv_po_add_tax": "HSN / GST जोडा",
-  "inv_po_stock_item": "स्टॉक आयटम: {name}",
-  "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
-  "inv_po_taxable_value": "करपात्र मूल्य",
-  "inv_po_cgst": "CGST",
-  "inv_po_sgst": "SGST",
-  "inv_po_igst": "IGST",
-  "inv_po_tax_kind": "कर",
-  "inv_po_inter_state": "IGST (सप्लायर दुसऱ्या राज्यात)",
-  "inv_po_intra_state": "CGST + SGST (एकाच राज्यात)",
-  "inv_po_no_gst_lines": "अजून कोणत्याही ओळीवर GST दर नाही.",
-  "inv_po_pending_owner": "ही ऑर्डर तुमच्या मंजुरी मर्यादेपेक्षा जास्त आहे. तपासा, मग मंजूर करून पाठवा, किंवा नोटसह परत पाठवा.",
-  "inv_po_pending_wait": "ही ऑर्डर मंजुरी मर्यादेपेक्षा जास्त आहे. मालकाने मंजूर केल्यावर ती सप्लायरला जाईल.",
-  "inv_po_sent_back_note": "मालकाने परत पाठवली: {note}",
-  "inv_po_approve_send": "मंजूर करून पाठवा",
-  "inv_po_send_back": "परत पाठवा",
-  "inv_po_send_back_title": "{number} परत पाठवायची?",
-  "inv_po_send_back_desc": "ती ड्राफ्टमध्ये परत जाईल. काय बदलायचे ते सांगा, म्हणजे ती दुरुस्त करून पुन्हा पाठवता येईल.",
-  "inv_po_send_back_reason": "काय बदलायचे",
-  "inv_po_toast_approved": "{number} मंजूर करून पाठवली",
-  "inv_po_toast_sent_back": "{number} ड्राफ्टमध्ये परत पाठवली",
-  "inv_po_download_pdf": "PDF डाउनलोड करा",
-  "inv_po_share_whatsapp": "WhatsApp वर शेअर करा",
-  "inv_po_share_text": "{business} कडून परचेस ऑर्डर {number}. कृपया तुमच्या इनव्हॉइसवर PO नंबर लिहा.",
-  "inv_po_email_supplier": "सप्लायरला ईमेल करा",
-  "inv_po_email_title": "{number} ईमेल करा",
-  "inv_po_email_desc": "सप्लायरला परचेस ऑर्डर PDF मध्ये मिळेल.",
-  "inv_po_email_to": "कोणाला पाठवायचे",
-  "inv_po_email_note": "नोट (ऐच्छिक)",
-  "inv_po_email_send": "ईमेल पाठवा",
-  "inv_po_toast_emailed": "{number} सप्लायरला ईमेल केली",
-  "inv_settings_po_approval": "यापेक्षा जास्त असल्यास मालकाची मंजुरी",
-  "inv_settings_po_approval_help": "या एकूण रकमेपेक्षा (GST सह) जास्त परचेस ऑर्डर सप्लायरला जाण्यापूर्वी मालकाच्या मंजुरीची वाट पाहील. 0 = बंद.",
-  "inv_settings_err_po_approval": "रक्कम टाका, किंवा मंजुरी नको असल्यास 0.",
-  "settings_brand_coverage_title": "ब्रँड मुख्यालय प्लॅन",
-  "settings_brand_coverage_covered": "एंटरप्राइझवर. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करते आणि ब्रँड सांभाळू शकते.",
-  "settings_brand_coverage_grace": "या आउटलेटचा एंटरप्राइझ प्लॅन संपला आहे. मुख्यालय {date} पर्यंत त्याचे आकडे पाहू शकते, त्यानंतर हे आउटलेट समाविष्ट होणार नाही.",
-  "settings_brand_coverage_uncovered": "एंटरप्राइझवर नाही. मुख्यालय हे आउटलेट आपल्या अहवालांत समाविष्ट करत नाही. आउटलेट स्वतः नेहमीप्रमाणे चालू राहील.",
-  "settings_brand_coverage_cta": "प्लॅन पाहा"
+  "ui_toaster_label": "सूचना"
 }

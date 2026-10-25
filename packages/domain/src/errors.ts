@@ -3302,6 +3302,79 @@ export const ERROR_CODES = {
       "RX-08: a warehouse belongs to the brand it supplies. It cannot leave or be removed from its franchise, and it can only be handed to an owner of that franchise (as a company outlet), never to a franchisee.",
   },
 
+  // ── Lane S: stock transfers (RX-09) ─────────────────────────────────
+  TRANSFER_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description:
+      "RX-09: no transfer with this id has this outlet as its source or destination.",
+  },
+  TRANSFER_PARTNER_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description:
+      "RX-09: the other outlet is not one this business can move stock with (not found, another owner, or another brand). Deliberately the same answer for all, so it never confirms another business exists.",
+  },
+  TRANSFER_SAME_OUTLET: {
+    httpStatus: 400,
+    area: "inventory",
+    description: "RX-09: the source and the destination are the same outlet.",
+  },
+  TRANSFER_NEEDS_SALE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-09: the two outlets are different businesses (franchisee and company, or two owners' franchisee outlets). Moving stock between them is a sale on a tax invoice, not a transfer.",
+  },
+  TRANSFER_NEEDS_INVOICE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-09: the two outlets are on different GSTINs (or only one is registered). Under GST that movement is a supply on a tax invoice (RX-11, not built yet), not a delivery challan.",
+  },
+  TRANSFER_PARTNER_INACTIVE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-09: the other outlet is closed, closing or suspended, so it can't send or receive stock.",
+  },
+  TRANSFER_WRONG_STATUS: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-09: the transfer is not in a state that allows this (approve only `requested`, dispatch only `approved`, receive only `in_transit`/`partially_received`, cancel only before dispatch). `details` = {status}.",
+  },
+  TRANSFER_WRONG_SIDE: {
+    httpStatus: 403,
+    area: "inventory",
+    description:
+      "RX-09: only the source approves and dispatches; only the destination receives. `details` = {side}.",
+  },
+  TRANSFER_LINE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-09: a line is not valid: unknown or inactive stock item, a duplicate, a quantity that is not above zero (or below zero on receive), a line that is not on this transfer, or more than `STOCK_TRANSFER_MAX_LINES` lines. `details` = {index?, lineId?, reason}.",
+  },
+  TRANSFER_ITEM_NOT_TRACKED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-09: the stock item does not track stock (`trackStock` off), so it can't be moved. `details` = {index, item}.",
+  },
+  TRANSFER_LINE_NO_STOCK_LINK: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-09: the destination has no stock item for a line: the product/variant isn't linked to one stock item there, and no stock item has the line's SKU. Link it (or create the stock item with that SKU) and receive again. `details` = {lineId, sku, item}.",
+  },
+  TRANSFER_UNIT_MISMATCH: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-09: the destination's stock item counts in another base unit (g/ml/pc) than the source's, so the quantity can't be carried over. `details` = {lineId, sourceUnit, destinationUnit}.",
+  },
+
   // ── Lane D: tax and compliance (RX-23) ──────────────────────────────
   SERIES_PREFIX_TAKEN: {
     httpStatus: 409,

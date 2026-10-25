@@ -9266,6 +9266,21 @@
         ],
         "type": "object"
       },
+      "CancelTransferDto": {
+        "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "CatalogCategory": {
         "properties": {
           "createdAt": {
@@ -14191,6 +14206,66 @@
         ],
         "type": "object"
       },
+      "CreateTransferDto": {
+        "properties": {
+          "fromBusinessId": {
+            "description": "The outlet stock leaves from. One of the two is the acting outlet.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first transfer, never a second one.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CreateTransferLineDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "toBusinessId": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromBusinessId",
+          "toBusinessId",
+          "lines",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "CreateTransferLineDto": {
+        "properties": {
+          "catalogItemId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "qty": {
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "variantId": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty"
+        ],
+        "type": "object"
+      },
       "CreateZoneDto": {
         "properties": {
           "deliveryFee": {
@@ -16909,6 +16984,42 @@
         "required": [
           "count",
           "likedPercent"
+        ],
+        "type": "object"
+      },
+      "DispatchTransferDto": {
+        "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DispatchTransferLineDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "DispatchTransferLineDto": {
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "qty": {
+            "description": "Base units; 0 = not sent this time (the line stays on the challan at 0).",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "qty"
         ],
         "type": "object"
       },
@@ -34573,6 +34684,56 @@
         ],
         "type": "object"
       },
+      "ReceiveTransferDto": {
+        "properties": {
+          "close": {
+            "description": "Nothing more is coming: close the transfer now, recording what is still\nmissing as short. Without it, the transfer closes by itself once every\nline is accounted for.",
+            "type": "boolean"
+          },
+          "idempotencyKey": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiveTransferLineDto"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ReceiveTransferLineDto": {
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "qtyDamaged": {
+            "description": "Pieces that arrived damaged now: recorded and valued, kept out of stock.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "qtyReceived": {
+            "description": "Good pieces that arrived now (base units); they go into stock.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "qtyReceived"
+        ],
+        "type": "object"
+      },
       "RecipeDto": {
         "properties": {
           "id": {
@@ -37390,8 +37551,8 @@
             "items": {
               "enum": [
                 "failed",
-                "picked_up",
                 "in_transit",
+                "picked_up",
                 "delivered"
               ],
               "type": "string"
@@ -37401,8 +37562,8 @@
           "next": {
             "enum": [
               "failed",
-              "picked_up",
               "in_transit",
+              "picked_up",
               "delivered"
             ],
             "nullable": true,
@@ -37631,8 +37792,8 @@
             "description": "Picked up, On the way, Delivered or Couldn't deliver.",
             "enum": [
               "failed",
-              "picked_up",
               "in_transit",
+              "picked_up",
               "delivered"
             ],
             "type": "string"
@@ -41069,6 +41230,183 @@
         "required": [
           "type",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "StockTransferDto": {
+        "properties": {
+          "approvedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "challanDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "challanNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "enum": [
+              "source",
+              "destination"
+            ],
+            "type": "string"
+          },
+          "dispatchedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/TransferOutletDto"
+          },
+          "gstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransferLineDto"
+            },
+            "type": "array"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/TransferReceiptDto"
+            },
+            "type": "array"
+          },
+          "side": {
+            "description": "Which end the acting outlet is.",
+            "enum": [
+              "source",
+              "destination"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "requested",
+              "approved",
+              "in_transit",
+              "partially_received",
+              "received",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/TransferOutletDto"
+          },
+          "valueDamaged": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueExcess": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueReceived": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueRounding": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueSent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueShort": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "side",
+          "from",
+          "to",
+          "createdBy",
+          "note",
+          "challanNumber",
+          "challanDate",
+          "gstin",
+          "createdAt",
+          "approvedAt",
+          "dispatchedAt",
+          "closedAt",
+          "cancelledAt",
+          "cancelReason",
+          "valueSent",
+          "valueReceived",
+          "valueShort",
+          "valueExcess",
+          "valueDamaged",
+          "valueRounding",
+          "lineCount",
+          "lines",
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "StockTransferListResponseDto": {
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/StockTransferDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "transfers",
+          "total"
+        ],
+        "type": "object"
+      },
+      "StockTransferResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/StockTransferDto"
+          }
+        },
+        "required": [
+          "transfer"
         ],
         "type": "object"
       },
@@ -44808,6 +45146,18 @@
         ],
         "type": "object"
       },
+      "TransferActionDto": {
+        "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "TransferBusinessDto": {
         "properties": {
           "name": {
@@ -44877,6 +45227,128 @@
         ],
         "type": "object"
       },
+      "TransferLineDto": {
+        "properties": {
+          "baseUnit": {
+            "enum": [
+              "g",
+              "ml",
+              "pc"
+            ],
+            "type": "string"
+          },
+          "catalogItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "fromItemId": {
+            "description": "The source's stock item (shown to the source only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lineNo": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qtyDamaged": {
+            "type": "string"
+          },
+          "qtyExcess": {
+            "type": "string"
+          },
+          "qtyReceived": {
+            "type": "string"
+          },
+          "qtyRequested": {
+            "description": "Base units, 3 dp",
+            "type": "string"
+          },
+          "qtySent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "qtyShort": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "toItemId": {
+            "description": "The destination's stock item (shown to the destination only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "unitCost": {
+            "description": "₹ per base unit at dispatch; null for roles that don't see cost.",
+            "nullable": true,
+            "type": "string"
+          },
+          "valueDamaged": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueExcess": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueReceived": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueRounding": {
+            "description": "Paisa from per-row rounding: sent = received + damaged + short − excess + rounding.",
+            "nullable": true,
+            "type": "string"
+          },
+          "valueSent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueShort": {
+            "nullable": true,
+            "type": "string"
+          },
+          "variantId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lineNo",
+          "name",
+          "sku",
+          "hsnCode",
+          "baseUnit",
+          "catalogItemId",
+          "variantId",
+          "fromItemId",
+          "toItemId",
+          "qtyRequested",
+          "qtySent",
+          "qtyReceived",
+          "qtyDamaged",
+          "qtyShort",
+          "qtyExcess",
+          "unitCost",
+          "valueSent",
+          "valueReceived",
+          "valueShort",
+          "valueExcess",
+          "valueDamaged",
+          "valueRounding"
+        ],
+        "type": "object"
+      },
       "TransferOrderDto": {
         "properties": {
           "targetTableId": {
@@ -44885,6 +45357,29 @@
         },
         "required": [
           "targetTableId"
+        ],
+        "type": "object"
+      },
+      "TransferOutletDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -44909,6 +45404,43 @@
         ],
         "type": "object"
       },
+      "TransferPartnerDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TransferPartnersResponseDto": {
+        "properties": {
+          "partners": {
+            "items": {
+              "$ref": "#/components/schemas/TransferPartnerDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "partners"
+        ],
+        "type": "object"
+      },
       "TransferPreviewDto": {
         "properties": {
           "code": {
@@ -44917,6 +45449,40 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "TransferReceiptDto": {
+        "properties": {
+          "closes": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string"
+          },
+          "receivedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "receivedAt",
+          "receivedByName",
+          "closes",
+          "value",
+          "note"
         ],
         "type": "object"
       },
@@ -64658,6 +65224,423 @@
         "summary": "Stock-derived dish/option states for POS and menus (no costs).",
         "tags": [
           "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers": {
+      "get": {
+        "operationId": "TransferController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cancelled",
+                "received",
+                "requested",
+                "approved",
+                "in_transit",
+                "partially_received"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`out` = this outlet sends, `in` = it receives; default both.",
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "in",
+                "out"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "post": {
+        "operationId": "TransferController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/partners": {
+      "get": {
+        "operationId": "TransferController_partners",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPartnersResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Outlets this one may move stock with by challan (names only).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}": {
+      "get": {
+        "operationId": "TransferController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/approve": {
+      "post": {
+        "operationId": "TransferController_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferActionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/cancel": {
+      "post": {
+        "operationId": "TransferController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/challan.pdf": {
+      "get": {
+        "operationId": "TransferController_challan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The Rule 55 delivery challan (prints values: managers and accountant).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/dispatch": {
+      "post": {
+        "operationId": "TransferController_dispatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/receive": {
+      "post": {
+        "operationId": "TransferController_receive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveTransferDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Transfer"
         ]
       }
     },
