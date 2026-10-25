@@ -59,9 +59,11 @@ function setup(
     prior?: Array<Record<string, unknown>>;
     existing?: Record<string, unknown> | null;
     legacyRestock?: Array<Record<string, unknown>>;
+    commissions?: Array<Record<string, unknown>>;
   } = {},
 ) {
   const calls: string[] = [];
+  const reversals: any[] = [];
   const order = opts.order === undefined ? pricedOrder() : opts.order;
   const created: any[] = [];
   const tx = {
@@ -108,6 +110,21 @@ function setup(
       }),
     },
     auditLog: { create: jest.fn(async () => ({})) },
+    // RX-20: the commission earned on the order's lines (none by default).
+    staffCommission: {
+      findMany: jest.fn(async ({ where }: any) => {
+        expect(where.businessId).toBe(BIZ);
+        expect(where.orderId).toBe('o-1');
+        return (opts.commissions ?? []).filter((r) =>
+          where.orderLineId.in.includes(r.orderLineId),
+        );
+      }),
+      createMany: jest.fn(async ({ data }: any) => {
+        calls.push('staffCommission.createMany');
+        reversals.push(...data);
+        return { count: data.length };
+      }),
+    },
   };
   const prisma = {
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
@@ -151,7 +168,7 @@ function setup(
     afterReturn: jest.fn(async () => undefined),
   };
   const service = new ReturnsService(prisma as never, port);
-  return { service, prisma, tx, port, calls, created };
+  return { service, prisma, tx, port, calls, created, reversals };
 }
 
 const dto = (overrides: Partial<CreateReturnDto> = {}): CreateReturnDto => ({
@@ -873,5 +890,90 @@ describe('ReturnsService.createReturn: STAFF return limit (RX-19)', () => {
       { role: 'restaurant_owner' },
     );
     expect(findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReturnsService.createReturn: commission (RX-20)', () => {
+  const earned = (over: Record<string, unknown> = {}) => ({
+    businessUserId: 'bu-priya',
+    orderLineId: 'l-shirt',
+    menuItemId: 'm-shirt',
+    itemName: 'Shirt',
+    basisAmount: 2700,
+    rateType: 'percentage',
+    rateValue: 5,
+    amount: 135,
+    currency: 'INR',
+    source: 'staff',
+    salesReturnId: null,
+    ...over,
+  });
+
+  it('reverses the commission on the returned units, in the return transaction', async () => {
+    const { service, reversals, calls } = setup({
+      order: pricedOrder({ salesStaffId: 'u-priya' }),
+      commissions: [earned()],
+    });
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
+    // 1 of 3 shirts: a third of 135 earned on a 2,700 basis.
+    expect(reversals).toEqual([
+      expect.objectContaining({
+        businessId: BIZ,
+        orderId: 'o-1',
+        businessUserId: 'bu-priya',
+        orderLineId: 'l-shirt',
+        amount: -45,
+        basisAmount: -900,
+        source: 'staff',
+        salesReturnId: expect.any(String),
+      }),
+    ]);
+    expect(calls.indexOf('staffCommission.createMany')).toBeGreaterThan(
+      calls.indexOf('salesReturnLine.createMany'),
+    );
+  });
+
+  it('the return of the last units reverses exactly what is left', async () => {
+    const { service, reversals } = setup({
+      order: pricedOrder({ salesStaffId: 'u-priya' }),
+      prior: [
+        {
+          orderLineId: 'l-shirt',
+          _sum: { quantity: 2, taxableValue: 1800, taxValue: 90 },
+        },
+      ],
+      commissions: [
+        earned({ amount: 100 }),
+        earned({ amount: -33.33, basisAmount: -900, salesReturnId: 'r-1' }),
+        earned({ amount: -33.33, basisAmount: -900, salesReturnId: 'r-2' }),
+      ],
+    });
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
+    expect(reversals).toHaveLength(1);
+    expect(reversals[0].amount).toBe(-33.34);
+    expect(reversals[0].basisAmount).toBe(-900);
+  });
+
+  it('writes nothing when nobody earned on the returned lines', async () => {
+    const { service, tx } = setup({
+      order: pricedOrder({ salesStaffId: 'u-priya' }),
+      commissions: [earned({ orderLineId: 'l-cap' })],
+    });
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
+    expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+  });
+
+  it('a sale that named no salesperson reads no commission at all', async () => {
+    const { service, tx } = setup({ commissions: [earned()] });
+    await service.createReturn(BIZ, 'mgr-1', dto(), undefined, {
+      role: 'restaurant_owner',
+    });
+    expect(tx.staffCommission.findMany).not.toHaveBeenCalled();
   });
 });

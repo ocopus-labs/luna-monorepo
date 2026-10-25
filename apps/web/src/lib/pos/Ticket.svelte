@@ -13,6 +13,7 @@
     type PosItem,
     type PosMenu,
     type PosPricing,
+    type PosSalesperson,
     type PosTable,
     formatPoints,
     isCouponErrorCode,
@@ -64,7 +65,8 @@
     showCustomer: boolean;
     quote: QuoteView;
     /** The quote's own lines (by index) when it is for this cart. */
-    serverLines: readonly { totalMinor: bigint; unitMinor: bigint }[] | null;
+    serverLines:
+      readonly { totalMinor: bigint; unitMinor: bigint; lineDiscountMinor?: bigint }[] | null;
     selected: string | null;
     justAdded: string | null;
     /** Waiting for a keyed create to resolve (POS-FR-32), or the cart's order already exists. */
@@ -93,6 +95,15 @@
     showSku?: boolean;
     /** False on the shop till: nothing goes to a kitchen, so no "ready to serve" mark. */
     kitchen?: boolean;
+    /**
+     * RX-20 (shop till): who the sale and each line can name as the
+     * salesperson. Absent/null = no salesperson chip (the food till).
+     */
+    salespeople?: readonly PosSalesperson[] | null;
+    onSalesperson?: (userId: string | null) => void;
+    onLineSoldBy?: (lineId: string, userId: string | null) => void;
+    /** RX-20: each line can take its own discount (shop till); absent = no line discounts. */
+    onLineDiscount?: ((line: CartLine) => void) | null;
     notice?: Snippet;
     onDone?: () => void;
     onOrderType: (t: OrderType) => void;
@@ -159,6 +170,10 @@
     variant = 'panel',
     showSku = false,
     kitchen = true,
+    salespeople = null,
+    onSalesperson,
+    onLineSoldBy,
+    onLineDiscount = null,
     notice,
     onDone,
     onOrderType,
@@ -244,6 +259,19 @@
           : null,
   );
   const fmt = (minor: bigint) => money(minor, currency);
+  /** RX-20: a salesperson's first name from the till's list (or "someone not on this till"). */
+  const sellerName = (userId: string | null | undefined) =>
+    userId
+      ? (salespeople?.find((s) => s.userId === userId)?.firstName ?? m.pos_salesperson_unknown())
+      : null;
+  const salesperson = $derived(sellerName(cart.salesStaffId));
+  /** A line's discount as typed: "15%" or "₹200.00". */
+  const lineDiscountLabel = (line: CartLine) =>
+    line.discount
+      ? line.discount.type === 'percentage'
+        ? `${Number(line.discount.value)}%`
+        : formatMoney(line.discount.value, currency)
+      : null;
   const masked = (phone: string | null) => (phone ? `••${phone.slice(-4)}` : '');
   const disabledWhy = $derived(
     blockedReason ??
@@ -544,6 +572,46 @@
             table ? m.pos_ticket_table_aria({ table: table.name }) : m.pos_ticket_choose_table(),
           )}
         {/if}
+        {#if onSalesperson && (salespeople?.length || cart.salesStaffId)}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  variant="outline"
+                  class={cn(
+                    'h-12 min-w-0 flex-1 justify-start gap-1.5 rounded-xl px-2.5 text-sm shadow-none',
+                    !salesperson && 'text-muted-foreground',
+                  )}
+                  disabled={readOnly}
+                  aria-label={salesperson
+                    ? m.pos_salesperson_aria({ name: salesperson })
+                    : m.pos_salesperson_choose()}
+                  data-salesperson-chip
+                >
+                  <Icon name="customer" size={20} class="shrink-0" />
+                  <span class="truncate">{salesperson ?? m.pos_salesperson()}</span>
+                </Button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="start" class="max-h-80 min-w-52 overflow-y-auto">
+              <DropdownMenu.RadioGroup
+                value={cart.salesStaffId ?? ''}
+                onValueChange={(v) => onSalesperson(v || null)}
+              >
+                <DropdownMenu.GroupHeading>{m.pos_salesperson()}</DropdownMenu.GroupHeading>
+                <DropdownMenu.RadioItem value="" class="min-h-12"
+                  >{m.pos_salesperson_none()}</DropdownMenu.RadioItem
+                >
+                {#each salespeople ?? [] as s (s.userId)}
+                  <DropdownMenu.RadioItem value={s.userId} class="min-h-12"
+                    >{s.firstName}</DropdownMenu.RadioItem
+                  >
+                {/each}
+              </DropdownMenu.RadioGroup>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        {/if}
         {#if showCustomer && !app}
           {@render chip(
             customerLoading ? m.pos_loading() : m.pos_customer_title(),
@@ -695,6 +763,25 @@
                     >
                   {/if}
                 {/if}
+                {#if line.discount}
+                  <!-- RX-20: the line's own discount; the amount is the quote's. -->
+                  <span
+                    class="flex items-center gap-1 text-[0.8125rem] leading-[1.125rem] text-success tabular-nums"
+                    data-line-discount
+                  >
+                    <Icon name="percent" size={16} class="shrink-0" />
+                    {serverLine?.lineDiscountMinor
+                      ? m.pos_line_discount_amount({ amount: fmt(serverLine.lineDiscountMinor) })
+                      : m.pos_line_discount_value({ value: lineDiscountLabel(line) ?? '' })}
+                  </span>
+                {/if}
+                {#if salespeople && line.soldBy}
+                  <span
+                    class="truncate text-[0.8125rem] leading-[1.125rem] text-muted-foreground"
+                    data-line-sold-by
+                    >{m.pos_line_sold_by_name({ name: sellerName(line.soldBy) ?? '' })}</span
+                  >
+                {/if}
                 {#if kitchen && v.item && !v.item.requiresKitchen}
                   <!-- Handed over as sold: no kitchen ticket, ready at once. -->
                   <ReadyToServeMark />
@@ -767,6 +854,55 @@
                     >
                       <Icon name="note" />{m.common_note()}
                     </Button>
+                    {#if onLineDiscount && !round}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-12"
+                        onclick={() => onLineDiscount(line)}
+                        data-line-discount-button
+                      >
+                        <Icon name="percent" />{line.discount
+                          ? m.pos_line_discount_change()
+                          : m.pos_line_discount()}
+                      </Button>
+                    {/if}
+                    {#if salespeople?.length && onLineSoldBy && !round}
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger>
+                          {#snippet child({ props })}
+                            <Button
+                              {...props}
+                              variant="ghost"
+                              size="sm"
+                              class="h-12"
+                              aria-label={m.pos_line_sold_by_aria({
+                                item: line.name,
+                                name: sellerName(line.soldBy) ?? m.pos_line_sold_by_sale(),
+                              })}
+                              data-line-sold-by-button
+                            >
+                              <Icon name="customer" />{m.pos_line_sold_by()}
+                            </Button>
+                          {/snippet}
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Content align="end" class="max-h-80 min-w-52 overflow-y-auto">
+                          <DropdownMenu.RadioGroup
+                            value={line.soldBy ?? ''}
+                            onValueChange={(v) => onLineSoldBy(line.lineId, v || null)}
+                          >
+                            <DropdownMenu.RadioItem value="" class="min-h-12"
+                              >{m.pos_line_sold_by_sale()}</DropdownMenu.RadioItem
+                            >
+                            {#each salespeople as s (s.userId)}
+                              <DropdownMenu.RadioItem value={s.userId} class="min-h-12"
+                                >{s.firstName}</DropdownMenu.RadioItem
+                              >
+                            {/each}
+                          </DropdownMenu.RadioGroup>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+                    {/if}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -866,6 +1002,15 @@
               quote.status === 'updating' && 'opacity-60',
             )}
           >
+            {#if pricing.lineDiscountMinor > 0n}
+              <!-- RX-20: the line discounts, already off the subtotal below. -->
+              <div class="flex justify-between gap-3" data-bill-line-discounts>
+                <dt class="text-muted-foreground">{m.pos_bill_line_discounts()}</dt>
+                <dd class="font-semibold text-success tabular-nums">
+                  −{fmt(pricing.lineDiscountMinor)}
+                </dd>
+              </div>
+            {/if}
             <div class="flex justify-between gap-3">
               <dt class="text-muted-foreground">
                 {round

@@ -118,6 +118,7 @@ export function receiptDataFromPosReceipt(
     ...(r.appOrder && { appOrder: r.appOrder.toUpperCase() }),
     ...(r.tableNumber && { tableName: r.tableNumber }),
     ...(r.staffName && { captainName: r.staffName }),
+    ...(r.salespeople?.length && { salesperson: r.salespeople.join(', ') }),
     items: r.lines.map((l) => {
       const localName = local ? translatedName(l.translations, local) : null;
       return {
@@ -127,6 +128,7 @@ export function receiptDataFromPosReceipt(
         lineTotal: m(l.totalMinor),
         ...(l.details.length > 0 && { modifiers: l.details.join(', ') }),
         ...(localName && localName !== l.name && { localName }),
+        ...(l.lineDiscountMinor && l.lineDiscountMinor > 0n && { lineDiscount: m(l.lineDiscountMinor) }),
       };
     }),
     subtotal: m(r.subtotalMinor),

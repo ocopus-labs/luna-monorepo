@@ -50,6 +50,11 @@ export interface OrderReceiptLine {
   specialInstructions?: string;
   /** i18n PR 4: the menu's Hindi / Marathi name, for the bill's local line. */
   translations?: MenuNameTranslations;
+  /**
+   * RX-20: what the line's own discount took off `totalPrice` (the gross
+   * line); `pricing.subtotal` is net of it. Absent = none.
+   */
+  lineDiscount?: number;
 }
 
 export interface OrderReceiptPayment {
@@ -101,6 +106,11 @@ export interface OrderReceipt {
     paymentStatus: string;
     tableNumber: string | null;
     staffName: string | null;
+    /**
+     * RX-20: the sale's salespeople by first name (the order's first, then
+     * each line's own), as the caller looked them up; absent when none.
+     */
+    salespeople?: string[];
     currency: string;
     createdAt: Date | string;
     /** AG-03: the app and its order id (bill header); null on other orders. */
@@ -117,7 +127,10 @@ export interface OrderReceipt {
     reason?: string;
   }[];
   pricing: {
+    /** Σ lines, net of line discounts. */
     subtotal: number;
+    /** RX-20: Σ line discounts (0 when none). */
+    lineDiscountAmount?: number;
     discountAmount: number;
     /** Points redeemed on the bill, in money (its own receipt line). */
     pointsDiscount: number;
@@ -209,6 +222,8 @@ export function buildOrderReceipt(
   order: ReceiptOrderRow,
   payments: ReadonlyArray<ReceiptPaymentRow>,
   business: ReceiptBusinessRow,
+  /** RX-20: the salespeople's first names (`salespeopleOf` → users). */
+  salespeople?: readonly string[],
 ): OrderReceipt {
   const pricing = (order.pricing ?? {}) as OrderPricing;
   const items = ((order.items ?? []) as OrderItem[]).filter(
@@ -307,6 +322,7 @@ export function buildOrderReceipt(
         order.table?.tableNumber ??
         null,
       staffName: order.staffName ?? order.staff?.name ?? null,
+      ...(salespeople?.length && { salespeople: [...salespeople] }),
       currency: order.currency,
       createdAt: order.createdAt,
       channel,
@@ -332,6 +348,9 @@ export function buildOrderReceipt(
           specialInstructions: m.specialInstructions,
         }),
         ...(i.translations && { translations: i.translations }),
+        ...(i.lineDiscount?.amount && {
+          lineDiscount: roundMoney(Number(i.lineDiscount.amount) || 0),
+        }),
       };
     }),
     discounts: ((order.discountsApplied ?? []) as OrderDiscount[]).map((d) => ({
@@ -343,6 +362,9 @@ export function buildOrderReceipt(
     })),
     pricing: {
       subtotal: roundMoney(Number(pricing.subtotal) || 0),
+      ...(Number(pricing.lineDiscountAmount) > 0 && {
+        lineDiscountAmount: roundMoney(Number(pricing.lineDiscountAmount)),
+      }),
       discountAmount: roundMoney(Number(pricing.discountAmount) || 0),
       pointsDiscount: roundMoney(Number(pricing.pointsDiscount) || 0),
       pointsRedeemed: Number(pricing.loyaltyRedemption?.points) || 0,

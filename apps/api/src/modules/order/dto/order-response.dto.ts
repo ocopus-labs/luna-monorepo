@@ -55,7 +55,13 @@ export class OrderLoyaltyRedemptionDto {
 }
 
 export class OrderPricingDto {
+  /** Σ line amounts, net of RX-20 line discounts. */
   subtotal: number;
+  /**
+   * RX-20: Σ line discounts, taken off before the order discount and the
+   * tax (absent when no line has one). Gross = subtotal + this.
+   */
+  lineDiscountAmount?: number;
   /** Blended tax rate, percent. */
   taxRate: number;
   taxAmount: number;
@@ -127,6 +133,25 @@ export class OrderQuoteLineDto {
   totalPrice: number;
   /** Tax rate applied to the line, percent. */
   taxRate: number;
+  /** RX-20: what the line's own discount takes off `totalPrice` (absent = none). */
+  lineDiscountAmount?: number;
+}
+
+/** RX-20: one team member the till can name as the salesperson. */
+export class SalespersonDto {
+  /** The member's user id (what `salesStaffId` / `items[].soldBy` take). */
+  userId: string;
+  /** First name only, as the receipt prints it. */
+  firstName: string;
+  /**
+   * On the team today. The till offers only active members; the orders
+   * filter and reports also name former ones (suspended or removed).
+   */
+  active: boolean;
+}
+
+export class SalespeopleResponseDto {
+  salespeople: SalespersonDto[];
 }
 
 export class OrderQuoteResponseDto {
@@ -167,6 +192,8 @@ export class OrderDto {
   tableNumber?: string | null;
   staffId?: string | null;
   staffName?: string | null;
+  /** RX-20: the sale's salesperson (a team member's user id); null when none. */
+  salesStaffId?: string | null;
   orderSource: OrderSource;
   /** AG-02: the delivery app of an `aggregator` order; null otherwise. */
   @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
@@ -496,6 +523,8 @@ export class OrderReceiptOrderDto {
   paymentStatus: string;
   tableNumber: string | null;
   staffName: string | null;
+  /** RX-20: the sale's salespeople by first name; absent when none. */
+  salespeople?: string[];
   currency: string;
   createdAt: Date;
   /** AG-03: the app and its order id, for the bill header; null on other orders. */
@@ -517,6 +546,8 @@ export class OrderReceiptLineDto {
   specialInstructions?: string;
   /** i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
   translations?: OrderLineTranslationsDto;
+  /** RX-20: what the line's own discount took off `totalPrice`. */
+  lineDiscount?: number;
 }
 
 export class OrderReceiptDiscountDto {
@@ -544,7 +575,10 @@ export class OrderReceiptTaxInclusiveDto {
 }
 
 export class OrderReceiptPricingDto {
+  /** Σ lines, net of RX-20 line discounts. */
   subtotal: number;
+  /** RX-20: Σ line discounts (absent when none). */
+  lineDiscountAmount?: number;
   discountAmount: number;
   /** Points redeemed, in money (its own receipt line). */
   pointsDiscount: number;

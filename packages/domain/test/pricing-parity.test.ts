@@ -648,6 +648,74 @@ const VARIANT_CASES: Omit<Case, 'menu'>[] = [
   { id: 'variant:stale-price', kit: 'gstIntra', orderType: 'counter', lines: [V('v-tee', 'tee-xl-navy', 1, 999)] },
 ];
 
+/**
+ * RX-20: line discounts. Each comes off its line before the order discount
+ * and the tax, so the TAX-1 slab is tested on the per-unit value after it
+ * (and the TAX-2 inclusive back-calculation runs on the net amount). A line
+ * may also name who sold it (`soldBy`): carried, never priced. The domain
+ * clamps an out-of-range discount (the API refuses it before pricing, 400
+ * `LINE_DISCOUNT_INVALID`; a device never refuses a sale already taken).
+ */
+const LD = (line: SubmittedLine, discount: { type: 'percentage' | 'fixed'; value: number }, soldBy?: string): SubmittedLine => ({
+  ...line,
+  discount,
+  ...(soldBy && { soldBy }),
+});
+
+const LINE_DISCOUNT_APPAREL: Omit<Case, 'menu'>[] = [
+  // ₹2,800 less 15% on the line = ₹2,380 a piece: 5%, not 18%.
+  {
+    id: 'line-discount:slab-crosses-down',
+    kit: 'gstIntra',
+    orderType: 'counter',
+    lines: [LD(L('m-blazer', 1, 2800), { type: 'percentage', value: 15 })],
+  },
+  // Line first (₹200 off the blazer), then 10% of the net subtotal, allocated
+  // pro rata to the net lines; the second line names its own salesperson.
+  {
+    id: 'line-discount:then-order-discount',
+    kit: 'gstIntra',
+    orderType: 'counter',
+    discount: { type: 'percentage', value: 10 },
+    lines: [LD(L('m-blazer', 1, 2800), { type: 'fixed', value: 200 }), LD(L('m-tee', 2, 999), { type: 'percentage', value: 5 }, 'u-sales-2')],
+  },
+  // A fixed amount above the line is clamped to the line by the pricers.
+  { id: 'line-discount:clamped-to-line', kit: 'gstIntra', orderType: 'counter', lines: [LD(L('m-tee', 1, 999), { type: 'fixed', value: 5000 })] },
+  { id: 'line-discount:inter-state-igst', kit: 'gstInter', orderType: 'counter', lines: [LD(L('m-jacket', 1, 3200), { type: 'percentage', value: 25 }), L('m-tee', 1, 999)] },
+];
+
+const LINE_DISCOUNT_RETAIL: Omit<Case, 'menu'>[] = [
+  // ₹3,000 inclusive less 15% = ₹2,550 inclusive: back-calculated, 5%.
+  { id: 'line-discount:incl-crosses-down', kit: 'gstIntraIncl', orderType: 'counter', lines: [LD(L('r-blazer', 1, 3000), { type: 'percentage', value: 15 })] },
+  {
+    id: 'line-discount:incl-with-order-fixed',
+    kit: 'gstIntraIncl',
+    orderType: 'counter',
+    discount: { type: 'fixed', value: 300 },
+    lines: [LD(L('r-blazer', 1, 3000), { type: 'fixed', value: 100 }), LD(L('r-tee', 2, 999), { type: 'percentage', value: 10 }), L('r-odd', 1, 1049.37)],
+  },
+];
+
+const LINE_DISCOUNT_VARIANTS: Omit<Case, 'menu'>[] = [
+  // Per unit after the line discount: 2 × ₹2,800 less 10% = ₹2,520 a piece (18%); less 15% = ₹2,380 (5%).
+  {
+    id: 'line-discount:variant-per-unit',
+    kit: 'gstIntra',
+    orderType: 'counter',
+    lines: [LD(V('v-jacket', 'jkt-xxl', 2, 2800), { type: 'percentage', value: 10 }), LD(V('v-jacket', 'jkt-xxl', 2, 2800), { type: 'percentage', value: 15 })],
+  },
+];
+
+const LINE_DISCOUNT_CONTRACT: Omit<Case, 'menu'>[] = [
+  // 100% off one line; the service charge is on the net subtotal.
+  {
+    id: 'line-discount:hundred-percent-and-service-charge',
+    kit: 'flat5sc10',
+    orderType: 'dine_in',
+    lines: [LD(L('m-cake', 3, 33.33), { type: 'percentage', value: 100 }), L('m-burger', 1, 180)],
+  },
+];
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   const menus: Record<string, Menu> = {
     contract: CONTRACT,
@@ -682,6 +750,10 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   for (const c of SLAB_CASES) cases.push({ ...c, menu: 'apparel' });
   for (const c of INCLUSIVE_CASES) cases.push({ ...c, menu: 'retail' });
   for (const c of VARIANT_CASES) cases.push({ ...c, menu: 'variants' });
+  for (const c of LINE_DISCOUNT_APPAREL) cases.push({ ...c, menu: 'apparel' });
+  for (const c of LINE_DISCOUNT_RETAIL) cases.push({ ...c, menu: 'retail' });
+  for (const c of LINE_DISCOUNT_VARIANTS) cases.push({ ...c, menu: 'variants' });
+  for (const c of LINE_DISCOUNT_CONTRACT) cases.push({ ...c, menu: 'contract' });
   return { menus, cases };
 }
 
@@ -740,6 +812,8 @@ function compactLines(lines: PricedLine[]) {
     totalPrice: p.totalPrice,
     ...(p.modifiers && { modifiers: p.modifiers }),
     ...(p.variant && { variant: p.variant }),
+    ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
+    ...(p.soldBy && { soldBy: p.soldBy }),
   }));
 }
 
@@ -781,6 +855,7 @@ function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, l
       taxRate: tax.taxRate,
       ...(tax.taxCode && { taxCode: tax.taxCode }),
       ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
+      ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
     };
   });
   return priceOrder({
@@ -814,6 +889,8 @@ function orderGolden(o: Record<string, unknown>) {
     ...(i.taxCode !== undefined && { taxCode: i.taxCode }),
     ...(i.taxInclusive !== undefined && { taxInclusive: i.taxInclusive }),
     ...(i.variantId !== undefined && { variantId: i.variantId }),
+    ...(i.lineDiscount !== undefined && { lineDiscount: i.lineDiscount }),
+    ...(i.soldBy !== undefined && { soldBy: i.soldBy }),
   }));
   return { status: o.status, items, pricing: o.pricing, balanceDue: o.balanceDue, paymentStatus: o.paymentStatus };
 }

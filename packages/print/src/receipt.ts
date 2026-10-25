@@ -35,6 +35,8 @@ export interface ReceiptData {
   appOrder?: string;
   tableName?: string;
   captainName?: string;
+  /** RX-20: the sale's salespeople, first names ("Priya, Arun"). */
+  salesperson?: string;
   guestCount?: number;
   items: Array<{
     name: string;
@@ -50,6 +52,11 @@ export interface ReceiptData {
      * every statutory field stay as they are.
      */
     localName?: string;
+    /**
+     * RX-20: what the line's own discount took off `lineTotal` (the gross
+     * line), printed under it; the subtotal is net of it.
+     */
+    lineDiscount?: number;
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -179,6 +186,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.appOrder) doc.bold(true).line(data.appOrder).bold(false);
   if (data.tableName) doc.line(`Table: ${data.tableName}`);
   if (data.captainName) doc.line(`Captain: ${data.captainName}`);
+  if (data.salesperson) doc.line(`Salesperson: ${data.salesperson}`);
   if (data.guestCount) doc.line(`Guests: ${data.guestCount}`);
   doc.line(`Date: ${fmt(at)}`).rule();
 
@@ -187,6 +195,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     doc.pair(`${item.quantity}x ${item.name}`, total);
     if (item.localName && item.localName !== item.name) doc.line(`   ${item.localName}`);
     if (item.modifiers) doc.line(`   ${item.modifiers}`);
+    if (item.lineDiscount && item.lineDiscount > 0) doc.pair('   Line discount', `-${money(item.lineDiscount)}`);
   }
   doc.rule();
 

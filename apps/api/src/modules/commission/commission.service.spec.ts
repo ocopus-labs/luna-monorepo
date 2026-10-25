@@ -1,5 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { readCategories } from 'src/modules/catalog';
 import { CommissionService } from './commission.service';
+
+// RX-20: the category check reads the business's categories through the
+// catalog module (its scope); stubbed here.
+jest.mock('src/modules/catalog', () => ({
+  readCategories: jest.fn(),
+}));
 
 const REST = 'r-1';
 const ACTOR = 'u-1';
@@ -396,15 +403,15 @@ describe('CommissionService', () => {
         commissionValue: 45,
       });
 
-      const [businessId, actorId, action, resource, resourceId, details] =
-        audit.create.mock.calls[0] as [
-          string,
-          string,
-          string,
-          string,
-          string,
-          { from: unknown; to: unknown },
-        ];
+      const [businessId, actorId, action, resource, resourceId, details] = audit
+        .create.mock.calls[0] as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        { from: unknown; to: unknown },
+      ];
       expect([businessId, actorId, action, resource, resourceId]).toEqual([
         REST,
         ACTOR,
@@ -424,6 +431,108 @@ describe('CommissionService', () => {
         commissionValue: 45,
       });
       expect(prisma.staffCommission.findMany).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('CommissionService category rates (RX-20)', () => {
+  const setup = (known = true) => {
+    (readCategories as jest.Mock).mockResolvedValue(
+      known ? [{ id: 'c-1', name: 'Kurtas' }] : [{ id: 'c-2', name: 'Shirts' }],
+    );
+    const prisma = {
+      commissionCategoryRate: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { categoryId: 'c-1', rateType: 'percentage', rateValue: '3.00' },
+          ]),
+        upsert: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const audit = { create: jest.fn() };
+    return {
+      svc: new CommissionService(prisma as never, audit as never),
+      prisma,
+      audit,
+    };
+  };
+
+  it('lists the outlet’s rates as numbers', async () => {
+    const { svc, prisma } = setup();
+    await expect(svc.categoryRates(REST)).resolves.toEqual({
+      categories: [
+        { categoryId: 'c-1', commissionType: 'percentage', commissionValue: 3 },
+      ],
+    });
+    expect(
+      prisma.commissionCategoryRate.findMany.mock.calls[0][0].where,
+    ).toEqual({ businessId: REST });
+  });
+
+  it('sets a rate on a category of this business’s catalog, audited', async () => {
+    const { svc, prisma, audit } = setup();
+    await svc.setCategoryRate(REST, ACTOR, 'c-1', {
+      commissionType: 'percentage',
+      commissionValue: 3,
+    });
+    expect(readCategories).toHaveBeenCalledWith(prisma, REST);
+    expect(prisma.commissionCategoryRate.upsert.mock.calls[0][0]).toMatchObject(
+      {
+        where: {
+          businessId_categoryId: { businessId: REST, categoryId: 'c-1' },
+        },
+        create: {
+          businessId: REST,
+          categoryId: 'c-1',
+          rateType: 'percentage',
+          rateValue: 3,
+        },
+      },
+    );
+    expect(audit.create).toHaveBeenCalledWith(
+      REST,
+      ACTOR,
+      'commission.category_rate_changed',
+      'catalog_category',
+      'c-1',
+      expect.any(Object),
+    );
+  });
+
+  it('404s a category outside this business’s catalog; refuses a bad rate', async () => {
+    await expect(
+      setup(false).svc.setCategoryRate(REST, ACTOR, 'c-x', {
+        commissionType: 'flat',
+        commissionValue: 10,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      setup().svc.setCategoryRate(REST, ACTOR, 'c-1', {
+        commissionType: 'percentage',
+        commissionValue: 101,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'COMMISSION_RATE_INVALID' } });
+    await expect(
+      setup().svc.setCategoryRate(REST, ACTOR, 'c-1', {
+        commissionType: 'flat',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('commissionType: null removes it', async () => {
+    const { svc, prisma } = setup();
+    await expect(
+      svc.setCategoryRate(REST, ACTOR, 'c-1', { commissionType: null }),
+    ).resolves.toEqual({
+      categoryId: 'c-1',
+      commissionType: null,
+      commissionValue: null,
+    });
+    expect(prisma.commissionCategoryRate.deleteMany).toHaveBeenCalledWith({
+      where: { businessId: REST, categoryId: 'c-1' },
     });
   });
 });

@@ -7,6 +7,10 @@
   const { Story } = defineMeta({ title: 'Overlays/DropdownMenu', tags: ['autodocs'] });
 </script>
 
+<script lang="ts">
+  let seller = $state('');
+</script>
+
 <Story name="Account menu">
   {#snippet template()}
     <DropdownMenu.Root>
@@ -21,6 +25,26 @@
         </DropdownMenu.Group>
         <DropdownMenu.Separator />
         <DropdownMenu.Item variant="destructive"><Icon name="logout" /> Sign out</DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+  {/snippet}
+</Story>
+
+<Story name="Single choice (radio items)">
+  {#snippet template()}
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger>
+        {#snippet child({ props })}<Button variant="outline" {...props}
+            >{seller || 'Salesperson'}</Button
+          >{/snippet}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="start">
+        <DropdownMenu.RadioGroup bind:value={seller}>
+          <DropdownMenu.GroupHeading>Salesperson</DropdownMenu.GroupHeading>
+          <DropdownMenu.RadioItem value="">No salesperson</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="Priya">Priya</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="Arun">Arun</DropdownMenu.RadioItem>
+        </DropdownMenu.RadioGroup>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/snippet}

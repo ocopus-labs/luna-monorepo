@@ -24,6 +24,11 @@
     canAskManager: boolean;
     /** The coupon on the bill: a manual discount can't go with it (D6, `COUPON_DISCOUNT_LOCKED`). */
     lockedByCoupon?: string | null;
+    /**
+     * RX-20: a discount on one line instead of the sale ("Discount on Linen
+     * blazer"): no reason field, and it comes off before the bill's discount.
+     */
+    lineName?: string | null;
     onApply: (discount: CartDiscount | null) => void;
     onOpenChange: (open: boolean) => void;
   }
@@ -35,6 +40,7 @@
     staffCap,
     canAskManager,
     lockedByCoupon = null,
+    lineName = null,
     onApply,
     onOpenChange,
   }: Props = $props();
@@ -75,8 +81,16 @@
 >
   <Dialog.Content class="max-w-md">
     <Dialog.Header>
-      <Dialog.Title>{m.pos_discount_title()}</Dialog.Title>
-      <Dialog.Description>{m.pos_discount_before_tax()}</Dialog.Description>
+      <Dialog.Title
+        >{lineName != null
+          ? m.pos_line_discount_title({ item: lineName })
+          : m.pos_discount_title()}</Dialog.Title
+      >
+      <Dialog.Description
+        >{lineName != null
+          ? m.pos_line_discount_before_bill()
+          : m.pos_discount_before_tax()}</Dialog.Description
+      >
     </Dialog.Header>
     {#if lockedByCoupon}
       <p class="border-y py-3 text-sm text-foreground" role="status" data-discount-locked>
@@ -142,15 +156,17 @@
             {/each}
           </div>
         {/if}
-        <Field.Root>
-          <Field.Label>{m.common_reason()}</Field.Label>
-          <Input
-            bind:value={reason}
-            maxlength={255}
-            autocomplete="off"
-            placeholder={m.pos_discount_reason_placeholder()}
-          />
-        </Field.Root>
+        {#if lineName == null}
+          <Field.Root>
+            <Field.Label>{m.common_reason()}</Field.Label>
+            <Input
+              bind:value={reason}
+              maxlength={255}
+              autocomplete="off"
+              placeholder={m.pos_discount_reason_placeholder()}
+            />
+          </Field.Root>
+        {/if}
         <Dialog.Footer>
           {#if current}
             <Button

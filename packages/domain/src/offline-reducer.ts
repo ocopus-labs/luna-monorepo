@@ -46,6 +46,7 @@ import {
   type SubmittedLine,
 } from './pricing-order-line-pricing';
 import type { ResolvedModifiers } from './pricing-order-modifier-validation';
+import { normalizeLineDiscount, type AppliedLineDiscount } from './pricing-line-discount';
 import type { TaxRulesStamp } from './pricing-tax-rules';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -75,6 +76,10 @@ export interface LocalOrderItem {
   variant?: PricedVariant;
   /** ISO, stamped by `order.kot` (OFF-03a stamps the same on the server). */
   kotPrintedAt?: string;
+  /** RX-20: the line's discount (`totalPrice` stays the gross line). */
+  lineDiscount?: AppliedLineDiscount;
+  /** RX-20: who sold the line (user id), when not the order's salesperson. */
+  soldBy?: string;
 }
 
 /** The manual discount on a local order (one at a time, as online). */
@@ -109,6 +114,8 @@ export interface LocalOrder {
   orderType: string;
   tableId?: string | null;
   tableNumber?: string | null;
+  /** RX-20: the order's salesperson (a team member's user id). */
+  salesStaffId?: string | null;
   status: string;
   priority?: string;
   items: LocalOrderItem[];
@@ -344,6 +351,8 @@ export function priceLocalLines(
       ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
       ...(menuItem.categoryId && { categoryId: menuItem.categoryId }),
       ...(p.variant && { variantId: p.variant.id, variant: p.variant }),
+      ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
+      ...(p.soldBy && { soldBy: p.soldBy }),
     };
   });
 }
@@ -378,6 +387,7 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
     orderType,
     tableId: str(p.tableId) ?? null,
     tableNumber: str(p.tableNumber) ?? null,
+    ...(str(p.salesStaffId) && { salesStaffId: str(p.salesStaffId) }),
     status: 'active',
     ...(str(p.priority) && { priority: str(p.priority) }),
     items,
@@ -468,8 +478,11 @@ function addItems(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): 
   if (!Array.isArray(p.items)) return order;
   const offline = (p.offline ?? {}) as OfflineCommandFields;
   const known = new Set(order.items.map((i) => i.id));
+  // RX-20: line discounts and salespeople are taken when the sale is rung
+  // up (`order.create`); a round never carries them (the server drops them
+  // from a synced round, as here).
   const fresh = priceLocalLines(
-    p.items as SubmittedLine[],
+    (p.items as SubmittedLine[]).map(({ discount: _d, soldBy: _s, ...rest }) => rest),
     offline.lineIds ?? [],
     ctx,
     order.orderType,
@@ -790,6 +803,15 @@ const pickStrings = (v: unknown, max: number): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, max)) : undefined;
 
 /** A line's options as the till needs them; `specialInstructions` capped (guest free text). */
+/** RX-20: a server line's `lineDiscount` (`{ type, value, amount }`), or null. */
+function pickLineDiscount(v: unknown): AppliedLineDiscount | null {
+  if (!v || typeof v !== 'object') return null;
+  const d = normalizeLineDiscount(v as { type?: unknown; value?: unknown });
+  if (!d) return null;
+  const amount = Number((v as { amount?: unknown }).amount);
+  return { ...d, amount: Number.isFinite(amount) ? amount : 0 };
+}
+
 /** CAT-9: a server line's `variant` (`{ id, label, sku? }`), or null. */
 function pickVariant(v: unknown): PricedVariant | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -853,6 +875,8 @@ function pickPricing(v: unknown): PricedOrder | null {
     ...(typeof p.discountValue === 'number' && { discountValue: p.discountValue }),
     discountAmount: num(p.discountAmount),
     ...(typeof p.pointsDiscount === 'number' && p.pointsDiscount > 0 && { pointsDiscount: p.pointsDiscount }),
+    ...(typeof p.lineDiscountAmount === 'number' &&
+      p.lineDiscountAmount > 0 && { lineDiscountAmount: p.lineDiscountAmount }),
     serviceCharge: num(p.serviceCharge),
     ...(typeof p.serviceChargeRate === 'number' && { serviceChargeRate: p.serviceChargeRate }),
     taxRate: num(p.taxRate),
@@ -896,6 +920,7 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
     orderType: str(o.orderType) ?? 'dine_in',
     tableId: str(o.tableId) ?? null,
     tableNumber: str(o.tableNumber) ?? null,
+    ...(str(o.salesStaffId) && { salesStaffId: str(o.salesStaffId) }),
     status: str(o.status) ?? 'active',
     ...(str(o.priority) && { priority: str(o.priority) }),
     items: items.map((i) => ({
@@ -916,6 +941,8 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }),
       ...(str(i.variantId) && { variantId: str(i.variantId) }),
       ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
+      ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),
+      ...(str(i.soldBy) && { soldBy: str(i.soldBy) }),
     })),
     pricing,
     discountsApplied: discounts

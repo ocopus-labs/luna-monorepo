@@ -3493,6 +3493,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/commissions/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-20: this outlet's category rates (retail rules). */
+        get: operations["CommissionController_categoryRates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/commissions/categories/{categoryId}/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * RX-20: set or clear a category's rate in this outlet. `PUT` with
+         *     `commissionType: null` removes it. Owner only, like a member's rate.
+         */
+        put: operations["CommissionController_setCategoryRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/commissions/staff/{businessUserId}": {
         parameters: {
             query?: never;
@@ -6743,6 +6780,28 @@ export interface paths {
          *     cart edit, so it gets a looser limit than the global 15/1s, 100/10s.
          */
         post: operations["OrderController_quoteOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/salespeople": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-20: who the till can name as the salesperson: this business's active
+         *     team, as user ids and first names only (no email, role or rate). STAFF
+         *     too (the cashier picks one on the sale), and ACCOUNTANT (the orders list
+         *     filters by salesperson).
+         */
+        get: operations["OrderController_getSalespeople"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16932,6 +16991,14 @@ export interface components {
             orderType: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
             /** @enum {string} */
             priority?: "low" | "normal" | "high" | "urgent";
+            /**
+             * @description RX-20: the sale's salesperson, a team member's **user id** (an active
+             *     member of this business, else 400 `SALESPERSON_INVALID`; a sale synced
+             *     from offline keeps going without one). Stored as
+             *     `orders.sales_staff_id`; their commission is earned on the lines they
+             *     sold (`staff_commissions`, on the net taxable value).
+             */
+            salesStaffId?: string;
             /** @description IGNORED. Service charge comes from business settings (`serviceCharge`). */
             serviceCharge?: number;
             /**
@@ -20701,6 +20768,11 @@ export interface components {
             /** Format: date-time */
             legalHoldUntil: string | null;
         };
+        LineDiscountDto: {
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
         LiveErrorDto: {
             message: string;
             source: string;
@@ -21879,6 +21951,8 @@ export interface components {
              *     [] on other orders.
              */
             riskFlags: string[];
+            /** @description RX-20: the sale's salesperson (a team member's user id); null when none. */
+            salesStaffId?: string | null;
             staff?: {
                 email: string;
                 id: string;
@@ -21962,6 +22036,8 @@ export interface components {
              *     [] on other orders.
              */
             riskFlags: string[];
+            /** @description RX-20: the sale's salesperson (a team member's user id); null when none. */
+            salesStaffId?: string | null;
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
@@ -21983,10 +22059,25 @@ export interface components {
         };
         OrderItemDto: {
             basePrice: number;
+            /**
+             * @description RX-20: a discount on this line alone, before the order discount and the
+             *     tax. A percentage (≤ 100) of the line, or an amount off it (≤ the line);
+             *     else 400 `LINE_DISCOUNT_INVALID`. Counts toward the STAFF cap with the
+             *     order discount (`billDiscountForApproval`). Only when the sale is rung up
+             *     (create / quote); a later round can't carry one
+             *     (`LINE_DISCOUNT_CREATE_ONLY`).
+             */
+            discount?: components["schemas"]["LineDiscountDto"];
             menuItemId: string;
             modifiers?: components["schemas"]["ItemModifiersDto"];
             name: string;
             quantity: number;
+            /**
+             * @description RX-20: who sold this line, when not the order's `salesStaffId`: a team
+             *     member's **user id** (an active member of this business, else 400
+             *     `SALESPERSON_INVALID`). Create / quote only.
+             */
+            soldBy?: string;
             /**
              * @description POS only: sell this line although stock says it is out (the cashier
              *     confirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with
@@ -22036,6 +22127,11 @@ export interface components {
             /** @enum {string} */
             discountType?: "fixed" | "percentage";
             discountValue?: number;
+            /**
+             * @description RX-20: Σ line discounts, taken off before the order discount and the
+             *     tax (absent when no line has one). Gross = subtotal + this.
+             */
+            lineDiscountAmount?: number;
             /** @description Points paid on the bill, when any. */
             loyaltyRedemption?: components["schemas"]["OrderLoyaltyRedemptionDto"];
             /** @description Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6). */
@@ -22043,6 +22139,7 @@ export interface components {
             serviceCharge?: number;
             /** @description Service charge as a percent of subtotal, from business settings. */
             serviceChargeRate?: number;
+            /** @description Σ line amounts, net of RX-20 line discounts. */
             subtotal: number;
             taxAmount: number;
             taxBreakdown?: components["schemas"]["OrderTaxBreakdownDto"];
@@ -22072,6 +22169,8 @@ export interface components {
         OrderQuoteLineDto: {
             /** @description The item's menu price, per unit. */
             basePrice: number;
+            /** @description RX-20: what the line's own discount takes off `totalPrice` (absent = none). */
+            lineDiscountAmount?: number;
             /** @description Index of the line in the request's `items`. */
             lineIndex: number;
             menuItemId: string;
@@ -22166,6 +22265,8 @@ export interface components {
             validUntil: string | null;
         };
         OrderReceiptLineDto: {
+            /** @description RX-20: what the line's own discount took off `totalPrice`. */
+            lineDiscount?: number;
             /** @description Chosen option names: size, spice level, add-ons. */
             modifiers: string[];
             name: string;
@@ -22209,6 +22310,8 @@ export interface components {
             orderNumber: string;
             orderType: string;
             paymentStatus: string;
+            /** @description RX-20: the sale's salespeople by first name; absent when none. */
+            salespeople?: string[];
             staffName: string | null;
             status: string;
             /**
@@ -22248,11 +22351,14 @@ export interface components {
             couponCode: string | null;
             deliveryFee: number;
             discountAmount: number;
+            /** @description RX-20: Σ line discounts (absent when none). */
+            lineDiscountAmount?: number;
             /** @description Points redeemed, in money (its own receipt line). */
             pointsDiscount: number;
             /** @description Points redeemed (0 when none). */
             pointsRedeemed: number;
             serviceCharge: number;
+            /** @description Σ lines, net of RX-20 line discounts. */
             subtotal: number;
             taxAmount: number;
             /**
@@ -23672,6 +23778,12 @@ export interface components {
             orderSource?: "pos" | "aggregator";
             /** @enum {string} */
             orderType?: "delivery" | "service" | "online" | "dine_in" | "takeaway" | "counter";
+            /**
+             * @description RX-20: the sale's salesperson, a team member's **user id** (an active
+             *     member of this business, else 400 `SALESPERSON_INVALID`). Their
+             *     commission is earned on the lines they sold.
+             */
+            salesStaffId?: string;
         };
         QuoteReturnDto: {
             lines: components["schemas"]["CreateReturnLineDto"][];
@@ -24874,6 +24986,20 @@ export interface components {
             /** @description Their gross line value, business currency. */
             value: number;
         };
+        SalespeopleResponseDto: {
+            salespeople: components["schemas"]["SalespersonDto"][];
+        };
+        SalespersonDto: {
+            /**
+             * @description On the team today. The till offers only active members; the orders
+             *     filter and reports also name former ones (suspended or removed).
+             */
+            active: boolean;
+            /** @description First name only, as the receipt prints it. */
+            firstName: string;
+            /** @description The member's user id (what `salesStaffId` / `items[].soldBy` take). */
+            userId: string;
+        };
         SaveFloorLayoutDto: {
             expectedVersion: number;
             fixtures: components["schemas"]["FloorLayoutFixtureDto"][];
@@ -25218,6 +25344,11 @@ export interface components {
             /** @description The outlet's price, in the brand catalog's currency (≤ 4 decimals). */
             price?: number | null;
             sortOrder?: number | null;
+        };
+        SetCategoryCommissionDto: {
+            /** @enum {string} */
+            commissionType?: "percentage" | "flat";
+            commissionValue?: number | null;
         };
         SetEnabledDto: {
             enabled: boolean;
@@ -34073,6 +34204,49 @@ export interface operations {
             };
         };
     };
+    CommissionController_categoryRates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommissionController_setCategoryRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategoryCommissionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CommissionController_statement: {
         parameters: {
             query: {
@@ -39848,6 +40022,11 @@ export interface operations {
                 completedFrom?: string;
                 /** @description BE-ORD-02: completed strictly before this instant (exclusive end). */
                 completedTo?: string;
+                /**
+                 * @description RX-20: sold by this team member (a user id): the order's salesperson
+                 *     (`salesStaffId`) or a line's own (`items[].soldBy`).
+                 */
+                salesStaffId?: string;
             };
             header?: never;
             path: {
@@ -40127,6 +40306,27 @@ export interface operations {
             };
         };
     };
+    OrderController_getSalespeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalespeopleResponseDto"];
+                };
+            };
+        };
+    };
     OrderController_getOrderStats: {
         parameters: {
             query?: {
@@ -40171,6 +40371,11 @@ export interface operations {
                 completedFrom?: string;
                 /** @description BE-ORD-02: completed strictly before this instant (exclusive end). */
                 completedTo?: string;
+                /**
+                 * @description RX-20: sold by this team member (a user id): the order's salesperson
+                 *     (`salesStaffId`) or a line's own (`items[].soldBy`).
+                 */
+                salesStaffId?: string;
             };
             header?: never;
             path: {

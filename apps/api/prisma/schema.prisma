@@ -157,6 +157,7 @@ model Business {
   aiAllowanceLedger       AiAllowanceLedger[]
   appointments            Appointment[]
   staffCommissions        StaffCommission[]
+  commissionCategoryRates CommissionCategoryRate[]
   resources               Resource[]
   summaryRecipients       NotificationRecipient[]
   summaryDeliveries       DailySummaryDelivery[]
@@ -1942,6 +1943,11 @@ model Order {
   offlineReviewedFlags    String[]                @default([]) @map("offline_reviewed_flags")
   offlineReviewedAt       DateTime?               @map("offline_reviewed_at")
   offlineReviewedBy       String?                 @map("offline_reviewed_by")
+  /// RX-20: the sale's salesperson (a team member's user id), validated as an
+  /// active member at write time; no FK (like `accepted_by_id`'s audit
+  /// meaning, the id outlives a membership). Each line may name its own
+  /// (`items[].soldBy`). Commission rows are earned on it.
+  salesStaffId            String?                 @map("sales_staff_id")
   createdAt               DateTime                @default(now()) @map("created_at")
   updatedAt               DateTime                @updatedAt @map("updated_at")
   customer                Customer?               @relation(fields: [customerId], references: [id])
@@ -1985,6 +1991,8 @@ model Order {
   @@index([businessId, invoicedAt])
   @@index([businessId, suppliedAt])
   @@index([businessId, offlineRef])
+  // RX-20: the salesperson filter is a partial index in SQL only
+  // (`orders_business_id_sales_staff_id_created_at_idx`, drift allowlist).
   @@map("orders")
 }
 
@@ -2256,41 +2264,43 @@ model Refund {
 /// in the transaction that writes this row (`refund_ids`). The invoice itself
 /// is never changed.
 model SalesReturn {
-  id              String                   @id @default(uuid())
-  businessId      String                   @map("business_id")
-  orderId         String                   @map("order_id")
+  id               String                   @id @default(uuid())
+  businessId       String                   @map("business_id")
+  orderId          String                   @map("order_id")
   /// `refund` (money back to the payments), `exchange_credit` (all of it
   /// issued as return credit, ORD-5) or `mixed` (part credit, part money).
-  settlement      String                   @default("refund")
+  settlement       String                   @default("refund")
   /// The order's currency, stamped at write time.
-  currency        String
+  currency         String
   /// Σ lines: taxable value, tax and value (taxable + tax) returned.
-  taxableValue    Decimal                  @map("taxable_value") @db.Decimal(12, 2)
-  taxValue        Decimal                  @map("tax_value") @db.Decimal(12, 2)
-  totalValue      Decimal                  @map("total_value") @db.Decimal(12, 2)
+  taxableValue     Decimal                  @map("taxable_value") @db.Decimal(12, 2)
+  taxValue         Decimal                  @map("tax_value") @db.Decimal(12, 2)
+  totalValue       Decimal                  @map("total_value") @db.Decimal(12, 2)
   /// The refunds this return wrote, in the order they were made.
-  refundIds       String[]                 @default([]) @map("refund_ids")
+  refundIds        String[]                 @default([]) @map("refund_ids")
   /// Free text with contact details scrubbed (`scrubContactDetails`).
-  reason          String?
+  reason           String?
   /// Client key (a UUID) resent on every retry; a retry returns this row.
-  idempotencyKey  String                   @map("idempotency_key")
+  idempotencyKey   String                   @map("idempotency_key")
   /// Fingerprint of the first request: the same key with another body is a
   /// 409 `IDEMPOTENCY_KEY_REUSED`.
-  idempotencyHash String                   @map("idempotency_hash")
-  createdBy       String                   @map("created_by")
-  createdAt       DateTime                 @default(now()) @map("created_at")
+  idempotencyHash  String                   @map("idempotency_hash")
+  createdBy        String                   @map("created_by")
+  createdAt        DateTime                 @default(now()) @map("created_at")
   /// ORD-5: return credit this return issued (Σ its `exchange_credit`
   /// refunds); null when it gave money back only.
-  creditAmount    Decimal?                 @map("credit_amount") @db.Decimal(12, 2)
+  creditAmount     Decimal?                 @map("credit_amount") @db.Decimal(12, 2)
   /// ORD-5: credit still unspent. Decremented under this row's lock by each
   /// `return_credit` payment; a CHECK keeps it between 0 and credit_amount.
-  creditBalance   Decimal?                 @map("credit_balance") @db.Decimal(12, 2)
+  creditBalance    Decimal?                 @map("credit_balance") @db.Decimal(12, 2)
   /// ORD-5: after this the credit can't be spent. Null = never expires (default).
-  creditExpiresAt DateTime?                @map("credit_expires_at")
-  business        Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  order           Order                    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  lines           SalesReturnLine[]
-  redemptions     ReturnCreditRedemption[]
+  creditExpiresAt  DateTime?                @map("credit_expires_at")
+  business         Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order            Order                    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines            SalesReturnLine[]
+  redemptions      ReturnCreditRedemption[]
+  /// RX-20: the commission reversals this return wrote.
+  staffCommissions StaffCommission[]
 
   @@unique([businessId, idempotencyKey])
   @@index([businessId, orderId])
@@ -2834,6 +2844,17 @@ model StaffCommission {
   earnedAt  DateTime @map("earned_at")
   createdAt DateTime @default(now()) @map("created_at")
 
+  /// RX-20: the order line earned on (`orders.items[].id`); null on rows
+  /// written before RX-20. A return reverses the rows of the lines it takes
+  /// back.
+  orderLineId   String?      @map("order_line_id")
+  /// RX-20: set on a reversal: the return that took the line back. The row's
+  /// `amount` and `basis_amount` are then negative (a CHECK keeps earnings
+  /// non-negative), `earned_at` is the return's time, so the pay period it
+  /// lands in is the one the goods came back in.
+  salesReturnId String?      @map("sales_return_id")
+  salesReturn   SalesReturn? @relation(fields: [salesReturnId], references: [id], onDelete: Cascade)
+
   business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
   order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -2843,7 +2864,30 @@ model StaffCommission {
   // The report query: everyone, one pay period.
   @@index([businessId, earnedAt])
   @@index([orderId])
+  @@index([salesReturnId])
   @@map("staff_commissions")
+}
+
+/// RX-20: a category's commission rate in one outlet (retail rules,
+/// retail-erp-plan §8 Q10): a salesperson's line in this category earns
+/// this rate (`percentage` of the line's net taxable value, or `flat` per
+/// unit) instead of the member's own. A catalog item's own rate still wins.
+/// Commission-owned (not on `catalog_categories`), so it is per outlet even
+/// when the catalog is a brand's.
+model CommissionCategoryRate {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  categoryId String   @map("category_id")
+  /// percentage | flat
+  rateType   String   @map("rate_type")
+  rateValue  Decimal  @map("rate_value") @db.Decimal(10, 2)
+  updatedBy  String?  @map("updated_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, categoryId])
+  @@map("commission_category_rates")
 }
 
 model AnalyticsDaily {

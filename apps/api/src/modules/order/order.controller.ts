@@ -42,6 +42,7 @@ import {
   CreateOrderResponseDto,
   KotPrintResponseDto,
   OrderDetailResponseDto,
+  SalespeopleResponseDto,
   OrderCountsResponseDto,
   OrderListResponseDto,
   OrderSummaryResponseDto,
@@ -116,6 +117,7 @@ const filtersOf = (q: OrderFiltersQueryDto) => ({
   toDate: toDate(q.toDate),
   completedFrom: toDate(q.completedFrom),
   completedTo: toDate(q.completedTo),
+  salesStaffId: q.salesStaffId,
 });
 
 const actorOf = (req: {
@@ -491,6 +493,28 @@ export class OrderController {
   ) {
     const orderId = await this.invoices.orderIdByInvoice(businessId, q.number);
     return this.orderService.getOrderById(businessId, orderId);
+  }
+
+  /**
+   * RX-20: who the till can name as the salesperson: this business's active
+   * team, as user ids and first names only (no email, role or rate). STAFF
+   * too (the cashier picks one on the sale), and ACCOUNTANT (the orders list
+   * filters by salesperson).
+   */
+  @Get('salespeople')
+  @ApiOkResponse({ type: SalespeopleResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+    USER_ROLES.ACCOUNTANT,
+  )
+  getSalespeople(
+    @Param('businessId') businessId: string,
+  ): Promise<SalespeopleResponseDto> {
+    return this.orderService.getSalespeople(businessId);
   }
 
   @Get('by-number/:orderNumber')

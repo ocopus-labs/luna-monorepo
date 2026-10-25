@@ -130,6 +130,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   aiAllowanceLedger ai_allowance_ledger [not null]
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
+  commissionCategoryRates commission_category_rates [not null]
   resources resources [not null]
   summaryRecipients notification_recipients [not null]
   summaryDeliveries daily_summary_deliveries [not null]
@@ -1644,6 +1645,10 @@ the queue while `offline_flags` holds a flag not in this list, so a flag
 a later command adds re-opens it.']
   offlineReviewedAt DateTime
   offlineReviewedBy String
+  salesStaffId String [note: 'RX-20: the sale\'s salesperson (a team member\'s user id), validated as an
+active member at write time; no FK (like `accepted_by_id`\'s audit
+meaning, the id outlives a membership). Each line may name its own
+(`items[].soldBy`). Commission rows are earned on it.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -1898,6 +1903,7 @@ refunds); null when it gave money back only.']
   order orders [not null]
   lines sales_return_lines [not null]
   redemptions return_credit_redemptions [not null]
+  staffCommissions staff_commissions [not null, note: 'RX-20: the commission reversals this return wrote.']
 
   indexes {
     (businessId, idempotencyKey) [unique]
@@ -2324,6 +2330,14 @@ without re-deriving the precedence from two tables that have since moved.']
 without joining. Not `created_at`: a backfill must land in the period the
 work happened, not the period it was computed.']
   createdAt DateTime [default: `now()`, not null]
+  orderLineId String [note: 'RX-20: the order line earned on (`orders.items[].id`); null on rows
+written before RX-20. A return reverses the rows of the lines it takes
+back.']
+  salesReturnId String [note: 'RX-20: set on a reversal: the return that took the line back. The row\'s
+`amount` and `basis_amount` are then negative (a CHECK keeps earnings
+non-negative), `earned_at` is the return\'s time, so the pay period it
+lands in is the one the goods came back in.']
+  salesReturn sales_returns
   business businesses [not null]
   businessUser business_users [not null]
   order orders [not null]
@@ -2338,6 +2352,29 @@ rate that applied, and which rule supplied it. A payout run must be able to
 reproduce last month exactly, and it cannot if the rate is read live from
 `business_users` -- renegotiating a stylist\'s split would silently restate
 every period they have ever worked.'
+}
+
+Table commission_category_rates {
+  id String [pk]
+  businessId String [not null]
+  categoryId String [not null]
+  rateType String [not null, note: 'percentage | flat']
+  rateValue Decimal [not null]
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, categoryId) [unique]
+  }
+
+  Note: 'RX-20: a category\'s commission rate in one outlet (retail rules,
+retail-erp-plan §8 Q10): a salesperson\'s line in this category earns
+this rate (`percentage` of the line\'s net taxable value, or `flat` per
+unit) instead of the member\'s own. A catalog item\'s own rate still wins.
+Commission-owned (not on `catalog_categories`), so it is per outlet even
+when the catalog is a brand\'s.'
 }
 
 Table analytics_daily {
@@ -5169,11 +5206,15 @@ Ref: appointments.orderId - orders.id [delete: Set Null]
 
 Ref: resources.businessId > businesses.id [delete: Cascade]
 
+Ref: staff_commissions.salesReturnId > sales_returns.id [delete: Cascade]
+
 Ref: staff_commissions.businessId > businesses.id [delete: Cascade]
 
 Ref: staff_commissions.businessUserId > business_users.id [delete: Cascade]
 
 Ref: staff_commissions.orderId > orders.id [delete: Cascade]
+
+Ref: commission_category_rates.businessId > businesses.id [delete: Cascade]
 
 Ref: analytics_daily.businessId > businesses.id [delete: Cascade]
 

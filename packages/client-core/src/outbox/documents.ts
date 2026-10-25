@@ -180,6 +180,7 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
         price: Math.round((i.totalPrice / Math.max(1, i.quantity)) * 100) / 100,
         lineTotal: i.totalPrice,
         ...(details.length > 0 && { modifiers: details.join(', ') }),
+        ...(i.lineDiscount && i.lineDiscount.amount > 0 && { lineDiscount: i.lineDiscount.amount }),
       };
     }),
     subtotal: p.subtotal,

@@ -1376,20 +1376,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/commission/commission.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/coupon/coupon.module.ts",
     "to": "src/modules/prisma/prisma.module.ts",
     "unresolvedTo": "src/modules/prisma/prisma.module",

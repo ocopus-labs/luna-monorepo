@@ -29,6 +29,14 @@ export interface CommissionLine {
   staffId: string | null;
   /** The catalog row's own rate, if it sets one. */
   serviceRate?: CommissionRate | null;
+  /**
+   * RX-20: the line's category rate in this outlet
+   * (`commission_category_rates`). Between the item's own rate and the
+   * member's: an item rate wins over it, it wins over the member's.
+   */
+  categoryRate?: CommissionRate | null;
+  /** RX-20: the order line (`orders.items[].id`), stored so a return can reverse it. */
+  orderLineId?: string | null;
 }
 
 export interface CommissionInput {
@@ -46,8 +54,13 @@ export interface CommissionEarning {
   rateValue: number;
   amount: number;
   /** Which rule won. */
-  source: 'service' | 'staff';
+  source: CommissionSource;
+  /** RX-20: the order line earned on, when the caller named it. */
+  orderLineId?: string;
 }
+
+/** Which rate a commission row was computed with. */
+export type CommissionSource = 'service' | 'category' | 'staff';
 
 /**
  * **Commission is computed on the line total, before any order-level discount.**
@@ -63,6 +76,15 @@ export interface CommissionEarning {
  * commission is over-paying against net revenue until this is settled.
  */
 export const COMMISSION_BASIS = 'line total, pre-discount, pre-tax';
+
+/**
+ * RX-20 retail rules (retail-erp-plan §8 Q10): a salesperson's commission is
+ * on the line's **net taxable value** (after its line discount and its share
+ * of the order discount, before tax), the value a return refunds, so a return
+ * reverses exactly what was earned. The appointment path above keeps its
+ * pre-discount basis; `basisAmount` on every row says which was used.
+ */
+export const SALES_COMMISSION_BASIS = 'line net taxable value, pre-tax';
 
 /** Money, to the minor unit. Everything stored is `DECIMAL(10,2)`. */
 function round2(value: number): number {
@@ -81,10 +103,14 @@ function round2(value: number): number {
 function rateFor(
   line: CommissionLine,
   staffRates: CommissionInput['staffRates'],
-): { rate: CommissionRate; source: 'service' | 'staff' } | null {
+): { rate: CommissionRate; source: CommissionSource } | null {
   const service = line.serviceRate;
   if (service && service.value != null) {
     return { rate: service, source: 'service' };
+  }
+  const category = line.categoryRate;
+  if (category && category.value != null) {
+    return { rate: category, source: 'category' };
   }
   const staff = line.staffId ? staffRates[line.staffId] : null;
   if (staff && staff.value != null) {
@@ -140,6 +166,7 @@ export function calculateCommissions(
       rateValue: rate.value,
       amount,
       source,
+      ...(line.orderLineId && { orderLineId: line.orderLineId }),
     });
   }
 

@@ -49,6 +49,14 @@ import {
   OFFLINE_SYNC_LIMITS,
   offlineDiscountFigures,
   offlineDiscountVerdict,
+  actsAsManager,
+  billDiscountForApproval,
+  firstNameOf,
+  salespeopleOf,
+  hasLineDiscounts,
+  lineDiscountAmount,
+  lineDiscountProblem,
+  netSubtotal,
   sameMoney,
   settingsVersionOf,
   tillTrackingToken,
@@ -69,6 +77,8 @@ import {
   type InstantSaleSettle,
   type InstantSaleTenders,
 } from 'src/lib/orders/instant-sale';
+// From its file, not a barrel: the pure line valuation the returns use too.
+import { orderLineValues } from 'src/lib/orders/returns';
 import {
   consumeOrderQuota,
   orderQuotaHintOf,
@@ -319,6 +329,24 @@ export const ORDER_OUTLET_SELECT = {
   type: true,
 } as const satisfies Prisma.BusinessSelect;
 
+/** RX-20: a salesperson named on an order, as `resolveSalespeople` read them. */
+interface SalespersonMember {
+  /** `business_users.id` (what `staff_commissions` references). */
+  memberId: string;
+  rate: CommissionRate | null;
+}
+
+/** RX-20: the salespeople on an order (user ids), checked against the team. */
+interface SalespeopleOnOrder {
+  salesStaffId: string | null;
+  /** Per submitted line, its own seller (null = the order's). */
+  soldBy: (string | null)[];
+  /** By user id. */
+  members: Map<string, SalespersonMember>;
+  /** Ids a synced offline sale named that aren't active members (dropped). */
+  dropped: string[];
+}
+
 export interface CreateOrderOptions {
   /** Overrides the `pos` column default. `appointment` is the first non-POS caller inside the till. */
   orderSource?: string;
@@ -390,6 +418,8 @@ export interface QuoteLine {
   modifierUnitPrice: number;
   totalPrice: number;
   taxRate: number;
+  /** RX-20: what the line's own discount takes off `totalPrice`. */
+  lineDiscountAmount?: number;
 }
 
 /** Who is acting, for checks that depend on the member's role. */
@@ -402,6 +432,8 @@ export interface OrderListFilters {
   toDate?: Date;
   completedFrom?: Date;
   completedTo?: Date;
+  /** RX-20: sold by this team member (user id): the order's salesperson or a line's. */
+  salesStaffId?: string;
 }
 
 /** `auditTrail.performedBy` values that are not user ids (BE-ORD-04). */
@@ -925,6 +957,403 @@ export class OrderService {
   }
 
   /**
+   * RX-20: the first names of everyone who sold on the order (`salespeopleOf`:
+   * the order's salesperson, then each line's own), read through this
+   * business's memberships (a former member still prints). No read when the
+   * order names nobody.
+   */
+  private async salespeopleNames(
+    businessId: string,
+    order: { salesStaffId?: string | null; items?: unknown },
+  ): Promise<string[]> {
+    const ids = salespeopleOf({
+      salesStaffId: order.salesStaffId,
+      items: Array.isArray(order.items)
+        ? (order.items as { soldBy?: unknown; status?: unknown }[])
+        : [],
+    });
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.businessUser.findMany({
+      where: { businessId, userId: { in: ids } },
+      select: { userId: true, user: { select: { name: true } } },
+    });
+    const byId = new Map(
+      rows.map((r) => [r.userId, firstNameOf(r.user?.name)]),
+    );
+    return ids.map((id) => byId.get(id)).filter((n): n is string => !!n);
+  }
+
+  /**
+   * RX-20: the team as the till's salesperson picker and the orders filter
+   * see it: user ids, first names (`firstNameOf`) and whether each is on the
+   * team today (the till offers only those), never an email, role or rate.
+   * Former members stay listed so past sales keep their seller's name.
+   */
+  async getSalespeople(businessId: string): Promise<{
+    salespeople: { userId: string; firstName: string; active: boolean }[];
+  }> {
+    const rows = await this.prisma.businessUser.findMany({
+      where: { businessId },
+      select: {
+        userId: true,
+        status: true,
+        user: { select: { name: true } },
+      },
+      orderBy: { joinedAt: 'asc' },
+      take: 1000,
+    });
+    return {
+      salespeople: rows.map((r) => ({
+        userId: r.userId,
+        firstName: firstNameOf(r.user?.name),
+        active: r.status === 'active',
+      })),
+    };
+  }
+
+  /**
+   * RX-20: refuse a line discount out of range (a percentage above 100, an
+   * amount above the gross line, a negative value): 400
+   * `LINE_DISCOUNT_INVALID`. Checked against the server's own line price.
+   * A sale synced from offline is never refused for it (the domain clamps).
+   */
+  static assertLineDiscounts(
+    priced: ReadonlyArray<Pick<PricedLine, 'totalPrice'>>,
+    items: ReadonlyArray<{ discount?: { type: string; value: number } | null }>,
+  ): void {
+    items.forEach((item, lineIndex) => {
+      const reason = lineDiscountProblem(
+        priced[lineIndex]?.totalPrice ?? 0,
+        item.discount,
+      );
+      if (!reason) return;
+      throw new BadRequestException({
+        code: 'LINE_DISCOUNT_INVALID',
+        message:
+          reason === 'above_line'
+            ? 'A line discount can’t be more than the line.'
+            : reason === 'above_100'
+              ? 'A percentage line discount can’t exceed 100%.'
+              : 'A line discount must be zero or more.',
+        details: { lineIndex, reason },
+      });
+    });
+  }
+
+  /**
+   * RX-20: a round added to an open order carries no line discount or
+   * seller (they're given when the sale is rung up): 400
+   * `LINE_DISCOUNT_CREATE_ONLY` online; a round synced from offline has them
+   * dropped instead (the device's reducer drops them too).
+   */
+  static roundItemsWithoutSaleFields<T extends object>(
+    items: readonly T[],
+    lenient: boolean,
+  ): T[] {
+    const at = items.findIndex((i) => {
+      const line = i as { discount?: unknown; soldBy?: unknown };
+      return (
+        (line.discount !== undefined && line.discount !== null) || !!line.soldBy
+      );
+    });
+    if (at < 0) return [...items];
+    if (!lenient) {
+      throw new BadRequestException({
+        code: 'LINE_DISCOUNT_CREATE_ONLY',
+        message:
+          'Line discounts and salespeople are given when the sale is rung up, not on a later round.',
+        details: { lineIndex: at },
+      });
+    }
+    return items.map((i) => {
+      const {
+        discount: _d,
+        soldBy: _s,
+        ...rest
+      } = i as {
+        discount?: unknown;
+        soldBy?: unknown;
+      };
+      return rest as T;
+    });
+  }
+
+  /**
+   * RX-20: the sale's salesperson and each line's seller (team members' user
+   * ids), checked against this business's active team in one tenant-scoped
+   * read, which also loads each one's commission rate. Null (no read) when
+   * nobody is named, which is every order a restaurant places. Online an id
+   * that isn't an active member here is a 400 `SALESPERSON_INVALID`; a sale
+   * synced from offline keeps going without that salesperson (no
+   * commission), recorded on the audit trail.
+   */
+  private async resolveSalespeople(
+    businessId: string,
+    dto: {
+      salesStaffId?: string | null;
+      items: ReadonlyArray<{ soldBy?: string | null }>;
+    },
+    lenient: boolean,
+    db: Pick<Prisma.TransactionClient, 'businessUser'> = this.prisma,
+  ): Promise<SalespeopleOnOrder | null> {
+    const named = [dto.salesStaffId, ...dto.items.map((i) => i.soldBy)].filter(
+      (id): id is string => typeof id === 'string' && id !== '',
+    );
+    if (named.length === 0) return null;
+    const ids = [...new Set(named)];
+    const rows = await db.businessUser.findMany({
+      where: { businessId, userId: { in: ids }, status: 'active' },
+      select: {
+        id: true,
+        userId: true,
+        commissionType: true,
+        commissionValue: true,
+      },
+    });
+    const members = new Map<string, SalespersonMember>(
+      rows.map((r) => [
+        r.userId,
+        {
+          memberId: r.id,
+          rate:
+            r.commissionType && r.commissionValue != null
+              ? {
+                  type: r.commissionType as CommissionRate['type'],
+                  value: Number(r.commissionValue),
+                }
+              : null,
+        },
+      ]),
+    );
+    const dropped = ids.filter((id) => !members.has(id));
+    if (dropped.length && !lenient) {
+      throw new BadRequestException({
+        code: 'SALESPERSON_INVALID',
+        message: 'That salesperson isn’t an active member of this team.',
+        details: { userId: dropped[0] },
+      });
+    }
+    const keep = (id: string | null | undefined) =>
+      id && members.has(id) ? id : null;
+    return {
+      salesStaffId: keep(dto.salesStaffId),
+      soldBy: dto.items.map((i) => keep(i.soldBy)),
+      members,
+      dropped,
+    };
+  }
+
+  /**
+   * RX-20 retail rules (retail-erp-plan §8 Q10): what each salesperson earns
+   * on a sale. A line's seller is its `soldBy`, else the order's
+   * salesperson. The rate is the catalog item's own, else the category's
+   * (`commission_category_rates`, this outlet), else the member's; a
+   * percentage is of the line's **net taxable value** (after its line
+   * discount and its share of the order discount, before tax: the value the
+   * return path refunds, `orderLineValues`), a flat rate per unit. The
+   * category read happens only when someone sold something.
+   */
+  private async resolveSalesCommissions(
+    businessId: string,
+    orderItems: OrderItem[],
+    pricing: OrderPricing,
+    catalogItems: {
+      id: string;
+      commissionType?: string;
+      commissionValue?: number;
+    }[],
+    sales: SalespeopleOnOrder | null,
+    db: Pick<Prisma.TransactionClient, 'commissionCategoryRate'> = this.prisma,
+  ): Promise<CommissionEarning[]> {
+    if (!sales) return [];
+    const sellerOf = (i: number) => sales.soldBy[i] ?? sales.salesStaffId;
+    if (!orderItems.some((_, i) => sellerOf(i))) return [];
+    const categoryIds = [
+      ...new Set(
+        orderItems
+          .map((i) => i.categoryId)
+          .filter((c): c is string => typeof c === 'string' && c !== ''),
+      ),
+    ];
+    const categoryRows = categoryIds.length
+      ? await db.commissionCategoryRate.findMany({
+          where: { businessId, categoryId: { in: categoryIds } },
+          select: { categoryId: true, rateType: true, rateValue: true },
+        })
+      : [];
+    const categoryRate = new Map<string, CommissionRate>(
+      categoryRows.map((r) => [
+        r.categoryId,
+        {
+          type: r.rateType as CommissionRate['type'],
+          value: Number(r.rateValue),
+        },
+      ]),
+    );
+    const staffRates: Record<string, CommissionRate | null> = {};
+    for (const m of sales.members.values()) staffRates[m.memberId] = m.rate;
+    const values = orderLineValues(orderItems, pricing);
+    const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
+    return calculateCommissions({
+      staffRates,
+      lines: orderItems.map((item, index) => {
+        const seller = sellerOf(index);
+        const catalog = catalogById.get(item.menuItemId);
+        return {
+          menuItemId: item.menuItemId ?? null,
+          orderLineId: item.id,
+          name: item.name,
+          amount: values.get(item.id)?.taxable ?? 0,
+          quantity: item.quantity,
+          staffId: seller
+            ? (sales.members.get(seller)?.memberId ?? null)
+            : null,
+          serviceRate:
+            catalog?.commissionType && catalog.commissionValue != null
+              ? {
+                  type: catalog.commissionType as CommissionRate['type'],
+                  value: catalog.commissionValue,
+                }
+              : null,
+          categoryRate: item.categoryId
+            ? (categoryRate.get(item.categoryId) ?? null)
+            : null,
+        };
+      }),
+    });
+  }
+
+  /**
+   * RX-20: a STAFF edit that takes lines off a bill with line discounts
+   * (a void, a removal) may not push what comes off the bill past the STAFF
+   * cap, unless it was already past it (a manager approved it): the share
+   * is `billDiscountForApproval` over the lines before and after. Without
+   * line discounts nothing is checked (as before). 403
+   * `DISCOUNT_REQUIRES_MANAGER`; MANAGER+ and system calls pass.
+   */
+  static assertLineDiscountShareKept(
+    before: readonly OrderItem[],
+    after: readonly OrderItem[],
+    pricing: OrderPricing | null | undefined,
+    actor: OrderActor | undefined,
+  ): void {
+    if (!actor || actsAsManager(actor.role)) return;
+    const live = (l: readonly OrderItem[]) =>
+      l.filter((i) => i.status !== 'cancelled');
+    const b = live(before);
+    const a = live(after);
+    if (!hasLineDiscounts(a)) return;
+    const own =
+      pricing?.discountType && pricing.discountValue
+        ? { type: pricing.discountType, value: pricing.discountValue }
+        : null;
+    const share = (lines: readonly OrderItem[]) => {
+      const bill = billDiscountForApproval(lines, own);
+      return bill
+        ? offlineDiscountFigures(bill.discount, bill.subtotal).percent
+        : 0;
+    };
+    const next = share(a);
+    if (next > STAFF_MAX_DISCOUNT_PERCENT + 0.001 && next > share(b) + 0.001) {
+      throw new ForbiddenException({
+        code: 'DISCOUNT_REQUIRES_MANAGER',
+        message: `Taking this off would leave more than ${STAFF_MAX_DISCOUNT_PERCENT}% of the bill discounted. Ask a manager.`,
+      });
+    }
+  }
+
+  /** RX-20: whether an order names a salesperson (the sale's, or any line's). */
+  private static namesSalesperson(order: {
+    salesStaffId?: string | null;
+    items?: unknown;
+  }): boolean {
+    return (
+      !!order.salesStaffId ||
+      (Array.isArray(order.items) &&
+        (order.items as { soldBy?: unknown }[]).some(
+          (i) => typeof i.soldBy === 'string' && i.soldBy !== '',
+        ))
+    );
+  }
+
+  /**
+   * RX-20: keep a sale's commission in step with the order after a re-price
+   * (a line cancelled, a quantity changed, a discount applied, a round
+   * added, a merge or a split), in the same transaction. The salesperson
+   * rows (`order_line_id` set, not a return's reversal) are replaced by what
+   * the current lines earn now; a cancelled order (`cancelled`) earns
+   * nothing. Only an order that names a salesperson pays for the reads, and
+   * an order a return has already reversed is left alone (returns happen
+   * only once the order is completed, when nothing re-prices it).
+   */
+  private async syncSalesCommissionsTx(
+    tx: Prisma.TransactionClient,
+    order: {
+      id: string;
+      businessId: string;
+      salesStaffId?: string | null;
+      items?: unknown;
+      currency?: string;
+      createdAt?: Date;
+    },
+    next: { items?: OrderItem[]; pricing: OrderPricing; status?: string },
+  ): Promise<void> {
+    const items = (next.items ?? order.items ?? []) as OrderItem[];
+    if (
+      !OrderService.namesSalesperson(order) &&
+      !OrderService.namesSalesperson({ items })
+    ) {
+      return;
+    }
+    const scope = {
+      businessId: order.businessId,
+      orderId: order.id,
+      orderLineId: { not: null },
+    };
+    const reversed = await tx.staffCommission.count({
+      where: { ...scope, salesReturnId: { not: null } },
+    });
+    if (reversed > 0) return;
+    await tx.staffCommission.deleteMany({
+      where: { ...scope, salesReturnId: null },
+    });
+    if (next.status === 'cancelled') return;
+    const live = items.filter((i) => i.status !== 'cancelled');
+    const sales = await this.resolveSalespeople(
+      order.businessId,
+      { salesStaffId: order.salesStaffId ?? null, items: live },
+      true,
+      tx,
+    );
+    const earnings = await this.resolveSalesCommissions(
+      order.businessId,
+      live,
+      next.pricing,
+      [],
+      sales,
+      tx,
+    );
+    if (earnings.length === 0) return;
+    await tx.staffCommission.createMany({
+      data: earnings.map((earning) => ({
+        businessId: order.businessId,
+        businessUserId: earning.businessUserId,
+        orderId: order.id,
+        menuItemId: earning.menuItemId,
+        ...(earning.orderLineId && { orderLineId: earning.orderLineId }),
+        itemName: earning.itemName,
+        basisAmount: earning.basisAmount,
+        rateType: earning.rateType,
+        rateValue: earning.rateValue,
+        amount: earning.amount,
+        currency: order.currency ?? 'INR',
+        source: earning.source,
+        earnedAt: order.createdAt ?? new Date(),
+      })),
+    });
+  }
+
+  /**
    * Load the rates each line's commission depends on, and hand them to the
    * pure calculator.
    *
@@ -1014,9 +1443,20 @@ export class OrderService {
     existing: OrderPricing,
     items: OrderItem[],
   ): OrderPricing {
-    const subtotal = roundMoney(
-      items.reduce((sum, i) => sum + (Number(i.totalPrice) || 0), 0),
-    );
+    // RX-20: a line's stored discount amount follows its line (a quantity
+    // change), as `priceOrder` works it out again from type and value.
+    for (const item of items) {
+      if (item.lineDiscount) {
+        item.lineDiscount = {
+          ...item.lineDiscount,
+          amount: lineDiscountAmount(item.totalPrice, item.lineDiscount),
+        };
+      }
+    }
+    // RX-20: the coupon, its minimum and the points cap are on the subtotal
+    // after line discounts (Σ lines when there are none, as before), as at
+    // creation (`resolveTillPromotions(netSubtotal)`).
+    const subtotal = netSubtotal(items);
     // A coupon is re-priced from its stored terms (BE-CUS-28): a percentage
     // stays a percentage, and below its minimum it drops off (the caller
     // releases the use in the same transaction).
@@ -2242,6 +2682,8 @@ export class OrderService {
         name: line.name,
         quantity: line.quantity,
         totalPrice: line.totalPrice,
+        // RX-20: priced off before the order discount and the tax.
+        ...(line.lineDiscount && { lineDiscount: line.lineDiscount }),
         taxRate: info.taxRate,
         ...(info.taxCode && { taxCode: info.taxCode }),
         ...(info.taxInclusive !== undefined && {
@@ -2259,15 +2701,24 @@ export class OrderService {
       modifierUnitPrice: line.modifierUnitPrice,
       totalPrice: line.totalPrice,
       taxRate: lines[i].taxRate,
+      ...(line.lineDiscount?.amount && {
+        lineDiscountAmount: line.lineDiscount.amount,
+      }),
     }));
 
-    if (dto.discount) {
-      const linesSubtotal = roundMoney(
-        lines.reduce((sum, l) => sum + l.totalPrice, 0),
-      );
+    // RX-20: line discounts in range; the cap and approval over the bill's
+    // line + order discounts (the order discount alone without them).
+    OrderService.assertLineDiscounts(priced, dto.items);
+    const bill = billDiscountForApproval(lines, dto.discount);
+    if (bill) {
+      if (dto.discount && hasLineDiscounts(lines)) {
+        OrderService.assertDiscountAllowed(dto.discount, netSubtotal(lines), {
+          role: USER_ROLES.RESTAURANT_OWNER,
+        });
+      }
       const needsApproval = OrderService.assertDiscountAllowed(
-        dto.discount,
-        linesSubtotal,
+        bill.discount,
+        bill.subtotal,
         actor,
         !!dto.managerApprovalToken,
       );
@@ -2275,8 +2726,8 @@ export class OrderService {
         await this.checkManagerApproval(
           businessId,
           dto.managerApprovalToken!,
-          dto.discount,
-          linesSubtotal,
+          bill.discount,
+          bill.subtotal,
           actor,
         );
       }
@@ -2293,9 +2744,8 @@ export class OrderService {
           )
         : null;
 
-    const subtotal = roundMoney(
-      lines.reduce((sum, l) => sum + l.totalPrice, 0),
-    );
+    // RX-20: net of line discounts (Σ lines without them, as before).
+    const subtotal = netSubtotal(lines);
     const promos = await this.resolveTillPromotions(businessId, dto, subtotal);
     const priceWith = (pointsValue?: number) =>
       priceOrder({
@@ -2545,6 +2995,11 @@ export class OrderService {
           inventory,
         );
     if (lenient && overridden.size > 0) offline.flags.add('oversold');
+    // RX-20: line discounts in range (against the server's line price) and
+    // the salespeople on the team. Offline the sale was made: the domain
+    // clamps a discount and an unknown salesperson is dropped.
+    if (!lenient) OrderService.assertLineDiscounts(priced, dto.items);
+    const sales = await this.resolveSalespeople(businessId, dto, lenient);
 
     // ORD-2: the order's table is the table pack's (`beforeCreate`): it
     // checks the id belongs to this business (ORD-11, ORD-41), asks staff
@@ -2617,6 +3072,10 @@ export class OrderService {
         categoryId,
         ...(overridden.has(lineIndex) && { stockOverride: true }),
         ...OrderService.underChargedStamp(offline, lineIndex, line),
+        // RX-20: the line's discount (worked out against `totalPrice`, the
+        // gross line) and its own seller, when on the team.
+        ...(line.lineDiscount && { lineDiscount: line.lineDiscount }),
+        ...(sales?.soldBy[lineIndex] && { soldBy: sales.soldBy[lineIndex] }),
       };
     });
 
@@ -2701,26 +3160,33 @@ export class OrderService {
     // checked here and used (single-use) inside the order transaction.
     let approval: ApprovalGrant | null = null;
     let offlineApprovedBy: string | null = null;
-    if (dto.discount && offline && !offline.online) {
+    // RX-20: with line discounts, the cap and the approval judge everything
+    // taken off the bill as one fixed discount on the gross subtotal
+    // (`billDiscountForApproval`); without them, the order discount alone,
+    // exactly as before.
+    const bill = billDiscountForApproval(orderItems, dto.discount);
+    if (bill && offline && !offline.online) {
       // Offline: the grant's caps and the manager's device-PIN approval
       // stand in for a server-held approval token (offline-write-brief §9).
-      const itemsSubtotal = roundMoney(
-        orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
-      );
       offlineApprovedBy = await this.applyOfflineDiscountPolicy(
         businessId,
         offline,
-        dto.discount,
-        itemsSubtotal,
+        bill.discount,
+        bill.subtotal,
       );
-    } else if (dto.discount) {
+    } else if (bill) {
       const actor = { role: context?.actorRole, userId: staffId };
-      const itemsSubtotal = roundMoney(
-        orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
-      );
+      // The order discount's own range is on the net subtotal.
+      if (dto.discount && hasLineDiscounts(orderItems)) {
+        OrderService.assertDiscountAllowed(
+          dto.discount,
+          netSubtotal(orderItems),
+          { role: USER_ROLES.RESTAURANT_OWNER },
+        );
+      }
       const needsApproval = OrderService.assertDiscountAllowed(
-        dto.discount,
-        itemsSubtotal,
+        bill.discount,
+        bill.subtotal,
         actor,
         !!dto.managerApprovalToken,
       );
@@ -2728,8 +3194,8 @@ export class OrderService {
         approval = await this.checkManagerApproval(
           businessId,
           dto.managerApprovalToken!,
-          dto.discount,
-          itemsSubtotal,
+          bill.discount,
+          bill.subtotal,
           actor,
         );
       }
@@ -2750,10 +3216,12 @@ export class OrderService {
 
     // Coupon or manual discount (never both), then points, then service
     // charge on the discounted subtotal, tax per line, delivery fee.
+    // RX-20: a coupon's minimum and value are on the net subtotal (after
+    // line discounts); without line discounts it is Σ lines, as before.
     const promos = await this.resolveTillPromotions(
       businessId,
       dto,
-      roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
+      netSubtotal(orderItems),
     );
     const priceWith = (pointsValue?: number) =>
       priceOrder({
@@ -2873,6 +3341,13 @@ export class OrderService {
         details: {
           orderType: dto.orderType,
           itemCount: orderItems.length,
+          // RX-20: the salesperson (an id), line discounts taken off, and
+          // any salesperson a synced offline sale named who isn't on the team.
+          ...(sales?.salesStaffId && { salesStaffId: sales.salesStaffId }),
+          ...(pricing.lineDiscountAmount && {
+            lineDiscountAmount: pricing.lineDiscountAmount,
+          }),
+          ...(sales?.dropped.length && { salespeopleDropped: sales.dropped }),
           ...(approval && { discountApprovedBy: approval.approverUserId }),
           ...(offlineApprovedBy && {
             discountApprovedBy: offlineApprovedBy,
@@ -2912,12 +3387,22 @@ export class OrderService {
 
     // Rates are resolved before the transaction opens. The arithmetic is pure
     // and lives in `commission.calculator`; all this does is feed it.
-    const earnings = await this.resolveCommissions(
-      businessId,
-      orderItems,
-      menuForCategories.items,
-      options?.performedBy,
-    );
+    // RX-20: an appointment checkout earns by who performed each line (the
+    // salon rule); a till sale by its salespeople (retail rules, net taxable).
+    const earnings = options?.performedBy?.some(Boolean)
+      ? await this.resolveCommissions(
+          businessId,
+          orderItems,
+          menuForCategories.items,
+          options.performedBy,
+        )
+      : await this.resolveSalesCommissions(
+          businessId,
+          orderItems,
+          pricing,
+          menuForCategories.items,
+          sales,
+        );
 
     // An order of only ready-to-serve lines (a water bottle, a cola) has
     // nothing for the kitchen: it is `ready` as it is placed.
@@ -2983,7 +3468,16 @@ export class OrderService {
         ...(redemption && {
           redemption: { points: redemption.points, discountedSubtotal },
         }),
-        ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
+        ...(approval && {
+          managerApprovalToken: dto.managerApprovalToken,
+          // RX-20: the discount the approval was checked for (the bill's,
+          // with line discounts) and, then, the amount it takes off.
+          approvalDiscount: bill!.discount,
+          ...(hasLineDiscounts(orderItems) && {
+            approvalAmount: bill!.discount.value,
+          }),
+        }),
+        ...(sales?.salesStaffId && { salesStaffId: sales.salesStaffId }),
         ...(app && { app }),
         ...(delivery && {
           deliveryZone: {
@@ -3230,6 +3724,12 @@ export class OrderService {
       override?: DeliveryFeeOverrideRecord;
     };
     managerApprovalToken?: string;
+    /** The discount the approval token was checked for. */
+    approvalDiscount?: { type: 'percentage' | 'fixed'; value: number };
+    /** RX-20: the amount that discount takes off (with line discounts). */
+    approvalAmount?: number;
+    /** RX-20: the sale's salesperson (validated user id). */
+    salesStaffId?: string;
     /** A POS coupon, redeemed in the transaction (BE-CUS-27). */
     coupon?: { terms: OrderCouponTerms; discountAmount: number };
     /** Points to spend on the bill, in the transaction (BE-CUS-01). */
@@ -3313,6 +3813,7 @@ export class OrderService {
           tableNumber: dto.tableNumber || null,
           staffId,
           staffName,
+          ...(p.salesStaffId && { salesStaffId: p.salesStaffId }),
           orderType: dto.orderType,
           // Column defaults are `pos` / NULL, which is what every till order
           // keeps. Only a service-to-service caller sets these.
@@ -3424,14 +3925,15 @@ export class OrderService {
 
       // The manager approval is used here, once: a rolled-back order leaves
       // it unused, and a second order can't reuse it (BE-POS-03).
-      if (p.managerApprovalToken && dto.discount) {
+      if (p.managerApprovalToken && p.approvalDiscount) {
         await consumeManagerApproval(tx, {
           businessId,
           token: p.managerApprovalToken,
           requestedByUserId: staffId ?? '',
-          discount: { type: dto.discount.type, value: dto.discount.value },
-          // The order's own priced discount (BE-NAT-01 cap).
-          discountAmount: Number(pricing.discountAmount),
+          discount: p.approvalDiscount,
+          // The order's own priced discount (BE-NAT-01 cap); RX-20: the
+          // bill's line + order discounts when it has line discounts.
+          discountAmount: p.approvalAmount ?? Number(pricing.discountAmount),
           orderId: created.id,
         });
       }
@@ -3523,6 +4025,7 @@ export class OrderService {
             orderId: created.id,
             appointmentId: options?.appointmentId ?? null,
             menuItemId: earning.menuItemId,
+            ...(earning.orderLineId && { orderLineId: earning.orderLineId }),
             itemName: earning.itemName,
             basisAmount: earning.basisAmount,
             rateType: earning.rateType,
@@ -3850,6 +4353,13 @@ export class OrderService {
         ...(f.completedTo && { lt: f.completedTo }),
       };
     }
+    // RX-20: the order's salesperson, or a line they sold.
+    if (f?.salesStaffId) {
+      where.OR = [
+        { salesStaffId: f.salesStaffId },
+        { items: { array_contains: [{ soldBy: f.salesStaffId }] } },
+      ];
+    }
     return where;
   }
 
@@ -3874,6 +4384,11 @@ export class OrderService {
     }
     if (f?.completedTo) {
       conds.push(Prisma.sql`o.actual_completion_time < ${f.completedTo}`);
+    }
+    if (f?.salesStaffId) {
+      conds.push(
+        Prisma.sql`(o.sales_staff_id = ${f.salesStaffId} OR o.items @> ${JSON.stringify([{ soldBy: f.salesStaffId }])}::jsonb)`,
+      );
     }
     return Prisma.join(conds, ' AND ');
   }
@@ -4468,8 +4983,25 @@ export class OrderService {
   ): Promise<void> {
     const row = await tx.order.findFirst({
       where: { id: orderId, businessId },
-      select: { pricing: true, discountsApplied: true },
+      select: {
+        pricing: true,
+        discountsApplied: true,
+        salesStaffId: true,
+        items: true,
+      },
     });
+    // RX-20: a cancelled sale pays its salespeople nothing (their rows go;
+    // an open order was never returned, so there are no reversals).
+    if (row && OrderService.namesSalesperson(row)) {
+      await tx.staffCommission.deleteMany({
+        where: {
+          businessId,
+          orderId,
+          orderLineId: { not: null },
+          salesReturnId: null,
+        },
+      });
+    }
     const pricing = row?.pricing as unknown as OrderPricing | null;
     if (pricing?.coupon || (row && OrderService.hasCouponLine(row))) {
       await releaseCouponsForOrderTx(tx, businessId, orderId, reason);
@@ -4504,7 +5036,16 @@ export class OrderService {
    */
   private async writeRepricedOrder(
     tx: Prisma.TransactionClient,
-    order: { id: string; businessId: string; orderNumber: string },
+    order: {
+      id: string;
+      businessId: string;
+      orderNumber: string;
+      // RX-20: present on the order rows every caller passes.
+      salesStaffId?: string | null;
+      items?: unknown;
+      currency?: string;
+      createdAt?: Date;
+    },
     staffId: string,
     data: {
       pricing: OrderPricing;
@@ -4560,6 +5101,9 @@ export class OrderService {
         };
       },
     );
+
+    // RX-20: the salesperson's commission follows the re-priced lines.
+    await this.syncSalesCommissionsTx(tx, order, data);
 
     if (state.excess > 0) {
       this.logger.warn(
@@ -5750,6 +6294,12 @@ export class OrderService {
     // Price the new lines from the menu, exactly as createOrder does
     // (offline: the verified price book revision, else today's menu).
     const lenient = !!offline && !offline.online;
+    // RX-20: no line discount or seller on a round (400 online, dropped
+    // from a synced one).
+    dto = {
+      ...dto,
+      items: OrderService.roundItemsWithoutSaleFields(dto.items, lenient),
+    };
     const { menu, lines: priced } = lenient
       ? await this.priceLinesSync(businessId, dto.items, offline)
       : await this.priceLines(businessId, dto.items);
@@ -6097,6 +6647,17 @@ export class OrderService {
 
         const oldQuantity = item.quantity;
         item.quantity = dto.quantity;
+        // RX-20: a fixed line discount scales with the line, so a quantity
+        // change never turns it into a bigger share of the line (5 × ₹200
+        // with ₹200 off cut to 1 is ₹40 off, not free).
+        if (item.lineDiscount?.type === 'fixed') {
+          item.lineDiscount = {
+            ...item.lineDiscount,
+            value: roundMoney(
+              (item.lineDiscount.value * dto.quantity) / oldQuantity,
+            ),
+          };
+        }
         item.totalPrice = roundMoney(
           (item.totalPrice / oldQuantity) * dto.quantity,
         );
@@ -6475,6 +7036,13 @@ export class OrderService {
           itemId: itemToRemove.id,
         });
 
+        // RX-20: a STAFF removal can't leave the bill's discounts above the cap.
+        OrderService.assertLineDiscountShareKept(
+          items,
+          filteredItems,
+          existing.pricing as unknown as OrderPricing,
+          actor,
+        );
         const pricing = this.repriceFrom(
           existing.pricing as unknown as OrderPricing,
           filteredItems.filter((i) => i.status !== 'cancelled'),
@@ -6659,6 +7227,19 @@ export class OrderService {
 
         const activeItems = items.filter((i) => i.status !== 'cancelled');
         const existingPricing = existing.pricing as unknown as OrderPricing;
+        // RX-20: a STAFF void can't leave the bill's discounts above the cap
+        // (online; an offline replay was taken already).
+        if (!offline || offline.online) {
+          OrderService.assertLineDiscountShareKept(
+            [
+              ...items.filter((i) => i.id !== item.id),
+              { ...item, status: 'pending' },
+            ],
+            items,
+            existingPricing,
+            actor,
+          );
+        }
         // Nothing left: a zero bill (no flat service charge on an empty order).
         const pricing =
           activeItems.length === 0
@@ -7507,15 +8088,28 @@ export class OrderService {
         }
         const items = existing.items as unknown as OrderItem[];
         const activeItems = items.filter((i) => i.status !== 'cancelled');
-        const subtotal = roundMoney(
-          activeItems.reduce((sum, item) => sum + item.totalPrice, 0),
-        );
+        // RX-20: with line discounts on the bill, the cap and the approval
+        // judge them together with this discount (one fixed figure on the
+        // gross lines, `billDiscountForApproval`), the order discount's own
+        // range on the net subtotal; without them, exactly as before.
+        const own = { type: dto.type, value: dto.value };
+        const lined = hasLineDiscounts(activeItems);
+        if (lined) {
+          OrderService.assertDiscountAllowed(own, netSubtotal(activeItems), {
+            role: USER_ROLES.RESTAURANT_OWNER,
+          });
+        }
+        const bill = billDiscountForApproval(activeItems, own) ?? {
+          discount: own,
+          subtotal: netSubtotal(activeItems),
+        };
+        const subtotal = bill.subtotal;
         const offlineApprovedBy =
           offline && !offline.online
             ? await this.applyOfflineDiscountPolicy(
                 businessId,
                 offline,
-                { type: dto.type, value: dto.value },
+                bill.discount,
                 subtotal,
               )
             : null;
@@ -7523,7 +8117,7 @@ export class OrderService {
           offline && !offline.online
             ? false
             : OrderService.assertDiscountAllowed(
-                { type: dto.type, value: dto.value },
+                bill.discount,
                 subtotal,
                 actor,
                 !!dto.managerApprovalToken,
@@ -7535,11 +8129,10 @@ export class OrderService {
               businessId,
               token: dto.managerApprovalToken!,
               requestedByUserId: actor?.userId ?? '',
-              discount: { type: dto.type, value: dto.value },
-              discountAmount: discountAmountOn(
-                { type: dto.type, value: dto.value },
-                subtotal,
-              ),
+              discount: bill.discount,
+              discountAmount: lined
+                ? bill.discount.value
+                : discountAmountOn(bill.discount, subtotal),
               orderId,
             })
           : null;
@@ -8171,6 +8764,7 @@ export class OrderService {
     const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
     // RX-25: the e-way bill number the portal issued (tenant-scoped).
     const ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
+    const salespeople = await this.salespeopleNames(businessId, order);
     return {
       receipt: {
         ...buildOrderReceipt(
@@ -8183,6 +8777,7 @@ export class OrderService {
           },
           payments,
           order.business,
+          salespeople,
         ),
         einvoice,
         ewayBill,
@@ -8553,7 +9148,13 @@ export class OrderService {
 
     // Every payment on the order (a split prints "cash + card" and the sum),
     // from the same builder as the per-order receipt (BE-POS-07).
-    const summary = buildOrderReceipt(order, order.payments, order.business);
+    const salespeople = await this.salespeopleNames(businessId, order);
+    const summary = buildOrderReceipt(
+      order,
+      order.payments,
+      order.business,
+      salespeople,
+    );
     const methods = [...new Set(summary.payments.map((p) => p.method))];
     const paymentMethod = methods.length ? methods.join(' + ') : 'cash';
     const amountPaid = summary.payments.length
@@ -8598,12 +9199,18 @@ export class OrderService {
       ...(summary.pricing.taxNote && { taxNote: summary.pricing.taxNote }),
       tableName: order.tableNumber || order.table?.displayName,
       captainName: order.staffName || order.staff?.name,
+      ...(salespeople.length && { salesperson: salespeople.join(', ') }),
       items: items
         .filter((item) => item.status !== 'cancelled')
         .map((item) => ({
           name: item.name,
           quantity: item.quantity,
           price: item.basePrice,
+          // RX-20: printed under the line; the subtotal is net of it.
+          ...(item.lineDiscount?.amount && {
+            lineTotal: item.totalPrice,
+            lineDiscount: item.lineDiscount.amount,
+          }),
           modifiers: item.modifiers
             ? [
                 item.modifiers.size?.name,

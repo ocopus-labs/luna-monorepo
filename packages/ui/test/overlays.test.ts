@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import OverlayHarness from './fixtures/OverlayHarness.svelte';
+import RadioMenuHarness from './fixtures/RadioMenuHarness.svelte';
 import DrawerHarness from './fixtures/DrawerHarness.svelte';
 import { expectAccessible } from './axe';
 
@@ -183,6 +184,26 @@ describe('DropdownMenu', () => {
     await expectAccessible(menu);
     await user.click(items[1]!);
     expect(onSelect).toHaveBeenCalledWith('sign-out');
+  });
+});
+
+describe('DropdownMenu radio items', () => {
+  it('marks the chosen item with aria-checked and reports a new choice', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(RadioMenuHarness, { props: { onChange } });
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: screen.getByRole('button', { name: 'Salesperson' }),
+    });
+    const menu = await screen.findByRole('menu', { hidden: true });
+    const items = within(menu).getAllByRole('menuitemradio', { hidden: true });
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['No salesperson', 'Priya', 'Arun']);
+    expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    for (const item of items) expect(item).toHaveClass('min-h-11');
+    await expectAccessible(menu);
+    await user.click(items[2]!);
+    expect(onChange).toHaveBeenCalledWith('arun');
   });
 });
 

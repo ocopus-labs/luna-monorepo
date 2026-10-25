@@ -6062,6 +6062,11 @@ export const zLegalHoldResponseDto = z.object({
     legalHoldUntil: z.iso.datetime().nullable()
 });
 
+export const zLineDiscountDto = z.object({
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0)
+});
+
 export const zLiveErrorDto = z.object({
     message: z.string(),
     source: z.string(),
@@ -7335,10 +7340,12 @@ export const zItemModifiersDto = z.object({
 
 export const zOrderItemDto = z.object({
     basePrice: z.number().gte(0),
+    discount: zLineDiscountDto.optional(),
     menuItemId: z.string().max(100),
     modifiers: zItemModifiersDto.optional(),
     name: z.string().max(255),
     quantity: z.number().gte(1).lte(999),
+    soldBy: z.string().max(64).optional(),
     stockOverride: z.boolean().optional(),
     variantId: z.string().max(64).optional()
 });
@@ -7381,6 +7388,7 @@ export const zCreateOrderDto = z.object({
         'high',
         'urgent'
     ]).optional(),
+    salesStaffId: z.string().max(64).optional(),
     serviceCharge: z.number().gte(0).optional(),
     settle: zInstantSaleSettleDto.optional(),
     tableChoice: z.enum(['seat_booking', 'walk_in']).optional(),
@@ -7453,6 +7461,7 @@ export const zOrderQuoteDeliveryZoneDto = z.object({
 
 export const zOrderQuoteLineDto = z.object({
     basePrice: z.number(),
+    lineDiscountAmount: z.number().optional(),
     lineIndex: z.number(),
     menuItemId: z.string(),
     modifierUnitPrice: z.number(),
@@ -7504,6 +7513,7 @@ export const zOrderReceiptEwayBillDto = z.object({
 });
 
 export const zOrderReceiptLineDto = z.object({
+    lineDiscount: z.number().optional(),
     modifiers: z.array(z.string()),
     name: z.string(),
     quantity: z.number(),
@@ -7531,6 +7541,7 @@ export const zOrderReceiptOrderDto = z.object({
     orderNumber: z.string(),
     orderType: z.string(),
     paymentStatus: z.string(),
+    salespeople: z.array(z.string()).optional(),
     staffName: z.string().nullable(),
     status: z.string(),
     suppliedAt: z.iso.datetime().nullish(),
@@ -7569,6 +7580,7 @@ export const zOrderReceiptPricingDto = z.object({
     couponCode: z.string().nullable(),
     deliveryFee: z.number(),
     discountAmount: z.number(),
+    lineDiscountAmount: z.number().optional(),
     pointsDiscount: z.number(),
     pointsRedeemed: z.number(),
     serviceCharge: z.number(),
@@ -7649,6 +7661,7 @@ export const zOrderPricingDto = z.object({
     discountAmount: z.number(),
     discountType: z.enum(['fixed', 'percentage']).optional(),
     discountValue: z.number().optional(),
+    lineDiscountAmount: z.number().optional(),
     loyaltyRedemption: zOrderLoyaltyRedemptionDto.optional(),
     pointsDiscount: z.number().optional(),
     serviceCharge: z.number().optional(),
@@ -7716,6 +7729,7 @@ export const zOrderDetailDto = z.object({
     ]),
     restaurantId: z.string(),
     riskFlags: z.array(z.string()),
+    salesStaffId: z.string().nullish(),
     staff: z.object({
         email: z.string(),
         id: z.string(),
@@ -7797,6 +7811,7 @@ export const zOrderDto = z.object({
     ]),
     restaurantId: z.string(),
     riskFlags: z.array(z.string()),
+    salesStaffId: z.string().nullish(),
     staffId: z.string().nullish(),
     staffName: z.string().nullish(),
     status: z.enum([
@@ -9174,7 +9189,8 @@ export const zQuoteOrderDto = z.object({
         'dine_in',
         'takeaway',
         'counter'
-    ]).optional()
+    ]).optional(),
+    salesStaffId: z.string().max(64).optional()
 });
 
 export const zQuoteReturnDto = z.object({
@@ -10487,6 +10503,16 @@ export const zAnalyticsSalesResponseDto = z.object({
     voids: zSalesVoidsDto
 });
 
+export const zSalespersonDto = z.object({
+    active: z.boolean(),
+    firstName: z.string(),
+    userId: z.string()
+});
+
+export const zSalespeopleResponseDto = z.object({
+    salespeople: z.array(zSalespersonDto)
+});
+
 export const zSaveGroupOptionRecipeDto = z.object({
     lines: z.array(zRecipeLineInputDto),
     mode: z.enum(['replace', 'add'])
@@ -10817,6 +10843,11 @@ export const zSetCatalogOverrideDto = z.object({
     isAvailable: z.boolean().nullish(),
     price: z.number().gte(0).lte(9999999999).nullish(),
     sortOrder: z.number().gte(0).lte(1000000).nullish()
+});
+
+export const zSetCategoryCommissionDto = z.object({
+    commissionType: z.enum(['percentage', 'flat']).optional(),
+    commissionValue: z.number().gte(0).nullish()
 });
 
 export const zSetEnabledDto = z.object({
@@ -16215,6 +16246,17 @@ export const zCommissionControllerReportQuery = z.object({
     to: z.string()
 });
 
+export const zCommissionControllerCategoryRatesPath = z.object({
+    businessId: z.string()
+});
+
+export const zCommissionControllerSetCategoryRateBody = zSetCategoryCommissionDto;
+
+export const zCommissionControllerSetCategoryRatePath = z.object({
+    businessId: z.string(),
+    categoryId: z.string()
+});
+
 export const zCommissionControllerStatementPath = z.object({
     businessId: z.string(),
     businessUserId: z.string()
@@ -18312,7 +18354,8 @@ export const zOrderControllerGetOrdersQuery = z.object({
     fromDate: z.string().optional(),
     toDate: z.string().optional(),
     completedFrom: z.string().optional(),
-    completedTo: z.string().optional()
+    completedTo: z.string().optional(),
+    salesStaffId: z.string().max(64).optional()
 });
 
 export const zOrderControllerGetOrdersResponse = zOrderListResponseDto;
@@ -18406,6 +18449,12 @@ export const zOrderControllerQuoteOrderPath = z.object({
 
 export const zOrderControllerQuoteOrderResponse = zOrderQuoteResponseDto;
 
+export const zOrderControllerGetSalespeoplePath = z.object({
+    businessId: z.string()
+});
+
+export const zOrderControllerGetSalespeopleResponse = zSalespeopleResponseDto;
+
 export const zOrderControllerGetOrderStatsPath = z.object({
     businessId: z.string()
 });
@@ -18457,7 +18506,8 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
     fromDate: z.string().optional(),
     toDate: z.string().optional(),
     completedFrom: z.string().optional(),
-    completedTo: z.string().optional()
+    completedTo: z.string().optional(),
+    salesStaffId: z.string().max(64).optional()
 });
 
 export const zOrderControllerGetOrdersSummaryResponse = zOrderSummaryResponseDto;

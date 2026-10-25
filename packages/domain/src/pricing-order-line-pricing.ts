@@ -7,6 +7,7 @@ import {
   type ResolvedModifiers,
   type SubmittedModifiers,
 } from './pricing-order-modifier-validation';
+import { appliedLineDiscount, type AppliedLineDiscount, type LineDiscount } from './pricing-line-discount';
 
 /**
  * Server-side pricing of the lines a staff member submits (POS create, quote
@@ -192,6 +193,16 @@ export interface SubmittedLine {
   modifiers?: SubmittedModifiers | null;
   /** CAT-9: the variant sold (required when the item has variants). */
   variantId?: string | null;
+  /**
+   * RX-20: a discount on this line, before the order discount and the tax
+   * (`pricing-line-discount.ts`). Absent = none.
+   */
+  discount?: LineDiscount | null;
+  /**
+   * RX-20: who sold this line (a team member's user id), when it isn't the
+   * order's salesperson. Display and commission only; never priced.
+   */
+  soldBy?: string | null;
 }
 
 export interface PricedLine {
@@ -207,6 +218,10 @@ export interface PricedLine {
   modifiers?: ResolvedModifiers;
   /** CAT-9: the variant sold. */
   variant?: PricedVariant;
+  /** RX-20: the line's discount and what it takes off `totalPrice`. */
+  lineDiscount?: AppliedLineDiscount;
+  /** RX-20: who sold the line (user id), as submitted. */
+  soldBy?: string;
 }
 
 const PRICE_EPSILON = 0.005;
@@ -304,15 +319,21 @@ export function priceSubmittedLines(
       label: variantLabel(menuItem, variant),
       ...(variant.sku && { sku: variant.sku }),
     };
+    const totalPrice = roundMoney((price + resolved.unitPrice) * line.quantity);
+    const lineDiscount = appliedLineDiscount(totalPrice, line.discount);
     return {
       menuItem,
       name: priced ? `${menuItem.name} · ${priced.label}` : menuItem.name,
       quantity: line.quantity,
       basePrice: price,
       modifierUnitPrice: resolved.unitPrice,
-      totalPrice: roundMoney((price + resolved.unitPrice) * line.quantity),
+      totalPrice,
       ...(resolved.modifiers && { modifiers: resolved.modifiers }),
       ...(priced && { variant: priced }),
+      // RX-20: never priced into `totalPrice` (the gross line); `priceOrder`
+      // takes it off before the order discount and the tax.
+      ...(lineDiscount && { lineDiscount }),
+      ...(typeof line.soldBy === 'string' && line.soldBy !== '' && { soldBy: line.soldBy }),
     };
   });
 }

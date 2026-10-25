@@ -56,7 +56,8 @@ export async function captureOrderFromCart(
   const d = cart.discount;
   const result = await offlineOutbox.capture(
     {
-      ...(d && discount.approval ? { approval: discount.approval } : {}),
+      // RX-20: the approval may be for line discounts alone (no bill discount).
+      ...(discount.approval ? { approval: discount.approval } : {}),
       kind: 'order.create',
       payload: {
         orderType: cart.orderType,
@@ -71,11 +72,12 @@ export async function captureOrderFromCart(
               },
             }
           : {}),
+        ...(cart.salesStaffId ? { salesStaffId: cart.salesStaffId } : {}),
         ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
         ...(settle ? { settle } : {}),
       },
     },
-    d && discount.aboveStaff ? { discountAboveStaff: discount.aboveStaff } : {},
+    discount.aboveStaff ? { discountAboveStaff: discount.aboveStaff } : {},
   );
   if (!result.order) throw new Error(m.offline_till_order_not_saved());
   return result.order;

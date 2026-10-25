@@ -5,6 +5,7 @@
     ORDER_ITEM_CANCEL_REASONS,
     ORDER_ITEM_CANCEL_REASON_LABELS,
     getRoleRank,
+    billDiscountForApproval,
     cancelNeedsApproval,
     offlineDiscountVerdict,
     voidNeedsApproval,
@@ -217,11 +218,23 @@
    * grant's approval limits (50 %, ₹2 000 per order, ₹10 000 per period by
    * default). Beyond those nothing on the device can approve it.
    */
+  /**
+   * RX-20: with line discounts on the order, the discount is judged with
+   * them (one fixed figure on the gross lines), as the server does.
+   */
+  const dBill = $derived(
+    current && dNum > 0
+      ? billDiscountForApproval(
+          current.items.filter((i) => i.status !== 'cancelled'),
+          { type: dType, value: dNum },
+        )
+      : null,
+  );
   const dVerdict = $derived(
-    current && caps && dNum > 0
+    current && caps && dNum > 0 && dBill
       ? offlineDiscountVerdict({
-          discount: { type: dType, value: dNum },
-          subtotal: current.pricing.subtotal,
+          discount: dBill.discount,
+          subtotal: dBill.subtotal,
           actorCaps: caps,
           limits: offlineOutbox.claims?.limits,
           usedThisPeriod: usedPeriod,

@@ -101,10 +101,24 @@ export interface OrderItem {
    * in full at the device's figure; cleared once written off.
    */
   offlineCapturedUnitPrice?: number;
+  /**
+   * RX-20: the line's own discount, taken off `totalPrice` (which stays the
+   * gross line) before the order discount and the tax. Every re-price works
+   * `amount` out again from `type`/`value` (`priceOrder`).
+   */
+  lineDiscount?: import('@ocopus/domain').AppliedLineDiscount;
+  /**
+   * RX-20: who sold the line (a team member's user id), when not the
+   * order's salesperson (`orders.sales_staff_id`). Id only; commission.
+   */
+  soldBy?: string;
 }
 
 export interface OrderPricing {
+  /** Σ line amounts, net of RX-20 line discounts. */
   subtotal: number;
+  /** RX-20: Σ line discounts (absent when none). */
+  lineDiscountAmount?: number;
   taxRate: number;
   taxAmount: number;
   discountType?: 'percentage' | 'fixed';

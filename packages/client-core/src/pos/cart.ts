@@ -1,9 +1,10 @@
 import type { Schema } from '@ocopus/contract';
-import type {
-  AggregatorChannel,
-  OrderDiscountType,
-  OrderPriority,
-  OrderType,
+import {
+  billDiscountForApproval,
+  type AggregatorChannel,
+  type OrderDiscountType,
+  type OrderPriority,
+  type OrderType,
 } from '@ocopus/domain/browser';
 import { fromMinorUnits } from '../format/money';
 import {
@@ -43,6 +44,13 @@ export interface CartLine extends LineChoices {
   readonly issue: string | null;
   /** Sold over an out-of-stock state after the cashier confirmed (inventory D5). */
   readonly stockOverride?: boolean;
+  /**
+   * RX-20: a discount on this line alone, before the bill's (the server
+   * prices it; nothing here adds money up). Absent/null = none.
+   */
+  readonly discount?: CartDiscount | null;
+  /** RX-20: who sold this line (a team member's user id), when not the sale's salesperson. */
+  readonly soldBy?: string | null;
 }
 
 export interface CartDiscount {
@@ -58,6 +66,8 @@ export interface PosCart {
   readonly tableId: string | null;
   readonly customerId: string | null;
   readonly discount: CartDiscount | null;
+  /** RX-20: the sale's salesperson (a team member's user id); absent = none. */
+  readonly salesStaffId?: string | null;
   /** Kitchen priority (POS-FR-31); absent = normal. */
   readonly priority?: OrderPriority | null;
   /**
@@ -167,7 +177,8 @@ export function addToCart(
   if (!item.isAvailable) return { ok: false, reason: 'unavailable' };
   if (Object.keys(choiceErrors(item, choices)).length > 0) return { ok: false, reason: 'invalid' };
   const candidate = { ...choices, menuItemId: item.id, notes: choices.notes.trim() };
-  const existing = cart.lines.find((l) => !l.issue && sameLine(l, candidate));
+  // RX-20: a discounted line is never bumped: the next piece is its own line.
+  const existing = cart.lines.find((l) => !l.issue && !l.discount && sameLine(l, candidate));
   if (existing) {
     return {
       ok: true,
@@ -273,6 +284,71 @@ export function updateLineChoices(
   );
 }
 
+/**
+ * RX-20: put a discount on one line, or take it off (`null`). A zero or
+ * unusable value takes it off.
+ */
+export function setLineDiscount(cart: PosCart, lineId: string, discount: CartDiscount | null): PosCart {
+  if (isLocked(cart)) return cart;
+  const usable = discount && Number(discount.value) > 0 ? discount : null;
+  return withLines(
+    cart,
+    cart.lines.map((l) => {
+      if (l.lineId !== lineId) return l;
+      const { discount: _old, ...rest } = l;
+      return usable ? { ...rest, discount: usable } : rest;
+    }),
+  );
+}
+
+/** RX-20: name who sold one line (a user id), or `null` for the sale's salesperson. */
+export function setLineSoldBy(cart: PosCart, lineId: string, userId: string | null): PosCart {
+  if (isLocked(cart)) return cart;
+  return withLines(
+    cart,
+    cart.lines.map((l) => {
+      if (l.lineId !== lineId) return l;
+      const { soldBy: _old, ...rest } = l;
+      return userId ? { ...rest, soldBy: userId } : rest;
+    }),
+  );
+}
+
+/** RX-20: whether any line carries its own discount. */
+export function hasCartLineDiscounts(cart: PosCart): boolean {
+  return cart.lines.some((l) => !!l.discount && Number(l.discount.value) > 0);
+}
+
+/**
+ * RX-20: the discount the STAFF cap and a manager's approval judge, the way
+ * the server does (`billDiscountForApproval`): without line discounts, the
+ * bill's own discount unchanged (same object, so an approval keyed on it
+ * survives); with them, one fixed discount of every line discount plus the
+ * bill's, worked out on the menu's gross lines. `subtotal` is what it's a
+ * share of (the gross lines). Null when nothing comes off.
+ */
+export function cartApprovalDiscount(
+  cart: PosCart,
+  menu: PosMenu | null,
+): { discount: CartDiscount; subtotal: number } | null {
+  const own = cart.discount && Number(cart.discount.value) > 0 ? cart.discount : null;
+  const lines = cart.lines.map((l) => {
+    const view = lineView(l, menu);
+    return {
+      totalPrice:
+        view.menuAmountMinor === null || !menu ? 0 : toApiAmount(view.menuAmountMinor, menu.currency),
+      lineDiscount: l.discount ? { type: l.discount.type, value: Number(l.discount.value) } : null,
+    };
+  });
+  const bill = billDiscountForApproval(
+    lines,
+    own ? { type: own.type, value: Number(own.value) } : null,
+  );
+  if (!bill) return null;
+  if (!hasCartLineDiscounts(cart)) return { discount: own!, subtotal: bill.subtotal };
+  return { discount: { type: 'fixed', value: bill.discount.value.toFixed(2) }, subtotal: bill.subtotal };
+}
+
 export type CartContextPatch = Partial<
   Pick<
     PosCart,
@@ -280,6 +356,7 @@ export type CartContextPatch = Partial<
     | 'tableId'
     | 'customerId'
     | 'discount'
+    | 'salesStaffId'
     | 'priority'
     | 'couponCode'
     | 'pointsToRedeem'
@@ -405,11 +482,22 @@ export function buildOrderItems(cart: PosCart, menu: PosMenu): OrderItemDto[] {
         ...(variant ? { variantId: variant.id } : {}),
         ...(Object.keys(modifiers).length ? { modifiers } : {}),
         ...(line.stockOverride ? { stockOverride: true } : {}),
+        // RX-20: only on a new sale (a round can't carry them).
+        ...(lineDiscountDto(line) && !cart.appendTo ? { discount: lineDiscountDto(line)! } : {}),
+        ...(line.soldBy && !cart.appendTo ? { soldBy: line.soldBy } : {}),
       },
     ];
   });
   if (bad.length) throw new CartNotSendableError(bad);
   return items;
+}
+
+function lineDiscountDto(line: CartLine): Schema<'LineDiscountDto'> | undefined {
+  const d = line.discount;
+  if (!d) return undefined;
+  const value = Number(d.value);
+  if (!Number.isFinite(value) || value <= 0) return undefined;
+  return { type: d.type, value };
 }
 
 function discountDto(cart: PosCart): Schema<'DiscountDto'> | undefined {
@@ -437,6 +525,7 @@ export function quoteBody(
     ...(cart.app ? { orderSource: 'aggregator' as const, channel: cart.app.channel } : {}),
     ...(cart.customerId ? { customerId: cart.customerId } : {}),
     ...(discount ? { discount } : {}),
+    ...(cart.salesStaffId ? { salesStaffId: cart.salesStaffId } : {}),
     ...(coupon ? { couponCode: coupon } : {}),
     ...(points > 0 ? { loyaltyRedemption: { points } } : {}),
     ...(managerApprovalToken ? { managerApprovalToken } : {}),
@@ -480,6 +569,8 @@ export function cartHash(cart: PosCart, version: MenuVersion): string {
       : []),
     // An app order prices differently (no GST, no service charge).
     ...(cart.app ? [{ app: cart.app.channel, id: cart.app.externalOrderId }] : []),
+    // RX-20: only when set, so an existing cart keeps its hash.
+    ...(cart.salesStaffId ? [{ sales: cart.salesStaffId }] : []),
     cart.lines.map((l) => [
       // CAT-9: only when set, so an existing cart keeps its hash.
       ...(l.variantId ? [`v:${l.variantId}`] : []),
@@ -492,6 +583,9 @@ export function cartHash(cart: PosCart, version: MenuVersion): string {
       l.removals,
       l.notes,
       l.issue,
+      // RX-20: only when set, so an existing cart keeps its hash.
+      ...(l.discount ? [`d:${l.discount.type}:${l.discount.value}`] : []),
+      ...(l.soldBy ? [`s:${l.soldBy}`] : []),
     ]),
   ]);
 }

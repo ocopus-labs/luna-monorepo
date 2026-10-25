@@ -889,12 +889,23 @@ export const offlineOutbox = new OfflineOutbox();
 
 /** Cart lines → capture lines (the sync DTO's allow-list: no name, price or override). */
 export function captureLines(
-  items: readonly { menuItemId: string; quantity: number; modifiers?: unknown }[],
+  items: readonly {
+    menuItemId: string;
+    quantity: number;
+    modifiers?: unknown;
+    variantId?: string;
+    discount?: { type: 'percentage' | 'fixed'; value: number };
+    soldBy?: string;
+  }[],
 ): CaptureLine[] {
   return items.map((i) => ({
     menuItemId: i.menuItemId,
     quantity: i.quantity,
     ...(i.modifiers ? { modifiers: i.modifiers as CaptureLine['modifiers'] } : {}),
+    // CAT-9 / RX-20: the variant, the line's discount and its seller.
+    ...(i.variantId ? { variantId: i.variantId } : {}),
+    ...(i.discount ? { discount: i.discount } : {}),
+    ...(i.soldBy ? { soldBy: i.soldBy } : {}),
   }));
 }
 

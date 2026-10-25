@@ -9,8 +9,9 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma';
-import { staffReturnLimitOf } from '@ocopus/domain';
+import { salespeopleOf, staffReturnLimitOf } from '@ocopus/domain';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { commissionReversals } from 'src/lib/commission';
 // From their files, not the 'src/lib/common' barrel (specs stub it).
 import {
   assertSameRequest,
@@ -112,6 +113,7 @@ interface OrderForReturn {
   currency: string;
   items: unknown;
   pricing: unknown;
+  salesStaffId?: string | null;
 }
 
 const ORDER_FOR_RETURN_SELECT = {
@@ -127,6 +129,8 @@ const ORDER_FOR_RETURN_SELECT = {
   currency: true,
   items: true,
   pricing: true,
+  // RX-20: only a sale that named a salesperson can have commission to reverse.
+  salesStaffId: true,
 } as const;
 
 const money = (v: unknown) => Number(v ?? 0).toFixed(2);
@@ -419,6 +423,78 @@ export class ReturnsService {
     };
   }
 
+  /**
+   * RX-20 (retail-erp-plan §8 Q10): reversal rows for the commission earned
+   * on the returned lines (`commissionReversals`: pro rata to the units, the
+   * last units take the rest), dated the return's time so they land in the
+   * pay period the goods came back in. Called only for a sale that named a
+   * salesperson (no read otherwise); one read, and a write only when someone
+   * earned on those lines. Rows earned before RX-20 name no line and stay.
+   */
+  static async reverseCommissionsTx(
+    tx: Pick<Prisma.TransactionClient, 'staffCommission'>,
+    p: {
+      businessId: string;
+      orderId: string;
+      returnId: string;
+      createdAt: Date;
+      lines: Parameters<typeof commissionReversals>[1];
+    },
+  ): Promise<number> {
+    const lineIds = p.lines.map((l) => l.orderLineId);
+    if (lineIds.length === 0) return 0;
+    const rows = await tx.staffCommission.findMany({
+      where: {
+        businessId: p.businessId,
+        orderId: p.orderId,
+        orderLineId: { in: lineIds },
+      },
+      select: {
+        businessUserId: true,
+        orderLineId: true,
+        menuItemId: true,
+        itemName: true,
+        basisAmount: true,
+        rateType: true,
+        rateValue: true,
+        amount: true,
+        currency: true,
+        source: true,
+        salesReturnId: true,
+      },
+    });
+    if (rows.length === 0) return 0;
+    const reversals = commissionReversals(
+      rows.map((r) => ({
+        ...r,
+        basisAmount: Number(r.basisAmount),
+        rateValue: Number(r.rateValue),
+        amount: Number(r.amount),
+      })),
+      p.lines,
+    );
+    if (reversals.length === 0) return 0;
+    await tx.staffCommission.createMany({
+      data: reversals.map((r) => ({
+        businessId: p.businessId,
+        orderId: p.orderId,
+        salesReturnId: p.returnId,
+        businessUserId: r.businessUserId,
+        orderLineId: r.orderLineId,
+        menuItemId: r.menuItemId,
+        itemName: r.itemName,
+        basisAmount: r.basisAmount,
+        rateType: r.rateType,
+        rateValue: r.rateValue,
+        amount: r.amount,
+        currency: r.currency,
+        source: r.source,
+        earnedAt: p.createdAt,
+      })),
+    });
+    return reversals.length;
+  }
+
   async createReturn(
     businessId: string,
     staffId: string,
@@ -535,6 +611,29 @@ export class ReturnsService {
           },
         });
         await tx.salesReturnLine.createMany({ data: lineRows });
+        // RX-20: take back the commission earned on what came back, in
+        // this transaction (a rolled-back return reverses nothing).
+        if (
+          salespeopleOf({
+            salesStaffId: order.salesStaffId,
+            items: Array.isArray(order.items)
+              ? (order.items as { soldBy?: unknown; status?: unknown }[])
+              : [],
+          }).length > 0
+        ) {
+          await ReturnsService.reverseCommissionsTx(tx, {
+            businessId,
+            orderId: order.id,
+            returnId,
+            createdAt,
+            lines: priced.lines.map((l) => ({
+              orderLineId: l.line.lineId,
+              lineQuantity: l.line.quantity,
+              quantityBefore: soFar.get(l.line.lineId)?.quantity ?? 0,
+              quantity: l.qty,
+            })),
+          });
+        }
         const row: PresentableReturn = { ...head, lines: lineRows };
         await tx.auditLog.create({
           data: {

@@ -1,7 +1,6 @@
 import type { Type } from '@nestjs/common';
 import { AggregatorModule } from './modules/aggregator';
 import { AppointmentModule } from './modules/appointment';
-import { CommissionModule } from './modules/commission';
 import { DeliveryModule } from './modules/delivery';
 import { FloorPlanModule } from './modules/floor-plan';
 import { KitchenStationModule } from './modules/kitchen-station';
@@ -41,14 +40,10 @@ export const PACK_MODULES: Readonly<Record<PackName, readonly Type[]>> = {
     WaitlistModule,
     AggregatorModule,
   ],
-  salon: [
-    OnlineBookingModule,
-    AppointmentModule,
-    CommissionModule,
-    ResourceModule,
-  ],
+  salon: [OnlineBookingModule, AppointmentModule, ResourceModule],
   // Retail has no pack-only modules yet: today it is core + commerce (CAT-*
-  // variants, ORD-4 returns and TAX-2 MRP all live in commerce).
+  // variants, ORD-4 returns, TAX-2 MRP and, since RX-20, commission all
+  // live in commerce).
   retail: [],
 };
 

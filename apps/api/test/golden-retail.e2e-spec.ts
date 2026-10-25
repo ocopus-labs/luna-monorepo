@@ -43,6 +43,10 @@
 //    e-way bill: transport added, the portal's bulk JSON (vendored schema)
 //    equals the invoice to the paisa, the portal's result imported back sets
 //    the number, and the invoice prints it.
+// 13. RX-20: a 15% line discount on a tag-priced variant (before the tax:
+//     the GST back-calculated on the net), the salesperson's commission on
+//     the line's net taxable value, the return valued after the line
+//     discount and reversing the commission in its transaction.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -1132,6 +1136,162 @@ ${describeStatements(m.statements)}`,
       expect(thermal.toString('latin1')).toContain(
         'Valid until: 26-10-2026 23:59',
       );
+    });
+
+    it('13. RX-20: a line discount before the tax, the salesperson earns on the net taxable value, a return reverses it', async () => {
+      // The cashier is on the team, on 2% commission.
+      await prisma.businessUser.create({
+        data: {
+          businessId,
+          userId: staffId,
+          role: 'staff',
+          commissionType: 'percentage',
+          commissionValue: 2,
+        },
+      });
+      const line = {
+        ...lineOf('IND-M'),
+        discount: { type: 'percentage', value: 15 },
+      };
+      // ₹2,625 less 15% = ₹2,231.25 at the tag (GST inside), 5%: CGST and
+      // SGST are rounded one by one (₹53.13 each, statutory), so the taxable
+      // value takes the paisa residual: ₹2,124.99.
+      const quote = await s.orders.quoteOrder(
+        businessId,
+        { orderType: 'counter', items: [line], salesStaffId: staffId } as never,
+        { role: 'restaurant_owner', userId: ownerId },
+      );
+      expect(quote.pricing).toMatchObject({
+        subtotal: 2231.25,
+        lineDiscountAmount: 393.75,
+        total: 2231.25,
+      });
+      expect(quote.lines[0]).toMatchObject({
+        totalPrice: 2625,
+        lineDiscountAmount: 393.75,
+      });
+
+      const stockBefore = await stock('IND-M');
+      const counted = await countQueries(() =>
+        s.orders.createOrder(
+          businessId,
+          ownerId,
+          'Owner',
+          {
+            orderType: 'counter',
+            idempotencyKey: `golden-r-${run}-rx20-${randomUUID().slice(0, 8)}`,
+            items: [line],
+            salesStaffId: staffId,
+            settle: {
+              payments: [
+                { method: 'cash', amount: 2231.25, cashReceived: 2231.25 },
+              ],
+            },
+          } as never,
+          { actorRole: 'restaurant_owner', quota },
+        ),
+      );
+      // An instant sale naming a salesperson: the team read and the
+      // commission category read are its only additions (measured 45; the
+      // first sale of the period above is 61).
+      withinBudget(
+        'instant sale with line discount + salesperson',
+        47,
+        counted,
+      );
+      cash += 2231.25;
+      money += 2231.25;
+      const sale = await prisma.order.findFirstOrThrow({
+        where: { id: (counted.result as any).order.id, businessId },
+      });
+      const pricing = sale.pricing as any;
+      expect(sale.salesStaffId).toBe(staffId);
+      expect(pricing).toMatchObject({
+        subtotal: 2231.25,
+        lineDiscountAmount: 393.75,
+        total: 2231.25,
+      });
+      const item = (sale.items as any[])[0];
+      expect(item).toMatchObject({
+        totalPrice: 2625,
+        lineDiscount: { type: 'percentage', value: 15, amount: 393.75 },
+      });
+      const taxed = pricing.taxBreakdown.items[0];
+      expect(taxed).toMatchObject({
+        taxRate: 5,
+        taxableValue: 2124.99,
+        totalTax: 106.26,
+      });
+      expect(await stock('IND-M')).toBe(stockBefore - 1);
+
+      // The salesperson earned 2% of the net taxable value of the line.
+      const member = await prisma.businessUser.findFirstOrThrow({
+        where: { businessId, userId: staffId },
+        select: { id: true },
+      });
+      const earned = await prisma.staffCommission.findMany({
+        where: { businessId, orderId: sale.id },
+      });
+      expect(earned).toHaveLength(1);
+      expect(earned[0]).toMatchObject({
+        businessUserId: member.id,
+        orderLineId: item.id,
+        source: 'staff',
+        salesReturnId: null,
+      });
+      expect(Number(earned[0].basisAmount)).toBe(2124.99);
+      expect(Number(earned[0].amount)).toBe(42.5);
+
+      // The salesperson filter finds the sale.
+      const listed = await s.orders.getOrders(businessId, {
+        salesStaffId: staffId,
+      } as never);
+      expect(
+        ((listed as any).orders ?? listed).map((o: any) => o.id),
+      ).toContain(sale.id);
+      // The receipt names the salesperson and the line discount.
+      const { receipt } = await s.orders.getOrderReceipt(businessId, sale.id);
+      expect(receipt.order.salespeople).toEqual(['Cashier']);
+      expect(receipt.lines[0]).toMatchObject({
+        totalPrice: 2625,
+        lineDiscount: 393.75,
+      });
+
+      // The return is valued from the stored line pricing (after the line
+      // discount) and takes the commission back in its transaction.
+      const back = (await returns.createReturn(
+        businessId,
+        ownerId,
+        {
+          orderId: sale.id,
+          lines: [{ orderLineId: item.id, qty: 1, restock: true }],
+          refundMethod: 'cash',
+          idempotencyKey: `golden-r-rx20-ret-${randomUUID()}`,
+        } as never,
+        undefined,
+        { role: 'restaurant_owner' },
+      )) as any;
+      cash -= 2231.25;
+      money -= 2231.25;
+      expect(back.salesReturn).toMatchObject({
+        taxableValue: '2124.99',
+        totalValue: '2231.25',
+      });
+      const rows = await prisma.staffCommission.findMany({
+        where: { businessId, orderId: sale.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows[1]).toMatchObject({
+        businessUserId: member.id,
+        orderLineId: item.id,
+        salesReturnId: back.salesReturn.id,
+      });
+      expect(Number(rows[1].amount)).toBe(-42.5);
+      expect(Number(rows[1].basisAmount)).toBe(-2124.99);
+      // Net for the period: nothing.
+      const net = rows.reduce((sum, r) => sum + Number(r.amount), 0);
+      expect(net).toBe(0);
     });
   },
 );

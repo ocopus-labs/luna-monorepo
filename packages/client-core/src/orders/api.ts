@@ -97,6 +97,8 @@ export interface OrderListFilters {
   readonly to?: string | null;
   /** Filter by completion time instead of creation (BE-ORD-02). */
   readonly by?: 'created' | 'completed';
+  /** RX-20: sold by this team member (user id): the sale's salesperson or a line's. */
+  readonly salesStaffId?: string | null;
   readonly limit: number;
   readonly offset: number;
 }
@@ -132,6 +134,7 @@ export function listQuery(f: OrderListFilters, timeZone: string): Record<string,
   if (f.status) q.status = f.status;
   if (f.orderType) q.orderType = f.orderType;
   if (f.paymentStatus && ORDERS_API.paymentStatusFilter) q.paymentStatus = f.paymentStatus;
+  if (f.salesStaffId) q.salesStaffId = f.salesStaffId;
   const completed = f.by === 'completed' && ORDERS_API.completedRange;
   if (f.from) q[completed ? 'completedFrom' : 'fromDate'] = zonedDayStart(f.from, timeZone);
   if (f.to) {

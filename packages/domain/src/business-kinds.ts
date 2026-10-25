@@ -86,6 +86,9 @@ export const STORE_ONLY_ROUTE_SEGMENTS: readonly string[] = [
   'razorpay',
   'qr',
   'payment-credentials',
+  // RX-20: commission is earned on sales (now in commerce, gated by `team`,
+  // which a warehouse keeps): a warehouse sells nothing, so it sets no rates.
+  'commissions',
   // The offline drain creates orders, payments and drawer movements; it is
   // also `pos`-gated, this keeps it shut even with a stray toggle.
   'sync',
