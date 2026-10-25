@@ -6012,6 +6012,7 @@ model StockTransferReceipt {
   @@unique([businessId, idempotencyKey])
   @@index([transferId])
   @@map("stock_transfer_receipts")
+}
 
 /// RX-25: e-way bill by manual bulk upload (docs/tax/eway-bill-bulk.md). One
 /// row per document that moves goods once its transport details are saved,

@@ -147,6 +147,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   stockTransfersOut stock_transfers [not null, note: 'RX-09: transfers this outlet sends (source, challan issuer) / receives.']
   stockTransfersIn stock_transfers [not null]
   stockTransferReceipts stock_transfer_receipts [not null]
+  ewayBillDocuments eway_bill_documents [not null]
 }
 
 Table users {
@@ -4783,6 +4784,56 @@ idempotency record of that call (`idempotency_key` + `request_hash`).
 `lines` = [{lineId, toItemId, qtyReceivedBase, qtyDamagedBase}] as posted.'
 }
 
+Table eway_bill_documents {
+  id String [pk]
+  businessId String [not null]
+  sellerGstin String [not null, note: 'The consignor GSTIN the bill was made under (normalised).']
+  docType String [not null, note: 'INV | BIL | CHL | OTH (`EWAY_BILL_DOC_TYPES`; CHECK in the migration).']
+  docNumber String [not null]
+  docDate DateTime [not null, note: 'The document date, business calendar.']
+  sourceKind String [not null, note: 'order | transfer (`EWAY_BILL_SOURCE_KINDS`).']
+  sourceId String [not null]
+  orderId String [note: 'The invoice\'s order, when the document is one.']
+  channel String [not null, default: 'ewb_portal', note: 'ewb_portal | irp: where Part-A goes (`EWAY_BILL_CHANNELS`).']
+  status String [not null, note: 'draft | exported | generated | failed | cancel_requested | cancelled.']
+  origin String [note: 'bulk_import | irp_import | manual | gsp: how the number arrived.']
+  ewbNo String
+  ewbDate DateTime
+  validUntil DateTime [note: 'Null while only Part-A exists (no vehicle yet).']
+  distanceKm Int [note: 'Approximate distance, km (0 = the portal computes it from the PINs).']
+  transport String [note: 'Encrypted JSON `EwayBillTransport` (mode, vehicle, transporter, document).']
+  partBPending Boolean [not null, default: false, note: 'A vehicle change waits for the next Part-B file.']
+  partBReason String [note: '`EWAY_BILL_PART_B_REASONS` code of that change.']
+  partBExportedAt DateTime
+  partBUpdatedAt DateTime
+  payload String [note: 'Not written today (the entry is rebuilt from the invoice on every
+export); kept, encrypted, for a later GSP\'s request copy.']
+  payloadTotal Decimal [note: '`totInvValue` of the last export (= the document\'s value).']
+  exportCount Int [not null, default: 0]
+  exportedAt DateTime
+  importedAt DateTime
+  lastError String [note: 'The portal\'s refusal (masked, truncated), for `failed`.']
+  cancelReason String
+  cancelRemark String
+  cancelRequestedAt DateTime
+  cancelledAt DateTime
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, sourceKind, sourceId) [unique]
+    (businessId, ewbNo) [unique]
+  }
+
+  Note: 'RX-25: e-way bill by manual bulk upload (docs/tax/eway-bill-bulk.md). One
+row per document that moves goods once its transport details are saved,
+it is exported to an e-way bill bulk file, or its number is recorded.
+`transport` and `cancelRemark` hold field-encrypted text (vehicle,
+transporter; a free-text remark).'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -5399,3 +5450,5 @@ Ref: stock_transfer_lines.transferId > stock_transfers.id [delete: Cascade]
 Ref: stock_transfer_receipts.businessId > businesses.id [delete: Restrict]
 
 Ref: stock_transfer_receipts.transferId > stock_transfers.id [delete: Cascade]
+
+Ref: eway_bill_documents.businessId > businesses.id [delete: Cascade]
