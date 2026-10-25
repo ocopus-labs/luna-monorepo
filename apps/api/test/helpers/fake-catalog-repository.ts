@@ -123,6 +123,9 @@ function emptyLists(): Omit<RowSet, 'head'> {
     itemOptionGroups: [],
     groups: [],
     groupItems: [],
+    itemAxes: [],
+    variants: [],
+    variantValues: [],
     posTabs: [],
     codes: [],
   };

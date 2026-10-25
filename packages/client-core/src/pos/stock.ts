@@ -33,6 +33,8 @@ export function optionStock(
 /** The option ids a line's choices carry. */
 export function choiceOptionIds(choices: LineChoices): string[] {
   return [
+    // CAT-9: a variant's stock state is keyed like an option's.
+    ...(choices.variantId ? [choices.variantId] : []),
     ...(choices.sizeId ? [choices.sizeId] : []),
     ...(choices.spiceLevelId ? [choices.spiceLevelId] : []),
     ...choices.addOnIds,
@@ -51,6 +53,7 @@ export function outReason(states: StockStates, item: PosItem, choices: LineChoic
     ...item.spiceLevels,
     ...item.addOns,
     ...item.groups.flatMap((g) => g.options),
+    ...(item.variants ?? []).map((v) => ({ id: v.id, name: v.label })),
   ];
   for (const id of choiceOptionIds(choices)) {
     if (optionStock(states, item.id, id)?.state === 'out') {

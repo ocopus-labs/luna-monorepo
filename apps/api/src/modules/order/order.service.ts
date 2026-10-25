@@ -54,6 +54,7 @@ import {
   tillTrackingToken,
   OFFLINE_FLAGS,
   assertLineWithinMrp,
+  pricedLineMrp,
   carryPriceInclusion,
   inclusiveTaxSummary,
   linePriceInclusion,
@@ -379,6 +380,8 @@ export interface OfflineKotPrint {
 export interface QuoteLine {
   lineIndex: number;
   menuItemId: string;
+  /** CAT-9: the variant priced. */
+  variantId?: string;
   name: string;
   quantity: number;
   basePrice: number;
@@ -760,7 +763,7 @@ export class OrderService {
           lineIndex,
           menuItemId: line.menuItem.id,
           name: line.name,
-          optionIds: optionIdsOf(line.modifiers),
+          optionIds: optionIdsOf(line.modifiers, line.variant?.id),
           optionNames: Object.fromEntries(opts.map((o) => [o.id, o.name])),
           stockOverride: submitted[lineIndex]?.stockOverride === true,
         };
@@ -2228,7 +2231,7 @@ export class OrderService {
             unitPrice: line.basePrice + line.modifierUnitPrice,
             lineIndex: i,
           },
-          line.menuItem.mrp,
+          pricedLineMrp(line),
           info.taxInclusive,
         ),
       );
@@ -2247,6 +2250,7 @@ export class OrderService {
     const quoteLines: QuoteLine[] = priced.map((line, i) => ({
       lineIndex: i,
       menuItemId: line.menuItem.id,
+      ...(line.variant && { variantId: line.variant.id }),
       name: line.name,
       quantity: line.quantity,
       basePrice: line.basePrice,
@@ -2601,6 +2605,10 @@ export class OrderService {
         quantity: line.quantity,
         basePrice: line.basePrice,
         totalPrice: line.totalPrice,
+        ...(line.variant && {
+          variantId: line.variant.id,
+          variant: line.variant,
+        }),
         ...(line.modifiers && { modifiers: line.modifiers }),
         status: readyToServe ? 'ready' : 'pending',
         ...(readyToServe && { readyToServe: true }),
@@ -2654,11 +2662,6 @@ export class OrderService {
       atCapture,
       outlet,
     );
-    const mrpOf = new Map(
-      (menuForCategories.items as Array<{ id: string; mrp?: unknown }>).map(
-        (mi) => [mi.id, mi.mrp as number | string | null | undefined],
-      ),
-    );
     for (const [lineIndex, item] of orderItems.entries()) {
       const info = tax.rateFor(item.menuItemId);
       item.taxRate = info.taxRate;
@@ -2677,7 +2680,8 @@ export class OrderService {
                 item.quantity > 0 ? item.totalPrice / item.quantity : 0,
               lineIndex,
             },
-            mrpOf.get(item.menuItemId),
+            // CAT-9: the variant's own MRP, else the item's.
+            pricedLineMrp(priced[lineIndex]),
             info.taxInclusive,
           ),
         );
@@ -5788,6 +5792,10 @@ export class OrderService {
             quantity: line.quantity,
             basePrice: line.basePrice,
             totalPrice: line.totalPrice,
+            ...(line.variant && {
+              variantId: line.variant.id,
+              variant: line.variant,
+            }),
             ...(line.modifiers && { modifiers: line.modifiers }),
             status: readyToServe ? ('ready' as const) : ('pending' as const),
             ...(readyToServe && { readyToServe: true }),
@@ -5840,12 +5848,6 @@ export class OrderService {
           }
           // TAX-2: a line sold at the tag never above its MRP (online only).
           if (!offline) {
-            const mrpOf = new Map(
-              (menu.items as Array<{ id: string; mrp?: unknown }>).map((mi) => [
-                mi.id,
-                mi.mrp as number | string | null | undefined,
-              ]),
-            );
             newItems.forEach((item, lineIndex) =>
               asHttpOrderItemErrors(() =>
                 assertLineWithinMrp(
@@ -5856,7 +5858,8 @@ export class OrderService {
                       item.quantity > 0 ? item.totalPrice / item.quantity : 0,
                     lineIndex,
                   },
-                  mrpOf.get(item.menuItemId),
+                  // CAT-9: the variant's own MRP, else the item's.
+                  pricedLineMrp(priced[lineIndex]),
                   item.taxInclusive ??
                     existingPricing.taxContext?.pricesIncludeTax === true,
                 ),
@@ -6003,7 +6006,7 @@ export class OrderService {
                 lineIndex: 0,
                 menuItemId: item.menuItemId,
                 name: item.name,
-                optionIds: optionIdsOf(item.modifiers),
+                optionIds: optionIdsOf(item.modifiers, item.variantId),
                 stockOverride: dto.stockOverride === true,
               },
             ],

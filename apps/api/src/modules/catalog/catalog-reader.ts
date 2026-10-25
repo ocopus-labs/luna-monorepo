@@ -259,6 +259,9 @@ const ITEM_KEYS: readonly RowKey[] = [
   'optionGroups',
   'options',
   'itemOptionGroups',
+  'itemAxes',
+  'variants',
+  'variantValues',
 ];
 
 /** Per-table filters to the items in `catalog_sel` and what they need. */
@@ -280,6 +283,12 @@ const ITEM_FILTERS: Partial<Record<RowKey, Prisma.Sql>> = {
   itemOptionGroups: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
   optionGroups: inCte('t.catalog_id, t.id', 'catalog_gsel'),
   options: inCte('t.catalog_id, t.group_id', 'catalog_gsel'),
+  // CAT-9: the selected items' axes, variants and their values.
+  itemAxes: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  variants: inCte('t.catalog_id, t.item_id', 'catalog_sel'),
+  variantValues: Prisma.sql`(t.catalog_id, t.variant_id) IN (
+      SELECT v.catalog_id, v.id FROM catalog_variants v
+       WHERE ${inCte('v.catalog_id, v.item_id', 'catalog_sel')})`,
 };
 
 /** Overrides of the selected items and of the options of their groups. */
@@ -287,7 +296,10 @@ const ITEM_OVERRIDE_FILTER = Prisma.sql`
   (t.target_kind = 'item' AND ${inCte('t.catalog_id, t.target_id', 'catalog_sel')})
   OR (t.target_kind = 'option' AND (t.catalog_id, t.target_id) IN (
       SELECT o.catalog_id, o.id FROM catalog_options o
-       WHERE ${inCte('o.catalog_id, o.group_id', 'catalog_gsel')}))`;
+       WHERE ${inCte('o.catalog_id, o.group_id', 'catalog_gsel')}))
+  OR (t.target_kind = 'variant' AND (t.catalog_id, t.target_id) IN (
+      SELECT v.catalog_id, v.id FROM catalog_variants v
+       WHERE ${inCte('v.catalog_id, v.item_id', 'catalog_sel')}))`;
 
 /** The statement body of an item-narrowed read (after the CTEs). */
 function itemRowsSelect(
@@ -417,6 +429,71 @@ export async function readPricingMenu(
   const read = interpret(row);
   if (read.kind === 'none') return emptyMenuResponse();
   return assembled(read);
+}
+
+/** CAT-9: what a code (barcode or SKU) resolves to. */
+export interface CodeLookup {
+  item: MenuItem;
+  /** The variant carrying the code; absent when it is the item's own code. */
+  variantId?: string;
+}
+
+/**
+ * `catalog_code` = the live item carrying `code`, itself or through one of
+ * its variants, from the code registry (`catalog_codes`, CAT-9): an index
+ * probe on its key `(scope_key, kind, code)` for the business's own scope
+ * and its brand's. The own catalog wins over the brand one (LOC-1), and a
+ * barcode over a SKU.
+ */
+function selectionByAnyCode(businessId: string, code: string): Prisma.Sql[] {
+  return [
+    Prisma.sql`catalog_code AS (
+      SELECT c.catalog_id, COALESCE(v.item_id, c.target_id) AS id
+        FROM catalog_codes c
+        JOIN catalog_scope s ON s.id = c.catalog_id
+        LEFT JOIN catalog_variants v
+          ON c.target_kind = 'variant' AND v.catalog_id = c.catalog_id AND v.id = c.target_id
+       WHERE c.code = ${code} AND c.kind IN ('barcode', 'sku')
+         AND c.scope_key IN (
+           SELECT CASE WHEN o.business_id IS NOT NULL THEN 'b:' || o.business_id
+                       ELSE 'f:' || o.franchise_id END
+             FROM catalogs o JOIN catalog_scope s2 ON s2.id = o.id)
+         AND (c.target_kind = 'item' OR v.id IS NOT NULL)
+       ORDER BY (c.catalog_id IS NOT DISTINCT FROM (SELECT "catalogId" FROM catalog_head)) DESC,
+                (c.kind = 'barcode') DESC, c.catalog_id
+       LIMIT 1)`,
+    withOwnTwins('catalog_code'),
+  ];
+}
+
+/**
+ * CAT-9: the unified lookup (`GET …/catalog/lookup?code=`): an item's
+ * barcode, a variant's barcode or either's SKU → the item (as the menu
+ * serves it: overrides applied, hidden or archived = not found) and, for a
+ * variant code, the variant. One statement.
+ */
+export async function readByCode(
+  db: RawDb,
+  businessId: string,
+  code: string,
+): Promise<CodeLookup | undefined> {
+  const [row] = await db.$queryRaw<ReadRow[]>(
+    withCatalogScope(businessId, itemRowsSelect(businessId), [
+      headCte(businessId),
+      ...selectionByAnyCode(businessId, code),
+      GROUP_SELECTION_CTE,
+    ]),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') return undefined;
+  for (const item of assembled(read).items) {
+    const variant = (item.variants ?? []).find(
+      (v) => v.barcode === code || v.sku === code,
+    );
+    if (variant) return { item, variantId: variant.id };
+    if (item.barcode === code || item.sku === code) return { item };
+  }
+  return undefined;
 }
 
 /** The live item carrying `code` as its barcode or SKU, by index. */
@@ -557,6 +634,9 @@ const GUEST_KEYS: readonly RowKey[] = [
   'optionGroups',
   'options',
   'itemOptionGroups',
+  // CAT-9: only so an item sold by variant is known as one (guest pages
+  // show it unavailable; `public-menu.ts`). Codes and prices stay unused.
+  'variants',
 ];
 
 /**
@@ -993,6 +1073,11 @@ export class CatalogReader {
     code: string,
   ): Promise<MenuItem | undefined> {
     return readItemByCode(this.prisma, businessId, kind, code);
+  }
+
+  /** CAT-9: an item or variant barcode, or a SKU (`readByCode`). */
+  byCode(businessId: string, code: string): Promise<CodeLookup | undefined> {
+    return readByCode(this.prisma, businessId, code);
   }
 
   itemsPage(

@@ -16,6 +16,7 @@ import {
 } from 'src/modules/order';
 import {
   businessPricingSettings,
+  hasVariants,
   lineTaxInfo,
   withTaxRules,
   type TaxContext,
@@ -133,6 +134,15 @@ export function resolveCartItems(
     if (menuItem.isAvailable === false) {
       throw orderItemInvalid(`"${menuItem.name}" is currently unavailable`, {
         reason: 'item_unavailable',
+        lineIndex,
+        menuItemId: line.menuItemId,
+      });
+    }
+    // CAT-9: guest pages can't pick a variant yet; an item sold by variant
+    // is never sold at the item price (the staff till's rule, R10).
+    if (hasVariants(menuItem as PricingMenuItem)) {
+      throw orderItemInvalid(`Choose a variant of "${menuItem.name}"`, {
+        reason: 'variant_required',
         lineIndex,
         menuItemId: line.menuItemId,
       });

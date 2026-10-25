@@ -37,6 +37,24 @@ export interface PriceBookItem {
   taxCode?: string;
   taxCategory?: string;
   customTaxRate?: number;
+  /** TAX-2: per-unit MRP. */
+  mrp?: number;
+  /** CAT-9 (v2): the variant axes, in display order. */
+  variantAxes?: { key: string; label?: string }[];
+  /** CAT-9 (v2): the item's variants; present = sold only by variant. */
+  variants?: PriceBookVariant[];
+}
+
+/** CAT-9: a variant in the price book (what pricing reads of it). */
+export interface PriceBookVariant {
+  id: string;
+  values?: Record<string, string>;
+  /** Absent = the item's price. */
+  price?: number;
+  /** Absent = the item's MRP. */
+  mrp?: number;
+  isAvailable?: boolean;
+  sku?: string;
 }
 
 export interface PriceBookGroup {
@@ -55,9 +73,14 @@ export interface PriceBookCategory {
   requiresKitchen?: boolean;
 }
 
-/** A `PricingMenu` (order-line-pricing.ts) plus the category kitchen flags. */
+/**
+ * A `PricingMenu` (order-line-pricing.ts) plus the category kitchen flags.
+ * `v: 2` (CAT-9) when an item carries variants; else `v: 1`, byte-for-byte
+ * as before, so existing books replay and compare unchanged. Readers take
+ * both (a v1 book simply has no variants).
+ */
 export interface PriceBook {
-  v: 1;
+  v: 1 | 2;
   items: PriceBookItem[];
   modifierGroups: PriceBookGroup[];
   categories: PriceBookCategory[];
@@ -144,6 +167,7 @@ export function priceBookOf(menuData: unknown): PriceBook {
       taxCode: str(i.taxCode),
       taxCategory: str(i.taxCategory),
       customTaxRate: num(i.customTaxRate),
+      ...variantFields(i),
     });
   });
   const modifierGroups = list(data.modifierGroups).map((g): PriceBookGroup =>
@@ -164,7 +188,41 @@ export function priceBookOf(menuData: unknown): PriceBook {
       requiresKitchen: bool(c.requiresKitchen),
     }),
   );
-  return { v: 1, items, modifierGroups, categories };
+  const v = items.some((i) => i.variants !== undefined) ? 2 : 1;
+  return { v, items, modifierGroups, categories };
+}
+
+/**
+ * CAT-9: an item's variant fields for the book. Absent when it has none, so
+ * a book without variants is exactly v1's. MRP rides along only for variant
+ * items (v1 books never carried it).
+ */
+function variantFields(i: Loose): Partial<PriceBookItem> {
+  if (!Array.isArray(i.variants) || i.variants.length === 0) return {};
+  const variants = list(i.variants).map((v): PriceBookVariant =>
+    compact({
+      id: str(v.id) ?? '',
+      values: isObj(v.values)
+        ? (Object.fromEntries(
+            Object.entries(v.values).filter(([, x]) => typeof x === 'string'),
+          ) as Record<string, string>)
+        : undefined,
+      price: num(v.price),
+      mrp: num(v.mrp),
+      isAvailable: bool(v.isAvailable),
+      sku: str(v.sku),
+    }),
+  );
+  const axes = Array.isArray(i.variantAxes)
+    ? list(i.variantAxes)
+        .filter((a) => typeof a.key === 'string')
+        .map((a) => compact({ key: a.key as string, label: str(a.label) }))
+    : undefined;
+  return compact({
+    mrp: num(i.mrp),
+    variantAxes: axes?.length ? axes : undefined,
+    variants,
+  });
 }
 
 /**

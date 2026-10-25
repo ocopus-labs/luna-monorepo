@@ -14,6 +14,13 @@ use super::signer::{now_ms, sign_request, HubSigner};
 use super::trust::{KeysResponse, HEADER_DEVICE, HEADER_SIG, HEADER_TS};
 use crate::error::{CmdError, CmdResult};
 
+/// CAT-9: the wire level this hub speaks (`@ocopus/domain` `APP_WIRE_VERSION`;
+/// `catalog-variants.test.ts` keeps them equal). 2 = item variants: the API
+/// serves variant items to it (unmasked) and accepts its relayed batches for
+/// businesses that sell by variant.
+pub const APP_WIRE_VERSION: &str = "2";
+const APP_VERSION_HEADER: &str = "x-ocopus-app-version";
+
 /// Who the requests are made as.
 pub trait CloudAuth: Send + Sync + 'static {
     /// The device's bearer token (None when nobody is signed in).
@@ -161,7 +168,8 @@ impl CloudClient {
             .header(HEADER_DEVICE, headers.device_id)
             .header(HEADER_TS, headers.timestamp)
             .header(HEADER_SIG, headers.signature)
-            .header("x-ocopus-client", self.auth.client_header());
+            .header("x-ocopus-client", self.auth.client_header())
+            .header(APP_VERSION_HEADER, APP_WIRE_VERSION);
         if let Some(token) = token {
             req = req.bearer_auth(token);
         }

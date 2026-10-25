@@ -37,6 +37,10 @@ export interface OrderItem {
   quantity: number;
   basePrice: number;
   totalPrice: number;
+  /** CAT-9: the variant sold (its price is `basePrice`). */
+  variantId?: string;
+  /** CAT-9: the variant as sold: id, label (`M / Navy`) and SKU. */
+  variant?: { id: string; label: string; sku?: string };
   modifiers?: {
     size?: OrderItemModifier;
     spiceLevel?: OrderItemModifier;

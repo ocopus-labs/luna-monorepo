@@ -172,6 +172,16 @@ export class OrderItemDto {
   modifiers?: ItemModifiersDto;
 
   /**
+   * CAT-9: the variant sold. Required when the item has variants (else a
+   * 400 `ORDER_ITEM_INVALID` `variant_required`); `basePrice` is then the
+   * variant's price.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  variantId?: string;
+
+  /**
    * POS only: sell this line although stock says it is out (the cashier
    * confirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with
    * `overridable: true`. Audited on the line and its ledger rows.

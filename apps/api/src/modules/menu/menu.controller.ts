@@ -75,6 +75,9 @@ import { LegacyBusinessIdInterceptor } from 'src/lib/common/interceptors/legacy-
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
+  APP_VERSION_HEADER,
+  maskVariantItem,
+  menuForClient,
   menuForRole,
   menuItemForRole,
   withoutMenuCost,
@@ -124,10 +127,13 @@ export class MenuController {
   async getMenu(
     @Param('businessId') businessId: string,
     @CurrentBusinessUser() member: RequestBusinessUser,
+    @Req() req: Request,
   ) {
-    return menuForRole(
-      await this.menuService.getMenu(businessId),
-      member?.role,
+    // CAT-9 (R10): a client below the variants wire gets items sold by
+    // variant as unavailable, so it can't sell them at the item price.
+    return menuForClient(
+      menuForRole(await this.menuService.getMenu(businessId), member?.role),
+      req.headers[APP_VERSION_HEADER],
     );
   }
 
@@ -555,7 +561,8 @@ export class MenuController {
     }
 
     const item = await this.menuService.getItemByBarcode(businessId, barcode);
-    return { item: menuItemForRole(item, member?.role) };
+    // CAT-9: the legacy barcode route is an old till's: never a variant item.
+    return { item: maskVariantItem(menuItemForRole(item, member?.role)) };
   }
 
   // ==================== ITEMS ====================
@@ -567,6 +574,7 @@ export class MenuController {
     @Param('businessId') businessId: string,
     @Query() query: ListMenuItemsQueryDto,
     @CurrentBusinessUser() member: RequestBusinessUser,
+    @Req() req: Request,
   ) {
     const list = await this.menuService.getItems(businessId, query.categoryId, {
       q: query.q,
@@ -575,7 +583,10 @@ export class MenuController {
       limit: query.limit,
       offset: query.offset,
     });
-    return menuForRole(list, member?.role);
+    return menuForClient(
+      menuForRole(list, member?.role),
+      req.headers[APP_VERSION_HEADER],
+    );
   }
 
   @Post('items')
@@ -669,9 +680,15 @@ export class MenuController {
     @Param('businessId') businessId: string,
     @Param('itemId') itemId: string,
     @CurrentBusinessUser() member: RequestBusinessUser,
+    @Req() req: Request,
   ) {
     const item = await this.menuService.getItemById(businessId, itemId);
-    return { item: menuItemForRole(item, member?.role) };
+    return {
+      item: menuForClient(
+        { items: [menuItemForRole(item, member?.role)] },
+        req.headers[APP_VERSION_HEADER],
+      ).items[0],
+    };
   }
 
   @Patch('items/:itemId')

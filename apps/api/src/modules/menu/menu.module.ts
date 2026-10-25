@@ -1,16 +1,19 @@
 import { Module } from '@nestjs/common';
 import { MenuController } from './menu.controller';
 import { MenuService } from './menu.service';
-import { PrismaModule } from '../prisma/prisma.module';
-import { BusinessModule } from '../business/business.module';
-import { InventoryModule } from '../inventory/inventory.module';
+import { MenuVariantController } from './menu-variant.controller';
+import { MenuVariantService } from './menu-variant.service';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
+import { InventoryModule } from 'src/modules/inventory';
 import { AuditLogService } from 'src/lib/common';
 import { CatalogModule } from 'src/modules/catalog';
 
 @Module({
   imports: [PrismaModule, BusinessModule, InventoryModule, CatalogModule],
-  controllers: [MenuController],
-  providers: [MenuService, AuditLogService],
-  exports: [MenuService],
+  // CAT-9: item variants and the unified code lookup (`MenuVariantController`).
+  controllers: [MenuController, MenuVariantController],
+  providers: [MenuService, MenuVariantService, AuditLogService],
+  exports: [MenuService, MenuVariantService],
 })
 export class MenuModule {}

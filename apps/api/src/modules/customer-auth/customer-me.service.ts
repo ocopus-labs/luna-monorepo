@@ -5,15 +5,18 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { END_CUSTOMER_NOTICE_VERSION } from '@ocopus/domain';
+import {
+  END_CUSTOMER_NOTICE_VERSION,
+  wireItemHasVariants,
+} from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { LoyaltyService } from '../loyalty';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import {
   resolveLineModifiers,
   type ModifierMenuGroup,
-} from '../order/order-modifier-validation';
+} from 'src/modules/order';
 import { roundMoney } from 'src/lib/payments';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { readPricingMenu } from 'src/modules/catalog';
@@ -777,7 +780,9 @@ export class CustomerMeService {
     for (const it of orderItems) {
       if (it.status === 'cancelled') continue;
       const mi = it.menuItemId ? menuMap.get(it.menuItemId) : undefined;
-      if (!mi || mi.isAvailable === false) {
+      // CAT-9: guest pages can't pick a variant yet; an item sold by variant
+      // is not offered again (checkout would refuse it: variant_required).
+      if (!mi || mi.isAvailable === false || wireItemHasVariants(mi)) {
         unavailable.push({
           name: it.name || mi?.name || 'Item',
           // Gone from the menu, or on it but not on sale now (86'd).

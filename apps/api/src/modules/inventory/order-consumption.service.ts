@@ -33,6 +33,8 @@ export interface ConsumableLine {
   quantity: number;
   status: string;
   modifiers?: unknown;
+  /** CAT-9: the variant sold; its recipe is an option recipe (`optionIdsOf`). */
+  variantId?: string | null;
   /** Pinned per-unit consumption (set on first commit). */
   stock?: StockSnapshot | null;
   /** Sold over an out-of-stock state on POS (audited). */
@@ -203,7 +205,8 @@ export class OrderConsumptionService {
         const optionIds = new Set<string>();
         for (const l of toPin) {
           collect(l.menuItemId!, 0);
-          for (const o of optionIdsOf(l.modifiers)) optionIds.add(o);
+          for (const o of optionIdsOf(l.modifiers, l.variantId))
+            optionIds.add(o);
         }
         const book = recipeBookOf(
           await loadCatalogRecipes(tx, businessId, {
@@ -215,7 +218,10 @@ export class OrderConsumptionService {
         for (const l of toPin) {
           l.stock = snapshotOf(
             consumptionPerUnit(
-              { menuItemId: l.menuItemId, optionIds: optionIdsOf(l.modifiers) },
+              {
+                menuItemId: l.menuItemId,
+                optionIds: optionIdsOf(l.modifiers, l.variantId),
+              },
               menuItems,
               book,
             ),

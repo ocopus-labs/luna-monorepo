@@ -1081,7 +1081,7 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: "orders",
     description:
-      "A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.",
+      "A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max, CAT-9 `variant_required` / `variant_unknown` / `variant_unavailable`). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?, variantId?}; re-resolve that line against the current menu.",
   },
 
   IDEMPOTENCY_KEY_REQUIRED: {
@@ -3037,6 +3037,12 @@ export const ERROR_CODES = {
     area: "devices",
     description:
       "A sync batch said it came `via` a hub, but the uploading device is not this business’s designated hub (or `via` names another device). Nothing in the batch was applied.",
+  },
+  HUB_RUNTIME_OUTDATED: {
+    httpStatus: 403,
+    area: "devices",
+    description:
+      "CAT-9: the hub relaying this batch runs an app version older than item variants (`x-ocopus-app-version` below 2) and this business sells by variant, so it may have priced variant lines at the item price. Nothing in the batch was applied; the tills send their commands directly. Update the desktop app on the hub PC.",
   },
   OFFLINE_BATCH_INVALID: {
     httpStatus: 400,

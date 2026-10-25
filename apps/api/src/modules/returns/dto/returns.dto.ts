@@ -118,6 +118,8 @@ export class ReturnableLineDto {
   orderLineId: string;
   name: string;
   menuItemId: string | null;
+  /** CAT-9: the variant the line sold; absent = none. */
+  variantId?: string;
   /** Units on the line. */
   quantity: number;
   /** Units returned so far. */
@@ -160,6 +162,8 @@ export class SalesReturnLineDto {
   id: string;
   orderLineId: string;
   menuItemId: string | null;
+  /** CAT-9: the variant the line sold; absent = none. */
+  variantId?: string;
   name: string;
   quantity: number;
   lineQuantity: number;

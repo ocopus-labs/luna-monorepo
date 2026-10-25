@@ -83,6 +83,8 @@ const UNAVAILABLE_REASONS = new Set([
   'item_unavailable',
   'option_unavailable',
   'combo_component_unavailable',
+  // CAT-9: a variant switched off since the capture.
+  'variant_unavailable',
 ]);
 
 /** One line from one menu, or null when the menu can't price it at all. */
@@ -111,6 +113,15 @@ function unavailableNow(menu: PricingMenu, line: SubmittedLine): boolean {
       UNAVAILABLE_REASONS.has(error.details.reason)
     );
   }
+}
+
+/** CAT-9: the line is refused only because of its variant (or lack of one). */
+function variantRefusal(error: unknown): boolean {
+  return (
+    isOrderItemInvalidError(error) &&
+    typeof error.details.reason === 'string' &&
+    error.details.reason.startsWith('variant_')
+  );
 }
 
 /** The submitted options without their (staleness-check) prices. */
@@ -174,6 +185,10 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       menuItemId: submitted.menuItemId,
       quantity: submitted.quantity,
       ...(submitted.name !== undefined && { name: submitted.name }),
+      // CAT-9: the variant the device sold (required for a variant item).
+      ...(typeof submitted.variantId === 'string' && {
+        variantId: submitted.variantId,
+      }),
       ...(submitted.modifiers != null && {
         modifiers: withoutOptionPrices(submitted.modifiers),
       }),
@@ -192,7 +207,16 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
         if (honoured || !inCurrent) {
           chosen = r.line;
           fromBook.set(r.line.menuItem.id, r.line.menuItem);
-          if (!inCurrent) flags.add('item_deleted');
+          // CAT-9: refused today only for a variant reason (the item gained
+          // or lost variants since R): it still exists, so it is charged
+          // from R's book, never flagged deleted.
+          if (!inCurrent) {
+            flags.add(
+              variantRefusal(cur.error)
+                ? 'priced_from_offline_menu'
+                : 'item_deleted',
+            );
+          }
           if (!honoured) {
             flags.add('repriced');
             repriced.push({

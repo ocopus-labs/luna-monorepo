@@ -72,8 +72,13 @@ export interface ConsumptionPart {
   recipeVersion: number | null;
 }
 
-/** The option ids a resolved order line carries. */
-export function optionIdsOf(modifiers: unknown): string[] {
+/**
+ * The option ids a resolved order line carries. CAT-9: a variant is linked to
+ * its stock like an option (`Recipe{ownerType:'catalog_option', optionId:
+ * variantId}`, usually a `replace` recipe of 1 pc of the variant's own stock
+ * item), so the line's `variantId` comes first.
+ */
+export function optionIdsOf(modifiers: unknown, variantId?: unknown): string[] {
   const m = (modifiers ?? {}) as {
     size?: { id?: unknown } | null;
     spiceLevel?: { id?: unknown } | null;
@@ -83,6 +88,7 @@ export function optionIdsOf(modifiers: unknown): string[] {
   const push = (v: unknown) => {
     if (typeof v === 'string' && v) ids.push(v);
   };
+  push(variantId);
   push(m.size?.id);
   push(m.spiceLevel?.id);
   for (const a of m.addOns ?? []) push(a?.id);

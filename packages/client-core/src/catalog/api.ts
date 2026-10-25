@@ -407,3 +407,82 @@ export async function savePosLayout(
     ),
   );
 }
+
+// ── Variants (CAT-9) ────────────────────────────────────────────────────
+
+/** The body of `PUT …/menu/items/:itemId/variants` (the whole set). */
+export type SetItemVariantsRequest = Schema<'SetItemVariantsDto'>;
+/** The body of `PATCH …/menu/items/:itemId/variants/:variantId`. */
+export type UpdateVariantRequest = Schema<'UpdateVariantDto'>;
+
+/** Replace an item's variant set (axes + variants); 409 on a stale version or a used code. */
+export async function setItemVariants(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  body: SetItemVariantsRequest,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.PUT('/api/v1/business/{businessId}/menu/items/{itemId}/variants', {
+        params: { path: { businessId, itemId } },
+        body,
+      }),
+    ),
+  );
+}
+
+export async function updateVariant(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  variantId: string,
+  body: UpdateVariantRequest,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}', {
+        params: { path: { businessId, itemId, variantId } },
+        body,
+      }),
+    ),
+  );
+}
+
+export async function deleteVariant(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  variantId: string,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.DELETE('/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}', {
+        params: { path: { businessId, itemId, variantId } },
+      }),
+    ),
+  );
+}
+
+/**
+ * The unified scan lookup (`GET …/catalog/lookup?code=`): an item barcode,
+ * a variant barcode or a SKU → the item and, for a variant code, its id.
+ * `null` when nothing live carries it.
+ */
+export async function lookupCode(
+  client: PolicyClient,
+  businessId: string,
+  code: string,
+): Promise<{ item: CatalogItem; variantId: string | null } | null> {
+  try {
+    const raw = await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/catalog/lookup', {
+        params: { path: { businessId }, query: { code } },
+      }),
+    );
+    return { item: parseCatalogItem(raw), variantId: raw.variantId ?? null };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}

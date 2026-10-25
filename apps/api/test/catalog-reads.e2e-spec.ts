@@ -85,6 +85,7 @@ function viaApi(menu: MenuResponse, lines: SubmittedLine[]) {
         modifierUnitPrice: p.modifierUnitPrice,
         totalPrice: p.totalPrice,
         ...(p.modifiers && { modifiers: p.modifiers }),
+        ...(p.variant && { variant: p.variant }),
       })),
     };
   } catch (e) {

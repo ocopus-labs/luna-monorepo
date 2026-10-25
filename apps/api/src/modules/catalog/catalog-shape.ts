@@ -217,6 +217,39 @@ export interface GroupItemRow {
   position: number;
 }
 
+/** CAT-9: one axis an item's variants are told apart by. */
+export interface ItemAxisRow {
+  catalogId: string;
+  itemId: string;
+  key: string;
+  label: string;
+  position: number;
+}
+
+/** CAT-9: a variant (SKU) of an item. NULL price/mrp = the item's. */
+export interface VariantRow {
+  catalogId: string;
+  id: string;
+  itemId: string;
+  sku?: string;
+  barcode?: string;
+  barcodeFormat?: string;
+  price?: string;
+  mrp?: string;
+  isAvailable?: boolean;
+  sortOrder: number;
+  /** Optimistic-concurrency version; loaded only by the writer. */
+  version?: number;
+}
+
+/** CAT-9: a variant's value on one axis. */
+export interface VariantValueRow {
+  catalogId: string;
+  variantId: string;
+  axisKey: string;
+  value: string;
+}
+
 export interface PosTabRow {
   businessId: string;
   id: string;
@@ -261,6 +294,9 @@ export interface RowSet {
   itemOptionGroups: ItemOptionGroupRow[];
   groups: GroupRow[];
   groupItems: GroupItemRow[];
+  itemAxes: ItemAxisRow[];
+  variants: VariantRow[];
+  variantValues: VariantValueRow[];
   posTabs: PosTabRow[];
   codes: CodeRow[];
 }
@@ -279,6 +315,9 @@ export const emptyRowSet = (head: CatalogHeadInfo): RowSet => ({
   itemOptionGroups: [],
   groups: [],
   groupItems: [],
+  itemAxes: [],
+  variants: [],
+  variantValues: [],
   posTabs: [],
   codes: [],
 });
@@ -408,9 +447,25 @@ const ITEM_KEYS = new Set([
   'commissionValue',
   'requiresResource',
   'eligibleResourceIds',
+  'variantAxes',
+  'variants',
   'createdAt',
   'updatedAt',
 ]);
+/** CAT-9: a variant on the wire (`items[].variants[]`). */
+const VARIANT_KEYS = new Set([
+  'id',
+  'values',
+  'sku',
+  'barcode',
+  'barcodeFormat',
+  'price',
+  'mrp',
+  'isAvailable',
+  'sortOrder',
+]);
+/** CAT-9: an axis on the wire (`items[].variantAxes[]`). */
+const AXIS_KEYS = new Set(['key', 'label']);
 /**
  * Wire-only concurrency tokens (CAT-3): `GET menu` (and so the JSON compat
  * copy) carries each row's `version`; it is not menu content, so explode
@@ -493,6 +548,8 @@ export const KNOWN_KEYS = {
   libraryGroup: LIBRARY_GROUP_KEYS,
   quickGroup: QUICK_GROUP_KEYS,
   combo: COMBO_KEYS,
+  variant: VARIANT_KEYS,
+  axis: AXIS_KEYS,
   tab: TAB_KEYS,
   layout: LAYOUT_KEYS,
   top: TOP_KEYS,
@@ -829,6 +886,7 @@ export function explodeMenu(
 
   // ── Items ──
   const itemIds = new Set<string>();
+  const variantIds = new Set<string>();
   const pendingLinks: Array<{
     itemId: string;
     base: string;
@@ -993,6 +1051,8 @@ export function explodeMenu(
         resourceId: rid,
       });
     });
+
+    explodeVariants(c, rows, catalogId, id, base, e.raw, variantIds);
 
     pendingLinks.push({
       itemId: id,
@@ -1233,6 +1293,30 @@ export function explodeMenu(
         targetId: item.id,
       });
     }
+    // CAT-9: a variant's code is unique among items and variants alike.
+    for (const v of rows.variants) {
+      const code = v[kind];
+      if (code === undefined) continue;
+      if (owner.has(code)) {
+        leftover(
+          c,
+          `items/${v.itemId}/variants/${v.id}/${kind}`,
+          code,
+          'G4-duplicate-code',
+        );
+        delete v[kind];
+        continue;
+      }
+      owner.set(code, v.id);
+      rows.codes.push({
+        scopeKey,
+        kind,
+        code,
+        catalogId,
+        targetKind: 'variant',
+        targetId: v.id,
+      });
+    }
   }
 
   return {
@@ -1243,6 +1327,103 @@ export function explodeMenu(
     blocked:
       c.gates.g2DuplicateOptionIds > 0 || notes.placeholderLookalikes > 0,
   };
+}
+
+/**
+ * CAT-9: an item's `variantAxes` and `variants` → axis, variant and value
+ * rows. Axis keys are unique per item (later copies are G1 leftovers); a
+ * variant id is unique per catalog (G1); a value on an axis the item doesn't
+ * list is dropped (dangling). Shape rules beyond storability (one value per
+ * axis, distinct combinations) are the menu service's, not this.
+ */
+function explodeVariants(
+  c: Ctx,
+  rows: RowSet,
+  catalogId: string,
+  itemId: string,
+  base: string,
+  raw: Loose,
+  variantIds: Set<string>,
+): void {
+  const axisKeys = new Set<string>();
+  if (raw.variantAxes !== undefined && raw.variantAxes !== null) {
+    if (!Array.isArray(raw.variantAxes)) {
+      leftover(c, `${base}/variantAxes`, raw.variantAxes, 'G7-unrepresentable');
+    } else {
+      raw.variantAxes.forEach((a, k) => {
+        const path = `${base}/variantAxes[${k}]`;
+        if (!isObj(a) || typeof a.key !== 'string' || a.key === '') {
+          leftover(c, path, a, 'G7-unrepresentable');
+          return;
+        }
+        if (axisKeys.has(a.key)) {
+          leftover(c, path, a, 'G1-duplicate-id');
+          return;
+        }
+        const r = readers(c, path, a);
+        r.unknownKeys(AXIS_KEYS);
+        axisKeys.add(a.key);
+        rows.itemAxes.push({
+          catalogId,
+          itemId,
+          key: a.key,
+          label: r.text('label') ?? a.key,
+          position: axisKeys.size - 1,
+        });
+      });
+    }
+  }
+  if (raw.variants === undefined || raw.variants === null) return;
+  if (!Array.isArray(raw.variants)) {
+    leftover(c, `${base}/variants`, raw.variants, 'G7-unrepresentable');
+    return;
+  }
+  raw.variants.forEach((v, k) => {
+    const e = entityId(c, `${base}/variants[${k}]`, v);
+    if (!e) return;
+    if (variantIds.has(e.id)) {
+      leftover(c, `${base}/variants[${k}]`, v, 'G1-duplicate-id');
+      return;
+    }
+    variantIds.add(e.id);
+    const path = `${base}/variants/${e.id}`;
+    const r = readers(c, path, e.raw);
+    r.unknownKeys(VARIANT_KEYS);
+    rows.variants.push(
+      compact<VariantRow>({
+        catalogId,
+        id: e.id,
+        itemId,
+        sku: r.text('sku'),
+        barcode: r.text('barcode'),
+        barcodeFormat: r.text('barcodeFormat'),
+        price: r.decimal('price'),
+        mrp: r.decimal('mrp'),
+        isAvailable: r.bool('isAvailable'),
+        sortOrder: r.int('sortOrder') ?? 0,
+      }),
+    );
+    if (!r.present('values')) return;
+    if (!isObj(e.raw.values)) {
+      leftover(c, `${path}/values`, e.raw.values, 'G7-unrepresentable');
+      return;
+    }
+    for (const [axisKey, value] of Object.entries(e.raw.values)) {
+      if (value === null || value === undefined) continue;
+      if (typeof value !== 'string') {
+        leftover(c, `${path}/values/${axisKey}`, value, 'G7-unrepresentable');
+      } else if (!axisKeys.has(axisKey)) {
+        leftover(c, `${path}/values/${axisKey}`, value, 'dangling-reference');
+      } else {
+        rows.variantValues.push({
+          catalogId,
+          variantId: e.id,
+          axisKey,
+          value,
+        });
+      }
+    }
+  });
 }
 
 /** The hidden category that keeps a dangling `categoryId` storable. */
@@ -1347,6 +1528,11 @@ export const codesOf = (i: Pick<ItemRow, 'barcode' | 'sku'>): string[] => [
 export const liveCodes = (items: readonly ItemRow[]): Set<string> =>
   new Set(items.filter((i) => i.archivedAt === undefined).flatMap(codesOf));
 
+/** CAT-9: the barcode / SKU keys of these variants. */
+export const variantCodes = (
+  variants: readonly Pick<VariantRow, 'barcode' | 'sku'>[],
+): Set<string> => new Set(variants.flatMap(codesOf));
+
 const rowListKeys = (r: RowSet) =>
   (Object.keys(r) as Array<keyof RowSet>).filter(
     (k): k is keyof RowLists => k !== 'head',
@@ -1409,9 +1595,23 @@ export function effectiveRowSet(
   const local = rowsWhere(rows, isLocal);
   const brand = rowsWhere(rows, (c) => !isLocal(c));
   const hit = catalogIdCollisions(local, brand);
-  const localCodes = liveCodes(local.items);
+  // CAT-9: a code is an item's or a variant's; a brand item whose own code
+  // or a variant's code a local item or variant carries is dropped.
+  const localCodes = new Set([
+    ...liveCodes(local.items),
+    ...variantCodes(local.variants),
+  ]);
+  const brandVariantCodes = groupBy(brand.variants, (v) =>
+    rowKey(v.catalogId, v.itemId),
+  );
   const codeHit = (i: ItemRow) =>
-    i.archivedAt === undefined && codesOf(i).some((c) => localCodes.has(c));
+    i.archivedAt === undefined &&
+    [
+      ...codesOf(i),
+      ...(brandVariantCodes.get(rowKey(i.catalogId, i.id)) ?? []).flatMap(
+        codesOf,
+      ),
+    ].some((c) => localCodes.has(c));
   if (!hasCatalogIdCollisions(hit) && !brand.items.some(codeHit)) return rows;
 
   const localItems = new Set(local.items.map((i) => i.id));
@@ -1451,6 +1651,11 @@ export function effectiveRowSet(
   }
   const groupGone = (catalogId: string, groupId: string) =>
     droppedGroupKeys.has(rowKey(catalogId, groupId));
+  const keptVariants = new Set(
+    brand.variants
+      .filter((v) => !itemGone(v.catalogId, v.itemId))
+      .map((v) => rowKey(v.catalogId, v.id)),
+  );
   const kept: RowSet = {
     head: rows.head,
     categories: brand.categories.filter((c) => !droppedCategories.has(c.id)),
@@ -1477,6 +1682,11 @@ export function effectiveRowSet(
     groups: brand.groups.filter((g) => !droppedQuick.has(g.id)),
     groupItems: brand.groupItems.filter(
       (g) => !droppedQuick.has(g.groupId) && !itemGone(g.catalogId, g.itemId),
+    ),
+    itemAxes: brand.itemAxes.filter((a) => !itemGone(a.catalogId, a.itemId)),
+    variants: brand.variants.filter((v) => !itemGone(v.catalogId, v.itemId)),
+    variantValues: brand.variantValues.filter((x) =>
+      keptVariants.has(rowKey(x.catalogId, x.variantId)),
     ),
     posTabs: brand.posTabs,
     codes: brand.codes,
@@ -1527,6 +1737,46 @@ function wireOption(o: OptionRow, override?: OverrideRow): MenuItemModifier {
   });
 }
 
+/** CAT-9: a variant on the wire (`items[].variants[]`). */
+export interface WireVariant {
+  id: string;
+  values: Record<string, string>;
+  sku?: string;
+  barcode?: string;
+  barcodeFormat?: string;
+  /** Absent = the item's price. */
+  price?: number;
+  /** Absent = the item's MRP. */
+  mrp?: number;
+  isAvailable?: boolean;
+  sortOrder: number;
+  version?: number;
+}
+
+function wireVariant(
+  v: VariantRow,
+  values: ReadonlyMap<string, VariantValueRow[]>,
+  override?: OverrideRow,
+): WireVariant {
+  const price = override?.price ?? v.price;
+  return compact({
+    id: v.id,
+    values: Object.fromEntries(
+      (values.get(rowKey(v.catalogId, v.id)) ?? [])
+        .map((x) => [x.axisKey, x.value] as const)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    ),
+    sku: v.sku,
+    barcode: v.barcode,
+    barcodeFormat: v.barcodeFormat,
+    price: price !== undefined ? money(price) : undefined,
+    mrp: v.mrp !== undefined ? money(v.mrp) : undefined,
+    isAvailable: override?.isAvailable ?? v.isAvailable,
+    sortOrder: override?.sortOrder ?? v.sortOrder,
+    version: v.version,
+  });
+}
+
 /**
  * Assemble the `GET …/menu` response from rows (§3.6). `overrides` are the
  * outlet's (price, availability, hidden, sort order) for items and options,
@@ -1551,14 +1801,38 @@ export function assembleMenu(
   rows = effectiveRowSet(rows, opts.localCatalogId);
   const ov = new Map<string, OverrideRow>();
   for (const o of overrides) {
-    if (o.targetKind === 'item' || o.targetKind === 'option') {
-      ov.set(`${o.targetKind}\u0000${rowKey(o.catalogId, o.targetId)}`, o);
-    }
+    ov.set(`${o.targetKind}\u0000${rowKey(o.catalogId, o.targetId)}`, o);
   }
   const itemOv = (r: { catalogId: string; id: string }) =>
     ov.get(`item\u0000${rowKey(r.catalogId, r.id)}`);
   const optionOv = (r: { catalogId: string; id: string }) =>
     ov.get(`option\u0000${rowKey(r.catalogId, r.id)}`);
+  const variantOv = (r: { catalogId: string; id: string }) =>
+    ov.get(`variant\u0000${rowKey(r.catalogId, r.id)}`);
+
+  // CAT-9: axes, variants (overrides applied, hidden ones absent) and values.
+  const axesByItem = groupBy(rows.itemAxes, (a) =>
+    rowKey(a.catalogId, a.itemId),
+  );
+  const variantsByItem = groupBy(rows.variants, (v) =>
+    rowKey(v.catalogId, v.itemId),
+  );
+  const valuesByVariant = groupBy(rows.variantValues, (x) =>
+    rowKey(x.catalogId, x.variantId),
+  );
+  const wireVariantsOf = (key: string): WireVariant[] | undefined => {
+    const list = variantsByItem.get(key);
+    if (!list?.length) return undefined;
+    return list
+      .filter((v) => !variantOv(v)?.hidden)
+      .map((v) => wireVariant(v, valuesByVariant, variantOv(v)))
+      .sort(
+        byKeys(
+          (v) => v.sortOrder,
+          (v) => v.id,
+        ),
+      );
+  };
 
   const optionsByGroup = groupBy(rows.options, (o) =>
     rowKey(o.catalogId, o.groupId),
@@ -1628,6 +1902,9 @@ export function assembleMenu(
 
   const items: MenuItem[] = rows.items
     .filter((i) => i.archivedAt === undefined && !itemOv(i)?.hidden)
+    // CAT-9: an item whose every variant is hidden here is hidden too: it
+    // must never come back as a plain item sold at the item price.
+    .filter((i) => wireVariantsOf(rowKey(i.catalogId, i.id))?.length !== 0)
     .sort(
       byKeys(
         (i) => i.createdAt,
@@ -1654,6 +1931,8 @@ export function assembleMenu(
       const groupIds = (attached.get(key) ?? []).sort(
         byKeys((a) => a.position),
       );
+      const variants = wireVariantsOf(key);
+      const axes = (axesByItem.get(key) ?? []).sort(byKeys((a) => a.position));
       const staffIds = (staff.get(key) ?? []).map((x) => x.businessUserId);
       const resourceIds = (resources.get(key) ?? []).map((x) => x.resourceId);
       return compact({
@@ -1707,6 +1986,10 @@ export function assembleMenu(
         eligibleResourceIds: resourceIds.length
           ? resourceIds.sort()
           : undefined,
+        variantAxes: axes.length
+          ? axes.map((a) => ({ key: a.key, label: a.label }))
+          : undefined,
+        variants,
         createdAt: ts(i.createdAt),
         updatedAt: ts(i.updatedAt),
         version: i.version,

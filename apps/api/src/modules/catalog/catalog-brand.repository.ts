@@ -464,14 +464,26 @@ export class BrandCatalogRepository {
   private async resolveTarget(
     tx: RawDb,
     businessId: string,
-    targetKind: 'item' | 'option',
+    targetKind: 'item' | 'option' | 'variant',
     targetId: string,
     /** false: an archived brand item still resolves (removing its override). */
     requireLive = true,
   ): Promise<{ catalogId: string; policy: BrandPolicy; brandPrice: string }> {
     const table = Prisma.raw(
-      targetKind === 'item' ? 'catalog_items' : 'catalog_options',
+      targetKind === 'item'
+        ? 'catalog_items'
+        : targetKind === 'variant'
+          ? 'catalog_variants'
+          : 'catalog_options',
     );
+    // CAT-9: a variant's brand price is its own, else its (live) item's.
+    const brandPriceSql =
+      targetKind === 'variant'
+        ? Prisma.sql`(SELECT COALESCE(t.price, i.price)::text FROM catalog_variants t
+             JOIN catalog_items i ON i.catalog_id = t.catalog_id AND i.id = t.item_id
+                                 AND (i.archived_at IS NULL OR ${!requireLive})
+            WHERE t.catalog_id = c.id AND t.id = ${targetId})`
+        : null;
     const live =
       targetKind === 'item' && requireLive
         ? Prisma.sql` AND t.archived_at IS NULL`
@@ -504,8 +516,11 @@ export class BrandCatalogRepository {
         businessId,
         Prisma.sql`SELECT c.id AS "catalogId", c.price_policy AS "pricePolicy",
                c.price_band_pct::text AS "priceBandPct", c.locked_fields AS "lockedFields",
-               (SELECT t.price::text FROM ${table} t
-                 WHERE t.catalog_id = c.id AND t.id = ${targetId}${live}) AS "brandPrice",
+               ${
+                 brandPriceSql ??
+                 Prisma.sql`(SELECT t.price::text FROM ${table} t
+                 WHERE t.catalog_id = c.id AND t.id = ${targetId}${live})`
+               } AS "brandPrice",
                EXISTS (SELECT 1 FROM ${table} t JOIN catalog_scope s2 ON s2.id = t.catalog_id
                         WHERE t.catalog_id <> c.id AND t.id = ${targetId}) AS "ownTwin"
           FROM catalogs c JOIN catalog_scope s ON s.id = c.id
@@ -514,17 +529,13 @@ export class BrandCatalogRepository {
     );
     if (row?.ownTwin) {
       throw new BadRequestException(
-        targetKind === 'item'
-          ? 'This is your own item, not a brand item. Edit it directly.'
-          : 'This is your own option, not a brand option. Edit it directly.',
+        targetKind === 'option'
+          ? 'This is your own option, not a brand option. Edit it directly.'
+          : `This is your own ${targetKind}, not a brand ${targetKind}. Edit it directly.`,
       );
     }
     if (!row || row.brandPrice === null) {
-      throw new NotFoundException(
-        targetKind === 'item'
-          ? 'No such brand item at this outlet'
-          : 'No such brand option at this outlet',
-      );
+      throw new NotFoundException(`No such brand ${targetKind} at this outlet`);
     }
     return {
       catalogId: row.catalogId,
@@ -543,7 +554,7 @@ export class BrandCatalogRepository {
    */
   async writeOutletOverride(
     businessId: string,
-    targetKind: 'item' | 'option',
+    targetKind: 'item' | 'option' | 'variant',
     targetId: string,
     fields: OverrideFields,
     updatedBy: string | null,
@@ -568,7 +579,7 @@ export class BrandCatalogRepository {
    */
   async deleteOutletOverride(
     businessId: string,
-    targetKind: 'item' | 'option',
+    targetKind: 'item' | 'option' | 'variant',
     targetId: string,
   ): Promise<{ revision: number | undefined }> {
     return this.prisma.$transaction(async (tx) => {

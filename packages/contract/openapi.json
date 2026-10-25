@@ -9383,6 +9383,10 @@
           "modifiers": {
             "$ref": "#/components/schemas/CatalogItemModifiers"
           },
+          "mrp": {
+            "description": "TAX-2: per-unit MRP.",
+            "type": "number"
+          },
           "name": {
             "type": "string"
           },
@@ -9400,6 +9404,9 @@
           },
           "requiresResource": {
             "type": "boolean"
+          },
+          "sku": {
+            "type": "string"
           },
           "sortOrder": {
             "type": "number"
@@ -9421,6 +9428,20 @@
           "updatedAt": {
             "description": "ISO timestamp.",
             "type": "string"
+          },
+          "variantAxes": {
+            "description": "CAT-9: the variant axes, in display order. Absent = no variants.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVariantAxis"
+            },
+            "type": "array"
+          },
+          "variants": {
+            "description": "CAT-9: the item's variants. Present = sold only by variant (an order\nline must name one: `variantId`).",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVariant"
+            },
+            "type": "array"
           },
           "version": {
             "description": "CAT-3: optimistic-concurrency version; send back as `expectedVersion`.",
@@ -9536,6 +9557,21 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "CatalogLookupResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "variantId": {
+            "description": "The variant the code belongs to; absent = the item's own code.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ],
         "type": "object"
       },
       "CatalogMessageResponseDto": {
@@ -9855,6 +9891,70 @@
         },
         "required": [
           "states"
+        ],
+        "type": "object"
+      },
+      "CatalogVariant": {
+        "properties": {
+          "barcode": {
+            "type": "string"
+          },
+          "barcodeFormat": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isAvailable": {
+            "description": "Absent = available.",
+            "type": "boolean"
+          },
+          "mrp": {
+            "description": "Absent = the item's MRP.",
+            "type": "number"
+          },
+          "price": {
+            "description": "Absent = the item's price.",
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Axis key → value, e.g. `{ \"size\": \"M\", \"colour\": \"Navy\" }`.",
+            "type": "object"
+          },
+          "version": {
+            "description": "Row version; send back as `expectedVersion`.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "values",
+          "id",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "CatalogVariantAxis": {
+        "properties": {
+          "key": {
+            "description": "Stable key (`size`, `colour`).",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
         ],
         "type": "object"
       },
@@ -26887,8 +26987,10 @@
             "type": "string"
           },
           "slot": {
+            "description": "CAT-9: `variant` = a variant's stock link.",
             "enum": [
               "size",
+              "variant",
               "spiceLevel",
               "addOn"
             ],
@@ -27547,6 +27649,11 @@
           "stockOverride": {
             "description": "POS only: sell this line although stock says it is out (the cashier\nconfirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with\n`overridable: true`. Audited on the line and its ledger rows.",
             "type": "boolean"
+          },
+          "variantId": {
+            "description": "CAT-9: the variant sold. Required when the item has variants (else a\n400 `ORDER_ITEM_INVALID` `variant_required`); `basePrice` is then the\nvariant's price.",
+            "maxLength": 64,
+            "type": "string"
           }
         },
         "required": [
@@ -35021,6 +35128,10 @@
           },
           "totalValue": {
             "type": "number"
+          },
+          "variantId": {
+            "description": "CAT-9: the variant the line sold; absent = none.",
+            "type": "string"
           }
         },
         "required": [
@@ -36299,6 +36410,10 @@
             "type": "string"
           },
           "totalValue": {
+            "type": "string"
+          },
+          "variantId": {
+            "description": "CAT-9: the variant the line sold; absent = none.",
             "type": "string"
           }
         },
@@ -37632,6 +37747,32 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "SetItemVariantsDto": {
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/VariantAxisDto"
+            },
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "The item `version` the editor loaded (409 when it moved).",
+            "minimum": 1,
+            "type": "number"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantInputDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "axes",
+          "variants"
         ],
         "type": "object"
       },
@@ -45858,6 +45999,50 @@
         },
         "type": "object"
       },
+      "UpdateVariantDto": {
+        "properties": {
+          "barcode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "barcodeFormat": {
+            "description": "`EAN13` (check digit verified), `CODE128`, …",
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "isAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "mrp": {
+            "description": "Per-unit MRP; `null` = the item's MRP.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "price": {
+            "description": "Absolute unit price; `null` = the item's price.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "UpiReadinessDto": {
         "properties": {
           "enabled": {
@@ -46734,6 +46919,82 @@
           "theoreticalCost",
           "actualCost",
           "varianceValue"
+        ],
+        "type": "object"
+      },
+      "VariantAxisDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "VariantInputDto": {
+        "properties": {
+          "barcode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "barcodeFormat": {
+            "description": "`EAN13` (check digit verified), `CODE128`, …",
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          },
+          "expectedVersion": {
+            "description": "The variant `version` the editor loaded (409 when it moved).",
+            "minimum": 1,
+            "type": "number"
+          },
+          "id": {
+            "description": "An existing variant's id (kept); absent = a new variant.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "isAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "mrp": {
+            "description": "Per-unit MRP; `null` = the item's MRP.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "price": {
+            "description": "Absolute unit price; `null` = the item's price.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Axis key → value; exactly one value for every axis.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
         ],
         "type": "object"
       },
@@ -57020,6 +57281,44 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/catalog/lookup": {
+      "get": {
+        "operationId": "MenuVariantController_lookup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogLookupResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "MenuVariant"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/catalog/overrides/{kind}/{targetId}": {
       "delete": {
         "operationId": "CatalogOverrideController_remove",
@@ -65277,6 +65576,154 @@
         },
         "tags": [
           "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants": {
+      "put": {
+        "operationId": "MenuVariantController_setItemVariants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemVariantsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "MenuVariant"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/{variantId}": {
+      "delete": {
+        "operationId": "MenuVariantController_deleteVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "MenuVariant"
+        ]
+      },
+      "patch": {
+        "operationId": "MenuVariantController_updateVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVariantDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "MenuVariant"
         ]
       }
     },

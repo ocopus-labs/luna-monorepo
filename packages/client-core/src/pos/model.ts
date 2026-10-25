@@ -5,7 +5,13 @@ import {
   type OrderTaxRegime,
 } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
-import { canAddItems, invoiceIssued, menuSearchNames, normaliseMenuSearch } from '@ocopus/domain/browser';
+import {
+  canAddItems,
+  invoiceIssued,
+  menuSearchNames,
+  normaliseMenuSearch,
+  variantLabel,
+} from '@ocopus/domain/browser';
 import type { LunaLocale } from '@ocopus/i18n';
 import { toMinorUnits } from '../format/money';
 import { withoutLabel } from '../print/labels';
@@ -56,6 +62,27 @@ export interface PosModifierGroup {
   readonly max: number;
 }
 
+/** CAT-9: a variant (SKU) of an item: size × colour, its own price and code. */
+export interface PosVariant {
+  readonly id: string;
+  /** Axis key → value (`{ size: 'M', colour: 'Navy' }`). */
+  readonly values: Readonly<Record<string, string>>;
+  /** The values in axis order (`M / Navy`). */
+  readonly label: string;
+  /** Its own price, else the item's. */
+  readonly priceMinor: bigint;
+  readonly isAvailable: boolean;
+  readonly sku: string | null;
+  readonly barcode: string | null;
+}
+
+export interface PosVariantAxis {
+  readonly key: string;
+  readonly label: string;
+  /** The axis's values in the order the variants list them. */
+  readonly values: readonly string[];
+}
+
 export interface PosItem {
   readonly id: string;
   readonly name: string;
@@ -79,6 +106,10 @@ export interface PosItem {
   /** Linked library groups, resolved and in order (BE-43). */
   readonly groups: readonly PosModifierGroup[];
   readonly sortOrder: number;
+  /** CAT-9: the variant axes; absent/empty = no variants. */
+  readonly variantAxes?: readonly PosVariantAxis[];
+  /** CAT-9: non-empty = the item is sold only by variant (pick one). */
+  readonly variants?: readonly PosVariant[];
 }
 
 export interface PosTabView {
@@ -210,6 +241,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
         return g && g.options.length > 0 ? [g] : [];
       }),
       sortOrder: item.sortOrder,
+      ...posVariants(rawItem, item, currency),
     };
     for (const o of [...pos.sizes, ...pos.spiceLevels, ...pos.addOns]) {
       optionPrices.set(o.id, o.priceMinor);
@@ -236,9 +268,72 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
   };
 }
 
+/**
+ * CAT-9: an item's variants from the wire (`items[].variants`), priced
+ * (absent = the item's price) and labelled in axis order.
+ */
+function posVariants(
+  rawItem: unknown,
+  item: CatalogItem,
+  currency: string,
+): Pick<PosItem, 'variantAxes' | 'variants'> {
+  const r = isRecord(rawItem) ? rawItem : {};
+  const rawVariants = Array.isArray(r.variants) ? r.variants.filter(isRecord) : [];
+  if (rawVariants.length === 0) return { variantAxes: [], variants: [] };
+  const axes = (Array.isArray(r.variantAxes) ? r.variantAxes.filter(isRecord) : [])
+    .filter((a) => typeof a.key === 'string')
+    .map((a) => ({ key: a.key as string, label: typeof a.label === 'string' ? a.label : (a.key as string) }));
+  const variants = rawVariants
+    .filter((v) => typeof v.id === 'string')
+    .map((v): PosVariant & { sortOrder: number } => {
+      const values: Record<string, string> = {};
+      if (isRecord(v.values)) {
+        for (const [k, x] of Object.entries(v.values)) if (typeof x === 'string') values[k] = x;
+      }
+      return {
+        id: v.id as string,
+        values,
+        label: variantLabel({ variantAxes: axes }, { id: v.id as string, values }),
+        priceMinor:
+          v.price === undefined || v.price === null
+            ? minorFromApi(item.price, currency)
+            : minorFromApi(v.price, currency),
+        isAvailable: v.isAvailable !== false,
+        sku: typeof v.sku === 'string' ? v.sku : null,
+        barcode: typeof v.barcode === 'string' ? v.barcode : null,
+        sortOrder: typeof v.sortOrder === 'number' ? v.sortOrder : 0,
+      };
+    })
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+    .map(({ sortOrder: _s, ...v }) => v);
+  return {
+    variantAxes: axes.map((a) => ({
+      ...a,
+      values: [...new Set(variants.map((v) => v.values[a.key]).filter((x): x is string => !!x))],
+    })),
+    variants,
+  };
+}
+
+/** CAT-9: the item (and variant) a scanned code or typed SKU names, on the saved menu. */
+export function findByCode(
+  menu: PosMenu,
+  code: string,
+): { item: PosItem; variantId: string | null } | null {
+  const c = code.trim();
+  if (!c) return null;
+  for (const item of menu.items) {
+    const v = item.variants?.find((x) => x.barcode === c || x.sku === c);
+    if (v) return { item, variantId: v.id };
+  }
+  const item = menu.items.find((i) => i.barcode === c);
+  return item ? { item, variantId: null } : null;
+}
+
 /** True when tapping the item can't add it straight away (a choice is needed or offered). */
 export function needsChoices(item: PosItem): boolean {
   return (
+    (item.variants?.length ?? 0) > 0 ||
     item.sizes.length > 0 ||
     item.spiceLevels.length > 0 ||
     item.addOns.length > 0 ||

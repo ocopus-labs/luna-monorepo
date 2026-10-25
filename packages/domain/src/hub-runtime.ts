@@ -178,6 +178,7 @@ function payloadLines(p: Payload): LocalOrderItem[] {
       totalPrice: round2(basePrice * quantity),
       status: 'pending',
       taxRate: 0,
+      ...(str(l.variantId) && { variantId: str(l.variantId) }),
     };
   });
 }

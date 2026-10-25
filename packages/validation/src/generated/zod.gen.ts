@@ -2134,6 +2134,24 @@ export const zCatalogStockStatesResponseDto = z.object({
     states: z.array(zCatalogStockStateDto)
 });
 
+export const zCatalogVariant = z.object({
+    barcode: z.string().optional(),
+    barcodeFormat: z.string().optional(),
+    id: z.string(),
+    isAvailable: z.boolean().optional(),
+    mrp: z.number().optional(),
+    price: z.number().optional(),
+    sku: z.string().optional(),
+    sortOrder: z.number(),
+    values: z.record(z.string(), z.string()),
+    version: z.number().optional()
+});
+
+export const zCatalogVariantAxis = z.object({
+    key: z.string(),
+    label: z.string()
+});
+
 export const zCategoryRouteResponseDto = z.object({
     categoryId: z.string(),
     message: z.string(),
@@ -5846,17 +5864,26 @@ export const zCatalogItem = z.object({
     isVegetarian: z.boolean().optional(),
     modifierGroupIds: z.array(z.string()).optional(),
     modifiers: zCatalogItemModifiers.optional(),
+    mrp: z.number().optional(),
     name: z.string(),
     preparationTime: z.number().optional(),
     price: z.number(),
     requiresKitchen: z.boolean().nullish(),
     requiresResource: z.boolean().optional(),
+    sku: z.string().optional(),
     sortOrder: z.number(),
     taxCategory: z.string().optional(),
     taxCode: z.string().optional(),
     translations: zMenuTextTranslationsDto.optional(),
     updatedAt: z.string(),
+    variantAxes: z.array(zCatalogVariantAxis).optional(),
+    variants: z.array(zCatalogVariant).optional(),
     version: z.number().optional()
+});
+
+export const zCatalogLookupResponseDto = z.object({
+    item: zCatalogItem,
+    variantId: z.string().optional()
 });
 
 export const zCategoriesMutationResponseDto = z.object({
@@ -6682,7 +6709,8 @@ export const zOrderItemDto = z.object({
     modifiers: zItemModifiersDto.optional(),
     name: z.string().max(255),
     quantity: z.number().gte(1).lte(999),
-    stockOverride: z.boolean().optional()
+    stockOverride: z.boolean().optional(),
+    variantId: z.string().max(64).optional()
 });
 
 export const zAddItemsToOrderDto = z.object({
@@ -8562,6 +8590,7 @@ export const zOptionRecipeDto = z.object({
     scaleFactor: z.string().nullable(),
     slot: z.enum([
         'size',
+        'variant',
         'spiceLevel',
         'addOn'
     ]).optional(),
@@ -9235,7 +9264,8 @@ export const zReturnableLineDto = z.object({
     taxRate: z.number(),
     taxValue: z.number(),
     taxableValue: z.number(),
-    totalValue: z.number()
+    totalValue: z.number(),
+    variantId: z.string().optional()
 });
 
 export const zReturnablePaymentDto = z.object({
@@ -9553,7 +9583,8 @@ export const zSalesReturnLineDto = z.object({
     taxRate: z.string(),
     taxValue: z.string(),
     taxableValue: z.string(),
-    totalValue: z.string()
+    totalValue: z.string(),
+    variantId: z.string().optional()
 });
 
 export const zSalesReturnRefundDto = z.object({
@@ -12748,6 +12779,17 @@ export const zUpdateUpiSettingsDto = z.object({
     vpa: z.string().regex(/^[\w.-]+@[\w]+$/).optional()
 });
 
+export const zUpdateVariantDto = z.object({
+    barcode: z.string().nullish(),
+    barcodeFormat: z.string().max(20).nullish(),
+    expectedVersion: z.number().gte(1).optional(),
+    isAvailable: z.boolean().nullish(),
+    mrp: z.number().gte(0).nullish(),
+    price: z.number().gte(0).nullish(),
+    sku: z.string().nullish(),
+    sortOrder: z.number().gte(0).lte(1000000).optional()
+});
+
 export const zUpiReadinessDto = z.object({
     enabled: z.boolean(),
     hasVpa: z.boolean(),
@@ -13025,6 +13067,30 @@ export const zVarianceReportDto = z.object({
     noRecipe: z.array(zNoRecipeSaleDto),
     range: zVarianceRangeDto,
     weekly: z.array(zVarianceWeekDto)
+});
+
+export const zVariantAxisDto = z.object({
+    key: z.string(),
+    label: z.string().max(40)
+});
+
+export const zVariantInputDto = z.object({
+    barcode: z.string().nullish(),
+    barcodeFormat: z.string().max(20).nullish(),
+    expectedVersion: z.number().gte(1).optional(),
+    id: z.string().max(64).optional(),
+    isAvailable: z.boolean().nullish(),
+    mrp: z.number().gte(0).nullish(),
+    price: z.number().gte(0).nullish(),
+    sku: z.string().nullish(),
+    sortOrder: z.number().gte(0).lte(1000000).optional(),
+    values: z.record(z.string(), z.string())
+});
+
+export const zSetItemVariantsDto = z.object({
+    axes: z.array(zVariantAxisDto),
+    expectedVersion: z.number().gte(1).optional(),
+    variants: z.array(zVariantInputDto)
 });
 
 export const zVatConfigDto = z.object({
@@ -15034,6 +15100,16 @@ export const zCashDrawerControllerGetSessionByIdPath = z.object({
 
 export const zCashDrawerControllerGetSessionByIdResponse = zDrawerSessionResponseDto;
 
+export const zMenuVariantControllerLookupPath = z.object({
+    businessId: z.string()
+});
+
+export const zMenuVariantControllerLookupQuery = z.object({
+    code: z.string()
+});
+
+export const zMenuVariantControllerLookupResponse = zCatalogLookupResponseDto;
+
 export const zCatalogOverrideControllerRemovePath = z.object({
     businessId: z.string(),
     targetId: z.string()
@@ -16723,6 +16799,33 @@ export const zMenuControllerToggleItemAvailabilityPath = z.object({
 });
 
 export const zMenuControllerToggleItemAvailabilityResponse = zMenuItemMutationResponseDto;
+
+export const zMenuVariantControllerSetItemVariantsBody = zSetItemVariantsDto;
+
+export const zMenuVariantControllerSetItemVariantsPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuVariantControllerSetItemVariantsResponse = zMenuItemMutationResponseDto;
+
+export const zMenuVariantControllerDeleteVariantPath = z.object({
+    businessId: z.string(),
+    itemId: z.string(),
+    variantId: z.string()
+});
+
+export const zMenuVariantControllerDeleteVariantResponse = zMenuItemMutationResponseDto;
+
+export const zMenuVariantControllerUpdateVariantBody = zUpdateVariantDto;
+
+export const zMenuVariantControllerUpdateVariantPath = z.object({
+    businessId: z.string(),
+    itemId: z.string(),
+    variantId: z.string()
+});
+
+export const zMenuVariantControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
 
 export const zMenuControllerLookupByBarcodePath = z.object({
     businessId: z.string()

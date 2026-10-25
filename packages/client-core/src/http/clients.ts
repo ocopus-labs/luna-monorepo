@@ -1,4 +1,5 @@
 import { createApiClient, type ApiClient } from '@ocopus/contract';
+import { APP_VERSION_HEADER, APP_WIRE_VERSION } from '@ocopus/domain/browser';
 
 /**
  * The two API clients (PRD 00 `FND-FR-21`). Each route class uses only its
@@ -52,7 +53,9 @@ function createPolicyClient(kind: ClientKind, options: ClientPolicyOptions): Pol
   const api = createApiClient({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
-    headers: options.headers,
+    // CAT-9: the wire level this build speaks; below it `GET …/menu` masks
+    // items sold by variant (an old till can't sell them at the item price).
+    headers: { [APP_VERSION_HEADER]: String(APP_WIRE_VERSION), ...options.headers },
     credentials: options.credentials,
   });
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;

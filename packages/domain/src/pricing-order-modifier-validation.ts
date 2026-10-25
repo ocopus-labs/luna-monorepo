@@ -97,7 +97,13 @@ export type OrderItemInvalidReason =
   | 'group_min_selections'
   | 'group_max_selections'
   /** TAX-2: the selling price (item + options, per unit) is above the item's MRP. */
-  | 'price_above_mrp';
+  | 'price_above_mrp'
+  /** CAT-9: the item is sold by variant (size × colour) and the line names none. */
+  | 'variant_required'
+  /** CAT-9: the line names a variant the item doesn't have (or the item has none). */
+  | 'variant_unknown'
+  /** CAT-9: the line's variant is switched off. */
+  | 'variant_unavailable';
 
 export interface OrderItemInvalidDetails {
   reason: OrderItemInvalidReason;
@@ -106,6 +112,8 @@ export interface OrderItemInvalidDetails {
   menuItemId?: string;
   optionId?: string;
   groupId?: string;
+  /** CAT-9: the line's variant (`variant_*` reasons, a stale variant price). */
+  variantId?: string;
   /** TAX-2 `price_above_mrp`: the item's MRP and the unit price asked. */
   mrp?: number;
   unitPrice?: number;

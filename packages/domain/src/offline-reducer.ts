@@ -41,6 +41,7 @@ import {
 import {
   priceSubmittedLines,
   type PricingMenu,
+  type PricedVariant,
   type PricingMenuItem,
   type SubmittedLine,
 } from './pricing-order-line-pricing';
@@ -69,6 +70,9 @@ export interface LocalOrderItem {
   /** TAX-2: the line's price includes its tax (absent = the order's context). */
   taxInclusive?: boolean;
   categoryId?: string;
+  /** CAT-9: the variant sold (its price is `basePrice`). */
+  variantId?: string;
+  variant?: PricedVariant;
   /** ISO, stamped by `order.kot` (OFF-03a stamps the same on the server). */
   kotPrintedAt?: string;
 }
@@ -339,6 +343,7 @@ export function priceLocalLines(
       ...(tax.taxCode && { taxCode: tax.taxCode }),
       ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
       ...(menuItem.categoryId && { categoryId: menuItem.categoryId }),
+      ...(p.variant && { variantId: p.variant.id, variant: p.variant }),
     };
   });
 }
@@ -785,6 +790,14 @@ const pickStrings = (v: unknown, max: number): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, max)) : undefined;
 
 /** A line's options as the till needs them; `specialInstructions` capped (guest free text). */
+/** CAT-9: a server line's `variant` (`{ id, label, sku? }`), or null. */
+function pickVariant(v: unknown): PricedVariant | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.label !== 'string') return null;
+  return { id: r.id, label: r.label, ...(typeof r.sku === 'string' && { sku: r.sku }) };
+}
+
 function pickModifiers(v: unknown): ResolvedModifiers | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const m = v as Record<string, unknown>;
@@ -901,6 +914,8 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
       ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
       ...(str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }),
+      ...(str(i.variantId) && { variantId: str(i.variantId) }),
+      ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
     })),
     pricing,
     discountsApplied: discounts
