@@ -338,7 +338,7 @@ describe('TaxService.updateSettings series guard (RX-23)', () => {
     siblings: unknown[] = [OTHER_GSTIN_SIBLING],
   ) => {
     const m = makeMocks({ tax: stored });
-    const tx = m.tx as typeof m.tx & Record<string, any>;
+    const tx = m.tx as Record<string, any>;
     tx.business.findUnique = jest.fn().mockResolvedValue({
       settings: { tax: stored },
       ownerId: 'u-1',

@@ -37,9 +37,11 @@ type BusinessReader = Pick<Prisma.TransactionClient, 'business'>;
  * The other businesses registered under `gstin` (default: the acting
  * business's own) that belong to the same owner, or to the same franchise
  * company when both are company-owned outlets (`franchiseRelation`
- * `company`). A different owner's outlets, and franchisees (separate legal
- * entities, so never the same PAN), are never returned, whatever GSTIN they
- * typed: they must not be visible or affect this business.
+ * `company`). A different owner's outlets are never returned, whatever GSTIN
+ * they typed, and a franchisee (a separate legal entity, so never the same
+ * PAN) is grouped only with its own owner's franchisee outlets in that
+ * franchise: they must not be visible or affect this business. The report
+ * script `scripts/report-gstin-series.ts` applies the same rule.
  *
  * Follow-up: switch the franchise half to lane B's `hqScope` (RX-34) once it
  * lands; this is the minimal owner/company-scoped version.
@@ -62,7 +64,25 @@ export async function sameGstinBusinesses(
   const target = gstin ?? registeredGstinOf(acting.settings);
   if (!target) return [];
 
-  const scope: Prisma.BusinessWhereInput[] = [{ ownerId: acting.ownerId }];
+  // Same owner, same side of a franchise: a franchisee outlet is a separate
+  // legal entity, so it is compared only with the same owner's franchisee
+  // outlets in that franchise, never with company or own outlets, even if
+  // one person is recorded as the owner of both.
+  const scope: Prisma.BusinessWhereInput[] = [
+    acting.franchiseRelation === 'franchisee'
+      ? {
+          ownerId: acting.ownerId,
+          franchiseId: acting.franchiseId,
+          franchiseRelation: 'franchisee',
+        }
+      : {
+          ownerId: acting.ownerId,
+          OR: [
+            { franchiseRelation: null },
+            { franchiseRelation: { not: 'franchisee' } },
+          ],
+        },
+  ];
   if (acting.franchiseId && acting.franchiseRelation === 'company') {
     scope.push({
       franchiseId: acting.franchiseId,

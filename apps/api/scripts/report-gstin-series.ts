@@ -5,17 +5,18 @@
  *
  * Outlets are grouped the way the series guard compares them
  * (`sameGstinBusinesses`): the same Settings › Tax GSTIN (`registeredGstinOf`)
- * and the same owner, or the same franchise company (both outlets
- * `franchise_relation = 'company'`). Another owner's outlet is never grouped
- * with them. For each group it reports:
+ * and the same owner on the same side of a franchise, or the same franchise
+ * company (both outlets `franchise_relation = 'company'`). Another owner's
+ * outlet is never grouped with them. Outlets are compared in pairs, as the
+ * guard does. For each pair it reports:
  *
- *   1. prefix clashes   two or more outlets whose current invoice prefix
+ *   1. prefix clashes   two outlets whose current invoice prefix
  *                       prints the same compact prefix (`seriesPrefixKey`):
  *                       their next invoices, credit notes, debit notes and
  *                       challans would repeat. Saving tax settings on one
  *                       of them now refuses that prefix (SERIES_PREFIX_TAKEN).
  *   2. issued clashes   a number head (`INV2627/`, legacy `INV/2026-27/`)
- *                       already issued by two or more outlets of the group
+ *                       already issued by both outlets of the pair
  *                       (orders.invoice_number, refunds.credit_note_number):
  *                       numbers that may already repeat in that FY.
  *
@@ -51,31 +52,26 @@ function prefixOf(settings: unknown): string | null {
   return typeof tax?.invoicePrefix === 'string' ? tax.invoicePrefix : null;
 }
 
-/** Owner / company components among outlets that share one GSTIN. */
-function groupsOf(rows: Row[]): Row[][] {
-  const parent = rows.map((_, i) => i);
-  const find = (i: number): number =>
-    parent[i] === i ? i : (parent[i] = find(parent[i]));
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      const a = rows[i];
-      const b = rows[j];
-      const linked =
-        a.owner_id === b.owner_id ||
-        (!!a.franchise_id &&
-          a.franchise_id === b.franchise_id &&
-          a.franchise_relation === 'company' &&
-          b.franchise_relation === 'company');
-      if (linked) parent[find(i)] = find(j);
-    }
-  }
-  const out = new Map<number, Row[]>();
-  rows.forEach((r, i) => {
-    const k = find(i);
-    out.set(k, [...(out.get(k) ?? []), r]);
-  });
-  return [...out.values()].filter((g) => g.length > 1);
+/**
+ * Whether the series guard compares `a` and `b` (`sameGstinBusinesses`):
+ * same owner on the same side of a franchise (a franchisee outlet only with
+ * the same owner's franchisee outlets in that franchise), or two company
+ * outlets of one franchise.
+ */
+function linked(a: Row, b: Row): boolean {
+  const side = (r: Row) =>
+    r.franchise_relation === 'franchisee' ? `f:${r.franchise_id}` : 'own';
+  return (
+    (a.owner_id === b.owner_id && side(a) === side(b)) ||
+    (!!a.franchise_id &&
+      a.franchise_id === b.franchise_id &&
+      a.franchise_relation === 'company' &&
+      b.franchise_relation === 'company')
+  );
 }
+
+const label = (r: Row) =>
+  r.slug + (r.status && r.status !== 'active' ? ` [${r.status}]` : '');
 
 async function main() {
   const prisma = new PrismaClient({
@@ -92,35 +88,24 @@ async function main() {
       const g = registeredGstinOf(r.settings);
       if (g) byGstin.set(g, [...(byGstin.get(g) ?? []), r]);
     }
-    const groups: Array<{ gstin: string; rows: Row[] }> = [];
-    for (const [gstin, list] of byGstin) {
-      for (const g of groupsOf(list)) groups.push({ gstin, rows: g });
-    }
-    console.log(
-      `GST businesses: ${rows.length}; with a valid GSTIN: ${[...byGstin.values()].flat().length}; ` +
-        `same-GSTIN groups (same owner or company): ${groups.length}`,
-    );
 
+    let pairsCompared = 0;
     let prefixClashes = 0;
     let issuedClashes = 0;
-    for (const { gstin, rows: group } of groups) {
-      const lines: string[] = [];
-      const byKey = new Map<string, Row[]>();
-      for (const r of group) {
-        const k = seriesPrefixKey(prefixOf(r.settings));
-        byKey.set(k, [...(byKey.get(k) ?? []), r]);
+    for (const [gstin, list] of byGstin) {
+      // Pairwise, like the guard (not transitive).
+      const pairs: Array<[Row, Row]> = [];
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          if (linked(list[i], list[j])) pairs.push([list[i], list[j]]);
+        }
       }
-      for (const [k, list] of byKey) {
-        if (list.length < 2) continue;
-        prefixClashes++;
-        lines.push(
-          `  prefix ${k}: ${list.map((r) => r.slug + (r.status && r.status !== 'active' ? ` [${r.status}]` : '')).join(', ')}`,
-        );
-      }
+      if (!pairs.length) continue;
+      pairsCompared += pairs.length;
 
-      const ids = group.map((r) => r.id);
-      const issued = await prisma.$queryRaw<
-        Array<{ head: string; outlets: bigint; slugs: string[] }>
+      const ids = [...new Set(pairs.flat().map((r) => r.id))];
+      const heads = await prisma.$queryRaw<
+        Array<{ business_id: string; head: string }>
       >`
         WITH numbers AS (
           SELECT business_id, invoice_number AS n FROM orders
@@ -128,31 +113,50 @@ async function main() {
           UNION ALL
           SELECT business_id, credit_note_number FROM refunds
             WHERE business_id = ANY(${ids}::text[]) AND credit_note_number IS NOT NULL
-        ), heads AS (
-          SELECT DISTINCT business_id,
-            upper(CASE WHEN n ~ '^[^/]+/[^/]+/' THEN split_part(n, '/', 1) || '/' || split_part(n, '/', 2) || '/'
-                       ELSE split_part(n, '/', 1) || '/' END) AS head
-          FROM numbers
         )
-        SELECT h.head, count(*) AS outlets, array_agg(b.slug ORDER BY b.slug) AS slugs
-        FROM heads h JOIN businesses b ON b.id = h.business_id
-        GROUP BY h.head HAVING count(*) > 1
-        ORDER BY h.head`;
-      for (const i of issued) {
-        issuedClashes++;
-        lines.push(
-          `  issued ${i.head} by ${Number(i.outlets)} outlets: ${i.slugs.join(', ')}`,
+        SELECT DISTINCT business_id,
+          upper(CASE WHEN n ~ '^[^/]+/[^/]+/' THEN split_part(n, '/', 1) || '/' || split_part(n, '/', 2) || '/'
+                     ELSE split_part(n, '/', 1) || '/' END) AS head
+        FROM numbers`;
+      const headsOf = new Map<string, Set<string>>();
+      for (const h of heads) {
+        headsOf.set(
+          h.business_id,
+          (headsOf.get(h.business_id) ?? new Set()).add(h.head),
         );
       }
+
+      const lines: string[] = [];
+      for (const [a, b] of pairs) {
+        const ka = seriesPrefixKey(prefixOf(a.settings));
+        if (ka === seriesPrefixKey(prefixOf(b.settings))) {
+          prefixClashes++;
+          lines.push(`  prefix ${ka}: ${label(a)}, ${label(b)}`);
+        }
+        const hb = headsOf.get(b.id) ?? new Set<string>();
+        const shared = [...(headsOf.get(a.id) ?? [])]
+          .filter((h) => hb.has(h))
+          .sort();
+        if (shared.length) {
+          issuedClashes++;
+          lines.push(`  issued ${shared.join(' ')}: ${label(a)}, ${label(b)}`);
+        }
+      }
       if (lines.length) {
-        console.log(`GSTIN ${maskGstin(gstin)} (${group.length} outlets):`);
+        console.log(
+          `GSTIN ${maskGstin(gstin)} (${ids.length} outlets compared):`,
+        );
         for (const l of lines) console.log(l);
       }
     }
     console.log(
-      `Prefix clashes: ${prefixClashes}; issued-number clashes: ${issuedClashes}` +
+      `GST businesses: ${rows.length}; with a valid GSTIN: ${[...byGstin.values()].flat().length}; ` +
+        `same-GSTIN pairs the guard compares: ${pairsCompared}`,
+    );
+    console.log(
+      `Prefix clashes: ${prefixClashes}; issued-number clashes: ${issuedClashes} (pairs)` +
         (prefixClashes + issuedClashes
-          ? ' (pick a distinct prefix per outlet in Settings › Tax; issued repeats need a CA review)'
+          ? '. Pick a distinct prefix per outlet in Settings › Tax; issued repeats need a CA review.'
           : ''),
     );
   } finally {

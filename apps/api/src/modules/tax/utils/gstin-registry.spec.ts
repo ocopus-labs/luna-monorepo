@@ -68,7 +68,15 @@ describe('sameGstinBusinesses', () => {
     expect(out.map((b) => b.id)).toEqual(['b2', 'b4']);
     expect(m.business.findMany.mock.calls[0][0].where).toEqual({
       id: { not: 'b1' },
-      OR: [{ ownerId: 'owner-a' }],
+      OR: [
+        {
+          ownerId: 'owner-a',
+          OR: [
+            { franchiseRelation: null },
+            { franchiseRelation: { not: 'franchisee' } },
+          ],
+        },
+      ],
     });
   });
 
@@ -83,7 +91,13 @@ describe('sameGstinBusinesses', () => {
     });
     await sameGstinBusinesses(company as never, 'b1');
     expect(company.business.findMany.mock.calls[0][0].where.OR).toEqual([
-      { ownerId: 'owner-a' },
+      {
+        ownerId: 'owner-a',
+        OR: [
+          { franchiseRelation: null },
+          { franchiseRelation: { not: 'franchisee' } },
+        ],
+      },
       { franchiseId: 'f1', franchiseRelation: 'company' },
     ]);
 
@@ -96,8 +110,14 @@ describe('sameGstinBusinesses', () => {
       },
     });
     await sameGstinBusinesses(franchisee as never, 'b1');
+    // A franchisee is a separate legal entity: only the same owner's
+    // franchisee outlets in that franchise, never company or own outlets.
     expect(franchisee.business.findMany.mock.calls[0][0].where.OR).toEqual([
-      { ownerId: 'owner-a' },
+      {
+        ownerId: 'owner-a',
+        franchiseId: 'f1',
+        franchiseRelation: 'franchisee',
+      },
     ]);
   });
 

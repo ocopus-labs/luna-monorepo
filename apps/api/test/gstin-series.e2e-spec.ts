@@ -43,6 +43,7 @@ const d = enabled ? describe : describe.skip;
 const gstin = (first14: string) => first14 + gstinCheckCharacter(first14);
 const G = gstin('27AAPFU0939F1Z');
 const G2 = gstin('29AAPFU0939F1Z');
+const G3 = gstin('27AAACB1234C1Z');
 const TZ = 'Asia/Kolkata';
 
 d('GSTIN registry + series guard on pos_test (RX-23)', () => {
@@ -53,11 +54,20 @@ d('GSTIN registry + series guard on pos_test (RX-23)', () => {
   const ownerA = randomUUID();
   const ownerB = randomUUID();
   const manager = randomUUID();
+  const ownerC = randomUUID();
+  const ownerD = randomUUID();
+  const franchiseId = randomUUID();
+  // One franchise on G3: company outlets c1 (ownerA) and c2 (ownerC);
+  // franchisee outlets f1 (recorded owner ownerA, the latent case) and f2.
+  const c1 = randomUUID();
+  const c2 = randomUUID();
+  const f1 = randomUUID();
+  const f2 = randomUUID();
   const a1 = randomUUID();
   const a2 = randomUUID();
   const a3 = randomUUID();
   const b1 = randomUUID();
-  const businesses = [a1, a2, a3, b1];
+  const businesses = [a1, a2, a3, b1, c1, c2, f1, f2];
   const fy = financialYearFor(4, new Date(), TZ);
   const fy4 = fy.replace(/^\d\d(\d\d)-(\d\d)$/, '$1$2');
   const lastFy4 = `${Number(fy4.slice(0, 2)) - 1}${fy4.slice(0, 2)}`;
@@ -114,18 +124,32 @@ d('GSTIN registry + series guard on pos_test (RX-23)', () => {
       [ownerA, 'a'],
       [ownerB, 'b'],
       [manager, 'm'],
+      [ownerC, 'c'],
+      [ownerD, 'd'],
     ] as const) {
       await prisma.user.create({
         data: { id, email: `gst-${who}-${run}@example.test`, name: who },
       });
     }
-    for (const [id, name, ownerId, settings] of [
+    await prisma.franchise.create({
+      data: {
+        id: franchiseId,
+        name: `Brand ${run}`,
+        slug: `gst-brand-${run}`,
+        ownerId: ownerA,
+      },
+    });
+    for (const [id, name, ownerId, settings, relation] of [
       [a1, 'Andheri', ownerA, taxOf(G, 'AND')],
       [a2, 'Bandra', ownerA, taxOf(G, 'BAN')],
       [a3, 'Bengaluru', ownerA, taxOf(G2, 'BLR')],
       // Another owner typed the same GSTIN and uses PUN.
       [b1, 'Rival', ownerB, taxOf(G, 'PUN')],
-    ] as const) {
+      [c1, 'Company one', ownerA, taxOf(G3, 'CMP'), 'company'],
+      [c2, 'Company two', ownerC, taxOf(G3, 'CMQ'), 'company'],
+      [f1, 'Franchisee one', ownerA, taxOf(G3, 'FRA'), 'franchisee'],
+      [f2, 'Franchisee two', ownerD, taxOf(G3, 'FRB'), 'franchisee'],
+    ] as Array<[string, string, string, object, ('company' | 'franchisee')?]>) {
       await prisma.business.create({
         data: {
           id,
@@ -138,6 +162,7 @@ d('GSTIN registry + series guard on pos_test (RX-23)', () => {
           settings,
           currency: 'INR',
           timezone: TZ,
+          ...(relation ? { franchiseId, franchiseRelation: relation } : {}),
         } as never,
       });
     }
@@ -166,8 +191,9 @@ d('GSTIN registry + series guard on pos_test (RX-23)', () => {
       where: { businessId: { in: businesses } },
     });
     await prisma.business.deleteMany({ where: { id: { in: businesses } } });
+    await prisma.franchise.deleteMany({ where: { id: franchiseId } });
     await prisma.user.deleteMany({
-      where: { id: { in: [ownerA, ownerB, manager] } },
+      where: { id: { in: [ownerA, ownerB, manager, ownerC, ownerD] } },
     });
     await prisma.$disconnect();
   });
@@ -246,5 +272,32 @@ d('GSTIN registry + series guard on pos_test (RX-23)', () => {
       ownerA,
     );
     expect(saved.registrationNumber).toBe(G2);
+  });
+
+  it('compares company outlets of one franchise across owners', async () => {
+    const body = await refusal(
+      tax.updateSettings(c2, { invoicePrefix: 'CMP' }, ownerC),
+    );
+    expect(body.code).toBe('SERIES_PREFIX_TAKEN');
+    // ownerC neither owns nor belongs to c1: not named.
+    expect(body.details).toEqual({ prefix: 'CMP', financialYear: fy });
+  });
+
+  it('never compares a franchisee with a company outlet, even under one recorded owner', async () => {
+    await expect(
+      tax.updateSettings(f1, { invoicePrefix: 'CMP' }, ownerA),
+    ).resolves.toMatchObject({ invoicePrefix: 'CMP' });
+    await expect(
+      tax.updateSettings(c1, { invoicePrefix: 'FRB' }, ownerA),
+    ).resolves.toMatchObject({ invoicePrefix: 'FRB' });
+    expect((await sameGstinBusinesses(prisma, f1)).map((b) => b.id)).toEqual(
+      [],
+    );
+  });
+
+  it('never compares two franchisees of one franchise', async () => {
+    await expect(
+      tax.updateSettings(f2, { invoicePrefix: 'CMP' }, ownerD),
+    ).resolves.toMatchObject({ invoicePrefix: 'CMP' });
   });
 });
