@@ -5902,6 +5902,147 @@ export const zHomeResponseDto = z.object({
     topItemsTotalQuantity: z.number()
 });
 
+export const zHqCompareResponseDto = z.object({
+    comparison: zFranchiseCompareDto
+});
+
+export const zHqSalesResponseDto = z.object({
+    sales: zFranchiseAnalyticsDto
+});
+
+export const zHqStockCellDto = z.object({
+    businessId: z.string(),
+    inTransit: z.string(),
+    inTransitValue: z.string().nullable(),
+    onHand: z.string(),
+    value: z.string().nullable()
+});
+
+export const zHqStockMoneyDto = z.object({
+    currency: z.string(),
+    inTransitValue: z.string(),
+    value: z.string()
+});
+
+export const zHqStockOutletDto = z.object({
+    businessId: z.string(),
+    coverage: z.enum(['grace', 'covered']),
+    currency: z.string(),
+    graceUntil: z.string().nullable(),
+    kind: z.string(),
+    name: z.string()
+});
+
+export const zHqStockOutletTotalDto = z.object({
+    businessId: z.string(),
+    currency: z.string(),
+    inTransitValue: z.string().nullable(),
+    items: z.number(),
+    value: z.string().nullable()
+});
+
+export const zHqStockVariantDto = z.object({
+    cells: z.array(zHqStockCellDto),
+    label: z.string(),
+    sku: z.string().nullable(),
+    variantId: z.string()
+});
+
+export const zHqStockRowDto = z.object({
+    baseUnit: z.string().nullable(),
+    cells: z.array(zHqStockCellDto),
+    inTransit: z.string().nullable(),
+    key: z.string(),
+    name: z.string(),
+    onHand: z.string().nullable(),
+    sku: z.string().nullable(),
+    styleCode: z.string().nullable(),
+    totals: z.array(zHqStockMoneyDto),
+    variants: z.array(zHqStockVariantDto).optional()
+});
+
+export const zHqStockDto = z.object({
+    asOf: z.string(),
+    brandCatalog: z.boolean(),
+    by: z.enum(['sku', 'style']),
+    byCurrency: z.array(zHqStockMoneyDto).nullable(),
+    coverage: zFranchiseCoverageSummaryDto,
+    money: z.boolean(),
+    nextCursor: z.string().nullable(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outletTotals: z.array(zHqStockOutletTotalDto).nullable(),
+    outlets: z.array(zHqStockOutletDto),
+    rows: z.array(zHqStockRowDto)
+});
+
+export const zHqStockResponseDto = z.object({
+    stock: zHqStockDto
+});
+
+export const zHqTodayResponseDto = z.object({
+    today: zFranchiseCompareDto
+});
+
+export const zHqTopItemDto = z.object({
+    key: z.string(),
+    menuItemId: z.string().nullable(),
+    name: z.string(),
+    outlets: z.number(),
+    quantity: z.number(),
+    sku: z.string().nullable(),
+    value: z.number().nullable()
+});
+
+export const zHqTopItemsCurrencyDto = z.object({
+    count: z.number(),
+    currency: z.string(),
+    items: z.array(zHqTopItemDto),
+    totalQuantity: z.number(),
+    totalValue: z.number().nullable()
+});
+
+export const zHqTopItemsDto = z.object({
+    asOf: z.string(),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqTopItemsCurrencyDto),
+    level: z.enum(['style', 'variant']),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    style: z.string().nullable()
+});
+
+export const zHqTopItemsResponseDto = z.object({
+    topItems: zHqTopItemsDto
+});
+
+export const zHqTrendBucketDto = z.object({
+    bills: z.number(),
+    from: z.string(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    refunds: z.number(),
+    to: z.string()
+});
+
+export const zHqTrendCurrencyDto = z.object({
+    buckets: z.array(zHqTrendBucketDto),
+    currency: z.string(),
+    outlets: z.number()
+});
+
+export const zHqTrendDto = z.object({
+    asOf: z.string(),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqTrendCurrencyDto),
+    grain: z.enum(['week', 'day']),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto)
+});
+
+export const zHqTrendResponseDto = z.object({
+    trend: zHqTrendDto
+});
+
 export const zHubStatusReportDto = z.object({
     clients: z.number().gte(0).lte(1000),
     mdns: z.boolean(),
@@ -21124,6 +21265,90 @@ export const zFranchiseControllerRemoveBusinessPath = z.object({
 export const zFranchiseControllerCompletePath = z.object({
     id: z.string()
 });
+
+export const zHqControllerComparePath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerCompareQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional()
+});
+
+export const zHqControllerCompareResponse = zHqCompareResponseDto;
+
+export const zHqControllerSalesPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerSalesQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zHqControllerSalesResponse = zHqSalesResponseDto;
+
+export const zHqControllerStockPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerStockQuery = z.object({
+    by: z.enum(['sku', 'style']).optional(),
+    variants: z.boolean().optional(),
+    after: z.string().max(200).optional(),
+    limit: z.number().gte(1).lte(200).optional(),
+    q: z.string().max(100).optional(),
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerStockResponse = zHqStockResponseDto;
+
+export const zHqControllerTodayPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerTodayResponse = zHqTodayResponseDto;
+
+export const zHqControllerTopItemsPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerTopItemsQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    limit: z.number().gte(1).lte(50).optional(),
+    orderBy: z.enum(['value', 'quantity']).optional(),
+    style: z.string().max(200).regex(/^(name:[\s\S]*|\S+)$/).optional(),
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerTopItemsResponse = zHqTopItemsResponseDto;
+
+export const zHqControllerTrendPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerTrendQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    grain: z.enum(['week', 'day']).optional(),
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerTrendResponse = zHqTrendResponseDto;
 
 export const zOutletLifecycleControllerListJoinCodesPath = z.object({
     id: z.string()

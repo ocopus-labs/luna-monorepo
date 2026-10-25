@@ -153,6 +153,7 @@ describe('RX-01 error-code lane blocks', () => {
         "B:FRANCHISE_JOIN_CODE_INVALID",
         "B:FRANCHISE_NO_OUTLETS",
         "B:FRANCHISE_OUTLET_SCOPE_INVALID",
+        "B:HQ_RANGE_TOO_LONG",
         "B:OUTLET_HQ_ACCESS_FIXED",
         "B:OUTLET_IN_FRANCHISE",
         "B:OUTLET_NOT_ELIGIBLE",

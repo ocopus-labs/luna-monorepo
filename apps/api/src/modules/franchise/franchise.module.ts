@@ -15,6 +15,8 @@ import {
   OutletLifecycleController,
 } from './outlet-lifecycle.controller';
 import { OutletLifecycleService } from './outlet-lifecycle.service';
+import { HqController } from './hq.controller';
+import { HqReportingService } from './hq-reporting.service';
 
 @Module({
   // BusinessModule so franchise location creation reuses the single, complete
@@ -41,8 +43,15 @@ import { OutletLifecycleService } from './outlet-lifecycle.service';
     FranchiseController,
     BrandCatalogController,
     OutletBrandController,
+    // RX-37: HQ reporting (`:id/hq/*`, read-only).
+    HqController,
   ],
-  providers: [FranchiseService, BrandCatalogService, OutletLifecycleService],
+  providers: [
+    FranchiseService,
+    BrandCatalogService,
+    OutletLifecycleService,
+    HqReportingService,
+  ],
   exports: [FranchiseService],
 })
 export class FranchiseModule {}

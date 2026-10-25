@@ -24580,6 +24580,585 @@
         ],
         "type": "object"
       },
+      "HqCompareResponseDto": {
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/FranchiseCompareDto"
+          }
+        },
+        "required": [
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "HqSalesResponseDto": {
+        "properties": {
+          "sales": {
+            "$ref": "#/components/schemas/FranchiseAnalyticsDto"
+          }
+        },
+        "required": [
+          "sales"
+        ],
+        "type": "object"
+      },
+      "HqStockCellDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "inTransit": {
+            "description": "Dispatched to this outlet, not yet received or written off.",
+            "type": "string"
+          },
+          "inTransitValue": {
+            "description": "In transit at the dispatched cost; null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          },
+          "onHand": {
+            "description": "Base units (pc/g/ml), 3 dp; negative when the outlet needs a count.",
+            "type": "string"
+          },
+          "value": {
+            "description": "On hand at weighted average cost (negative stock counts as 0); null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "onHand",
+          "inTransit",
+          "value",
+          "inTransitValue"
+        ],
+        "type": "object"
+      },
+      "HqStockDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "brandCatalog": {
+            "description": "`by=style`: whether the brand has a catalog (otherwise use `by=sku`).",
+            "type": "boolean"
+          },
+          "by": {
+            "enum": [
+              "sku",
+              "style"
+            ],
+            "type": "string"
+          },
+          "byCurrency": {
+            "description": "First page only: per currency over the outlets.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockMoneyDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "description": "Pass as `after` for the next page; null on the last one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "outletTotals": {
+            "description": "First page only (no `after`); null on later pages.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockOutletTotalDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqStockOutletDto"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HqStockRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "by",
+          "brandCatalog",
+          "outlets",
+          "rows",
+          "nextCursor",
+          "outletTotals",
+          "byCurrency",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqStockMoneyDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "inTransitValue": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "value",
+          "inTransitValue"
+        ],
+        "type": "object"
+      },
+      "HqStockOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "grace",
+              "covered"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "currency",
+          "kind",
+          "coverage",
+          "graceUntil"
+        ],
+        "type": "object"
+      },
+      "HqStockOutletTotalDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "inTransitValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "items": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Equals the outlet's own inventory stock value; null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "currency",
+          "items",
+          "value",
+          "inTransitValue"
+        ],
+        "type": "object"
+      },
+      "HqStockResponseDto": {
+        "properties": {
+          "stock": {
+            "$ref": "#/components/schemas/HqStockDto"
+          }
+        },
+        "required": [
+          "stock"
+        ],
+        "type": "object"
+      },
+      "HqStockRowDto": {
+        "properties": {
+          "baseUnit": {
+            "description": "The stock items' base unit, or null when outlets differ.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cells": {
+            "description": "Outlets with a stock item or stock on the way; others have none.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockCellDto"
+            },
+            "type": "array"
+          },
+          "inTransit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "The SKU (`by=sku`) or the brand item id (`by=style`): the paging cursor.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "Σ over the outlets (null when units differ).",
+            "nullable": true,
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "styleCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totals": {
+            "description": "Per currency; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockMoneyDto"
+            },
+            "type": "array"
+          },
+          "variants": {
+            "description": "`by=style&variants=true`: per variant.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockVariantDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "sku",
+          "styleCode",
+          "baseUnit",
+          "onHand",
+          "inTransit",
+          "totals",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "HqStockVariantDto": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/HqStockCellDto"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "\"M / Navy\".",
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "variantId",
+          "label",
+          "sku",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "HqTodayResponseDto": {
+        "properties": {
+          "today": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseCompareDto"
+              }
+            ],
+            "description": "Today on each outlet's clock vs the same weekday last week, up to now's time of day."
+          }
+        },
+        "required": [
+          "today"
+        ],
+        "type": "object"
+      },
+      "HqTopItemDto": {
+        "properties": {
+          "key": {
+            "description": "`menuItemId` (the style), or `name:<name>` for a line without one; with `style`, the variant id ('' for none).",
+            "type": "string"
+          },
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The latest name (or variant label) it was sold under.",
+            "type": "string"
+          },
+          "outlets": {
+            "description": "Outlets that sold it in the range.",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "sku": {
+            "description": "Variant rows only: the variant's SKU at the time of sale.",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "Σ line value before order discounts, excl. tax; null without revenue visibility.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "menuItemId",
+          "sku",
+          "quantity",
+          "value",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "HqTopItemsCurrencyDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HqTopItemDto"
+            },
+            "type": "array"
+          },
+          "totalQuantity": {
+            "description": "Over every item (or variant), not only the listed ones.",
+            "type": "number"
+          },
+          "totalValue": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "items",
+          "totalQuantity",
+          "totalValue",
+          "count"
+        ],
+        "type": "object"
+      },
+      "HqTopItemsDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/HqTopItemsCurrencyDto"
+            },
+            "type": "array"
+          },
+          "level": {
+            "description": "`style`: the brand's styles; `variant`: one style by variant.",
+            "enum": [
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "style": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "level",
+          "style",
+          "currencies",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqTopItemsResponseDto": {
+        "properties": {
+          "topItems": {
+            "$ref": "#/components/schemas/HqTopItemsDto"
+          }
+        },
+        "required": [
+          "topItems"
+        ],
+        "type": "object"
+      },
+      "HqTrendBucketDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD` keys, inclusive (a week may be cut short).",
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
+        ],
+        "type": "object"
+      },
+      "HqTrendCurrencyDto": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/HqTrendBucketDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "outlets": {
+            "description": "Outlets that bill in this currency.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "outlets",
+          "buckets"
+        ],
+        "type": "object"
+      },
+      "HqTrendDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "description": "One series per currency; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/HqTrendCurrencyDto"
+            },
+            "type": "array"
+          },
+          "grain": {
+            "enum": [
+              "week",
+              "day"
+            ],
+            "type": "string"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "grain",
+          "currencies",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqTrendResponseDto": {
+        "properties": {
+          "trend": {
+            "$ref": "#/components/schemas/HqTrendDto"
+          }
+        },
+        "required": [
+          "trend"
+        ],
+        "type": "object"
+      },
       "HubStatusReportDto": {
         "properties": {
           "clients": {
@@ -85828,6 +86407,514 @@
         "summary": "Finish a draft brand",
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/compare": {
+      "get": {
+        "operationId": "HqController_compare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqCompareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ outlets compared with the previous period",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/sales": {
+      "get": {
+        "operationId": "HqController_sales",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqSalesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ sales per outlet and per currency",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/stock": {
+      "get": {
+        "operationId": "HqController_stock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`style` (default): the brand catalog's items (styles), each with its\nstock at every outlet through the outlet's stock links. `sku`: every\nstock item, matched across outlets by SKU (local items included).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "sku",
+                "style"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`by=style`: also break each style down by variant.",
+            "in": "query",
+            "name": "variants",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The last row's `key` from the previous page (`nextCursor`).",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Name, SKU or style code contains (case-insensitive).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqStockResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ stock by style/variant or SKU × outlet: on hand, value at cost, in transit",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/today": {
+      "get": {
+        "operationId": "HqController_today",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqTodayResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ today: every outlet vs the same weekday last week",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/top-items": {
+      "get": {
+        "operationId": "HqController_topItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Rank by quantity (default) or by value (value needs revenue visibility).",
+            "in": "query",
+            "name": "orderBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "value",
+                "quantity"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A style's key from the list (`menuItemId`, or `name:<name>`): its sales\nby variant (size / colour) instead. Read from the invoices themselves,\nso the range is at most 92 days (400 `HQ_RANGE_TOO_LONG`).",
+            "in": "query",
+            "name": "style",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^(name:[\\s\\S]*|\\S+)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqTopItemsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ top items by style, or one style by variant",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/trend": {
+      "get": {
+        "operationId": "HqController_trend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`day` (default up to 92 days) or `week` (seven-day runs from `from`).",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "day"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqTrendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ sales per day or week, per currency",
+        "tags": [
+          "Hq"
         ]
       }
     },
