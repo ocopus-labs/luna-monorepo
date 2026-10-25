@@ -44,7 +44,7 @@ interface FindManyArgs {
  */
 function makePrisma(rows: Row[], creatorRole = 'staff', otherApprovers = 2) {
   let seq = 0;
-  return {
+  const db = {
     businessUser: {
       findFirst: jest.fn().mockResolvedValue({ role: creatorRole }),
       count: jest.fn().mockResolvedValue(otherApprovers),
@@ -99,6 +99,10 @@ function makePrisma(rows: Row[], creatorRole = 'staff', otherApprovers = 2) {
       }),
     },
   };
+  // RX-28: the copy and its accounting touch share one transaction.
+  return Object.assign(db, {
+    $transaction: jest.fn((fn: (tx: typeof db) => Promise<unknown>) => fn(db)),
+  });
 }
 
 const utc = (y: number, m: number, d: number) =>

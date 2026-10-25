@@ -97,6 +97,10 @@ model Business {
   salesReturnLines        SalesReturnLine[]
   orderRounds             OrderRound[]
   accountingOutbox        AccountingOutbox[]
+  ledgerAccounts          LedgerAccount[]
+  journalEntries          JournalEntry[]
+  journalLines            JournalLine[]
+  ledgerPeriodLock        LedgerPeriodLock?
   returnCreditRedemptions ReturnCreditRedemption[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
@@ -5814,14 +5818,19 @@ model DataExportJob {
 /// Ids only, no personal data; removed with the business (cascade) in the
 /// offboarding purge, so no retention sweep of its own.
 model AccountingOutbox {
-  id          String    @id @default(uuid())
-  businessId  String    @map("business_id")
-  docType     String    @map("doc_type")
-  docId       String    @map("doc_id")
-  version     Int       @default(1)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  projectedAt DateTime? @map("projected_at")
-  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id            String    @id @default(uuid())
+  businessId    String    @map("business_id")
+  docType       String    @map("doc_type")
+  docId         String    @map("doc_id")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  projectedAt   DateTime? @map("projected_at")
+  /// RX-28: projector retries (failed attempts, the next try, the last
+  /// error class and message; no document data).
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime? @map("next_attempt_at")
+  lastError     String?   @map("last_error")
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, docType, docId, version])
   @@map("accounting_outbox")
@@ -6179,4 +6188,115 @@ model EwayBillDocument {
   @@index([businessId, orderId])
   @@index([sellerGstin, docType, docNumber])
   @@map("eway_bill_documents")
+}
+
+// ── Lane E: books (RX-28) ───────────────────────────────────────────────
+
+/// RX-28 (retail-erp-plan §6 Lane E): one business's chart of accounts.
+/// Seeded lazily from the Indian template (`modules/ledger/chart-of-accounts.ts`)
+/// the first time the projector posts for the business; rate heads (Sales @ 5%,
+/// Output CGST @ 2.5%), expense categories and other dynamic heads are added on
+/// first use. `code` is the stable key the projector posts to; `name` is the
+/// English ledger name (the Tally mapping in RX-32 keys on `code`). Master data,
+/// no personal data; removed with the business (cascade).
+model LedgerAccount {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  code       String
+  name       String
+  /// asset | liability | equity | income | expense (CHECK in the migration).
+  type       String
+  /// Tally-style group (cash, bank, sundry_debtors, duties_taxes, sales, …).
+  group      String   @map("group_code")
+  /// True for template and projector-made heads (not user-created).
+  system     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  lines    JournalLine[]
+
+  @@unique([businessId, code])
+  @@map("ledger_accounts")
+}
+
+/// RX-28: a balanced double-entry journal entry, projected from one document
+/// (`source_type`/`source_id`, an `ACCOUNTING_DOC_TYPES` value) by the ledger
+/// projector, never typed by hand. Append-only: an UPDATE is refused by a
+/// trigger; a changed document gets a `reversal` entry (`reverses_entry_id`)
+/// and a fresh `posting`. A deferred constraint trigger refuses a commit in
+/// which an entry's debits ≠ credits or it has fewer than two lines. One
+/// currency per entry. `entry_date` is the books date (business calendar);
+/// `document_date` the document's own date (they differ only when the
+/// document's month was locked and the posting moved to the open period).
+/// No personal data (narration carries document numbers only).
+model JournalEntry {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  currency        String
+  entryDate       DateTime @map("entry_date") @db.Date
+  documentDate    DateTime @map("document_date") @db.Date
+  /// posting | reversal (CHECK).
+  kind            String
+  sourceType      String   @map("source_type")
+  sourceId        String   @map("source_id")
+  /// The outbox version that produced it (traceability only).
+  sourceVersion   Int      @default(1) @map("source_version")
+  /// The projection unit (`order:<id>`, `expense:<id>`): every entry the
+  /// projector owns for one unit, so a re-projection finds them all.
+  unitKey         String   @map("unit_key")
+  /// Document number(s) for the day book (`Invoice INV2627/000012`).
+  narration       String
+  /// A reversal names the posting it cancels (each posting at most once).
+  reversesEntryId String?  @unique @map("reverses_entry_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reverses JournalEntry? @relation("JournalReversal", fields: [reversesEntryId], references: [id], onDelete: Cascade)
+  reversal JournalEntry? @relation("JournalReversal")
+  lines    JournalLine[]
+
+  @@index([businessId, entryDate])
+  @@index([businessId, unitKey])
+  @@index([businessId, sourceType, sourceId])
+  @@map("journal_entries")
+}
+
+/// RX-28: one side of a journal entry. Exactly one of debit/credit is > 0
+/// (CHECK). `party_type`/`party_id` is the sub-ledger (customer → the
+/// per-business `customers.id`, supplier → `suppliers.id`; walk-in = type
+/// without id): ids only, never a name or phone. Append-only (trigger).
+model JournalLine {
+  id         String  @id @default(uuid())
+  entryId    String  @map("entry_id")
+  businessId String  @map("business_id")
+  accountId  String  @map("account_id")
+  lineNo     Int     @map("line_no")
+  debit      Decimal @default(0) @db.Decimal(14, 2)
+  credit     Decimal @default(0) @db.Decimal(14, 2)
+  partyType  String? @map("party_type")
+  partyId    String? @map("party_id")
+
+  entry    JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account  LedgerAccount @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, lineNo])
+  @@index([businessId, accountId])
+  @@index([businessId, partyType, partyId])
+  @@map("journal_lines")
+}
+
+/// RX-28: the books are closed through `locked_through` (inclusive, business
+/// calendar). A trigger refuses a journal entry dated on or before it; the
+/// projector dates a correction for a closed month on the first open day
+/// instead (its `document_date` keeps the real date). RX-30 adds the screen.
+model LedgerPeriodLock {
+  businessId    String   @id @map("business_id")
+  lockedThrough DateTime @map("locked_through") @db.Date
+  lockedBy      String   @map("locked_by")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("ledger_period_locks")
 }

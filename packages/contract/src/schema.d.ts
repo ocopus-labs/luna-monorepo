@@ -5466,6 +5466,102 @@ export interface paths {
         patch: operations["KitchenStationController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/accounts/{accountId}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/day-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_dayBook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/period-lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_periodLock"];
+        put: operations["LedgerController_setPeriodLock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/profit-and-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_profitAndLoss"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/trial-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_trialBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/logo": {
         parameters: {
             query?: never;
@@ -17595,7 +17691,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -21280,7 +21376,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -21612,6 +21708,31 @@ export interface components {
             slug: string;
             type: string;
         };
+        JournalEntryDto: {
+            currency: string;
+            /** @description The document's own date (differs only when its month was closed). */
+            documentDate: string;
+            /** @description Books date, `YYYY-MM-DD`. */
+            entryDate: string;
+            id: string;
+            /** @enum {string} */
+            kind: "posting" | "reversal";
+            lines: components["schemas"]["JournalLineDto"][];
+            narration: string;
+            reversesEntryId?: Record<string, never> | null;
+            sourceId: string;
+            sourceType: string;
+        };
+        JournalLineDto: {
+            accountCode: string;
+            accountId: string;
+            accountName: string;
+            credit: number;
+            debit: number;
+            partyId?: Record<string, never> | null;
+            /** @enum {string|null} */
+            partyType?: "customer" | "supplier" | null;
+        };
         KioskExitApprovalDto: {
             /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
             approverMemberId: string;
@@ -21721,6 +21842,48 @@ export interface components {
         LeaveRequestResponseDto: {
             leaveRequest: components["schemas"]["LeaveRequestDto"];
             message: string;
+        };
+        LedgerAccountDto: {
+            /** @description Stable key (`cash`, `sales.gst.5`, `tax.output.cgst.2.5`). */
+            code: string;
+            group: string;
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "asset" | "liability" | "equity" | "income" | "expense";
+        };
+        LedgerAccountListResponseDto: {
+            accounts: components["schemas"]["LedgerAccountDto"][];
+        };
+        LedgerDayBookResponseDto: {
+            currency: string;
+            entries: components["schemas"]["JournalEntryDto"][];
+            nextCursor?: Record<string, never> | null;
+        };
+        LedgerStatementLineDto: {
+            /** @description Running balance after this line, debit positive. */
+            balance: number;
+            credit: number;
+            debit: number;
+            entryDate: string;
+            entryId: string;
+            narration: string;
+            partyId?: Record<string, never> | null;
+            partyType?: Record<string, never> | null;
+            sourceId: string;
+            sourceType: string;
+        };
+        LedgerStatementResponseDto: {
+            account: components["schemas"]["LedgerAccountDto"];
+            closing: number;
+            currency: string;
+            from: string;
+            lines: components["schemas"]["LedgerStatementLineDto"][];
+            /** @description Balance before `from`, debit positive. */
+            opening: number;
+            to: string;
+            /** @description True when more than the line cap fell in the range (narrow it). */
+            truncated: boolean;
         };
         LegalHoldResponseDto: {
             businessId: string;
@@ -23852,7 +24015,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -24056,6 +24219,10 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             id: string;
+        };
+        PeriodLockResponseDto: {
+            lockedThrough?: Record<string, never> | null;
+            updatedAt?: Record<string, never> | null;
         };
         PersonalDeviceListResponseDto: {
             devices: components["schemas"]["DeviceDto"][];
@@ -24415,7 +24582,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -24466,6 +24633,21 @@ export interface components {
         ProductionBatchListResponseDto: {
             batches: components["schemas"]["ProductionBatchDto"][];
             total: number;
+        };
+        ProfitAndLossResponseDto: {
+            currency: string;
+            expenses: components["schemas"]["ProfitAndLossRowDto"][];
+            from: string;
+            income: components["schemas"]["ProfitAndLossRowDto"][];
+            netProfit: number;
+            to: string;
+            totalExpenses: number;
+            totalIncome: number;
+        };
+        ProfitAndLossRowDto: {
+            account: components["schemas"]["LedgerAccountDto"];
+            /** @description Income net of returns (credit − debit), or expense (debit − credit). */
+            amount: number;
         };
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
@@ -26543,6 +26725,10 @@ export interface components {
             /** @enum {string} */
             mode: "counter" | "captain" | "kitchen";
         };
+        SetPeriodLockDto: {
+            /** @description The last closed day, `YYYY-MM-DD` (usually a month end); not in the future. */
+            lockedThrough: string;
+        };
         SetStaffCommissionDto: {
             /**
              * @description `null` removes the rate. Distinct from a value of 0, which means "on
@@ -26625,7 +26811,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -28202,6 +28388,23 @@ export interface components {
             netSales: number;
             refunds: number;
             to: string;
+        };
+        TrialBalanceResponseDto: {
+            asOf: string;
+            /** @description Σ closing debits = Σ closing credits (always, by construction). */
+            balanced: boolean;
+            currency: string;
+            rows: components["schemas"]["TrialBalanceRowDto"][];
+            totalCredit: number;
+            totalDebit: number;
+        };
+        TrialBalanceRowDto: {
+            account: components["schemas"]["LedgerAccountDto"];
+            closingCredit: number;
+            /** @description Net balance on its side. */
+            closingDebit: number;
+            credit: number;
+            debit: number;
         };
         UiCapabilitiesResponseDto: {
             /** @description Every UI capability id the caller may use. */
@@ -38986,6 +39189,189 @@ export interface operations {
             };
         };
     };
+    LedgerController_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerAccountListResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_statement: {
+        parameters: {
+            query: {
+                /** @description Only this party's lines (a customer's statement on Debtors). */
+                partyType?: "customer" | "supplier";
+                partyId?: string;
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerStatementResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_dayBook: {
+        parameters: {
+            query: {
+                limit?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerDayBookResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_periodLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodLockResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_setPeriodLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPeriodLockDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodLockResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_profitAndLoss: {
+        parameters: {
+            query: {
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfitAndLossResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_trialBalance: {
+        parameters: {
+            query?: {
+                /** @description The last day included, `YYYY-MM-DD`; default today (business calendar). */
+                asOf?: string;
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialBalanceResponseDto"];
+                };
+            };
+        };
+    };
     BusinessController_updateLogo: {
         parameters: {
             query?: never;
@@ -42604,7 +42990,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -42665,7 +43051,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "aggregator" | "stripe" | "wallet" | "return_credit" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;

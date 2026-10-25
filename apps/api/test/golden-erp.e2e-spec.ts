@@ -17,6 +17,10 @@
 // 7. Stock value = Σ landed value of the receipts, to the paisa; GRNs are
 //    not accounting documents (no accounting_outbox row: the purchase bill,
 //    RX-05, is); the SQL CHECKs hold.
+// 8. Books (RX-28): a counter sale of one kurta and the carrier's freight
+//    bill (an expense) project into the journal; every lane E outbox row is
+//    projected (lane A/S rows wait for RX-29); the trial balance balances
+//    and re-projection is a no-op.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -42,6 +46,16 @@ import {
 } from 'src/modules/purchase-order';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { goldenServices } from './helpers/golden-services';
+import { recordMenuRevision } from 'src/lib/sync/price-book';
+import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { ExpenseService } from 'src/modules/expense';
+import {
+  LedgerProjector,
+  LedgerService,
+  PROJECTED_DOC_TYPES,
+} from 'src/modules/ledger';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -145,7 +159,8 @@ d(
           },
         } as never,
       });
-      await seedCatalogFromBlob(prisma, businessId, MENU);
+      const seeded = await seedCatalogFromBlob(prisma, businessId, MENU);
+      await recordMenuRevision(prisma, businessId, seeded.revision, MENU);
       const variants = new MenuVariantService(
         new CatalogRepository(prisma),
         new CatalogReader(prisma),
@@ -454,6 +469,104 @@ d(
       await expect(
         prisma.$executeRaw`UPDATE "purchase_receipt_lines" SET "landed_cost" = -1 WHERE "receipt_id" = ${receiptIds[0]}`,
       ).rejects.toThrow(/purchase_receipt_lines_landed_check/);
+    });
+
+    it('8. books: a sale and the freight bill project; the trial balance balances (RX-28)', async () => {
+      await prisma.businessUser.upsert({
+        where: { businessId_userId: { businessId, userId: ownerId } },
+        create: { businessId, userId: ownerId, role: 'restaurant_owner' },
+        update: {},
+      });
+      const s = goldenServices(prisma);
+      const now = new Date();
+      const quota = orderQuotaHintOf(
+        await resolveEntitlement(prisma, businessId, now),
+        now,
+      );
+      // One kurta M at 2,400 + 5 % GST, paid in cash.
+      const sale = (await s.orders.createOrder(
+        businessId,
+        ownerId,
+        'Omkar',
+        {
+          orderType: 'counter',
+          idempotencyKey: `golden-erp-${run}-sale`,
+          items: [
+            {
+              menuItemId: 'm-kurta',
+              variantId: variantIds.M,
+              name: 'Linen kurta',
+              quantity: 1,
+              basePrice: 2400,
+            },
+          ],
+          settle: { payments: [{ method: 'cash', amount: 2520 }] },
+        } as never,
+        { actorRole: 'restaurant_owner', quota },
+      )) as any;
+      expect(sale.order.paymentStatus).toBe('paid');
+      const category = await prisma.expenseCategory.create({
+        data: { businessId, name: 'Freight', color: '#000000' },
+      });
+      const expenses = new ExpenseService(prisma);
+      const freight = await expenses.create(
+        businessId,
+        {
+          categoryId: category.id,
+          title: 'Carrier freight',
+          amount: 590,
+          taxAmount: 90,
+          expenseDate: formatDateOnlyInTz(now, 'Asia/Kolkata'),
+          paymentMethod: 'cash',
+        } as never,
+        ownerId,
+        undefined,
+        'restaurant_owner',
+      );
+      await expenses.markAsPaid(businessId, freight.id, ownerId);
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, {
+          businessId,
+          onError: (k, e) => {
+            throw new Error(
+              `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+            );
+          },
+        });
+        if (t.units === 0) break;
+      }
+      const left = await prisma.accountingOutbox.findMany({
+        where: { businessId, projectedAt: null },
+        select: { docType: true },
+      });
+      expect(
+        left.filter((r) =>
+          (PROJECTED_DOC_TYPES as readonly string[]).includes(r.docType),
+        ),
+      ).toEqual([]);
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf: formatDateOnlyInTz(
+          new Date(now.getTime() + 86_400_000),
+          'Asia/Kolkata',
+        ),
+      });
+      expect(tb.balanced).toBe(true);
+      const bal = (code: string) => {
+        const r = tb.rows.find((x) => x.account.code === code);
+        return r ? Number((r.debit - r.credit).toFixed(2)) + 0 : 0;
+      };
+      expect(bal('cash')).toBe(2520 - 590);
+      expect(bal('sales.gst.5')).toBe(-2400);
+      expect(bal('tax.output.cgst.2.5') + bal('tax.output.sgst.2.5')).toBe(
+        -120,
+      );
+      expect(bal('debtors')).toBe(0);
+      expect(bal('tax.input')).toBe(90);
+      const again = await projector.rebuildBusiness(businessId, {
+        apply: true,
+      });
+      expect(again).toMatchObject({ posted: 0, reversed: 0 });
     });
   },
 );

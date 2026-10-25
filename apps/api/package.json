@@ -37,7 +37,8 @@
     "plans:v3-sync": "ts-node -r tsconfig-paths/register scripts/sync-plans-v3.ts",
     "pricing:v3-grandfather": "ts-node -r tsconfig-paths/register scripts/grandfather-pricing-v3.ts",
     "franchise:coverage-grants": "ts-node -r tsconfig-paths/register scripts/grant-franchise-coverage.ts",
-    "catalog:parity": "ts-node -r tsconfig-paths/register scripts/catalog-parity.ts"
+    "catalog:parity": "ts-node -r tsconfig-paths/register scripts/catalog-parity.ts",
+    "ledger:rebuild": "ts-node -r tsconfig-paths/register scripts/ledger-rebuild.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.67",

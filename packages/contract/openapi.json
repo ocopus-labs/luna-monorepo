@@ -13151,10 +13151,10 @@
               "upi",
               "card",
               "cash",
+              "return_credit",
               "aggregator",
               "stripe",
               "wallet",
-              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -25794,10 +25794,10 @@
               "upi",
               "card",
               "cash",
+              "return_credit",
               "aggregator",
               "stripe",
               "wallet",
-              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -26941,6 +26941,101 @@
         ],
         "type": "object"
       },
+      "JournalEntryDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "documentDate": {
+            "description": "The document's own date (differs only when its month was closed).",
+            "type": "string"
+          },
+          "entryDate": {
+            "description": "Books date, `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "posting",
+              "reversal"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLineDto"
+            },
+            "type": "array"
+          },
+          "narration": {
+            "type": "string"
+          },
+          "reversesEntryId": {
+            "nullable": true,
+            "type": "object"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "entryDate",
+          "documentDate",
+          "kind",
+          "sourceType",
+          "sourceId",
+          "currency",
+          "narration",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "JournalLineDto": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "number"
+          },
+          "debit": {
+            "type": "number"
+          },
+          "partyId": {
+            "nullable": true,
+            "type": "object"
+          },
+          "partyType": {
+            "enum": [
+              "customer",
+              "supplier"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "accountCode",
+          "accountName",
+          "debit",
+          "credit"
+        ],
+        "type": "object"
+      },
       "KioskExitApprovalDto": {
         "properties": {
           "approverMemberId": {
@@ -27262,6 +27357,169 @@
         "required": [
           "message",
           "leaveRequest"
+        ],
+        "type": "object"
+      },
+      "LedgerAccountDto": {
+        "properties": {
+          "code": {
+            "description": "Stable key (`cash`, `sales.gst.5`, `tax.output.cgst.2.5`).",
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "asset",
+              "liability",
+              "equity",
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "type",
+          "group"
+        ],
+        "type": "object"
+      },
+      "LedgerAccountListResponseDto": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerAccountDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "LedgerDayBookResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/JournalEntryDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "currency",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "LedgerStatementLineDto": {
+        "properties": {
+          "balance": {
+            "description": "Running balance after this line, debit positive.",
+            "type": "number"
+          },
+          "credit": {
+            "type": "number"
+          },
+          "debit": {
+            "type": "number"
+          },
+          "entryDate": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "narration": {
+            "type": "string"
+          },
+          "partyId": {
+            "nullable": true,
+            "type": "object"
+          },
+          "partyType": {
+            "nullable": true,
+            "type": "object"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId",
+          "entryDate",
+          "narration",
+          "sourceType",
+          "sourceId",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "LedgerStatementResponseDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LedgerAccountDto"
+          },
+          "closing": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerStatementLineDto"
+            },
+            "type": "array"
+          },
+          "opening": {
+            "description": "Balance before `from`, debit positive.",
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when more than the line cap fell in the range (narrow it).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "currency",
+          "from",
+          "to",
+          "opening",
+          "closing",
+          "lines",
+          "truncated"
         ],
         "type": "object"
       },
@@ -34165,10 +34423,10 @@
               "upi",
               "card",
               "cash",
+              "return_credit",
               "aggregator",
               "stripe",
               "wallet",
-              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -34830,6 +35088,19 @@
           "email",
           "expiresAt"
         ],
+        "type": "object"
+      },
+      "PeriodLockResponseDto": {
+        "properties": {
+          "lockedThrough": {
+            "nullable": true,
+            "type": "object"
+          },
+          "updatedAt": {
+            "nullable": true,
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "PersonalDeviceListResponseDto": {
@@ -36037,10 +36308,10 @@
               "upi",
               "card",
               "cash",
+              "return_credit",
               "aggregator",
               "stripe",
               "wallet",
-              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -36204,6 +36475,67 @@
         "required": [
           "batches",
           "total"
+        ],
+        "type": "object"
+      },
+      "ProfitAndLossResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitAndLossRowDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "income": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitAndLossRowDto"
+            },
+            "type": "array"
+          },
+          "netProfit": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalExpenses": {
+            "type": "number"
+          },
+          "totalIncome": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "from",
+          "to",
+          "income",
+          "expenses",
+          "totalIncome",
+          "totalExpenses",
+          "netProfit"
+        ],
+        "type": "object"
+      },
+      "ProfitAndLossRowDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LedgerAccountDto"
+          },
+          "amount": {
+            "description": "Income net of returns (credit − debit), or expense (debit − credit).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "account",
+          "amount"
         ],
         "type": "object"
       },
@@ -43353,6 +43685,18 @@
         ],
         "type": "object"
       },
+      "SetPeriodLockDto": {
+        "properties": {
+          "lockedThrough": {
+            "description": "The last closed day, `YYYY-MM-DD` (usually a month end); not in the future.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lockedThrough"
+        ],
+        "type": "object"
+      },
       "SetStaffCommissionDto": {
         "properties": {
           "commissionType": {
@@ -43611,10 +43955,10 @@
               "upi",
               "card",
               "cash",
+              "return_credit",
               "aggregator",
               "stripe",
               "wallet",
-              "return_credit",
               "net_banking"
             ],
             "type": "string"
@@ -49119,6 +49463,69 @@
           "grossSales",
           "refunds",
           "bills"
+        ],
+        "type": "object"
+      },
+      "TrialBalanceResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "balanced": {
+            "description": "Σ closing debits = Σ closing credits (always, by construction).",
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TrialBalanceRowDto"
+            },
+            "type": "array"
+          },
+          "totalCredit": {
+            "type": "number"
+          },
+          "totalDebit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "asOf",
+          "rows",
+          "totalDebit",
+          "totalCredit",
+          "balanced"
+        ],
+        "type": "object"
+      },
+      "TrialBalanceRowDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LedgerAccountDto"
+          },
+          "closingCredit": {
+            "type": "number"
+          },
+          "closingDebit": {
+            "description": "Net balance on its side.",
+            "type": "number"
+          },
+          "credit": {
+            "type": "number"
+          },
+          "debit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "account",
+          "debit",
+          "credit",
+          "closingDebit",
+          "closingCredit"
         ],
         "type": "object"
       },
@@ -70535,6 +70942,372 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/accounts": {
+      "get": {
+        "operationId": "LedgerController_accounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerAccountListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/accounts/{accountId}/statement": {
+      "get": {
+        "operationId": "LedgerController_statement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this party's lines (a customer's statement on Debtors).",
+            "in": "query",
+            "name": "partyType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "customer",
+                "supplier"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "partyId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerStatementResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/day-book": {
+      "get": {
+        "operationId": "LedgerController_dayBook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The `nextCursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerDayBookResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/period-lock": {
+      "get": {
+        "operationId": "LedgerController_periodLock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodLockResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      },
+      "put": {
+        "operationId": "LedgerController_setPeriodLock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPeriodLockDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodLockResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/profit-and-loss": {
+      "get": {
+        "operationId": "LedgerController_profitAndLoss",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitAndLossResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/trial-balance": {
+      "get": {
+        "operationId": "LedgerController_trialBalance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last day included, `YYYY-MM-DD`; default today (business calendar).",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialBalanceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/logo": {
       "patch": {
         "operationId": "BusinessController_updateLogo",
@@ -76742,10 +77515,10 @@
                 "upi",
                 "card",
                 "cash",
+                "return_credit",
                 "aggregator",
                 "stripe",
                 "wallet",
-                "return_credit",
                 "net_banking"
               ],
               "type": "string"
@@ -76895,10 +77668,10 @@
                 "upi",
                 "card",
                 "cash",
+                "return_credit",
                 "aggregator",
                 "stripe",
                 "wallet",
-                "return_credit",
                 "net_banking"
               ],
               "type": "string"

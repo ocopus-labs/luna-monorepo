@@ -46,6 +46,11 @@ export const TENANT_MODELS = new Set<string>([
   'CatalogItemAlias',
   // RX-01: the accounting outbox (lane E's projector input).
   'AccountingOutbox',
+  // RX-28: the books (chart of accounts, journal, period lock).
+  'LedgerAccount',
+  'JournalEntry',
+  'JournalLine',
+  'LedgerPeriodLock',
   // RX-24: e-invoice documents (IRN, signed QR) per outlet.
   'EinvoiceDocument',
   // RX-25: e-way bill documents (number, transport) per outlet.
