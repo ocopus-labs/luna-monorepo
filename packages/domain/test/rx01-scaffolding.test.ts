@@ -134,6 +134,7 @@ describe('RX-01 error-code lane blocks', () => {
         "B:FRANCHISE_INACTIVE",
         "D:EINVOICE_IRN_INVALID",
         "D:EINVOICE_NOT_B2B_INVOICE",
+        "D:SERIES_PREFIX_TAKEN",
         "E:ACCOUNTING_EXPORT_FAILED",
         "E:ACCOUNTING_EXPORT_NOT_READY",
         "E:ACCOUNTING_PROVIDER_UNSUPPORTED",
