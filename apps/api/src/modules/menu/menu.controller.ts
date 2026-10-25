@@ -57,6 +57,8 @@ import {
   MenuResponseDto,
   MenuSeedResponseDto,
   ModifierGroupListResponseDto,
+  MenuChangesQueryDto,
+  MenuChangesResponseDto,
   ModifierGroupMutationResponseDto,
   ModifierGroupResponseDto,
   PosLayoutResponseDto,
@@ -133,6 +135,32 @@ export class MenuController {
     // variant as unavailable, so it can't sell them at the item price.
     return menuForClient(
       menuForRole(await this.menuService.getMenu(businessId), member?.role),
+      req.headers[APP_VERSION_HEADER],
+    );
+  }
+
+  /**
+   * RX-17 (CAT-10a): the delta catalog sync. What changed since the
+   * revision a device holds (`since`), with exactly the projection of
+   * `GET …/menu` above (role, R10 masking for old wire levels), so the
+   * applied result equals a fresh `GET …/menu` (`applyCatalogDelta`).
+   * `full: true` = refetch the menu. Same access as `GET …/menu`.
+   */
+  @Get('changes')
+  @ApiOkResponse({ type: MenuChangesResponseDto })
+  async getMenuChanges(
+    @Param('businessId') businessId: string,
+    @Query() query: MenuChangesQueryDto,
+    @CurrentBusinessUser() member: RequestBusinessUser,
+    @Req() req: Request,
+  ) {
+    const delta = await this.menuService.getCatalogChanges(
+      businessId,
+      query.since,
+    );
+    if (delta.full) return delta;
+    return menuForClient(
+      menuForRole(delta, member?.role),
       req.headers[APP_VERSION_HEADER],
     );
   }

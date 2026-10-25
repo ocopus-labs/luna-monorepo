@@ -74,6 +74,7 @@ export * from './order-approval';
 export * from './offline-reducer';
 export * from './pricing';
 export * from './catalog-variants';
+export * from './catalog-delta';
 export * from './offline-clock';
 export * from './hub';
 export * from './hub-runtime';

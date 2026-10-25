@@ -275,6 +275,28 @@ export class MenuResponseDto implements MenuResponse {
   lastPublished?: string;
 }
 
+/**
+ * RX-17 (CAT-10a): `GET …/menu/changes?since=` — what changed since a
+ * revision (`@ocopus/domain` `CatalogDelta`, applied with
+ * `applyCatalogDelta`). `full: true` = can't tell: refetch `GET …/menu`
+ * (only `since` and `revision` are set). Otherwise the changed items whole
+ * (as `GET …/menu` serves them), the ids that left the menu, the small
+ * collections in full and the head's numbers.
+ */
+export class MenuChangesResponseDto {
+  full: boolean;
+  since: number;
+  revision: number;
+  menuVersion?: number;
+  lastPublished?: string;
+  items?: CatalogItem[];
+  removedItemIds?: string[];
+  categories?: CatalogCategory[];
+  modifierGroups?: CatalogModifierGroup[];
+  groups?: CatalogQuickGroup[];
+  posLayout?: CatalogPosLayout;
+}
+
 export class MenuPublishResponseDto {
   message: string;
   menu: MenuResponseDto;

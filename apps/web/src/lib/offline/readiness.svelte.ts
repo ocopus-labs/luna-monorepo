@@ -19,7 +19,7 @@ import {
   fetchFavorites,
   fetchFloorAreasRaw,
   fetchOpenOrdersRaw,
-  fetchPosMenuRaw,
+  fetchPosMenuRawSince,
   fetchPosTablesRaw,
   fetchStationsRaw,
   fetchStockStates,
@@ -35,6 +35,7 @@ import {
   readStoredPricingKit,
   writeStored,
   type PolicyClient,
+  type PosMenuRaw,
 } from '@ocopus/client-core';
 import { uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
 import { persisted } from '$lib/local/persisted';
@@ -177,7 +178,13 @@ export function offlineFamilies(
   businessId: string,
   capabilities: UiCapabilitySet,
   client: PolicyClient,
-  opts: { role?: string | null; timeZone?: string | null; personal?: boolean } = {},
+  opts: {
+    role?: string | null;
+    timeZone?: string | null;
+    personal?: boolean;
+    /** RX-17: the menu this device holds (the query cache), so only the changes are fetched. */
+    heldMenu?: () => PosMenuRaw | undefined;
+  } = {},
 ): FamilyDef[] {
   const caps = uiCapabilities(capabilities);
   const can = (id: Parameters<typeof caps.allowed>[0]) => caps.allowed(id);
@@ -191,7 +198,7 @@ export function offlineFamilies(
       label: 'the menu',
       required: true,
       queryKey: posKeys.menu(businessId),
-      fetch: () => fetchPosMenuRaw(client, businessId),
+      fetch: () => fetchPosMenuRawSince(client, businessId, opts.heldMenu?.()),
     });
   }
   if (sell && can('pos.favorites')) {

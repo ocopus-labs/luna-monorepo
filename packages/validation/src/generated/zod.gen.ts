@@ -7190,6 +7190,20 @@ export const zItemModifierGroupsResponseDto = z.object({
     modifierGroups: z.array(zCatalogModifierGroup)
 });
 
+export const zMenuChangesResponseDto = z.object({
+    categories: z.array(zCatalogCategory).optional(),
+    full: z.boolean(),
+    groups: z.array(zCatalogQuickGroup).optional(),
+    items: z.array(zCatalogItem).optional(),
+    lastPublished: z.string().optional(),
+    menuVersion: z.number().optional(),
+    modifierGroups: z.array(zCatalogModifierGroup).optional(),
+    posLayout: zCatalogPosLayout.optional(),
+    removedItemIds: z.array(z.string()).optional(),
+    revision: z.number(),
+    since: z.number()
+});
+
 export const zMenuImportItemDto = z.object({
     category: z.string().max(100),
     description: z.string().max(1000).optional(),
@@ -19139,6 +19153,16 @@ export const zMenuControllerUpdateCategoryPath = z.object({
 });
 
 export const zMenuControllerUpdateCategoryResponse = zCategoryMutationResponseDto;
+
+export const zMenuControllerGetMenuChangesPath = z.object({
+    businessId: z.string()
+});
+
+export const zMenuControllerGetMenuChangesQuery = z.object({
+    since: z.number().gte(0).lte(2147483647)
+});
+
+export const zMenuControllerGetMenuChangesResponse = zMenuChangesResponseDto;
 
 export const zMenuControllerGetFavoritesPath = z.object({
     businessId: z.string()

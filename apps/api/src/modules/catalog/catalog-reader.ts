@@ -430,6 +430,166 @@ export async function readPricingMenu(
   return assembled(read);
 }
 
+// ── RX-17 / CAT-10a: delta catalog ──────────────────────────────────────
+
+/** What `readCatalogChanges` returns (the wire shape is `CatalogDelta`). */
+export type CatalogChanges =
+  | { full: true; since: number; revision: number }
+  | {
+      full: false;
+      since: number;
+      revision: number;
+      menuVersion: number;
+      lastPublished?: string;
+      items: MenuItem[];
+      removedItemIds: string[];
+      categories: MenuCategory[];
+      modifierGroups: MenuResponse['modifierGroups'];
+      groups: NonNullable<MenuResponse['groups']>;
+      posLayout?: MenuResponse['posLayout'];
+    };
+
+/**
+ * The revisions in `(since, head]` (`menu_revisions`, one per revision,
+ * written with the head bump): how many there are, whether any doesn't
+ * record its items (`changes` NULL: pre-RX-17 rows, franchise joins,
+ * imports over `CATALOG_DELTA_MAX_ITEMS`), and the item ids they record.
+ */
+function changeCtes(businessId: string, since: number): Prisma.Sql[] {
+  const range = Prisma.sql`m.business_id = ${businessId}
+       AND m.revision > ${since}
+       AND m.revision <= (SELECT revision FROM catalog_head)`;
+  return [
+    Prisma.sql`catalog_chg AS (
+      SELECT count(*)::int AS n,
+             COALESCE(bool_or(m.changes IS NULL
+                              OR jsonb_typeof(m.changes -> 'items') IS DISTINCT FROM 'array'), false) AS unknown
+        FROM menu_revisions m
+       WHERE ${range})`,
+    Prisma.sql`catalog_chg_ids AS (
+      SELECT DISTINCT x.id
+        FROM menu_revisions m
+       CROSS JOIN LATERAL jsonb_array_elements_text(
+               CASE WHEN jsonb_typeof(m.changes -> 'items') = 'array'
+                    THEN m.changes -> 'items' ELSE '[]'::jsonb END) AS x(id)
+       WHERE ${range})`,
+    Prisma.sql`catalog_delta_ok AS (
+      SELECT (c.n = h.revision - ${since} AND NOT c.unknown) AS ok
+        FROM catalog_chg c, catalog_head h)`,
+    Prisma.sql`catalog_sel0 AS (
+      SELECT t.catalog_id, t.id FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id
+       WHERE (SELECT ok FROM catalog_delta_ok)
+         AND t.id IN (SELECT id FROM catalog_chg_ids))`,
+    withOwnTwins('catalog_sel0'),
+    // Library groups (all: sent in full) and the selected items' inline ones.
+    Prisma.sql`catalog_dgrp AS (
+      SELECT g.catalog_id, g.id FROM catalog_option_groups g
+        JOIN catalog_scope s ON s.id = g.catalog_id
+       WHERE g.owner_item_id IS NULL
+          OR ${inCte('g.catalog_id, g.owner_item_id', 'catalog_sel')})`,
+  ];
+}
+
+/** Item tables narrowed to `catalog_sel`; the small collections in full. */
+const DELTA_FILTERS: Partial<Record<RowKey, Prisma.Sql>> = {
+  ...ITEM_FILTERS,
+  categories: Prisma.sql`(SELECT ok FROM catalog_delta_ok)`,
+  optionGroups: inCte('t.catalog_id, t.id', 'catalog_dgrp'),
+  options: inCte('t.catalog_id, t.group_id', 'catalog_dgrp'),
+  groups: Prisma.sql`(SELECT ok FROM catalog_delta_ok)`,
+  groupItems: Prisma.sql`(SELECT ok FROM catalog_delta_ok)`,
+  posTabs: Prisma.sql`(SELECT ok FROM catalog_delta_ok)`,
+};
+
+const DELTA_OVERRIDE_FILTER = Prisma.sql`
+  (t.target_kind = 'item' AND ${inCte('t.catalog_id, t.target_id', 'catalog_sel')})
+  OR (t.target_kind = 'option' AND (t.catalog_id, t.target_id) IN (
+      SELECT o.catalog_id, o.id FROM catalog_options o
+       WHERE ${inCte('o.catalog_id, o.group_id', 'catalog_dgrp')}))
+  OR (t.target_kind = 'variant' AND (t.catalog_id, t.target_id) IN (
+      SELECT v.catalog_id, v.id FROM catalog_variants v
+       WHERE ${inCte('v.catalog_id, v.item_id', 'catalog_sel')}))`;
+
+interface DeltaRow extends ReadRow {
+  delta: { ok: boolean | null; changed: string[] | null } | null;
+}
+
+/**
+ * RX-17 (CAT-10a): what changed in the business's effective catalog since
+ * revision `since`, in ONE statement (one snapshot: the head, the change
+ * records and the rows agree). The changed items are assembled exactly as
+ * `readMenu` assembles them (same rows, overrides and LOC-1 resolution:
+ * the selection adds the own twins of brand items), so applying the result
+ * to the menu at `since` gives the menu at the head (`applyCatalogDelta`).
+ * `full: true` when the change records don't cover `(since, head]`.
+ */
+export async function readCatalogChanges(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+  since: number,
+): Promise<CatalogChanges> {
+  const selects = rowSelects({
+    scope: 'catalog_scope',
+    businessId,
+    withVersion: true,
+    where: DELTA_FILTERS,
+  });
+  const keys = (Object.keys(selects) as RowKey[]).filter((k) => k !== 'codes');
+  const [row] = await db.$queryRaw<DeltaRow[]>(
+    withCatalogScope(
+      businessId,
+      Prisma.sql`SELECT ${HEAD_COLUMNS},
+        (SELECT json_build_object(
+                  'ok', (SELECT ok FROM catalog_delta_ok),
+                  'changed', (SELECT json_agg(id) FROM catalog_chg_ids))) AS delta,
+        CASE WHEN ${FRESH} AND (SELECT ok FROM catalog_delta_ok)
+             THEN ${rowsJsonSql(selects, keys)} END AS rows,
+        CASE WHEN ${FRESH} AND (SELECT ok FROM catalog_delta_ok)
+             THEN ${overridesJson(businessId, DELTA_OVERRIDE_FILTER)} END AS overrides`,
+      [headCte(businessId), ...changeCtes(businessId, since)],
+    ),
+  );
+  const read = interpret(row);
+  if (read.kind === 'none') {
+    // No head: the menu is empty at revision 0.
+    return since === 0
+      ? { ...emptyChanges(emptyMenuResponse()), since: 0 }
+      : { full: true, since, revision: 0 };
+  }
+  const revision = read.head.revision;
+  if (row?.delta?.ok !== true) return { full: true, since, revision };
+  const menu = assembled(read);
+  const present = new Set(menu.items.map((i) => i.id));
+  const removedItemIds = (row.delta.changed ?? [])
+    .filter((id) => !present.has(id))
+    .sort();
+  return {
+    ...emptyChanges(menu),
+    since,
+    items: menu.items,
+    removedItemIds,
+  };
+}
+
+function emptyChanges(
+  menu: MenuResponse,
+): Extract<CatalogChanges, { full: false }> {
+  return {
+    full: false,
+    since: menu.revision ?? 0,
+    revision: menu.revision ?? 0,
+    menuVersion: menu.menuVersion,
+    ...(menu.lastPublished && { lastPublished: menu.lastPublished }),
+    items: [],
+    removedItemIds: [],
+    categories: menu.categories,
+    modifierGroups: menu.modifierGroups,
+    groups: menu.groups ?? [],
+    ...(menu.posLayout && { posLayout: menu.posLayout }),
+  };
+}
+
 /** CAT-9: what a code (barcode or SKU) resolves to. */
 export interface CodeLookup {
   item: MenuItem;
@@ -1088,5 +1248,10 @@ export class CatalogReader {
 
   categories(businessId: string): Promise<MenuCategory[]> {
     return readCategories(this.prisma, businessId);
+  }
+
+  /** RX-17: the catalog changes since a revision (`readCatalogChanges`). */
+  changes(businessId: string, since: number): Promise<CatalogChanges> {
+    return readCatalogChanges(this.prisma, businessId, since);
   }
 }

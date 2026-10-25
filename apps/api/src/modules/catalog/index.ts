@@ -49,6 +49,8 @@ export {
   readMenu,
   readMenuStamp,
   readPricingMenu,
+  readCatalogChanges,
+  type CatalogChanges,
   type GuestMenuRead,
   type ItemsPageQuery,
 } from './catalog-reader';
@@ -85,6 +87,7 @@ export {
 } from './catalog-adopt';
 export * from './catalog-policy';
 export { planRowWrite, type PlannedWrite } from './catalog-writer';
+export { changedItemIds } from './catalog-delta';
 export { seedCatalogMenu, type CatalogSeedOutcome } from './catalog-seed';
 export * from './catalog-shape';
 export * from './catalog-normalise';
