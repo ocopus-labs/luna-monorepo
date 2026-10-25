@@ -4404,74 +4404,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/service-request/service-request.service.ts",
-    "to": "src/modules/customer-order/interfaces/index.ts",
-    "unresolvedTo": "src/modules/customer-order/interfaces",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/service-request/service-request.service.ts",
-    "to": "src/modules/customer-order/qr-order-guard.ts",
-    "unresolvedTo": "src/modules/customer-order/qr-order-guard",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/service-request/service-request.service.ts",
-    "to": "src/modules/order/order.gateway.ts",
-    "unresolvedTo": "src/modules/order/order.gateway",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/service-request/service-request.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/storefront/storefront.module.ts",
     "to": "src/modules/prisma/prisma.module.ts",
     "unresolvedTo": "../prisma/prisma.module",
@@ -4579,20 +4511,6 @@
   {
     "type": "dependency",
     "from": "src/modules/subscription/billing-webhook.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/subscription/business-billing.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "../prisma/prisma.service",
     "dependencyTypes": [

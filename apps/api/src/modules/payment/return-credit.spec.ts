@@ -490,6 +490,30 @@ const returnReq = (
 });
 
 describe('an exchange_credit return', () => {
+  // The credit-note number carries the FY of the real clock (INV2627/…);
+  // pin it (only Date) so this doesn't break on 1 April 2027.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-10-25T10:00:00Z'),
+      advanceTimers: true,
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'hrtime',
+        'performance',
+      ],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('issues one GST credit note per payment, no money out, the value as credit', async () => {
     const { db, service, drawerSpy } = setup({
       orders: [paidOrder()],

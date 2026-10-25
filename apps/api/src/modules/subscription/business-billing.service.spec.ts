@@ -505,10 +505,12 @@ describe('a kept paid period (scheduled cancel executed by Dodo)', () => {
 
   it('saving billing details writes to that row, not a new Free one', async () => {
     const t = kept();
-    await t.service.updateBillingDetails('biz-1', OWNER, {
-      stateCode: '27',
-      pincode: '400001',
-    });
+    await t.service.updateBillingDetails(
+      'biz-1',
+      OWNER,
+      { stateCode: '27', pincode: '400001' },
+      NOW,
+    );
     expect(t.db.tables.subscription).toHaveLength(1);
     expect(t.db.tables.subscription[0].billingPincode).toBe('400001');
   });

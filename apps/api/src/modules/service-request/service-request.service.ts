@@ -21,8 +21,8 @@ import {
   type ServiceRequestStatus,
   type ServiceRequestType,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { OrderGateway } from 'src/modules/order/order.gateway';
+import { PrismaService } from 'src/modules/prisma';
+import { OrderGateway } from 'src/modules/order';
 import {
   assertBusinessPubliclyUsable,
   isUniqueViolation,
@@ -35,17 +35,14 @@ import {
   qrAbuseHash,
   type QrDevice,
 } from 'src/lib/qr-abuse';
-// The files, not the barrel: the barrel loads controllers Jest can't parse.
 import {
   assertNotBlockedOrPaused,
   assertTablePin,
+  DEFAULT_ORDERING_SETTINGS,
   isTableSeated,
   tableNotSeated,
-} from 'src/modules/customer-order/qr-order-guard';
-import {
-  DEFAULT_ORDERING_SETTINGS,
   type OrderingSettings,
-} from 'src/modules/customer-order/interfaces';
+} from 'src/modules/customer-order';
 import type {
   CreateServiceRequestDto,
   GuestBillDto,
@@ -366,12 +363,11 @@ export class ServiceRequestService {
       });
     }
     // BE-OO-29 gates: a device staff marked as spam, a paused table.
-    await assertNotBlockedOrPaused(this.prisma, {
-      businessId,
-      table,
-      deviceHash,
-      phoneHash: '',
-    });
+    await assertNotBlockedOrPaused(
+      this.prisma,
+      { businessId, table, deviceHash, phoneHash: '' },
+      now,
+    );
     if (table.callsMutedUntil && table.callsMutedUntil > now) {
       throw new ConflictException({
         code: 'TABLE_CALLS_MUTED',
