@@ -163,7 +163,10 @@ export function can(
     // where the type doesn't offer the new slug as its own toggle, as the
     // API guard does.
     const switchedOn = featureSwitchedOn(feature, ctx.enabledFeatures);
-    const byAlias = switchedOn && !ctx.enabledFeatures.includes(feature);
+    // An alias that is on counts even when the slug itself is listed too.
+    const byAlias = !!getFeatureBySlug(feature)?.coveredBy?.some((alias) =>
+      ctx.enabledFeatures.includes(alias),
+    );
     if (!offered.has(feature) && !byAlias)
       return deny('feature_unavailable_for_type', feature);
     if (!switchedOn) return deny('feature_disabled', feature);

@@ -123,6 +123,13 @@ describe('RX-01 error-code lane blocks', () => {
       .sort();
     expect(owned).toMatchInlineSnapshot(`
       [
+        "A:GRN_APPROVAL_REQUIRED",
+        "A:GRN_CODE_NOT_FOUND",
+        "A:GRN_COST_ABOVE_PO",
+        "A:GRN_INVOICE_INVALID",
+        "A:GRN_LANDED_NO_LINES",
+        "A:GRN_LINE_INVALID",
+        "A:GRN_OVERRIDE_NOTE_REQUIRED",
         "A:PO_CATALOG_ITEM_INVALID",
         "A:PO_DATES_INVALID",
         "A:PO_EMAIL_FAILED",
@@ -225,8 +232,8 @@ describe('RX-01 registry slugs', () => {
     promotions: 'GROWTH',
     alterations: 'GROWTH',
   } as const;
-  /** Slugs whose screen has shipped (RX-24: `einvoice`). */
-  const BACKED: ReadonlySet<string> = new Set(['einvoice']);
+  /** Slugs whose screen has shipped (RX-24: `einvoice`; RX-04: `purchasing`). */
+  const BACKED: ReadonlySet<string> = new Set(['einvoice', 'purchasing']);
 
   it('are registered at the §8 Q8 tiers, offered to retail, unbacked until built', () => {
     for (const [slug, tier] of Object.entries(RX01)) {

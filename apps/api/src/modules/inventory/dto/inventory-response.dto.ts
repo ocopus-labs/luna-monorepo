@@ -181,6 +181,8 @@ export class InventorySettingsResponseDto {
   ownerNotifyValue: number;
   /** RX-03: owner approval above this PO total; 0 = off. */
   poApprovalThreshold: number;
+  /** RX-04: % a receipt may bill above an owner-approved PO price without an owner's override. */
+  receiptCostTolerancePct: number;
   /** Business overrides only; a group left out uses the §9.2 default. */
   tolerances: ToleranceSettingsResponseDto;
   version: number;

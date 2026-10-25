@@ -4142,42 +4142,67 @@ variant\'s stock link at the time. Null for a plain stock-item line.']
 Table purchase_receipts {
   id String [pk]
   businessId String [not null]
-  purchaseOrderId String [not null]
+  purchaseOrderId String [note: 'Null for a direct receipt (`kind` direct; SQL CHECK).']
   idempotencyKey String
   requestHash String
   receivedBy String [not null]
   receivedByName String
   note String
   receivedAt DateTime [default: `now()`, not null]
-  purchaseOrder purchase_orders [not null]
+  kind String [not null, default: 'po', note: 'po | direct']
+  number Int [not null, note: 'Per-business counter: `GRN-0001` (formatGoodsReceiptNumber).']
+  supplierId String [note: 'The PO\'s supplier, or the direct receipt\'s (required for direct).']
+  supplierInvoiceNo String
+  supplierInvoiceDate DateTime [note: 'The supplier invoice\'s calendar date.']
+  freightAmount Decimal [not null, default: 0, note: 'Landed charges, spread over the stocked lines before the average learns the cost.']
+  otherCharges Decimal [not null, default: 0]
+  landedBasis String [not null, default: 'value', note: 'value | qty: how the charges are spread.']
+  goodsValue Decimal [not null, default: 0, note: 'Σ line values (qty × invoice price), before charges.']
+  landedValue Decimal [not null, default: 0, note: 'goodsValue + freight + other (SQL CHECK): what went into stock value.']
+  damagedValue Decimal [not null, default: 0, note: 'Σ line damaged values (arrived damaged, not stocked).']
+  costOverrideBy String [note: 'An owner accepted a price above the approved PO price (who, why).']
+  costOverrideNote String
+  purchaseOrder purchase_orders
+  supplier suppliers
   lines purchase_receipt_lines [not null]
 
   indexes {
     (businessId, id) [unique]
+    (businessId, number) [unique]
   }
 
-  Note: 'One receive of a PO (BE-INV-01), keyed by the client\'s idempotency key.'
+  Note: 'One goods receipt (GRN, BE-INV-01, RX-04): a receive of a PO, or a direct
+receipt from a supplier without one. Keyed by the client\'s idempotency key.'
 }
 
 Table purchase_receipt_lines {
   id String [pk]
   businessId String [not null]
   receiptId String [not null]
-  purchaseOrderItemId String [not null]
+  purchaseOrderItemId String [note: 'Null on a direct receipt\'s line.']
   inventoryItemId String [not null]
-  qty Decimal [not null, note: 'In the line\'s purchase unit.']
+  qty Decimal [not null, note: 'Good quantity, in the line\'s purchase unit.']
   qtyBase Decimal [not null]
-  unitCost Decimal [not null, note: 'Per purchase unit, as billed.']
-  unitCostBase Decimal [not null]
-  value Decimal [not null]
+  unitCost Decimal [not null, note: 'Per purchase unit, as billed (before landed charges).']
+  unitCostBase Decimal [not null, note: 'Per base unit, landed: (value + landedCost) / qtyBase. What the weighted
+average learned (= unitCost / factor when there are no charges).']
+  value Decimal [not null, note: 'qty × unitCost, half-up to the paisa.']
   receivedTotalBase Decimal [not null, note: 'The line\'s received total after this receive, base units.']
   variancePct Decimal [not null, note: '(received total - ordered) / ordered x 100, 2 dp.']
-  verdict String [not null, note: 'within, short_open, short_closed, over']
+  verdict String [not null, note: 'within, short_open, short_closed, over (a direct line: within)']
   reasonCode String
   note String
   createdAt DateTime [default: `now()`, not null]
+  catalogItemId String [note: 'A direct line\'s catalog item and variant (a PO line\'s are on the PO line).']
+  variantId String
+  description String [note: '"Linen kurta · Navy / M" (snapshot).']
+  unit String [note: 'A direct line\'s purchase unit (a PO line\'s is on the PO line).']
+  landedCost Decimal [not null, default: 0, note: 'This line\'s share of the receipt\'s freight and other charges, ₹.']
+  damagedQty Decimal [not null, default: 0, note: 'Arrived damaged, in the purchase unit: recorded and valued, not stocked.']
+  damagedValue Decimal [not null, default: 0]
+  varianceValue Decimal [not null, default: 0, note: 'When the receive closes the line: (received - ordered) at the PO price, ₹ (signed).']
   receipt purchase_receipts [not null]
-  purchaseOrderItem purchase_order_items [not null]
+  purchaseOrderItem purchase_order_items
   inventoryItem inventory_items [not null]
 
   Note: 'One line of one receive, with its tolerance verdict (BE-INV-14).'
@@ -4216,6 +4241,7 @@ paid). Opens the supplier\'s payable ledger (RX-07).']
   openingBalanceCurrency String [note: 'The business currency when the opening balance was written.']
   business businesses [not null]
   purchaseOrders purchase_orders [not null]
+  receipts purchase_receipts [not null]
   autoReorderRules auto_reorder_rules [not null]
 
   indexes {
@@ -5427,6 +5453,8 @@ Ref: purchase_order_items.(businessId, purchaseOrderId) > purchase_orders.(busin
 Ref: purchase_order_items.(businessId, inventoryItemId) > inventory_items.(businessId, id)
 
 Ref: purchase_receipts.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
+
+Ref: purchase_receipts.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
 
 Ref: purchase_receipt_lines.(businessId, receiptId) > purchase_receipts.(businessId, id) [delete: Cascade]
 

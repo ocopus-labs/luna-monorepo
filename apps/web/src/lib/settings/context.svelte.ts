@@ -27,6 +27,8 @@ export interface SettingsWorkspace {
   /** RX-08: `store` or `warehouse` (a warehouse is offered fewer features). */
   readonly businessKind: string;
   readonly name: string;
+  /** The caller's role here (owner-only controls). */
+  readonly role: string;
   readonly timezone: string;
   readonly currency: string;
   /** `/{type}/{slug}` */
@@ -63,6 +65,9 @@ export function createSettingsWorkspace(
     },
     get name() {
       return context().business.name;
+    },
+    get role() {
+      return context().role;
     },
     get timezone() {
       return context().business.timezone;

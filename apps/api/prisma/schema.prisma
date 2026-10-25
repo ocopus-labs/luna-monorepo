@@ -5212,19 +5212,19 @@ model PurchaseOrderItem {
   // ── PO v2 (RX-03) ──
   /// The catalog item (style) and variant ordered; the stock item is the
   /// variant's stock link at the time. Null for a plain stock-item line.
-  catalogItemId    String?   @map("catalog_item_id")
-  variantId        String?   @map("variant_id")
+  catalogItemId String? @map("catalog_item_id")
+  variantId     String? @map("variant_id")
   /// As ordered: "Linen kurta · Navy / M" (snapshot for the PDF and history).
-  description      String?
+  description   String?
   /// HSN (from the catalog item, editable), 4–8 digits.
-  hsnCode          String?   @map("hsn_code")
+  hsnCode       String? @map("hsn_code")
   /// Percent; 0 = no GST on the line.
-  gstRate          Decimal   @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  gstRate       Decimal @default(0) @map("gst_rate") @db.Decimal(5, 2)
   /// quantity × unitPrice, half-up to the paisa.
-  taxableValue     Decimal   @default(0) @map("taxable_value") @db.Decimal(14, 2)
-  cgstAmount       Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
-  sgstAmount       Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
-  igstAmount       Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  taxableValue  Decimal @default(0) @map("taxable_value") @db.Decimal(14, 2)
+  cgstAmount    Decimal @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount    Decimal @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount    Decimal @default(0) @map("igst_amount") @db.Decimal(14, 2)
 
   purchaseOrder PurchaseOrder         @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
   inventoryItem InventoryItem         @relation(fields: [businessId, inventoryItemId], references: [businessId, id])
@@ -5236,51 +5236,104 @@ model PurchaseOrderItem {
   @@map("purchase_order_items")
 }
 
-/// One receive of a PO (BE-INV-01), keyed by the client's idempotency key.
+/// One goods receipt (GRN, BE-INV-01, RX-04): a receive of a PO, or a direct
+/// receipt from a supplier without one. Keyed by the client's idempotency key.
 model PurchaseReceipt {
-  id              String                @id @default(uuid())
-  businessId      String                @map("business_id")
-  purchaseOrderId String                @map("purchase_order_id")
-  idempotencyKey  String?               @map("idempotency_key")
-  requestHash     String?               @map("request_hash")
-  receivedBy      String                @map("received_by")
-  receivedByName  String?               @map("received_by_name")
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  /// Null for a direct receipt (`kind` direct; SQL CHECK).
+  purchaseOrderId String?  @map("purchase_order_id")
+  idempotencyKey  String?  @map("idempotency_key")
+  requestHash     String?  @map("request_hash")
+  receivedBy      String   @map("received_by")
+  receivedByName  String?  @map("received_by_name")
   note            String?
-  receivedAt      DateTime              @default(now()) @map("received_at")
-  purchaseOrder   PurchaseOrder         @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
-  lines           PurchaseReceiptLine[]
+  receivedAt      DateTime @default(now()) @map("received_at")
+
+  // ── GRN v2 (RX-04, retail-ERP plan §6 lane A) ──
+  /// po | direct
+  kind                String    @default("po")
+  /// Per-business counter: `GRN-0001` (formatGoodsReceiptNumber).
+  number              Int
+  /// The PO's supplier, or the direct receipt's (required for direct).
+  supplierId          String?   @map("supplier_id")
+  supplierInvoiceNo   String?   @map("supplier_invoice_no")
+  /// The supplier invoice's calendar date.
+  supplierInvoiceDate DateTime? @map("supplier_invoice_date") @db.Date
+  /// Landed charges, spread over the stocked lines before the average learns the cost.
+  freightAmount       Decimal   @default(0) @map("freight_amount") @db.Decimal(14, 2)
+  otherCharges        Decimal   @default(0) @map("other_charges") @db.Decimal(14, 2)
+  /// value | qty: how the charges are spread.
+  landedBasis         String    @default("value") @map("landed_basis")
+  /// Σ line values (qty × invoice price), before charges.
+  goodsValue          Decimal   @default(0) @map("goods_value") @db.Decimal(14, 2)
+  /// goodsValue + freight + other (SQL CHECK): what went into stock value.
+  landedValue         Decimal   @default(0) @map("landed_value") @db.Decimal(14, 2)
+  /// Σ line damaged values (arrived damaged, not stocked).
+  damagedValue        Decimal   @default(0) @map("damaged_value") @db.Decimal(14, 2)
+  /// An owner accepted a price above the approved PO price (who, why).
+  costOverrideBy      String?   @map("cost_override_by")
+  costOverrideNote    String?   @map("cost_override_note")
+
+  purchaseOrder PurchaseOrder?        @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
+  supplier      Supplier?             @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  lines         PurchaseReceiptLine[]
 
   @@unique([businessId, id])
+  @@unique([businessId, number])
   @@index([businessId, purchaseOrderId])
+  @@index([businessId, receivedAt(sort: Desc)])
+  @@index([businessId, supplierId])
   @@map("purchase_receipts")
 }
 
 /// One line of one receive, with its tolerance verdict (BE-INV-14).
 model PurchaseReceiptLine {
-  id                  String            @id @default(uuid())
-  businessId          String            @map("business_id")
-  receiptId           String            @map("receipt_id")
-  purchaseOrderItemId String            @map("purchase_order_item_id")
-  inventoryItemId     String            @map("inventory_item_id")
-  /// In the line's purchase unit.
-  qty                 Decimal           @db.Decimal(14, 3)
-  qtyBase             Decimal           @map("qty_base") @db.Decimal(14, 3)
-  /// Per purchase unit, as billed.
-  unitCost            Decimal           @map("unit_cost") @db.Decimal(14, 4)
-  unitCostBase        Decimal           @map("unit_cost_base") @db.Decimal(14, 6)
-  value               Decimal           @db.Decimal(14, 2)
+  id                  String   @id @default(uuid())
+  businessId          String   @map("business_id")
+  receiptId           String   @map("receipt_id")
+  /// Null on a direct receipt's line.
+  purchaseOrderItemId String?  @map("purchase_order_item_id")
+  inventoryItemId     String   @map("inventory_item_id")
+  /// Good quantity, in the line's purchase unit.
+  qty                 Decimal  @db.Decimal(14, 3)
+  qtyBase             Decimal  @map("qty_base") @db.Decimal(14, 3)
+  /// Per purchase unit, as billed (before landed charges).
+  unitCost            Decimal  @map("unit_cost") @db.Decimal(14, 4)
+  /// Per base unit, landed: (value + landedCost) / qtyBase. What the weighted
+  /// average learned (= unitCost / factor when there are no charges).
+  unitCostBase        Decimal  @map("unit_cost_base") @db.Decimal(14, 6)
+  /// qty × unitCost, half-up to the paisa.
+  value               Decimal  @db.Decimal(14, 2)
   /// The line's received total after this receive, base units.
-  receivedTotalBase   Decimal           @map("received_total_base") @db.Decimal(14, 3)
+  receivedTotalBase   Decimal  @map("received_total_base") @db.Decimal(14, 3)
   /// (received total - ordered) / ordered x 100, 2 dp.
-  variancePct         Decimal           @map("variance_pct") @db.Decimal(9, 2)
-  /// within, short_open, short_closed, over
+  variancePct         Decimal  @map("variance_pct") @db.Decimal(9, 2)
+  /// within, short_open, short_closed, over (a direct line: within)
   verdict             String
-  reasonCode          String?           @map("reason_code")
+  reasonCode          String?  @map("reason_code")
   note                String?
-  createdAt           DateTime          @default(now()) @map("created_at")
-  receipt             PurchaseReceipt   @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Cascade)
-  purchaseOrderItem   PurchaseOrderItem @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
-  inventoryItem       InventoryItem     @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  // ── GRN v2 (RX-04) ──
+  /// A direct line's catalog item and variant (a PO line's are on the PO line).
+  catalogItemId String? @map("catalog_item_id")
+  variantId     String? @map("variant_id")
+  /// "Linen kurta · Navy / M" (snapshot).
+  description   String?
+  /// A direct line's purchase unit (a PO line's is on the PO line).
+  unit          String?
+  /// This line's share of the receipt's freight and other charges, ₹.
+  landedCost    Decimal @default(0) @map("landed_cost") @db.Decimal(14, 2)
+  /// Arrived damaged, in the purchase unit: recorded and valued, not stocked.
+  damagedQty    Decimal @default(0) @map("damaged_qty") @db.Decimal(14, 3)
+  damagedValue  Decimal @default(0) @map("damaged_value") @db.Decimal(14, 2)
+  /// When the receive closes the line: (received - ordered) at the PO price, ₹ (signed).
+  varianceValue Decimal @default(0) @map("variance_value") @db.Decimal(14, 2)
+
+  receipt           PurchaseReceipt    @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem? @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
+  inventoryItem     InventoryItem      @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
 
   @@index([businessId, receiptId])
   @@index([businessId, purchaseOrderItemId])
@@ -5336,6 +5389,7 @@ model Supplier {
 
   business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   purchaseOrders   PurchaseOrder[]
+  receipts         PurchaseReceipt[]
   autoReorderRules AutoReorderRule[]
 
   @@unique([businessId, id])

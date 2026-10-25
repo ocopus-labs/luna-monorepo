@@ -7,11 +7,19 @@
   /**
    * The Inventory workspace frame (inventory-brief §4): title and one lead
    * line, the primary action on the right, route tabs under it (Stock ·
-   * Counts · Wastage · Variance · Purchase orders · Suppliers · Prep, as the
+   * Counts · Wastage · Variance · Purchase orders · Goods received ·
+   * Suppliers · Prep, as the
    * role allows). Tabs scroll sideways on a phone.
    */
   type Section =
-    'stock' | 'counts' | 'wastage' | 'variance' | 'purchase-orders' | 'suppliers' | 'prep';
+    | 'stock'
+    | 'counts'
+    | 'wastage'
+    | 'variance'
+    | 'purchase-orders'
+    | 'goods-received'
+    | 'suppliers'
+    | 'prep';
   interface Props {
     page: InventoryPage;
     access: InventoryAccess;
@@ -53,6 +61,12 @@
         href: `${page.tenant}/inventory/purchase-orders`,
         label: m.inv_tab_purchase_orders(),
         show: access.purchaseOrders,
+      },
+      {
+        id: 'goods-received' as const,
+        href: `${page.tenant}/inventory/goods-received`,
+        label: m.inv_tab_goods_received(),
+        show: access.goodsReceipts,
       },
       {
         id: 'suppliers' as const,

@@ -1,11 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   inventorySettingsOf,
+  isOwnerRole,
   settingsVersionOf,
   type InventorySettings,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -15,6 +16,9 @@ import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import type { ToleranceSettingDto, UpdateInventorySettingsDto } from './dto';
 import { StockAvailabilityService } from './stock-availability.service';
+
+/** Settings only an owner may change (RX-03 approval, RX-04 receipt cost). */
+const OWNER_ONLY = ['poApprovalThreshold', 'receiptCostTolerancePct'] as const;
 
 /**
  * `Restaurant.settings.inventory` (inventory-brief §6.9, D24): the per-
@@ -47,7 +51,16 @@ export class InventorySettingsService {
     businessId: string,
     input: UpdateInventorySettingsDto,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: {
+      ipAddress?: string;
+      userAgent?: string;
+      /**
+       * The caller's business role. Given (null = an agent) → the purchasing
+       * money controls (approval threshold, receipt-cost tolerance) are
+       * owner-only; absent = a system caller.
+       */
+      role?: string | null;
+    },
   ): Promise<InventorySettings & { version: number }> {
     const { expectedVersion, availability, tolerances, ...rest } = input;
     const { next, version, changes } = await this.prisma.$transaction(
@@ -55,6 +68,22 @@ export class InventorySettingsService {
         const settings = await readSettingsForUpdate(tx, businessId);
         assertSettingsVersion(settings, 'inventory', expectedVersion);
         const current = inventorySettingsOf(settings);
+        // RX-04: the approval threshold and the receipt-cost tolerance cap
+        // what managers may spend, so only an owner changes them (a form
+        // that sends them unchanged is fine).
+        if (context && 'role' in context) {
+          const changed = OWNER_ONLY.filter(
+            (k) => rest[k] !== undefined && Number(rest[k]) !== current[k],
+          );
+          if (changed.length && !(context.role && isOwnerRole(context.role))) {
+            throw new ForbiddenException({
+              code: 'ROLE_REQUIRED',
+              message:
+                'Only an owner can change the approval threshold or the receipt price tolerance.',
+              details: { fields: changed },
+            });
+          }
+        }
         const next: InventorySettings = inventorySettingsOf({
           inventory: {
             ...current,

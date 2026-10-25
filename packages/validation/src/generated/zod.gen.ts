@@ -1687,10 +1687,10 @@ export const zAnalyticsBreakdownResponseDto = z.object({
     asOf: z.string(),
     by: z.enum([
         'category',
-        'item',
-        'staff',
         'source',
-        'method'
+        'staff',
+        'method',
+        'item'
     ]),
     currency: z.string(),
     excluded: zAnalyticsExcludedDto.nullable(),
@@ -1729,8 +1729,8 @@ export const zBulkSetItemStatusDto = z.object({
     itemIds: z.array(z.string()).min(1).max(200),
     status: z.enum([
         'pending',
-        'preparing',
         'ready',
+        'preparing',
         'served'
     ])
 });
@@ -2687,9 +2687,9 @@ export const zCreateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
-        'cash',
         'upi',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -2699,8 +2699,8 @@ export const zCreateExpenseDto = z.object({
     recurringFrequency: z.enum([
         'monthly',
         'yearly',
-        'daily',
-        'weekly'
+        'weekly',
+        'daily'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
     taxAmount: z.number().gte(0).lte(99999999.99).optional(),
@@ -2910,7 +2910,7 @@ export const zCreatePurchaseOrderDto = z.object({
     items: z.array(zCreatePurchaseOrderItemDto).min(1),
     notes: z.string().optional(),
     orderDate: z.string().max(40).optional(),
-    status: z.enum(['draft', 'sent']).optional(),
+    status: z.enum(['sent', 'draft']).optional(),
     supplierId: z.string().optional()
 });
 
@@ -3694,6 +3694,29 @@ export const zDeviceListResponseDto = z.object({
     activeCount: z.number(),
     devices: z.array(zDeviceDto),
     limit: z.number()
+});
+
+export const zDirectReceiptLineDto = z.object({
+    catalogItemId: z.string().max(64).optional(),
+    damagedQuantity: z.number().gte(0).lte(1000000).optional(),
+    inventoryItemId: z.string().max(64).optional(),
+    note: z.string().max(500).optional(),
+    quantity: z.number().gte(0).lte(1000000),
+    unit: z.string().max(40).optional(),
+    unitCost: z.number().gte(0).lte(10000000),
+    variantId: z.string().max(64).optional()
+});
+
+export const zCreateGoodsReceiptDto = z.object({
+    freightAmount: z.number().gte(0).optional(),
+    idempotencyKey: z.string().max(100).optional(),
+    landedBasis: z.enum(['value', 'qty']).optional(),
+    lines: z.array(zDirectReceiptLineDto).min(1),
+    note: z.string().max(500).optional(),
+    otherCharges: z.number().gte(0).optional(),
+    supplierId: z.string().max(64),
+    supplierInvoiceDate: z.string().optional(),
+    supplierInvoiceNo: z.string().optional()
 });
 
 export const zDiscountDto = z.object({
@@ -4614,7 +4637,7 @@ export const zExpectedSettingsVersionsDto = z.object({
 
 export const zExpenseCategoryDeleteResponseDto = z.object({
     message: z.string(),
-    outcome: z.enum(['hidden', 'deleted'])
+    outcome: z.enum(['deleted', 'hidden'])
 });
 
 export const zExpenseCategoryRefDto = z.object({
@@ -4692,9 +4715,9 @@ export const zExpenseRowDto = z.object({
     paidBy: zExpensePersonDto.nullable(),
     paymentMethod: z.enum([
         'other',
-        'cash',
         'upi',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -4705,8 +4728,8 @@ export const zExpenseRowDto = z.object({
     recurringFrequency: z.enum([
         'monthly',
         'yearly',
-        'daily',
-        'weekly'
+        'weekly',
+        'daily'
     ]),
     recurringSourceId: z.string().nullable(),
     rejectionReason: z.string().nullable(),
@@ -5187,6 +5210,26 @@ export const zGenerateVariantsDto = z.object({
     skuPattern: z.string().max(80).nullish(),
     stockLink: z.boolean().optional(),
     styleCode: z.string().max(40).nullish()
+});
+
+export const zGoodsReceiptLookupResponseDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    catalogItemId: z.string().nullable(),
+    code: z.string(),
+    description: z.string().nullable(),
+    displayUnit: z.string(),
+    factorBase: z.string(),
+    inventoryItemId: z.string(),
+    lastUnitCost: z.string().nullable(),
+    name: z.string(),
+    purchaseOrderItemId: z.string().nullable(),
+    sku: z.string().nullable(),
+    unit: z.string(),
+    variantId: z.string().nullable()
 });
 
 export const zGrowthCountDto = z.object({
@@ -5911,10 +5954,10 @@ export const zInstantSaleTenderDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -7514,8 +7557,8 @@ export const zCreateOrderDto = z.object({
         'counter'
     ]),
     priority: z.enum([
-        'low',
         'normal',
+        'low',
         'high',
         'urgent'
     ]).optional(),
@@ -7853,8 +7896,8 @@ export const zOrderDetailDto = z.object({
     payments: z.array(z.record(z.string(), z.unknown())),
     pricing: zOrderPricingDto,
     priority: z.enum([
-        'low',
         'normal',
+        'low',
         'high',
         'urgent'
     ]),
@@ -7872,8 +7915,8 @@ export const zOrderDetailDto = z.object({
         'active',
         'cancelled',
         'completed',
-        'preparing',
         'ready',
+        'preparing',
         'serving',
         'refunded',
         'pending_approval'
@@ -7935,8 +7978,8 @@ export const zOrderDto = z.object({
     ]),
     pricing: zOrderPricingDto,
     priority: z.enum([
-        'low',
         'normal',
+        'low',
         'high',
         'urgent'
     ]),
@@ -7949,8 +7992,8 @@ export const zOrderDto = z.object({
         'active',
         'cancelled',
         'completed',
-        'preparing',
         'ready',
+        'preparing',
         'serving',
         'refunded',
         'pending_approval'
@@ -8267,10 +8310,10 @@ export const zCreatePaymentDto = z.object({
     lateCash: z.boolean().optional(),
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -8294,10 +8337,10 @@ export const zPaymentDto = z.object({
     id: z.string(),
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -9046,11 +9089,17 @@ export const zAutoReorderRuleResponseDto = z.object({
 });
 
 export const zPurchaseReceiptLineDto = z.object({
+    catalogItemId: z.string().nullable(),
+    damagedQty: z.string(),
+    damagedValue: z.string().nullable(),
+    description: z.string().nullable(),
     id: z.string(),
     inventoryItemId: z.string(),
+    landedCost: z.string().nullable(),
+    landedUnitCost: z.string().nullable(),
     name: z.string(),
     note: z.string().nullable(),
-    purchaseOrderItemId: z.string(),
+    purchaseOrderItemId: z.string().nullable(),
     qty: z.string(),
     qtyBase: z.string(),
     reasonCode: z.string().nullable(),
@@ -9059,6 +9108,8 @@ export const zPurchaseReceiptLineDto = z.object({
     unitCost: z.string().nullable(),
     value: z.string().nullable(),
     variancePct: z.string(),
+    varianceValue: z.string().nullable(),
+    variantId: z.string().nullable(),
     verdict: z.enum([
         'over',
         'within',
@@ -9068,12 +9119,42 @@ export const zPurchaseReceiptLineDto = z.object({
 });
 
 export const zPurchaseReceiptDto = z.object({
+    costOverride: z.object({
+        by: z.string(),
+        note: z.string().nullable()
+    }),
+    damagedValue: z.string().nullable(),
+    freightAmount: z.string().nullable(),
+    grnNumber: z.string(),
     id: z.string(),
+    kind: z.enum(['direct', 'po']),
+    landedBasis: z.enum(['value', 'qty']),
+    landedValue: z.string().nullable(),
     lines: z.array(zPurchaseReceiptLineDto),
     note: z.string().nullable(),
+    number: z.number(),
+    orderNumber: z.string().nullable(),
+    otherCharges: z.string().nullable(),
+    purchaseOrderId: z.string().nullable(),
     receivedAt: z.string(),
     receivedBy: z.string(),
+    supplier: z.object({
+        id: z.string(),
+        name: z.string()
+    }),
+    supplierInvoiceDate: z.string().nullable(),
+    supplierInvoiceNo: z.string().nullable(),
     value: z.string().nullable()
+});
+
+export const zGoodsReceiptListResponseDto = z.object({
+    receipts: z.array(zPurchaseReceiptDto),
+    total: z.number()
+});
+
+export const zGoodsReceiptResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    receipt: zPurchaseReceiptDto
 });
 
 export const zPurchaseOrderDto = z.object({
@@ -9100,11 +9181,11 @@ export const zPurchaseOrderDto = z.object({
     source: z.enum(['manual', 'auto_reorder']),
     status: z.enum([
         'cancelled',
-        'pending_approval',
-        'draft',
-        'sent',
+        'partially_received',
         'received',
-        'partially_received'
+        'sent',
+        'pending_approval',
+        'draft'
     ]),
     supplier: zPurchaseOrderSupplierDto.nullable(),
     supplierStateCode: z.string().nullable(),
@@ -9467,6 +9548,7 @@ export const zRecallOrderDto = z.object({
 
 export const zReceiveItemDto = z.object({
     closeShort: z.boolean().optional(),
+    damagedQuantity: z.number().gte(0).lte(1000000).optional(),
     note: z.string().max(500).optional(),
     purchaseOrderItemId: z.string(),
     reasonCode: z.string().max(40).optional(),
@@ -9475,9 +9557,16 @@ export const zReceiveItemDto = z.object({
 });
 
 export const zReceiveItemsDto = z.object({
+    costOverride: z.boolean().optional(),
+    costOverrideNote: z.string().max(500).optional(),
+    freightAmount: z.number().gte(0).optional(),
     idempotencyKey: z.string().max(100).optional(),
     items: z.array(zReceiveItemDto).min(1),
-    note: z.string().max(500).optional()
+    landedBasis: z.enum(['value', 'qty']).optional(),
+    note: z.string().max(500).optional(),
+    otherCharges: z.number().gte(0).optional(),
+    supplierInvoiceDate: z.string().optional(),
+    supplierInvoiceNo: z.string().optional()
 });
 
 export const zReceivePurchaseOrderResponseDto = z.object({
@@ -9533,9 +9622,9 @@ export const zOptionRecipeDto = z.object({
     scaleFactor: z.string().nullable(),
     slot: z.enum([
         'size',
-        'variant',
         'spiceLevel',
-        'addOn'
+        'addOn',
+        'variant'
     ]).optional(),
     updatedAt: z.string(),
     version: z.number()
@@ -9645,10 +9734,10 @@ export const zProcessRefundDto = z.object({
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -9776,7 +9865,7 @@ export const zRemoteApprovalCreatedDto = z.object({
 export const zRemoteApprovalDecidedDto = z.object({
     decidedAt: z.iso.datetime().nullable(),
     id: z.string(),
-    status: z.enum(['denied', 'approved'])
+    status: z.enum(['approved', 'denied'])
 });
 
 export const zRemoteApprovalPendingDiscountDto = z.object({
@@ -9837,8 +9926,8 @@ export const zRemoteApprovalRequestStatusDto = z.object({
         'pending',
         'cancelled',
         'expired',
-        'denied',
-        'approved'
+        'approved',
+        'denied'
     ])
 });
 
@@ -9897,8 +9986,8 @@ export const zReportDimensionDto = z.object({
     description: z.string(),
     family: z.enum([
         'order',
-        'item',
-        'time'
+        'time',
+        'item'
     ]),
     key: z.string(),
     label: z.string()
@@ -10330,7 +10419,7 @@ export const zRiderCollectDto = z.object({
 export const zRiderCollectedDto = z.object({
     amount: z.string(),
     idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
-    method: z.enum(['cash', 'upi'])
+    method: z.enum(['upi', 'cash'])
 });
 
 export const zRiderLinkResponseDto = z.object({
@@ -11000,8 +11089,8 @@ export const zSetItemModifierGroupsDto = z.object({
 export const zSetItemStatusDto = z.object({
     status: z.enum([
         'pending',
-        'preparing',
         'ready',
+        'preparing',
         'served'
     ])
 });
@@ -11160,10 +11249,10 @@ export const zSplitPaymentItemDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -11206,7 +11295,7 @@ export const zReportHubResponseDto = z.object({
     sources: z.array(zReportSourceRowDto).nullable(),
     staff: z.array(zStaffSalesRowDto).nullable(),
     summary: zReportSummaryDto,
-    view: z.enum(['summary', 'full'])
+    view: z.enum(['full', 'summary'])
 });
 
 export const zStaffSalesResponseDto = z.object({
@@ -12708,6 +12797,7 @@ export const zInventorySettingsResponseDto = z.object({
     ownerNotifyValue: z.number(),
     poApprovalThreshold: z.number(),
     prepYieldTolerancePct: z.number(),
+    receiptCostTolerancePct: z.number(),
     receivingOverMaxPct: z.number(),
     receivingToleranceEnforced: z.boolean(),
     receivingTolerancePct: z.number(),
@@ -13195,9 +13285,9 @@ export const zUpdateBusinessSettingsDto = z.object({
         'stone'
     ]).optional(),
     paymentMethods: z.array(z.enum([
-        'cash',
         'upi',
         'card',
+        'cash',
         'digital'
     ])).min(1).optional(),
     privacy: zPrivacySettingsDto.optional(),
@@ -13333,9 +13423,9 @@ export const zUpdateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
-        'cash',
         'upi',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]).optional(),
@@ -13345,8 +13435,8 @@ export const zUpdateExpenseDto = z.object({
     recurringFrequency: z.enum([
         'monthly',
         'yearly',
-        'daily',
-        'weekly'
+        'weekly',
+        'daily'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
     taxAmount: z.number().gte(0).lte(99999999.99).optional(),
@@ -13502,6 +13592,7 @@ export const zUpdateInventorySettingsDto = z.object({
     ownerNotifyValue: z.number().gte(0).lte(10000000).optional(),
     poApprovalThreshold: z.number().gte(0).lte(1000000000).optional(),
     prepYieldTolerancePct: z.number().gte(0).lte(50).optional(),
+    receiptCostTolerancePct: z.number().gte(0).lte(100).optional(),
     receivingOverMaxPct: z.number().gte(0).lte(100).optional(),
     receivingToleranceEnforced: z.boolean().optional(),
     receivingTolerancePct: z.number().gte(0).lte(20).optional(),
@@ -13653,9 +13744,9 @@ export const zUpdateOnlineBookingSettingsDto = z.object({
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
-        'cash',
+        'card',
         'online',
-        'card'
+        'cash'
     ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
@@ -13676,8 +13767,8 @@ export const zUpdateOrderStatusDto = z.object({
         'active',
         'cancelled',
         'completed',
-        'preparing',
         'ready',
+        'preparing',
         'serving',
         'refunded'
     ])
@@ -15133,8 +15224,8 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'open',
         'completed',
+        'open',
         'rejected',
         'pending_verification',
         'in_progress',
@@ -15322,10 +15413,10 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
-        'free',
         'dodo',
         'razorpay',
         'comp',
+        'free',
         'trial',
         'admin'
     ]).optional(),
@@ -15358,10 +15449,10 @@ export const zAdminControllerExportSubscriptionsQuery = z.object({
     ]).optional(),
     planId: z.string().optional(),
     source: z.enum([
-        'free',
         'dodo',
         'razorpay',
         'comp',
+        'free',
         'trial',
         'admin'
     ]).optional(),
@@ -15757,10 +15848,10 @@ export const zAnalyticsControllerGetBreakdownQuery = z.object({
     period: z.string().optional(),
     by: z.enum([
         'category',
-        'item',
-        'staff',
         'source',
-        'method'
+        'staff',
+        'method',
+        'item'
     ]),
     limit: z.string().regex(/^\d{1,2}$/).optional(),
     sort: z.enum(['value', 'quantity']).optional()
@@ -16426,8 +16517,8 @@ export const zCouponControllerListQuery = z.object({
     status: z.enum([
         'active',
         'expired',
-        'archived',
         'inactive',
+        'archived',
         'scheduled'
     ]).optional()
 });
@@ -17206,6 +17297,47 @@ export const zFloorPlanControllerSaveLayoutPath = z.object({
 
 export const zFloorPlanControllerSaveLayoutResponse = zFloorAreaEnvelopeDto;
 
+export const zGoodsReceiptControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zGoodsReceiptControllerListQuery = z.object({
+    supplierId: z.string().max(64).optional(),
+    purchaseOrderId: z.string().max(64).optional(),
+    kind: z.string().optional(),
+    q: z.string().max(100).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zGoodsReceiptControllerListResponse = zGoodsReceiptListResponseDto;
+
+export const zGoodsReceiptControllerCreateBody = zCreateGoodsReceiptDto;
+
+export const zGoodsReceiptControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zGoodsReceiptControllerCreateResponse = zGoodsReceiptResponseDto;
+
+export const zGoodsReceiptControllerLookupPath = z.object({
+    businessId: z.string()
+});
+
+export const zGoodsReceiptControllerLookupQuery = z.object({
+    code: z.string().max(64),
+    purchaseOrderId: z.string().max(64).optional()
+});
+
+export const zGoodsReceiptControllerLookupResponse = zGoodsReceiptLookupResponseDto;
+
+export const zGoodsReceiptControllerFindOnePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zGoodsReceiptControllerFindOneResponse = zGoodsReceiptResponseDto;
+
 export const zHomeControllerGetHomePath = z.object({
     businessId: z.string()
 });
@@ -17430,11 +17562,11 @@ export const zTransferControllerListPath = z.object({
 export const zTransferControllerListQuery = z.object({
     status: z.enum([
         'cancelled',
-        'received',
         'requested',
         'approved',
         'in_transit',
-        'partially_received'
+        'partially_received',
+        'received'
     ]).optional(),
     direction: z.enum(['in', 'out']).optional(),
     limit: z.number().gte(1).lte(100).optional(),
@@ -18490,8 +18622,8 @@ export const zOrderControllerGetOrdersQuery = z.object({
         'active',
         'cancelled',
         'completed',
-        'preparing',
         'ready',
+        'preparing',
         'serving',
         'refunded',
         'pending_approval'
@@ -18642,8 +18774,8 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
         'active',
         'cancelled',
         'completed',
-        'preparing',
         'ready',
+        'preparing',
         'serving',
         'refunded',
         'pending_approval'
@@ -18923,10 +19055,10 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -18965,10 +19097,10 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'cash',
         'razorpay',
         'upi',
         'card',
+        'cash',
         'aggregator',
         'stripe',
         'wallet',
@@ -19149,8 +19281,8 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'dueAt'
     ]).optional(),
     status: z.enum([
-        'open',
         'completed',
+        'open',
         'rejected',
         'pending_verification',
         'in_progress',

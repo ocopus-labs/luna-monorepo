@@ -11,13 +11,17 @@ One happy path per vertical, end to end over real services and the real
 | tables | `apps/api/test/golden-tables.e2e-spec.ts` | — | live |
 | salon | `apps/api/test/golden-salon.e2e-spec.ts` | `apps/web/tests/golden/salon.spec.ts` | live |
 | retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts` | live; till PRs (lane T) extend it |
-| **erp** | `apps/api/test/golden-erp.e2e-spec.ts` | — | planned, created by RX-04 |
+| erp | `apps/api/test/golden-erp.e2e-spec.ts` | — | live (RX-04: PO → approve → GRN by scan with landed cost → stock + WAC; direct GRN); RX-05..07 extend it |
 | hq | `apps/api/test/golden-hq.e2e-spec.ts` | — | live (RX-09: same-GSTIN challan transfer warehouse → store); lanes B, D and S extend it |
 
 ## Planned (retail-erp-plan §5)
 
-- **golden-erp** (lane A creates it in RX-04; lanes A, D and E extend it):
-  PO → GRN with landed cost → purchase bill → debit note → vendor payment;
+- **golden-erp** (lane A created it in RX-04: PO above the approval
+  threshold → owner approves → GRN by variant EAN-13 scan with supplier
+  invoice, freight and other charges by value, damaged and partial → the
+  rest on a second GRN → a direct GRN; stock value = Σ landed value; GRNs
+  write no `accounting_outbox` row). Lanes A, D and E extend it:
+  → purchase bill → debit note → vendor payment;
   then the trial balance balances and payables for the supplier are zero.
   Every money document in the flow must have enqueued its
   `accounting_outbox` row (`enqueueAccounting`, `apps/api/src/lib/accounting`).

@@ -258,7 +258,7 @@ describe('pricing v3 registry (P1)', () => {
   it('only custom-domain and the RX-01 retail-ERP slugs are unbacked', () => {
     expect(FEATURE_REGISTRY.filter((f) => f.backed === false).map((f) => f.slug)).toEqual([
       'custom-domain',
-      'purchasing',
+      // RX-04 shipped `purchasing` (goods receipts).
       'stock-transfers',
       'accounting-ledgers',
       // RX-24 shipped `einvoice`.

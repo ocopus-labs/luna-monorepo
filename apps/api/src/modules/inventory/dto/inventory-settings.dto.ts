@@ -226,6 +226,16 @@ export class UpdateInventorySettingsDto {
   @Max(1_000_000_000)
   poApprovalThreshold?: number;
 
+  /**
+   * RX-04: on an owner-approved PO, a receipt may bill each line at most
+   * this % above the approved price; above it only an owner can accept it.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  receiptCostTolerancePct?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => ToleranceSettingsDto)

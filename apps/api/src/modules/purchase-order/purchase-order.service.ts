@@ -19,6 +19,8 @@ import { PrismaService } from 'src/modules/prisma';
 import {
   canApprovePurchaseOrder,
   canCloseLineShort,
+  canOverrideReceiptCost,
+  formatGoodsReceiptNumber,
   canSeeStockCost,
   formatPurchaseOrderNumber,
   isPurchaseGstRate,
@@ -31,10 +33,12 @@ import {
   type BaseUnit,
   type PurchaseOrderSource,
   type PurchaseOrderStatus,
-  type ReceiveVerdict,
 } from '@ocopus/domain';
 import {
   dec,
+  exceedsReceiptCost,
+  landedUnitCostBase,
+  receiptCostCeilingOf,
   receiveVariancePct,
   receiveVerdict,
   roundCost,
@@ -62,10 +66,21 @@ import {
 import { readItemsPage, readPricingMenu } from 'src/modules/catalog';
 import { SupplierService } from './supplier.service';
 import {
+  chargesOf,
+  goodsReceiptView,
+  invoiceDateOf,
+  assertReceiptSize,
+  landedShares,
+  loadCatalogLines,
+  nextGoodsReceiptNumber,
+  postedUnitCostBase,
+  RECEIPT_INCLUDE,
+  type LoadedReceipt,
+} from './goods-receipt-core';
+import {
   catalogLineDescription,
   findStockRecipe,
   hsnOf,
-  resolveCatalogLines,
   stockLinkOf,
   type CatalogLineRef,
   type PoCatalogItem,
@@ -150,26 +165,11 @@ const PO_INCLUDE = {
 const RECEIPTS_INCLUDE = {
   receipts: {
     orderBy: { receivedAt: 'desc' },
-    include: {
-      lines: {
-        orderBy: { createdAt: 'asc' },
-        include: {
-          purchaseOrderItem: {
-            select: {
-              unit: true,
-              inventoryItem: { select: { name: true } },
-            },
-          },
-        },
-      },
-    },
+    include: RECEIPT_INCLUDE,
   },
 } satisfies Prisma.PurchaseOrderInclude;
 
 type LoadedPo = Prisma.PurchaseOrderGetPayload<{ include: typeof PO_INCLUDE }>;
-type LoadedReceipt = Prisma.PurchaseReceiptGetPayload<{
-  include: (typeof RECEIPTS_INCLUDE)['receipts']['include'];
-}>;
 
 /** No role = the system or an owner-scoped agent: sees costs. */
 const seesCost = (actor: Pick<PurchaseActor, 'role' | 'canSeeCost'>): boolean =>
@@ -302,37 +302,6 @@ export class PurchaseOrderService {
     };
   }
 
-  private static receiptView(
-    r: LoadedReceipt,
-    canSeeCost: boolean,
-  ): PurchaseReceiptDto {
-    return {
-      id: r.id,
-      receivedAt: r.receivedAt.toISOString(),
-      receivedBy: r.receivedByName ?? 'Unknown',
-      note: r.note,
-      value: canSeeCost
-        ? r.lines.reduce((s, l) => s.add(dec(l.value)), ZERO).toFixed(2)
-        : null,
-      lines: r.lines.map((l) => ({
-        id: l.id,
-        purchaseOrderItemId: l.purchaseOrderItemId,
-        inventoryItemId: l.inventoryItemId,
-        name: l.purchaseOrderItem.inventoryItem.name,
-        unit: l.purchaseOrderItem.unit ?? '',
-        qty: dec(l.qty).toFixed(3),
-        qtyBase: dec(l.qtyBase).toFixed(3),
-        receivedTotalBase: dec(l.receivedTotalBase).toFixed(3),
-        variancePct: dec(l.variancePct).toFixed(2),
-        verdict: l.verdict as ReceiveVerdict,
-        reasonCode: l.reasonCode,
-        note: l.note,
-        unitCost: canSeeCost ? dec(l.unitCost).toFixed(4) : null,
-        value: canSeeCost ? dec(l.value).toFixed(2) : null,
-      })),
-    };
-  }
-
   private static poView(
     po: LoadedPo,
     canSeeCost: boolean,
@@ -392,9 +361,7 @@ export class PurchaseOrderService {
       sentAt: po.sentAt?.toISOString() ?? null,
       cancelledAt: po.cancelledAt?.toISOString() ?? null,
       lines,
-      receipts: receipts.map((r) =>
-        PurchaseOrderService.receiptView(r, canSeeCost),
-      ),
+      receipts: receipts.map((r) => goodsReceiptView(r, canSeeCost)),
     };
   }
 
@@ -439,31 +406,7 @@ export class PurchaseOrderService {
     businessId: string,
     refs: ReadonlyArray<CatalogLineRef & { index: number }>,
   ): Promise<Map<number, ResolvedCatalogLine>> {
-    const itemIds = [...new Set(refs.map((r) => r.catalogItemId))];
-    const variantIds = [
-      ...new Set(refs.flatMap((r) => (r.variantId ? [r.variantId] : []))),
-    ];
-    const menu = await readPricingMenu(db, businessId, itemIds, 0);
-    const recipes = await db.recipe.findMany({
-      where: {
-        businessId,
-        menuItemId: { in: itemIds },
-        OR: [
-          { ownerType: 'catalog_option', optionId: { in: variantIds } },
-          { ownerType: 'catalog_item', optionId: null },
-        ],
-      },
-      select: {
-        ownerType: true,
-        menuItemId: true,
-        optionId: true,
-        lines: { select: { inventoryItemId: true } },
-      },
-    });
-    const items = new Map<string, PoCatalogItem>(
-      menu.items.map((i) => [i.id, i as unknown as PoCatalogItem]),
-    );
-    return resolveCatalogLines(refs, items, recipes);
+    return loadCatalogLines(db, businessId, refs);
   }
 
   /**
@@ -1324,6 +1267,18 @@ export class PurchaseOrderService {
    * - one receipt row (unique per tenant and key: a retry returns the first
    *   result, another body under that key is 409) with a line per item;
    * - the status write is conditional (409 `PO_STATUS_CHANGED`).
+   *
+   * GRN v2 (RX-04), in the same transaction:
+   * - the receipt takes the business's next GRN number, the PO's supplier and
+   *   the supplier's invoice number and date;
+   * - freight and other charges (cost roles) are spread over the stocked
+   *   lines by value or quantity, to the paisa, and each line's landed cost
+   *   per base unit is what the weighted average learns;
+   * - damaged quantities are recorded and valued at the line price, never
+   *   stocked and not counted as received;
+   * - on an owner-approved PO a price above the approved one plus
+   *   `receiptCostTolerancePct` is 422 `GRN_COST_ABOVE_PO` unless an owner
+   *   accepts it (`costOverride` + note, recorded on the receipt).
    */
   async receiveItems(
     businessId: string,
@@ -1363,17 +1318,52 @@ export class PurchaseOrderService {
         });
       }
     }
+    if (dto.costOverride && !canOverrideReceiptCost(actor.role)) {
+      throw new ForbiddenException({
+        code: 'STOCK_ACTION_NOT_ALLOWED',
+        message: 'Only an owner can accept a price above the approved order.',
+        details: { field: 'costOverride' },
+      });
+    }
+    const overrideNote = dto.costOverrideNote?.trim() || null;
+    if (dto.costOverride && !overrideNote) {
+      throw new UnprocessableEntityException({
+        code: 'GRN_OVERRIDE_NOTE_REQUIRED',
+        message: 'Say why the higher price is accepted.',
+        details: { field: 'costOverrideNote' },
+      });
+    }
+    const charges = chargesOf(dto, canSeeCost);
+    const invoiceNo = dto.supplierInvoiceNo?.trim() || null;
+    // The RX-04 fields join the fingerprint only when given, so a retry of
+    // a pre-RX-04 body still matches its first receipt.
+    const extras = {
+      ...(invoiceNo && { supplierInvoiceNo: invoiceNo }),
+      ...(dto.supplierInvoiceDate && {
+        supplierInvoiceDate: dto.supplierInvoiceDate,
+      }),
+      ...(charges.freight.gt(0) && { freight: charges.freight.toFixed(2) }),
+      ...(charges.other.gt(0) && { other: charges.other.toFixed(2) }),
+      ...(charges.total.gt(0) && { basis: charges.basis }),
+      ...(dto.costOverride && { costOverride: true, overrideNote }),
+    };
     const requestHash = requestFingerprint({
       poId,
       items: dto.items,
       note: dto.note ?? null,
+      ...(Object.keys(extras).length > 0 && { grn: extras }),
     });
-    const flags = await loadInventoryFlags(this.prisma, businessId);
+    const [flags, { timeZone }] = await Promise.all([
+      loadInventoryFlags(this.prisma, businessId),
+      this.contextOf(businessId),
+    ]);
+    const invoiceDate = invoiceDateOf(dto.supplierInvoiceDate, timeZone);
     const rules = {
       enforced: flags.settings.receivingToleranceEnforced,
       tolerancePct: flags.settings.receivingTolerancePct,
       overMaxPct: flags.settings.receivingOverMaxPct,
     };
+    const costTolerancePct = flags.settings.receiptCostTolerancePct;
 
     const result = await this.prisma
       .$transaction(async (tx) => {
@@ -1437,21 +1427,9 @@ export class PurchaseOrderService {
           });
         }
 
-        const receipt = await tx.purchaseReceipt.create({
-          data: {
-            businessId,
-            purchaseOrderId: poId,
-            idempotencyKey: dto.idempotencyKey ?? null,
-            requestHash,
-            receivedBy: actor.userId,
-            receivedByName: actor.name,
-            note: dto.note?.trim() || null,
-          },
-          select: { id: true },
-        });
-
-        const movements: Parameters<typeof postMovements>[2][number][] = [];
-        for (const r of dto.items) {
+        // Pass 1: judge and price every line before anything is written.
+        let overridden = false as boolean;
+        const plans = dto.items.map((r) => {
           const line = po.items.find((i) => i.id === r.purchaseOrderItemId);
           if (!line) {
             throw new UnprocessableEntityException({
@@ -1472,7 +1450,8 @@ export class PurchaseOrderService {
             });
           }
           const qty = roundQty(dec(r.receivedQuantity));
-          if (qty.isZero() && !r.closeShort) {
+          const damaged = roundQty(dec(r.damagedQuantity ?? 0));
+          if (qty.isZero() && !r.closeShort && damaged.isZero()) {
             throw new UnprocessableEntityException({
               code: 'RECEIVE_LINE_INVALID',
               message: `Enter what arrived for ${line.inventoryItem.name}, or close it short.`,
@@ -1535,9 +1514,101 @@ export class PurchaseOrderService {
               });
             }
           }
+          const poPrice = roundPrice(dec(line.unitPrice));
           const unitCost = roundPrice(dec(r.unitCost ?? line.unitPrice));
-          const unitCostBase = roundCost(unitCost.div(factor));
+          // RX-04: the approval capped the document; this caps the spend.
+          if (
+            po.approvedAt &&
+            exceedsReceiptCost(unitCost, poPrice, costTolerancePct)
+          ) {
+            if (!dto.costOverride) {
+              throw new UnprocessableEntityException({
+                code: 'GRN_COST_ABOVE_PO',
+                message: `${line.inventoryItem.name} is billed at ${unitCost.toFixed(2)}, above the approved ${poPrice.toFixed(2)} (+${dec(costTolerancePct).toFixed()} % allowed). Only an owner can accept it.`,
+                details: {
+                  purchaseOrderItemId: line.id,
+                  poPrice: poPrice.toFixed(4),
+                  maxPrice: receiptCostCeilingOf(
+                    poPrice,
+                    costTolerancePct,
+                  ).toFixed(4),
+                  item: line.inventoryItem.name,
+                },
+              });
+            }
+            overridden = true;
+          }
           const value = roundMoney(qty.mul(unitCost));
+          return {
+            r,
+            line,
+            v,
+            qty,
+            qtyBase,
+            factor,
+            unitCost,
+            value,
+            damaged,
+            damagedValue: roundMoney(damaged.mul(unitCost)),
+            // The line closes now: what it ended up off by, at the PO price.
+            varianceValue: v.closes
+              ? roundMoney(
+                  v.receivedTotalBase
+                    .sub(dec(line.qtyBase))
+                    .mul(poPrice)
+                    .div(factor),
+                )
+              : ZERO,
+            stocked: line.inventoryItem.trackStock && qtyBase.gt(0),
+          };
+        });
+        const shares = landedShares(plans, charges);
+        const goodsValue = plans.reduce((s, p) => s.add(p.value), ZERO);
+        assertReceiptSize(goodsValue, charges);
+        const damagedValue = plans.reduce(
+          (s, p) => s.add(p.damagedValue),
+          ZERO,
+        );
+        const number = await nextGoodsReceiptNumber(tx, businessId);
+
+        const receipt = await tx.purchaseReceipt.create({
+          data: {
+            businessId,
+            purchaseOrderId: poId,
+            kind: 'po',
+            number,
+            supplierId: po.supplierId ?? null,
+            supplierInvoiceNo: invoiceNo,
+            supplierInvoiceDate: invoiceDate,
+            freightAmount: charges.freight.toFixed(2),
+            otherCharges: charges.other.toFixed(2),
+            landedBasis: charges.basis,
+            goodsValue: goodsValue.toFixed(2),
+            landedValue: goodsValue.add(charges.total).toFixed(2),
+            damagedValue: damagedValue.toFixed(2),
+            costOverrideBy: overridden ? actor.userId : null,
+            costOverrideNote: overridden ? overrideNote : null,
+            idempotencyKey: dto.idempotencyKey ?? null,
+            requestHash,
+            receivedBy: actor.userId,
+            receivedByName: actor.name,
+            note: dto.note?.trim() || null,
+          },
+          select: { id: true },
+        });
+
+        // Pass 2: write the lines and post stock at the landed cost.
+        const movements: Parameters<typeof postMovements>[2][number][] = [];
+        for (const [i, p] of plans.entries()) {
+          const { r, line, v, qty, qtyBase } = p;
+          const landed = shares[i];
+          const unitCostBase = postedUnitCostBase(
+            p.value,
+            landed,
+            qtyBase,
+            p.unitCost,
+            p.factor,
+          );
           const closes = v.closes;
 
           // Increment on the locked row; never set from a snapshot.
@@ -1572,9 +1643,13 @@ export class PurchaseOrderService {
               inventoryItemId: line.inventoryItemId,
               qty: qty.toFixed(3),
               qtyBase: qtyBase.toFixed(3),
-              unitCost: unitCost.toFixed(4),
+              unitCost: p.unitCost.toFixed(4),
               unitCostBase: unitCostBase.toFixed(6),
-              value: value.toFixed(2),
+              value: p.value.toFixed(2),
+              landedCost: landed.toFixed(2),
+              damagedQty: p.damaged.toFixed(3),
+              damagedValue: p.damagedValue.toFixed(2),
+              varianceValue: p.varianceValue.toFixed(2),
               receivedTotalBase: v.receivedTotalBase.toFixed(3),
               variancePct: v.variancePct.toFixed(2),
               verdict: v.verdict,
@@ -1582,7 +1657,7 @@ export class PurchaseOrderService {
               note: r.note?.trim() || null,
             },
           });
-          if (!line.inventoryItem.trackStock || qtyBase.isZero()) continue;
+          if (!p.stocked) continue;
           movements.push({
             inventoryItemId: line.inventoryItemId,
             kind: 'receive',
@@ -1590,7 +1665,7 @@ export class PurchaseOrderService {
             unitCostBase,
             sourceType: 'po_receipt_line',
             sourceId: receiptLine.id,
-            reason: `Received on ${po.orderNumber}`,
+            reason: `Received on ${po.orderNumber} (${formatGoodsReceiptNumber(number)})`,
             reference: poId,
             withinTolerance: v.verdict === 'within',
             reasonCode: v.needsReason ? (r.reasonCode ?? null) : null,
@@ -1634,8 +1709,11 @@ export class PurchaseOrderService {
               action: 'receive_items',
               orderNumber: po.orderNumber,
               receiptId: receipt.id,
+              grnNumber: formatGoodsReceiptNumber(number),
               receivedCount: dto.items.length,
               newStatus: status,
+              landedCharges: charges.total.toFixed(2),
+              costOverride: overridden,
             } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
@@ -1655,7 +1733,14 @@ export class PurchaseOrderService {
       })
       .catch((err: unknown) => {
         // The same key on another PO at the same moment: the unique index.
-        if (dto.idempotencyKey && isUniqueViolation(err)) {
+        // (Any other unique index, e.g. the GRN number, stays an error.)
+        if (
+          dto.idempotencyKey &&
+          isUniqueViolation(err) &&
+          !/\bnumber\b/.test(
+            JSON.stringify((err as { meta?: unknown }).meta ?? {}),
+          )
+        ) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_KEY_REUSED',
             message:

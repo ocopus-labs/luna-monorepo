@@ -332,6 +332,14 @@ export const UI_CAPABILITIES = {
   /** RX-03: the PO PDF (cost roles) and emailing it to the supplier (MGR+). */
   'inventory.purchaseOrders.pdf': op('purchase-orders/:id/pdf'),
   'inventory.purchaseOrders.email': op('purchase-orders/:id/email', 'POST'),
+  /**
+   * RX-04: goods receipts (gated on `purchasing`, which `inventory` covers):
+   * the list (every member), a direct receipt without a PO (MGR+), the scan
+   * lookup (MGR+ and STAFF, who receive POs).
+   */
+  'inventory.goodsReceipts.list': op('goods-receipts'),
+  'inventory.goodsReceipts.create': op('goods-receipts', 'POST'),
+  'inventory.goodsReceipts.lookup': op('goods-receipts/lookup'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

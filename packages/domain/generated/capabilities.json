@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 930,
+  "routeCount": 934,
   "routes": [
     {
       "method": "GET",
@@ -8244,6 +8244,109 @@
         "tables"
       ],
       "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/goods-receipts",
+      "routePath": "/business/:businessId/goods-receipts",
+      "controller": "GoodsReceiptController",
+      "handler": "list",
+      "file": "src/modules/purchase-order/goods-receipt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/goods-receipts",
+      "routePath": "/business/:businessId/goods-receipts",
+      "controller": "GoodsReceiptController",
+      "handler": "create",
+      "file": "src/modules/purchase-order/goods-receipt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/goods-receipts/:id",
+      "routePath": "/business/:businessId/goods-receipts/:id",
+      "controller": "GoodsReceiptController",
+      "handler": "findOne",
+      "file": "src/modules/purchase-order/goods-receipt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/goods-receipts/lookup",
+      "routePath": "/business/:businessId/goods-receipts/lookup",
+      "controller": "GoodsReceiptController",
+      "handler": "lookup",
+      "file": "src/modules/purchase-order/goods-receipt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

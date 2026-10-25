@@ -186,3 +186,46 @@ describe('InventorySettingsService.update: variance target and owner notify', ()
     expect(m.tx.auditLog.create).not.toHaveBeenCalled();
   });
 });
+
+describe('InventorySettingsService.update: owner-only purchasing controls (RX-04)', () => {
+  const STORED_PO = {
+    versions: { inventory: 1 },
+    inventory: { poApprovalThreshold: 20000, receiptCostTolerancePct: 2 },
+  };
+
+  it('a manager can’t loosen the receipt-cost tolerance or the approval threshold', async () => {
+    for (const change of [
+      { receiptCostTolerancePct: 100 },
+      { poApprovalThreshold: 0 },
+    ]) {
+      const m = makeMocks(STORED_PO);
+      await expect(
+        m.service.update('r-1', change as any, 'u-m', { role: 'manager' }),
+      ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
+      expect(m.tx.business.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a manager saving the form with them unchanged is fine; an owner changes them', async () => {
+    const same = makeMocks(STORED_PO);
+    await same.service.update(
+      'r-1',
+      {
+        poApprovalThreshold: 20000,
+        receiptCostTolerancePct: 2,
+        lowPortionThreshold: 7,
+      } as any,
+      'u-m',
+      { role: 'manager' },
+    );
+    expect(same.saved().inventory.lowPortionThreshold).toBe(7);
+    const owner = makeMocks(STORED_PO);
+    const out = await owner.service.update(
+      'r-1',
+      { receiptCostTolerancePct: 5 } as any,
+      'u-o',
+      { role: 'restaurant_owner' },
+    );
+    expect(out.receiptCostTolerancePct).toBe(5);
+  });
+});

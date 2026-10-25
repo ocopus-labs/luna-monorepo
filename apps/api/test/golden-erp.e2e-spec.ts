@@ -1,0 +1,459 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- service results are read loosely here */
+// golden-erp (RX-04 creates it; RX-05..07 extend it to bill → debit note →
+// vendor payment → trial balance): the purchasing happy path over real
+// services and the real pos_test database.
+//
+// 1. A retail outlet orders kurtas by size from an in-state supplier; the
+//    PO is above the approval threshold, so the manager's send waits and
+//    the owner approves it.
+// 2. The delivery is received by scanning each variant's EAN-13: the code
+//    registry (CAT-9) → variant → its stock link → the open PO line.
+// 3. A price above the approved one is refused (receipt-cost guard).
+// 4. The GRN carries the supplier invoice, freight and other charges spread
+//    by value before the weighted average; one size arrives part damaged
+//    and short, so the PO is partly received. A retry posts nothing twice.
+// 5. The rest arrives on GRN-0002; the PO is received.
+// 6. A direct GRN without a PO, by variant, with freight.
+// 7. Stock value = Σ landed value of the receipts, to the paisa; GRNs are
+//    not accounting documents (no accounting_outbox row: the purchase bill,
+//    RX-05, is); the SQL CHECKs hold.
+//
+// Opt-in, and it refuses any database but pos_test:
+//
+//   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
+//     --config ./test/jest-e2e.json test/golden-erp.e2e-spec.ts
+import { randomBytes, randomUUID } from 'crypto';
+
+process.env.FIELD_ENCRYPTION_KEY ??= randomBytes(32).toString('hex');
+process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
+process.env.MAIL_DELIVERY = 'off';
+
+import { Logger } from '@nestjs/common';
+import { USER_ROLES } from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { AuditLogService } from 'src/lib/common';
+import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
+import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
+import { StockAvailabilityService } from 'src/modules/inventory';
+import {
+  GoodsReceiptService,
+  PurchaseOrderService,
+  SupplierService,
+} from 'src/modules/purchase-order';
+import { seedCatalogFromBlob } from './helpers/seed-catalog';
+import { purgeBusinesses } from './helpers/golden-cleanup';
+
+const url = process.env.DATABASE_URL ?? '';
+const enabled = /\/pos_test(\?|$)/.test(url);
+const d = enabled ? describe : describe.skip;
+
+/** A valid EAN-13 from 12 digits (internal prefix 2). */
+function ean13(twelve: string): string {
+  const sum = [...twelve].reduce(
+    (s, c, i) => s + Number(c) * (i % 2 === 0 ? 1 : 3),
+    0,
+  );
+  return `${twelve}${(10 - (sum % 10)) % 10}`;
+}
+
+const MENU = {
+  categories: [
+    { id: 'c-men', name: 'Menswear', requiresKitchen: false, isActive: true },
+  ],
+  items: [
+    {
+      id: 'm-kurta',
+      categoryId: 'c-men',
+      name: 'Linen kurta',
+      price: 2400,
+      taxCode: '6205',
+      customTaxRate: 5,
+      isAvailable: true,
+    },
+  ],
+  modifierGroups: [],
+  groups: [],
+};
+
+d(
+  'golden-erp on pos_test (RX-04: PO → approve → GRN by scan with landed cost)',
+  () => {
+    let prisma: PrismaService;
+    let pos: PurchaseOrderService;
+    let grn: GoodsReceiptService;
+    const run = randomUUID().slice(0, 8);
+    const ownerId = randomUUID();
+    const businessId = randomUUID();
+    const MGR = { userId: ownerId, name: 'Meera', role: USER_ROLES.MANAGER };
+    const OWNER = {
+      userId: ownerId,
+      name: 'Omkar',
+      role: USER_ROLES.RESTAURANT_OWNER,
+    };
+    const stock: Record<string, string> = {};
+    const variantIds: Record<string, string> = {};
+    const barcodes: Record<string, string> = {
+      M: ean13('200000000101'),
+      L: ean13('200000000102'),
+    };
+    let supplierId = '';
+    let poId = '';
+    const lineOf: Record<string, string> = {};
+    const receiptIds: string[] = [];
+
+    const item = (size: string) =>
+      prisma.inventoryItem.findFirstOrThrow({
+        where: { id: stock[size], businessId },
+        select: { stockBase: true, avgCostBase: true },
+      });
+
+    beforeAll(async () => {
+      Logger.overrideLogger(['error']);
+      prisma = new PrismaService();
+      await prisma.$connect();
+      await prisma.user.create({
+        data: {
+          id: ownerId,
+          email: `golden-erp-${run}@example.test`,
+          name: 'ERP Owner',
+        },
+      });
+      await prisma.business.create({
+        data: {
+          id: businessId,
+          name: `Golden ERP ${run}`,
+          slug: `golden-erp-${run}`,
+          type: 'retail',
+          timezone: 'Asia/Kolkata',
+          currency: 'INR',
+          ownerId,
+          address: { country: 'IN', state: 'Maharashtra', city: 'Pune' },
+          contact: {},
+          businessInfo: {},
+          enabledFeatures: ['pos', 'menu', 'inventory'],
+          settings: {
+            tax: {
+              enabled: true,
+              regime: 'gst_india',
+              regionCode: '27',
+              defaultTaxRate: 5,
+            },
+            inventory: {
+              poApprovalThreshold: 20000,
+              receiptCostTolerancePct: 2,
+            },
+          },
+        } as never,
+      });
+      await seedCatalogFromBlob(prisma, businessId, MENU);
+      const variants = new MenuVariantService(
+        new CatalogRepository(prisma),
+        new CatalogReader(prisma),
+        new AuditLogService(prisma),
+        { emit: () => true } as never,
+      );
+      const kurta = await variants.setItemVariants(
+        businessId,
+        'm-kurta',
+        {
+          axes: [{ key: 'size', label: 'Size' }],
+          variants: ['M', 'L'].map((size) => ({
+            values: { size },
+            sku: `GK-${size}-${run}`,
+            barcode: barcodes[size],
+            barcodeFormat: 'EAN13',
+          })),
+        } as never,
+        ownerId,
+      );
+      for (const v of kurta.variants) {
+        const size = v.values.size;
+        variantIds[size] = v.id;
+        const id = randomUUID();
+        stock[size] = id;
+        await prisma.inventoryItem.create({
+          data: {
+            id,
+            businessId,
+            name: `Kurta ${size}`,
+            sku: `GK-STOCK-${size}-${run}`,
+            category: 'retail',
+            kind: 'retail',
+            currentStock: 0,
+            minimumStock: 0,
+            unit: 'piece',
+            costPerUnit: 0,
+            totalValue: 0,
+            baseUnit: 'pc',
+            displayUnit: 'piece',
+          },
+        });
+        const r = await prisma.recipe.create({
+          data: {
+            businessId,
+            ownerType: 'catalog_option',
+            menuItemId: 'm-kurta',
+            optionId: v.id,
+            mode: 'replace',
+          },
+        });
+        await prisma.recipeLine.create({
+          data: {
+            businessId,
+            recipeId: r.id,
+            inventoryItemId: id,
+            qty: 1,
+            unit: 'pc',
+            qtyBase: 1,
+          },
+        });
+      }
+      const suppliers = new SupplierService(prisma);
+      supplierId = (
+        await suppliers.create(
+          businessId,
+          { name: `Pune Textiles ${run}`, stateCode: '27' } as never,
+          MGR,
+        )
+      ).id;
+      const availability = new StockAvailabilityService(prisma as never);
+      const events = { emit: () => true } as never;
+      pos = new PurchaseOrderService(prisma, availability, events, suppliers);
+      grn = new GoodsReceiptService(prisma, availability, events, suppliers);
+    });
+
+    afterAll(async () => {
+      if (!prisma) return;
+      await purgeBusinesses(prisma, [businessId]);
+      await prisma.user.deleteMany({ where: { id: ownerId } });
+      await prisma.$disconnect();
+    });
+
+    it('1. PO by size above the threshold: the manager’s send waits, the owner approves', async () => {
+      const { purchaseOrder: po } = await pos.create(
+        businessId,
+        {
+          supplierId,
+          items: [
+            {
+              catalogItemId: 'm-kurta',
+              variantId: variantIds.M,
+              quantity: 20,
+              unitPrice: 900,
+            },
+            {
+              catalogItemId: 'm-kurta',
+              variantId: variantIds.L,
+              quantity: 10,
+              unitPrice: 900,
+            },
+          ],
+        },
+        MGR,
+      );
+      poId = po.id;
+      expect(po).toMatchObject({
+        taxableAmount: '27000.00',
+        cgstAmount: '675.00',
+        sgstAmount: '675.00',
+        totalAmount: '28350.00',
+      });
+      expect((await pos.markSent(businessId, poId, MGR)).status).toBe(
+        'pending_approval',
+      );
+      const approved = await pos.approve(businessId, poId, OWNER);
+      expect(approved.status).toBe('sent');
+      expect(approved.approval.approvedAt).not.toBeNull();
+    });
+
+    it('2. scanning each variant’s EAN-13 finds its stock item and the PO line', async () => {
+      for (const size of ['M', 'L']) {
+        const hit = await grn.lookup(businessId, barcodes[size], poId, true);
+        expect(hit).toMatchObject({
+          inventoryItemId: stock[size],
+          variantId: variantIds[size],
+          catalogItemId: 'm-kurta',
+          unit: 'piece',
+        });
+        expect(hit.purchaseOrderItemId).toBeTruthy();
+        lineOf[size] = hit.purchaseOrderItemId!;
+      }
+      await expect(
+        grn.lookup(businessId, '2999999999990', poId, true),
+      ).rejects.toMatchObject({ response: { code: 'GRN_CODE_NOT_FOUND' } });
+    });
+
+    it('3. billing above the approved price (+2 %) is refused for a manager', async () => {
+      await expect(
+        pos.receiveItems(
+          businessId,
+          poId,
+          {
+            items: [
+              {
+                purchaseOrderItemId: lineOf.M,
+                receivedQuantity: 20,
+                unitCost: 950,
+              },
+            ],
+          },
+          MGR,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'GRN_COST_ABOVE_PO',
+          details: { maxPrice: '918.0000' },
+        },
+      });
+    });
+
+    it('4. GRN-0001 by scan: invoice, ₹780 charges by value into WAC, damaged + partial, retry posts once', async () => {
+      // What the scans added up to: 20 × M, 6 good + 1 damaged × L.
+      const body = {
+        items: [
+          { purchaseOrderItemId: lineOf.M, receivedQuantity: 20 },
+          {
+            purchaseOrderItemId: lineOf.L,
+            receivedQuantity: 6,
+            damagedQuantity: 1,
+          },
+        ],
+        supplierInvoiceNo: `PT/${run}/118`,
+        supplierInvoiceDate: '2026-10-20',
+        freightAmount: 600,
+        otherCharges: 180,
+        landedBasis: 'value' as const,
+        idempotencyKey: `golden-erp-${run}-1`,
+      };
+      const res = await pos.receiveItems(businessId, poId, body, MGR);
+      expect(res.purchaseOrder.status).toBe('partially_received');
+      const r = res.receipt!;
+      receiptIds.push(r.id);
+      expect(r).toMatchObject({
+        grnNumber: 'GRN-0001',
+        kind: 'po',
+        supplier: { id: supplierId },
+        supplierInvoiceNo: `PT/${run}/118`,
+        supplierInvoiceDate: '2026-10-20',
+        value: '23400.00',
+        freightAmount: '600.00',
+        otherCharges: '180.00',
+        landedValue: '24180.00',
+        damagedValue: '900.00',
+      });
+      // 780 × 18,000 / 23,400 = 600.00; 780 × 5,400 / 23,400 = 180.00.
+      const byItem = Object.fromEntries(
+        r.lines.map((l: any) => [l.inventoryItemId, l]),
+      );
+      expect(byItem[stock.M]).toMatchObject({
+        landedCost: '600.00',
+        landedUnitCost: '930.0000',
+      });
+      expect(byItem[stock.L]).toMatchObject({
+        landedCost: '180.00',
+        damagedQty: '1.000',
+        damagedValue: '900.00',
+        verdict: 'short_open',
+      });
+      const m = await item('M');
+      const l = await item('L');
+      expect([m.stockBase.toFixed(3), m.avgCostBase.toFixed(6)]).toEqual([
+        '20.000',
+        '930.000000',
+      ]);
+      expect([l.stockBase.toFixed(3), l.avgCostBase.toFixed(6)]).toEqual([
+        '6.000',
+        '930.000000',
+      ]);
+
+      const again = await pos.receiveItems(businessId, poId, body, MGR);
+      expect(again.idempotentReplay).toBe(true);
+      const ledger = await prisma.stockTransaction.count({
+        where: { businessId, kind: 'receive' },
+      });
+      expect(ledger).toBe(2);
+    });
+
+    it('5. GRN-0002 brings the rest of L at the PO price; the PO is received', async () => {
+      const res = await pos.receiveItems(
+        businessId,
+        poId,
+        {
+          items: [{ purchaseOrderItemId: lineOf.L, receivedQuantity: 4 }],
+          idempotencyKey: `golden-erp-${run}-2`,
+        },
+        MGR,
+      );
+      receiptIds.push(res.receipt!.id);
+      expect(res.receipt?.grnNumber).toBe('GRN-0002');
+      expect(res.purchaseOrder.status).toBe('received');
+      // (6 × 930 + 4 × 900) / 10.
+      expect((await item('L')).avgCostBase.toFixed(6)).toBe('918.000000');
+    });
+
+    it('6. a direct GRN without a PO, by variant, with freight', async () => {
+      const { receipt } = await grn.createDirect(
+        businessId,
+        {
+          supplierId,
+          supplierInvoiceNo: `PT/${run}/131`,
+          lines: [
+            {
+              catalogItemId: 'm-kurta',
+              variantId: variantIds.M,
+              quantity: 5,
+              unitCost: 880,
+            },
+          ],
+          freightAmount: 50,
+          idempotencyKey: `golden-erp-${run}-3`,
+        },
+        MGR,
+      );
+      receiptIds.push(receipt.id);
+      expect(receipt).toMatchObject({
+        grnNumber: 'GRN-0003',
+        kind: 'direct',
+        purchaseOrderId: null,
+        landedValue: '4450.00',
+      });
+      // (20 × 930 + 5 × 890) / 25.
+      const m = await item('M');
+      expect([m.stockBase.toFixed(3), m.avgCostBase.toFixed(6)]).toEqual([
+        '25.000',
+        '922.000000',
+      ]);
+      const list = await grn.list(businessId, { limit: 50, offset: 0 }, true);
+      expect(list.receipts.map((x) => x.grnNumber)).toEqual([
+        'GRN-0003',
+        'GRN-0002',
+        'GRN-0001',
+      ]);
+    });
+
+    it('7. stock value = Σ landed value; no accounting_outbox row for a GRN; the CHECKs hold', async () => {
+      const [{ ledger }] = await prisma.$queryRaw<{ ledger: string }[]>`
+      SELECT coalesce(sum("value"), 0)::text AS ledger FROM "stock_transactions"
+       WHERE "business_id" = ${businessId} AND "kind" = 'receive'`;
+      const [{ landed }] = await prisma.$queryRaw<{ landed: string }[]>`
+      SELECT coalesce(sum("landed_value"), 0)::text AS landed FROM "purchase_receipts"
+       WHERE "business_id" = ${businessId}`;
+      // 24,180 + 3,600 + 4,450.
+      expect(landed).toBe('32230.00');
+      expect(ledger).toBe(landed);
+      const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM "accounting_outbox"
+       WHERE "business_id" = ${businessId}`;
+      expect(n).toBe(0);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_receipts" SET "landed_value" = "landed_value" + 1 WHERE "id" = ${receiptIds[0]}`,
+      ).rejects.toThrow(/purchase_receipts_landed_value_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_receipts" SET "kind" = 'direct' WHERE "id" = ${receiptIds[0]}`,
+      ).rejects.toThrow(/purchase_receipts_kind_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_receipt_lines" SET "landed_cost" = -1 WHERE "receipt_id" = ${receiptIds[0]}`,
+      ).rejects.toThrow(/purchase_receipt_lines_landed_check/);
+    });
+  },
+);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     ApiError,
+    dateKey,
     fetchInventorySettings,
     formatQuantity,
     invalidatePurchasing,
@@ -13,15 +14,21 @@
     scaleBase,
     toMilli,
     toPresentedError,
+    type GoodsReceiptLookup,
     type PolicyClient,
     type PurchaseOrder,
     type PurchaseOrderLine,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { RECEIVE_OVER_REASONS, RECEIVE_SHORT_REASONS } from '@ocopus/domain/browser';
+  import {
+    RECEIVE_OVER_REASONS,
+    RECEIVE_SHORT_REASONS,
+    receiptCostCeiling,
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,
+    Checkbox,
     Field,
     Icon,
     Input,
@@ -37,6 +44,8 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import type { InventoryAccess, InventoryPage } from './access';
+  import GrnDetailsFields from './GrnDetailsFields.svelte';
+  import ReceiptScanField from './ReceiptScanField.svelte';
   import {
     isPackUnit,
     poUnit,
@@ -54,6 +63,13 @@
    * short stays open or is closed short with a reason, over needs a reason,
    * beyond the over limit is refused. The verdict is a preview; the server
    * judges again. One submit in flight, one idempotency key per attempt.
+   *
+   * GRN v2 (RX-04): scan a variant's barcode to count it into its line; the
+   * supplier's invoice number and date; freight and other charges (cost
+   * roles) spread into the cost before the average learns it; damaged
+   * quantities (recorded, not stocked). On an owner-approved PO a price above
+   * the approved one plus the receipt tolerance needs an owner to accept it
+   * with a note; anyone else is told only an owner can.
    */
   interface Props {
     open: boolean;
@@ -75,9 +91,13 @@
     tolerancePct: settings.data?.receivingTolerancePct ?? 2,
     overMaxPct: settings.data?.receivingOverMaxPct ?? 10,
   });
+  /** RX-04: the approval capped the order; the receipt price is capped too. */
+  const costCapped = $derived(!!po.approval?.approvedAt);
+  const costTolerancePct = $derived(settings.data?.receiptCostTolerancePct ?? 2);
 
   interface Draft {
     qty: string;
+    damaged: string;
     cost: string;
     close: boolean;
     reason: string;
@@ -86,6 +106,15 @@
   const openLines = $derived(po.lines.filter((l) => !l.closed));
   let drafts = $state<Record<string, Draft>>({});
   let note = $state('');
+  let invoiceNo = $state('');
+  let invoiceDate = $state('');
+  let freight = $state('');
+  let other = $state('');
+  let basis = $state<'value' | 'qty'>('value');
+  let costOverride = $state(false);
+  const overrideId = $props.id();
+  let overrideNote = $state('');
+  const today = $derived(dateKey(Date.now(), { timeZone: p.timezone }));
   let busy = $state(false);
   let error = $state<string | null>(null);
   let touched = $state(false);
@@ -97,6 +126,7 @@
     for (const l of po.lines.filter((x) => !x.closed))
       next[l.id] = {
         qty: '',
+        damaged: '',
         cost: priceInput(l.unitPrice),
         close: false,
         reason: '',
@@ -104,6 +134,13 @@
       };
     drafts = next;
     note = '';
+    invoiceNo = '';
+    invoiceDate = '';
+    freight = '';
+    other = '';
+    basis = 'value';
+    costOverride = false;
+    overrideNote = '';
     error = null;
     touched = false;
     attemptKey = crypto.randomUUID();
@@ -111,9 +148,30 @@
 
   const unitOf = (l: PurchaseOrderLine) => poUnit(l);
   const entered = (d: Draft | undefined) => !!d && d.qty.trim() !== '';
+  const damagedOf = (d: Draft | undefined) =>
+    d && d.damaged.trim() !== '' ? d.damaged.trim() : '';
+
+  /** A scan counts one more into the line it fills. */
+  function onScan(hit: GoodsReceiptLookup): string | null {
+    const line = hit.purchaseOrderItemId
+      ? openLines.find((l) => l.id === hit.purchaseOrderItemId)
+      : null;
+    const d = line ? drafts[line.id] : undefined;
+    if (!line || !d) return m.inv_grn_scan_not_on_po({ name: hit.description ?? hit.name });
+    const now = toMilli(d.qty.trim() || '0') ?? 0n;
+    d.qty = trimQty(String(Number(now + 1000n) / 1000));
+    return null;
+  }
+
+  /** Above the approved price plus the tolerance (an owner-approved PO only). */
+  function aboveCeiling(l: PurchaseOrderLine): boolean {
+    const d = drafts[l.id];
+    if (!costCapped || !access.seeCost || !d || !l.unitPrice || !isPrice(d.cost)) return false;
+    return Number(d.cost) > receiptCostCeiling(Number(l.unitPrice), costTolerancePct);
+  }
   function previewOf(l: PurchaseOrderLine) {
     const d = drafts[l.id];
-    if (!d || (!entered(d) && !d.close)) return null;
+    if (!d || (!entered(d) && !d.close && !damagedOf(d))) return null;
     return previewReceive({
       orderedBase: l.qtyBase,
       receivedBase: l.receivedBase,
@@ -128,7 +186,9 @@
     const d = drafts[l.id];
     if (!d) return null;
     if (entered(d) && toMilli(d.qty.trim()) === null) return m.inv_receive_err_scale();
+    if (damagedOf(d) && toMilli(damagedOf(d)) === null) return m.inv_receive_err_scale();
     if (d.cost.trim() && !isPrice(d.cost)) return m.inv_po_err_price();
+    if (aboveCeiling(l) && !access.overrideReceiptCost) return m.inv_grn_cost_above_staff();
     const v = previewOf(l);
     if (!v) return null;
     if (v.refused) return m.inv_receive_err_over_max({ pct: rules.overMaxPct });
@@ -139,9 +199,34 @@
   }
   /** The price problem goes under the price field, every other one under the quantity. */
   const isPriceProblem = (problem: string | null | undefined) =>
-    !!problem && problem === m.inv_po_err_price();
-  const sending = $derived(openLines.filter((l) => entered(drafts[l.id]) || drafts[l.id]?.close));
-  const problems = $derived(sending.map((l) => problemOf(l)).filter(Boolean));
+    !!problem && (problem === m.inv_po_err_price() || problem === m.inv_grn_cost_above_staff());
+  const sending = $derived(
+    openLines.filter(
+      (l) => entered(drafts[l.id]) || drafts[l.id]?.close || !!damagedOf(drafts[l.id]),
+    ),
+  );
+  const needsOverride = $derived(
+    access.overrideReceiptCost && sending.some((l) => aboveCeiling(l)),
+  );
+  const chargeError = $derived(
+    (freight.trim() && !isPrice(freight)) || (other.trim() && !isPrice(other))
+      ? m.inv_po_err_price()
+      : null,
+  );
+  const invoiceDateError = $derived(
+    invoiceDate && invoiceDate > today ? m.err_grn_invoice_invalid() : null,
+  );
+  const problems = $derived(
+    [
+      ...sending.map((l) => problemOf(l)),
+      chargeError,
+      invoiceDateError,
+      needsOverride && !costOverride ? m.inv_grn_accept_required() : null,
+      needsOverride && costOverride && !overrideNote.trim()
+        ? m.err_grn_override_note_required()
+        : null,
+    ].filter(Boolean),
+  );
   const shortReasons = $derived(
     RECEIVE_SHORT_REASONS.map((r) => ({ value: r, label: receiveReasonLabel(r) })),
   );
@@ -168,6 +253,7 @@
         return {
           purchaseOrderItemId: l.id,
           receivedQuantity: entered(d) ? qtyForWire(d.qty) : 0,
+          ...(damagedOf(d) ? { damagedQuantity: qtyForWire(damagedOf(d)) } : {}),
           ...(access.seeCost && cost && !samePrice(cost, l.unitPrice)
             ? { unitCost: priceForWire(cost) }
             : {}),
@@ -176,10 +262,20 @@
           ...(d.note.trim() ? { note: d.note.trim() } : {}),
         };
       });
+      const fr = access.seeCost && freight.trim() ? priceForWire(freight) : 0;
+      const ot = access.seeCost && other.trim() ? priceForWire(other) : 0;
       const result = await receivePurchaseOrder(client, p.businessId, po.id, {
         items,
         idempotencyKey: attemptKey,
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(invoiceNo.trim() ? { supplierInvoiceNo: invoiceNo.trim() } : {}),
+        ...(invoiceDate ? { supplierInvoiceDate: invoiceDate } : {}),
+        ...(fr > 0 ? { freightAmount: fr } : {}),
+        ...(ot > 0 ? { otherCharges: ot } : {}),
+        ...(fr > 0 || ot > 0 ? { landedBasis: basis } : {}),
+        ...(needsOverride && costOverride
+          ? { costOverride: true, costOverrideNote: overrideNote.trim() }
+          : {}),
       });
       attemptKey = crypto.randomUUID();
       await invalidatePurchasing(queryClient, p.businessId);
@@ -224,6 +320,16 @@
       <div class="min-h-0 flex-1 overflow-y-auto px-6">
         {#if settings.isError}
           <Alert tone="warning" class="mt-5">{m.inv_receive_rules_error()}</Alert>
+        {/if}
+        {#if access.receiptScan}
+          <div class="border-b py-5">
+            <ReceiptScanField
+              {client}
+              businessId={p.businessId}
+              purchaseOrderId={po.id}
+              onFound={onScan}
+            />
+          </div>
         {/if}
         <ul class="divide-y" aria-label={m.inv_receive_lines()}>
           {#each openLines as l (l.id)}
@@ -279,10 +385,28 @@
                         decimals={4}
                         class="h-12 text-lg"
                       />
+                      {#if aboveCeiling(l) && !isPriceProblem(problem)}
+                        <Field.Description class="text-warning-soft-foreground"
+                          >{m.inv_grn_cost_above({
+                            max: receiptCostCeiling(Number(l.unitPrice), costTolerancePct),
+                          })}</Field.Description
+                        >
+                      {/if}
                       <Field.Error message={isPriceProblem(problem) ? problem! : undefined} />
                     </Field.Root>
                   {/if}
                 </div>
+                <Field.Root class="sm:max-w-56">
+                  <Field.Label>{m.inv_grn_damaged_label({ unit: unitOf(l) })}</Field.Label>
+                  <Input
+                    bind:value={d.damaged}
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="0"
+                    class="h-12 tabular-nums"
+                  />
+                  <Field.Description>{m.inv_grn_damaged_desc()}</Field.Description>
+                </Field.Root>
 
                 {#if v}
                   <div class="flex flex-col gap-3" role="status" aria-live="polite">
@@ -396,6 +520,44 @@
             {/if}
           {/each}
         </ul>
+
+        <div class="flex flex-col gap-5 border-t py-5">
+          <GrnDetailsFields
+            bind:invoiceNo
+            bind:invoiceDate
+            bind:freight
+            bind:other
+            bind:basis
+            {today}
+            currency={p.currency}
+            showCharges={access.seeCost}
+            invoiceDateError={touched ? invoiceDateError : null}
+            chargeError={touched ? chargeError : null}
+          />
+        </div>
+
+        {#if needsOverride}
+          <div class="flex flex-col gap-3 border-t py-5" role="group" aria-labelledby={overrideId}>
+            <p id={overrideId} class="text-sm text-warning-soft-foreground">
+              {m.inv_grn_override_lead({ pct: costTolerancePct })}
+            </p>
+            <Field.Root orientation="horizontal" invalid={touched && !costOverride}>
+              <Checkbox bind:checked={costOverride} />
+              <Field.Label class="font-normal">{m.inv_grn_accept_higher()}</Field.Label>
+            </Field.Root>
+            {#if costOverride}
+              <Field.Root invalid={touched && !overrideNote.trim()} required>
+                <Field.Label>{m.inv_grn_accept_note()}</Field.Label>
+                <Input bind:value={overrideNote} maxlength={500} class="h-12" />
+                <Field.Error
+                  message={touched && !overrideNote.trim()
+                    ? m.err_grn_override_note_required()
+                    : undefined}
+                />
+              </Field.Root>
+            {/if}
+          </div>
+        {/if}
 
         <Field.Root class="border-t py-5">
           <Field.Label>{m.inv_receive_delivery_note()}</Field.Label>

@@ -54,6 +54,14 @@ export interface InventoryAccess {
   readonly poPdf: boolean;
   /** Email the PO to the supplier (MANAGER+; RX-03). */
   readonly poEmail: boolean;
+  /** RX-04: goods receipts list and detail (every member; costs for cost roles). */
+  readonly goodsReceipts: boolean;
+  /** RX-04: a direct goods receipt without a PO (MANAGER+: it needs a cost). */
+  readonly directReceipt: boolean;
+  /** RX-04: scan a barcode into a receipt (MANAGER+ and STAFF). */
+  readonly receiptScan: boolean;
+  /** RX-04: accept a receipt price above the approved PO price (owners). */
+  readonly overrideReceiptCost: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
   /** Suppliers list and sheet (every member). */

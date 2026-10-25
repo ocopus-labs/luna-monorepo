@@ -35,7 +35,7 @@ import { InventorySettingsService } from './inventory-settings.service';
 import { RecipeService } from './recipe.service';
 import { StockAvailabilityService } from './stock-availability.service';
 import { loadInventoryFlags } from './inventory-flags';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   CatalogStockStatesResponseDto,
   CreateInventoryItemDto,
@@ -357,6 +357,7 @@ export class InventoryController {
     return this.settingsService.update(businessId, dto, session.user.id, {
       ipAddress: req?.ip,
       userAgent: req?.headers?.['user-agent'],
+      role: roleOf(req) ?? null,
     });
   }
 

@@ -3,17 +3,26 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MAX_PURCHASE_ORDER_LINES } from '@ocopus/domain';
+import { DATE_KEY } from './create-purchase-order.dto';
+import {
+  GOODS_RECEIPT_CHARGE_MAX,
+  LANDED_COST_BASES,
+  MAX_PURCHASE_ORDER_LINES,
+  SUPPLIER_INVOICE_NO_MAX,
+  type LandedCostBasis,
+} from '@ocopus/domain';
 
 /** One line of a receive (INV-FR-27, BE-INV-14). Quantities in the line's unit. */
 export class ReceiveItemDto {
@@ -41,6 +50,18 @@ export class ReceiveItemDto {
   @Max(10_000_000)
   @Type(() => Number)
   unitCost?: number;
+
+  /**
+   * RX-04: arrived damaged, in the line's purchase unit: recorded and valued
+   * at the line's price, never stocked, and not counted as received (the
+   * line stays open for a replacement unless closed short).
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(1_000_000)
+  @Type(() => Number)
+  damagedQuantity?: number;
 
   /** Close the line even though it is short beyond tolerance (MGR+, needs a reason). */
   @IsOptional()
@@ -78,4 +99,50 @@ export class ReceiveItemsDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  // ── RX-04 GRN v2 ──
+  /** The supplier's invoice number, as printed. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(SUPPLIER_INVOICE_NO_MAX)
+  supplierInvoiceNo?: string;
+
+  /** The supplier invoice's date (`YYYY-MM-DD`, not in the future). */
+  @IsOptional()
+  @Matches(DATE_KEY)
+  supplierInvoiceDate?: string;
+
+  /** Freight on this delivery, ₹ (cost roles), spread into the lines' cost. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(GOODS_RECEIPT_CHARGE_MAX)
+  @Type(() => Number)
+  freightAmount?: number;
+
+  /** Other charges (loading, packing, octroi), ₹ (cost roles). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(GOODS_RECEIPT_CHARGE_MAX)
+  @Type(() => Number)
+  otherCharges?: number;
+
+  /** How the charges are spread: by line value (default) or quantity. */
+  @IsOptional()
+  @IsIn(LANDED_COST_BASES)
+  landedBasis?: LandedCostBasis;
+
+  /**
+   * An owner accepts prices above the approved PO price (plus the receipt
+   * tolerance) on this receipt. Owners only; needs `costOverrideNote`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  costOverride?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  costOverrideNote?: string;
 }

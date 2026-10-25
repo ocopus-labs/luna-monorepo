@@ -28,6 +28,13 @@ export type ReceiveInput = Schema<'ReceiveItemsDto'>;
 export type ReceiveLineInput = Schema<'ReceiveItemDto'>;
 export type ReceiveResult = Schema<'ReceivePurchaseOrderResponseDto'>;
 export type PoCatalogItem = Schema<'PoCatalogItemDto'>;
+/** RX-04: goods receipts (a PO receive or a direct one). */
+export type GoodsReceipt = Schema<'PurchaseReceiptDto'>;
+export type GoodsReceiptList = Schema<'GoodsReceiptListResponseDto'>;
+export type GoodsReceiptResult = Schema<'GoodsReceiptResponseDto'>;
+export type CreateGoodsReceiptInput = Schema<'CreateGoodsReceiptDto'>;
+export type DirectReceiptLineInput = Schema<'DirectReceiptLineDto'>;
+export type GoodsReceiptLookup = Schema<'GoodsReceiptLookupResponseDto'>;
 export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;
 export type PoGridVariant = Schema<'PoGridVariantDto'>;
 export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
@@ -56,6 +63,16 @@ export interface PurchaseOrderFilters {
   readonly offset?: number;
 }
 
+export interface GoodsReceiptFilters {
+  readonly supplierId?: string;
+  readonly purchaseOrderId?: string;
+  readonly kind?: 'po' | 'direct';
+  /** GRN number, supplier invoice number, supplier or PO number. */
+  readonly q?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
 /** Keys under `biz:<id>:inventory…`, so a stock movement invalidates them too. */
 export const purchasingKeys = {
   suppliers: (businessId: string, filters: SupplierFilters = {}) =>
@@ -76,6 +93,11 @@ export const purchasingKeys = {
     ['biz', businessId, 'inventory', 'purchasing', 'catalog', q] as const,
   poGrid: (businessId: string, itemId: string) =>
     ['biz', businessId, 'inventory', 'purchasing', 'grid', itemId] as const,
+  /** RX-04 (class C: costs): goods receipts and one receipt. */
+  receipts: (businessId: string, filters: GoodsReceiptFilters = {}) =>
+    ['biz', businessId, 'inventory', 'goods-receipts', filters] as const,
+  receipt: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'goods-receipt', id] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -382,6 +404,77 @@ export async function fetchPoCatalogGrid(
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/purchase-orders/catalog/items/{itemId}/grid', {
       params: { path: { businessId, itemId } },
+    }),
+  );
+}
+
+// ── Goods receipts (RX-04) ────────────────────────────────────────────
+
+export async function fetchGoodsReceipts(
+  client: PolicyClient,
+  businessId: string,
+  filters: GoodsReceiptFilters = {},
+): Promise<GoodsReceiptList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/goods-receipts', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.supplierId ? { supplierId: filters.supplierId } : {}),
+          ...(filters.purchaseOrderId ? { purchaseOrderId: filters.purchaseOrderId } : {}),
+          ...(filters.kind ? { kind: filters.kind } : {}),
+          ...(filters.q ? { q: filters.q } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchGoodsReceipt(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<GoodsReceipt> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/goods-receipts/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.receipt;
+}
+
+/** A direct goods receipt from a supplier without a PO (MGR+: it needs a cost). */
+export async function createGoodsReceipt(
+  client: PolicyClient,
+  businessId: string,
+  body: CreateGoodsReceiptInput,
+): Promise<GoodsReceiptResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/goods-receipts', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+/**
+ * A scanned barcode or typed SKU → the stock item it receives into; with a
+ * PO, also the open line it fills (null when it isn't on the order).
+ */
+export async function lookupReceiptCode(
+  client: PolicyClient,
+  businessId: string,
+  code: string,
+  purchaseOrderId?: string,
+): Promise<GoodsReceiptLookup> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/goods-receipts/lookup', {
+      params: {
+        path: biz(businessId),
+        query: { code, ...(purchaseOrderId ? { purchaseOrderId } : {}) },
+      },
     }),
   );
 }
