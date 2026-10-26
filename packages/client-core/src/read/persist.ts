@@ -38,6 +38,18 @@ import type { ReadCache } from './cache';
 /** In-memory life of a class-A query; the persisted copy outlives it (§4.2). */
 export const CLASS_A_GC_MS = 30 * 60_000;
 
+/**
+ * RX-18 (CAT-10b): a query function that answers with the very object it
+ * already holds (the menu after an empty delta) changed nothing, so its
+ * saved copy is re-written at most this often instead of on every refetch
+ * (a retail menu is MBs to serialise, encrypt and store). Under offline
+ * readiness's 10-minute "saved recently" window, so the copy's age it shows
+ * stays fresh.
+ */
+export const UNCHANGED_REWRITE_MS = 5 * 60_000;
+/** When this tab last wrote each class-A key (`businessId` + key). */
+const lastWrites = new Map<string, number>();
+
 /** Where a class-A query's current data came from (§11 seam 7, the "saved" label). */
 export interface ReadFreshness {
   readonly source: 'server' | 'persisted';
@@ -69,6 +81,7 @@ export function onReadFreshness(fn: () => void): () => void {
 
 /** Forget freshness (sign-out, business switch). */
 export function resetReadFreshness(businessId?: string): void {
+  lastWrites.clear();
   if (!businessId) freshness.clear();
   else
     for (const k of [...freshness.keys()]) if (JSON.parse(k)[1] === businessId) freshness.delete(k);
@@ -287,10 +300,20 @@ export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
         return hit.value;
       }
     }
+    const held = queryClient.getQueryState(ctx.queryKey)?.data;
     const raw = await def.queryFn(ctx);
-    setFreshness(ctx.queryKey, { source: 'server', at: cache.now() });
+    const at = cache.now();
+    setFreshness(ctx.queryKey, { source: 'server', at });
+    const writeKey = `${businessId}
+${key}`;
+    // RX-18: the same object back = nothing changed; skip the rewrite while
+    // this tab's last write of it is recent.
+    const unchanged =
+      held !== undefined &&
+      raw === held &&
+      at - (lastWrites.get(writeKey) ?? Number.NEGATIVE_INFINITY) < UNCHANGED_REWRITE_MS;
     const projected =
-      maxAge > 0 && cache.enabled
+      maxAge > 0 && cache.enabled && !unchanged
         ? projectForPersist(policy.projection, raw, cache.roleFor(businessId))
         : SKIP_PERSIST;
     if (projected !== SKIP_PERSIST) {
@@ -305,6 +328,9 @@ export function persistentQuery<TRaw, TDef extends PersistableQuery<TRaw>>(
           // OFF-04b: a `persistFor` family is written only for a MANAGER+ namespace.
           policy.class === 'A' ? undefined : (r) => mayPersistFor(policy, r),
         )
+        .then((ok) => {
+          if (ok) lastWrites.set(writeKey, at);
+        })
         .catch(() => false);
     }
     return raw;

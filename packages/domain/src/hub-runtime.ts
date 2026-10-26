@@ -17,11 +17,16 @@
  * - `involved(command)`: the replica orders a command reads.
  * - `apply(orders, command)`: `applyCommand` over those orders; the changed
  *   ones come back in the server's order DTO shape (what LAN clients read).
+ * - `syncMenu(delta)` (RX-18, CAT-10b): folds a `GET …/menu/changes` answer
+ *   into the menu last set (`foldMenuDelta`, the same decision client-core
+ *   makes) and re-prices with it: `=` unchanged, `!<reason>` refetch the menu
+ *   whole, else the new menu (STAFF projection) for the hub to store.
  *
  * Pure: no I/O, no clock, no randomness.
  */
 
 import { canonicalJson } from './canonical';
+import { foldMenuDelta, type DeltaMenu } from './catalog-delta';
 import { menuForRole } from './read-layer';
 import {
   offlineCommandShapeError,
@@ -356,6 +361,10 @@ export function hubApply(
 /** The runtime object the bundle exposes as `globalThis.LunaHub`. */
 export function createHubRuntime() {
   let ctx: ReducerContext | null = null;
+  // RX-18: the menu and kit last set, so a delta folds in without the hub
+  // handing the whole (multi-MB at retail size) menu back in.
+  let held: DeltaMenu | null = null;
+  let heldKit: ReducerPricingKit | null = null;
   const parse = (text: string): unknown => JSON.parse(text) as unknown;
   return {
     /** Set the menu and pricing kit; returns the menu revision, or -1 without a menu. */
@@ -363,7 +372,47 @@ export function createHubRuntime() {
       const menu = menuJson ? hubMenuProjection(parse(menuJson)) : null;
       const kit = kitJson ? (parse(kitJson) as ReducerPricingKit | null) : null;
       ctx = reducerContextFrom(menu, kit);
+      held = ctx ? (menu as DeltaMenu) : null;
+      heldKit = kit;
       return ctx ? ctx.menu.revision : -1;
+    },
+    /**
+     * RX-18: swap the pricing kit, keeping the menu last set (no menu
+     * re-parse). Returns the menu revision, or -1 without a menu (the kit is
+     * kept for the next `syncMenu`).
+     */
+    setKit(kitJson: string): number {
+      const kit = kitJson ? (parse(kitJson) as ReducerPricingKit | null) : null;
+      heldKit = kit;
+      if (!held) return -1;
+      const next = reducerContextFrom(held, kit);
+      if (!next) return -1;
+      ctx = next;
+      return ctx.menu.revision;
+    },
+    /**
+     * RX-18: fold a menu-changes answer into the menu last set. `=` nothing
+     * changed; `!full|gap|projection|shape|none` refetch the menu whole;
+     * otherwise the new menu (STAFF projection), JSON, now also the
+     * reducer's context.
+     */
+    syncMenu(deltaJson: string): string {
+      if (!held) return '!none';
+      let delta: unknown;
+      try {
+        delta = parse(deltaJson);
+      } catch {
+        return '!shape';
+      }
+      const fold = foldMenuDelta(held, delta);
+      if (fold.kind === 'resync') return `!${fold.reason}`;
+      if (fold.kind === 'unchanged') return '=';
+      const menu = hubMenuProjection(fold.menu) as DeltaMenu;
+      const next = reducerContextFrom(menu, heldKit);
+      if (!next) return '!shape';
+      ctx = next;
+      held = menu;
+      return JSON.stringify(menu);
     },
     /** The menu as the hub stores it (STAFF projection), JSON. */
     projectMenu(menuJson: string): string {

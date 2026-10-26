@@ -273,6 +273,13 @@ export class MenuResponseDto implements MenuResponse {
   revision: number;
   /** ISO timestamp of the last publish. */
   lastPublished?: string;
+  /**
+   * RX-18 (foundations Q10): the projection this copy was served under (the
+   * caller's wire level and role class, `@ocopus/domain` `menuProjection`).
+   * Opaque; a device folds a `GET …/menu/changes` answer into its copy only
+   * when both name the same projection, else it refetches the menu.
+   */
+  projection?: string;
 }
 
 /**
@@ -295,6 +302,8 @@ export class MenuChangesResponseDto {
   modifierGroups?: CatalogModifierGroup[];
   groups?: CatalogQuickGroup[];
   posLayout?: CatalogPosLayout;
+  /** RX-18: the projection the changes were served under (see `MenuResponseDto.projection`). */
+  projection?: string;
 }
 
 export class MenuPublishResponseDto {

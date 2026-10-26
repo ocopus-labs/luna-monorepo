@@ -29,6 +29,7 @@ import { Logger } from '@nestjs/common';
 import {
   applyCatalogDelta,
   compareMenuItems,
+  foldMenuDelta,
   reducerContextFrom,
   type CatalogDeltaChanges,
 } from '@ocopus/domain';
@@ -720,5 +721,68 @@ d('RX-17 delta catalog on pos_test', () => {
     ) as CatalogDeltaChanges<MenuResponse['items'][number]>;
     // One of the six is hidden by the outlet override (test 1).
     expect(fresh.items.find((i) => i.id === jeans)!.variants).toHaveLength(5);
+  });
+
+  it('7. RX-18: both reads name their projection; a copy held under another one resyncs (Q10)', async () => {
+    const controller = new MenuController(menu);
+    const staff = { role: 'staff' } as never;
+    const manager = { role: 'manager' } as never;
+    const old = { headers: {} } as never;
+    const now = { headers: { 'x-ocopus-app-version': '2' } } as never;
+    const heldOld = clone(await controller.getMenu(shop, staff, old)) as Menu;
+    expect(heldOld.projection).toBe('w1.staff');
+    const heldNow = clone(await controller.getMenu(shop, staff, now)) as Menu;
+    expect(heldNow.projection).toBe('w2.staff');
+    await menu.updateItem(
+      shop,
+      jeans,
+      { name: 'Straight jeans' } as never,
+      ownerId,
+    );
+    const deltaNow = clone(
+      await controller.getMenuChanges(
+        shop,
+        { since: heldNow.revision },
+        staff,
+        now,
+      ),
+    );
+    expect(deltaNow).toMatchObject({ full: false, projection: 'w2.staff' });
+    // The same projection folds into a copy equal to a fresh GET menu.
+    const fold = foldMenuDelta(heldNow, deltaNow);
+    expect(fold.kind).toBe('applied');
+    const freshNow = clone(await controller.getMenu(shop, staff, now)) as Menu;
+    expect(canonical(fold.kind === 'applied' ? fold.menu : null)).toEqual(
+      canonical(freshNow),
+    );
+    // A till updated across the wire level, or a role change: refetch whole
+    // (the masked jeans would otherwise stay unsellable).
+    expect(foldMenuDelta(heldOld, deltaNow)).toEqual({
+      kind: 'resync',
+      reason: 'projection',
+    });
+    const deltaManager = clone(
+      await controller.getMenuChanges(
+        shop,
+        { since: heldNow.revision },
+        manager,
+        now,
+      ),
+    );
+    expect(foldMenuDelta(heldNow, deltaManager)).toEqual({
+      kind: 'resync',
+      reason: 'projection',
+    });
+    // Nothing moved since the fresh copy: the same object back.
+    const empty = clone(
+      await controller.getMenuChanges(
+        shop,
+        { since: freshNow.revision },
+        staff,
+        now,
+      ),
+    );
+    const again = foldMenuDelta(freshNow, empty);
+    expect(again.kind).toBe('unchanged');
   });
 });

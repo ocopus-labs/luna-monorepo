@@ -74,6 +74,9 @@ pub(super) struct CloudLog {
     /// `view` query of every change-feed read.
     pub(super) feed_views: Vec<String>,
     pub(super) socket_auth_ok: bool,
+    /// RX-18: full `GET …/menu` reads, and the `since` of each changes read.
+    pub(super) menu_reads: usize,
+    pub(super) menu_change_sinces: Vec<String>,
 }
 
 pub(super) struct FakeCloud {
@@ -89,6 +92,12 @@ pub(super) struct FakeCloud {
     pub(super) refuse_sync: AtomicBool,
     /// LAN-02: commands the cloud answers `deferred` (a dependency not yet there).
     pub(super) defer: Mutex<HashSet<String>>,
+    /// RX-18: what `GET …/menu/changes` answers; `None` = 404 (an older API).
+    pub(super) menu_changes: Mutex<Option<Value>>,
+    /// RX-18: the kit `GET …/sync/pricing` answers instead of the fixture's.
+    pub(super) kit: Mutex<Option<Value>>,
+    /// RX-18: `GET …/menu` answers 503.
+    pub(super) menu_down: AtomicBool,
 }
 
 pub(super) type Cloud = Arc<FakeCloud>;
@@ -275,8 +284,34 @@ async fn menu_route(
     if !signed_by_hub(&c, &headers, "GET", &path) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    c.log.lock().unwrap().menu_reads += 1;
+    if c.menu_down.load(std::sync::atomic::Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let fixture: Value = serde_json::from_str(PARITY).unwrap();
     Json(fixture["menu"].clone()).into_response()
+}
+
+/// RX-18: the menu delta the test set (signed like every hub read).
+async fn menu_changes_route(
+    State(c): State<Cloud>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let path = format!("/api/v1/business/{id}/menu/changes");
+    if !signed_by_hub(&c, &headers, "GET", &path) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    c.log
+        .lock()
+        .unwrap()
+        .menu_change_sinces
+        .push(q.get("since").cloned().unwrap_or_default());
+    match c.menu_changes.lock().unwrap().clone() {
+        Some(delta) => Json(delta).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn pricing_route(
@@ -287,6 +322,9 @@ async fn pricing_route(
     let path = format!("/api/v1/business/{id}/sync/pricing");
     if !signed_by_hub(&c, &headers, "GET", &path) {
         return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if let Some(kit) = c.kit.lock().unwrap().clone() {
+        return Json(kit).into_response();
     }
     let fixture: Value = serde_json::from_str(PARITY).unwrap();
     Json(fixture["kit"].clone()).into_response()
@@ -323,6 +361,9 @@ pub(super) async fn fake_cloud(
         hub_trust,
         refuse_sync: AtomicBool::new(false),
         defer: Mutex::new(HashSet::new()),
+        menu_changes: Mutex::new(None),
+        kit: Mutex::new(None),
+        menu_down: AtomicBool::new(false),
     });
     let app = Router::new()
         .route("/api/v1/business/{id}/devices/keys", get(keys_route))
@@ -331,6 +372,10 @@ pub(super) async fn fake_cloud(
         .route("/api/v1/business/{id}/sync/commands", post(sync_commands))
         .route("/api/v1/devices/{id}/heartbeat", post(heartbeat))
         .route("/api/v1/business/{id}/menu", get(menu_route))
+        .route(
+            "/api/v1/business/{id}/menu/changes",
+            get(menu_changes_route),
+        )
         .route("/api/v1/business/{id}/sync/pricing", get(pricing_route))
         .route(
             "/health/live",

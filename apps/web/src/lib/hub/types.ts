@@ -24,6 +24,15 @@ export interface HubServeStatus {
   /** Unix ms the replica last caught up. */
   replicaAt: number | null;
   addresses: string[];
+  /** RX-18: the menu revision the hub prices with (absent on an older hub). */
+  menuRevision?: number | null;
+  /** RX-18: menu refreshes answered by a delta (incl. nothing changed). */
+  menuDeltas?: number;
+  /** RX-18: refreshes that refetched the whole menu (gap, full, projection, error). */
+  menuResyncs?: number;
+  /** RX-18: `delta`, `unchanged`, `full` or `resync:<reason>`. */
+  menuLastSync?: string | null;
+  menuAt?: number | null;
 }
 
 /** This till's or KDS's link to the hub (`hub_client_status`). */

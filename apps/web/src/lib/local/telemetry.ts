@@ -1,6 +1,8 @@
 import {
   createReadTelemetry,
   detectRuntime,
+  menuSyncMetric,
+  onMenuSync,
   sendClientMetrics,
   summariseImages,
   type ImageTiming,
@@ -78,6 +80,8 @@ export function startReadTelemetry(): void {
   readTelemetry = t;
   if (offlineMode.readOnly) t.setBoot('offline');
   if (!t.sampled) return;
+  // RX-18: how the till's menu refreshes went (delta, unchanged, resync and why).
+  onMenuSync((o) => t.count(menuSyncMetric(o), 1));
   setInterval(() => void flush(t), FLUSH_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void flush(t);

@@ -10650,7 +10650,15 @@
               "img.errors",
               "img.fallbacks",
               "prefetch.urls",
-              "prefetch.skipped"
+              "prefetch.skipped",
+              "menu.sync_full",
+              "menu.sync_delta",
+              "menu.sync_unchanged",
+              "menu.resync_full",
+              "menu.resync_gap",
+              "menu.resync_projection",
+              "menu.resync_shape",
+              "menu.resync_error"
             ],
             "type": "string"
           },
@@ -30344,6 +30352,10 @@
           "posLayout": {
             "$ref": "#/components/schemas/CatalogPosLayout"
           },
+          "projection": {
+            "description": "RX-18: the projection the changes were served under (see `MenuResponseDto.projection`).",
+            "type": "string"
+          },
           "removedItemIds": {
             "items": {
               "type": "string"
@@ -30674,6 +30686,10 @@
           },
           "posLayout": {
             "$ref": "#/components/schemas/CatalogPosLayout"
+          },
+          "projection": {
+            "description": "RX-18 (foundations Q10): the projection this copy was served under (the\ncaller's wire level and role class, `@ocopus/domain` `menuProjection`).\nOpaque; a device folds a `GET …/menu/changes` answer into its copy only\nwhen both name the same projection, else it refetches the menu.",
+            "type": "string"
           },
           "revision": {
             "description": "Catalog revision (BE-READ-02): bumped in the same transaction as every\ncatalog write. `catalog:changed` carries the new value; a client skips a\nrefetch when its copy is already at or past it.",

@@ -9,6 +9,7 @@ import {
   PAYMENT_ROW_KEPT,
   PAYMENT_ROW_NULLED,
   SKIP_PERSIST,
+  UNCHANGED_REWRITE_MS,
   adoptPersisted,
   persistentQuery,
   projectForPersist,
@@ -448,5 +449,42 @@ describe('persistentQuery', () => {
     expect(queryClient.getQueryData<{ revision: number }>(key)?.revision).toBe(9);
     expect(calls).toBe(1);
     stop();
+  });
+});
+
+describe('persistentQuery: RX-18 unchanged answers are not re-written', () => {
+  it('the same object back skips the write while the last one is recent; a new object writes', async () => {
+    const store = createMemoryAdapter();
+    let now = 1_000_000;
+    const cache = new ReadCache({ store, buster: 'v1', now: () => now });
+    await cache.setUser('u1');
+    cache.openGate('b1', 'staff');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = posKeys.menu('b1');
+    let answer: unknown = { ...wireMenu };
+    const def = persistentQuery(
+      // Like fetchPosMenuRawSince after an empty delta: the held object itself.
+      { queryKey: key, queryFn: async () => answer },
+      { cache, queryClient },
+    );
+    const writes = () => cache.metrics.writes;
+    await queryClient.fetchQuery(def);
+    await tick(10);
+    expect(writes()).toBe(1);
+    answer = queryClient.getQueryData(key);
+    await queryClient.refetchQueries({ queryKey: key });
+    await tick(10);
+    expect(writes()).toBe(1);
+    // Past the window the unchanged copy is written again (its age stays fresh).
+    now += UNCHANGED_REWRITE_MS + 1;
+    await queryClient.refetchQueries({ queryKey: key });
+    await tick(10);
+    expect(writes()).toBe(2);
+    // A changed menu is written at once.
+    answer = { ...wireMenu, revision: 8 };
+    await queryClient.refetchQueries({ queryKey: key });
+    await tick(10);
+    expect(writes()).toBe(3);
+    expect(((await persistedValue(store, key)) as { revision: number }).revision).toBe(8);
   });
 });

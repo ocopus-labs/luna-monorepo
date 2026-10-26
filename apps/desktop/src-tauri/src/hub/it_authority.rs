@@ -673,3 +673,180 @@ async fn refuses_a_batch_whose_capture_signature_does_not_verify() {
     assert!(r.replica_order(ORDER).is_none());
     r.finish().await;
 }
+
+// ── RX-18: the hub fetches menu deltas ──────────────────────────────────
+
+/// The parity fixture's menu (what the fake cloud's `GET …/menu` serves).
+fn parity_menu() -> Value {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/domain/test/fixtures/hub-runtime-parity.json"
+    ))
+    .unwrap();
+    fixture["menu"].clone()
+}
+
+fn menu_delta(since: i64, revision: i64, items: Vec<Value>) -> Value {
+    let menu = parity_menu();
+    json!({
+        "full": false,
+        "since": since,
+        "revision": revision,
+        "items": items,
+        "removedItemIds": [],
+        "categories": menu["categories"].clone(),
+        "modifierGroups": [],
+        "groups": [],
+    })
+}
+
+fn stored_menu(rig: &Rig) -> Value {
+    let bytes = replica::state_get(rig.store.as_ref(), BIZ, "menu")
+        .unwrap()
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn refreshes_the_menu_by_delta_and_resyncs_on_a_gap() {
+    let rig = Rig::new("rx18-menu-delta").await;
+    let core = &rig.hub().core;
+    // Started with nothing saved: one full read.
+    assert!(eventually(|| rig.status().menu_last_sync.as_deref() == Some("full")).await);
+    assert_eq!(rig.status().menu_revision, Some(7));
+    let full_reads = rig.cloud.log.lock().unwrap().menu_reads;
+    assert_eq!(full_reads, 1);
+
+    // An empty delta at 7 adds the empty collections once, then nothing moves.
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(7, 7, vec![]));
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("delta"));
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("unchanged"));
+
+    // A price edit: only the changed item comes, the hub stores and prices it.
+    let mut tea = parity_menu()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == "m-tea")
+        .unwrap()
+        .clone();
+    tea["price"] = json!(25);
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(7, 8, vec![tea]));
+    super::authority::refresh_context(core).await.unwrap();
+    let st = rig.status();
+    assert_eq!(st.menu_last_sync.as_deref(), Some("delta"));
+    assert_eq!(st.menu_revision, Some(8));
+    let menu = stored_menu(&rig);
+    assert_eq!(menu["revision"], 8);
+    let stored_tea = menu["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == "m-tea")
+        .unwrap()
+        .clone();
+    assert_eq!(stored_tea["price"], 25);
+    // STAFF projection on the folded item too.
+    assert!(stored_tea.get("foodCost").is_none());
+    assert_eq!(rig.cloud.log.lock().unwrap().menu_reads, full_reads);
+
+    // A delta that doesn't start at 8 is a gap: the whole menu again.
+    super::authority::refresh_context(core).await.unwrap();
+    let st = rig.status();
+    assert_eq!(st.menu_last_sync.as_deref(), Some("resync:gap"));
+    assert_eq!(st.menu_revision, Some(7));
+    assert_eq!(st.menu_resyncs, 1);
+    assert_eq!(rig.cloud.log.lock().unwrap().menu_reads, full_reads + 1);
+
+    // The server can't say (full), and an API without the route (404).
+    *rig.cloud.menu_changes.lock().unwrap() =
+        Some(json!({ "full": true, "since": 7, "revision": 9 }));
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("resync:full"));
+    *rig.cloud.menu_changes.lock().unwrap() = None;
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("resync:error"));
+    assert_eq!(rig.status().menu_resyncs, 3);
+    let sinces = rig.cloud.log.lock().unwrap().menu_change_sinces.clone();
+    assert_eq!(sinces, ["7", "7", "7", "8", "7", "7"]);
+
+    // A catalog change in the feed: the hub fetches the delta without
+    // waiting for the 5-minute refresh.
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(7, 7, vec![]));
+    let at = rig.status().menu_at;
+    rig.cloud.changes.lock().unwrap().push(json!({
+        "entity": "menu", "entityId": "menu", "op": "upsert", "version": 7
+    }));
+    core.replica_kick.notify_one();
+    assert!(eventually(|| rig.status().menu_at != at).await);
+    rig.finish().await;
+}
+
+/// What the hub's reducer prices the parity fixture's first command at.
+fn priced(reducer: &HubReducer) -> Value {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/domain/test/fixtures/hub-runtime-parity.json"
+    ))
+    .unwrap();
+    let cmd = fixture["commands"][0].to_string();
+    Value::Object(reducer.apply(&serde_json::Map::new(), &cmd).unwrap().orders)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_kit_reaches_pricing_even_when_the_menu_refresh_fails() {
+    let rig = Rig::new("rx18-kit").await;
+    let core = &rig.hub().core;
+    assert!(eventually(|| rig.status().menu_last_sync.as_deref() == Some("full")).await);
+    let menu = stored_menu(&rig).to_string();
+    let mut k2: Value = serde_json::from_str::<Value>(include_str!(
+        "../../../../../packages/domain/test/fixtures/hub-runtime-parity.json"
+    ))
+    .unwrap()["kit"]
+        .clone();
+    k2["serviceChargeRate"] = json!(20);
+    k2["flatRate"] = json!(18);
+    let want = HubReducer::new().unwrap();
+    want.set_context(&menu, &k2.to_string()).unwrap();
+    let before = priced(&core.reducer);
+    assert_ne!(before, priced(&want));
+
+    // The kit moves; the menu answer is a gap and the full menu is down.
+    *rig.cloud.kit.lock().unwrap() = Some(k2.clone());
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(3, 9, vec![]));
+    rig.cloud.menu_down.store(true, Ordering::SeqCst);
+    assert!(super::authority::refresh_context(core).await.is_err());
+    // Priced with the new kit already, and saved for a restart.
+    assert_eq!(priced(&core.reducer), priced(&want));
+    let saved = replica::state_get(rig.store.as_ref(), BIZ, "pricing")
+        .unwrap()
+        .unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&saved).unwrap(), k2);
+
+    // Next pass: nothing changed in the menu; still the new kit.
+    rig.cloud.menu_down.store(false, Ordering::SeqCst);
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(7, 7, vec![]));
+    super::authority::refresh_context(core).await.unwrap();
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("unchanged"));
+    assert_eq!(priced(&core.reducer), priced(&want));
+
+    // A delta folded in keeps the new kit too.
+    let mut tea = parity_menu()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == "m-tea")
+        .unwrap()
+        .clone();
+    tea["price"] = json!(25);
+    *rig.cloud.menu_changes.lock().unwrap() = Some(menu_delta(7, 8, vec![tea]));
+    super::authority::refresh_context(core).await.unwrap();
+    assert_eq!(rig.status().menu_last_sync.as_deref(), Some("delta"));
+    let want8 = HubReducer::new().unwrap();
+    want8
+        .set_context(&stored_menu(&rig).to_string(), &k2.to_string())
+        .unwrap();
+    assert_eq!(priced(&core.reducer), priced(&want8));
+    rig.finish().await;
+}

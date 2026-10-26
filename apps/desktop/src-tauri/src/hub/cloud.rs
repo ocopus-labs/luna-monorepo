@@ -287,8 +287,23 @@ impl CloudClient {
             .await
     }
 
+    /// RX-18 (CAT-10b): what changed in the menu since the revision the hub
+    /// holds (`GET /business/:id/menu/changes?since=`), raw JSON text.
+    pub async fn menu_changes(&self, business_id: &str, since: i64) -> CmdResult<String> {
+        let since = since.to_string();
+        self.get_text_query(
+            &format!("/api/v1/business/{business_id}/menu/changes"),
+            &[("since", since.as_str())],
+        )
+        .await
+    }
+
     async fn get_text(&self, path: &str) -> CmdResult<String> {
-        let (status, body) = self.send(reqwest::Method::GET, path, &[], None).await?;
+        self.get_text_query(path, &[]).await
+    }
+
+    async fn get_text_query(&self, path: &str, query: &[(&str, &str)]) -> CmdResult<String> {
+        let (status, body) = self.send(reqwest::Method::GET, path, query, None).await?;
         if !(200..300).contains(&status) {
             return Err(refused(status));
         }

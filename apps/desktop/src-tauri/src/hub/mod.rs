@@ -122,6 +122,30 @@ pub struct HubCore {
     /// LAN-02: one drain at a time.
     pub drain_lock: tokio::sync::Mutex<()>,
     pub drain_kick: Notify,
+    /// RX-18: the menu the reducer prices with and how its refreshes went.
+    pub menu: Mutex<MenuState>,
+    /// RX-18: the change feed named the menu; refresh it on the next pass.
+    pub menu_dirty: AtomicBool,
+}
+
+/// RX-18 (CAT-10b): the hub's menu copy and its refresh counters (the page
+/// on the hub PC shows them; see `HubStatus`).
+#[derive(Debug, Clone, Default)]
+pub struct MenuState {
+    /// The revision the reducer prices with; `None` without a menu.
+    pub revision: Option<i64>,
+    /// Refreshes that folded a delta in, or found nothing changed.
+    pub deltas: u64,
+    pub unchanged: u64,
+    /// Full fetches: the first one, and every resync.
+    pub full: u64,
+    pub resyncs: u64,
+    /// The last refresh: `delta`, `unchanged`, `full` or `resync:<reason>`.
+    pub last: Option<String>,
+    /// Unix ms of the last refresh that reached the cloud.
+    pub at: Option<i64>,
+    /// The pricing kit the reducer prices with (raw JSON; empty = none).
+    pub kit: String,
 }
 
 impl HubCore {
@@ -139,7 +163,13 @@ impl HubCore {
             let a = self.authority.lock().unwrap();
             (a.mode, a.queued, a.since)
         };
+        let menu = self.menu.lock().unwrap().clone();
         HubStatus {
+            menu_revision: menu.revision,
+            menu_deltas: menu.deltas + menu.unchanged,
+            menu_resyncs: menu.resyncs,
+            menu_last_sync: menu.last,
+            menu_at: menu.at,
             authority: mode.as_str(),
             queued,
             authority_since: since,
@@ -179,6 +209,16 @@ pub struct HubStatus {
     /// Unix ms the replica last caught up.
     pub replica_at: Option<i64>,
     pub addresses: Vec<String>,
+    /// RX-18: the menu revision the hub prices with.
+    pub menu_revision: Option<i64>,
+    /// RX-18: menu refreshes answered by a delta (incl. "nothing changed").
+    pub menu_deltas: u64,
+    /// RX-18: refreshes that had to refetch the whole menu (gap, full, projection, error).
+    pub menu_resyncs: u64,
+    /// RX-18: `delta`, `unchanged`, `full` or `resync:<reason>`.
+    pub menu_last_sync: Option<String>,
+    /// RX-18: Unix ms of the last menu refresh.
+    pub menu_at: Option<i64>,
 }
 
 fn iso(ms: i64) -> String {
@@ -332,6 +372,11 @@ pub async fn catch_up(core: &HubCore) -> CmdResult<usize> {
         match core.cloud.changes(&business, &cursor).await? {
             Changes::Page(page) => {
                 let seq = replica::apply_changes(store.as_ref(), &business, &page, now_ms())?;
+                // RX-18: a catalog write: fetch its delta on the next pass
+                // instead of waiting for the 5-minute refresh.
+                if page.changes.iter().any(|c| c.entity == "menu") {
+                    core.menu_dirty.store(true, Ordering::SeqCst);
+                }
                 core.hub_seq.store(seq, Ordering::SeqCst);
                 applied += page.changes.len();
                 if !page.changes.is_empty() {
@@ -405,6 +450,8 @@ pub async fn start(
         apply_lock: tokio::sync::Mutex::new(()),
         drain_lock: tokio::sync::Mutex::new(()),
         drain_kick: Notify::new(),
+        menu: Mutex::new(MenuState::default()),
+        menu_dirty: AtomicBool::new(false),
     });
     authority::load_saved_context(&core);
 
@@ -460,10 +507,13 @@ pub async fn start(
                 if core.mode() == Mode::Cloud {
                     let _ = catch_up(&core).await;
                     let now = now_ms();
-                    if now - last_context > CONTEXT_REFRESH_MS
-                        && authority::refresh_context(&core).await.is_ok()
-                    {
-                        last_context = now;
+                    let dirty = core.menu_dirty.swap(false, Ordering::SeqCst);
+                    if dirty || now - last_context > CONTEXT_REFRESH_MS {
+                        if authority::refresh_context(&core).await.is_ok() {
+                            last_context = now;
+                        } else if dirty {
+                            core.menu_dirty.store(true, Ordering::SeqCst);
+                        }
                     }
                 }
                 // Relayed commands' bytes go after a day (hourly sweep); held
