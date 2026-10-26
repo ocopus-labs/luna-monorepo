@@ -215,6 +215,10 @@ test('stock count: cycle by style, scanned in two zones, variance reviewed and a
       [host.business.id],
     ),
   );
-  expect(outbox.rows).toEqual([{ doc_type: 'stock_adjustment', doc_id: countId }]);
+  // The count is one `stock_adjustment`; the opening stock the setup added
+  // by hand reached the books as `stock_movement`s (RX-29).
+  expect(outbox.rows.filter((r) => r.doc_type !== 'stock_movement')).toEqual([
+    { doc_type: 'stock_adjustment', doc_id: countId },
+  ]);
   expect(problems).toEqual([]);
 });
